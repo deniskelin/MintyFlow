@@ -4,6 +4,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { today } from './accounts';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
+import { CancelRemainder, Progress, RemainderOptions } from './remainder';
 
 type Props = {
   portfolios: Portfolio[];
@@ -27,10 +28,15 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
   );
   const candidates = accounts.filter((a) => a.editable && a.base !== 'BROKERAGE');
   const parts = row
-    ? portfolios.flatMap((p) => p.rows.filter((r) => r.group === row.group).flatMap((r) => r.parts))
+    ? portfolios.flatMap((p) =>
+        p.rows
+          .filter((r) => r.group === row.group && r.batch === row.batch && r.actual === row.actual)
+          .flatMap((r) => r.parts),
+      )
     : [];
   const lookup = (id: string) => accounts.find((a) => a.id === id);
-  const [from, source] = useState(candidates.find((a) => a.portfolio === initial)?.id ?? '');
+  const original = lookup(parts.find((l) => l.kind === 'TRANSFER_OUT')?.accountId ?? '');
+  const [from, source] = useState(original?.id ?? candidates.find((a) => a.portfolio === initial)?.id ?? '');
   const [to, target] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,6 +72,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
       const money = (key: string) => kopecks(String(values[key] || '0'));
       await finance('/transfers' + (row ? '/' + row.group + '/confirm' : ''), {
         ...values,
+        expectedPaid: row?.paid,
         from,
         to,
         transfer,
@@ -95,6 +102,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             <p>
               {ru.originalPlan} · {row.planned.split('-').reverse().join('.')} · {rubles(row.amount)}
             </p>
+            <Progress row={row} />
             {parts.map((p) => (
               <p key={p.kind}>
                 {ru.legs[p.kind]} · {lookup(p.accountId)?.label} · {rubles(p.delta)}
@@ -153,13 +161,33 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
         )}
         {editable && (
           <>
+            {row && original && (
+              <label>
+                {ru.from}
+                <select name="from" value={from} onChange={(event) => source(event.target.value)}>
+                  {candidates
+                    .filter(
+                      (a) =>
+                        a.portfolio === original.portfolio &&
+                        a.id !== parts.find((p) => p.kind === 'TRANSFER_IN')?.accountId &&
+                        (a.base === original.base ||
+                          ![original.base, a.base].some((b) => ['CREDIT', 'LOAN'].includes(b))),
+                    )
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
             <label>
               {transfer === 'LOAN_PAYMENT' ? ru.principal : ru.opAmount}
               <input
                 name="amount"
                 required
                 inputMode="decimal"
-                defaultValue={row ? rubles(row.amount, false) : ''}
+                defaultValue={row ? rubles(row.outstanding, false) : ''}
               />
             </label>
             <label>
@@ -207,6 +235,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                 </label>
               </>
             )}
+            {row && <RemainderOptions row={row} />}
             {error && (
               <p role="alert" className="error">
                 {error}
@@ -215,6 +244,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             <button disabled={busy}>
               {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
             </button>
+            {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
         )}
       </form>

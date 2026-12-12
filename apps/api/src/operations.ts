@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
-import { signed } from '@mintyflow/core';
+import { signed, progress } from '@mintyflow/core';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
 import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
@@ -23,6 +23,19 @@ export function amount(body: unknown) {
   const text = field(body, 'amount');
   if (!/^[1-9]\d{0,17}$/.test(text)) throw new BadRequestException();
   return BigInt(text);
+}
+export function remainder(
+  op: Parameters<typeof progress>[0] & { due: string },
+  value: bigint,
+  body: Record<string, unknown>,
+) {
+  const { paid, outstanding } = progress(op);
+  if (!outstanding || (body.expectedPaid ?? '0') !== String(paid)) throw new ConflictException();
+  const choice = body.remainder ?? 'FINISH';
+  if (choice !== 'FINISH' && choice !== 'KEEP' && choice !== 'MOVE') throw new BadRequestException();
+  const closed = value >= outstanding || choice === 'FINISH';
+  const due = !closed && choice === 'MOVE' ? dateOnly(field(body, 'nextDate')) : op.due;
+  return { closed, due };
 }
 export function reference(body: Record<string, unknown>, key: string) {
   const value = body[key];
@@ -150,14 +163,81 @@ export class OperationsController {
     const value = amount(body);
     await this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
-      const operation = await tx.operation.findFirst({ where: { id, portfolioId } });
+      const operation = await tx.operation.findFirst({ where: { id, portfolioId }, include: { payments: true } });
       if (!operation) throw new NotFoundException();
       if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
+      const next = remainder(operation, value, body);
+      if (operation.kind === 'REFUND' && value > progress(operation).outstanding) throw new BadRequestException();
       const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
       if (!accountId) throw new BadRequestException();
       await tx.operation.update({
         where: { id },
-        data: { closed: true, payments: { create: { date, amount: value, authorId, accountId } } },
+        data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
+      });
+    });
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(204)
+  async cancel(
+    @Headers('cookie') cookie: string,
+    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    await this.db.$transaction(async (tx) => {
+      await writable(tx, portfolioId, userId);
+      const op = await tx.operation.findFirst({ where: { id, portfolioId }, include: { payments: true } });
+      if (!op) throw new NotFoundException();
+      if (op.group) throw new BadRequestException();
+      remainder(op, 0n, body);
+      await tx.operation.update({ where: { id }, data: { cancelled: true } });
+    });
+  }
+
+  @Post(':id/refund')
+  async refund(
+    @Headers('cookie') cookie: string,
+    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const { userId: authorId } = await this.access.require(cookie);
+    const value = amount(body);
+    const date = dateOnly(field(body, 'date'));
+    return this.db.$transaction(async (tx) => {
+      await writable(tx, portfolioId, authorId);
+      const op = await tx.operation.findFirst({
+        where: { id, portfolioId, kind: 'EXPENSE' },
+        include: { payments: true, refunds: { include: { payments: true } } },
+      });
+      if (!op) throw new NotFoundException();
+      const reserved = op.refunds.reduce((sum, r) => {
+        const { paid, outstanding } = progress(r);
+        return sum + paid + outstanding;
+      }, 0n);
+      if (value + reserved > progress(op).paid) throw new BadRequestException();
+      const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
+      if (body.cancelRemainder === true) {
+        remainder(op, 0n, body);
+        await tx.operation.update({ where: { id }, data: { cancelled: true } });
+      }
+      return tx.operation.create({
+        data: {
+          name: op.name,
+          sourceId: id,
+          kind: 'REFUND',
+          categoryId: op.categoryId,
+          planned: date,
+          due: date,
+          amount: value,
+          comment: '',
+          accountId,
+          authorId,
+          portfolioId,
+        },
+        select: { id: true },
       });
     });
   }

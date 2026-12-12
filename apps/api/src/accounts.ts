@@ -44,6 +44,12 @@ export function balances(
       const display = row.parts.find((part) => part.kind === direction) ?? row;
       return {
         ...row,
+        paid: String(row.paid),
+        outstanding: String(row.outstanding),
+        income: String(row.income),
+        expense: String(row.expense),
+        sourceId: byId.get(row.id)!.sourceId,
+        cancelled: byId.get(row.id)!.cancelled,
         transfer,
         detached,
         parts: row.parts.map((part) => ({

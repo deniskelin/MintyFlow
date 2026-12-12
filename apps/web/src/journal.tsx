@@ -5,12 +5,18 @@ import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
+import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 
 type Kind = keyof typeof ru.opTypes;
 export interface Entry {
   id: string;
   portfolioId: string;
-  kind: Kind | keyof typeof ru.legs;
+  kind: Kind | keyof typeof ru.legs | 'REFUND';
+  paid: string;
+  outstanding: string;
+  cancelled: boolean;
+  batch: string | null;
+  sourceId: string | null;
   group: string | null;
   transfer: keyof typeof ru.transferTypes | null;
   detached: boolean;
@@ -44,6 +50,8 @@ function details(row: Entry, portfolio: Portfolio) {
       : ru.transferTypes[row.transfer];
     return { title, line: ru.transfer, account };
   }
+  if (row.kind === 'REFUND')
+    return { title: row.name ? ru.refund + ' · ' + row.name : ru.refund, line: category ?? ru.refund, account };
   const kind = ru.opTypes[row.kind as Kind];
   return { title: row.name || (category ? kind + ' · ' + category : kind), line: category ?? kind, account };
 }
@@ -75,6 +83,7 @@ function OperationForm({
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Kind>(row?.kind === 'INCOME' ? 'INCOME' : 'EXPENSE');
   const [transfer, setTransfer] = useState(!!row?.group);
+  const [refund, setRefund] = useState(false);
   if (transfer)
     return (
       <TransferForm
@@ -98,6 +107,12 @@ function OperationForm({
   const accounts = item.accounts.filter(
     (a) => !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
+  const available =
+    row?.kind === 'EXPENSE' && row.actual && canWrite(item)
+      ? item.rows.filter((r) => r.sourceId === row.id).reduce((sum, r) => sum - BigInt(r.delta), BigInt(row.paid))
+      : 0n;
+  if (refund && row)
+    return <RefundForm row={row} accounts={accounts} saved={saved} close={close} available={String(available)} />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -105,6 +120,7 @@ function OperationForm({
     try {
       await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), {
         ...values,
+        expectedPaid: row?.paid,
         kind,
         done,
         amount: kopecks(String(values.amount)),
@@ -138,9 +154,15 @@ function OperationForm({
               </p>
             )}
             {info?.account && <p>{info.account}</p>}
+            <Progress row={row} />
             {row.comment && <p>{row.comment}</p>}
             {!row.included && <p>{ru.excludedOp}</p>}
           </div>
+        )}
+        {available > 0n && (
+          <button type="button" onClick={() => setRefund(true)}>
+            {ru.planRefund}
+          </button>
         )}
         {!readOnly && (
           <>
@@ -183,7 +205,7 @@ function OperationForm({
                 required
                 name="amount"
                 inputMode="decimal"
-                defaultValue={row ? rubles(row.amount, false) : ''}
+                defaultValue={row ? rubles(row.outstanding, false) : ''}
               />
             </label>
             {!row && (
@@ -234,6 +256,7 @@ function OperationForm({
                 </>
               )}
             </div>
+            {row && <RemainderOptions row={row} />}
             {error && (
               <p role="alert" className="error">
                 {error}
@@ -243,6 +266,7 @@ function OperationForm({
             <button disabled={busy || (done && !accounts.length)}>
               {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
             </button>
+            {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
         )}
       </form>
@@ -409,13 +433,19 @@ export function Journal({
                     <small>
                       {!single && p.name + ' · '}
                       {info.line}
-                      {overdue && ' · ' + ru.overdueOp}
+                      {overdue &&
+                        ' · ' +
+                          ru.overdueOp +
+                          ' ' +
+                          Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
+                          ' ' +
+                          ru.lateDays}
                     </small>
                   </span>
                 </span>
                 <span>
                   <span className={'badge ' + (row.actual ? '' : 'plan')}>
-                    {row.actual ? ru.performed : ru.plannedStatus}
+                    {row.actual ? ru.performed : row.paid !== '0' ? ru.partial : ru.plannedStatus}
                   </span>
                 </span>
                 <span className={positive ? 'success' : 'error'}>

@@ -64,11 +64,11 @@ export function totals(accounts: Account[], date: string) {
 }
 
 type LedgerAccount = Account & { id: string; overdueIncome: boolean; overdueExpense: boolean };
-type Payment = { accountId: string; date: string; amount: bigint };
+type Payment = { accountId: string; date: string; amount: bigint; batch?: string | null };
 type Operation = {
   id: string;
   position: bigint;
-  kind: 'INCOME' | 'EXPENSE' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'FEE' | 'INTEREST';
+  kind: 'INCOME' | 'EXPENSE' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'FEE' | 'INTEREST' | 'REFUND';
   group?: string | null;
   cancelled?: boolean;
   due: string;
@@ -77,6 +77,12 @@ type Operation = {
   closed: boolean;
   payments: Payment[];
 };
+
+export function progress(op: Pick<Operation, 'amount' | 'closed' | 'cancelled' | 'payments'>) {
+  const paid = op.payments.reduce((sum, p) => sum + p.amount, 0n);
+  const outstanding = op.closed || op.cancelled || paid >= op.amount ? 0n : op.amount - paid;
+  return { paid, outstanding };
+}
 
 export function ledger<T extends LedgerAccount>(
   accounts: T[],
@@ -87,17 +93,20 @@ export function ledger<T extends LedgerAccount>(
   const actual = new Map(accounts.map((a) => [a.id, { ...a }]));
   const forecast = new Map(accounts.map((a) => [a.id, { ...a }]));
   const events = operations.flatMap((op) => {
+    const { paid, outstanding } = progress(op);
     const payments = op.payments.map((payment) => ({
       ...payment,
       accountId: payment.accountId as string | null,
       actual: true,
     }));
-    if (!op.closed && !op.cancelled)
-      payments.push({ accountId: op.accountId, date: op.due, amount: op.amount, actual: false });
+    if (outstanding) payments.push({ accountId: op.accountId, date: op.due, amount: outstanding, actual: false });
     return payments.map((p) => ({
       id: op.id,
       position: op.position,
       group: op.group,
+      batch: p.batch ?? null,
+      paid,
+      outstanding,
       kind: op.kind,
       actual: p.actual,
       accountId: p.accountId,
@@ -110,7 +119,9 @@ export function ledger<T extends LedgerAccount>(
   let unassigned = 0n;
   const grouped = new Map<string, typeof events>();
   for (const [index, event] of events.entries()) {
-    const key = event.group ?? String(index);
+    const key = event.group
+      ? event.group + ':' + (event.batch ?? (event.actual ? 'paid' : 'planned'))
+      : String(index);
     const batch = grouped.get(key);
     if (batch) batch.push(event);
     else grouped.set(key, [event]);
@@ -132,12 +143,24 @@ export function ledger<T extends LedgerAccount>(
       }
       if (part.actual && part.accountId && part.date <= asOf) actual.get(part.accountId)!.balance += part.delta;
     }
-    return { ...event, parts, included, free: totals([...forecast.values()], at).free + unassigned };
+    const expense = parts.reduce(
+      (sum, p) => (['EXPENSE', 'INTEREST', 'FEE', 'REFUND'].includes(p.kind) ? sum - p.delta : sum),
+      0n,
+    );
+    const income = event.kind === 'INCOME' ? event.delta : 0n;
+    return {
+      ...event,
+      parts,
+      included,
+      income,
+      expense,
+      free: totals([...forecast.values()], at).free + unassigned,
+    };
   });
   return { accounts: [...actual.values()], rows };
 }
 export function signed(kind: Operation['kind'], amount: bigint) {
-  return kind === 'INCOME' || kind === 'TRANSFER_IN' ? amount : -amount;
+  return kind === 'INCOME' || kind === 'TRANSFER_IN' || kind === 'REFUND' ? amount : -amount;
 }
 export function feeAmount(principal: bigint, fixed: bigint, basisPoints: bigint) {
   return fixed + (principal * basisPoints + 5000n) / 10000n;

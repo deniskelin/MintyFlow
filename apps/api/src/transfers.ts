@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   Body,
-  ConflictException,
   Controller,
   Headers,
   HttpCode,
@@ -17,7 +16,7 @@ import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
-import { amount, reference, validateBalance } from './operations.js';
+import { amount, reference, validateBalance, remainder } from './operations.js';
 import type { OperationKind, Prisma } from './generated/prisma/client.js';
 
 function optional(body: Record<string, unknown>, key: string) {
@@ -155,28 +154,54 @@ export class TransfersController {
     const date = dateOnly(field(body, 'date')),
       value = amount(body);
     await this.db.$transaction(async (tx) => {
-      const rows = await tx.operation.findMany({ where: { group } });
+      const links = await tx.operation.findMany({ where: { group }, select: { portfolioId: true } });
+      for (const id of [...new Set(links.map((l) => l.portfolioId))].sort()) await writable(tx, id, authorId);
+      const rows = await tx.operation.findMany({ where: { group }, include: { payments: true } });
       if (
         !rows.some((r) => r.kind === 'TRANSFER_IN') ||
         !rows.some((r) => r.kind === 'TRANSFER_OUT') ||
         !rows.every((r) => r.accountId)
       )
         throw new NotFoundException();
-      const legs = rows.map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        accountId: r.accountId!,
-        amount: r.kind === 'FEE' || r.kind === 'INTEREST' ? r.amount : value,
-      }));
-      await check(tx, legs, authorId, date, rows[0].transfer!, false, false);
-      const changed = await tx.operation.updateMany({
-        where: { group, closed: false, cancelled: false },
+      const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
+      const next = remainder(original, value, body);
+      if (body.cancelRemainder === true) {
+        await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
+        return;
+      }
+      const replacement = reference(body, 'from');
+      if (
+        replacement &&
+        !(await tx.account.findFirst({ where: { id: replacement, type: { portfolioId: original.portfolioId } } }))
+      )
+        throw new NotFoundException();
+      const legs = rows
+        .filter((r) => !r.closed)
+        .map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          accountId: r.kind === 'TRANSFER_OUT' && replacement ? replacement : r.accountId!,
+          amount: r.kind === 'FEE' || r.kind === 'INTEREST' ? r.amount : value,
+        }));
+      await check(tx, legs, authorId, date, rows[0].transfer!, true, body.allowNegative === true);
+      await tx.operation.updateMany({
+        where: { group, kind: { in: ['TRANSFER_OUT', 'TRANSFER_IN'] } },
+        data: next,
+      });
+      await tx.operation.updateMany({
+        where: { group, kind: { in: ['FEE', 'INTEREST'] } },
         data: { closed: true },
       });
-      if (changed.count !== legs.length) throw new ConflictException();
-      await check(tx, legs, authorId, date, rows[0].transfer!, true, body.allowNegative === true);
+      const batch = randomUUID();
       await tx.payment.createMany({
-        data: legs.map((l) => ({ operationId: l.id, authorId, accountId: l.accountId, amount: l.amount, date })),
+        data: legs.map((l) => ({
+          operationId: l.id,
+          authorId,
+          accountId: l.accountId,
+          amount: l.amount,
+          date,
+          batch,
+        })),
       });
     });
   }

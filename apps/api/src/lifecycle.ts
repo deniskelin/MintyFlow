@@ -110,7 +110,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
         });
         const group = { in: peers.map((r) => r.group!) };
         await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
-        await tx.operation.updateMany({ where: { group, closed: true }, data: { detached: true } });
+        await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });
         await tx.invitation.deleteMany({ where: { portfolioId: id } });
         await tx.portfolio.update({ where: { id }, data: { purgeAt: new Date(now + 30 * 86400000) } });
         return;

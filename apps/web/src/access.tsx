@@ -3,6 +3,7 @@ import { ru } from './ru';
 import { useInstall } from './install';
 import { canUseKey, keyLogin, request, ResetPassword, Security } from './security';
 import { Devices, Locked } from './devices';
+import { Workspace, Dialog } from './workspace';
 
 type Session =
   | { user: null; registrationOpen: boolean; locked?: boolean }
@@ -145,6 +146,7 @@ function Credentials({ register, onSession }: { register: boolean; onSession: (s
 
 export function Access({ children }: { children: ReactNode }) {
   const install = useInstall();
+  const [profile, setProfile] = useState(false);
   const [screen, setScreen] = useState<'account' | 'security' | 'devices'>('account');
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
@@ -162,7 +164,10 @@ export function Access({ children }: { children: ReactNode }) {
       const current = await response.json();
       if (request === revision.current) {
         setError('');
-        if (!current.user) setScreen('account');
+        if (!current.user) {
+          setScreen('account');
+          setProfile(false);
+        }
         setSession(current);
       }
     } catch {
@@ -252,6 +257,7 @@ export function Access({ children }: { children: ReactNode }) {
   }, [trust]);
 
   async function lock() {
+    setProfile(false);
     setBusy(true);
     ++revision.current;
     try {
@@ -272,6 +278,7 @@ export function Access({ children }: { children: ReactNode }) {
       const response = await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
       setError('');
+      setProfile(false);
       setSession({ user: null, registrationOpen: false });
     } catch {
       setError(ru.logoutError);
@@ -319,31 +326,56 @@ export function Access({ children }: { children: ReactNode }) {
       />
     );
   return (
-    <div className="account">
-      <h1>{ru.account}</h1>
-      <p className="email">{session.user.email}</p>
-      {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {trust && (
-        <button data-end-session disabled={busy} onClick={lock}>
-          {ru.lock}
+    <div className="workspace">
+      <div className="topline">
+        <span className="wordmark">MintyFlow</span>
+        {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
+        <button className="profile secondary" aria-label={ru.account} onClick={() => setProfile(true)}>
+          {session.user.email}
         </button>
+      </div>
+      <Workspace key={session.user.email} />
+      {profile && (
+        <Dialog close={() => setProfile(false)}>
+          <div className="account">
+            <h1>{ru.account}</h1>
+            <p className="email">{session.user.email}</p>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            {trust && (
+              <button data-end-session disabled={busy} onClick={lock}>
+                {ru.lock}
+              </button>
+            )}
+            <button
+              className={trust ? 'secondary key-login' : ''}
+              onClick={() => {
+                setProfile(false);
+                setScreen('security');
+              }}
+            >
+              {ru.security}
+            </button>
+            <button
+              className="secondary key-login"
+              onClick={() => {
+                setProfile(false);
+                setScreen('devices');
+              }}
+            >
+              {ru.devices}
+            </button>
+            {install}
+            <button data-end-session className="plain" disabled={busy} onClick={logout}>
+              {ru.logout}
+            </button>
+            {children}
+          </div>
+        </Dialog>
       )}
-      <button className={trust ? 'secondary key-login' : ''} onClick={() => setScreen('security')}>
-        {ru.security}
-      </button>
-      <button className="secondary key-login" onClick={() => setScreen('devices')}>
-        {ru.devices}
-      </button>
-      {install}
-      <button data-end-session className="plain" disabled={busy} onClick={logout}>
-        {ru.logout}
-      </button>
-      {children}
     </div>
   );
 }

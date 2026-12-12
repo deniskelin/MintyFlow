@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
+import { portfolioTests } from './portfolios';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -47,6 +48,8 @@ test('only one concurrent registration becomes administrator and closes public s
   expect(await winner.json()).toMatchObject({ user: { isAdmin: true }, registrationOpen: false });
   expect((await post('register', { email: 'third@example.test', password })).status).toBe(409);
 });
+
+portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

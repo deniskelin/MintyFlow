@@ -1,0 +1,144 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { Access, AuthGuard, field } from './access.js';
+import { Database } from './database.js';
+import { Prisma } from './generated/prisma/client.js';
+
+const defaults = [
+  'Зарплата',
+  'Другие доходы',
+  'Продукты',
+  'Жильё',
+  'Транспорт',
+  'Здоровье',
+  'Досуг',
+  'Другие расходы',
+];
+const selection = {
+  id: true,
+  name: true,
+  color: true,
+  minimum: true,
+  categories: {
+    orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+    select: { id: true, name: true, archived: true },
+  },
+} satisfies Prisma.PortfolioSelect;
+
+function present(portfolio: Prisma.PortfolioGetPayload<{ select: typeof selection }>) {
+  return { ...portfolio, minimum: portfolio.minimum.toString(), role: 'OWNER' };
+}
+
+export function nameOf(body: unknown) {
+  const name = field(body, 'name').normalize().trim().replace(/\s+/gu, ' ');
+  if (!name || name.length > 80 || /\p{Cc}/u.test(name)) throw new BadRequestException();
+  return name;
+}
+function settings(body: unknown) {
+  const color = body && typeof body === 'object' && 'color' in body ? field(body, 'color') : '#059669';
+  const minimum = body && typeof body === 'object' && 'minimum' in body ? field(body, 'minimum') : '0';
+  if (!/^#[a-f\d]{6}$/i.test(color) || !/^\d{1,18}$/.test(minimum)) throw new BadRequestException();
+  return { name: nameOf(body), color, minimum: BigInt(minimum) };
+}
+
+export async function writable(tx: Prisma.TransactionClient, portfolioId: string, userId: string) {
+  const [portfolio] = await tx.$queryRaw<
+    { ownerId: string }[]
+  >`SELECT "ownerId" FROM "Portfolio" WHERE id=${portfolioId}::uuid FOR UPDATE`;
+  if (portfolio?.ownerId !== userId) throw new NotFoundException();
+}
+
+@Controller('api/portfolios')
+@UseGuards(AuthGuard)
+export class PortfoliosController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
+
+  @Get()
+  async list(@Headers('cookie') cookie: string) {
+    const { user } = await this.access.require(cookie);
+    const portfolios = await this.db.portfolio.findMany({
+      where: { ownerId: user.id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: selection,
+    });
+    return { onboarded: user.onboarded, portfolios: portfolios.map(present) };
+  }
+
+  @Post('skip')
+  @HttpCode(204)
+  async skip(@Headers('cookie') cookie: string) {
+    const { userId } = await this.access.require(cookie);
+    await this.db.user.update({ where: { id: userId }, data: { onboarded: true } });
+  }
+
+  @Post()
+  async create(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    const { userId } = await this.access.require(cookie);
+    const data = settings(body);
+    const [, portfolio] = await this.db.$transaction([
+      this.db.user.update({ where: { id: userId }, data: { onboarded: true } }),
+      this.db.portfolio.create({
+        data: {
+          ...data,
+          ownerId: userId,
+          categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
+        },
+        select: selection,
+      }),
+    ]);
+    return present(portfolio);
+  }
+
+  @Post(':id/settings')
+  @HttpCode(204)
+  async change(@Headers('cookie') cookie: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const { userId } = await this.access.require(cookie);
+    await this.db.$transaction(async (tx) => {
+      await writable(tx, id, userId);
+      await tx.portfolio.update({ where: { id }, data: settings(body) });
+    });
+  }
+
+  @Post([':id/categories', ':id/categories/:category'])
+  @HttpCode(204)
+  async category(
+    @Headers('cookie') cookie: string,
+    @Param('id', ParseUUIDPipe) portfolioId: string,
+    @Param('category', new ParseUUIDPipe({ optional: true })) id: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    const name = nameOf(body);
+    const data = { name, normalized: name.toLowerCase() };
+    const archived = body && typeof body === 'object' && 'archived' in body ? body.archived : undefined;
+    if (archived !== undefined && typeof archived !== 'boolean') throw new BadRequestException();
+    try {
+      await this.db.$transaction(async (tx) => {
+        await writable(tx, portfolioId, userId);
+        if (id) {
+          const result = await tx.category.updateMany({ where: { id, portfolioId }, data: { ...data, archived } });
+          if (!result.count) throw new NotFoundException();
+        } else await tx.category.create({ data: { ...data, portfolioId } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+        throw new ConflictException();
+      throw error;
+    }
+  }
+}

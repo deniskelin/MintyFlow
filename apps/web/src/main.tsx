@@ -4,6 +4,7 @@ import { ru } from './ru';
 import { Access } from './access';
 import '../../../docs/design/theme.css';
 import './style.css';
+import './workspace.css';
 
 type Status = 'checking' | 'online' | 'api-down' | 'db-down';
 
@@ -47,7 +48,6 @@ function SystemStatus() {
       <button className="secondary" disabled={busy} onClick={() => setStatus('checking')}>
         {ru.retry}
       </button>
-      <footer>{ru.deferred}</footer>
     </section>
   );
 }

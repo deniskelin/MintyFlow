@@ -27,6 +27,33 @@ model User {
   passkeys     Passkey[]
   backups      BackupCode[]
   reset        PasswordReset?
+  onboarded    Boolean   @default(false)
+  owned        Portfolio[]
+}
+
+model Portfolio {
+  id         String     @id @default(uuid()) @db.Uuid
+  ownerId    String     @db.Uuid
+  owner      User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name       String
+  color      String
+  minimum    BigInt     @default(0)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  categories Category[]
+
+  @@index([ownerId])
+}
+
+model Category {
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  name        String
+  normalized  String
+  archived    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([portfolioId, normalized])
 }
 
 model Passkey {

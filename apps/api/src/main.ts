@@ -1,37 +1,28 @@
 import 'reflect-metadata';
-import { readFileSync } from 'node:fs';
 import {
-  Controller, Get, Header, Module, OnApplicationShutdown, ServiceUnavailableException,
+  Controller, Get, Header, Module, ServiceUnavailableException,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { Pool } from 'pg';
+import { Database } from './database.js';
+import { AuthController } from './auth.js';
 
 @Controller('api')
-class HealthController implements OnApplicationShutdown {
-  private readonly pool = new Pool({
-    password: readFileSync(process.env.PGPASSWORD_FILE!, 'utf8').trim(),
-    connectionTimeoutMillis: 1500,
-    query_timeout: 1500,
-    max: 2,
-  }).on('error', () => console.error('Потеряно соединение с базой данных'));
+class HealthController {
+  constructor(private readonly db: Database) {}
 
   @Get('health')
   @Header('Cache-Control', 'no-store')
   async check() {
     try {
-      await this.pool.query('SELECT 1');
+      await this.db.$queryRaw`SELECT 1`;
       return { status: 'ok', database: 'ok' };
     } catch {
       throw new ServiceUnavailableException({ status: 'unavailable', database: 'error' });
     }
   }
-
-  async onApplicationShutdown() {
-    await this.pool.end();
-  }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({ controllers: [HealthController, AuthController], providers: [Database] })
 class AppModule {}
 
 async function start() {

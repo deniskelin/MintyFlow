@@ -1,0 +1,25 @@
+services:
+  db:
+    volumes: !override
+      - credentials:/run/mintyflow:ro
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  api:
+    environment:
+      APP_ORIGIN: http://web:8080
+  web:
+    ports: !reset []
+  test:
+    build:
+      context: .
+      target: dependencies
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    volumes:
+      - ./apps/api/test:/workspace/apps/api/test:ro
+    networks: [app]
+    depends_on:
+      web:
+        condition: service_healthy
+    command: ["pnpm", "--filter", "@mintyflow/api", "test:integration"]

@@ -2,21 +2,27 @@
   "name": "@mintyflow/api",
   "private": true,
   "scripts": {
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "test:integration": "vitest run test/auth.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },
   "devDependencies": {
+    "@types/express": "5.0.6",
     "@types/node": "^24.0.0",
     "@types/pg": "8.23.1",
-    "typescript": "5.9.3"
+    "prisma": "7.10.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }

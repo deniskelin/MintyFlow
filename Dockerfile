@@ -9,9 +9,21 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --registry="$NPM_REGISTRY"
 
-FROM dependencies AS api-build
+FROM dependencies AS migration
+RUN apt-get -o Acquire::Retries=1 update && apt-get install -y --no-install-recommends openssl
+COPY apps/api/prisma.config.ts apps/api/
+COPY apps/api/prisma apps/api/prisma
+ARG PRISMA_ENGINES_MIRROR=https://binaries.prisma.sh
+RUN pnpm --filter @mintyflow/api exec prisma generate
+USER node
+WORKDIR /workspace/apps/api
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+
+FROM migration AS api-build
+USER root
+WORKDIR /workspace
 COPY apps/api apps/api
-RUN pnpm --filter @mintyflow/api build
+RUN pnpm --filter @mintyflow/api exec tsc
 
 FROM dependencies AS api-deps
 WORKDIR /runtime

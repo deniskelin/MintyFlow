@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ru } from './ru';
+
+type Session =
+  | { user: null; registrationOpen: boolean }
+  | { user: { email: string; isAdmin: boolean }; expiresAt: string };
+
+function Credentials({ register, onSession }: {
+  register: boolean;
+  onSession: (session: Session) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(register ? '/api/auth/register' : '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (response.ok) onSession(await response.json());
+      else if (response.status === 401) setError(ru.invalid);
+      else if (response.status === 429) setError(ru.tooMany);
+      else if (response.status === 400) setError(ru.checkInput);
+      else if (response.status === 409) {
+        form.reset();
+        setVisible(false);
+        onSession({ user: null, registrationOpen: false });
+        setError(ru.closed);
+      } else setError(ru.connectionError);
+    } catch {
+      setError(ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h1>{register ? ru.setup : ru.loginTitle}</h1>
+      {register && <p>{ru.introduction}</p>}
+      <label htmlFor="email">{ru.email}</label>
+      <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
+      <label htmlFor="password">{ru.password}</label>
+      <div className="password">
+        <input id="password" name="password" required type={visible ? 'text' : 'password'}
+          autoComplete={register ? 'new-password' : 'current-password'}
+          aria-describedby={register ? 'hint' : undefined} minLength={register ? 15 : 1} />
+        <button className="reveal" type="button" aria-label={visible ? ru.hide : ru.reveal}
+          onClick={() => setVisible(!visible)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+            {visible && <path d="M3 3L21 21" />}
+          </svg>
+        </button>
+      </div>
+      {register && <small id="hint">{ru.passwordHint}</small>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <button disabled={busy}>{busy ? ru.wait : register ? ru.create : ru.login}</button>
+    </form>
+  );
+}
+
+export function Access({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const revision = useRef(0);
+  const signingOut = useRef(false);
+
+  async function refresh() {
+    if (signingOut.current) return;
+    const request = ++revision.current;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/session', { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error();
+      const current = await response.json();
+      if (request === revision.current) {
+        setError('');
+        setSession(current);
+      }
+    } catch {
+      if (request === revision.current) {
+        setSession(null);
+        setError(ru.connectionError);
+      }
+    } finally {
+      if (request === revision.current) setBusy(false);
+    }
+  }
+
+  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    if (!session?.user) return;
+    const delay = Math.max(1000, Date.parse(session.expiresAt) - Date.now() + 100);
+    const timer = window.setTimeout(refresh, delay);
+    function onVisibility() {
+      if (!document.hidden) void refresh();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [session]);
+
+  async function logout() {
+    signingOut.current = true;
+    ++revision.current;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error();
+      setError('');
+      setSession({ user: null, registrationOpen: false });
+    } catch {
+      setError(ru.logoutError);
+    } finally {
+      signingOut.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!session) return busy ? <p role="status">{ru.checking}</p> : (
+    <div>
+      <p className="error" role="alert">{error}</p>
+      <button onClick={refresh}>{ru.retry}</button>
+    </div>
+  );
+  if (!session.user) return <Credentials register={session.registrationOpen} onSession={setSession} />;
+  return (
+    <div className="account">
+      <h1>{ru.account}</h1>
+      <p className="email">{session.user.email}</p>
+      {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <button disabled={busy} onClick={logout}>{ru.logout}</button>
+      {children}
+    </div>
+  );
+}

@@ -11,3 +11,4 @@ test-results/
 backups/
 .local/
 docs/mintyflow-prototype.html
+apps/api/src/generated/

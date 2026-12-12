@@ -25,3 +25,12 @@ run = "docker compose down"
 [tasks.restart]
 description = "Перезапустить все сервисы с проверкой готовности"
 run = ["docker compose down", "docker compose up --detach --wait --wait-timeout 120"]
+
+[tasks.test]
+description = "Проверить авторизацию с временной базой PostgreSQL"
+run = [
+  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
+  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml build",
+  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm test",
+  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
+]

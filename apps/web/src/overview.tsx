@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, rubles } from './finance';
+import { CreditSummary } from './bank';
 import { Metrics } from './accounts';
 import type { Data } from './workspace';
 
@@ -65,6 +66,7 @@ export function Overview({
           </label>
         </div>
       </section>
+      <CreditSummary date={date} items={active.filter((p) => data.selection.includes(p.id))} />
       <section className="sheet">
         <h2>{ru.flags.free}</h2>
         {!data.selection.length && <p>{ru.noSelection}</p>}

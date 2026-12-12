@@ -482,6 +482,15 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(page.locator('.cards')).toContainText('18.01.2027');
     await expect(page.locator('.cards')).toContainText('1 800 ₽');
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/cards.png' });
+    await button('Сверить с банком').click();
+    await fill('free', '35000');
+    await fill('interest', '125');
+    await button('Сравнить с прогнозом').click();
+    await expect(page.getByRole('dialog')).toContainText('40 000 ₽ → 35 000 ₽');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/statement.png' });
+    await button('Подтвердить сверку').click();
+    await expect(page.locator('.cards')).toContainText('История сверок (1)');
+    await expect(page.locator('.cards')).toContainText('Оценка процентов · 125 ₽');
   });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();

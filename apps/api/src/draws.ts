@@ -80,7 +80,7 @@ export async function syncDraws(tx: Tx, portfolioId: string, card: Account, t: P
       },
     });
     const available = charges.reduce((sum, c) => sum + (c.date <= date ? c.amount : 0n), card.limit + card.balance);
-    const free = allowance(t, date, usage).free;
+    const free = t.applies.includes('WITHDRAW') ? allowance(t, date, usage).free : card.limit;
     const result = payment ? testRule(t, d, payment, date, available, free) : { value: 0n, fee: 0n, blocked: true };
     const { value, fee } = result;
     const blocked = result.blocked || !destination || destination.opening > date || date < card.opening;
@@ -133,7 +133,7 @@ export async function syncDraws(tx: Tx, portfolioId: string, card: Account, t: P
   const { used, free, next } = allowance(t, today(), usage);
   return {
     draws,
-    usage: { used: String(used), free: String(free), next },
+    usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },
     links: payments.map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
   };
 }

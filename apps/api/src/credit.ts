@@ -10,9 +10,13 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
+import { today } from './schedule.js';
 import { randomUUID } from 'node:crypto';
 import { syncDraws, validateDraws } from './draws.js';
 import {
+  estimatedInterest,
+  creditAlerts,
   type Draw,
   type Limits,
   obligations,
@@ -25,12 +29,18 @@ import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
 import { accessible, writable, lock } from './portfolio-access.js';
 import { dateOnly } from './accounts.js';
-import { amount, reference } from './operations.js';
+import { balanceAt, amount, reference } from './operations.js';
 import type { Account, Prisma } from './generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 type Input = Record<string, unknown>;
 export type Policy = Terms &
   Limits & {
+    annual: number;
+    interest: string;
+    paymentDue: string;
+    reminders: number[];
+    graceDays: number[];
+    alerts: string[];
     draws: Draw[];
     source: string | null;
     planning: 'AUTO' | 'OFFER' | 'ONLY';
@@ -56,6 +66,11 @@ function strings(v: unknown, allowed: string[]) {
   if (!Array.isArray(v) || v.length > allowed.length || v.some((x) => !allowed.includes(x)))
     throw new BadRequestException();
   return v as string[];
+}
+const allAlerts = ['PAYMENT', 'GRACE', 'SHORT', 'CAP', 'LIMIT', 'BLOCK', 'CHANGE', 'OVERDUE'];
+function offsets(value: unknown) {
+  if (!Array.isArray(value) || value.length > 60) throw new BadRequestException();
+  return value.map((n) => integer(n, 0, 0, 365));
 }
 function policy(v: Input, authorId: string): Policy {
   const source = reference(v, 'source');
@@ -99,6 +114,12 @@ function policy(v: Input, authorId: string): Policy {
   });
   if (BigInt(money(v.high)) && BigInt(money(v.high)) < BigInt(money(v.low))) throw new BadRequestException();
   return {
+    annual: integer(v.annual, 0, 0, 100000),
+    interest: v.interest == null || v.interest === '' ? '' : money(v.interest),
+    paymentDue: v.paymentDue ? dateOnly(field(v, 'paymentDue')) : '',
+    reminders: offsets(v.reminders ?? [7, 3, 1]),
+    graceDays: offsets(v.graceDays ?? [14, 7, 3, 1]),
+    alerts: strings(v.alerts ?? allAlerts, allAlerts),
     draws,
     period: choice(v.period, ['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE'] as const),
     days: integer(v.days, 30, 1, 3660),
@@ -129,6 +150,7 @@ function policy(v: Input, authorId: string): Policy {
 const include = { payments: true };
 type Row = Prisma.OperationGetPayload<{ include: typeof include }>;
 function eventsFor(account: Account, t: Policy, rows: Row[]) {
+  const snapshot = lastStatement(account);
   const events: CreditEvent[] = [];
   for (const o of rows) {
     const kind =
@@ -143,10 +165,20 @@ function eventsFor(account: Account, t: Policy, rows: Row[]) {
             : 'PURCHASE';
     const target = t.targets[o.group ?? ''];
     for (const p of o.payments)
-      if (p.accountId === account.id && p.date >= t.start)
+      if (
+        p.accountId === account.id &&
+        p.date >= t.start &&
+        (!snapshot || p.date > snapshot.date || p.createdAt.toISOString() > snapshot.at)
+      )
         events.push({ date: p.date, amount: p.amount, kind, planned: false, target });
     const { outstanding } = progress(o);
-    if (!o.creditKey && outstanding && o.accountId === account.id && o.due >= t.start)
+    if (
+      !o.creditKey &&
+      outstanding &&
+      o.accountId === account.id &&
+      o.due >= t.start &&
+      (!snapshot || o.due >= snapshot.date)
+    )
       events.push({ date: o.due, amount: outstanding, kind, planned: true, target });
   }
   return events;
@@ -159,6 +191,7 @@ async function syncPayment(
   rows: Row[],
   due: string,
   value: bigint,
+  paymentDate: string,
 ) {
   const creditKey = account.id + '/' + due;
   const linked = rows.find((o) => o.creditKey === creditKey && o.kind === 'TRANSFER_IN' && !o.closed);
@@ -166,6 +199,8 @@ async function syncPayment(
     if (linked.cancelled || linked.purgeAt) return;
     const total = value + progress(linked).paid;
     const group = linked.group!;
+    if (value && linked.planned !== paymentDate && linked.due === linked.planned)
+      await tx.operation.updateMany({ where: { group }, data: { planned: paymentDate, due: paymentDate } });
     if (!value) {
       if (!linked.suspended)
         await tx.operation.updateMany({
@@ -186,8 +221,8 @@ async function syncPayment(
     portfolioId,
     authorId: t.authorId,
     transfer: 'REPAY',
-    planned: due,
-    due,
+    planned: paymentDate,
+    due: paymentDate,
     amount: value,
     group: randomUUID(),
     name: '',
@@ -198,6 +233,9 @@ async function syncPayment(
     select: { position: true },
   });
   await tx.operation.create({ data: { ...data, position, accountId: account.id, kind: 'TRANSFER_IN' } });
+}
+function lastStatement(account: Account) {
+  return (account.statements as { date: string; at: string }[]).at(-1);
 }
 async function calculate(tx: Tx, portfolioId: string, account: Account) {
   const t = policy(account.credit as Input, (account.credit as Policy).authorId);
@@ -226,7 +264,24 @@ async function calculate(tx: Tx, portfolioId: string, account: Account) {
         .reduce((a, p) => a + signed(o.kind, p.amount), 0n),
     account.balance,
   );
-  const bills = obligations(t, -opening, events);
+  const bills = obligations(t, lastStatement(account) ? 0n : -opening, events, !!lastStatement(account));
+  const now = today();
+  const balance = await balanceAt(tx, account, now);
+  const active = bills.find((b) => b.amount > b.paid);
+  const minimum = active && active.minimum > active.paid ? active.minimum - active.paid : 0n;
+  const alerts = creditAlerts(bills, now, minimum ? t.paymentDue || active!.due : '', t.reminders, t.graceDays);
+  const costs = rows
+    .filter((o) => !o.purgeAt && (o.kind === 'FEE' || o.kind === 'INTEREST'))
+    .flatMap((o) =>
+      o.payments
+        .filter((p) => p.accountId === account.id)
+        .map((p) => ({
+          date: p.date,
+          fee: o.kind === 'FEE' ? String(p.amount) : '0',
+          interest: o.kind === 'INTEREST' ? String(p.amount) : '0',
+        })),
+    );
+  let changed = false;
   const source = t.source
     ? await tx.account.findFirst({ where: { id: t.source, archivedOn: null, type: { portfolioId } } })
     : null;
@@ -236,6 +291,16 @@ async function calculate(tx: Tx, portfolioId: string, account: Account) {
   ]);
   for (const due of dues) {
     const bill = bills.find((b) => b.due === due);
+    const previous = rows.find(
+      (o) =>
+        o.creditKey === account.id + '/' + due &&
+        o.kind === 'TRANSFER_IN' &&
+        !o.suspended &&
+        !o.closed &&
+        !o.cancelled,
+    );
+    if (previous && bill && progress(previous).outstanding !== bill.remaining) changed = true;
+    const paymentDate = t.strategy === 'MIN' && active?.due === due && t.paymentDue ? t.paymentDue : due;
     await syncPayment(
       tx,
       portfolioId,
@@ -243,11 +308,18 @@ async function calculate(tx: Tx, portfolioId: string, account: Account) {
       t,
       rows,
       due,
-      t.planning === 'AUTO' && source && source.opening <= due && bill ? bill.remaining : 0n,
+      t.planning === 'AUTO' && source && source.opening <= paymentDate && bill ? bill.remaining : 0n,
+      paymentDate,
     );
   }
   return {
     ...(await syncDraws(tx, portfolioId, account, t)),
+    debt: String(balance < 0n ? -balance : 0n),
+    available: String(account.limit + balance),
+    minimum: String(minimum),
+    interest: t.interest || String(estimatedInterest(bills, now, t.annual)),
+    costs,
+    alerts: [...alerts, ...(changed ? ['CHANGE'] : [])].filter((a) => t.alerts.includes(a)),
     id: account.id,
     bills: bills.map((b) => ({
       ...b,
@@ -294,6 +366,109 @@ export class CreditController {
     private readonly db: Database,
     private readonly access: Access,
   ) {}
+  @Post(':id/statement')
+  async reconcile(
+    @Headers('cookie') cookie: string,
+    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Input,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    return this.db.$transaction(
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        const account = await tx.account.findFirst({
+          where: { id, archivedOn: null, type: { portfolioId, base: 'CREDIT' } },
+        });
+        if (!account || !account.credit) throw new NotFoundException();
+        if (account.creditRevision !== body.revision) throw new ConflictException();
+        const report = await calculate(tx, portfolioId, account);
+        const t = policy(account.credit as Input, userId);
+        const date = today();
+        const bill = report.bills.find((b) => BigInt(b.paid) < BigInt(b.amount));
+        const previous = {
+          debt: report.debt,
+          available: report.available,
+          minimum: report.minimum,
+          interest: report.interest,
+          free: report.usage.free,
+          due: bill?.due ?? date,
+          grace: bill ? String(BigInt(bill.amount) - BigInt(bill.paid)) : '0',
+        };
+        const current = {
+          debt: money(body.debt),
+          available: money(body.available),
+          minimum: money(body.minimum),
+          interest: money(body.interest),
+          free: money(body.free),
+          due: dateOnly(field(body, 'due')),
+          grace: money(body.grace),
+        };
+        if (
+          Object.keys(current).some((key) => body[key] === undefined) ||
+          date < account.opening ||
+          BigInt(current.free) > BigInt(t.cap) ||
+          BigInt(current.grace) > BigInt(current.debt) ||
+          BigInt(current.minimum) > BigInt(current.debt) ||
+          current.due < account.opening
+        )
+          throw new BadRequestException();
+        const charged = body.charged === true;
+        if (body.confirm !== true) return { previous, current, charged };
+        if (!isDeepStrictEqual(previous, body.expected)) throw new ConflictException();
+        const balance = await balanceAt(tx, account, date);
+        const interest = charged ? BigInt(current.interest) : 0n;
+        const delta = -BigInt(current.debt) - balance + interest;
+        const record = async (kind: 'ADJUST_UP' | 'ADJUST_DOWN' | 'INTEREST', value: bigint) => {
+          if (!value) return;
+          await tx.operation.create({
+            data: {
+              portfolioId,
+              authorId: userId,
+              kind,
+              accountId: id,
+              amount: value,
+              planned: date,
+              due: date,
+              closed: true,
+              name: kind === 'INTEREST' ? 'Проценты по кредиту' : '',
+              comment: 'Сверка с банком',
+              payments: { create: { authorId: userId, accountId: id, amount: value, date } },
+            },
+          });
+        };
+        await record('INTEREST', interest);
+        await record(delta > 0n ? 'ADJUST_UP' : 'ADJUST_DOWN', delta > 0n ? delta : -delta);
+        const statements = [
+          ...(account.statements as Prisma.JsonArray),
+          { previous, current, date, charged, at: new Date().toISOString(), userId },
+        ];
+        const credit: Policy = {
+          ...t,
+          authorId: userId,
+          minimum: current.minimum,
+          interest: current.interest,
+          reset: date,
+          used: String(BigInt(t.cap) - BigInt(current.free)),
+          manual: [
+            ...(BigInt(current.grace) ? [{ due: current.due, amount: current.grace }] : []),
+            ...t.manual.filter((b) => b.due !== previous.due && b.due !== current.due && b.due > date),
+          ],
+        };
+        const updated = await tx.account.update({
+          where: { id },
+          data: {
+            credit,
+            statements,
+            limit: BigInt(current.debt) + BigInt(current.available),
+            creditRevision: { increment: 1 },
+          },
+        });
+        return calculate(tx, portfolioId, updated);
+      },
+      { timeout: 20000 },
+    );
+  }
   @Post(':id')
   async save(
     @Headers('cookie') cookie: string,
@@ -311,7 +486,8 @@ export class CreditController {
         if (!account) throw new NotFoundException();
         if (account.creditRevision !== body.revision) throw new ConflictException();
         const credit = policy(body, userId);
-        if (credit.start < account.opening) throw new BadRequestException();
+        if (credit.start < account.opening || (credit.paymentDue && credit.paymentDue < credit.start))
+          throw new BadRequestException();
         if (
           credit.source &&
           !(await tx.account.findFirst({

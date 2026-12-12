@@ -135,3 +135,31 @@ test('limits reset at boundaries and amount rules respect available credit', () 
     assert.deepEqual(result, { used: 300n, free: 3700n, next });
   }
 });
+import { estimatedInterest, creditAlerts } from '../dist/index.js';
+test('overdue estimates use only unpaid principal, reminder intervals can be disabled', () => {
+  const bills = [
+    { due: '2026-12-11', amount: 400000n, paid: 35000n },
+    { due: '2026-12-15', amount: 100n, paid: 0n },
+  ];
+  assert.equal(estimatedInterest(bills, '2026-12-12', 3650), 365n);
+  assert.deepEqual(creditAlerts(bills, '2026-12-12', '2026-12-19', [7, 3, 1], [14, 7, 3, 1]), [
+    'PAYMENT',
+    'OVERDUE',
+    'GRACE',
+  ]);
+  assert.deepEqual(creditAlerts([], '2026-12-12', '2026-12-19', [], []), []);
+});
+test('the bank minimum replaces the formula for the reconciled deadline only', () => {
+  const t = {
+    ...config,
+    minimum: '50',
+    manual: [
+      { due: '2026-12-15', amount: '10000' },
+      { due: '2027-01-15', amount: '10000' },
+    ],
+  };
+  assert.deepEqual(
+    obligations(t, 0n, [], true).map((b) => b.minimum),
+    [50n, 500n],
+  );
+});

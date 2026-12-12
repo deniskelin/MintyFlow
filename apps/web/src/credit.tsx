@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
 import { Dialog, finance, kopecks, rubles } from './finance';
+import { Bank, Costs, Warnings, AlertFields } from './bank';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './credit.css';
@@ -17,6 +18,12 @@ type Draw = {
   value: string;
 };
 export type Policy = {
+  annual: number;
+  interest: string;
+  paymentDue: string;
+  reminders: number[];
+  graceDays: number[];
+  alerts: string[];
   draws: Draw[];
   period: keyof typeof ru.drawPeriods;
   days: number;
@@ -44,7 +51,13 @@ export type Policy = {
   targets: Record<string, string>;
 };
 export type CreditReport = {
-  usage: { used: string; free: string; next: string };
+  debt: string;
+  available: string;
+  minimum: string;
+  interest: string;
+  alerts: string[];
+  costs: { date: string; fee: string; interest: string }[];
+  usage: { used: string; free: string; next: string; exceeded: boolean };
   links: { group: string; date: string; amount: string }[];
   draws: { date: string; group: string; value: string; fee: string; blocked: boolean; over: boolean }[];
   id: string;
@@ -110,8 +123,18 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         applies: f.getAll('applies'),
         reset: v.reset ?? t?.reset,
         used: v.reset !== t?.reset && v.reset ? '0' : t?.used,
+        annual: Number(kopecks(v.annual)),
+        interest: v.interest ? kopecks(v.interest) : '',
+        alerts: f.getAll('alerts'),
+        reminders: v.reminders.split(',').filter(Boolean).map(Number),
+        graceDays: v.graceDays.split(',').filter(Boolean).map(Number),
         revision: card.creditRevision,
-        manual: mode === 'MANUAL' ? manual.map((b) => ({ ...b, amount: kopecks(b.amount) })) : [],
+        manual:
+          mode === 'MANUAL'
+            ? manual.map((b) => ({ ...b, amount: kopecks(b.amount) }))
+            : card.statements.length
+              ? t?.manual
+              : [],
         targets: Object.fromEntries(
           Object.entries(v)
             .filter(([k, val]) => k.startsWith('target-') && val)
@@ -240,6 +263,17 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         )}
         {strategy === 'FIXED' && <Money name="fixed" title={ru.cardFixed} value={t?.fixed} />}
         <Money name="rate" title={ru.cardRate} value={String(t?.rate ?? 500)} />
+        <label>
+          {ru.paymentDue}
+          <input name="paymentDue" type="date" defaultValue={t?.paymentDue} />
+        </label>
+        <Money name="annual" title={ru.annualRate} value={String(t?.annual ?? 0)} />
+        <label>
+          {ru.interestCorrection}
+          <input name="interest" inputMode="decimal" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
+        </label>
+        <small>{ru.interestHint}</small>
+        <AlertFields policy={t} />
         <Money name="minimum" title={ru.cardMinimum} value={t?.minimum} />
         <details>
           <summary>{ru.drawLimits}</summary>
@@ -359,10 +393,10 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
           {ru.drawTitle} · {label(d.date)} · {rubles(d.value)}
           <br />
           {ru.drawPrice} · {rubles(d.fee)}
-          {d.over && <p>{ru.drawOver}</p>}
           {d.blocked && (
             <p role="alert">
-              {ru.drawBlocked}. {ru.drawConditionHint}
+              {ru.drawBlocked}
+              {t.alerts?.includes('BLOCK') && '. ' + ru.drawConditionHint}
             </p>
           )}
         </div>
@@ -529,6 +563,13 @@ export function CreditCards(props: Props) {
               {rubles(card.limit)}
             </small>
             {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
+            {report && (
+              <>
+                <Warnings card={card} item={item} report={report} />
+                <Bank card={card} report={report} item={item} reload={reload} />
+                <Costs reports={[report]} date={date} />
+              </>
+            )}
             {report && !open?.length && <p>{ru.cardNoBills}</p>}
             {open?.map((b) => (
               <details key={b.due}>

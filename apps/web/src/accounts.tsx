@@ -16,6 +16,7 @@ type AccountType = {
   icon: string | null;
 };
 export type Account = {
+  statements: import('./bank').Statement[];
   credit: import('./credit').Policy | null;
   creditRevision: number;
   archivedOn: string | null;

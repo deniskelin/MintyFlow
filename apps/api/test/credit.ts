@@ -77,5 +77,35 @@ export function creditTests(cookie: () => string) {
     const blocked = await state();
     expect(blocked.credits[0].draws[0].blocked).toBe(true);
     expect(blocked.rows.some((r: { transfer: string }) => r.transfer === 'WITHDRAW')).toBe(false);
+    const bank = path + '/statement';
+    const values = {
+      revision: 2,
+      debt: '15100000',
+      available: '14900000',
+      minimum: '250000',
+      grace: '15000000',
+      due: '2026-12-27',
+      free: '3000000',
+      interest: '100000',
+      charged: true,
+    };
+    const before = await (await call(bank, values)).json();
+    expect(before.previous.debt).toBe('15000000');
+    expect((await state()).accounts.find((a: { id: string }) => a.id === to).statements).toEqual([]);
+    const save = { ...values, confirm: true, expected: before.previous };
+    expect((await call(bank, { ...save, expected: {} })).status).toBe(409);
+    expect((await call(bank, save)).status).toBe(201);
+    expect((await call(bank, save)).status).toBe(409);
+    const reconciled = await state();
+    const card = reconciled.accounts.find((a: { id: string }) => a.id === to);
+    expect(card.statements).toHaveLength(1);
+    expect(reconciled.credits[0]).toMatchObject({
+      debt: '15100000',
+      minimum: '250000',
+      usage: { free: '3000000' },
+      interest: '100000',
+    });
+    expect(reconciled.credits[0].bills[0]).toMatchObject({ due: '2026-12-27', amount: '15000000', paid: '0' });
+    expect(reconciled.credits[0].costs.some((c: { interest: string }) => c.interest === '100000')).toBe(true);
   });
 }

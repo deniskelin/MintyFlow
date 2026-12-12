@@ -18,7 +18,7 @@ export const plusDays = (date: string, days: number) =>
   new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000;
 export const portion = (amount: bigint, rate: number) => (amount * BigInt(rate) + 5000n) / 10000n;
-export function obligations(t: Terms, opening: bigint, events: CreditEvent[]) {
+export function obligations(t: Terms, opening: bigint, events: CreditEvent[], reconciled = false) {
   const bills: { due: string; amount: bigint; paid: bigint; covered: bigint }[] = [];
   const charge = (due: string, value: bigint) => {
     const found = bills.find((b) => b.due === due);
@@ -29,7 +29,7 @@ export function obligations(t: Terms, opening: bigint, events: CreditEvent[]) {
     }
   };
   const manual = t.mode === 'MANUAL';
-  if (manual) for (const m of t.manual) charge(m.due, BigInt(m.amount));
+  if (manual || reconciled) for (const m of t.manual) charge(m.due, BigInt(m.amount));
   let first = '',
     credit = 0n;
   const stream = [...events].sort((a, b) => a.date.localeCompare(b.date));
@@ -71,7 +71,12 @@ export function obligations(t: Terms, opening: bigint, events: CreditEvent[]) {
   }
   let debt = bills.reduce((sum, b) => sum + b.amount - b.paid, 0n);
   return bills.map((b) => {
-    const minimum = min(b.amount, max(BigInt(t.minimum), portion(b.amount, t.rate)));
+    const minimum = min(
+      b.amount,
+      reconciled && b.due === t.manual[0]?.due
+        ? BigInt(t.minimum)
+        : max(BigInt(t.minimum), portion(b.amount, t.rate)),
+    );
     const targets = {
       GRACE: b.amount,
       MIN: minimum,
@@ -162,4 +167,29 @@ export function drawPlan(
     if (BigInt(t.high)) fee = min(BigInt(t.high), fee);
   }
   return { date, value, blocked: paid < threshold || !value || value + fee > available, fee };
+}
+type Outstanding = { due: string; amount: bigint; paid: bigint };
+export function estimatedInterest(bills: Outstanding[], date: string, annual: number) {
+  const units = bills.reduce(
+    (sum, b) => sum + (b.amount - b.paid) * BigInt(Math.max(0, daysBetween(b.due, date))),
+    0n,
+  );
+  return (units * BigInt(annual) + 1825000n) / 3650000n;
+}
+export function creditAlerts(
+  bills: Outstanding[],
+  date: string,
+  payment: string,
+  reminders: number[],
+  grace: number[],
+) {
+  const alerts = new Set<string>();
+  if (payment && reminders.includes(daysBetween(date, payment))) alerts.add('PAYMENT');
+  for (const b of bills) {
+    if (b.amount <= b.paid) continue;
+    const left = daysBetween(date, b.due);
+    if (left < 0) alerts.add('OVERDUE');
+    if (grace.includes(left)) alerts.add('GRACE');
+  }
+  return [...alerts];
 }

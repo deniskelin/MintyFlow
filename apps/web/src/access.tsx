@@ -8,7 +8,7 @@ import { Dialog, clearInvite } from './finance';
 
 type Session =
   | { user: null; registrationOpen: boolean; locked?: boolean }
-  | { user: { email: string; isAdmin: boolean }; expiresAt: string; trustedUntil?: string };
+  | { user: { id: string; email: string; isAdmin: boolean }; expiresAt: string; trustedUntil?: string };
 
 function Credentials({
   first,
@@ -379,7 +379,7 @@ export function Access({ children }: { children: ReactNode }) {
           {session.user.email}
         </button>
       </div>
-      <Workspace key={session.user.email} invite={invite} />
+      <Workspace viewerId={session.user.id} key={session.user.email} invite={invite} />
       {profile && (
         <Dialog close={() => setProfile(false)}>
           <div className="account">

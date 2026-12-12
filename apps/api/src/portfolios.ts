@@ -199,6 +199,7 @@ export class PortfoliosController {
     @Query('today') today: string,
     @Query('months') count = '12',
     @Query('portfolio') portfolio?: string,
+    @Query('metric') metric?: string,
   ) {
     const { user } = await this.access.require(cookie);
     await ensureSeries(this.db, user.id);
@@ -225,13 +226,35 @@ export class PortfoliosController {
         type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
       ),
     );
+    if (
+      metric &&
+      !['free', 'available', 'savings', 'net', 'debt'].includes(metric) &&
+      !accounts.some((a) => a.id === metric)
+    )
+      throw new NotFoundException();
     return project(
       accounts,
       portfolios.flatMap((p) => p.operations),
       start,
       Number(count),
       today,
-    ).map(({ date, open, low, close, income, expense }) => ({
+      metric,
+    ).map(({ date, open, low, close, income, expense, steps, balances, freeLow, freeOpen, inflow, outflow }) => ({
+      ...(metric
+        ? {
+            steps: steps.map((s) => ({
+              ...s,
+              balance: String(s.balance),
+              free: String(s.free),
+              change: String(s.change),
+            })),
+            balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, String(v)])),
+            freeLow: String(freeLow),
+            freeOpen: String(freeOpen),
+            inflow: String(inflow),
+            outflow: String(outflow),
+          }
+        : {}),
       date,
       open: String(open),
       low: String(low),

@@ -232,7 +232,7 @@ function Details({
   );
 }
 
-export function Workspace({ invite }: { invite: string }) {
+export function Workspace({ invite, viewerId }: { invite: string; viewerId: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const [current, select] = useState('');
@@ -301,6 +301,7 @@ export function Workspace({ invite }: { invite: string }) {
       {!journal && selected && !overview && <CalendarNotice key={selected.id} item={selected} reload={reload} />}
       {selected && journal ? (
         <Journal
+          viewerId={viewerId}
           initialPage={journal}
           data={data}
           date={loadedDate}

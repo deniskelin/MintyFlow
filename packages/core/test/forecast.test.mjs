@@ -63,3 +63,33 @@ test('honours dated flags, prior activity, past due exclusions and horizon bound
   assert.equal(days[2].close, 14998000n);
   assert.equal(days.at(-1).close, 14998000n);
 });
+test('calendar measures payments and withdrawals separately from income and expenses', () => {
+  const card = {
+    ...cash,
+    id: 'c',
+    base: 'CREDIT',
+    limit: 30000000n,
+    balance: -20000000n,
+    rules: [{ since: cash.opening, free: true, creditMode: 'LIMIT' }],
+  };
+  const ops = [
+    { ...expense, accountId: 'a', kind: 'TRANSFER_OUT', group: 'g' },
+    { ...expense, id: 'x2', accountId: 'c', kind: 'TRANSFER_IN', group: 'g' },
+    { ...income, id: 'y2', accountId: 'c', kind: 'TRANSFER_OUT', group: 'h' },
+    { ...income, kind: 'TRANSFER_IN', group: 'h' },
+  ];
+  const day = (metric) => project([cash, card], ops, cash.opening, 1, cash.opening, metric)[12];
+  const free = day('free');
+  assert.deepEqual([free.inflow, free.outflow, free.income, free.expense], [10000000n, 20000000n, 0n, 0n]);
+  assert.deepEqual(
+    free.steps.map((s) => s.balance),
+    [-5000000n, 5000000n],
+  );
+  assert.equal(day('net').low, -5000000n);
+  assert.equal(day('debt').close, 10000000n);
+  assert.equal(day('savings').close, 0n);
+  assert.equal(day('available').open, 25000000n);
+  assert.equal(day('a').close, 5000000n);
+  assert.equal(day('c').close, -10000000n);
+  assert.equal(free.balances.c, -10000000n);
+});

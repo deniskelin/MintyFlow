@@ -7,7 +7,7 @@ import type { Portfolio } from './workspace';
 import './forecast.css';
 import { Spending, Warning } from './spending';
 
-type Day = { date: string; open: string; close: string; low: string; income: string; expense: string };
+import { Calendar, type Day, type View, shift, monday } from './calendar';
 function money(value: string) {
   return <strong className={BigInt(value) < 0n ? 'error' : ''}>{rubles(value)}</strong>;
 }
@@ -21,6 +21,9 @@ function periods(days: Day[]) {
   return [...result];
 }
 export function Forecast({
+  viewerId,
+  scope,
+  add,
   single,
   rows,
   month,
@@ -29,6 +32,9 @@ export function Forecast({
   open,
   title,
 }: {
+  viewerId: string;
+  scope: Portfolio[];
+  add?: (date: string) => void;
   single?: Portfolio;
   rows: Entry[];
   month: string;
@@ -37,6 +43,38 @@ export function Forecast({
   open: (r: Entry) => void;
   title: (r: Entry) => string;
 }) {
+  const storage = 'minty-calendar-' + viewerId;
+  const [view, changeView] = useState<View>(() => {
+    try {
+      const saved = localStorage.getItem(storage);
+      if (saved && Object.hasOwn(ru.calViews, saved)) return saved as View;
+    } catch {
+      return 'month';
+    }
+    return 'month';
+  });
+  const [metric, measure] = useState('free');
+  const [detail, density] = useState('normal');
+  const [focus, focusDay] = useState(today().startsWith(month) ? today() : month + '-01');
+  const selected = focus.startsWith(month) ? focus : month + '-01';
+  const accounts = scope.flatMap((p) =>
+    p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
+  );
+  const start =
+    view === 'week' ? monday(selected).slice(0, 7) : view === 'year' ? month.slice(0, 4) + '-01' : month;
+  function pickDay(date: string) {
+    focusDay(date);
+    setMonth(date.slice(0, 7));
+  }
+  function switchView(v: View) {
+    changeView(v);
+    expand(month);
+    try {
+      localStorage.setItem(storage, v);
+    } catch {
+      /* Хранилище браузера отключено. */
+    }
+  }
   const [months, horizon] = useState(12);
   const [days, show] = useState<Day[]>([]);
   const [expanded, expand] = useState(month);
@@ -48,7 +86,18 @@ export function Forecast({
   useEffect(() => {
     let active = true;
     fail('');
-    finance('/forecast?portfolio=' + id + '&start=' + month + '-01&today=' + current + '&months=' + months)
+    finance(
+      '/forecast?portfolio=' +
+        id +
+        '&start=' +
+        start +
+        '-01&today=' +
+        current +
+        '&months=' +
+        months +
+        '&metric=' +
+        metric,
+    )
       .then((result) => {
         if (active) show(result);
       })
@@ -58,7 +107,7 @@ export function Forecast({
     return () => {
       active = false;
     };
-  }, [id, month, current, months, rows]);
+  }, [id, start, current, months, rows, metric]);
   async function swap(first: Entry, second: Entry) {
     working(true);
     report('');
@@ -80,39 +129,132 @@ export function Forecast({
   const eligible = (r: Entry) => !r.actual && r.paid === '0' && r.at === r.date;
   return (
     <>
-      {single && !single.archived && <Spending item={single} open={open} title={title} />}
-      <div className="ledger-filters">
-        <div className="switcher">
-          {[12, 24, 36].map((n) => (
-            <button
-              key={n}
-              className="plain"
-              aria-pressed={months === n}
-              onClick={() => {
-                if (n !== months) show([]);
-                horizon(n);
-              }}
-            >
-              {n} {ru.monthsShort}
-            </button>
+      <div className="cal-controls">
+        <select aria-label={ru.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
+          {Object.entries(ru.calViews).map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
           ))}
-        </div>
-        <input
-          aria-label={ru.month}
-          type="month"
-          value={month}
-          min="0001-01"
-          max="9996-12"
-          onChange={(event) => {
-            if (event.target.value && event.target.validity.valid) setMonth(event.target.value);
+        </select>
+        <select
+          aria-label={ru.calMetric}
+          value={metric}
+          onChange={(e) => {
+            measure(e.target.value);
+            show([]);
           }}
-        />
-        <small>{ru.forecastBasis}</small>
+        >
+          {Object.entries(ru.calMetrics).map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+          <optgroup label={ru.calAccount}>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+        {view !== 'list' && view !== 'year' && (
+          <select aria-label={ru.calDetail} value={detail} onChange={(e) => density(e.target.value)}>
+            {Object.entries(ru.calDetails).map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
+      {view !== 'list' && (
+        <div className="cal-period">
+          <button className="plain" aria-label={ru.calPrev} onClick={() => pickDay(shift(selected, view, -1))}>
+            ‹
+          </button>
+          <input
+            aria-label={ru.month}
+            type="month"
+            value={month}
+            min="0001-01"
+            max="9996-12"
+            onChange={(e) => {
+              if (e.target.value && e.target.validity.valid) pickDay(e.target.value + '-01');
+            }}
+          />
+          <button className="plain" aria-label={ru.calForward} onClick={() => pickDay(shift(selected, view, 1))}>
+            ›
+          </button>
+          <button className="secondary" onClick={() => pickDay(today())}>
+            {ru.calToday}
+          </button>
+        </div>
+      )}
+      {view === 'list' && (
+        <>
+          {single && !single.archived && <Spending item={single} open={open} title={title} />}
+          <div className="ledger-filters">
+            <div className="switcher">
+              {[12, 24, 36].map((n) => (
+                <button
+                  key={n}
+                  className="plain"
+                  aria-pressed={months === n}
+                  onClick={() => {
+                    if (n !== months) show([]);
+                    horizon(n);
+                  }}
+                >
+                  {n} {ru.monthsShort}
+                </button>
+              ))}
+            </div>
+            <input
+              aria-label={ru.month}
+              type="month"
+              value={month}
+              min="0001-01"
+              max="9996-12"
+              onChange={(event) => {
+                if (event.target.value && event.target.validity.valid) {
+                  setMonth(event.target.value);
+                  expand(event.target.value);
+                }
+              }}
+            />
+            <small>{ru.forecastBasis}</small>
+          </div>
+        </>
+      )}
       {failed ? (
         <p role="alert">{failed}</p>
-      ) : !days.length ? (
+      ) : !days.length || !days[0].date.startsWith(start) ? (
         <p>{ru.calculating}</p>
+      ) : view !== 'list' ? (
+        <Calendar
+          {...{
+            view,
+            metric,
+            detail,
+            selected,
+            pickDay,
+            days,
+            accounts,
+            rows,
+            open,
+            title,
+            add,
+            single,
+            scope,
+            swap,
+            canOrder: !!canOrder,
+          }}
+          chooseMonth={(day) => {
+            pickDay(day);
+            switchView('month');
+          }}
+        />
       ) : (
         <div className="sheet projection">
           <div className="period period-labels">
@@ -187,7 +329,7 @@ export function Forecast({
                                     </small>
                                     {single && <Warning item={single} row={r} />}
                                   </span>
-                                  {money(r.free)}
+                                  {money(day.steps[i]?.balance ?? r.free)}
                                 </button>
                                 {canOrder &&
                                   previous &&

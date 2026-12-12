@@ -96,7 +96,7 @@ function details(row: Entry, portfolio: Portfolio) {
 function canWrite(p: Portfolio) {
   return !p.archived && p.role !== 'VIEWER';
 }
-type Draft = { portfolioId: string; entry?: Entry; seed?: Seed };
+type Draft = { date?: string; portfolioId: string; entry?: Entry; seed?: Seed };
 
 function OperationForm({
   copy,
@@ -421,6 +421,7 @@ export function PortfolioNavigation({
   );
 }
 export function Journal({
+  viewerId,
   initialPage,
   data,
   initial,
@@ -429,6 +430,7 @@ export function Journal({
   reload,
 }: {
   data: Data;
+  viewerId: string;
   initialPage: 'operations' | 'forecast';
   initial: string;
   date: string;
@@ -522,7 +524,10 @@ export function Journal({
         {single && <CalendarNotice key={single.id} item={single} reload={reload} />}
         {forecast ? (
           <Forecast
-            key={(single?.id ?? '') + month}
+            key={single?.id ?? 'all'}
+            viewerId={viewerId}
+            scope={scope}
+            add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
             single={single}
             rows={single?.rows ?? data.rows}
             month={month}
@@ -704,7 +709,7 @@ export function Journal({
           draft={draft}
           portfolios={scope}
           all={data.portfolios}
-          date={month === date.slice(0, 7) ? date : month + '-01'}
+          date={draft.date ?? (month === date.slice(0, 7) ? date : month + '-01')}
           close={() => edit(undefined)}
           saved={(savedDate) => {
             edit(undefined);

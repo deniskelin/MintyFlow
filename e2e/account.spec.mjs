@@ -310,6 +310,25 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     }
     await page.locator('input[type=month]').fill('2026-12');
     await button('Прогноз').click();
+    const grid = page.locator('.cal-grid');
+    await expect(grid.locator('[data-date]')).toHaveCount(31);
+    await grid.locator('[data-date="2026-12-13"] .cal-pick').click();
+    await expect(page.locator('.cal-panel')).toContainText('13 декабря');
+    await button('Добавить операцию').click();
+    await expect(page.locator('dialog input[name=date]')).toHaveValue('2026-12-13');
+    await page.keyboard.press('Escape');
+    await page.locator('.cal-panel .dismiss').click();
+    for (const [view, count] of [
+      ['week', 7],
+      ['day', 1],
+      ['year', 12],
+      ['month', 31],
+    ]) {
+      await page.getByLabel('Представление', { exact: true }).selectOption(view);
+      await expect(page.locator('.cal-grid [data-date],.cal-year button')).toHaveCount(count);
+    }
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/calendar-mobile.png' });
+    await page.getByLabel('Представление', { exact: true }).selectOption('list');
     await expect(page.locator('.month-row')).toHaveCount(12);
     const room = page.locator('.room-values strong');
     await expect(room.first()).toHaveText('169 999,50 ₽');

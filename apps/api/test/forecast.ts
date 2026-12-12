@@ -69,6 +69,15 @@ export function forecastTests(cookie: () => string) {
       income: '0',
       expense: '0',
     });
+    const calendar = await (await call(url + '&metric=' + cash)).json();
+    expect(calendar[12]).toMatchObject({
+      inflow: '10000000',
+      outflow: '20000000',
+      freeLow: '-5000000',
+      close: '5000000',
+    });
+    expect(calendar[12].steps.map((s: { balance: string }) => s.balance)).toEqual(['-5000000', '5000000']);
+    expect((await call(url + '&metric=' + id)).status).toBe(404);
     expect(days[30].close).toBe('25000000');
     const spending = path + '/spending?today=2026-12-12&through=';
     expect(await (await call(spending + '2026-12-31')).json()).toMatchObject({

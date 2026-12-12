@@ -211,6 +211,7 @@ export function project(
   start: string,
   months: number,
   today: string,
+  metric = 'free',
 ) {
   const end = new Date(start + 'T00:00:00Z');
   end.setUTCMonth(end.getUTCMonth() + months);
@@ -229,7 +230,33 @@ export function project(
   while (index < rows.length && rows[index].at < start) apply(rows[index++]);
   for (let time = Date.parse(start); time < end.getTime(); time += 86400000) {
     const date = new Date(time).toISOString().slice(0, 10);
-    const open = totals([...balances.values()], date).free + unassigned;
+    const active = [...balances.values()].filter(
+      (a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn),
+    );
+    function measure() {
+      const totalsNow = totals(active, date);
+      const free = totalsNow.free + unassigned;
+      const value =
+        metric === 'free'
+          ? free
+          : metric === 'available'
+            ? free + totalsNow.borrowed
+            : metric === 'net' || metric === 'savings'
+              ? totalsNow[metric]
+              : metric === 'debt'
+                ? active.reduce(
+                    (sum, a) => sum + (a.balance < 0n && ['LOAN', 'CREDIT'].includes(a.base) ? -a.balance : 0n),
+                    0n,
+                  )
+                : (active.find((a) => a.id === metric)?.balance ?? 0n);
+      return { value, free };
+    }
+    const first = measure(),
+      open = first.value;
+    let freeLow = first.free,
+      inflow = 0n,
+      outflow = 0n;
+    const steps = [];
     let close = open,
       low = open,
       income = 0n,
@@ -239,10 +266,29 @@ export function project(
       apply(row);
       income += row.income;
       expense += row.expense;
-      close = row.free;
+      const { value, free } = measure();
+      const change = value - close;
+      if (change > 0n) inflow += change;
+      else outflow -= change;
+      if (free < freeLow) freeLow = free;
+      close = value;
+      steps.push({ id: row.id, batch: row.batch, actual: row.actual, balance: close, free, change });
       if (close < low) low = close;
     }
-    days.push({ date, open, low, close, income, expense });
+    days.push({
+      date,
+      open,
+      low,
+      close,
+      income,
+      expense,
+      inflow,
+      outflow,
+      freeLow,
+      freeOpen: first.free,
+      steps,
+      balances: Object.fromEntries(active.map((a) => [a.id, a.balance])),
+    });
   }
   return days;
 }

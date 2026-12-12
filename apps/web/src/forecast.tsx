@@ -189,16 +189,20 @@ export function Forecast({
                                   </span>
                                   {money(r.free)}
                                 </button>
-                                {canOrder && previous && eligible(previous) && eligible(r) && (
-                                  <button
-                                    className="secondary earlier"
-                                    aria-label={ru.moveEarlier + ' · ' + title(r)}
-                                    disabled={busy}
-                                    onClick={() => swap(previous, r)}
-                                  >
-                                    ↑
-                                  </button>
-                                )}
+                                {canOrder &&
+                                  previous &&
+                                  (!r.follows || r.follows !== previous.group) &&
+                                  eligible(previous) &&
+                                  eligible(r) && (
+                                    <button
+                                      className="secondary earlier"
+                                      aria-label={ru.moveEarlier + ' · ' + title(r)}
+                                      disabled={busy}
+                                      onClick={() => swap(previous, r)}
+                                    >
+                                      ↑
+                                    </button>
+                                  )}
                               </div>
                             );
                           })}

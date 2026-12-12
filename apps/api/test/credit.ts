@@ -57,7 +57,20 @@ export function creditTests(cookie: () => string) {
       applyFee: true,
     };
     const rules = { ...terms, revision: 1, cap: '4000000', feeRate: 300, draws: [draw] };
-    expect((await call(path, rules)).status).toBe(201);
+    expect((await call(path, { ...rules, draws: [{ ...draw, date: first.date }] })).status).toBe(201);
+    const sameDay = (await state()).rows;
+    const linked = sameDay.find((r: { transfer: string }) => r.transfer === 'WITHDRAW');
+    expect(
+      (
+        await call(root + '/operations/order', {
+          first: first.id,
+          second: linked.id,
+          firstPosition: first.position,
+          secondPosition: linked.position,
+        })
+      ).status,
+    ).toBe(409);
+    expect((await call(path, { ...rules, revision: 2 })).status).toBe(201);
     const ready = await state();
     expect(ready.credits[0].draws[0]).toMatchObject({ blocked: false, fee: '480000', date: draw.date });
     const withdrawal = ready.rows.find((r: { transfer: string }) => r.transfer === 'WITHDRAW');
@@ -79,7 +92,7 @@ export function creditTests(cookie: () => string) {
     expect(blocked.rows.some((r: { transfer: string }) => r.transfer === 'WITHDRAW')).toBe(false);
     const bank = path + '/statement';
     const values = {
-      revision: 2,
+      revision: 3,
       debt: '15100000',
       available: '14900000',
       minimum: '250000',

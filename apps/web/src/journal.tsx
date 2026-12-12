@@ -31,6 +31,7 @@ function Icon({ path }: { path: string }) {
   );
 }
 export interface Entry {
+  follows: string | null;
   seriesId: string | null;
   slot: string | null;
   scheduled: string | null;

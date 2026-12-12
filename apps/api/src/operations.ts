@@ -230,6 +230,23 @@ export class OperationsController {
         [a, b.position],
         [b, a.position],
       ] as const) {
+        if (row.group) {
+          const parent = row.creditKey?.split(':draw/')[1];
+          const conflict = await tx.operation.findFirst({
+            where: {
+              portfolioId,
+              due: row.due,
+              purgeAt: null,
+              suspended: false,
+              cancelled: false,
+              OR: [
+                ...(parent ? [{ group: parent, position: { gte: position } }] : []),
+                { creditKey: { endsWith: ':draw/' + row.group }, position: { lte: position } },
+              ],
+            },
+          });
+          if (conflict) throw new ConflictException();
+        }
         await tx.operation.updateMany({
           where: row.group ? { group: row.group } : { id: row.id },
           data: { position },

@@ -52,6 +52,7 @@ export function balances(
       return {
         ...row,
         shortfalls: row.shortfalls.map((s) => ({ accountId: s.accountId, amount: String(s.amount) })),
+        follows: op.creditKey?.split(':draw/')[1] ?? null,
         seriesId: op.seriesId,
         slot: op.slot,
         scheduled: op.scheduled,

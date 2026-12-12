@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from 'vitest';
+import { TOTP } from 'otpauth';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -82,4 +83,42 @@ test('attempts for the same normalized email are limited before password verific
   const result = await post('login', { ...credentials, email: 'LIMIT@example.test' });
   expect(result.status).toBe(429);
   expect(result.headers.has('set-cookie')).toBe(false);
+});
+
+test('a session alone cannot enroll a factor or generate rescue codes', async () => {
+  const first = sessionCookie(responses.find(r => r.ok)!);
+  for (const action of ['passkeys/enroll', 'totp/start', 'recovery-codes']) {
+    expect((await post(action, { password })).status).toBe(401);
+    expect((await post(action, {}, first)).status).toBe(401);
+  }
+});
+
+test('TOTP and backup codes are single-use, including concurrent submissions', async () => {
+  const first = sessionCookie(responses.find(r => r.ok)!);
+  const account = { email: admin.email, password };
+  const other = sessionCookie(await post('login', account));
+  const start = await post('totp/start', { password }, first);
+  expect(start.status).toBe(201);
+  const otp = new TOTP({ secret: (await start.json()).secret });
+  const enabled = await post('totp/enable', { code: otp.generate() }, first);
+  expect(enabled.status).toBe(201);
+  const { codes } = await enabled.json();
+  expect(new Set(codes).size).toBe(10);
+  expect((await session(other)).user).toBeNull();
+  const missing = await post('login', account);
+  expect(missing.status).toBe(401);
+  expect(await missing.json()).toMatchObject({ code: 'factor_required' });
+  expect(missing.headers.has('set-cookie')).toBe(false);
+  const next = otp.generate({ timestamp: Date.now() + 30000 });
+  for (const code of [next, codes[0]]) {
+    const pair = await Promise.all([1, 2].map(() => post('login', { ...account, code })));
+    expect(pair.map(r => r.status).sort()).toEqual([200, 401]);
+  }
+  const status = await fetch(origin + '/api/auth/security', { headers: { cookie: first } });
+  expect(await status.json()).toEqual({ keys: [], backups: 9, totp: true });
+  const rotated = await post('recovery-codes', { password, code: codes[1] }, first);
+  expect(rotated.status).toBe(201);
+  expect((await post('totp/disable', { password, code: codes[2] }, first)).status).toBe(401);
+  const fresh = (await rotated.json()).codes;
+  expect((await post('totp/disable', { password, code: fresh[0] }, first)).status).toBe(204);
 });

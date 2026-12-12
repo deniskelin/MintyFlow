@@ -20,6 +20,7 @@ services:
     network_mode: none
     volumes:
       - credentials:/run/mintyflow
+      - security:/run/security
     command:
       - node
       - -e
@@ -30,6 +31,11 @@ services:
           fs.writeFileSync(file, require('node:crypto').randomBytes(32).toString('hex'), {flag: 'wx', mode: 0o444});
         }
         if (!/^[a-f0-9]{64}$/.test(fs.readFileSync(file, 'utf8'))) process.exit(1);
+        const key = '/run/security/totp-key';
+        if (!fs.existsSync(key)) {
+          fs.writeFileSync(key, require('node:crypto').randomBytes(32), {flag: 'wx', mode: 0o444});
+        }
+        if (fs.statSync(key).size !== 32) process.exit(1);
 
   db:
     image: postgres:17
@@ -74,8 +80,11 @@ services:
     environment:
       <<: *pg
       APP_ORIGIN: http://127.0.0.1:${MINTYFLOW_PORT:-4173}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      TOTP_KEY_FILE: /run/security/totp-key
     volumes:
       - credentials:/run/mintyflow:ro
+      - security:/run/security:ro
     networks: [app, data]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
@@ -112,3 +121,4 @@ networks:
 volumes:
   credentials:
   database:
+  security:

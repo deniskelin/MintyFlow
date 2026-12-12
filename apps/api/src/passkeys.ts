@@ -1,0 +1,114 @@
+import {
+  BadRequestException, Body, Controller, Headers, HttpCode, Post, Res, UnauthorizedException, UseGuards,
+} from '@nestjs/common';
+import {
+  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse,
+  verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON,
+} from '@simplewebauthn/server';
+import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
+import type { Response } from 'express';
+import { Access, AuthGuard, cookieOptions, field, sessionHash, tokenHash } from './access.js';
+import { Database } from './database.js';
+
+const origin = process.env.APP_ORIGIN!;
+const host = new URL(origin).hostname;
+const rpID = process.env.WEBAUTHN_RP_ID || host;
+const flowCookie = 'mintyflow_webauthn';
+const verification = { expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true };
+
+type Pending = { challenge: string; until: number; session: string | null };
+
+@Controller('api/auth/passkeys')
+@UseGuards(AuthGuard)
+export class PasskeysController {
+  constructor(private readonly db: Database, private readonly access: Access) {}
+
+  private pending = new Map<string, Pending>();
+
+  private begin(res: Response, challenge: string, session: string | null) {
+    if (isIP(host) || (host !== rpID && !host.endsWith('.' + rpID)) ||
+        (host !== 'localhost' && !origin.startsWith('https://'))) throw new BadRequestException();
+    for (const [id, item] of this.pending) {
+      if (item.until <= Date.now()) this.pending.delete(id);
+    }
+    const token = randomBytes(32).toString('base64url');
+    this.pending.set(tokenHash(token), { session, challenge, until: Date.now() + 120_000 });
+    res.cookie(flowCookie, token, { ...cookieOptions, maxAge: 120_000 });
+  }
+
+  private take(cookie: string, session: string | null) {
+    const hash = sessionHash(cookie, flowCookie);
+    if (!hash) throw new UnauthorizedException();
+    const flow = this.pending.get(hash);
+    this.pending.delete(hash);
+    if (!flow || flow.session !== session || flow.until <= Date.now()) throw new UnauthorizedException();
+    return flow.challenge;
+  }
+
+  @Post('enroll')
+  async enroll(@Headers('cookie') cookie: string, @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response) {
+    const session = await this.access.confirm(cookie, body);
+    const keys = await this.db.passkey.findMany({ where: { userId: session.userId, rpId: rpID }, select: { id: true } });
+    const options = await generateRegistrationOptions({
+      rpName: 'MintyFlow', rpID, userName: session.user.email,
+      userID: new TextEncoder().encode(session.userId), excludeCredentials: keys,
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    });
+    this.begin(res, options.challenge, session.tokenHash);
+    return options;
+  }
+
+  @Post('register')
+  @HttpCode(204)
+  async register(@Headers('cookie') cookie: string, @Body() body: RegistrationResponseJSON) {
+    const session = await this.access.require(cookie);
+    const expectedChallenge = this.take(cookie, session.tokenHash);
+    const result = await verifyRegistrationResponse({ ...verification, response: body, expectedChallenge })
+      .catch(() => null);
+    if (!result?.verified) throw new UnauthorizedException();
+    const { id, publicKey, counter } = result.registrationInfo.credential;
+    await this.db.user.update({
+      where: { id: session.userId, sessions: { some: { tokenHash: session.tokenHash, expiresAt: { gt: new Date() } } } },
+      data: { passkeys: { create: { id, rpId: rpID, publicKey: Buffer.from(publicKey).toString('base64url'), counter } } },
+    });
+  }
+
+  @Post('options')
+  async options(@Res({ passthrough: true }) res: Response) {
+    this.access.limit('passkey');
+    const options = await generateAuthenticationOptions({ rpID, userVerification: 'required' });
+    this.begin(res, options.challenge, null);
+    return options;
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  async login(@Headers('cookie') cookie: string, @Body() body: AuthenticationResponseJSON,
+    @Res({ passthrough: true }) res: Response) {
+    const expectedChallenge = this.take(cookie, null);
+    const key = await this.db.passkey.findUnique({ where: { id: field(body, 'id') }, include: { user: true } });
+    if (!key || key.rpId !== rpID || body.response?.userHandle !== Buffer.from(key.userId).toString('base64url')) {
+      throw new UnauthorizedException();
+    }
+    const result = await verifyAuthenticationResponse({
+      ...verification, response: body, expectedChallenge,
+      credential: { id: key.id, publicKey: new Uint8Array(Buffer.from(key.publicKey, 'base64url')), counter: Number(key.counter) },
+    }).catch(() => null);
+    if (!result?.verified) throw new UnauthorizedException();
+    const changed = await this.db.passkey.updateMany({
+      where: { id: key.id, counter: key.counter },
+      data: { counter: result.authenticationInfo.newCounter },
+    });
+    if (!changed.count) throw new UnauthorizedException();
+    return this.access.grant(key.user, res);
+  }
+
+  @Post('remove')
+  @HttpCode(204)
+  async remove(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    const { userId } = await this.access.confirm(cookie, body);
+    await this.db.passkey.deleteMany({ where: { id: field(body, 'id'), userId } });
+  }
+}

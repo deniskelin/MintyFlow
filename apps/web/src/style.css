@@ -94,6 +94,24 @@ button:disabled { opacity: .6; cursor: wait; }
 .secondary { margin: 0 0 6px; }
 .secondary:hover { color: var(--action-text); }
 .install { margin-top: 10px; }
+.plain { color: var(--accent); background: transparent; margin: 4px 0 0; }
+.plain:hover { background: var(--accent-soft); }
+.security h2 { margin-top: 24px; }
+.security .secondary, .key-login { margin-top: 12px; }
+.key { border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.key .plain { text-align: left; padding-left: 0; margin: 0; }
+label input { display: block; margin-top: 6px; font-weight: normal; }
+.qr { display: block; max-width: 100%; margin: 12px auto; }
+.secret, .codes {
+  display: block;
+  background: var(--background);
+  padding: 12px;
+  border-radius: var(--control-radius);
+  overflow-wrap: anywhere;
+  text-align: center;
+  user-select: all;
+}
+.codes { list-style: none; line-height: 1.85; }
 .disconnected svg { color: var(--accent); margin-bottom: 12px; }
 .services { margin-top: 26px; }
 .services p { margin-top: 4px; }

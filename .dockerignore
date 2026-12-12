@@ -21,3 +21,5 @@ apps/api/src/generated/
 !docs/design/theme.css
 !infrastructure/caddy/Caddyfile
 !infrastructure/caddy/https.Caddyfile
+**/node_modules
+**/dist

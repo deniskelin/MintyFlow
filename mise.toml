@@ -38,3 +38,7 @@ run = [
 [tasks.https]
 description = "Запустить HTTPS через встроенный Caddy для MINTYFLOW_HOST"
 run = "docker compose -f compose.yaml -f compose.https.yaml up --detach --wait --wait-timeout 120"
+
+[tasks.reset-password]
+description = "Выдать одноразовый код сброса пароля для указанной почты"
+run = "docker compose exec -T api node apps/api/dist/reset-password.js"

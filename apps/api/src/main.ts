@@ -5,6 +5,9 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { Database } from './database.js';
 import { AuthController } from './auth.js';
+import { Access } from './access.js';
+import { SecurityController } from './security.js';
+import { PasskeysController } from './passkeys.js';
 
 @Controller('api')
 class HealthController {
@@ -22,7 +25,10 @@ class HealthController {
   }
 }
 
-@Module({ controllers: [HealthController, AuthController], providers: [Database] })
+@Module({
+  controllers: [HealthController, AuthController, SecurityController, PasskeysController],
+  providers: [Database, Access],
+})
 class AppModule {}
 
 async function start() {

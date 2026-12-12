@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ru } from './ru';
 import { useInstall } from './install';
+import { canUseKey, keyLogin, ResetPassword, Security } from './security';
 
 type Session =
   | { user: null; registrationOpen: boolean }
@@ -11,8 +12,19 @@ function Credentials({ register, onSession }: {
   onSession: (session: Session) => void;
 }) {
   const [visible, setVisible] = useState(false);
+  const [factor, setFactor] = useState(false);
+  const [reset, setReset] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  async function useKey() {
+    setBusy(true);
+    setError('');
+    try { onSession(await keyLogin()); }
+    catch { setError(ru.passkeyError); }
+    finally { setBusy(false); }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,7 +40,10 @@ function Credentials({ register, onSession }: {
         signal: AbortSignal.timeout(10000),
       });
       if (response.ok) onSession(await response.json());
-      else if (response.status === 401) setError(ru.invalid);
+      else if (response.status === 401) {
+        if ((await response.json()).code === 'factor_required') setFactor(true);
+        else setError(factor ? ru.factorError : ru.invalid);
+      }
       else if (response.status === 429) setError(ru.tooMany);
       else if (response.status === 400) setError(ru.checkInput);
       else if (response.status === 409) {
@@ -44,9 +59,17 @@ function Credentials({ register, onSession }: {
     }
   }
 
+  if (reset) return <ResetPassword back={done => {
+    setReset(false);
+    setChanged(done);
+    setFactor(false);
+    setVisible(false);
+    setError('');
+  }} />;
   return (
     <form onSubmit={submit}>
       <h1>{register ? ru.setup : ru.loginTitle}</h1>
+      {changed && <p className="success" role="status">{ru.resetDone}</p>}
       {register && <p>{ru.introduction}</p>}
       <label htmlFor="email">{ru.email}</label>
       <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
@@ -66,14 +89,19 @@ function Credentials({ register, onSession }: {
         </button>
       </div>
       {register && <small id="hint">{ru.passwordHint}</small>}
+      {factor && <label>{ru.factor}<input autoFocus name="code" autoComplete="one-time-code" required /></label>}
       {error && <p className="error" role="alert">{error}</p>}
       <button disabled={busy}>{busy ? ru.wait : register ? ru.create : ru.login}</button>
+      {!register && canUseKey && <button className="secondary key-login" type="button" disabled={busy}
+        onClick={useKey}>{ru.passkeyLogin}</button>}
+      {!register && <button type="button" className="plain" disabled={busy} onClick={() => setReset(true)}>{ru.reset}</button>}
     </form>
   );
 }
 
 export function Access({ children }: { children: ReactNode }) {
   const install = useInstall();
+  const [security, setSecurity] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -90,6 +118,7 @@ export function Access({ children }: { children: ReactNode }) {
       const current = await response.json();
       if (request === revision.current) {
         setError('');
+        if (!current.user) setSecurity(false);
         setSession(current);
       }
     } catch {
@@ -177,14 +206,16 @@ export function Access({ children }: { children: ReactNode }) {
     </div>
   );
   if (!session.user) return <Credentials register={session.registrationOpen} onSession={setSession} />;
+  if (security) return <Security key={session.user.email} back={() => setSecurity(false)} />;
   return (
     <div className="account">
       <h1>{ru.account}</h1>
       <p className="email">{session.user.email}</p>
       {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
       {error && <p role="alert" className="error">{error}</p>}
-      <button disabled={busy} onClick={logout}>{ru.logout}</button>
+      <button onClick={() => setSecurity(true)}>{ru.security}</button>
       {install}
+      <button className="plain" disabled={busy} onClick={logout}>{ru.logout}</button>
       {children}
     </div>
   );

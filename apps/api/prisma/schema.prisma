@@ -22,6 +22,38 @@ model User {
   isAdmin      Boolean   @default(false)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   sessions     Session[]
+  totpSecret   String?
+  lastTotpStep Int?
+  passkeys     Passkey[]
+  backups      BackupCode[]
+  reset        PasswordReset?
+}
+
+model Passkey {
+  id        String   @id
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rpId      String
+  publicKey String
+  counter   BigInt
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+model BackupCode {
+  tokenHash String @id
+  userId    String @db.Uuid
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  userId    String   @id @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
 }
 
 model Session {

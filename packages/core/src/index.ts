@@ -18,6 +18,7 @@ export type Rule = {
   creditMode?: 'OWN' | 'LIMIT' | 'BALANCE';
 };
 export type Account = {
+  archivedOn?: string | null;
   base: Base;
   opening: string;
   balance: bigint;
@@ -44,7 +45,7 @@ export function flagsAt(base: Base, typeRules: Rule[], rules: Rule[], date: stri
 export function totals(accounts: Account[], date: string) {
   const sum = { free: 0n, savings: 0n, net: 0n, borrowed: 0n };
   for (const account of accounts) {
-    if (account.opening > date) continue;
+    if (account.opening > date || (account.archivedOn && account.archivedOn <= date)) continue;
     const { base, typeRules, rules, balance } = account;
     const flags = flagsAt(base, typeRules, rules, date);
     if (flags.free) {
@@ -68,7 +69,16 @@ type Payment = { accountId: string; date: string; amount: bigint; batch?: string
 type Operation = {
   id: string;
   position: bigint;
-  kind: 'INCOME' | 'EXPENSE' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'FEE' | 'INTEREST' | 'REFUND';
+  kind:
+    | 'INCOME'
+    | 'EXPENSE'
+    | 'TRANSFER_IN'
+    | 'TRANSFER_OUT'
+    | 'FEE'
+    | 'INTEREST'
+    | 'REFUND'
+    | 'ADJUST_UP'
+    | 'ADJUST_DOWN';
   group?: string | null;
   cancelled?: boolean;
   due: string;
@@ -160,7 +170,9 @@ export function ledger<T extends LedgerAccount>(
   return { accounts: [...actual.values()], rows };
 }
 export function signed(kind: Operation['kind'], amount: bigint) {
-  return kind === 'INCOME' || kind === 'TRANSFER_IN' || kind === 'REFUND' ? amount : -amount;
+  return kind === 'INCOME' || kind === 'TRANSFER_IN' || kind === 'REFUND' || kind === 'ADJUST_UP'
+    ? amount
+    : -amount;
 }
 export function feeAmount(principal: bigint, fixed: bigint, basisPoints: bigint) {
   return fixed + (principal * basisPoints + 5000n) / 10000n;

@@ -26,7 +26,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
       label: p.name + ' · ' + a.name,
       portfolio: p.id,
       base: p.types.find((t) => t.id === a.typeId)!.base,
-      editable: p.role !== 'VIEWER' && !p.archived,
+      editable: p.role !== 'VIEWER' && !p.archived && !a.archivedOn,
     })),
   );
   const candidates = accounts.filter((a) => a.editable && a.base !== 'BROKERAGE');

@@ -1,0 +1,72 @@
+dialog:has(.op-history) {
+  width: min(540px, 100%);
+  max-height: 90dvh;
+}
+.op-history {
+  overflow-wrap: anywhere;
+}
+.op-history .switcher {
+  margin: 14px 0;
+}
+.history-action {
+  position: sticky;
+  top: 0;
+  padding: 8px 0;
+  background: var(--surface);
+  z-index: 1;
+}
+.history-action button {
+  margin: 0;
+}
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.history-item input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  margin: 3px 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.history-item details {
+  flex: 1;
+  min-width: 0;
+}
+.history-item summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.history-item small {
+  font-weight: 400;
+  margin: 2px 0;
+}
+.history-detail {
+  font-size: 14px;
+  background: var(--background);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0 0;
+}
+.history-detail p {
+  margin: 8px 0 0;
+  color: var(--text);
+}
+.account-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.account-actions button {
+  width: auto;
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  padding: 6px 9px;
+  min-height: 38px;
+}

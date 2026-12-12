@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, kopecks, rubles } from './finance';
 import type { Portfolio } from './workspace';
+import { ArchiveAccount, Reconcile } from './reconcile';
 type Base = keyof typeof ru.bases;
 type Flag = keyof typeof ru.flags;
 type Flags = Record<Flag, boolean>;
@@ -15,6 +16,7 @@ type AccountType = {
   icon: string | null;
 };
 type Account = {
+  archivedOn: string | null;
   id: string;
   name: string;
   typeId: string;
@@ -65,6 +67,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
   const type = editor.kind === 'type' ? editor.existing : undefined;
   const isAccount = editor.kind === 'account';
   const [copy, setCopy] = useState<AccountType>();
+  const [action, choose] = useState<'balance' | 'archive'>();
   const [typeId, setType] = useState(
     account?.typeId ?? type?.id ?? item.types.find((t) => t.base === 'DEBIT' && !t.name)!.id,
   );
@@ -76,6 +79,9 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
     .flatMap((p) => p.types.filter((t) => t.name).map((t) => ({ portfolio: p.name, type: t })));
   const start = account && date < account.opening ? account.opening : date;
   const title = isAccount ? (account ? ru.editAccount : ru.addAccount) : type ? label(type) : ru.addType;
+  if (account && (account.archivedOn || action === 'archive'))
+    return <ArchiveAccount {...{ account, date, item, close, reload }} />;
+  if (account && action === 'balance') return <Reconcile {...{ account, date: start, item, close, reload }} />;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget));
@@ -118,6 +124,16 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
     >
       <form onSubmit={save}>
         <h2>{title}</h2>
+        {account && (
+          <div className="account-actions">
+            <button type="button" className="secondary" onClick={() => choose('balance')}>
+              {ru.reconcile}
+            </button>
+            <button type="button" className="plain" onClick={() => choose('archive')}>
+              {ru.archiveAccount}
+            </button>
+          </div>
+        )}
         {!isAccount && !type && sources.length > 0 && (
           <label>
             {ru.copyType}
@@ -297,7 +313,8 @@ export function Accounts(props: Props) {
             <span>
               {a.name}
               <small>
-                {label(type)} · {a.opening > date ? ru.futureAccount : text || ru.excluded}
+                {label(type)} ·{' '}
+                {a.archivedOn ? ru.archivedPortfolio : a.opening > date ? ru.futureAccount : text || ru.excluded}
               </small>
             </span>
             <strong>{rubles(a.balance)}</strong>

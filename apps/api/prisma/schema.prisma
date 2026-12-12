@@ -16,6 +16,7 @@ model Installation {
 }
 
 model User {
+  changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
   passwordHash String
@@ -99,6 +100,7 @@ model TypeRule {
 }
 
 model Account {
+  archivedOn String? @db.Char(10)
   id          String        @id @default(uuid()) @db.Uuid
   typeId      String        @db.Uuid
   type        AccountType   @relation(fields: [typeId], references: [id], onDelete: Cascade)
@@ -172,6 +174,8 @@ model Category {
 }
 
 enum OperationKind {
+  ADJUST_UP
+  ADJUST_DOWN
   REFUND
   INCOME
   EXPENSE
@@ -182,6 +186,9 @@ enum OperationKind {
 }
 
 model Operation {
+  changes OperationChange[]
+  purgeAt DateTime? @db.Timestamptz(3)
+  trashId String? @db.Uuid
   tags String[] @default([])
   splits CategorySplit[]
   id          String    @id @default(uuid()) @db.Uuid
@@ -212,8 +219,22 @@ model Operation {
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([portfolioId, due, position])
+  @@index([purgeAt])
+  @@index([trashId])
   @@index([group])
   @@index([sourceId])
+}
+
+model OperationChange {
+  id BigInt @id @default(autoincrement())
+  operationId String @db.Uuid
+  operation Operation @relation(fields:[operationId],references:[id],onDelete:Cascade)
+  authorId String @db.Uuid
+  author User @relation(fields:[authorId],references:[id],onDelete:Restrict)
+  previous Json
+  current Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([operationId,id])
 }
 
 model OperationTemplate {

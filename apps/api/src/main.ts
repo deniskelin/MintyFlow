@@ -14,6 +14,7 @@ import { LifecycleController } from './lifecycle.js';
 import { OperationsController } from './operations.js';
 import { TransfersController } from './transfers.js';
 import { ToolsController } from './operation-tools.js';
+import { HistoryController } from './history.js';
 
 @Controller('api')
 class HealthController {
@@ -45,6 +46,7 @@ class HealthController {
     OperationsController,
     TransfersController,
     ToolsController,
+    HistoryController,
   ],
   providers: [Database, Access],
 })

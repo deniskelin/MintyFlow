@@ -92,7 +92,7 @@ export async function accountFor(
     return null;
   }
   const account = await tx.account.findFirst({
-    where: { id: accountId, type: { portfolioId } },
+    where: { id: accountId, archivedOn: null, type: { portfolioId } },
     include: { type: true },
   });
   if (!account) throw new NotFoundException();
@@ -111,12 +111,7 @@ export async function validateBalance(
   delta: bigint,
   allowNegative: boolean,
 ) {
-  const accountId = account.id;
-  const payments = await tx.payment.findMany({
-    where: { accountId, date: { lte: date } },
-    select: { amount: true, operation: { select: { kind: true } } },
-  });
-  const current = payments.reduce((sum, p) => sum + signed(p.operation.kind, p.amount), account.balance);
+  const current = await balanceAt(tx, account, date);
   if (account.type.base === 'LOAN') {
     if (current + delta > 0n) throw new BadRequestException();
     return;
@@ -126,6 +121,14 @@ export async function validateBalance(
       throw new UnprocessableEntityException({ code: 'blocked' });
     if (!allowNegative) throw new UnprocessableEntityException({ code: 'negative' });
   }
+}
+export async function balanceAt(tx: Prisma.TransactionClient, account: Account, date: string) {
+  const accountId = account.id;
+  const payments = await tx.payment.findMany({
+    where: { accountId, date: { lte: date }, operation: { purgeAt: null } },
+    select: { amount: true, operation: { select: { kind: true } } },
+  });
+  return payments.reduce((sum, p) => sum + signed(p.operation.kind, p.amount), account.balance);
 }
 
 @Controller('api/portfolios/:portfolioId/operations')
@@ -200,7 +203,7 @@ export class OperationsController {
       second = reference(body, 'second');
     if (!first || !second || first === second) throw new BadRequestException();
     await this.db.$transaction(async (tx) => {
-      const where = { portfolioId, id: { in: [first, second] } };
+      const where = { portfolioId, purgeAt: null, id: { in: [first, second] } };
       const links = await tx.operation.findMany({ where, select: { group: true } });
       const groups = links.flatMap((link) => (link.group ? [link.group] : []));
       const peers = await tx.operation.findMany({
@@ -248,7 +251,10 @@ export class OperationsController {
     const value = amount(body);
     await this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
-      const operation = await tx.operation.findFirst({ where: { id, portfolioId }, include: { payments: true } });
+      const operation = await tx.operation.findFirst({
+        where: { id, portfolioId, purgeAt: null },
+        include: { payments: true },
+      });
       if (!operation) throw new NotFoundException();
       if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
       const next = remainder(operation, value, body);
@@ -273,7 +279,10 @@ export class OperationsController {
     const { userId } = await this.access.require(cookie);
     await this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, userId);
-      const op = await tx.operation.findFirst({ where: { id, portfolioId }, include: { payments: true } });
+      const op = await tx.operation.findFirst({
+        where: { id, portfolioId, purgeAt: null },
+        include: { payments: true },
+      });
       if (!op) throw new NotFoundException();
       if (op.group) throw new BadRequestException();
       remainder(op, 0n, body);
@@ -294,8 +303,8 @@ export class OperationsController {
     return this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
       const op = await tx.operation.findFirst({
-        where: { id, portfolioId, kind: 'EXPENSE' },
-        include: { payments: true, refunds: { include: { payments: true } } },
+        where: { id, portfolioId, purgeAt: null, kind: 'EXPENSE' },
+        include: { payments: true, refunds: { where: { purgeAt: null }, include: { payments: true } } },
       });
       if (!op) throw new NotFoundException();
       const reserved = op.refunds.reduce((sum, r) => {

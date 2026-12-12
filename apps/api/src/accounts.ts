@@ -22,6 +22,7 @@ export const typeQuery = {
 } satisfies Prisma.AccountTypeFindManyArgs;
 
 export const operationQuery = {
+  where: { purgeAt: null },
   include: { payments: { orderBy: { createdAt: 'asc' } }, splits: { orderBy: { categoryId: 'asc' } } },
 } satisfies Prisma.OperationFindManyArgs;
 export function balances(
@@ -194,7 +195,7 @@ export class AccountsController {
       await writable(tx, portfolioId, userId);
       if (id) {
         const since = dateOnly(field(body, 'since'));
-        const account = await tx.account.findFirst({ where: { id, type: { portfolioId } } });
+        const account = await tx.account.findFirst({ where: { id, archivedOn: null, type: { portfolioId } } });
         if (!account) throw new NotFoundException();
         if (since < account.opening) throw new BadRequestException();
         await tx.account.update({ where: { id }, data: config });

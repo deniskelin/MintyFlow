@@ -6,6 +6,7 @@ import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
 import { Forecast } from './forecast';
+import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 
@@ -34,7 +35,7 @@ export interface Entry {
   position: string;
   id: string;
   portfolioId: string;
-  kind: Kind | keyof typeof ru.legs | 'REFUND';
+  kind: Kind | keyof typeof ru.legs | 'REFUND' | 'ADJUST_UP' | 'ADJUST_DOWN';
   paid: string;
   outstanding: string;
   cancelled: boolean;
@@ -67,6 +68,7 @@ function details(row: Entry, portfolio: Portfolio) {
     ? row.splits.map((s) => portfolio.categories.find((c) => c.id === s.categoryId)?.name).join(' · ')
     : portfolio.categories.find((c) => c.id === row.categoryId)?.name;
   const account = portfolio.accounts.find((a) => a.id === row.accountId)?.name;
+  if (row.kind.startsWith('ADJUST_')) return { title: ru.adjustment, line: account ?? ru.opAccount, account };
   if (row.transfer) {
     const title = row.detached
       ? row.kind === 'TRANSFER_IN'
@@ -135,7 +137,7 @@ function OperationForm({
   const readOnly = row && (row.actual || !canWrite(item));
   const info = row && details(row, item);
   const accounts = item.accounts.filter(
-    (a) => !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
+    (a) => !a.archivedOn && !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
   const purchase = row?.sourceId ? item.rows.find((r) => r.id === row.sourceId && r.actual) : row;
   const available =
@@ -308,7 +310,9 @@ function OperationForm({
             {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
         )}
-        {row && canWrite(item) && !row.sourceId && <Reuse row={row} saved={saved} copy={() => copy(row)} />}
+        {row && canWrite(item) && !row.sourceId && !row.kind.startsWith('ADJUST_') && (
+          <Reuse row={row} saved={saved} copy={() => copy(row)} />
+        )}
       </form>
     </Dialog>
   );
@@ -333,7 +337,7 @@ export function Journal({
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
   const [draft, edit] = useState<Draft>();
-  const [tools, tool] = useState<'templates' | 'batch'>();
+  const [tools, tool] = useState<'templates' | 'batch' | 'history'>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -473,6 +477,11 @@ export function Journal({
               </small>
             </div>
             <div className="journal-tools">
+              {single && (
+                <button className="plain" onClick={() => tool('history')}>
+                  {ru.history}
+                </button>
+              )}
               {choices.length > 0 && (
                 <select aria-label={ru.tag} value={activeTag} onChange={(e) => filterTag(e.target.value)}>
                   <option value="">{ru.allTags}</option>
@@ -558,6 +567,7 @@ export function Journal({
           </>
         )}
       </section>
+      {single && tools === 'history' && <History item={single} close={() => tool(undefined)} reload={reload} />}
       {single && canWrite(single) && tools === 'batch' && (
         <Batch
           item={single}

@@ -36,7 +36,7 @@ export async function check(
 ) {
   const ids = [...new Set(legs.map((l) => l.accountId))];
   const accounts = await tx.account.findMany({
-    where: { id: { in: ids }, type: { portfolio: accessible(authorId) } },
+    where: { id: { in: ids }, archivedOn: null, type: { portfolio: accessible(authorId) } },
     include: { type: true },
   });
   if (accounts.length !== ids.length) throw new NotFoundException();
@@ -170,7 +170,7 @@ export async function settleTransfer(
 ) {
   const links = await tx.operation.findMany({ where: { group }, select: { portfolioId: true } });
   for (const id of [...new Set(links.map((l) => l.portfolioId))].sort()) await writable(tx, id, authorId);
-  const rows = await tx.operation.findMany({ where: { group }, include: { payments: true } });
+  const rows = await tx.operation.findMany({ where: { group, purgeAt: null }, include: { payments: true } });
   if (
     !rows.some((r) => r.kind === 'TRANSFER_IN') ||
     !rows.some((r) => r.kind === 'TRANSFER_OUT') ||

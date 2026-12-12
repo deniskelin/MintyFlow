@@ -27,6 +27,10 @@ export async function permission(tx: Tx, portfolioId: string, userId: string) {
 
 export async function writable(tx: Tx, portfolioId: string, userId: string) {
   if ((await permission(tx, portfolioId, userId)) === 'VIEWER') throw new ForbiddenException();
+  await recordActor(tx, userId);
+}
+export async function recordActor(tx: Tx, userId: string) {
+  await tx.$queryRaw`SELECT set_config('mintyflow.actor',${userId},true)`;
 }
 export async function owner(tx: Tx, portfolioId: string, userId: string) {
   if ((await permission(tx, portfolioId, userId)) !== 'OWNER') throw new ForbiddenException();

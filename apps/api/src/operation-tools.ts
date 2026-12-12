@@ -45,10 +45,13 @@ export class ToolsController {
     const name = nameOf(body);
     return this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, userId);
-      const op = await tx.operation.findFirst({ where: { id, portfolioId }, include: { splits: true } });
+      const op = await tx.operation.findFirst({
+        where: { id, portfolioId, purgeAt: null },
+        include: { splits: true },
+      });
       if (!op) throw new NotFoundException();
       if (op.kind === 'FEE' || op.kind === 'INTEREST') throw new BadRequestException();
-      if (op.kind === 'REFUND') throw new BadRequestException();
+      if (op.kind === 'REFUND' || op.kind.startsWith('ADJUST_')) throw new BadRequestException();
       if (await tx.operationTemplate.findFirst({ where: { portfolioId, name } })) throw new ConflictException();
       const legs = op.group ? await tx.operation.findMany({ where: { portfolioId, group: op.group } }) : [];
       const from = legs.find((l) => l.kind === 'TRANSFER_OUT'),
@@ -112,7 +115,7 @@ export class ToolsController {
     }
     await this.db.$transaction(
       async (tx) => {
-        const where = { portfolioId, id: { in: [...selected.keys()] } };
+        const where = { portfolioId, purgeAt: null, id: { in: [...selected.keys()] } };
         const links = await tx.operation.findMany({ where, select: { group: true } });
         const groups = links.flatMap((o) => (o.group ? [o.group] : []));
         if (new Set(groups).size !== groups.length) throw new BadRequestException();

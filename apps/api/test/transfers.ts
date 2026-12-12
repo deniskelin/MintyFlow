@@ -34,6 +34,15 @@ export function transferTests(cookie: () => string) {
     expect(before.rows[0].free).toBe('9770000');
     expect(before.totals.free).toBe('30000000');
     const endpoint = '/transfers/' + before.rows[0].group + '/confirm';
+    const lifecycle = '/' + a.id + '/operations/lifecycle';
+    const ids = [before.rows[0].id];
+    expect((await api(guest, lifecycle, { action: 'TRASH', ids })).status).toBe(404);
+    expect((await call(lifecycle, { action: 'TRASH', ids })).status).toBe(204);
+    expect((await at(b.id)).rows).toHaveLength(0);
+    expect((await call(endpoint, data)).ok).toBe(false);
+    expect((await api(guest, lifecycle, { action: 'RESTORE', ids })).status).toBe(404);
+    expect((await call(lifecycle, { action: 'RESTORE', ids })).status).toBe(204);
+    expect((await at(b.id)).rows).toHaveLength(1);
     expect((await api(guest, endpoint, data)).status).toBe(404);
     expect((await call(endpoint, data)).ok).toBe(true);
     expect((await call(endpoint, data)).status).toBe(409);

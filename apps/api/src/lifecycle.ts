@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Access, AuthGuard, field } from './access.js';
-import { accessible, lock } from './portfolio-access.js';
+import { accessible, lock, recordActor } from './portfolio-access.js';
 import { Database } from './database.js';
 
 @Controller('api/portfolios')
@@ -28,8 +28,11 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
   ) {}
   onModuleInit() {
     const clean = () =>
-      this.db.portfolio
-        .deleteMany({ where: { purgeAt: { lte: new Date() } } })
+      this.db
+        .$transaction([
+          this.db.operation.deleteMany({ where: { purgeAt: { lte: new Date() } } }),
+          this.db.portfolio.deleteMany({ where: { purgeAt: { lte: new Date() } } }),
+        ])
         .catch(() => Logger.error('Не удалось очистить корзину портфелей.'));
     this.timer = setInterval(clean, 60000);
     this.timer.unref();
@@ -71,6 +74,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       const now = Date.now();
       if (!item || (item.purgeAt && item.purgeAt.getTime() <= now)) throw new NotFoundException();
       if (item.ownerId !== userId) throw new ForbiddenException();
+      await recordActor(tx, userId);
       if (action === 'RESTORE' && (item.archived || item.purgeAt)) {
         await tx.portfolio.update({ where: { id }, data: { archived: false, purgeAt: null } });
         if (item.purgeAt) {

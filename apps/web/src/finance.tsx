@@ -38,6 +38,9 @@ export async function finance(path = '', data?: object) {
   if (response.status === 422)
     throw new Error((await response.json()).code === 'negative' ? ru.negativeWarning : ru.negativeBlocked);
   if (response.status === 409 && path.endsWith('/template')) throw new Error(ru.duplicateTemplate);
+  if (response.status === 409 && path.endsWith('/operations/lifecycle')) throw new Error(ru.historyConflict);
+  if (response.status === 409 && path.endsWith('/reconcile')) throw new Error(ru.reconcileConflict);
+  if (response.status === 409 && path.endsWith('/archive')) throw new Error(ru.archiveConflict);
   if (response.status === 409)
     throw new Error(
       path.includes('/operations') || path.includes('/transfers')

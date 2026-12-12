@@ -9,6 +9,7 @@ import { transferTests } from './transfers';
 import { partialTests } from './partial';
 import { forecastTests } from './forecast';
 import { toolsTests } from './tools';
+import { creditTests } from './credit';
 import { seriesTests } from './series';
 import { historyTests } from './history';
 
@@ -70,6 +71,7 @@ forecastTests(() => sessionCookie(responses.find((r) => r.ok)!));
 toolsTests(() => sessionCookie(responses.find((r) => r.ok)!));
 historyTests(() => sessionCookie(responses.find((r) => r.ok)!));
 seriesTests(() => sessionCookie(responses.find((r) => r.ok)!));
+creditTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

@@ -122,6 +122,7 @@ export class TransfersController {
           data: {
             group,
             transfer,
+            creditTransfer: transfer === 'WITHDRAW' && body.creditTransfer === true,
             tags: tagsOf(body.tags),
             portfolioId,
             authorId,
@@ -170,7 +171,10 @@ export async function settleTransfer(
 ) {
   const links = await tx.operation.findMany({ where: { group }, select: { portfolioId: true } });
   for (const id of [...new Set(links.map((l) => l.portfolioId))].sort()) await writable(tx, id, authorId);
-  const rows = await tx.operation.findMany({ where: { group, purgeAt: null }, include: { payments: true } });
+  const rows = await tx.operation.findMany({
+    where: { group, suspended: false, purgeAt: null },
+    include: { payments: true },
+  });
   if (
     !rows.some((r) => r.kind === 'TRANSFER_IN') ||
     !rows.some((r) => r.kind === 'TRANSFER_OUT') ||

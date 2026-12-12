@@ -15,7 +15,9 @@ type AccountType = {
   color: string | null;
   icon: string | null;
 };
-type Account = {
+export type Account = {
+  credit: import('./credit').Policy | null;
+  creditRevision: number;
   archivedOn: string | null;
   id: string;
   name: string;

@@ -20,6 +20,7 @@ import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
 import { calendarVersion as currentCalendar, project, spendingRoom } from '@mintyflow/core';
+import { ensureCredits } from './credit.js';
 import { ensureSeries } from './series.js';
 import { reference } from './operations.js';
 
@@ -151,6 +152,7 @@ export class PortfoliosController {
   ) {
     const { user } = await this.access.require(cookie);
     await ensureSeries(this.db, user.id);
+    const reports = await ensureCredits(this.db, user.id);
     if (date !== undefined) dateOnly(date);
     dateOnly(today);
     const [portfolios, trash] = await this.db.$transaction(
@@ -183,7 +185,10 @@ export class PortfoliosController {
       rows: combined.rows,
       allSelected: !selected.size,
       selection: active.map((p) => p.id),
-      portfolios: portfolios.map((row) => present(row, user.id, date, today)),
+      portfolios: portfolios.map((row) => ({
+        ...present(row, user.id, date, today),
+        credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
+      })),
     };
   }
 
@@ -197,6 +202,7 @@ export class PortfoliosController {
   ) {
     const { user } = await this.access.require(cookie);
     await ensureSeries(this.db, user.id);
+    await ensureCredits(this.db, user.id);
     dateOnly(start);
     dateOnly(today);
     if (!start.endsWith('-01') || start > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
@@ -245,6 +251,7 @@ export class PortfoliosController {
   ) {
     const { userId } = await this.access.require(cookie);
     await ensureSeries(this.db, userId);
+    await ensureCredits(this.db, userId);
     dateOnly(today);
     dateOnly(through);
     const end = new Date(today);
@@ -303,7 +310,7 @@ export class PortfoliosController {
         select: selection(),
       }),
     ]);
-    return present(portfolio, userId);
+    return { ...present(portfolio, userId), credits: [] };
   }
 
   @Post(':id/settings')

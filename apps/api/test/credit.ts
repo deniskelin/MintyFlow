@@ -1,0 +1,51 @@
+import { test, expect } from 'vitest';
+import { api } from './portfolios';
+export function creditTests(cookie: () => string) {
+  test('an automatic repayment covers only the missing amount across refresh and confirmation', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const p = await (await call('', { name: 'Кредитные счета' })).json();
+    const root = '/' + p.id;
+    const state = async () =>
+      (await (await call('?date=2026-12-01&today=2026-12-01')).json()).portfolios.find(
+        (x: { id: string }) => x.id === p.id,
+      );
+    for (const base of ['DEBIT', 'CREDIT'])
+      await call(root + '/accounts', {
+        name: base,
+        typeId: p.types.find((t: { base: string }) => t.base === base).id,
+        opening: '2026-12-01',
+        balance: base === 'DEBIT' ? '30000000' : '-26000000',
+        limit: base === 'CREDIT' ? '30000000' : '0',
+      });
+    const accounts = (await state()).accounts;
+    const id = (name: string) => accounts.find((a: { name: string }) => a.name === name).id;
+    const from = id('DEBIT'),
+      to = id('CREDIT');
+    const path = root + '/credit/' + to;
+    const terms = {
+      source: from,
+      start: '2026-12-01',
+      manual: [{ due: '2026-12-11', amount: '26000000' }],
+      revision: 0,
+    };
+    expect((await call(path, { ...terms, source: to })).status).toBe(400);
+    expect((await call(path, terms)).status).toBe(201);
+    expect((await call(path, terms)).status).toBe(409);
+    const first = (await state()).rows[0];
+    expect(first.amount).toBe('26000000');
+    for (const date of ['2026-12-05', '2026-12-10'])
+      expect((await call('/transfers', { from, to, amount: '10000000', date, transfer: 'REPAY' })).status).toBe(
+        201,
+      );
+    const after = (await state()).rows;
+    expect(after).toHaveLength(3);
+    expect(after.find((r: { id: string }) => r.id === first.id).amount).toBe('6000000');
+    const manual = after.find((r: { date: string }) => r.date === '2026-12-05');
+    expect(
+      (await call('/transfers/' + manual.group + '/confirm', { date: manual.date, amount: manual.amount })).status,
+    ).toBe(204);
+    const final = (await state()).rows;
+    expect(final).toHaveLength(3);
+    expect(final.find((r: { id: string }) => r.id === first.id).amount).toBe('6000000');
+  });
+}

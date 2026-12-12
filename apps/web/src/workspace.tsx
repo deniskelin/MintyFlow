@@ -4,6 +4,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, type AccountData, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
+import { CreditCards, type CreditReport } from './credit';
 import { CalendarNotice } from './series';
 import { Journal, type Entry } from './journal';
 import type { Template } from './operation-tools';
@@ -22,6 +23,7 @@ export type Portfolio = AccountData & {
   rows: Entry[];
   series: import('./series').Series[];
   calendar: { offer: boolean; loaded: boolean; changes: { name: string; before: string; after: string }[] };
+  credits: CreditReport[];
   templates: Template[];
   cancelledTransfers: number;
 };
@@ -199,6 +201,7 @@ function Details({
           </label>
         </div>
       </div>
+      <CreditCards item={item} reload={reload} date={date} />
       <Accounts item={item} date={date} all={all} reload={reload} />
       {item.cancelledTransfers > 0 && (
         <p role="status">

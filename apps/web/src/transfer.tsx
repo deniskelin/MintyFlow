@@ -87,6 +87,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
         transfer,
         amount: money('amount'),
         fee: money('fee'),
+        creditTransfer: !!values.creditTransfer,
         rate: money('rate'),
         interest: money('interest'),
         done: !!values.done,
@@ -205,6 +206,12 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             </label>
             {!row && (
               <>
+                {transfer === 'WITHDRAW' && (
+                  <label className="credit-check">
+                    <input type="checkbox" name="creditTransfer" />
+                    {ru.creditKinds.TRANSFER}
+                  </label>
+                )}
                 {transfer === 'LOAN_PAYMENT' && (
                   <label>
                     {ru.interest}

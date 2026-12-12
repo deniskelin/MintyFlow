@@ -1,0 +1,59 @@
+.cards article {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.cards summary,
+.credit-form summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 12px 0;
+}
+.card-stats,
+.credit-pair {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.card-stats span {
+  flex: 1;
+  min-width: 120px;
+  font-size: 13px;
+}
+.card-stats strong {
+  display: block;
+  font-size: 18px;
+  margin-top: 5px;
+}
+.credit-pair label {
+  min-width: 125px;
+  flex: 1;
+}
+.credit-form button {
+  margin-top: 12px;
+}
+.credit-form input,
+.credit-form select {
+  min-width: 0;
+  max-width: 100%;
+}
+.operation-form .credit-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.credit-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.cards .line {
+  flex-wrap: wrap;
+}
+.cards .line button {
+  width: auto;
+  padding: 8px 12px;
+  min-height: 40px;
+}

@@ -106,6 +106,9 @@ model TypeRule {
 }
 
 model Account {
+  credit Json?
+  creditRevision Int @default(0)
+  statements Json @default("[]")
   archivedOn String? @db.Char(10)
   id          String        @id @default(uuid()) @db.Uuid
   typeId      String        @db.Uuid
@@ -192,6 +195,9 @@ enum OperationKind {
 }
 
 model Operation {
+  creditKey String?
+  creditTransfer Boolean @default(false)
+  @@index([portfolioId,creditKey])
   seriesId String? @db.Uuid
   series RecurringSeries? @relation(fields:[seriesId],references:[id],onDelete:NoAction)
   slot String?

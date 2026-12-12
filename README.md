@@ -29,6 +29,8 @@ mise run up
 
 ## С чего начать
 
+- [Установка релиза, обновление и возврат к резервной копии](docs/deployment.md#обновления)
+
 - [Спецификация первой версии](docs/specification.md) и [словарь предметной области](GLOSSARY.md)
 - [Дорожная карта](docs/roadmap.md) и [задачи в GitHub](https://github.com/deniskelin/MintyFlow/issues)
 - [Дизайн для компьютера и телефона](docs/interface.md)

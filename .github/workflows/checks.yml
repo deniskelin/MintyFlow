@@ -1,6 +1,7 @@
 name: Проверки MintyFlow
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -29,6 +30,7 @@ jobs:
           MINTYFLOW_HOST: localhost
         run: |
           docker compose config --quiet
+          MINTYFLOW_VERSION=v0.1.0 docker compose -f compose.yaml -f compose.images.yaml config --quiet
           docker compose -f compose.yaml -f compose.restore.yaml --profile maintenance --profile backup config --quiet
           for mode in dev https external test; do
             docker compose -f compose.yaml -f "compose.$mode.yaml" config --quiet
@@ -44,6 +46,11 @@ jobs:
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec playwright install --with-deps chromium
+      - name: Проверить сценарий обновления
+        run: |
+          pnpm exec prettier --check infrastructure/release
+          pnpm exec eslint infrastructure/release
+          node --test infrastructure/release/update.test.mjs
       - name: Проверить пользовательский сценарий в Chromium
         run: pnpm e2e
       - name: Остановить тестовые контейнеры

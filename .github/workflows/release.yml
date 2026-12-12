@@ -1,0 +1,55 @@
+name: Выпуск MintyFlow
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/checks.yml
+  publish:
+    needs: verify
+    if: github.event.repository.private && github.repository == 'deniskelin/MintyFlow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Убедиться, что стабильный тег указывает на коммит из main
+        run: |
+          part='(0|[1-9][0-9]*)'
+          [[ "$GITHUB_REF_NAME" =~ ^v$part\.$part\.$part$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Собрать образы релиза
+        run: |
+          export MINTYFLOW_VERSION="$GITHUB_REF_NAME"
+          docker compose -f compose.yaml -f compose.images.yaml build api web migrate
+      - name: Опубликовать приватные образы и журнал изменений
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for service in api web migrate; do
+            package="mintyflow-$service"
+            path="/users/$GITHUB_REPOSITORY_OWNER/packages/container/$package"
+            if visibility=$(gh api "$path" --jq .visibility 2>error.log); then
+              test "$visibility" = private
+            else
+              grep -q 'HTTP 404' error.log || { cat error.log >&2; exit 1; }
+            fi
+            image="ghcr.io/deniskelin/$package:$GITHUB_REF_NAME"
+            docker push "$image"
+            test "$(gh api "$path" --jq .visibility)" = private
+            docker image inspect --format '{{index .RepoDigests 0}}' "$image" >> images.txt
+          done
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "MintyFlow $GITHUB_REF_NAME" images.txt

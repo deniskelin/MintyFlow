@@ -73,3 +73,65 @@ test('five strategies cap at debt and deduct factual payments once', () => {
     );
   }
 });
+import { drawPlan, allowance } from '../dist/index.js';
+test('linked draw moves with payment, fixed dates block after partial settlement and fees use either base', () => {
+  const t = {
+    period: 'MONTH',
+    start: '2026-12-01',
+    cycle: 30,
+    days: 10,
+    cap: '4000000',
+    feeRate: 300,
+    low: '0',
+    high: '0',
+    basis: 'EXCESS',
+  };
+  const d = { offset: 7, kind: 'FIXED', value: '10000000', condition: 'FULL', applyFee: true };
+  const p = {
+    due: '2026-12-15',
+    amount: 26000000n,
+    paid: 0n,
+    planned: 26000000n,
+    available: 30000000n,
+    free: 4000000n,
+  };
+  assert.deepEqual(drawPlan(t, d, p), { date: '2026-12-22', value: 10000000n, blocked: false, fee: 180000n });
+  assert.equal(drawPlan({ ...t, basis: 'ALL' }, d, p).fee, 300000n);
+  assert.equal(
+    drawPlan(t, { ...d, date: '2026-12-18' }, { ...p, due: '2026-12-20', paid: 10000000n }).blocked,
+    true,
+  );
+  assert.equal(allowance(t, '2026-12-31', []).next, '2027-01-01');
+});
+test('limits reset at boundaries and amount rules respect available credit', () => {
+  const t = {
+    period: 'YEAR',
+    start: '2026-12-01',
+    cycle: 30,
+    days: 10,
+    cap: '4000',
+    feeRate: 300,
+    low: '100',
+    high: '200',
+    basis: 'ALL',
+  };
+  const p = { due: '2026-12-11', amount: 26000n, paid: 500n, planned: 0n, available: 30000n, free: 4000n };
+  const d = { offset: 0, kind: 'PERCENT', value: '5000', condition: 'ANY', applyFee: true };
+  assert.equal(drawPlan(t, d, p).fee, 200n);
+  assert.equal(drawPlan(t, { ...d, kind: 'FREE', condition: 'NONE' }, p).value, 4000n);
+  assert.equal(drawPlan(t, { ...d, kind: 'PAYMENT', condition: 'AMOUNT', threshold: '501' }, p).blocked, true);
+  assert.equal(drawPlan(t, { ...d, kind: 'AVAILABLE' }, p).blocked, true);
+  for (const [period, next] of Object.entries({
+    YEAR: '2027-01-01',
+    CYCLE: '2026-12-31',
+    DAYS: '2026-12-21',
+    MANUAL: '',
+    ONCE: '',
+  })) {
+    const result = allowance({ ...t, period, reset: '2026-12-11', used: '100' }, '2026-12-15', [
+      { date: '2026-12-11', amount: 500n },
+      { date: '2026-12-12', amount: 200n },
+    ]);
+    assert.deepEqual(result, { used: 300n, free: 3700n, next });
+  }
+});

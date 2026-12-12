@@ -464,6 +464,25 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Понятно').click();
     await expect(page.locator('.calendar-notice')).toHaveCount(0);
   });
+  await test.step('Кредитный план и снятие', async () => {
+    await button('Счета').click();
+    await button('Условия счёта').click();
+    await fill('start', '2027-01-01');
+    await fill('due0', '2027-01-11');
+    await fill('bill0', '260000');
+    await page.locator('select[name=source]').selectOption({ label: 'Зарплатный' });
+    await page.locator('.credit-form summary').filter({ hasText: 'Лимит снятий' }).click();
+    await fill('cap', '40000');
+    await fill('feeRate', '3');
+    await button('Сохранить').click();
+    await button('Связать со снятием').click();
+    await page.getByLabel('Связанное погашение').selectOption({ label: '11.01.2027 · 260 000 ₽' });
+    await fill('value', '100000');
+    await button('Сохранить').click();
+    await expect(page.locator('.cards')).toContainText('18.01.2027');
+    await expect(page.locator('.cards')).toContainText('1 800 ₽');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/cards.png' });
+  });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();
   await button('Добавить ключ').click();

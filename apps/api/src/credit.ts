@@ -11,7 +11,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { obligations, progress, signed, type CreditEvent, type Terms } from '@mintyflow/core';
+import { syncDraws, validateDraws } from './draws.js';
+import {
+  type Draw,
+  type Limits,
+  obligations,
+  progress,
+  signed,
+  type CreditEvent,
+  type Terms,
+} from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
 import { accessible, writable, lock } from './portfolio-access.js';
@@ -20,12 +29,14 @@ import { amount, reference } from './operations.js';
 import type { Account, Prisma } from './generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 type Input = Record<string, unknown>;
-export type Policy = Terms & {
-  source: string | null;
-  planning: 'AUTO' | 'OFFER' | 'ONLY';
-  authorId: string;
-  targets: Record<string, string>;
-};
+export type Policy = Terms &
+  Limits & {
+    draws: Draw[];
+    source: string | null;
+    planning: 'AUTO' | 'OFFER' | 'ONLY';
+    authorId: string;
+    targets: Record<string, string>;
+  };
 function choice<T extends string>(v: unknown, choices: readonly T[]) {
   if (v === undefined) return choices[0];
   if (!choices.includes(v as T)) throw new BadRequestException();
@@ -66,7 +77,38 @@ function policy(v: Input, authorId: string): Policy {
     if (!reference({ key }, 'key') || typeof val !== 'string') throw new BadRequestException();
     targets[key] = dateOnly(val);
   }
+  const inputs = v.draws ?? [];
+  if (!Array.isArray(inputs) || inputs.length > 100) throw new BadRequestException();
+  const draws = inputs.map((d: Input): Draw => {
+    const group = reference(d, 'group'),
+      destination = reference(d, 'destination');
+    const kind = choice(d.kind, ['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'PAYMENT'] as const);
+    const value = money(d.value);
+    if (!group || !destination || (kind === 'PERCENT' && BigInt(value) > 10000n)) throw new BadRequestException();
+    return {
+      group,
+      destination,
+      kind,
+      value,
+      offset: integer(d.offset, 7, 0, 730),
+      ...(d.date ? { date: dateOnly(field(d, 'date')) } : {}),
+      condition: choice(d.condition, ['FULL', 'ANY', 'AMOUNT', 'NONE'] as const),
+      threshold: money(d.threshold),
+      applyFee: d.applyFee !== false,
+    };
+  });
+  if (BigInt(money(v.high)) && BigInt(money(v.high)) < BigInt(money(v.low))) throw new BadRequestException();
   return {
+    draws,
+    period: choice(v.period, ['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE'] as const),
+    days: integer(v.days, 30, 1, 3660),
+    cap: money(v.cap),
+    feeRate: integer(v.feeRate, 0),
+    low: money(v.low),
+    high: money(v.high),
+    basis: choice(v.basis, ['EXCESS', 'ALL'] as const),
+    applies: strings(v.applies ?? ['WITHDRAW'], ['WITHDRAW', 'TRANSFER']),
+    ...(v.reset ? { reset: dateOnly(field(v, 'reset')), used: money(v.used) } : {}),
     authorId,
     source,
     planning,
@@ -158,7 +200,7 @@ async function syncPayment(
   await tx.operation.create({ data: { ...data, position, accountId: account.id, kind: 'TRANSFER_IN' } });
 }
 async function calculate(tx: Tx, portfolioId: string, account: Account) {
-  const t = account.credit as Policy;
+  const t = policy(account.credit as Input, (account.credit as Policy).authorId);
   const rows = await tx.operation.findMany({
     where: {
       portfolioId,
@@ -205,6 +247,7 @@ async function calculate(tx: Tx, portfolioId: string, account: Account) {
     );
   }
   return {
+    ...(await syncDraws(tx, portfolioId, account, t)),
     id: account.id,
     bills: bills.map((b) => ({
       ...b,
@@ -281,6 +324,7 @@ export class CreditController {
           }))
         )
           throw new BadRequestException();
+        await validateDraws(tx, portfolioId, id, credit);
         const updated = await tx.account.update({
           where: { id },
           data: { credit, creditRevision: { increment: 1 } },

@@ -47,5 +47,35 @@ export function creditTests(cookie: () => string) {
     const final = (await state()).rows;
     expect(final).toHaveLength(3);
     expect(final.find((r: { id: string }) => r.id === first.id).amount).toBe('6000000');
+    const draw = {
+      group: first.group,
+      destination: from,
+      date: '2026-12-18',
+      kind: 'FIXED',
+      value: '20000000',
+      condition: 'FULL',
+      applyFee: true,
+    };
+    const rules = { ...terms, revision: 1, cap: '4000000', feeRate: 300, draws: [draw] };
+    expect((await call(path, rules)).status).toBe(201);
+    const ready = await state();
+    expect(ready.credits[0].draws[0]).toMatchObject({ blocked: false, fee: '480000', date: draw.date });
+    const withdrawal = ready.rows.find((r: { transfer: string }) => r.transfer === 'WITHDRAW');
+    expect(
+      (await call('/transfers/' + withdrawal.group + '/confirm', { date: draw.date, amount: draw.value })).status,
+    ).toBe(409);
+    expect(
+      (
+        await call('/transfers/' + first.group + '/confirm', {
+          amount: '1000000',
+          date: '2026-12-11',
+          remainder: 'MOVE',
+          nextDate: '2026-12-19',
+        })
+      ).status,
+    ).toBe(204);
+    const blocked = await state();
+    expect(blocked.credits[0].draws[0].blocked).toBe(true);
+    expect(blocked.rows.some((r: { transfer: string }) => r.transfer === 'WITHDRAW')).toBe(false);
   });
 }

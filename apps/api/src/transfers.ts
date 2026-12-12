@@ -10,6 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { checkDraw } from './draws.js';
 import { randomUUID } from 'node:crypto';
 import { feeAmount, signed } from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
@@ -182,6 +183,7 @@ export async function settleTransfer(
   )
     throw new NotFoundException();
   const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
+  if (body.cancelRemainder !== true) await checkDraw(tx, original, date);
   const next = remainder(original, value, body);
   if (body.cancelRemainder === true) {
     await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });

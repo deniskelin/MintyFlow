@@ -85,3 +85,81 @@ export function obligations(t: Terms, opening: bigint, events: CreditEvent[]) {
     return { ...b, minimum, target, remaining };
   });
 }
+export type Limits = {
+  start: string;
+  cycle: number;
+  period: 'MONTH' | 'CYCLE' | 'DAYS' | 'YEAR' | 'MANUAL' | 'ONCE';
+  days: number;
+  cap: string;
+  feeRate: number;
+  low: string;
+  high: string;
+  basis: 'EXCESS' | 'ALL';
+  reset?: string;
+  used?: string;
+  applies: string[];
+};
+export type Draw = {
+  group: string;
+  destination: string;
+  offset: number;
+  date?: string;
+  kind: 'FIXED' | 'FREE' | 'AVAILABLE' | 'PERCENT' | 'PAYMENT';
+  value: string;
+  condition: 'FULL' | 'ANY' | 'AMOUNT' | 'NONE';
+  threshold: string;
+  applyFee: boolean;
+};
+export function allowance(t: Limits, date: string, events: { date: string; amount: bigint }[]) {
+  let start = t.start,
+    next = '';
+  if (t.period === 'MONTH' || t.period === 'YEAR') {
+    const month = t.period === 'MONTH';
+    start = month ? date.slice(0, 7) + '-01' : date.slice(0, 4) + '-01-01';
+    const d = new Date(start);
+    d.setUTCMonth(d.getUTCMonth() + (month ? 1 : 12));
+    next = d.toISOString().slice(0, 10);
+  } else if (t.period === 'CYCLE' || t.period === 'DAYS') {
+    const period = t.period === 'CYCLE' ? t.cycle : t.days;
+    start = plusDays(start, Math.floor(daysBetween(start, date) / period) * period);
+    next = plusDays(start, period);
+  }
+  const reset = t.reset && t.reset >= start && t.reset <= date;
+  const used = events
+    .filter((e) => e.date >= start && e.date <= date && (!reset || e.date > t.reset!))
+    .reduce((s, e) => s + e.amount, reset ? BigInt(t.used ?? '0') : 0n);
+  return { used, free: max(0n, BigInt(t.cap) - used), next };
+}
+export function drawPlan(
+  t: Limits,
+  d: Draw,
+  p: { due: string; amount: bigint; paid: bigint; planned: bigint; available: bigint; free: bigint },
+) {
+  const date = d.date || plusDays(p.due, d.offset);
+  const paid = p.paid + (date >= p.due ? p.planned : 0n);
+  const threshold =
+    d.condition === 'FULL'
+      ? p.amount
+      : d.condition === 'ANY'
+        ? 1n
+        : d.condition === 'AMOUNT'
+          ? BigInt(d.threshold)
+          : 0n;
+  const available = max(0n, p.available);
+  const value =
+    d.kind === 'FREE'
+      ? min(available, p.free)
+      : d.kind === 'AVAILABLE'
+        ? available
+        : d.kind === 'PERCENT'
+          ? portion(available, Number(d.value))
+          : d.kind === 'PAYMENT'
+            ? p.amount
+            : BigInt(d.value);
+  let fee = 0n;
+  if (d.applyFee && value > p.free) {
+    fee = max(BigInt(t.low), portion(t.basis === 'ALL' ? value : value - p.free, t.feeRate));
+    if (BigInt(t.high)) fee = min(BigInt(t.high), fee);
+  }
+  return { date, value, blocked: paid < threshold || !value || value + fee > available, fee };
+}

@@ -5,7 +5,29 @@ import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './credit.css';
 type Bill = { due: string; amount: string };
+type Draw = {
+  group: string;
+  destination: string;
+  date?: string;
+  offset: number;
+  kind: keyof typeof ru.drawTypes;
+  condition: keyof typeof ru.drawChecks;
+  applyFee: boolean;
+  threshold: string;
+  value: string;
+};
 export type Policy = {
+  draws: Draw[];
+  period: keyof typeof ru.drawPeriods;
+  days: number;
+  cap: string;
+  feeRate: number;
+  low: string;
+  high: string;
+  basis: keyof typeof ru.drawBases;
+  applies: string[];
+  reset?: string;
+  used?: string;
   mode: keyof typeof ru.creditModes;
   manual: Bill[];
   start: string;
@@ -22,6 +44,9 @@ export type Policy = {
   targets: Record<string, string>;
 };
 export type CreditReport = {
+  usage: { used: string; free: string; next: string };
+  links: { group: string; date: string; amount: string }[];
+  draws: { date: string; group: string; value: string; fee: string; blocked: boolean; over: boolean }[];
   id: string;
   bills: (Bill & { remaining: string; minimum: string; target: string; paid: string; covered: string })[];
   payments: { group: string; date: string; amount: string }[];
@@ -76,6 +101,15 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         mode,
         planning,
         strategy,
+        period: v.period,
+        days: Number(v.days || 30),
+        cap: kopecks(v.cap),
+        feeRate: Number(kopecks(v.feeRate)),
+        low: kopecks(v.low),
+        high: kopecks(v.high),
+        applies: f.getAll('applies'),
+        reset: v.reset ?? t?.reset,
+        used: v.reset !== t?.reset && v.reset ? '0' : t?.used,
         revision: card.creditRevision,
         manual: mode === 'MANUAL' ? manual.map((b) => ({ ...b, amount: kopecks(b.amount) })) : [],
         targets: Object.fromEntries(
@@ -207,6 +241,44 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         {strategy === 'FIXED' && <Money name="fixed" title={ru.cardFixed} value={t?.fixed} />}
         <Money name="rate" title={ru.cardRate} value={String(t?.rate ?? 500)} />
         <Money name="minimum" title={ru.cardMinimum} value={t?.minimum} />
+        <details>
+          <summary>{ru.drawLimits}</summary>
+          <Money title={ru.drawCap} name="cap" value={t?.cap} />
+          {['WITHDRAW', 'TRANSFER'].map((k) => (
+            <label key={k} className="credit-check">
+              <input
+                name="applies"
+                type="checkbox"
+                value={k}
+                defaultChecked={(t?.applies ?? ['WITHDRAW']).includes(k)}
+              />
+              {ru.creditKinds[k as 'WITHDRAW' | 'TRANSFER']}
+            </label>
+          ))}
+          <label>
+            {ru.drawPeriod}
+            <select name="period" defaultValue={t?.period}>
+              {options(ru.drawPeriods)}
+            </select>
+          </label>
+          <label>
+            {ru.drawDays}
+            <input name="days" type="number" min="1" defaultValue={t?.days ?? 30} />
+          </label>
+          <label>
+            {ru.drawReset}
+            <input name="reset" type="date" defaultValue={t?.reset} />
+          </label>
+          <label>
+            {ru.drawBasis}
+            <select name="basis" defaultValue={t?.basis}>
+              {options(ru.drawBases)}
+            </select>
+          </label>
+          <Money title={ru.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
+          <Money name="low" title={ru.drawLow} value={t?.low} />
+          <Money name="high" title={ru.drawHigh} value={t?.high} />
+        </details>
         {!!report?.payments.length && (
           <details>
             <summary>{ru.distribution}</summary>
@@ -231,6 +303,161 @@ function Settings({ card, report, item, close, reload }: CardProps) {
     </Dialog>
   );
 }
+function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | 'date'> & { report: CreditReport }) {
+  const t = card.credit!;
+  const [group, pick] = useState(''),
+    [error, fail] = useState(''),
+    [busy, wait] = useState(false);
+  const current = t.draws?.find((d) => d.group === group);
+  const links = report.links;
+  const [kind, set] = useState<Draw['kind']>('FIXED'),
+    [condition, choose] = useState<Draw['condition']>('FULL');
+  function select(id: string) {
+    const d = t.draws?.find((d) => d.group === id);
+    pick(id);
+    set(d?.kind ?? 'FIXED');
+    choose(d?.condition ?? 'FULL');
+    fail('');
+  }
+  async function save(form?: FormData) {
+    const draws = (t.draws ?? []).filter((d) => d.group !== group);
+    try {
+      wait(true);
+      if (form) {
+        const v = Object.fromEntries(form) as Record<string, string>;
+        draws.push({
+          group,
+          kind,
+          condition,
+          offset: Number(v.offset || 0),
+          date: v.date,
+          destination: v.destination,
+          value: kopecks(v.value || '0'),
+          threshold: kopecks(v.threshold || '0'),
+          applyFee: !!v.applyFee,
+        });
+      }
+      await finance('/' + item.id + '/credit/' + card.id, { ...t, draws, revision: card.creditRevision });
+      pick('');
+      reload();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <p>
+        {ru.drawFree} · {rubles(report.usage.free)}
+        <br />
+        {ru.drawUsed} · {rubles(report.usage.used)}
+        {report.usage.next && ' · ' + ru.drawNext + ' ' + label(report.usage.next)}
+      </p>
+      {report.draws.map((d) => (
+        <div key={d.group} className="plan-info">
+          {ru.drawTitle} · {label(d.date)} · {rubles(d.value)}
+          <br />
+          {ru.drawPrice} · {rubles(d.fee)}
+          {d.over && <p>{ru.drawOver}</p>}
+          {d.blocked && (
+            <p role="alert">
+              {ru.drawBlocked}. {ru.drawConditionHint}
+            </p>
+          )}
+        </div>
+      ))}
+      {!!links.length && !item.archived && item.role !== 'VIEWER' && (
+        <button className="secondary" onClick={() => select(links[0].group)}>
+          {ru.drawLink}
+        </button>
+      )}
+      {group && (
+        <Dialog close={() => pick('')}>
+          <form
+            className="operation-form credit-form"
+            key={group}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save(new FormData(e.currentTarget));
+            }}
+          >
+            <h2>{ru.drawTitle}</h2>
+            <label>
+              {ru.drawPayment}
+              <select value={group} onChange={(e) => select(e.target.value)}>
+                {links.map((p) => (
+                  <option key={p.group} value={p.group}>
+                    {label(p.date)} · {rubles(p.amount)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {ru.drawTarget}
+              <select name="destination" required defaultValue={current?.destination ?? t.source ?? ''}>
+                {item.accounts
+                  .filter(
+                    (a) =>
+                      !a.archivedOn &&
+                      item.types.some(
+                        (type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE'].includes(type.base),
+                      ),
+                  )
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              {ru.drawWhen}
+              <input type="number" name="offset" min="0" max="730" defaultValue={current?.offset ?? 7} />
+            </label>
+            <label>
+              {ru.drawFixed}
+              <input type="date" name="date" defaultValue={current?.date} />
+            </label>
+            <label>
+              {ru.drawRule}
+              <select name="kind" value={kind} onChange={(e) => set(e.target.value as Draw['kind'])}>
+                {options(ru.drawTypes)}
+              </select>
+            </label>
+            {['PERCENT', 'FIXED'].includes(kind) && (
+              <Money
+                name="value"
+                title={kind === 'PERCENT' ? ru.drawPercent : ru.opAmount}
+                value={current?.value}
+              />
+            )}
+            <label>
+              {ru.drawCheck}
+              <select value={condition} onChange={(e) => choose(e.target.value as Draw['condition'])}>
+                {options(ru.drawChecks)}
+              </select>
+            </label>
+            {condition === 'AMOUNT' && (
+              <Money name="threshold" title={ru.drawThreshold} value={current?.threshold} />
+            )}
+            <label className="credit-check">
+              <input type="checkbox" name="applyFee" defaultChecked={current?.applyFee ?? true} />
+              {ru.drawFee}
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button disabled={busy}>{ru.save}</button>
+            {current && (
+              <button className="plain" type="button" disabled={busy} onClick={() => save()}>
+                {ru.drawUnlink}
+              </button>
+            )}
+          </form>
+        </Dialog>
+      )}
+    </>
+  );
+}
 export function CreditCards(props: Props) {
   const { item, date, reload } = props;
   const cards = item.accounts.filter(
@@ -246,7 +473,7 @@ export function CreditCards(props: Props) {
     limit = cards.reduce((sum, c) => sum + BigInt(c.limit), 0n);
   const next = item.credits
     .flatMap((r) => r.bills)
-    .filter((b) => b.due >= date && Date.parse(b.due) - Date.parse(date) < 30 * 86400000)
+    .filter((b) => b.due >= date && Date.parse(b.due) - Date.parse(date) <= 30 * 86400000)
     .reduce((sum, b) => sum + BigInt(b.amount) - BigInt(b.paid), 0n);
   async function offer(card: Account, bill: Bill) {
     try {
@@ -301,6 +528,7 @@ export function CreditCards(props: Props) {
               {ru.cardUsage} · {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
               {rubles(card.limit)}
             </small>
+            {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
             {report && !open?.length && <p>{ru.cardNoBills}</p>}
             {open?.map((b) => (
               <details key={b.due}>

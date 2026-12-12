@@ -30,7 +30,25 @@
 
 ## Проверки Pull Request
 
-GitHub Actions проверяет форматирование, ESLint, типы TypeScript, модульные тесты, интеграционные тесты на PostgreSQL и миграции Prisma. Далее проверяются сборки клиента и сервера, сборка контейнеров, запуск Docker Compose и основные пользовательские сценарии в Playwright.
+Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) запускается для Pull Request и при изменениях в `main`. Для чтения репозитория достаточно права `contents: read`. Тесты не используют секреты семейной установки.
+
+| Команда | Что проверяем |
+|---|---|
+| `mise run lint` | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma |
+| `mise run test` | Образы клиента и API, миграции на чистой PostgreSQL, Vitest через Caddy и отсутствие расхождений схемы с Prisma |
+| `pnpm e2e` | Регистрация, Passkey, PIN, потеря сети и отзыв устройства из второго профиля браузера |
+
+Для разработки запустите `mise run dev` и откройте `http://127.0.0.1:4174`. Используется отдельный проект Compose `mintyflow-dev` с собственными томами. При изменении исходников клиента или сервера Compose пересобирает соответствующий контейнер. После изменения миграций остановите команду и запустите заново. Для остановки без удаления данных выполните `docker compose -p mintyflow-dev -f compose.yaml -f compose.dev.yaml down`.
+
+Для проверки кода вне Docker и для запуска браузерного теста потребуются Node.js 24 и pnpm версии из корневого `package.json`. Из корня репозитория выполните
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm exec playwright install chromium
+pnpm e2e
+```
+
+Для использования установленного Chrome можно вместо загрузки Chromium задать переменную окружения `PLAYWRIGHT_CHANNEL=chrome`. Playwright запускает проект `mintyflow-e2e` на `http://localhost:14173` с временной базой и останавливает его после теста. Проверка Passkey использует виртуальный аутентификатор. Для исправления форматирования выполните `pnpm format` и просмотрите изменения. После обновления схемы локальный клиент Prisma можно создать через `pnpm --filter @mintyflow/api exec prisma generate`.
 
 ## Финансовая модель
 

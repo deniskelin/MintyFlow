@@ -26,12 +26,21 @@ run = "docker compose down"
 description = "Перезапустить все сервисы с проверкой готовности"
 run = ["docker compose down", "docker compose up --detach --wait --wait-timeout 120"]
 
+[tasks.dev]
+description = "Запустить отдельную сборку разработки с отслеживанием изменений"
+run = "docker compose -p mintyflow-dev -f compose.yaml -f compose.dev.yaml up --watch --build"
+
+[tasks.lint]
+description = "Проверить форматирование, ESLint и типы в контейнере"
+run = "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --build --rm --no-deps checks"
+
 [tasks.test]
 description = "Проверить авторизацию и PWA с временной базой PostgreSQL"
 run = [
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml build",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm test",
+  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps migrate node node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
 ]
 

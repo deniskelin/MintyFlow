@@ -18,6 +18,14 @@ apps/api/src/generated/
 !apps/api/prisma.config.ts
 !apps/api/prisma/
 !apps/api/prisma/**
+!apps/api/test/
+!apps/api/test/**
+!.prettierrc.json
+!.prettierignore
+!eslint.config.mjs
+!playwright.config.mjs
+!e2e/
+!e2e/**
 !docs/design/theme.css
 !infrastructure/caddy/Caddyfile
 !infrastructure/caddy/https.Caddyfile

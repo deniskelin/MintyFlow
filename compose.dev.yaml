@@ -1,0 +1,19 @@
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:4174:8080"
+    develop:
+      watch:
+        - action: rebuild
+          path: ./apps/web
+          ignore: [node_modules/, dist/]
+        - action: rebuild
+          path: ./docs/design/theme.css
+  api:
+    environment:
+      APP_ORIGIN: http://127.0.0.1:4174
+    develop:
+      watch:
+        - action: rebuild
+          path: ./apps/api/src
+          ignore: [generated/]

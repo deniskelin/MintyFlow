@@ -1,4 +1,13 @@
 services:
+  checks:
+    build:
+      context: .
+      target: checks
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-https://binaries.prisma.sh}
+    network_mode: none
   db:
     volumes: !override
       - credentials:/run/mintyflow:ro

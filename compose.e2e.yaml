@@ -1,0 +1,7 @@
+services:
+  api:
+    environment:
+      APP_ORIGIN: http://localhost:14173
+  web:
+    ports: !override
+      - "127.0.0.1:14173:8080"

@@ -252,7 +252,7 @@ export function Accounts(props: Props) {
   const { item, date } = props;
   const [editor, edit] = useState<Editor>();
   const [types, showTypes] = useState(false);
-  const editable = item.role !== 'VIEWER';
+  const editable = item.role !== 'VIEWER' && !item.archived;
   return (
     <section className="sheet accounts">
       <div className="line">

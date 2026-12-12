@@ -1,0 +1,238 @@
+import { useState, type FormEvent } from 'react';
+import { ru } from './ru';
+import { Dialog, finance, rubles } from './finance';
+import { Metrics } from './accounts';
+import type { Data } from './workspace';
+
+export function Overview({
+  data,
+  date,
+  changeDate,
+  reload,
+  select,
+}: {
+  data: Data;
+  date: string;
+  changeDate: (date: string) => void;
+  reload: () => void;
+  select: (id: string) => void;
+}) {
+  const active = data.portfolios.filter((item) => !item.archived);
+  const [selection, setSelection] = useState<string[]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save() {
+    setBusy(true);
+    try {
+      await finance('/selection', { ids: selection?.length === active.length ? [] : selection });
+      setSelection(undefined);
+      reload();
+    } catch {
+      setError(ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      <section className="summary">
+        <div className="line">
+          <h1>{ru.overview}</h1>
+          {active.length > 0 && (
+            <button
+              className="secondary"
+              onClick={() => {
+                setSelection(data.selection);
+                setError('');
+              }}
+            >
+              {ru.choosePortfolios}
+            </button>
+          )}
+        </div>
+        <Metrics totals={data.summary} />
+        <div className="line">
+          <span>{data.allSelected ? ru.allPortfolios : data.selection.length + ' / ' + active.length}</span>
+          <label className="as-of">
+            {ru.onDate}
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => {
+                if (event.target.value) changeDate(event.target.value);
+              }}
+            />
+          </label>
+        </div>
+      </section>
+      <section className="sheet">
+        <h2>{ru.flags.free}</h2>
+        {!data.selection.length && <p>{ru.noSelection}</p>}
+        {active
+          .filter((p) => data.selection.includes(p.id))
+          .map((p) => {
+            const free = BigInt(p.totals.free);
+            const warning = free < 0n ? ru.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
+            return (
+              <button key={p.id} className="plain account-row" onClick={() => select(p.id)}>
+                <span>
+                  {p.name}
+                  {warning && <small className="error">⚠ {warning}</small>}
+                </span>
+                <strong>{rubles(p.totals.free)}</strong>
+              </button>
+            );
+          })}
+      </section>
+      {selection && (
+        <Dialog close={() => setSelection(undefined)}>
+          <h2>{ru.choosePortfolios}</h2>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={active.length === selection.length}
+              onChange={(event) => setSelection(event.target.checked ? active.map((p) => p.id) : [])}
+            />
+            {ru.allPortfolios}
+          </label>
+          {active.map((item) => (
+            <label className="toggle" key={item.id}>
+              <input
+                type="checkbox"
+                checked={selection.includes(item.id)}
+                onChange={(event) =>
+                  setSelection(
+                    event.target.checked ? [...selection, item.id] : selection.filter((id) => id !== item.id),
+                  )
+                }
+              />
+              {item.name}
+            </label>
+          ))}
+          {!!error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button disabled={!selection.length || busy} onClick={save}>
+            {ru.save}
+          </button>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+type Target = { id: string; name: string; archived?: boolean; purgeAt?: string };
+type Action = 'RESTORE' | 'PURGE' | 'ARCHIVE' | 'TRASH';
+const labels = { RESTORE: ru.restore, PURGE: ru.purge, ARCHIVE: ru.archivePortfolio, TRASH: ru.trashPortfolio };
+const hints = { RESTORE: '', PURGE: ru.purgeHint, ARCHIVE: ru.archiveHint, TRASH: ru.trashHint };
+
+export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string) => void }) {
+  const [action, choose] = useState<Action>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  function close() {
+    choose(undefined);
+    setError('');
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await finance('/' + item.id + '/lifecycle', {
+        action,
+        ...Object.fromEntries(new FormData(event.currentTarget)),
+        confirm: action === 'PURGE',
+      });
+      close();
+      reload(action === 'RESTORE' ? item.id : undefined);
+    } catch (e) {
+      setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="lifecycle">
+      <button className="plain" onClick={() => choose(item.archived || item.purgeAt ? 'RESTORE' : 'ARCHIVE')}>
+        {item.archived || item.purgeAt ? ru.restore : ru.archivePortfolio}
+      </button>
+      <button className="plain error" onClick={() => choose(item.purgeAt ? 'PURGE' : 'TRASH')}>
+        {item.purgeAt ? ru.purge : ru.trashPortfolio}
+      </button>
+      {action && (
+        <Dialog
+          close={() => {
+            if (!busy) close();
+          }}
+        >
+          <form onSubmit={submit}>
+            <h2>{labels[action]}</h2>
+            <p>
+              <strong>{item.name}</strong>
+            </p>
+            <p>{hints[action]}</p>
+            {(action === 'TRASH' || action === 'PURGE') && (
+              <label>
+                {ru.confirmName}
+                <input required name="name" autoComplete="off" />
+              </label>
+            )}
+            {action === 'PURGE' && (
+              <>
+                <label>
+                  {ru.password}
+                  <input type="password" autoComplete="current-password" required name="password" />
+                </label>
+                <label>
+                  {ru.factor}
+                  <input name="code" autoComplete="one-time-code" />
+                </label>
+                <small>{ru.optionalFactor}</small>
+              </>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button disabled={busy}>{ru.confirm}</button>
+          </form>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+export function Bin({ trash, reload }: { trash: Data['trash']; reload: (id?: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!trash.length) return null;
+  return (
+    <>
+      <button className="plain" onClick={() => setOpen(true)}>
+        {ru.trash} ({trash.length})
+      </button>
+      {open && (
+        <Dialog close={() => setOpen(false)}>
+          <h2>{ru.trash}</h2>
+          {trash.map((p) => (
+            <div key={p.id} className="member">
+              <strong>{p.name}</strong>
+              <small>
+                {ru.purgeAt} · {new Date(p.purgeAt).toLocaleString('ru-RU')}
+              </small>
+              <Lifecycle
+                item={p}
+                reload={(id) => {
+                  setOpen(false);
+                  reload(id);
+                }}
+              />
+            </div>
+          ))}
+        </Dialog>
+      )}
+    </>
+  );
+}

@@ -30,6 +30,7 @@ model User {
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
   memberships  Membership[]
+  selection    String[] @default([]) @db.Uuid
 }
 
 model Portfolio {
@@ -44,8 +45,11 @@ model Portfolio {
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
+  archived   Boolean @default(false)
+  purgeAt    DateTime? @db.Timestamptz(3)
 
   @@index([ownerId])
+  @@index([purgeAt])
 }
 
 enum AccountBase {

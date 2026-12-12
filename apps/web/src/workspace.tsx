@@ -3,6 +3,7 @@ import { ru } from './ru';
 import { Dialog, finance, kopecks, rubles } from './finance';
 import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, type AccountData, today } from './accounts';
+import { Overview, Lifecycle, Bin } from './overview';
 
 type Category = { id: string; name: string; archived: boolean };
 export type Portfolio = AccountData & {
@@ -13,11 +14,16 @@ export type Portfolio = AccountData & {
   role: keyof typeof ru.roles;
   members?: { id: string; email: string; role: 'MANAGER' | 'VIEWER' }[];
   invites?: number;
+  archived: boolean;
   categories: Category[];
 };
-interface Data {
+export interface Data {
   onboarded: boolean;
   portfolios: Portfolio[];
+  selection: string[];
+  allSelected: boolean;
+  summary: Portfolio['totals'];
+  trash: { id: string; name: string; purgeAt: string }[];
 }
 
 type Editor = { type: 'portfolio'; item?: Portfolio } | { type: 'category'; parent: Portfolio; item?: Category };
@@ -134,7 +140,7 @@ function Details({
   date: string;
   changeDate: (date: string) => void;
 }) {
-  const canEdit = item.role !== 'VIEWER';
+  const canEdit = item.role !== 'VIEWER' && !item.archived;
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
   const row = (category: Category) =>
@@ -158,7 +164,7 @@ function Details({
         <div className="line">
           <h1>{item.name}</h1>
           <div className="line">
-            <Sharing item={item} reload={reload} />
+            {!item.archived && <Sharing item={item} reload={reload} />}
             {canEdit && (
               <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
                 {ru.settings}
@@ -167,6 +173,7 @@ function Details({
           </div>
         </div>
         <Metrics totals={item.totals} />
+        {item.archived && <span className="badge">{ru.archivedPortfolio}</span>}
         <div className="line">
           <span>
             {ru.minimum} · {rubles(item.minimum)}
@@ -203,6 +210,7 @@ function Details({
           </>
         )}
       </div>
+      {item.role === 'OWNER' && <Lifecycle item={item} reload={reload} />}
     </section>
   );
 }
@@ -225,7 +233,9 @@ export function Workspace({ invite }: { invite: string }) {
       setLoadedDate(date);
       edit((previous) => {
         const id = previous?.type === 'category' ? previous.parent.id : previous?.item?.id;
-        return id && !result.portfolios.some((p) => p.id === id && p.role !== 'VIEWER') ? undefined : previous;
+        return id && !result.portfolios.some((p) => p.id === id && p.role !== 'VIEWER' && !p.archived)
+          ? undefined
+          : previous;
       });
       if (id) select(id);
     } catch {
@@ -256,37 +266,47 @@ export function Workspace({ invite }: { invite: string }) {
       </section>
     );
   if (!data) return <p role="status">{ru.wait}</p>;
+  const overview = current === 'overview' || (!current && data.portfolios.length > 1);
+  const bin = <Bin trash={data.trash} reload={reload} />;
   return (
     <>
       {selected ? (
         <div className="layout">
           <aside className="sheet">
             <h2>{ru.portfolios}</h2>
+            <button className="plain" aria-pressed={overview} onClick={() => select('overview')}>
+              {ru.overview}
+            </button>
             <div className="choices">
               {data.portfolios.map((item) => (
                 <button
                   key={item.id}
                   className="plain"
-                  aria-pressed={selected.id === item.id}
+                  aria-pressed={!overview && selected.id === item.id}
                   onClick={() => select(item.id)}
                 >
                   <i style={{ background: item.color }} />
                   {item.name}
-                  <small>{ru.roles[item.role]}</small>
+                  <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
                 </button>
               ))}
             </div>
             {add}
+            {bin}
           </aside>
-          <Details
-            key={selected.id + selected.role}
-            item={selected}
-            edit={edit}
-            reload={() => reload()}
-            date={loadedDate}
-            changeDate={changeDate}
-            all={data.portfolios}
-          />
+          {overview ? (
+            <Overview data={data} date={loadedDate} changeDate={changeDate} reload={reload} select={select} />
+          ) : (
+            <Details
+              key={selected.id + selected.role + selected.archived}
+              item={selected}
+              edit={edit}
+              reload={() => reload()}
+              date={loadedDate}
+              changeDate={changeDate}
+              all={data.portfolios}
+            />
+          )}
         </div>
       ) : (
         <section className="sheet welcome">
@@ -301,6 +321,7 @@ export function Workspace({ invite }: { invite: string }) {
           <h1>{data.onboarded ? ru.empty : ru.portfolioSetup}</h1>
           <p>{ru.portfolioHint}</p>
           {add}
+          {bin}
           {!data.onboarded && (
             <button
               className="plain"

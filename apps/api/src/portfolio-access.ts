@@ -4,19 +4,21 @@ import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
 export function accessible(userId: string) {
-  return { OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
+  return { purgeAt: null, OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
 }
 
-async function lock(tx: Tx, id: string) {
+export async function lock(tx: Tx, id: string) {
   const [portfolio] = await tx.$queryRaw<
-    { ownerId: string }[]
-  >`SELECT "ownerId" FROM "Portfolio" WHERE id=${id}::uuid FOR UPDATE`;
+    { ownerId: string; name: string; archived: boolean; purgeAt: Date | null }[]
+  >`SELECT "ownerId",name,archived,"purgeAt" FROM "Portfolio" WHERE id=${id}::uuid FOR UPDATE`;
   return portfolio;
 }
 
 export async function permission(tx: Tx, portfolioId: string, userId: string) {
   // Изменение данных и смена роли проходят под одной блокировкой портфеля.
   const item = await lock(tx, portfolioId);
+  if (!item || item.purgeAt) throw new NotFoundException();
+  if (item.archived) throw new ForbiddenException();
   if (item?.ownerId === userId) return 'OWNER' as const;
   const member = await tx.membership.findUnique({ where: { portfolioId_userId: { portfolioId, userId } } });
   if (!member) throw new NotFoundException();
@@ -37,7 +39,7 @@ export async function join(tx: Tx, userId: string, token: string) {
   const { portfolioId, role } = invite;
   const item = await lock(tx, portfolioId);
   const result = await tx.invitation.deleteMany({ where: { tokenHash: hash, expiresAt: { gt: new Date() } } });
-  if (!item || !result.count) throw new GoneException();
+  if (!item || item.purgeAt || item.archived || !result.count) throw new GoneException();
   if (
     item.ownerId === userId ||
     (await tx.membership.findUnique({ where: { portfolioId_userId: { portfolioId, userId } } }))

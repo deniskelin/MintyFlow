@@ -37,7 +37,8 @@ export async function finance(path = '', data?: object) {
   });
   if (response.status === 409) throw new Error(path === '/accept' ? ru.alreadyJoined : ru.duplicate);
   if (response.status === 410) throw new Error(ru.expiredInvite);
-  if (response.status === 401 && path.includes('/members/')) throw new Error(ru.confirmError);
+  if (response.status === 401 && (path.includes('/members/') || path.endsWith('/lifecycle')))
+    throw new Error(ru.confirmError);
   if (response.status === 429) throw new Error(ru.tooMany);
   if (response.status === 400) throw new Error(ru.badData);
   if ([401, 403, 404].includes(response.status)) throw new Error(ru.denied);

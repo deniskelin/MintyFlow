@@ -12,9 +12,9 @@ export function portfolioTests(cookie: () => string) {
   test('onboarding is optional and creation seeds each portfolio independently', async () => {
     expect((await api('')).status).toBe(401);
     const request = (path = '', body?: object) => api(cookie(), path, body);
-    expect(await (await request()).json()).toEqual({ onboarded: false, portfolios: [] });
+    expect(await (await request()).json()).toMatchObject({ onboarded: false, portfolios: [] });
     expect((await request('/skip', {})).ok).toBe(true);
-    expect(await (await request()).json()).toEqual({ onboarded: true, portfolios: [] });
+    expect(await (await request()).json()).toMatchObject({ onboarded: true, portfolios: [] });
     const settings = { name: 'Семья', color: '#059669', minimum: '12345678901234567' };
     const first = await (await request('', settings)).json();
     expect(first).toMatchObject({ ...settings, role: 'OWNER' });

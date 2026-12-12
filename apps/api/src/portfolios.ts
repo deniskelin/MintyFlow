@@ -32,6 +32,7 @@ const defaults = [
 const selection = () =>
   ({
     ownerId: true,
+    archived: true,
     types: typeQuery,
     members: { select: { userId: true, role: true, user: { select: { email: true } } } },
     _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
@@ -86,12 +87,35 @@ export class PortfoliosController {
   async list(@Headers('cookie') cookie: string, @Query('date') date?: string) {
     const { user } = await this.access.require(cookie);
     if (date !== undefined) dateOnly(date);
-    const portfolios = await this.db.portfolio.findMany({
-      where: accessible(user.id),
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: selection(),
-    });
-    return { onboarded: user.onboarded, portfolios: portfolios.map((row) => present(row, user.id, date)) };
+    const [portfolios, trash] = await this.db.$transaction(
+      [
+        this.db.portfolio.findMany({
+          where: accessible(user.id),
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: selection(),
+        }),
+        this.db.portfolio.findMany({
+          where: { ownerId: user.id, purgeAt: { gt: new Date() } },
+          select: { id: true, name: true, purgeAt: true },
+          orderBy: { purgeAt: 'asc' },
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const selected = new Set(user.selection);
+    const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
+    const summary = balances(
+      active.flatMap((p) => p.types),
+      date ?? new Date().toISOString().slice(0, 10),
+    ).totals;
+    return {
+      onboarded: user.onboarded,
+      trash,
+      summary,
+      allSelected: !selected.size,
+      selection: active.map((p) => p.id),
+      portfolios: portfolios.map((row) => present(row, user.id, date)),
+    };
   }
 
   @Post('skip')

@@ -10,6 +10,7 @@ import { DevicesController } from './devices.js';
 import { PortfoliosController } from './portfolios.js';
 import { SharingController } from './sharing.js';
 import { AccountsController } from './accounts.js';
+import { LifecycleController } from './lifecycle.js';
 
 @Controller('api')
 class HealthController {
@@ -37,6 +38,7 @@ class HealthController {
     PortfoliosController,
     SharingController,
     AccountsController,
+    LifecycleController,
   ],
   providers: [Database, Access],
 })

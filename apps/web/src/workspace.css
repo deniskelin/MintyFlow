@@ -374,3 +374,16 @@ select {
     flex-shrink: 0;
   }
 }
+.lifecycle {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lifecycle > button {
+  width: auto;
+  font-size: var(--text-small);
+}
+aside button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}

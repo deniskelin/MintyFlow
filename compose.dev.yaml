@@ -1,4 +1,6 @@
 services:
+  backup:
+    profiles: !override [dev-backup-disabled]
   web:
     ports: !override
       - "127.0.0.1:4174:8080"

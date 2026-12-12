@@ -1,4 +1,6 @@
 services:
+  backup:
+    profiles: !override [test-backup-disabled]
   checks:
     build:
       context: .

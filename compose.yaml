@@ -15,6 +15,42 @@ x-pg: &pg
   PGPASSWORD_FILE: /run/mintyflow/pg-password
 
 services:
+  backup:
+    profiles: [backup]
+    build: ./infrastructure/backup
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data]
+    environment:
+      <<: *pg
+      TZ: ${MINTYFLOW_BACKUP_TZ:-Europe/Moscow}
+      BACKUP_RECIPIENT: ${MINTYFLOW_BACKUP_RECIPIENT:-}
+    volumes:
+      - credentials:/run/mintyflow:ro
+      - security:/run/security:ro
+      - ${MINTYFLOW_BACKUP_DIR:-./backups}:/backups
+    tmpfs:
+      - /work:size=1g,mode=0700
+    command: ["schedule"]
+
+  restore:
+    profiles: [maintenance]
+    build: ./infrastructure/backup
+    network_mode: none
+    entrypoint: ["bash", "restore.sh"]
+    volumes:
+      - ${MINTYFLOW_BACKUP_DIR:-./backups}:/backups:ro
+      - type: bind
+        source: ${MINTYFLOW_RESTORE_IDENTITY:-./.local/backup.key}
+        target: /run/identity
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /work:size=2g,mode=0711
+
   setup:
     image: ${NODE_IMAGE:-node:24-bookworm-slim}
     network_mode: none

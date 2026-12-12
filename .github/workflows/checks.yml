@@ -29,6 +29,7 @@ jobs:
           MINTYFLOW_HOST: localhost
         run: |
           docker compose config --quiet
+          docker compose -f compose.yaml -f compose.restore.yaml --profile maintenance --profile backup config --quiet
           for mode in dev https external test; do
             docker compose -f compose.yaml -f "compose.$mode.yaml" config --quiet
           done
@@ -36,6 +37,8 @@ jobs:
         run: mise run lint
       - name: Собрать образы, проверить API и миграции PostgreSQL
         run: mise run test
+      - name: Проверить ротацию и восстановление зашифрованной копии
+        run: mise run test-backup
       - name: Установить браузер и зависимости тестов
         run: |
           npm install --global pnpm@11.25.0

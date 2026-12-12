@@ -1,0 +1,8 @@
+services:
+  restore:
+    environment:
+      KEEP_RESTORED: "yes"
+    volumes:
+      - database:/target/database
+      - credentials:/target/credentials
+      - security:/target/security

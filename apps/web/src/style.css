@@ -112,6 +112,11 @@ label input { display: block; margin-top: 6px; font-weight: normal; }
   user-select: all;
 }
 .codes { list-style: none; line-height: 1.85; }
+.device { padding: 16px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.device .secondary { margin-top: 12px; }
+.device .badge { margin-left: 8px; }
+.pin-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pin-row label { display: flex; flex-direction: column; justify-content: flex-end; }
 .disconnected svg { color: var(--accent); margin-bottom: 12px; }
 .services { margin-top: 26px; }
 .services p { margin-top: 4px; }

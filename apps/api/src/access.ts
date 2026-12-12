@@ -10,6 +10,7 @@ import { checkTotp } from './totp.js';
 
 export const publicFields = { id: true, email: true, isAdmin: true };
 export const cookieName = 'mintyflow_session';
+export const deviceCookie = 'mintyflow_device';
 export const cookieOptions = {
   path: '/', httpOnly: true, sameSite: 'strict', secure: process.env.APP_ORIGIN?.startsWith('https://'),
 } as const;
@@ -27,16 +28,27 @@ export function tokenHash(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function sessionHash(cookie = '', name = cookieName) {
+export function cookieToken(cookie = '', name = cookieName) {
   const token = cookie.split(';').map(c => c.trim())
     .find(c => c.startsWith(name + '='))?.slice(name.length + 1);
-  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? tokenHash(token) : null;
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
-export function newSession() {
+export function sessionHash(cookie = '', name = cookieName) {
+  const token = cookieToken(cookie, name);
+  return token ? tokenHash(token) : null;
+}
+
+export function newSession(minutes = 15, until?: Date) {
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + 15 * 60_000);
+  const expiresAt = new Date(Math.min(Date.now() + minutes * 60_000, until?.getTime() ?? Infinity));
   return { token, data: { tokenHash: tokenHash(token), expiresAt } };
+}
+
+export function issueDevice(res: Response, session: ReturnType<typeof newSession>,
+  device: string, trustedUntil: Date) {
+  res.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
+  res.cookie(deviceCookie, device, { ...cookieOptions, expires: trustedUntil });
 }
 
 export function field(body: unknown, key: string) {
@@ -106,19 +118,44 @@ export class Access {
     return user;
   }
 
-  async grant(user: User, response: Response) {
-    const session = newSession();
-    await this.db.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    await this.db.$transaction(async tx => {
+  async grant(user: User, response: Response, cookie?: string) {
+    const now = new Date();
+    const deviceHash = sessionHash(cookie, deviceCookie);
+    await this.db.session.deleteMany({
+      where: { expiresAt: { lte: now }, OR: [{ trustedUntil: null }, { trustedUntil: { lte: now } }] },
+    });
+    const result = await this.db.$transaction(async tx => {
       // Сброс пароля мог произойти, пока проверялись учётные данные.
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "User" WHERE id = ${user.id}::uuid AND "passwordHash" = ${user.passwordHash}
         AND "totpSecret" IS NOT DISTINCT FROM ${user.totpSecret} FOR UPDATE
       `;
       if (!locked.length) throw new UnauthorizedException();
+      const current = deviceHash && await tx.session.findFirst({
+        where: { deviceHash, userId: user.id, trustedUntil: { gt: now } },
+      });
+      if (current && current.trustedUntil && deviceHash) {
+        const session = newSession(current.idleMinutes, current.trustedUntil);
+        const device = randomBytes(32).toString('base64url');
+        await tx.session.update({
+          where: { id: current.id, deviceHash },
+          data: { ...session.data, deviceHash: tokenHash(device), pinFailures: 0 },
+        });
+        return { session, device, trustedUntil: current.trustedUntil, idleMinutes: current.idleMinutes };
+      }
+      const session = newSession();
       await tx.session.create({ data: { userId: user.id, ...session.data } });
+      return { session };
     });
-    response.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
-    return { user: { id: user.id, email: user.email, isAdmin: user.isAdmin }, expiresAt: session.data.expiresAt };
+    const { session, device, trustedUntil, idleMinutes } = result;
+    if (device && trustedUntil) issueDevice(response, session, device, trustedUntil);
+    else {
+      response.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
+      if (deviceHash) response.clearCookie(deviceCookie, cookieOptions);
+    }
+    return {
+      user: { id: user.id, email: user.email, isAdmin: user.isAdmin },
+      expiresAt: session.data.expiresAt, trustedUntil, idleMinutes,
+    };
   }
 }

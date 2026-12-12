@@ -6,8 +6,9 @@ import type { Response } from 'express';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import {
-  Access, AuthGuard, cookieName, cookieOptions, newSession, publicFields, sessionHash, validatePassword,
+  Access, AuthGuard, cookieName, cookieOptions, deviceCookie, newSession, publicFields, sessionHash, validatePassword,
 } from './access.js';
+
 function credentials(body: unknown) {
   if (!body || typeof body !== 'object' || !('email' in body) || !('password' in body)
     || typeof body.email !== 'string' || typeof body.password !== 'string') {
@@ -32,9 +33,13 @@ export class AuthController {
     const hash = sessionHash(cookie);
     const session = hash && await this.db.session.findFirst({
       where: { tokenHash: hash, expiresAt: { gt: new Date() } },
-      select: { user: { select: publicFields }, expiresAt: true },
+      select: { user: { select: publicFields }, expiresAt: true, trustedUntil: true, idleMinutes: true },
     });
     if (session) return session;
+    const deviceHash = sessionHash(cookie, deviceCookie);
+    if (deviceHash && await this.db.session.findFirst({
+      where: { deviceHash, trustedUntil: { gt: new Date() } }, select: { id: true },
+    })) return { user: null, locked: true, registrationOpen: false };
     const { registrationOpen } = await this.db.installation.findUniqueOrThrow({ where: { id: 1 } });
     return { user: null, registrationOpen };
   }
@@ -70,12 +75,12 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  async login(@Body() body: unknown,
+  async login(@Body() body: unknown, @Headers('cookie') cookie: string,
     @Res({ passthrough: true }) response: Response) {
     const { email } = credentials(body);
     this.access.limit(email);
     const user = await this.db.user.findUnique({ where: { email } });
-    return this.access.grant(await this.access.verify(user, body), response);
+    return this.access.grant(await this.access.verify(user, body), response, cookie);
   }
 
   @Post('logout')
@@ -83,7 +88,10 @@ export class AuthController {
   async logout(@Headers('cookie') cookie: string | undefined,
     @Res({ passthrough: true }) response: Response) {
     const hash = sessionHash(cookie);
-    if (hash) await this.db.session.deleteMany({ where: { tokenHash: hash } });
+    const deviceHash = sessionHash(cookie, deviceCookie);
+    const targets = [...(hash ? [{ tokenHash: hash }] : []), ...(deviceHash ? [{ deviceHash }] : [])];
+    if (targets.length) await this.db.session.deleteMany({ where: { OR: targets } });
     response.clearCookie(cookieName, cookieOptions);
+    response.clearCookie(deviceCookie, cookieOptions);
   }
 }

@@ -122,3 +122,58 @@ test('TOTP and backup codes are single-use, including concurrent submissions', a
   const fresh = (await rotated.json()).codes;
   expect((await post('totp/disable', { password, code: fresh[0] }, first)).status).toBe(204);
 });
+
+function cookies(response: Response) {
+  return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+}
+
+test('revoking a different device prevents access, renewal and PIN unlock', async () => {
+  const first = sessionCookie(responses.find(r => r.ok)!);
+  const second = sessionCookie(await post('login', { email: admin.email, password }));
+  const settings = { password, name: 'Laptop', pin: '012345', days: 7, idleMinutes: 5 };
+  const trusted = await post('devices/trust', settings, second);
+  expect(trusted.status).toBe(200);
+  expect((await trusted.json()).idleMinutes).toBe(5);
+  const device = cookies(trusted);
+  const renewed = await post('devices/renew', {}, device);
+  expect(renewed.status).toBe(200);
+  expect(sessionCookie(renewed)).toBe(sessionCookie(trusted));
+  const result = await fetch(origin + '/api/auth/devices', { headers: { cookie: first } });
+  const { devices } = await result.json();
+  const laptop = devices.find((d: { deviceName: string }) => d.deviceName === settings.name);
+  expect(laptop).not.toHaveProperty('pinHash');
+  expect(laptop).not.toHaveProperty('deviceHash');
+  expect((await post('devices/revoke', { id: laptop.id }, first)).status).toBe(204);
+  expect((await session(device)).user).toBeNull();
+  expect((await post('devices/renew', {}, device)).status).toBe(401);
+  expect((await post('devices/unlock', { pin: settings.pin }, device)).status).toBe(401);
+  expect((await session(first)).user).toEqual(admin);
+});
+
+test('a PIN unlocks only its device and the fifth error revokes trust atomically', async () => {
+  const first = sessionCookie(responses.find(r => r.ok)!);
+  const pin = '012345';
+  const settings = { password, pin, name: 'Test phone' };
+  expect((await post('devices/trust', { ...settings, pin: '12345' }, first)).status).toBe(400);
+  const result = await post('devices/trust', settings, first);
+  expect(result.status).toBe(200);
+  const state = await result.json();
+  expect(state.idleMinutes).toBe(15);
+  expect(Math.round((Date.parse(state.trustedUntil) - Date.now()) / 86400000)).toBe(90);
+  const cookie = cookies(result);
+  expect((await session(first)).user).toBeNull();
+  expect((await post('devices/lock', {}, cookie)).status).toBe(204);
+  expect(await session(cookie)).toMatchObject({ user: null, locked: true });
+  expect((await post('devices/renew', {}, cookie)).status).toBe(401);
+  expect((await post('devices/unlock', { pin }, first)).status).toBe(401);
+  const opened = await post('devices/unlock', { pin }, cookie);
+  expect(opened.status).toBe(200);
+  expect((await opened.json()).trustedUntil).toBe(state.trustedUntil);
+  const active = cookies(opened);
+  expect((await session(active)).user).toEqual(admin);
+  expect((await post('devices/lock', {}, active)).status).toBe(204);
+  const tries = await Promise.all(Array.from({ length: 5 }, () => post('devices/unlock', { pin: '333333' }, active)));
+  expect(tries.every(r => r.status === 401)).toBe(true);
+  expect((await post('devices/unlock', { pin }, active)).status).toBe(401);
+  expect((await session(active)).locked).not.toBe(true);
+});

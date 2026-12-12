@@ -57,6 +57,14 @@ model PasswordReset {
 }
 
 model Session {
+  id           String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceHash   String?   @unique
+  deviceName   String?
+  pinHash      String?
+  pinFailures  Int       @default(0)
+  idleMinutes  Int       @default(15)
+  trustedUntil DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   tokenHash String   @id
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -102,7 +102,7 @@ export class PasskeysController {
       data: { counter: result.authenticationInfo.newCounter },
     });
     if (!changed.count) throw new UnauthorizedException();
-    return this.access.grant(key.user, res);
+    return this.access.grant(key.user, res, cookie);
   }
 
   @Post('remove')

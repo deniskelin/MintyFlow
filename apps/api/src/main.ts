@@ -8,6 +8,7 @@ import { AuthController } from './auth.js';
 import { Access } from './access.js';
 import { SecurityController } from './security.js';
 import { PasskeysController } from './passkeys.js';
+import { DevicesController } from './devices.js';
 
 @Controller('api')
 class HealthController {
@@ -26,7 +27,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, AuthController, SecurityController, PasskeysController],
+  controllers: [HealthController, AuthController, SecurityController, PasskeysController, DevicesController],
   providers: [Database, Access],
 })
 class AppModule {}

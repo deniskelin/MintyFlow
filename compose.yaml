@@ -36,6 +36,11 @@ services:
           fs.writeFileSync(key, require('node:crypto').randomBytes(32), {flag: 'wx', mode: 0o444});
         }
         if (fs.statSync(key).size !== 32) process.exit(1);
+        const pinKey = '/run/security/pin-key';
+        if (!fs.existsSync(pinKey)) {
+          fs.writeFileSync(pinKey, require('node:crypto').randomBytes(32), {flag: 'wx', mode: 0o444});
+        }
+        if (fs.statSync(pinKey).size !== 32) process.exit(1);
 
   db:
     image: postgres:17
@@ -82,6 +87,7 @@ services:
       APP_ORIGIN: http://127.0.0.1:${MINTYFLOW_PORT:-4173}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
       TOTP_KEY_FILE: /run/security/totp-key
+      PIN_KEY_FILE: /run/security/pin-key
     volumes:
       - credentials:/run/mintyflow:ro
       - security:/run/security:ro

@@ -13,7 +13,7 @@ type Pairing = { secret: string; qr: string };
 export const canUseKey = window.isSecureContext && !!window.PublicKeyCredential &&
   !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
 
-async function request(path: string, data?: object) {
+export async function request(path: string, data?: object) {
   const response = await fetch('/api/auth/' + path, {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ru } from './ru';
 import { useInstall } from './install';
-import { canUseKey, keyLogin, ResetPassword, Security } from './security';
+import { canUseKey, keyLogin, request, ResetPassword, Security } from './security';
+import { Devices, Locked } from './devices';
 
 type Session =
-  | { user: null; registrationOpen: boolean }
-  | { user: { email: string; isAdmin: boolean }; expiresAt: string };
+  | { user: null; registrationOpen: boolean; locked?: boolean }
+  | { user: { email: string; isAdmin: boolean }; expiresAt: string; trustedUntil?: string };
 
 function Credentials({ register, onSession }: {
   register: boolean;
@@ -101,7 +102,7 @@ function Credentials({ register, onSession }: {
 
 export function Access({ children }: { children: ReactNode }) {
   const install = useInstall();
-  const [security, setSecurity] = useState(false);
+  const [screen, setScreen] = useState<'account' | 'security' | 'devices'>('account');
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -118,7 +119,7 @@ export function Access({ children }: { children: ReactNode }) {
       const current = await response.json();
       if (request === revision.current) {
         setError('');
-        if (!current.user) setSecurity(false);
+        if (!current.user) setScreen('account');
         setSession(current);
       }
     } catch {
@@ -176,6 +177,46 @@ export function Access({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
+  const trust = session?.user && session.trustedUntil;
+  useEffect(() => {
+    if (!trust) return;
+    let timer: number | undefined;
+    let last = 0;
+    async function renew() {
+      timer = undefined;
+      last = Date.now();
+      if (document.hidden || signingOut.current) return;
+      try {
+        const { expiresAt } = await request('devices/renew', {});
+        setSession(previous => previous?.user && previous.trustedUntil === trust
+          ? { ...previous, expiresAt } : previous);
+      } catch {
+        void refresh(true);
+      }
+    }
+    function activity(event: Event) {
+      if (!event.isTrusted || timer !== undefined) return;
+      if (event.target instanceof Element && event.target.closest('[data-end-session]')) return;
+      timer = window.setTimeout(renew, Math.max(0, last + 10000 - Date.now()));
+    }
+    const events = ['keydown', 'pointerdown', 'wheel', 'touchmove'];
+    events.forEach(event => window.addEventListener(event, activity, { passive: true }));
+    return () => {
+      clearTimeout(timer);
+      events.forEach(event => window.removeEventListener(event, activity));
+    };
+  }, [trust]);
+
+  async function lock() {
+    setBusy(true);
+    ++revision.current;
+    try {
+      await request('devices/lock', {});
+      setSession({ user: null, registrationOpen: false, locked: true });
+    } catch { await refresh(); }
+    finally { setBusy(false); }
+  }
+
   async function logout() {
     signingOut.current = true;
     ++revision.current;
@@ -205,17 +246,22 @@ export function Access({ children }: { children: ReactNode }) {
       <button onClick={() => refresh()}>{ru.retry}</button>
     </div>
   );
+  if (!session.user && session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
   if (!session.user) return <Credentials register={session.registrationOpen} onSession={setSession} />;
-  if (security) return <Security key={session.user.email} back={() => setSecurity(false)} />;
+  if (screen === 'security') return <Security key={session.user.email} back={() => setScreen('account')} />;
+  if (screen === 'devices') return <Devices key={session.user.email} back={() => setScreen('account')}
+    onChange={() => { setScreen('account'); void refresh(); }} />;
   return (
     <div className="account">
       <h1>{ru.account}</h1>
       <p className="email">{session.user.email}</p>
       {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
       {error && <p role="alert" className="error">{error}</p>}
-      <button onClick={() => setSecurity(true)}>{ru.security}</button>
+      {trust && <button data-end-session disabled={busy} onClick={lock}>{ru.lock}</button>}
+      <button className={trust ? 'secondary key-login' : ''} onClick={() => setScreen('security')}>{ru.security}</button>
+      <button className="secondary key-login" onClick={() => setScreen('devices')}>{ru.devices}</button>
       {install}
-      <button className="plain" disabled={busy} onClick={logout}>{ru.logout}</button>
+      <button data-end-session className="plain" disabled={busy} onClick={logout}>{ru.logout}</button>
       {children}
     </div>
   );

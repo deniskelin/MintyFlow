@@ -15,6 +15,7 @@ import {
 import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
 import { Prisma } from './generated/prisma/client.js';
+import { accessible, writable } from './portfolio-access.js';
 
 const defaults = [
   'Зарплата',
@@ -26,19 +27,36 @@ const defaults = [
   'Досуг',
   'Другие расходы',
 ];
-const selection = {
-  id: true,
-  name: true,
-  color: true,
-  minimum: true,
-  categories: {
-    orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
-    select: { id: true, name: true, archived: true },
-  },
-} satisfies Prisma.PortfolioSelect;
+const selection = () =>
+  ({
+    ownerId: true,
+    members: { select: { userId: true, role: true, user: { select: { email: true } } } },
+    _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
+    id: true,
+    name: true,
+    color: true,
+    minimum: true,
+    categories: {
+      orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+      select: { id: true, name: true, archived: true },
+    },
+  }) satisfies Prisma.PortfolioSelect;
 
-function present(portfolio: Prisma.PortfolioGetPayload<{ select: typeof selection }>) {
-  return { ...portfolio, minimum: portfolio.minimum.toString(), role: 'OWNER' };
+function present(row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>, userId: string) {
+  const { members, ownerId, _count, ...portfolio } = row;
+  const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
+  if (!role) throw new NotFoundException();
+  return {
+    ...portfolio,
+    minimum: portfolio.minimum.toString(),
+    role,
+    ...(role === 'OWNER'
+      ? {
+          members: members.map((m) => ({ id: m.userId, role: m.role, email: m.user.email })),
+          invites: _count.invites,
+        }
+      : {}),
+  };
 }
 
 export function nameOf(body: unknown) {
@@ -53,13 +71,6 @@ function settings(body: unknown) {
   return { name: nameOf(body), color, minimum: BigInt(minimum) };
 }
 
-export async function writable(tx: Prisma.TransactionClient, portfolioId: string, userId: string) {
-  const [portfolio] = await tx.$queryRaw<
-    { ownerId: string }[]
-  >`SELECT "ownerId" FROM "Portfolio" WHERE id=${portfolioId}::uuid FOR UPDATE`;
-  if (portfolio?.ownerId !== userId) throw new NotFoundException();
-}
-
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
 export class PortfoliosController {
@@ -72,11 +83,11 @@ export class PortfoliosController {
   async list(@Headers('cookie') cookie: string) {
     const { user } = await this.access.require(cookie);
     const portfolios = await this.db.portfolio.findMany({
-      where: { ownerId: user.id },
+      where: accessible(user.id),
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: selection,
+      select: selection(),
     });
-    return { onboarded: user.onboarded, portfolios: portfolios.map(present) };
+    return { onboarded: user.onboarded, portfolios: portfolios.map((row) => present(row, user.id)) };
   }
 
   @Post('skip')
@@ -98,10 +109,10 @@ export class PortfoliosController {
           ownerId: userId,
           categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
         },
-        select: selection,
+        select: selection(),
       }),
     ]);
-    return present(portfolio);
+    return present(portfolio, userId);
   }
 
   @Post(':id/settings')

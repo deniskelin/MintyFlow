@@ -1,0 +1,62 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ru } from './ru';
+export function clearInvite() {
+  history.replaceState(null, '', location.pathname + location.search);
+  window.dispatchEvent(new Event('hashchange'));
+}
+
+export function Dialog({ children, close }: { children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <button type="button" className="plain dismiss" aria-label={ru.close} onClick={close}>
+        ×
+      </button>
+      {children}
+    </dialog>
+  );
+}
+
+export async function finance(path = '', data?: object) {
+  const response = await fetch('/api/portfolios' + path, {
+    method: data ? 'POST' : 'GET',
+    headers: data ? { 'Content-Type': 'application/json' } : {},
+    body: data ? JSON.stringify(data) : undefined,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.status === 409) throw new Error(path === '/accept' ? ru.alreadyJoined : ru.duplicate);
+  if (response.status === 410) throw new Error(ru.expiredInvite);
+  if (response.status === 401 && path.includes('/members/')) throw new Error(ru.confirmError);
+  if (response.status === 429) throw new Error(ru.tooMany);
+  if (response.status === 400) throw new Error(ru.badData);
+  if ([401, 403, 404].includes(response.status)) throw new Error(ru.denied);
+  if (!response.ok) throw new Error(ru.connectionError);
+  return response.status === 204 ? undefined : response.json();
+}
+
+export function rubles(value: string, group = true) {
+  const digits = value.padStart(3, '0');
+  const fraction = digits.slice(-2);
+  const whole = digits.slice(0, -2);
+  return (
+    (group ? BigInt(whole).toLocaleString('ru-RU') : whole) +
+    (fraction === '00' ? '' : ',' + fraction) +
+    (group ? ' ₽' : '')
+  );
+}
+export function kopecks(text: string) {
+  const parsed = /^(\d{1,16})(?:[,.](\d{1,2}))?$/.exec(text.trim().replace(/[ \u00a0\u202f]/g, ''));
+  if (!parsed) throw new Error(ru.invalidMoney);
+  return BigInt(parsed[1] + (parsed[2] ?? '').padEnd(2, '0')).toString();
+}

@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  GoneException,
   Headers,
   HttpCode,
   Post,
@@ -12,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Database } from './database.js';
+import { join } from './portfolio-access.js';
 import { hashPassword } from './password.js';
 import {
   Access,
@@ -19,9 +21,11 @@ import {
   cookieName,
   cookieOptions,
   deviceCookie,
+  field,
   newSession,
   publicFields,
   sessionHash,
+  tokenHash,
   validatePassword,
 } from './access.js';
 
@@ -84,6 +88,7 @@ export class AuthController {
   @Post('register')
   async register(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
     const { email, password } = credentials(body);
+    const invite = field(body, 'invite');
     validatePassword(password);
     this.access.limit(email);
     const passwordHash = await hashPassword(password);
@@ -93,7 +98,13 @@ export class AuthController {
       const [installation] = await tx.$queryRaw<{ initialized: boolean; registrationOpen: boolean }[]>`
         SELECT "initialized", "registrationOpen" FROM "Installation" WHERE id = 1 FOR UPDATE
       `;
-      if (!installation?.registrationOpen) throw new ConflictException();
+      if (!installation?.registrationOpen && !invite) throw new ConflictException();
+      if (
+        invite &&
+        !(await tx.invitation.count({ where: { tokenHash: tokenHash(invite), expiresAt: { gt: new Date() } } }))
+      )
+        throw new GoneException();
+      if (invite && (await tx.user.findUnique({ where: { email } }))) throw new ConflictException();
       const user = await tx.user.create({
         data: { email, passwordHash, isAdmin: !installation.initialized, sessions: { create: session.data } },
         select: publicFields,
@@ -104,10 +115,11 @@ export class AuthController {
           data: { initialized: true, registrationOpen: false },
         });
       }
+      if (invite) await join(tx, user.id, invite);
       return user;
     });
     response.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
-    return { user, registrationOpen: !user.isAdmin, expiresAt: session.data.expiresAt };
+    return { user, registrationOpen: !invite && !user.isAdmin, expiresAt: session.data.expiresAt };
   }
 
   @Post('login')

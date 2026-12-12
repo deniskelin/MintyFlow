@@ -29,6 +29,7 @@ model User {
   reset        PasswordReset?
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
+  memberships  Membership[]
 }
 
 model Portfolio {
@@ -40,8 +41,37 @@ model Portfolio {
   minimum    BigInt     @default(0)
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]
+  members    Membership[]
+  invites    Invitation[]
 
   @@index([ownerId])
+}
+
+enum MemberRole {
+  MANAGER
+  VIEWER
+}
+
+model Membership {
+  portfolioId String     @db.Uuid
+  portfolio   Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  userId      String     @db.Uuid
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        MemberRole
+
+  @@id([portfolioId, userId])
+  @@index([userId])
+}
+
+model Invitation {
+  tokenHash   String     @id
+  portfolioId String     @db.Uuid
+  portfolio   Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  role        MemberRole
+  expiresAt   DateTime   @db.Timestamptz(3)
+
+  @@index([portfolioId])
+  @@index([expiresAt])
 }
 
 model Category {

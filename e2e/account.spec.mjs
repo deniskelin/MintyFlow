@@ -50,6 +50,36 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
   expect(await page.locator('.layout').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  await test.step('share with a viewer, promote and revoke', async () => {
+    await button('Участники').click();
+    await button('Создать приглашение').click();
+    const link = await page.getByLabel('Ссылка-приглашение').inputValue();
+    await button('Закрыть').click();
+    const guest = await browser.newPage();
+    try {
+      await guest.goto(link);
+      await guest.getByRole('button', { name: 'Регистрация по приглашению' }).click();
+      await guest.locator('input[name=email]').fill('guest@example.test');
+      await guest.locator('input[name=password]').fill(randomUUID());
+      await guest.getByRole('button', { name: 'Создать аккаунт и принять приглашение' }).click();
+      await expect(guest.getByRole('heading', { name: 'Семья' })).toBeVisible();
+      await expect(guest.getByText('Настройки портфеля')).toHaveCount(0);
+      await page.reload();
+      await button('Участники').click();
+      await page.getByLabel('Роль участника guest@example.test').selectOption('MANAGER');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await guest.reload();
+      await expect(guest.getByText('Настройки портфеля')).toBeVisible();
+      await button('Участники').click();
+      await button('Отозвать доступ').click();
+      await button('Подтвердить').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await guest.reload();
+      await expect(guest.getByText('Пока нет портфелей')).toBeVisible();
+    } finally {
+      await guest.close();
+    }
+  });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();
   await button('Добавить ключ').click();

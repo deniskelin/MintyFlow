@@ -42,6 +42,9 @@ createdb mintyflow
 pg_restore --dbname=mintyflow --no-owner --no-acl --single-transaction "$work/database.dump"
 test "$(psql -Atc 'SELECT count(*) FROM "Installation" WHERE id = 1')" = 1
 test "$(psql -Atc 'SELECT (SELECT count(*) FROM "Session") + (SELECT count(*) FROM "PasswordReset")')" = 0
+if [[ $(psql -Atc "SELECT to_regclass('public.\"Invitation\"') IS NOT NULL") == t ]]; then
+  test "$(psql -Atc 'SELECT count(*) FROM "Invitation"')" = 0
+fi
 psql -Atc 'SELECT count(*) FROM "User"' | xargs printf 'Временная база восстановлена. Аккаунтов %s.\n'
 if [[ ${KEEP_RESTORED:-} == yes ]]; then
   gosu postgres pg_ctl -D "$work/pg" -m fast -w stop >/dev/null

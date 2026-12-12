@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { Dialog, finance, kopecks, rubles } from './finance';
+import { Sharing, Accept } from './sharing';
 
 type Category = { id: string; name: string; archived: boolean };
 export type Portfolio = {
@@ -7,65 +9,14 @@ export type Portfolio = {
   name: string;
   minimum: string;
   color: string;
-  role: 'OWNER';
+  role: keyof typeof ru.roles;
+  members?: { id: string; email: string; role: 'MANAGER' | 'VIEWER' }[];
+  invites?: number;
   categories: Category[];
 };
 interface Data {
   onboarded: boolean;
   portfolios: Portfolio[];
-}
-
-export function Dialog({ children, close }: { children: ReactNode; close: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-    >
-      <button type="button" className="plain dismiss" aria-label={ru.close} onClick={close}>
-        ×
-      </button>
-      {children}
-    </dialog>
-  );
-}
-
-export async function finance(path = '', data?: object) {
-  const response = await fetch('/api/portfolios' + path, {
-    method: data ? 'POST' : 'GET',
-    headers: data ? { 'Content-Type': 'application/json' } : {},
-    body: data ? JSON.stringify(data) : undefined,
-    signal: AbortSignal.timeout(10000),
-  });
-  if (response.status === 409) throw new Error(ru.duplicate);
-  if (response.status === 400) throw new Error(ru.badData);
-  if ([401, 403, 404].includes(response.status)) throw new Error(ru.denied);
-  if (!response.ok) throw new Error(ru.connectionError);
-  return response.status === 204 ? undefined : response.json();
-}
-
-export function rubles(value: string, group = true) {
-  const digits = value.padStart(3, '0');
-  const fraction = digits.slice(-2);
-  const whole = digits.slice(0, -2);
-  return (
-    (group ? BigInt(whole).toLocaleString('ru-RU') : whole) +
-    (fraction === '00' ? '' : ',' + fraction) +
-    (group ? ' ₽' : '')
-  );
-}
-export function kopecks(text: string) {
-  const parsed = /^(\d{1,16})(?:[,.](\d{1,2}))?$/.exec(text.trim().replace(/[ \u00a0\u202f]/g, ''));
-  if (!parsed) throw new Error(ru.invalidMoney);
-  return BigInt(parsed[1] + (parsed[2] ?? '').padEnd(2, '0')).toString();
 }
 
 type Editor = { type: 'portfolio'; item?: Portfolio } | { type: 'category'; parent: Portfolio; item?: Category };
@@ -167,27 +118,38 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
   );
 }
 
-function Details({ item, edit }: { item: Portfolio; edit: (editor: Editor) => void }) {
+function Details({ item, edit, reload }: { item: Portfolio; edit: (editor: Editor) => void; reload: () => void }) {
+  const canEdit = item.role !== 'VIEWER';
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
-  const row = (category: Category) => (
-    <button
-      className="category plain"
-      key={category.id}
-      onClick={() => edit({ type: 'category', parent: item, item: category })}
-    >
-      {category.name}
-      <span aria-hidden="true">›</span>
-    </button>
-  );
+  const row = (category: Category) =>
+    canEdit ? (
+      <button
+        className="category plain"
+        key={category.id}
+        onClick={() => edit({ type: 'category', parent: item, item: category })}
+      >
+        {category.name}
+        <span aria-hidden="true">›</span>
+      </button>
+    ) : (
+      <div className="read-only" key={category.id}>
+        {category.name}
+      </div>
+    );
   return (
     <section className="detail">
       <div className="summary">
         <div className="line">
           <h1>{item.name}</h1>
-          <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
-            {ru.settings}
-          </button>
+          <div className="line">
+            <Sharing item={item} reload={reload} />
+            {canEdit && (
+              <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
+                {ru.settings}
+              </button>
+            )}
+          </div>
         </div>
         <div>{ru.minimum}</div>
         <strong>{rubles(item.minimum)}</strong>
@@ -195,9 +157,11 @@ function Details({ item, edit }: { item: Portfolio; edit: (editor: Editor) => vo
       <div className="sheet">
         <div className="line">
           <h2>{ru.categories}</h2>
-          <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
-            {ru.addCategory}
-          </button>
+          {canEdit && (
+            <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
+              {ru.addCategory}
+            </button>
+          )}
         </div>
         <div className="category-list">{item.categories.filter((c) => !c.archived).map(row)}</div>
         {archived.length > 0 && (
@@ -213,7 +177,7 @@ function Details({ item, edit }: { item: Portfolio; edit: (editor: Editor) => vo
   );
 }
 
-export function Workspace() {
+export function Workspace({ invite }: { invite: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const [current, select] = useState('');
@@ -226,6 +190,10 @@ export function Workspace() {
       const result: Data = await finance();
       if (next !== revision.current) return;
       setData(result);
+      edit((previous) => {
+        const id = previous?.type === 'category' ? previous.parent.id : previous?.item?.id;
+        return id && !result.portfolios.some((p) => p.id === id && p.role !== 'VIEWER') ? undefined : previous;
+      });
       if (id) select(id);
     } catch {
       if (next === revision.current) setError(ru.connectionError);
@@ -233,6 +201,15 @@ export function Workspace() {
   }
   useEffect(() => {
     void reload();
+    const refresh = () => {
+      if (!document.hidden) void reload();
+    };
+    const timer = setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
   const add = <button onClick={() => edit({ type: 'portfolio' })}>{ru.newPortfolio}</button>;
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
@@ -262,13 +239,13 @@ export function Workspace() {
                 >
                   <i style={{ background: item.color }} />
                   {item.name}
-                  <small>{ru.owner}</small>
+                  <small>{ru.roles[item.role]}</small>
                 </button>
               ))}
             </div>
             {add}
           </aside>
-          <Details key={selected.id} item={selected} edit={edit} />
+          <Details key={selected.id + selected.role} item={selected} edit={edit} reload={() => reload()} />
         </div>
       ) : (
         <section className="sheet welcome">
@@ -297,6 +274,7 @@ export function Workspace() {
           )}
         </section>
       )}
+      {invite && <Accept token={invite} joined={reload} />}
       {editor && (
         <Edit
           editor={editor}

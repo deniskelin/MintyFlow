@@ -28,6 +28,8 @@ CREATE TABLE "Session" (id int);
 INSERT INTO "Session" VALUES (42);
 CREATE TABLE "PasswordReset" (id int);
 INSERT INTO "PasswordReset" VALUES (43);
+CREATE TABLE "Invitation" (id int);
+INSERT INTO "Invitation" VALUES (44);
 SQL
 name=$(bash backup.sh manual)
 test -s "/backups/$name"

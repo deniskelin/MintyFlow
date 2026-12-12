@@ -3,13 +3,24 @@ import { ru } from './ru';
 import { useInstall } from './install';
 import { canUseKey, keyLogin, request, ResetPassword, Security } from './security';
 import { Devices, Locked } from './devices';
-import { Workspace, Dialog } from './workspace';
+import { Workspace } from './workspace';
+import { Dialog, clearInvite } from './finance';
 
 type Session =
   | { user: null; registrationOpen: boolean; locked?: boolean }
   | { user: { email: string; isAdmin: boolean }; expiresAt: string; trustedUntil?: string };
 
-function Credentials({ register, onSession }: { register: boolean; onSession: (session: Session) => void }) {
+function Credentials({
+  first,
+  invite,
+  onSession,
+}: {
+  first: boolean;
+  invite: string;
+  onSession: (session: Session) => void;
+}) {
+  const [signup, setSignup] = useState(false);
+  const register = first || (!!invite && signup);
   const [visible, setVisible] = useState(false);
   const [factor, setFactor] = useState(false);
   const [reset, setReset] = useState(false);
@@ -39,11 +50,17 @@ function Credentials({ register, onSession }: { register: boolean; onSession: (s
       const response = await fetch(register ? '/api/auth/register' : '/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
+        body: JSON.stringify(register && invite ? { ...values, invite } : values),
         signal: AbortSignal.timeout(10000),
       });
-      if (response.ok) onSession(await response.json());
-      else if (response.status === 401) {
+      if (response.ok) {
+        if (register && invite) clearInvite();
+        onSession(await response.json());
+      } else if (response.status === 410) setError(ru.expiredInvite);
+      else if (response.status === 409 && invite) {
+        setError(ru.emailTaken);
+        setSignup(false);
+      } else if (response.status === 401) {
         if ((await response.json()).code === 'factor_required') setFactor(true);
         else setError(factor ? ru.factorError : ru.invalid);
       } else if (response.status === 429) setError(ru.tooMany);
@@ -75,13 +92,31 @@ function Credentials({ register, onSession }: { register: boolean; onSession: (s
     );
   return (
     <form onSubmit={submit}>
-      <h1>{register ? ru.setup : ru.loginTitle}</h1>
+      <h1>{register ? (invite ? ru.acceptSignup : ru.setup) : ru.loginTitle}</h1>
+      {invite && (
+        <>
+          <p>{ru.invited}</p>
+          <button
+            className="plain"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setError('');
+              setSignup(!signup);
+              setFactor(false);
+              setVisible(false);
+            }}
+          >
+            {register ? ru.existing : ru.acceptSignup}
+          </button>
+        </>
+      )}
       {changed && (
         <p className="success" role="status">
           {ru.resetDone}
         </p>
       )}
-      {register && <p>{ru.introduction}</p>}
+      {register && !invite && <p>{ru.introduction}</p>}
       <label htmlFor="email">{ru.email}</label>
       <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
       <label htmlFor="password">{ru.password}</label>
@@ -129,7 +164,7 @@ function Credentials({ register, onSession }: { register: boolean; onSession: (s
           {error}
         </p>
       )}
-      <button disabled={busy}>{busy ? ru.wait : register ? ru.create : ru.login}</button>
+      <button disabled={busy}>{busy ? ru.wait : register ? (invite ? ru.joinFamily : ru.create) : ru.login}</button>
       {!register && canUseKey && (
         <button className="secondary key-login" type="button" disabled={busy} onClick={useKey}>
           {ru.passkeyLogin}
@@ -145,6 +180,13 @@ function Credentials({ register, onSession }: { register: boolean; onSession: (s
 }
 
 export function Access({ children }: { children: ReactNode }) {
+  const readInvite = () => /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] ?? '';
+  const [invite, setInvite] = useState(readInvite);
+  useEffect(() => {
+    const changed = () => setInvite(readInvite());
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
   const install = useInstall();
   const [profile, setProfile] = useState(false);
   const [screen, setScreen] = useState<'account' | 'security' | 'devices'>('account');
@@ -312,7 +354,7 @@ export function Access({ children }: { children: ReactNode }) {
       </div>
     );
   if (!session.user && session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
-  if (!session.user) return <Credentials register={session.registrationOpen} onSession={setSession} />;
+  if (!session.user) return <Credentials first={session.registrationOpen} invite={invite} onSession={setSession} />;
   if (screen === 'security') return <Security key={session.user.email} back={() => setScreen('account')} />;
   if (screen === 'devices')
     return (
@@ -334,7 +376,7 @@ export function Access({ children }: { children: ReactNode }) {
           {session.user.email}
         </button>
       </div>
-      <Workspace key={session.user.email} />
+      <Workspace key={session.user.email} invite={invite} />
       {profile && (
         <Dialog close={() => setProfile(false)}>
           <div className="account">

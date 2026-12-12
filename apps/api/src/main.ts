@@ -8,6 +8,7 @@ import { SecurityController } from './security.js';
 import { PasskeysController } from './passkeys.js';
 import { DevicesController } from './devices.js';
 import { PortfoliosController } from './portfolios.js';
+import { SharingController } from './sharing.js';
 
 @Controller('api')
 class HealthController {
@@ -33,6 +34,7 @@ class HealthController {
     PasskeysController,
     DevicesController,
     PortfoliosController,
+    SharingController,
   ],
   providers: [Database, Access],
 })

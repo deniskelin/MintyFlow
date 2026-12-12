@@ -19,6 +19,7 @@ snapshot() (
   PGPASSWORD=$(cat "$PGPASSWORD_FILE")
   pg_dump --format=custom --no-owner --no-acl \
     --exclude-table-data='public."Session"' --exclude-table-data='public."PasswordReset"' \
+    --exclude-table-data='public."Invitation"' \
     --file="$work/database.dump"
   unset PGPASSWORD
   pg_restore --list "$work/database.dump" >/dev/null

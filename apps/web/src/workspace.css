@@ -224,3 +224,29 @@ dialog .dismiss {
     padding: 8px;
   }
 }
+.member,
+.read-only {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.member button {
+  min-height: 36px;
+  margin: 0;
+  padding: 6px;
+}
+select {
+  font: inherit;
+  font-weight: 400;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  width: 100%;
+  margin: 8px 0;
+  padding: 10px;
+}
+.summary .line .line {
+  margin: 0;
+  gap: 8px;
+}

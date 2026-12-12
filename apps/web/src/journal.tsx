@@ -7,7 +7,7 @@ import './journal.css';
 import { TransferForm } from './transfer';
 import { Forecast } from './forecast';
 import { Warning } from './spending';
-import { Regular } from './series';
+import { CalendarNotice, Regular } from './series';
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
@@ -445,6 +445,7 @@ export function Journal({
           </div>
           {newButton}
         </div>
+        {single && <CalendarNotice key={single.id} item={single} reload={reload} />}
         {forecast ? (
           <Forecast
             key={(single?.id ?? '') + month}

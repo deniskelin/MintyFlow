@@ -60,6 +60,67 @@ function describe(s: Series['schedule']) {
     .filter(Boolean)
     .join(' · ');
 }
+export function CalendarNotice({
+  item,
+  reload,
+  manual = false,
+}: {
+  item: Portfolio;
+  reload: () => void;
+  manual?: boolean;
+}) {
+  const { changes, offer, loaded } = item.calendar;
+  const [error, fail] = useState(''),
+    [busy, wait] = useState(false);
+  if (manual && loaded) return <small>{ru.calendarInstalled}</small>;
+  if (!manual && !offer && !changes.length) return null;
+  async function apply(action: string) {
+    wait(true);
+    fail('');
+    try {
+      await finance('/' + item.id + '/calendar', { action });
+      reload();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="calendar-notice" role="status">
+      {changes.length ? (
+        <>
+          <strong>{ru.calendarChanged}</strong>
+          <ul>
+            {changes.map((c, i) => (
+              <li key={i}>
+                {c.name} · {label(c.before)} → {label(c.after)}
+              </li>
+            ))}
+          </ul>
+          <button disabled={busy} onClick={() => apply('SEEN')}>
+            {ru.calendarRead}
+          </button>
+        </>
+      ) : (
+        <>
+          <span>{ru.calendarOffer}</span>
+          <div>
+            {!manual && (
+              <button disabled={busy} className="plain" onClick={() => apply('DISMISS')}>
+                {ru.calendarDismiss}
+              </button>
+            )}
+            <button disabled={busy} onClick={() => apply('LOAD')}>
+              {ru.calendarLoad}
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
 export function Regular(props: Props) {
   const { item, month, writable, close } = props;
   const [adding, add] = useState(false),
@@ -87,6 +148,7 @@ export function Regular(props: Props) {
             </div>
             {writable && <button onClick={() => add(true)}>{ru.newSeries}</button>}
             {!item.series.length && <p>{ru.emptySeries}</p>}
+            {writable && <CalendarNotice item={item} reload={props.reload} manual />}
             {item.series.map((s) => {
               const next = item.rows
                 .filter((r) => r.seriesId === s.id && !r.actual && !r.cancelled && r.date >= today())

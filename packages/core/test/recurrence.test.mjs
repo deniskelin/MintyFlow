@@ -1,6 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { occurrences } from '../dist/index.js';
+import { workingDate, russianCalendar, occurrences } from '../dist/index.js';
+test('published five-day calendars distinguish working Saturdays, holidays and unknown years', () => {
+  const rule = { weekend: 'NEXT', calendar: 'RU' };
+  for (const year of [2026, 2027]) {
+    const rows = occurrences(
+      { ...base, ...rule, unit: 'DAY', start: year + '-01-01' },
+      year + '-12-31',
+      russianCalendar(1),
+    );
+    assert.equal(rows.filter((r) => r.date === r.scheduled).length, 247);
+  }
+  assert.equal(workingDate('2027-02-20', rule, russianCalendar(0)).provisional, true);
+  assert.deepEqual(workingDate('2027-02-20', rule, russianCalendar(1)), { date: '2027-02-20', provisional: false });
+  assert.equal(workingDate('2027-02-22', { ...rule, weekend: 'PREVIOUS' }, russianCalendar(1)).date, '2027-02-20');
+});
 const start = '2027-01-01',
   end = '2027-03-31';
 const base = { start, unit: 'MONTH', interval: 1, days: [31], missing: 'LAST', weekend: 'KEEP', calendar: 'WEEK' };

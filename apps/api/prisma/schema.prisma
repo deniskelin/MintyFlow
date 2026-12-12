@@ -38,6 +38,10 @@ model User {
 }
 
 model Portfolio {
+  calendarVersion Int @default(0)
+  calendarDismissed String[] @default([])
+  calendarSeen String[] @default([])
+  calendarChanges Json @default("[]")
   series RecurringSeries[]
   templates OperationTemplate[]
   id         String     @id @default(uuid()) @db.Uuid
@@ -192,6 +196,7 @@ model Operation {
   series RecurringSeries? @relation(fields:[seriesId],references:[id],onDelete:NoAction)
   slot String?
   scheduled String? @db.Char(10)
+  manualDate Boolean @default(false)
   provisional Boolean @default(false)
   exception Boolean @default(false)
   suspended Boolean @default(false)

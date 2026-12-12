@@ -1,4 +1,10 @@
 export const ru = {
+  calendarOffer: 'Загрузить производственный календарь России на 2027 год?',
+  calendarLoad: 'Загрузить',
+  calendarDismiss: 'Отклонить',
+  calendarInstalled: 'Календарь России на 2027 год загружен',
+  calendarChanged: 'Изменились даты платежей',
+  calendarRead: 'Понятно',
   manageSeries: 'Управлять серией',
   seriesAction: 'Действие',
   seriesScope: 'Применить к',

@@ -14,6 +14,7 @@ import { LifecycleController } from './lifecycle.js';
 import { OperationsController } from './operations.js';
 import { TransfersController } from './transfers.js';
 import { ToolsController } from './operation-tools.js';
+import { CalendarController } from './calendar.js';
 import { SeriesController } from './series.js';
 import { HistoryController } from './history.js';
 
@@ -47,6 +48,7 @@ class HealthController {
     OperationsController,
     TransfersController,
     ToolsController,
+    CalendarController,
     SeriesController,
     HistoryController,
   ],

@@ -181,6 +181,7 @@ export function Forecast({
                                 <button className="plain" onClick={() => open(r)}>
                                   <span>
                                     {title(r)}
+                                    {r.provisional && ' · ' + ru.provisional}
                                     <small>
                                       {r.actual ? ru.performed : ru.plannedStatus} · {rubles(r.delta)}
                                     </small>

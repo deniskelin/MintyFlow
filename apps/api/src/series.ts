@@ -16,6 +16,7 @@ import { Database } from './database.js';
 import { writable, accessible, lock } from './portfolio-access.js';
 import { accountFor, amount, reference, tagsOf } from './operations.js';
 import { horizon, scheduleOf, today } from './schedule.js';
+import { calendarFor } from './calendar.js';
 import { dateOnly } from './accounts.js';
 import { Prisma, type RecurringSeries } from './generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
@@ -71,7 +72,13 @@ async function extend(tx: Tx, series: RecurringSeries, through: string) {
   const protectedSlots = new Set(
     existing.filter((o) => o.exception || o.closed || o._count.payments || o.purgeAt).map((o) => o.slot!),
   );
-  const dates = occurrences(series.schedule as Schedule, through, {}, series.pauses as Pause[], protectedSlots);
+  const dates = occurrences(
+    series.schedule as Schedule,
+    through,
+    await calendarFor(tx, portfolioId),
+    series.pauses as Pause[],
+    protectedSlots,
+  );
   const desired = new Set(dates.map((d) => d.slot));
   for (const suspended of [true, false]) {
     const ids = existing
@@ -221,13 +228,22 @@ export class SeriesController {
             if (manual) {
               await tx.operation.updateMany({
                 where,
-                data: { ...values, due: date, planned: date, provisional: false },
+                data: {
+                  ...values,
+                  due: date,
+                  planned: date,
+                  ...(date !== first.due ? { provisional: false, manualDate: true } : {}),
+                },
               });
             } else {
               await tx.operation.updateMany({ where, data: values });
+              const calendar = await calendarFor(tx, portfolioId);
               for (const o of selected.filter((o) => o.exception)) {
-                const { date, provisional } = workingDate(o.scheduled!, series.schedule as Schedule);
-                await tx.operation.update({ where: { id: o.id }, data: { planned: date, due: date, provisional } });
+                const { date, provisional } = workingDate(o.scheduled!, series.schedule as Schedule, calendar);
+                await tx.operation.update({
+                  where: { id: o.id },
+                  data: { planned: date, due: date, provisional, manualDate: false },
+                });
               }
             }
           }
@@ -251,12 +267,15 @@ export class SeriesController {
     @Body() body: Record<string, unknown>,
   ) {
     const { userId } = await this.access.require(cookie);
-    await this.db.$transaction((tx) => writable(tx, portfolioId, userId));
+    const calendar = await this.db.$transaction(async (tx) => {
+      await writable(tx, portfolioId, userId);
+      return calendarFor(tx, portfolioId);
+    });
     const rule = scheduleOf(body.schedule);
     const through = horizon(rule.start > today() ? rule.start : today());
-    const dates = occurrences(rule, through);
+    const dates = occurrences(rule, through, calendar);
     if (dates.length >= 5) return dates;
-    return occurrences({ ...rule, count: Math.min(5, rule.count ?? 5) }, '9998-12-31');
+    return occurrences({ ...rule, count: Math.min(5, rule.count ?? 5) }, '9998-12-31', calendar);
   }
   @Post()
   async create(
@@ -268,7 +287,7 @@ export class SeriesController {
     const schedule = scheduleOf(body.schedule);
     return this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
-      const first = occurrences({ ...schedule, count: 1 }, '9998-12-31')[0];
+      const first = occurrences({ ...schedule, count: 1 }, '9998-12-31', await calendarFor(tx, portfolioId))[0];
       if (!first) throw new BadRequestException();
       const plan = await planOf(tx, portfolioId, body, first.date);
       const through = horizon();

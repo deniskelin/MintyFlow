@@ -18,7 +18,8 @@ import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
-import { project, spendingRoom } from '@mintyflow/core';
+import { today as planningDay } from './schedule.js';
+import { calendarVersion as currentCalendar, project, spendingRoom } from '@mintyflow/core';
 import { ensureSeries } from './series.js';
 import { reference } from './operations.js';
 
@@ -34,6 +35,10 @@ const defaults = [
 ];
 const selection = () =>
   ({
+    calendarVersion: true,
+    calendarDismissed: true,
+    calendarSeen: true,
+    calendarChanges: true,
     ownerId: true,
     archived: true,
     types: typeQuery,
@@ -81,11 +86,32 @@ function present(
   date = new Date().toISOString().slice(0, 10),
   today = date,
 ) {
-  const { members, ownerId, _count, types, operations, ...portfolio } = row;
+  const {
+    calendarVersion,
+    calendarDismissed,
+    calendarSeen,
+    calendarChanges,
+    members,
+    ownerId,
+    _count,
+    types,
+    operations,
+    ...portfolio
+  } = row;
   const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
   if (!role) throw new NotFoundException();
   return {
     ...portfolio,
+    calendar: {
+      loaded: calendarVersion >= currentCalendar,
+      offer:
+        calendarVersion < currentCalendar &&
+        planningDay().startsWith('2026-12') &&
+        !calendarDismissed.includes(userId) &&
+        !portfolio.archived &&
+        role !== 'VIEWER',
+      changes: calendarSeen.includes(userId) || portfolio.archived ? [] : calendarChanges,
+    },
     series: portfolio.series.map((s) => ({
       ...s,
       operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),

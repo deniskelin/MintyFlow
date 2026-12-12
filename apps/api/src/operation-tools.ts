@@ -148,7 +148,7 @@ export class ToolsController {
           if (op.seriesId && action !== 'CONFIRM')
             await tx.operation.update({
               where: { id: op.id },
-              data: { exception: true, ...(action === 'SHIFT' ? { provisional: false } : {}) },
+              data: { exception: true, ...(action === 'SHIFT' ? { provisional: false, manualDate: true } : {}) },
             });
           const date = action === 'SHIFT' ? shift(op.due, body.days) : op.due;
           const accountId = action === 'ACCOUNT' ? reference(body, 'accountId') : op.accountId;

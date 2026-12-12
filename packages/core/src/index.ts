@@ -1,4 +1,5 @@
 export * from './recurrence.js';
+export * from './calendar.js';
 export const defaults = {
   CASH: [true, false, true],
   DEBIT: [true, false, true],

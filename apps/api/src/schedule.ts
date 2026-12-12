@@ -4,7 +4,10 @@ import { dateOnly } from './accounts.js';
 import { field } from './access.js';
 
 export function today() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
+  return (
+    process.env.TEST_PLANNING_DATE ??
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date())
+  );
 }
 export function horizon(start = today(), months = 36) {
   const date = new Date(start);

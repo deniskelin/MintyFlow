@@ -4,6 +4,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, type AccountData, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
+import { CalendarNotice } from './series';
 import { Journal, type Entry } from './journal';
 import type { Template } from './operation-tools';
 
@@ -20,6 +21,7 @@ export type Portfolio = AccountData & {
   categories: Category[];
   rows: Entry[];
   series: import('./series').Series[];
+  calendar: { offer: boolean; loaded: boolean; changes: { name: string; before: string; after: string }[] };
   templates: Template[];
   cancelledTransfers: number;
 };
@@ -293,6 +295,7 @@ export function Workspace({ invite }: { invite: string }) {
   const bin = <Bin trash={data.trash} reload={reload} />;
   return (
     <>
+      {!journal && selected && !overview && <CalendarNotice key={selected.id} item={selected} reload={reload} />}
       {selected && journal ? (
         <Journal
           data={data}

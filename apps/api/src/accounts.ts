@@ -55,7 +55,7 @@ export function balances(
         seriesId: op.seriesId,
         slot: op.slot,
         scheduled: op.scheduled,
-        provisional: op.provisional,
+        provisional: !row.actual && op.provisional,
         exception: op.exception,
         tags: op.tags,
         allocations: original.splits.map((s, i) => ({ categoryId: s.categoryId, amount: String(amounts[i]) })),

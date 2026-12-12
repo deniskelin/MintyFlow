@@ -7,6 +7,7 @@ import './journal.css';
 import { TransferForm } from './transfer';
 import { Forecast } from './forecast';
 import { Warning } from './spending';
+import { Regular } from './series';
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
@@ -30,6 +31,13 @@ function Icon({ path }: { path: string }) {
   );
 }
 export interface Entry {
+  seriesId: string | null;
+  slot: string | null;
+  scheduled: string | null;
+  provisional: boolean;
+  exception: boolean;
+  income: string;
+  expense: string;
   shortfalls: { accountId: string; amount: string }[];
   tags: string[];
   allocations: { categoryId: string; amount: string }[];
@@ -339,7 +347,7 @@ export function Journal({
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
   const [draft, edit] = useState<Draft>();
-  const [tools, tool] = useState<'templates' | 'batch' | 'history'>();
+  const [tools, tool] = useState<'templates' | 'batch' | 'history' | 'series'>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -480,6 +488,11 @@ export function Journal({
             </div>
             <div className="journal-tools">
               {single && (
+                <button className="secondary" onClick={() => tool('series')}>
+                  {ru.regular}
+                </button>
+              )}
+              {single && (
                 <button className="plain" onClick={() => tool('history')}>
                   {ru.history}
                 </button>
@@ -531,6 +544,8 @@ export function Journal({
                         <small>
                           {!single && p.name + ' · '}
                           {info.line}
+                          {row.seriesId && ' · ' + ru.regular}
+                          {row.provisional && ' · ' + ru.provisional}
                           {row.tags.map((t) => ' #' + t).join('')}
                           {overdue &&
                             ' · ' +
@@ -570,6 +585,15 @@ export function Journal({
           </>
         )}
       </section>
+      {single && tools === 'series' && (
+        <Regular
+          item={single}
+          month={month}
+          writable={canWrite(single)}
+          close={() => tool(undefined)}
+          reload={reload}
+        />
+      )}
       {single && tools === 'history' && <History item={single} close={() => tool(undefined)} reload={reload} />}
       {single && canWrite(single) && tools === 'batch' && (
         <Batch

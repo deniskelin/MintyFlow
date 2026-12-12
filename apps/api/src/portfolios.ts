@@ -19,6 +19,7 @@ import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
 import { project, spendingRoom } from '@mintyflow/core';
+import { ensureSeries } from './series.js';
 import { reference } from './operations.js';
 
 const defaults = [
@@ -37,6 +38,10 @@ const selection = () =>
     archived: true,
     types: typeQuery,
     operations: operationQuery,
+    series: {
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, revision: true, schedule: true, versions: true, pauses: true },
+    },
     templates: { orderBy: { name: 'asc' }, select: { id: true, name: true, data: true } },
     members: { select: { userId: true, role: true, user: { select: { email: true } } } },
     _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
@@ -95,6 +100,7 @@ export class PortfoliosController {
     @Query('today') today = new Date().toISOString().slice(0, 10),
   ) {
     const { user } = await this.access.require(cookie);
+    await ensureSeries(this.db, user.id);
     if (date !== undefined) dateOnly(date);
     dateOnly(today);
     const [portfolios, trash] = await this.db.$transaction(
@@ -140,6 +146,7 @@ export class PortfoliosController {
     @Query('portfolio') portfolio?: string,
   ) {
     const { user } = await this.access.require(cookie);
+    await ensureSeries(this.db, user.id);
     dateOnly(start);
     dateOnly(today);
     if (!start.endsWith('-01') || start > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
@@ -187,6 +194,7 @@ export class PortfoliosController {
     @Query('before') before?: string,
   ) {
     const { userId } = await this.access.require(cookie);
+    await ensureSeries(this.db, userId);
     dateOnly(today);
     dateOnly(through);
     const end = new Date(today);

@@ -16,6 +16,7 @@ model Installation {
 }
 
 model User {
+  series RecurringSeries[]
   changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
@@ -37,6 +38,7 @@ model User {
 }
 
 model Portfolio {
+  series RecurringSeries[]
   templates OperationTemplate[]
   id         String     @id @default(uuid()) @db.Uuid
   ownerId    String     @db.Uuid
@@ -186,6 +188,13 @@ enum OperationKind {
 }
 
 model Operation {
+  seriesId String? @db.Uuid
+  series RecurringSeries? @relation(fields:[seriesId],references:[id],onDelete:NoAction)
+  slot String?
+  scheduled String? @db.Char(10)
+  provisional Boolean @default(false)
+  exception Boolean @default(false)
+  suspended Boolean @default(false)
   changes OperationChange[]
   purgeAt DateTime? @db.Timestamptz(3)
   trashId String? @db.Uuid
@@ -219,10 +228,28 @@ model Operation {
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([portfolioId, due, position])
+  @@unique([seriesId,slot,kind])
   @@index([purgeAt])
   @@index([trashId])
   @@index([group])
   @@index([sourceId])
+}
+
+model RecurringSeries {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields:[portfolioId],references:[id],onDelete:Cascade)
+  authorId String @db.Uuid
+  author User @relation(fields:[authorId],references:[id],onDelete:Restrict)
+  schedule Json
+  versions Json
+  pauses Json @default("[]")
+  issued String[] @default([])
+  through String @db.Char(10)
+  revision Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  operations Operation[]
+  @@index([portfolioId,through])
 }
 
 model OperationChange {

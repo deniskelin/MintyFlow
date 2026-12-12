@@ -19,6 +19,7 @@ export type Portfolio = AccountData & {
   archived: boolean;
   categories: Category[];
   rows: Entry[];
+  series: import('./series').Series[];
   templates: Template[];
   cancelledTransfers: number;
 };

@@ -22,7 +22,7 @@ export const typeQuery = {
 } satisfies Prisma.AccountTypeFindManyArgs;
 
 export const operationQuery = {
-  where: { purgeAt: null },
+  where: { purgeAt: null, suspended: false },
   include: { payments: { orderBy: { createdAt: 'asc' } }, splits: { orderBy: { categoryId: 'asc' } } },
 } satisfies Prisma.OperationFindManyArgs;
 export function balances(
@@ -52,6 +52,11 @@ export function balances(
       return {
         ...row,
         shortfalls: row.shortfalls.map((s) => ({ accountId: s.accountId, amount: String(s.amount) })),
+        seriesId: op.seriesId,
+        slot: op.slot,
+        scheduled: op.scheduled,
+        provisional: op.provisional,
+        exception: op.exception,
         tags: op.tags,
         allocations: original.splits.map((s, i) => ({ categoryId: s.categoryId, amount: String(amounts[i]) })),
         splits: original.splits.map((s) => ({ categoryId: s.categoryId, amount: String(s.amount) })),

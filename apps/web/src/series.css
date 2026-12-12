@@ -1,0 +1,55 @@
+.series article,
+.series details,
+.series fieldset,
+.series li {
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.series summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.series button,
+.series small {
+  display: block;
+  margin-top: 10px;
+  width: 100%;
+}
+.series fieldset,
+.series-pair {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.series fieldset label,
+.series-pair label {
+  flex: 1;
+  min-width: 0;
+}
+.series fieldset input {
+  display: block;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.series ol {
+  max-height: 42dvh;
+  overflow: auto;
+  padding-left: 28px;
+}
+.series li small:empty {
+  display: none;
+}
+.series li {
+  padding: 8px 0;
+  margin: 0;
+}
+.series input,
+.series select {
+  min-width: 0;
+  max-width: 100%;
+}

@@ -1,3 +1,4 @@
+export * from './recurrence.js';
 export const defaults = {
   CASH: [true, false, true],
   DEBIT: [true, false, true],

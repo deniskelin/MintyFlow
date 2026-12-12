@@ -409,6 +409,25 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Подтвердить').click();
     await expect(account).not.toContainText('В архиве');
   });
+  await test.step('Регулярные расходы и переносы', async () => {
+    await button('Операции').click();
+    await button('Регулярные').click();
+    await button('Новая серия').click();
+    await fill('name', 'Подписка');
+    await fill('amount', '5000');
+    await fill('start', '2027-01-31');
+    await button('Проверить даты').click();
+    const pane = page.locator('.series');
+    await expect(pane).toContainText('28.02.2027');
+    await expect(pane.locator('li')).toHaveCount(5);
+    await expect(pane).toContainText('25 000 ₽');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/series.png' });
+    await button('Сохранить серию').click();
+    await expect(pane).toHaveCount(0);
+    await button('Регулярные').click();
+    await expect(pane).toContainText('Подписка');
+    await page.keyboard.press('Escape');
+  });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();
   await button('Добавить ключ').click();

@@ -1,0 +1,5 @@
+import Caddyfile
+
+https://{$MINTYFLOW_HOST} {
+    import mintyflow
+}

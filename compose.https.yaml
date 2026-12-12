@@ -1,0 +1,16 @@
+services:
+  api:
+    environment:
+      APP_ORIGIN: https://${MINTYFLOW_HOST:?Set MINTYFLOW_HOST to the HTTPS hostname}
+  web:
+    command: ["caddy", "run", "--config", "/etc/caddy/https.Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      MINTYFLOW_HOST: ${MINTYFLOW_HOST:?Set MINTYFLOW_HOST to the HTTPS hostname}
+    ports: !override
+      - "${MINTYFLOW_BIND:-127.0.0.1}:80:80"
+      - "${MINTYFLOW_BIND:-127.0.0.1}:443:443"
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

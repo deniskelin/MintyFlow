@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ru } from './ru';
+import { useInstall } from './install';
 
 type Session =
   | { user: null; registrationOpen: boolean }
@@ -72,16 +73,17 @@ function Credentials({ register, onSession }: {
 }
 
 export function Access({ children }: { children: ReactNode }) {
+  const install = useInstall();
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const revision = useRef(0);
   const signingOut = useRef(false);
 
-  async function refresh() {
+  async function refresh(background = false) {
     if (signingOut.current) return;
     const request = ++revision.current;
-    setBusy(true);
+    if (!background) setBusy(true);
     try {
       const response = await fetch('/api/auth/session', { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
@@ -93,18 +95,48 @@ export function Access({ children }: { children: ReactNode }) {
     } catch {
       if (request === revision.current) {
         setSession(null);
-        setError(ru.connectionError);
       }
     } finally {
       if (request === revision.current) setBusy(false);
     }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    function onConnect() {
+      void refresh();
+    }
+    function onDisconnect() {
+      ++revision.current;
+      setSession(null);
+      setBusy(false);
+    }
+    function onRestore(event: PageTransitionEvent) {
+      if (event.persisted) void refresh();
+    }
+    window.addEventListener('offline', onDisconnect);
+    window.addEventListener('online', onConnect);
+    window.addEventListener('pageshow', onRestore);
+    return () => {
+      window.removeEventListener('offline', onDisconnect);
+      window.removeEventListener('online', onConnect);
+      window.removeEventListener('pageshow', onRestore);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (session || busy) return;
+    // После автономного запуска браузер не всегда сообщает о возврате сети.
+    const timer = window.setInterval(() => {
+      if (!document.hidden && navigator.onLine) void refresh(true);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [session, busy]);
+
   useEffect(() => {
     if (!session?.user) return;
     const delay = Math.max(1000, Date.parse(session.expiresAt) - Date.now() + 100);
-    const timer = window.setTimeout(refresh, delay);
+    const timer = window.setTimeout(() => refresh(true), Math.min(delay, 30_000));
     function onVisibility() {
       if (!document.hidden) void refresh();
     }
@@ -133,9 +165,15 @@ export function Access({ children }: { children: ReactNode }) {
   }
 
   if (!session) return busy ? <p role="status">{ru.checking}</p> : (
-    <div>
-      <p className="error" role="alert">{error}</p>
-      <button onClick={refresh}>{ru.retry}</button>
+    <div className="disconnected">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+        <path d="M2 2L22 22M2 8Q4 6 6 5.5M10 4.5Q17 4 22 8M5 12Q7 10 10 10M15 10Q18 11 19 12M8 16Q12 13 16 16" />
+        <circle cx="12" cy="20" r="1" />
+      </svg>
+      <h1 role="alert">{ru.disconnected}</h1>
+      <p>{ru.requiresServer}</p>
+      <button onClick={() => refresh()}>{ru.retry}</button>
     </div>
   );
   if (!session.user) return <Credentials register={session.registrationOpen} onSession={setSession} />;
@@ -146,6 +184,7 @@ export function Access({ children }: { children: ReactNode }) {
       {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
       {error && <p role="alert" className="error">{error}</p>}
       <button disabled={busy} onClick={logout}>{ru.logout}</button>
+      {install}
       {children}
     </div>
   );

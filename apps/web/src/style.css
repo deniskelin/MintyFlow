@@ -93,6 +93,8 @@ button:disabled { opacity: .6; cursor: wait; }
 .badge, .secondary { color: var(--accent); background: var(--accent-soft); }
 .secondary { margin: 0 0 6px; }
 .secondary:hover { color: var(--action-text); }
+.install { margin-top: 10px; }
+.disconnected svg { color: var(--accent); margin-bottom: 12px; }
 .services { margin-top: 26px; }
 .services p { margin-top: 4px; }
 dl div { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }

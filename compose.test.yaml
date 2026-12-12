@@ -22,4 +22,4 @@ services:
     depends_on:
       web:
         condition: service_healthy
-    command: ["pnpm", "--filter", "@mintyflow/api", "test:integration"]
+    command: ["pnpm", "--filter", "@mintyflow/api", "exec", "vitest", "run", "test"]

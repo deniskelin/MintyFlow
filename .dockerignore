@@ -8,6 +8,10 @@
 !apps/*/package.json
 !apps/*/tsconfig.json
 !apps/web/index.html
+!apps/web/public/
+!apps/web/public/**
+!apps/web/vite.config.mjs
+!apps/web/sw.js
 !apps/*/src/
 !apps/*/src/**
 apps/api/src/generated/
@@ -16,3 +20,4 @@ apps/api/src/generated/
 !apps/api/prisma/**
 !docs/design/theme.css
 !infrastructure/caddy/Caddyfile
+!infrastructure/caddy/https.Caddyfile

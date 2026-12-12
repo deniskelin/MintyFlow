@@ -27,10 +27,14 @@ description = "Перезапустить все сервисы с провер�
 run = ["docker compose down", "docker compose up --detach --wait --wait-timeout 120"]
 
 [tasks.test]
-description = "Проверить авторизацию с временной базой PostgreSQL"
+description = "Проверить авторизацию и PWA с временной базой PostgreSQL"
 run = [
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml build",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm test",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
 ]
+
+[tasks.https]
+description = "Запустить HTTPS через встроенный Caddy для MINTYFLOW_HOST"
+run = "docker compose -f compose.yaml -f compose.https.yaml up --detach --wait --wait-timeout 120"

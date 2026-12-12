@@ -46,5 +46,5 @@ COPY docs/design/theme.css docs/design/theme.css
 RUN pnpm --filter @mintyflow/web build
 
 FROM ${CADDY_IMAGE} AS web
-COPY infrastructure/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY infrastructure/caddy/Caddyfile infrastructure/caddy/https.Caddyfile /etc/caddy/
 COPY --from=web-build /workspace/apps/web/dist /srv

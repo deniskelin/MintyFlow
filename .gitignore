@@ -12,3 +12,4 @@ backups/
 .local/
 docs/mintyflow-prototype.html
 apps/api/src/generated/
+mintyflow-root.crt

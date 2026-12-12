@@ -12,7 +12,9 @@ async function main() {
     const token = randomBytes(32).toString('base64url');
     const data = { tokenHash: tokenHash(token), expiresAt: new Date(Date.now() + 900_000) };
     await db.passwordReset.upsert({
-      where: { userId: user.id }, create: { userId: user.id, ...data }, update: data,
+      where: { userId: user.id },
+      create: { userId: user.id, ...data },
+      update: data,
     });
     console.log('Код действует 15 минут. Передайте его владельцу аккаунта по защищённому каналу.');
     console.log(token);
@@ -21,7 +23,7 @@ async function main() {
   }
 }
 
-main().catch(error => {
+main().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;
 });

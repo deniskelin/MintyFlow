@@ -12,8 +12,7 @@ async function getStatus(): Promise<Status> {
     const response = await fetch('/api/health', { signal: AbortSignal.timeout(5000) });
     const result = await response.json();
     if (response.status === 503 && result.database === 'error') return 'db-down';
-    return response.ok && result.status === 'ok' && result.database === 'ok'
-      ? 'online' : 'api-down';
+    return response.ok && result.status === 'ok' && result.database === 'ok' ? 'online' : 'api-down';
   } catch {
     return 'api-down';
   }
@@ -37,13 +36,17 @@ function SystemStatus() {
       <p role="status" className={online || busy ? 'success' : 'error'}>
         {busy ? ru.checking : online ? ru.online : ru.offline}
       </p>
-      <dl>{services.map(([label, state]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd className={state === ru.down ? 'error' : ''}>{state}</dd>
-        </div>
-      ))}</dl>
-      <button className="secondary" disabled={busy} onClick={() => setStatus('checking')}>{ru.retry}</button>
+      <dl>
+        {services.map(([label, state]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd className={state === ru.down ? 'error' : ''}>{state}</dd>
+          </div>
+        ))}
+      </dl>
+      <button className="secondary" disabled={busy} onClick={() => setStatus('checking')}>
+        {ru.retry}
+      </button>
       <footer>{ru.deferred}</footer>
     </section>
   );
@@ -67,21 +70,29 @@ function App() {
         <svg className="forecast" viewBox="0 0 400 210" aria-hidden="true">
           <defs>
             <linearGradient id="area" x2="0" y2="1">
-              <stop stopColor="#73f9c9" stopOpacity=".4"/>
-              <stop offset="1" stopColor="#73f9c9" stopOpacity="0"/>
+              <stop stopColor="#73f9c9" stopOpacity=".4" />
+              <stop offset="1" stopColor="#73f9c9" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path d="M0 50H400M0 100H400M0 150H400M57 0V210M114 0V210M171 0V210M228 0V210M285 0V210M342 0V210" stroke="white" opacity=".12" />
+          <path
+            d="M0 50H400M0 100H400M0 150H400M57 0V210M114 0V210M171 0V210M228 0V210M285 0V210M342 0V210"
+            stroke="white"
+            opacity=".12"
+          />
           <path d="M0 156L57 125 114 144 171 78 228 100 285 50 342 67 400 13V210H0Z" fill="url(#area)" />
           <g stroke="#9cfadb" strokeWidth="3" fill="none" strokeLinejoin="round">
             <path d="M0 156L57 125 114 144 171 78 228 100" />
             <path d="M228 100L285 50 342 67 400 13" strokeDasharray="7 6" />
-            <circle cx="228" cy="100" r="13" fill="#9cfadb" opacity=".25" stroke="none"/>
+            <circle cx="228" cy="100" r="13" fill="#9cfadb" opacity=".25" stroke="none" />
             <circle cx="228" cy="100" r="6" fill="white" />
           </g>
         </svg>
       </header>
-      <div className="panel"><Access><SystemStatus /></Access></div>
+      <div className="panel">
+        <Access>
+          <SystemStatus />
+        </Access>
+      </div>
     </main>
   );
 }
@@ -95,6 +106,7 @@ applyTheme();
 createRoot(document.getElementById('root')!).render(<App />);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-    .catch(error => console.warn('Service worker registration failed', error));
+  navigator.serviceWorker
+    .register('/sw.js', { updateViaCache: 'none' })
+    .catch((error) => console.warn('Service worker registration failed', error));
 }

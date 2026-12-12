@@ -1,9 +1,21 @@
 import {
-  BadRequestException, Body, Controller, Headers, HttpCode, Post, Res, UnauthorizedException, UseGuards,
+  BadRequestException,
+  Body,
+  Controller,
+  Headers,
+  HttpCode,
+  Post,
+  Res,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import {
-  generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse,
-  verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON,
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -22,13 +34,20 @@ type Pending = { challenge: string; until: number; session: string | null };
 @Controller('api/auth/passkeys')
 @UseGuards(AuthGuard)
 export class PasskeysController {
-  constructor(private readonly db: Database, private readonly access: Access) {}
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
 
   private pending = new Map<string, Pending>();
 
   private begin(res: Response, challenge: string, session: string | null) {
-    if (isIP(host) || (host !== rpID && !host.endsWith('.' + rpID)) ||
-        (host !== 'localhost' && !origin.startsWith('https://'))) throw new BadRequestException();
+    if (
+      isIP(host) ||
+      (host !== rpID && !host.endsWith('.' + rpID)) ||
+      (host !== 'localhost' && !origin.startsWith('https://'))
+    )
+      throw new BadRequestException();
     for (const [id, item] of this.pending) {
       if (item.until <= Date.now()) this.pending.delete(id);
     }
@@ -47,13 +66,22 @@ export class PasskeysController {
   }
 
   @Post('enroll')
-  async enroll(@Headers('cookie') cookie: string, @Body() body: unknown,
-    @Res({ passthrough: true }) res: Response) {
+  async enroll(
+    @Headers('cookie') cookie: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const session = await this.access.confirm(cookie, body);
-    const keys = await this.db.passkey.findMany({ where: { userId: session.userId, rpId: rpID }, select: { id: true } });
+    const keys = await this.db.passkey.findMany({
+      where: { userId: session.userId, rpId: rpID },
+      select: { id: true },
+    });
     const options = await generateRegistrationOptions({
-      rpName: 'MintyFlow', rpID, userName: session.user.email,
-      userID: new TextEncoder().encode(session.userId), excludeCredentials: keys,
+      rpName: 'MintyFlow',
+      rpID,
+      userName: session.user.email,
+      userID: new TextEncoder().encode(session.userId),
+      excludeCredentials: keys,
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     });
     this.begin(res, options.challenge, session.tokenHash);
@@ -65,13 +93,19 @@ export class PasskeysController {
   async register(@Headers('cookie') cookie: string, @Body() body: RegistrationResponseJSON) {
     const session = await this.access.require(cookie);
     const expectedChallenge = this.take(cookie, session.tokenHash);
-    const result = await verifyRegistrationResponse({ ...verification, response: body, expectedChallenge })
-      .catch(() => null);
+    const result = await verifyRegistrationResponse({ ...verification, response: body, expectedChallenge }).catch(
+      () => null,
+    );
     if (!result?.verified) throw new UnauthorizedException();
     const { id, publicKey, counter } = result.registrationInfo.credential;
     await this.db.user.update({
-      where: { id: session.userId, sessions: { some: { tokenHash: session.tokenHash, expiresAt: { gt: new Date() } } } },
-      data: { passkeys: { create: { id, rpId: rpID, publicKey: Buffer.from(publicKey).toString('base64url'), counter } } },
+      where: {
+        id: session.userId,
+        sessions: { some: { tokenHash: session.tokenHash, expiresAt: { gt: new Date() } } },
+      },
+      data: {
+        passkeys: { create: { id, rpId: rpID, publicKey: Buffer.from(publicKey).toString('base64url'), counter } },
+      },
     });
   }
 
@@ -85,16 +119,25 @@ export class PasskeysController {
 
   @Post('login')
   @HttpCode(200)
-  async login(@Headers('cookie') cookie: string, @Body() body: AuthenticationResponseJSON,
-    @Res({ passthrough: true }) res: Response) {
+  async login(
+    @Headers('cookie') cookie: string,
+    @Body() body: AuthenticationResponseJSON,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const expectedChallenge = this.take(cookie, null);
     const key = await this.db.passkey.findUnique({ where: { id: field(body, 'id') }, include: { user: true } });
     if (!key || key.rpId !== rpID || body.response?.userHandle !== Buffer.from(key.userId).toString('base64url')) {
       throw new UnauthorizedException();
     }
     const result = await verifyAuthenticationResponse({
-      ...verification, response: body, expectedChallenge,
-      credential: { id: key.id, publicKey: new Uint8Array(Buffer.from(key.publicKey, 'base64url')), counter: Number(key.counter) },
+      ...verification,
+      response: body,
+      expectedChallenge,
+      credential: {
+        id: key.id,
+        publicKey: new Uint8Array(Buffer.from(key.publicKey, 'base64url')),
+        counter: Number(key.counter),
+      },
     }).catch(() => null);
     if (!result?.verified) throw new UnauthorizedException();
     const changed = await this.db.passkey.updateMany({

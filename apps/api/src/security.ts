@@ -1,6 +1,13 @@
 import {
-  Body, ConflictException, Controller, Get, Headers, HttpCode, Post,
-  UnauthorizedException, UseGuards,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Post,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { Access, AuthGuard, field, tokenHash, validatePassword } from './access.js';
@@ -15,7 +22,10 @@ function generateCodes() {
 @Controller('api/auth')
 @UseGuards(AuthGuard)
 export class SecurityController {
-  constructor(private readonly db: Database, private readonly access: Access) {}
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
 
   private pending = new Map<string, { sealed: string; until: number }>();
 
@@ -23,7 +33,8 @@ export class SecurityController {
   async status(@Headers('cookie') cookie: string) {
     const { user } = await this.access.require(cookie);
     const keys = await this.db.passkey.findMany({
-      where: { userId: user.id }, select: { id: true, rpId: true, createdAt: true },
+      where: { userId: user.id },
+      select: { id: true, rpId: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     });
     const backups = await this.db.backupCode.count({ where: { userId: user.id } });
@@ -51,13 +62,15 @@ export class SecurityController {
     const step = checkTotp(session.userId, item.sealed, field(body, 'code'));
     this.pending.delete(session.tokenHash);
     const codes = generateCodes();
-    await this.db.$transaction(async tx => {
+    await this.db.$transaction(async (tx) => {
       const updated = await tx.user.updateMany({
         where: { id: session.userId, totpSecret: null, passwordHash: session.user.passwordHash },
         data: { totpSecret: item.sealed, lastTotpStep: step },
       });
       if (!updated.count) throw new ConflictException();
-      await tx.backupCode.createMany({ data: codes.map(code => ({ userId: session.userId, tokenHash: tokenHash(code) })) });
+      await tx.backupCode.createMany({
+        data: codes.map((code) => ({ userId: session.userId, tokenHash: tokenHash(code) })),
+      });
       await tx.session.deleteMany({ where: { userId: session.userId, tokenHash: { not: session.tokenHash } } });
     });
     return { codes };
@@ -70,7 +83,7 @@ export class SecurityController {
     const codes = generateCodes();
     await this.db.user.update({
       where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
-      data: { backups: { deleteMany: {}, create: codes.map(code => ({ tokenHash: tokenHash(code) })) } },
+      data: { backups: { deleteMany: {}, create: codes.map((code) => ({ tokenHash: tokenHash(code) })) } },
     });
     return { codes };
   }
@@ -96,7 +109,7 @@ export class SecurityController {
     const record = await this.db.passwordReset.findUnique({ where: { tokenHash: hash } });
     if (!record || record.expiresAt <= new Date()) throw new UnauthorizedException();
     const passwordHash = await hashPassword(password);
-    await this.db.$transaction(async tx => {
+    await this.db.$transaction(async (tx) => {
       const used = await tx.passwordReset.deleteMany({
         where: { tokenHash: hash, expiresAt: { gt: new Date() } },
       });

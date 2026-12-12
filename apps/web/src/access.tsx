@@ -8,10 +8,7 @@ type Session =
   | { user: null; registrationOpen: boolean; locked?: boolean }
   | { user: { email: string; isAdmin: boolean }; expiresAt: string; trustedUntil?: string };
 
-function Credentials({ register, onSession }: {
-  register: boolean;
-  onSession: (session: Session) => void;
-}) {
+function Credentials({ register, onSession }: { register: boolean; onSession: (session: Session) => void }) {
   const [visible, setVisible] = useState(false);
   const [factor, setFactor] = useState(false);
   const [reset, setReset] = useState(false);
@@ -22,9 +19,13 @@ function Credentials({ register, onSession }: {
   async function useKey() {
     setBusy(true);
     setError('');
-    try { onSession(await keyLogin()); }
-    catch { setError(ru.passkeyError); }
-    finally { setBusy(false); }
+    try {
+      onSession(await keyLogin());
+    } catch {
+      setError(ru.passkeyError);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -44,8 +45,7 @@ function Credentials({ register, onSession }: {
       else if (response.status === 401) {
         if ((await response.json()).code === 'factor_required') setFactor(true);
         else setError(factor ? ru.factorError : ru.invalid);
-      }
-      else if (response.status === 429) setError(ru.tooMany);
+      } else if (response.status === 429) setError(ru.tooMany);
       else if (response.status === 400) setError(ru.checkInput);
       else if (response.status === 409) {
         form.reset();
@@ -60,29 +60,56 @@ function Credentials({ register, onSession }: {
     }
   }
 
-  if (reset) return <ResetPassword back={done => {
-    setReset(false);
-    setChanged(done);
-    setFactor(false);
-    setVisible(false);
-    setError('');
-  }} />;
+  if (reset)
+    return (
+      <ResetPassword
+        back={(done) => {
+          setReset(false);
+          setChanged(done);
+          setFactor(false);
+          setVisible(false);
+          setError('');
+        }}
+      />
+    );
   return (
     <form onSubmit={submit}>
       <h1>{register ? ru.setup : ru.loginTitle}</h1>
-      {changed && <p className="success" role="status">{ru.resetDone}</p>}
+      {changed && (
+        <p className="success" role="status">
+          {ru.resetDone}
+        </p>
+      )}
       {register && <p>{ru.introduction}</p>}
       <label htmlFor="email">{ru.email}</label>
       <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
       <label htmlFor="password">{ru.password}</label>
       <div className="password">
-        <input id="password" name="password" required type={visible ? 'text' : 'password'}
+        <input
+          id="password"
+          name="password"
+          required
+          type={visible ? 'text' : 'password'}
           autoComplete={register ? 'new-password' : 'current-password'}
-          aria-describedby={register ? 'hint' : undefined} minLength={register ? 15 : 1} />
-        <button className="reveal" type="button" aria-label={visible ? ru.hide : ru.reveal}
-          onClick={() => setVisible(!visible)}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          aria-describedby={register ? 'hint' : undefined}
+          minLength={register ? 15 : 1}
+        />
+        <button
+          className="reveal"
+          type="button"
+          aria-label={visible ? ru.hide : ru.reveal}
+          onClick={() => setVisible(!visible)}
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
             <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
             <circle cx="12" cy="12" r="3" />
             {visible && <path d="M3 3L21 21" />}
@@ -90,12 +117,28 @@ function Credentials({ register, onSession }: {
         </button>
       </div>
       {register && <small id="hint">{ru.passwordHint}</small>}
-      {factor && <label>{ru.factor}<input autoFocus name="code" autoComplete="one-time-code" required /></label>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {factor && (
+        <label>
+          {ru.factor}
+          <input autoFocus name="code" autoComplete="one-time-code" required />
+        </label>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       <button disabled={busy}>{busy ? ru.wait : register ? ru.create : ru.login}</button>
-      {!register && canUseKey && <button className="secondary key-login" type="button" disabled={busy}
-        onClick={useKey}>{ru.passkeyLogin}</button>}
-      {!register && <button type="button" className="plain" disabled={busy} onClick={() => setReset(true)}>{ru.reset}</button>}
+      {!register && canUseKey && (
+        <button className="secondary key-login" type="button" disabled={busy} onClick={useKey}>
+          {ru.passkeyLogin}
+        </button>
+      )}
+      {!register && (
+        <button type="button" className="plain" disabled={busy} onClick={() => setReset(true)}>
+          {ru.reset}
+        </button>
+      )}
     </form>
   );
 }
@@ -188,8 +231,9 @@ export function Access({ children }: { children: ReactNode }) {
       if (document.hidden || signingOut.current) return;
       try {
         const { expiresAt } = await request('devices/renew', {});
-        setSession(previous => previous?.user && previous.trustedUntil === trust
-          ? { ...previous, expiresAt } : previous);
+        setSession((previous) =>
+          previous?.user && previous.trustedUntil === trust ? { ...previous, expiresAt } : previous,
+        );
       } catch {
         void refresh(true);
       }
@@ -200,10 +244,10 @@ export function Access({ children }: { children: ReactNode }) {
       timer = window.setTimeout(renew, Math.max(0, last + 10000 - Date.now()));
     }
     const events = ['keydown', 'pointerdown', 'wheel', 'touchmove'];
-    events.forEach(event => window.addEventListener(event, activity, { passive: true }));
+    events.forEach((event) => window.addEventListener(event, activity, { passive: true }));
     return () => {
       clearTimeout(timer);
-      events.forEach(event => window.removeEventListener(event, activity));
+      events.forEach((event) => window.removeEventListener(event, activity));
     };
   }, [trust]);
 
@@ -213,8 +257,11 @@ export function Access({ children }: { children: ReactNode }) {
     try {
       await request('devices/lock', {});
       setSession({ user: null, registrationOpen: false, locked: true });
-    } catch { await refresh(); }
-    finally { setBusy(false); }
+    } catch {
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function logout() {
@@ -234,34 +281,68 @@ export function Access({ children }: { children: ReactNode }) {
     }
   }
 
-  if (!session) return busy ? <p role="status">{ru.checking}</p> : (
-    <div className="disconnected">
-      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-        <path d="M2 2L22 22M2 8Q4 6 6 5.5M10 4.5Q17 4 22 8M5 12Q7 10 10 10M15 10Q18 11 19 12M8 16Q12 13 16 16" />
-        <circle cx="12" cy="20" r="1" />
-      </svg>
-      <h1 role="alert">{ru.disconnected}</h1>
-      <p>{ru.requiresServer}</p>
-      <button onClick={() => refresh()}>{ru.retry}</button>
-    </div>
-  );
+  if (!session)
+    return busy ? (
+      <p role="status">{ru.checking}</p>
+    ) : (
+      <div className="disconnected">
+        <svg
+          width="44"
+          height="44"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M2 2L22 22M2 8Q4 6 6 5.5M10 4.5Q17 4 22 8M5 12Q7 10 10 10M15 10Q18 11 19 12M8 16Q12 13 16 16" />
+          <circle cx="12" cy="20" r="1" />
+        </svg>
+        <h1 role="alert">{ru.disconnected}</h1>
+        <p>{ru.requiresServer}</p>
+        <button onClick={() => refresh()}>{ru.retry}</button>
+      </div>
+    );
   if (!session.user && session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
   if (!session.user) return <Credentials register={session.registrationOpen} onSession={setSession} />;
   if (screen === 'security') return <Security key={session.user.email} back={() => setScreen('account')} />;
-  if (screen === 'devices') return <Devices key={session.user.email} back={() => setScreen('account')}
-    onChange={() => { setScreen('account'); void refresh(); }} />;
+  if (screen === 'devices')
+    return (
+      <Devices
+        key={session.user.email}
+        back={() => setScreen('account')}
+        onChange={() => {
+          setScreen('account');
+          void refresh();
+        }}
+      />
+    );
   return (
     <div className="account">
       <h1>{ru.account}</h1>
       <p className="email">{session.user.email}</p>
       {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
-      {error && <p role="alert" className="error">{error}</p>}
-      {trust && <button data-end-session disabled={busy} onClick={lock}>{ru.lock}</button>}
-      <button className={trust ? 'secondary key-login' : ''} onClick={() => setScreen('security')}>{ru.security}</button>
-      <button className="secondary key-login" onClick={() => setScreen('devices')}>{ru.devices}</button>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {trust && (
+        <button data-end-session disabled={busy} onClick={lock}>
+          {ru.lock}
+        </button>
+      )}
+      <button className={trust ? 'secondary key-login' : ''} onClick={() => setScreen('security')}>
+        {ru.security}
+      </button>
+      <button className="secondary key-login" onClick={() => setScreen('devices')}>
+        {ru.devices}
+      </button>
       {install}
-      <button data-end-session className="plain" disabled={busy} onClick={logout}>{ru.logout}</button>
+      <button data-end-session className="plain" disabled={busy} onClick={logout}>
+        {ru.logout}
+      </button>
       {children}
     </div>
   );

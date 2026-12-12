@@ -14,7 +14,9 @@ export function useInstall() {
       event.preventDefault();
       setPending(event as InstallEvent);
     }
-    function done() { setInstalled(true); }
+    function done() {
+      setInstalled(true);
+    }
     window.addEventListener('beforeinstallprompt', ready);
     window.addEventListener('appinstalled', done);
     return () => {
@@ -44,7 +46,12 @@ export function useInstall() {
       <button className="secondary" onClick={install} aria-expanded={pending ? undefined : showSteps}>
         {pending ? ru.install : ru.installGuide}
       </button>
-      {showSteps && <div role="status"><p>{ru.android}</p><p>{ru.iphone}</p></div>}
+      {showSteps && (
+        <div role="status">
+          <p>{ru.android}</p>
+          <p>{ru.iphone}</p>
+        </div>
+      )}
     </div>
   );
 }

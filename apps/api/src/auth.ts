@@ -1,23 +1,50 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Get,
-  Headers, HttpCode, Post, Res, UseGuards,
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Post,
+  Res,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import {
-  Access, AuthGuard, cookieName, cookieOptions, deviceCookie, newSession, publicFields, sessionHash, validatePassword,
+  Access,
+  AuthGuard,
+  cookieName,
+  cookieOptions,
+  deviceCookie,
+  newSession,
+  publicFields,
+  sessionHash,
+  validatePassword,
 } from './access.js';
 
 function credentials(body: unknown) {
-  if (!body || typeof body !== 'object' || !('email' in body) || !('password' in body)
-    || typeof body.email !== 'string' || typeof body.password !== 'string') {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('email' in body) ||
+    !('password' in body) ||
+    typeof body.email !== 'string' ||
+    typeof body.password !== 'string'
+  ) {
     throw new BadRequestException();
   }
   const email = body.email.trim().toLowerCase();
   const password = body.password;
-  if (email.length > 254 || email.includes('\0') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    || !password || [...password].length > 128) {
+  if (
+    email.length > 254 ||
+    email.includes('\0') ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !password ||
+    [...password].length > 128
+  ) {
     throw new BadRequestException();
   }
   return { email, password };
@@ -26,33 +53,42 @@ function credentials(body: unknown) {
 @Controller('api/auth')
 @UseGuards(AuthGuard)
 export class AuthController {
-  constructor(private readonly db: Database, private readonly access: Access) {}
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
 
   @Get('session')
   async current(@Headers('cookie') cookie?: string) {
     const hash = sessionHash(cookie);
-    const session = hash && await this.db.session.findFirst({
-      where: { tokenHash: hash, expiresAt: { gt: new Date() } },
-      select: { user: { select: publicFields }, expiresAt: true, trustedUntil: true, idleMinutes: true },
-    });
+    const session =
+      hash &&
+      (await this.db.session.findFirst({
+        where: { tokenHash: hash, expiresAt: { gt: new Date() } },
+        select: { user: { select: publicFields }, expiresAt: true, trustedUntil: true, idleMinutes: true },
+      }));
     if (session) return session;
     const deviceHash = sessionHash(cookie, deviceCookie);
-    if (deviceHash && await this.db.session.findFirst({
-      where: { deviceHash, trustedUntil: { gt: new Date() } }, select: { id: true },
-    })) return { user: null, locked: true, registrationOpen: false };
+    if (
+      deviceHash &&
+      (await this.db.session.findFirst({
+        where: { deviceHash, trustedUntil: { gt: new Date() } },
+        select: { id: true },
+      }))
+    )
+      return { user: null, locked: true, registrationOpen: false };
     const { registrationOpen } = await this.db.installation.findUniqueOrThrow({ where: { id: 1 } });
     return { user: null, registrationOpen };
   }
 
   @Post('register')
-  async register(@Body() body: unknown,
-    @Res({ passthrough: true }) response: Response) {
+  async register(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
     const { email, password } = credentials(body);
     validatePassword(password);
     this.access.limit(email);
     const passwordHash = await hashPassword(password);
     const session = newSession();
-    const user = await this.db.$transaction(async tx => {
+    const user = await this.db.$transaction(async (tx) => {
       // Блокировка действует до фиксации пользователя и закрытия регистрации.
       const [installation] = await tx.$queryRaw<{ initialized: boolean; registrationOpen: boolean }[]>`
         SELECT "initialized", "registrationOpen" FROM "Installation" WHERE id = 1 FOR UPDATE
@@ -64,7 +100,8 @@ export class AuthController {
       });
       if (user.isAdmin) {
         await tx.installation.update({
-          where: { id: 1 }, data: { initialized: true, registrationOpen: false },
+          where: { id: 1 },
+          data: { initialized: true, registrationOpen: false },
         });
       }
       return user;
@@ -75,8 +112,11 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  async login(@Body() body: unknown, @Headers('cookie') cookie: string,
-    @Res({ passthrough: true }) response: Response) {
+  async login(
+    @Body() body: unknown,
+    @Headers('cookie') cookie: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     const { email } = credentials(body);
     this.access.limit(email);
     const user = await this.db.user.findUnique({ where: { email } });
@@ -85,8 +125,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(204)
-  async logout(@Headers('cookie') cookie: string | undefined,
-    @Res({ passthrough: true }) response: Response) {
+  async logout(@Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) response: Response) {
     const hash = sessionHash(cookie);
     const deviceHash = sessionHash(cookie, deviceCookie);
     const targets = [...(hash ? [{ tokenHash: hash }] : []), ...(deviceHash ? [{ deviceHash }] : [])];

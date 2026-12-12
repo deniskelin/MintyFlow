@@ -1,7 +1,5 @@
 import 'reflect-metadata';
-import {
-  Controller, Get, Header, Module, ServiceUnavailableException,
-} from '@nestjs/common';
+import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Database } from './database.js';
 import { AuthController } from './auth.js';

@@ -1,12 +1,31 @@
 import {
-  BadRequestException, Body, Controller, Get, Headers, HttpCode, Post, Res, UnauthorizedException, UseGuards,
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Post,
+  Res,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  Access, AuthGuard, cookieName, cookieOptions, cookieToken, deviceCookie, field, issueDevice,
-  newSession, publicFields, sessionHash, tokenHash,
+  Access,
+  AuthGuard,
+  cookieName,
+  cookieOptions,
+  cookieToken,
+  deviceCookie,
+  field,
+  issueDevice,
+  newSession,
+  publicFields,
+  sessionHash,
+  tokenHash,
 } from './access.js';
 import { Database } from './database.js';
 import { hashPassword, verifyPassword } from './password.js';
@@ -17,7 +36,9 @@ if (key.length !== 32) throw new Error('Invalid PIN key');
 function pinInput(body: unknown, id: string) {
   const pin = field(body, 'pin');
   if (!/^\d{6}$/.test(pin)) throw new BadRequestException();
-  return createHmac('sha256', key).update(id + ':' + pin).digest('hex');
+  return createHmac('sha256', key)
+    .update(id + ':' + pin)
+    .digest('hex');
 }
 
 function interval(body: unknown, name: string, fallback: number, max: number) {
@@ -33,7 +54,10 @@ const state = { user: { select: publicFields }, expiresAt: true, trustedUntil: t
 @Controller('api/auth/devices')
 @UseGuards(AuthGuard)
 export class DevicesController {
-  constructor(private readonly db: Database, private readonly access: Access) {}
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
 
   @Get()
   async list(@Headers('cookie') cookie: string) {
@@ -49,8 +73,7 @@ export class DevicesController {
 
   @Post('trust')
   @HttpCode(200)
-  async trust(@Headers('cookie') cookie: string, @Body() body: unknown,
-    @Res({ passthrough: true }) res: Response) {
+  async trust(@Headers('cookie') cookie: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const name = field(body, 'name').trim();
     if (!name || name.length > 64 || name.includes('\0')) throw new BadRequestException();
     const days = interval(body, 'days', 90, 365);
@@ -63,8 +86,13 @@ export class DevicesController {
     const result = await this.db.session.update({
       where: { tokenHash: current.tokenHash, expiresAt: { gt: new Date() } },
       data: {
-        ...session.data, deviceHash: tokenHash(device), deviceName: name,
-        pinHash, pinFailures: 0, trustedUntil, idleMinutes,
+        ...session.data,
+        deviceHash: tokenHash(device),
+        deviceName: name,
+        pinHash,
+        pinFailures: 0,
+        trustedUntil,
+        idleMinutes,
       },
       select: state,
     });
@@ -86,19 +114,22 @@ export class DevicesController {
 
   @Post('unlock')
   @HttpCode(200)
-  async unlock(@Headers('cookie') cookie: string, @Body() body: unknown,
-    @Res({ passthrough: true }) res: Response) {
+  async unlock(
+    @Headers('cookie') cookie: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const hash = sessionHash(cookie, deviceCookie);
     if (!hash) throw new UnauthorizedException();
     // Сериализуем попытки на одном устройстве. Ошибку возвращаем после фиксации счётчика.
-    const result = await this.db.$transaction(async tx => {
+    const result = await this.db.$transaction(async (tx) => {
       const [row] = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "Session" WHERE "deviceHash" = ${hash} FOR UPDATE
       `;
       if (!row) return null;
       const current = await tx.session.findUnique({ where: { id: row.id } });
       if (!current?.trustedUntil || current.trustedUntil <= new Date() || !current.pinHash) return null;
-      if (!await verifyPassword(pinInput(body, row.id), current.pinHash)) {
+      if (!(await verifyPassword(pinInput(body, row.id), current.pinHash))) {
         const remaining = 4 - current.pinFailures;
         if (remaining <= 0) await tx.session.delete({ where: { id: row.id } });
         else await tx.session.update({ where: { id: row.id }, data: { pinFailures: { increment: 1 } } });
@@ -127,9 +158,12 @@ export class DevicesController {
   async renew(@Headers('cookie') cookie: string, @Res({ passthrough: true }) res: Response) {
     const current = await this.access.require(cookie);
     const deviceHash = sessionHash(cookie, deviceCookie);
-    if (!deviceHash || current.deviceHash !== deviceHash || !current.trustedUntil) throw new UnauthorizedException();
+    if (!deviceHash || current.deviceHash !== deviceHash || !current.trustedUntil)
+      throw new UnauthorizedException();
     const now = new Date();
-    const expiresAt = new Date(Math.min(now.getTime() + current.idleMinutes * 60000, current.trustedUntil.getTime()));
+    const expiresAt = new Date(
+      Math.min(now.getTime() + current.idleMinutes * 60000, current.trustedUntil.getTime()),
+    );
     const updated = await this.db.session.updateMany({
       where: { tokenHash: current.tokenHash, deviceHash, expiresAt: { gt: now }, trustedUntil: { gt: now } },
       data: { expiresAt },

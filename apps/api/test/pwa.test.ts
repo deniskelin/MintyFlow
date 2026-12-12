@@ -9,7 +9,11 @@ test('the standalone app links a valid manifest and full-size icons', async () =
   expect(response.headers.get('content-type')).toContain('application/manifest+json');
   const manifest = await response.json();
   expect(manifest).toMatchObject({
-    name: 'MintyFlow', start_url: '/', scope: '/', display: 'standalone', lang: 'ru',
+    name: 'MintyFlow',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    lang: 'ru',
   });
   for (const size of [192, 512]) {
     const icon = manifest.icons.find((i: { sizes: string }) => i.sizes === size + 'x' + size);

@@ -30,15 +30,20 @@ let responses: Response[];
 let admin: { email: string; isAdmin: boolean };
 beforeAll(async () => {
   expect(await session()).toEqual({ user: null, registrationOpen: true });
-  responses = await Promise.all(['one@example.test', 'two@example.test'].map(
-    email => post('register', { email, password }),
-  ));
-  admin = (await responses.find(r => r.ok)!.clone().json()).user;
+  responses = await Promise.all(
+    ['one@example.test', 'two@example.test'].map((email) => post('register', { email, password })),
+  );
+  admin = (
+    await responses
+      .find((r) => r.ok)!
+      .clone()
+      .json()
+  ).user;
 });
 
 test('only one concurrent registration becomes administrator and closes public signup', async () => {
-  expect(responses.map(r => r.status).sort()).toEqual([201, 409]);
-  const winner = responses.find(r => r.ok)!;
+  expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = responses.find((r) => r.ok)!;
   expect(await winner.json()).toMatchObject({ user: { isAdmin: true }, registrationOpen: false });
   expect((await post('register', { email: 'third@example.test', password })).status).toBe(409);
 });
@@ -50,7 +55,7 @@ test('login rejects an incorrect password without issuing a session', async () =
 });
 
 test('login creates a separate session and logout revokes only its token', async () => {
-  const first = sessionCookie(responses.find(r => r.ok)!);
+  const first = sessionCookie(responses.find((r) => r.ok)!);
   expect(admin).not.toHaveProperty('passwordHash');
   const result = await post('login', { email: ' ' + admin.email.toUpperCase() + ' ', password });
   expect(result.status).toBe(200);
@@ -86,7 +91,7 @@ test('attempts for the same normalized email are limited before password verific
 });
 
 test('a session alone cannot enroll a factor or generate rescue codes', async () => {
-  const first = sessionCookie(responses.find(r => r.ok)!);
+  const first = sessionCookie(responses.find((r) => r.ok)!);
   for (const action of ['passkeys/enroll', 'totp/start', 'recovery-codes']) {
     expect((await post(action, { password })).status).toBe(401);
     expect((await post(action, {}, first)).status).toBe(401);
@@ -94,7 +99,7 @@ test('a session alone cannot enroll a factor or generate rescue codes', async ()
 });
 
 test('TOTP and backup codes are single-use, including concurrent submissions', async () => {
-  const first = sessionCookie(responses.find(r => r.ok)!);
+  const first = sessionCookie(responses.find((r) => r.ok)!);
   const account = { email: admin.email, password };
   const other = sessionCookie(await post('login', account));
   const start = await post('totp/start', { password }, first);
@@ -112,7 +117,7 @@ test('TOTP and backup codes are single-use, including concurrent submissions', a
   const next = otp.generate({ timestamp: Date.now() + 30000 });
   for (const code of [next, codes[0]]) {
     const pair = await Promise.all([1, 2].map(() => post('login', { ...account, code })));
-    expect(pair.map(r => r.status).sort()).toEqual([200, 401]);
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 401]);
   }
   const status = await fetch(origin + '/api/auth/security', { headers: { cookie: first } });
   expect(await status.json()).toEqual({ keys: [], backups: 9, totp: true });
@@ -124,11 +129,14 @@ test('TOTP and backup codes are single-use, including concurrent submissions', a
 });
 
 function cookies(response: Response) {
-  return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  return response.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .join('; ');
 }
 
 test('revoking a different device prevents access, renewal and PIN unlock', async () => {
-  const first = sessionCookie(responses.find(r => r.ok)!);
+  const first = sessionCookie(responses.find((r) => r.ok)!);
   const second = sessionCookie(await post('login', { email: admin.email, password }));
   const settings = { password, name: 'Laptop', pin: '012345', days: 7, idleMinutes: 5 };
   const trusted = await post('devices/trust', settings, second);
@@ -151,7 +159,7 @@ test('revoking a different device prevents access, renewal and PIN unlock', asyn
 });
 
 test('a PIN unlocks only its device and the fifth error revokes trust atomically', async () => {
-  const first = sessionCookie(responses.find(r => r.ok)!);
+  const first = sessionCookie(responses.find((r) => r.ok)!);
   const pin = '012345';
   const settings = { password, pin, name: 'Test phone' };
   expect((await post('devices/trust', { ...settings, pin: '12345' }, first)).status).toBe(400);
@@ -172,8 +180,10 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   const active = cookies(opened);
   expect((await session(active)).user).toEqual(admin);
   expect((await post('devices/lock', {}, active)).status).toBe(204);
-  const tries = await Promise.all(Array.from({ length: 5 }, () => post('devices/unlock', { pin: '333333' }, active)));
-  expect(tries.every(r => r.status === 401)).toBe(true);
+  const tries = await Promise.all(
+    Array.from({ length: 5 }, () => post('devices/unlock', { pin: '333333' }, active)),
+  );
+  expect(tries.every((r) => r.status === 401)).toBe(true);
   expect((await post('devices/unlock', { pin }, active)).status).toBe(401);
   expect((await session(active)).locked).not.toBe(true);
 });

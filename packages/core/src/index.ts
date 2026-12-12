@@ -68,7 +68,9 @@ type Payment = { accountId: string; date: string; amount: bigint };
 type Operation = {
   id: string;
   position: bigint;
-  kind: 'INCOME' | 'EXPENSE';
+  kind: 'INCOME' | 'EXPENSE' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'FEE' | 'INTEREST';
+  group?: string | null;
+  cancelled?: boolean;
   due: string;
   amount: bigint;
   accountId: string | null;
@@ -90,31 +92,53 @@ export function ledger<T extends LedgerAccount>(
       accountId: payment.accountId as string | null,
       actual: true,
     }));
-    if (!op.closed) payments.push({ accountId: op.accountId, date: op.due, amount: op.amount, actual: false });
+    if (!op.closed && !op.cancelled)
+      payments.push({ accountId: op.accountId, date: op.due, amount: op.amount, actual: false });
     return payments.map((p) => ({
       id: op.id,
       position: op.position,
+      group: op.group,
       kind: op.kind,
       actual: p.actual,
       accountId: p.accountId,
       date: p.date,
       at: p.actual || p.date >= today ? p.date : today,
-      delta: op.kind === 'INCOME' ? p.amount : -p.amount,
+      delta: signed(op.kind, p.amount),
     }));
   });
   events.sort((a, b) => a.at.localeCompare(b.at) || Number(a.position - b.position));
   let unassigned = 0n;
-  const rows = events.map((event) => {
+  const grouped = new Map<string, typeof events>();
+  for (const [index, event] of events.entries()) {
+    const key = event.group ?? String(index);
+    const batch = grouped.get(key);
+    if (batch) batch.push(event);
+    else grouped.set(key, [event]);
+  }
+  const rows = [...grouped.values()].map((parts) => {
+    const event =
+      parts.find((part) => part.kind === 'TRANSFER_OUT') ??
+      parts.find((part) => part.kind === 'TRANSFER_IN') ??
+      parts[0];
     const { date, at, delta, accountId } = event;
     const account = accountId ? forecast.get(accountId) : undefined;
     const included =
-      at === date || (delta > 0n ? (account?.overdueIncome ?? false) : (account?.overdueExpense ?? true));
-    if (included) {
-      if (account) account.balance += delta;
-      else unassigned += delta;
+      at === date ||
+      (delta > 0n && !event.group ? (account?.overdueIncome ?? false) : (account?.overdueExpense ?? true));
+    for (const part of parts) {
+      if (included) {
+        if (part.accountId) forecast.get(part.accountId)!.balance += part.delta;
+        else unassigned += part.delta;
+      }
+      if (part.actual && part.accountId && part.date <= asOf) actual.get(part.accountId)!.balance += part.delta;
     }
-    if (event.actual && accountId && date <= asOf) actual.get(accountId)!.balance += delta;
-    return { ...event, included, free: totals([...forecast.values()], at).free + unassigned };
+    return { ...event, parts, included, free: totals([...forecast.values()], at).free + unassigned };
   });
   return { accounts: [...actual.values()], rows };
+}
+export function signed(kind: Operation['kind'], amount: bigint) {
+  return kind === 'INCOME' || kind === 'TRANSFER_IN' ? amount : -amount;
+}
+export function feeAmount(principal: bigint, fixed: bigint, basisPoints: bigint) {
+  return fixed + (principal * basisPoints + 5000n) / 10000n;
 }

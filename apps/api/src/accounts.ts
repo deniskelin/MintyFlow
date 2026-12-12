@@ -37,10 +37,21 @@ export function balances(
   const sum = totals(accounts, date);
   const byId = new Map(operations.map((o) => [o.id, o]));
   return {
+    cancelledTransfers: new Set(operations.filter((o) => o.group && o.cancelled).map((o) => o.group)).size,
     rows: rows.map((row) => {
-      const { amount, portfolioId, planned, name, categoryId, comment } = byId.get(row.id)!;
+      const { amount, portfolioId, planned, name, categoryId, comment, transfer, detached } = byId.get(row.id)!;
+      const direction = transfer === 'WITHDRAW' || transfer === 'LOAN_RECEIPT' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
+      const display = row.parts.find((part) => part.kind === direction) ?? row;
       return {
         ...row,
+        transfer,
+        detached,
+        parts: row.parts.map((part) => ({
+          kind: part.kind,
+          accountId: part.accountId,
+          portfolioId: byId.get(part.id)!.portfolioId,
+          delta: String(part.delta),
+        })),
         portfolioId,
         planned,
         name,
@@ -49,7 +60,7 @@ export function balances(
         amount: String(amount),
         position: String(row.position),
         free: String(row.free),
-        delta: String(row.delta),
+        delta: String(display.delta),
       };
     }),
     types: types.map((type) => ({

@@ -1,0 +1,71 @@
+import { test, expect } from 'vitest';
+import { api } from './portfolios';
+export function transferTests(cookie: () => string) {
+  test('linked payments require access to both sides, survive portfolio deletion and charge fees once', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const create = async (name: string) => (await call('', { name })).json();
+    const a = await create('Кошелёк');
+    const b = await create('Семейный');
+    const date = '2026-12-13';
+    const at = async (id: string, token = cookie()) =>
+      (await (await api(token, '?date=' + date + '&today=2026-12-01')).json()).portfolios.find(
+        (item: { id: string }) => item.id === id,
+      );
+    const add = async (p: typeof a, base: string, balance: string, limit = '0') => {
+      const typeId = p.types.find((t: { base: string }) => t.base === base).id;
+      await call('/' + p.id + '/accounts', { name: base, opening: '2026-12-01', typeId, balance, limit });
+      return (await at(p.id)).accounts.find((t: { typeId: string }) => t.typeId === typeId).id;
+    };
+    const from = await add(a, 'DEBIT', '30000000');
+    const to = await add(b, 'CREDIT', '-20000000', '50000000');
+    const loan = await add(a, 'LOAN', '-10000000');
+    const data = { from, to, date, amount: '20000000', transfer: 'REPAY', fee: '30000', rate: '100' };
+    const { token } = await (await call('/' + a.id + '/invitations', { role: 'MANAGER' })).json();
+    const origin = 'http://web:8080';
+    const registration = await fetch(origin + '/api/auth/register', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'transfer@example.test', password: 'Transfer account 2026', invite: token }),
+    });
+    const guest = registration.headers.get('set-cookie')!.split(';')[0];
+    expect((await api(guest, '/transfers', data)).status).toBe(404);
+    expect((await call('/transfers', data)).status).toBe(201);
+    const before = await at(a.id);
+    expect(before.rows[0].free).toBe('9770000');
+    expect(before.totals.free).toBe('30000000');
+    const endpoint = '/transfers/' + before.rows[0].group + '/confirm';
+    expect((await api(guest, endpoint, data)).status).toBe(404);
+    expect((await call(endpoint, data)).ok).toBe(true);
+    expect((await call(endpoint, data)).status).toBe(409);
+    const view = await at(a.id, guest);
+    expect(view.totals.free).toBe('9770000');
+    expect(JSON.stringify(view)).not.toContain(to);
+    expect((await at(b.id)).totals.net).toBe('0');
+    expect(
+      (await call('/transfers', { from: to, to: from, date, amount: '10000000', transfer: 'WITHDRAW', done: true }))
+        .ok,
+    ).toBe(true);
+    expect((await at(a.id)).totals.free).toBe('19770000');
+    expect((await at(b.id)).totals.net).toBe('-10000000');
+    expect(
+      (
+        await call('/transfers', {
+          from,
+          to: loan,
+          date,
+          amount: '2500000',
+          interest: '1000000',
+          transfer: 'LOAN_PAYMENT',
+          done: true,
+        })
+      ).ok,
+    ).toBe(true);
+    expect((await at(a.id)).totals.net).toBe('8770000');
+    expect((await call('/transfers', data)).ok).toBe(true);
+    await call('/' + b.id + '/lifecycle', { action: 'TRASH', name: b.name });
+    const remaining = await at(a.id);
+    expect(remaining.totals.net).toBe('8770000');
+    expect(remaining.rows.length).toBe(3);
+    expect(remaining.rows[0].detached).toBe(true);
+  });
+}

@@ -5,6 +5,7 @@ import { sharingTests } from './sharing';
 import { accountTests } from './accounts';
 import { archiveTests } from './archive';
 import { operationTests } from './operations';
+import { transferTests } from './transfers';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -58,6 +59,7 @@ sharingTests(() => sessionCookie(responses.find((r) => r.ok)!));
 accountTests(() => sessionCookie(responses.find((r) => r.ok)!));
 archiveTests(() => sessionCookie(responses.find((r) => r.ok)!));
 operationTests(() => sessionCookie(responses.find((r) => r.ok)!));
+transferTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

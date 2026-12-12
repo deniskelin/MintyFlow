@@ -73,6 +73,24 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       if (item.ownerId !== userId) throw new ForbiddenException();
       if (action === 'RESTORE' && (item.archived || item.purgeAt)) {
         await tx.portfolio.update({ where: { id }, data: { archived: false, purgeAt: null } });
+        if (item.purgeAt) {
+          const own = await tx.operation.findMany({
+            where: { portfolioId: id, group: { not: null } },
+            select: { group: true },
+          });
+          const peers = await tx.operation.findMany({
+            where: {
+              group: { in: own.map((r) => r.group!) },
+              portfolioId: { not: id },
+              portfolio: { purgeAt: null },
+            },
+            select: { group: true },
+          });
+          await tx.operation.updateMany({
+            where: { group: { in: peers.map((r) => r.group!) } },
+            data: { detached: false },
+          });
+        }
         return;
       }
       if (action === 'ARCHIVE' && !item.purgeAt) {
@@ -82,6 +100,17 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       }
       if (field(body, 'name') !== item.name) throw new BadRequestException();
       if (action === 'TRASH' && !item.purgeAt) {
+        const own = await tx.operation.findMany({
+          where: { portfolioId: id, group: { not: null } },
+          select: { group: true },
+        });
+        const peers = await tx.operation.findMany({
+          where: { group: { in: own.map((r) => r.group!) }, portfolioId: { not: id } },
+          select: { group: true },
+        });
+        const group = { in: peers.map((r) => r.group!) };
+        await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
+        await tx.operation.updateMany({ where: { group, closed: true }, data: { detached: true } });
         await tx.invitation.deleteMany({ where: { portfolioId: id } });
         await tx.portfolio.update({ where: { id }, data: { purgeAt: new Date(now + 30 * 86400000) } });
         return;

@@ -1,0 +1,223 @@
+import { useState, type FormEvent } from 'react';
+import { ru } from './ru';
+import { Dialog, finance, kopecks, rubles } from './finance';
+import { today } from './accounts';
+import type { Entry } from './journal';
+import type { Portfolio } from './workspace';
+
+type Props = {
+  portfolios: Portfolio[];
+  initial: string;
+  row?: Entry;
+  date: string;
+  close: () => void;
+  saved: (date: string) => void;
+  back: () => void;
+};
+
+export function TransferForm({ portfolios, initial, row, date, close, saved, back }: Props) {
+  const accounts = portfolios.flatMap((p) =>
+    p.accounts.map((a) => ({
+      id: a.id,
+      label: p.name + ' · ' + a.name,
+      portfolio: p.id,
+      base: p.types.find((t) => t.id === a.typeId)!.base,
+      editable: p.role !== 'VIEWER' && !p.archived,
+    })),
+  );
+  const candidates = accounts.filter((a) => a.editable && a.base !== 'BROKERAGE');
+  const parts = row
+    ? portfolios.flatMap((p) => p.rows.filter((r) => r.group === row.group).flatMap((r) => r.parts))
+    : [];
+  const lookup = (id: string) => accounts.find((a) => a.id === id);
+  const [from, source] = useState(candidates.find((a) => a.portfolio === initial)?.id ?? '');
+  const [to, target] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const debit = lookup(from),
+    credit = lookup(to);
+  const transfer =
+    row?.transfer ??
+    (debit?.base === 'LOAN'
+      ? 'LOAN_RECEIPT'
+      : credit?.base === 'LOAN'
+        ? 'LOAN_PAYMENT'
+        : debit?.base === 'CREDIT'
+          ? 'WITHDRAW'
+          : credit?.base === 'CREDIT'
+            ? 'REPAY'
+            : 'TRANSFER');
+  const editable = row
+    ? !row.actual &&
+      parts.some((l) => l.kind === 'TRANSFER_IN') &&
+      parts.some((l) => l.kind === 'TRANSFER_OUT') &&
+      parts.every((l) => lookup(l.accountId)?.editable)
+    : candidates.length >= 2;
+  const name = row?.detached
+    ? row.kind === 'TRANSFER_IN'
+      ? ru.removedSource
+      : ru.removedTarget
+    : ru.transferTypes[transfer];
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    try {
+      const money = (key: string) => kopecks(String(values[key] || '0'));
+      await finance('/transfers' + (row ? '/' + row.group + '/confirm' : ''), {
+        ...values,
+        from,
+        to,
+        transfer,
+        amount: money('amount'),
+        fee: money('fee'),
+        rate: money('rate'),
+        interest: money('interest'),
+        done: !!values.done,
+        allowNegative: error === ru.negativeWarning,
+      });
+      saved(String(values.date));
+    } catch (e) {
+      setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      <form className="operation-form" onSubmit={submit} onChange={() => setError('')}>
+        <h2>{name}</h2>
+        {row ? (
+          <div className="plan-info">
+            <p>
+              {ru.originalPlan} · {row.planned.split('-').reverse().join('.')} · {rubles(row.amount)}
+            </p>
+            {parts.map((p) => (
+              <p key={p.kind}>
+                {ru.legs[p.kind]} · {lookup(p.accountId)?.label} · {rubles(p.delta)}
+              </p>
+            ))}
+            {row.actual && (
+              <small>
+                {ru.actualResult} · {row.date.split('-').reverse().join('.')}
+              </small>
+            )}
+            {!row.actual && !editable && <p>{ru.bothSides}</p>}
+          </div>
+        ) : (
+          <>
+            <button className="plain" type="button" onClick={back}>
+              {ru.back}
+            </button>
+            {!editable ? (
+              <p>{ru.twoAccounts}</p>
+            ) : (
+              <>
+                <label>
+                  {ru.from}
+                  <select
+                    required
+                    value={from}
+                    name="from"
+                    onChange={(event) => {
+                      source(event.target.value);
+                      target('');
+                    }}
+                  >
+                    {candidates.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {ru.to}
+                  <select required value={to} name="to" onChange={(event) => target(event.target.value)}>
+                    <option value="">{ru.pickAccount}</option>
+                    {candidates
+                      .filter((a) => a.id !== from && !(a.base === 'LOAN' && debit?.base === 'LOAN'))
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </>
+        )}
+        {editable && (
+          <>
+            <label>
+              {transfer === 'LOAN_PAYMENT' ? ru.principal : ru.opAmount}
+              <input
+                name="amount"
+                required
+                inputMode="decimal"
+                defaultValue={row ? rubles(row.amount, false) : ''}
+              />
+            </label>
+            <label>
+              {ru.opDate}
+              <input type="date" name="date" required defaultValue={row ? today() : date} />
+            </label>
+            {!row && (
+              <>
+                {transfer === 'LOAN_PAYMENT' && (
+                  <label>
+                    {ru.interest}
+                    <input name="interest" inputMode="decimal" defaultValue="0" />
+                  </label>
+                )}
+                <div className="pin-row">
+                  <label>
+                    {ru.fee}
+                    <input name="fee" inputMode="decimal" defaultValue="0" />
+                  </label>
+                  <label>
+                    {ru.feeRate}
+                    <input name="rate" inputMode="decimal" defaultValue="0" />
+                  </label>
+                </div>
+                <label>
+                  {ru.feeSource}
+                  <select name="feeAccount" key={from + to}>
+                    {debit?.base !== 'LOAN' && <option value="">{ru.sourceDefault}</option>}
+                    {candidates
+                      .filter(
+                        (a) =>
+                          a.base !== 'LOAN' &&
+                          (a.portfolio === debit?.portfolio || a.portfolio === credit?.portfolio),
+                      )
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="toggle">
+                  <input type="checkbox" name="done" />
+                  {ru.markActual}
+                </label>
+              </>
+            )}
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <button disabled={busy}>
+              {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
+            </button>
+          </>
+        )}
+      </form>
+    </Dialog>
+  );
+}

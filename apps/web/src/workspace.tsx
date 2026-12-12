@@ -18,6 +18,7 @@ export type Portfolio = AccountData & {
   archived: boolean;
   categories: Category[];
   rows: Entry[];
+  cancelledTransfers: number;
 };
 export interface Data {
   onboarded: boolean;
@@ -194,6 +195,11 @@ function Details({
         </div>
       </div>
       <Accounts item={item} date={date} all={all} reload={reload} />
+      {item.cancelledTransfers > 0 && (
+        <p role="status">
+          {ru.cancelledTransfers} · {item.cancelledTransfers}
+        </p>
+      )}
       <div className="sheet">
         <div className="line">
           <h2>{ru.categories}</h2>

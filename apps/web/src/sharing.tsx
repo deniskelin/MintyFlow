@@ -91,7 +91,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
             if (!busy) close();
           }}
         >
-          <h2>{change ? (transfer ? ru.transfer : ru.removeMember) : title}</h2>
+          <h2>{change ? (transfer ? ru.transferOwnership : ru.removeMember) : title}</h2>
           {!owner ? (
             <>
               <p>{ru.leaveHint}</p>
@@ -141,7 +141,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                     <option value="MANAGER">{ru.roles.MANAGER}</option>
                   </select>
                   <button className="plain" onClick={() => setChange({ member, action: 'TRANSFER' })}>
-                    {ru.transfer}
+                    {ru.transferOwnership}
                   </button>
                   <button className="plain" onClick={() => setChange({ member, action: 'REVOKE' })}>
                     {ru.removeMember}

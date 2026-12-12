@@ -14,11 +14,12 @@ import {
 } from '@nestjs/common';
 import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
+import { signed } from '@mintyflow/core';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
-import type { OperationKind, Prisma } from './generated/prisma/client.js';
+import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
 
-function amount(body: unknown) {
+export function amount(body: unknown) {
   const text = field(body, 'amount');
   if (!/^[1-9]\d{0,17}$/.test(text)) throw new BadRequestException();
   return BigInt(text);
@@ -50,21 +51,33 @@ async function accountFor(
   const date = dateOnly(field(body, 'date'));
   if (account.opening > date || ['BROKERAGE', 'LOAN'].includes(account.type.base)) throw new BadRequestException();
   if (actual && kind === 'EXPENSE') {
-    const payments = await tx.payment.findMany({
-      where: { accountId, date: { lte: date } },
-      select: { amount: true, operation: { select: { kind: true } } },
-    });
-    const current = payments.reduce(
-      (sum, p) => sum + (p.operation.kind === 'INCOME' ? p.amount : -p.amount),
-      account.balance,
-    );
-    if (current - amount(body) < -account.limit) {
-      if (account.forbidNegative || account.type.base === 'CREDIT')
-        throw new UnprocessableEntityException({ code: 'blocked' });
-      if (body.allowNegative !== true) throw new UnprocessableEntityException({ code: 'negative' });
-    }
+    await validateBalance(tx, account, date, -amount(body), body.allowNegative === true);
   }
   return accountId;
+}
+
+export async function validateBalance(
+  tx: Prisma.TransactionClient,
+  account: Account & { type: AccountType },
+  date: string,
+  delta: bigint,
+  allowNegative: boolean,
+) {
+  const accountId = account.id;
+  const payments = await tx.payment.findMany({
+    where: { accountId, date: { lte: date } },
+    select: { amount: true, operation: { select: { kind: true } } },
+  });
+  const current = payments.reduce((sum, p) => sum + signed(p.operation.kind, p.amount), account.balance);
+  if (account.type.base === 'LOAN') {
+    if (current + delta > 0n) throw new BadRequestException();
+    return;
+  }
+  if (delta < 0n && current + delta < -account.limit) {
+    if (account.forbidNegative || account.type.base === 'CREDIT')
+      throw new UnprocessableEntityException({ code: 'blocked' });
+    if (!allowNegative) throw new UnprocessableEntityException({ code: 'negative' });
+  }
 }
 
 @Controller('api/portfolios/:portfolioId/operations')
@@ -139,7 +152,7 @@ export class OperationsController {
       await writable(tx, portfolioId, authorId);
       const operation = await tx.operation.findFirst({ where: { id, portfolioId } });
       if (!operation) throw new NotFoundException();
-      if (operation.closed) throw new ConflictException();
+      if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
       const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
       if (!accountId) throw new BadRequestException();
       await tx.operation.update({

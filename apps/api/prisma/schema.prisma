@@ -172,6 +172,10 @@ model Category {
 enum OperationKind {
   INCOME
   EXPENSE
+  TRANSFER_IN
+  TRANSFER_OUT
+  INTEREST
+  FEE
 }
 
 model Operation {
@@ -181,6 +185,10 @@ model Operation {
   authorId    String    @db.Uuid
   author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
   kind        OperationKind
+  group       String?    @db.Uuid
+  transfer    String?
+  detached    Boolean   @default(false)
+  cancelled   Boolean   @default(false)
   name        String
   comment     String
   categoryId  String?   @db.Uuid
@@ -196,6 +204,7 @@ model Operation {
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([portfolioId, due, position])
+  @@index([group])
 }
 
 model Payment {

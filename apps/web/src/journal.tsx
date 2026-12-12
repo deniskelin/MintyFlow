@@ -4,12 +4,17 @@ import { finance, Dialog, rubles, kopecks } from './finance';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
+import { TransferForm } from './transfer';
 
 type Kind = keyof typeof ru.opTypes;
 export interface Entry {
   id: string;
   portfolioId: string;
-  kind: Kind;
+  kind: Kind | keyof typeof ru.legs;
+  group: string | null;
+  transfer: keyof typeof ru.transferTypes | null;
+  detached: boolean;
+  parts: { kind: keyof typeof ru.legs; portfolioId: string; accountId: string; delta: string }[];
   actual: boolean;
   name: string;
   categoryId: string | null;
@@ -31,7 +36,15 @@ function dateLabel(date: string, full = false) {
 function details(row: Entry, portfolio: Portfolio) {
   const category = portfolio.categories.find((c) => c.id === row.categoryId)?.name;
   const account = portfolio.accounts.find((a) => a.id === row.accountId)?.name;
-  const kind = ru.opTypes[row.kind];
+  if (row.transfer) {
+    const title = row.detached
+      ? row.kind === 'TRANSFER_IN'
+        ? ru.removedSource
+        : ru.removedTarget
+      : ru.transferTypes[row.transfer];
+    return { title, line: ru.transfer, account };
+  }
+  const kind = ru.opTypes[row.kind as Kind];
   return { title: row.name || (category ? kind + ' · ' + category : kind), line: category ?? kind, account };
 }
 function canWrite(p: Portfolio) {
@@ -42,12 +55,14 @@ type Draft = { portfolioId: string; entry?: Entry };
 function OperationForm({
   draft,
   portfolios,
+  all,
   date,
   close,
   saved,
 }: {
   draft: Draft;
   portfolios: Portfolio[];
+  all: Portfolio[];
   date: string;
   close: () => void;
   saved: (date: string) => void;
@@ -58,7 +73,20 @@ function OperationForm({
   const [done, setDone] = useState(!!row);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<Kind>(row?.kind ?? 'EXPENSE');
+  const [kind, setKind] = useState<Kind>(row?.kind === 'INCOME' ? 'INCOME' : 'EXPENSE');
+  const [transfer, setTransfer] = useState(!!row?.group);
+  if (transfer)
+    return (
+      <TransferForm
+        portfolios={all}
+        initial={portfolioId}
+        row={row}
+        date={date}
+        close={close}
+        saved={saved}
+        back={() => setTransfer(false)}
+      />
+    );
   if (!item || (!row && !canWrite(item)))
     return (
       <Dialog close={close}>
@@ -130,6 +158,9 @@ function OperationForm({
                       {ru.opTypes[k]}
                     </button>
                   ))}
+                  <button className="plain" type="button" onClick={() => setTransfer(true)}>
+                    {ru.transfer}
+                  </button>
                 </div>
                 <label>
                   {ru.opPortfolio}
@@ -370,8 +401,8 @@ export function Journal({
               <button className="ledger-row plain" key={row.id + '-' + index} onClick={() => open(row)}>
                 <span>{dateLabel(row.date)}</span>
                 <span className="entry-name">
-                  <i aria-hidden="true" className={positive ? 'income' : 'expense'}>
-                    {positive ? '↙' : '↗'}
+                  <i aria-hidden="true" className={row.group ? 'plan' : positive ? 'income' : 'expense'}>
+                    {row.group ? '⇄' : positive ? '↙' : '↗'}
                   </i>
                   <span>
                     {info.title}
@@ -411,6 +442,7 @@ export function Journal({
         <OperationForm
           draft={draft}
           portfolios={scope}
+          all={data.portfolios}
           date={month === date.slice(0, 7) ? date : month + '-01'}
           close={() => edit(undefined)}
           saved={(savedDate) => {

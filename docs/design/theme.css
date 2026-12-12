@@ -1,0 +1,74 @@
+/* MintyFlow — базовые значения для всех экранов. */
+:root {
+  color-scheme: light;
+  --background: #f6f8f8;
+  --surface: #ffffff;
+  --border: #e1e9e7;
+  --text: #172b2a;
+  --text-muted: #607672;
+  --accent: #057c59;
+  --accent-soft: #e1f6ed;
+  --danger: #c73940;
+  --danger-soft: #fff0ee;
+  --info: #2563eb;
+  --info-soft: #eaf1ff;
+  --brand: #059669;
+  --focus: #34d399;
+  --action: #058560;
+  --action-hover: #076c52;
+  --action-text: #ffffff;
+  --balance-background: linear-gradient(120deg, #075947, #098161);
+  --balance-label: #c5f8e6;
+  --font-ui: "Segoe UI", Arial, sans-serif;
+  --text-base: 14px;
+  --text-small: 13px;
+  --heading: 29px;
+  --section-heading: 18px;
+  --amount: clamp(21px, 1.9vw, 32px);
+  --sidebar: 220px;
+  --header: 74px;
+  --panel-radius: 17px;
+  --panel-padding: 21px;
+  --control-radius: 10px;
+  --tile-gap: 16px;
+  --tile-columns: 4;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0e1b1b;
+  --surface: #162726;
+  --border: #2c4140;
+  --text: #e4f2ee;
+  --text-muted: #9cb6b1;
+  --accent: #56dfb4;
+  --accent-soft: #153f35;
+  --danger: #ff928d;
+  --danger-soft: #432827;
+  --info: #93b9ff;
+  --info-soft: #243650;
+}
+
+@media (max-width: 1150px) {
+  :root {
+    --sidebar: 76px;
+    --panel-padding: 16px;
+    --tile-gap: 10px;
+  }
+}
+
+@media (max-width: 920px) {
+  :root { --tile-columns: 2; }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --sidebar: 0px;
+    --header: 56px;
+    --text-small: 12px;
+    --heading: 23px;
+    --section-heading: 16px;
+    --amount: clamp(17px, 5.2vw, 24px);
+    --panel-radius: 14px;
+  }
+}

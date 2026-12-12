@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.mise.local.toml
+node_modules/
+dist/
+.turbo/
+coverage/
+playwright-report/
+test-results/
+backups/
+.local/
+docs/mintyflow-prototype.html

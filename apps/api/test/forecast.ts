@@ -1,0 +1,90 @@
+import { test, expect } from 'vitest';
+import { api } from './portfolios';
+
+export function forecastTests(cookie: () => string) {
+  test('December cash gap, forecasts across years, and atomic reordering of both transfer legs', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const { id, types } = await (await call('', { name: 'Декабрь' })).json();
+    const path = '/' + id;
+    const url = '/forecast?portfolio=' + id + '&start=2026-12-01&today=2026-12-12';
+    expect((await call(url + '&months=37')).status).toBe(400);
+    const state = async () =>
+      (await (await call('?today=2026-12-12')).json()).portfolios.find((p: { id: string }) => p.id === id);
+    for (const [name, balance] of [
+      ['А', '30000000'],
+      ['Б', '-26000000'],
+      ['В', '-20000000'],
+    ]) {
+      const typeId = types.find((t: { base: string }) => t.base === (name === 'А' ? 'DEBIT' : 'CREDIT')).id;
+      expect(
+        (
+          await call(path + '/accounts', {
+            name,
+            typeId,
+            balance,
+            opening: '2026-12-01',
+            limit: name === 'А' ? '0' : '30000000',
+          })
+        ).ok,
+      ).toBe(true);
+    }
+    const account = (name: string) => accounts.find((a: { name: string }) => a.name === name).id;
+    const { accounts } = await state();
+    const cash = account('А'),
+      one = account('Б'),
+      two = account('В');
+    for (const [kind, amount] of [
+      ['INCOME', '16000000'],
+      ['EXPENSE', '5000000'],
+    ]) {
+      expect(
+        (await call(path + '/operations', { kind, amount, date: '2026-12-10', accountId: cash, done: true })).ok,
+      ).toBe(true);
+    }
+    for (const [from, to, amount, date] of [
+      [cash, one, '26000000', '2026-12-11'],
+      [cash, two, '20000000', '2026-12-13'],
+      [two, cash, '10000000', '2026-12-13'],
+      [one, cash, '20000000', '2026-12-18'],
+    ]) {
+      expect(
+        (
+          await call('/transfers', {
+            from,
+            to,
+            amount,
+            date,
+            transfer: from === cash ? 'REPAY' : 'WITHDRAW',
+            done: date === '2026-12-11',
+          })
+        ).ok,
+      ).toBe(true);
+    }
+    const days = await (await call(url)).json();
+    expect(days).toHaveLength(365);
+    expect(days[12]).toMatchObject({
+      open: '15000000',
+      low: '-5000000',
+      close: '5000000',
+      income: '0',
+      expense: '0',
+    });
+    expect(days[30].close).toBe('25000000');
+    const { rows } = await state();
+    const swap = (a: number, b: number) =>
+      call(path + '/operations/order', {
+        first: rows[a].id,
+        second: rows[b].id,
+        firstPosition: rows[a].position,
+        secondPosition: rows[b].position,
+      });
+    expect((await swap(3, 5)).status).toBe(409);
+    expect((await swap(3, 4)).status).toBe(204);
+    expect((await swap(3, 4)).status).toBe(409);
+    const after = await (await call(url + '&months=36')).json();
+    expect(after).toHaveLength(1096);
+    expect(after[12]).toMatchObject({ low: '5000000', close: '5000000' });
+    expect(after[30].close).toBe(days[30].close);
+    expect((await state()).rows[3].id).toBe(rows[4].id);
+  });
+}

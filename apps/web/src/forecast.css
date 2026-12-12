@@ -1,0 +1,97 @@
+main:has(.projection) {
+  overflow: clip;
+}
+.projection {
+  padding: 10px 20px;
+  font-variant-numeric: tabular-nums;
+}
+.projection .period {
+  display: grid;
+  grid-template-columns: 34% 33% 33%;
+  align-items: center;
+  text-align: right;
+  font-size: 14px;
+  color: var(--text);
+  margin: 0;
+  padding: 14px 6px;
+  overflow-wrap: anywhere;
+  border-radius: 0;
+}
+.period span:first-child {
+  text-align: left;
+}
+.projection .period-labels {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.month-row {
+  border-top: 1px solid var(--border);
+}
+.month-row[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+.month-row[aria-expanded='true'] span {
+  color: var(--accent);
+}
+.projection .day-row {
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  padding-block: 10px;
+}
+.projection .flows {
+  font-size: 13px;
+  color: var(--text-muted);
+  padding: 14px 6px;
+}
+.projection .movement {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 6px 14px;
+  gap: 6px;
+}
+.projection .movement button {
+  margin: 0;
+}
+.projection .movement .plain {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--background);
+  overflow-wrap: anywhere;
+}
+.projection .movement strong {
+  white-space: nowrap;
+}
+.projection small {
+  margin: 2px 0 0;
+  font-weight: 400;
+}
+.projection .earlier {
+  width: 42px;
+  flex-shrink: 0;
+  padding: 6px;
+  font-size: 18px;
+}
+@media (max-width: 720px) {
+  .projection {
+    padding: 6px;
+  }
+  .projection .period {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .projection .movement {
+    padding-left: 6px;
+  }
+}

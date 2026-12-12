@@ -165,3 +165,45 @@ export function signed(kind: Operation['kind'], amount: bigint) {
 export function feeAmount(principal: bigint, fixed: bigint, basisPoints: bigint) {
   return fixed + (principal * basisPoints + 5000n) / 10000n;
 }
+
+export function project(
+  accounts: LedgerAccount[],
+  operations: Operation[],
+  start: string,
+  months: number,
+  today: string,
+) {
+  const end = new Date(start + 'T00:00:00Z');
+  end.setUTCMonth(end.getUTCMonth() + months);
+  const balances = new Map(accounts.map((a) => [a.id, { ...a }]));
+  const rows = ledger(accounts, operations, start, today).rows.filter((row) => row.included);
+  const days = [];
+  let index = 0,
+    unassigned = 0n;
+  // В начале дня применяются открытие счетов и новые правила даже без платежей.
+  function apply(row: (typeof rows)[number]) {
+    for (const part of row.parts) {
+      if (part.accountId) balances.get(part.accountId)!.balance += part.delta;
+      else unassigned += part.delta;
+    }
+  }
+  while (index < rows.length && rows[index].at < start) apply(rows[index++]);
+  for (let time = Date.parse(start); time < end.getTime(); time += 86400000) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    const open = totals([...balances.values()], date).free + unassigned;
+    let close = open,
+      low = open,
+      income = 0n,
+      expense = 0n;
+    while (index < rows.length && rows[index].at === date) {
+      const row = rows[index++];
+      apply(row);
+      income += row.income;
+      expense += row.expense;
+      close = row.free;
+      if (close < low) low = close;
+    }
+    days.push({ date, open, low, close, income, expense });
+  }
+  return days;
+}

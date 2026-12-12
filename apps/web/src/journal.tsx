@@ -5,10 +5,12 @@ import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
+import { Forecast } from './forecast';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 
 type Kind = keyof typeof ru.opTypes;
 export interface Entry {
+  position: string;
   id: string;
   portfolioId: string;
   kind: Kind | keyof typeof ru.legs | 'REFUND';
@@ -288,6 +290,7 @@ export function Journal({
   reload: () => void;
 }) {
   const [id, select] = useState(initial);
+  const [forecast, setForecast] = useState(false);
   const [month, setMonth] = useState(date.slice(0, 7));
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
@@ -356,14 +359,19 @@ export function Journal({
         </button>
         <button
           className="plain"
-          aria-current="page"
+          aria-current={forecast ? undefined : 'page'}
           onClick={() => {
+            setForecast(false);
             choose('all');
             search('');
           }}
         >
           <span aria-hidden="true">☷</span>
           {ru.operations}
+        </button>
+        <button className="plain" aria-current={forecast ? 'page' : undefined} onClick={() => setForecast(true)}>
+          <span aria-hidden="true">↗</span>
+          {ru.forecast}
         </button>
         <button className="plain" onClick={() => exit(single?.id ?? scope[0]?.id ?? '')}>
           <span aria-hidden="true">▤</span>
@@ -373,99 +381,114 @@ export function Journal({
       <section className="ledger">
         <div className="line">
           <div>
-            <h1>{ru.operations}</h1>
+            <h1>{forecast ? ru.forecast : ru.operations}</h1>
             <small className="scope-label">{single?.name ?? ru.overview}</small>
             <div className="mobile-select">{portfolioSelect}</div>
           </div>
           {newButton}
         </div>
-        <div className="ledger-filters">
-          <div className="switcher">
-            {(Object.keys(ru.opFilters) as (keyof typeof ru.opFilters)[]).map((key) => (
-              <button className="plain" key={key} aria-pressed={filter === key} onClick={() => choose(key)}>
-                {ru.opFilters[key]}
-              </button>
-            ))}
-          </div>
-          <input
-            type="search"
-            ref={searchBox}
-            placeholder={ru.searchOps}
-            aria-label={ru.searchOps}
-            value={query}
-            onChange={(e) => search(e.target.value)}
+        {forecast ? (
+          <Forecast
+            key={(single?.id ?? '') + month}
+            single={single}
+            rows={single?.rows ?? data.rows}
+            month={month}
+            setMonth={setMonth}
+            reload={reload}
+            open={open}
+            title={(row) => details(row, map.get(row.portfolioId)!).title}
           />
-          <input
-            type="month"
-            aria-label={ru.month}
-            value={month}
-            onChange={(e) => {
-              if (e.target.value) setMonth(e.target.value);
-            }}
-          />
-          <small>
-            {visible.length} {ru.shownOf} {rows.length}
-          </small>
-        </div>
-        <div className="sheet ledger-sheet">
-          <div className="ledger-row headings">
-            <span>{ru.opDate}</span>
-            <span>{ru.operation}</span>
-            <span>{ru.opStatus}</span>
-            <span>{ru.amountHeading}</span>
-            <span>{ru.remainingHeading}</span>
-          </div>
-          {!visible.length && <p>{rows.length ? ru.noMatches : ru.noOps}</p>}
-          {visible.map((row, index) => {
-            const p = map.get(row.portfolioId)!;
-            const info = details(row, p);
-            const overdue = !row.actual && row.date < today();
-            const positive = BigInt(row.delta) > 0n;
-            return (
-              <button className="ledger-row plain" key={row.id + '-' + index} onClick={() => open(row)}>
-                <span>{dateLabel(row.date)}</span>
-                <span className="entry-name">
-                  <i aria-hidden="true" className={row.group ? 'plan' : positive ? 'income' : 'expense'}>
-                    {row.group ? '⇄' : positive ? '↙' : '↗'}
-                  </i>
-                  <span>
-                    {info.title}
-                    <small>
-                      {!single && p.name + ' · '}
-                      {info.line}
-                      {overdue &&
-                        ' · ' +
-                          ru.overdueOp +
-                          ' ' +
-                          Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
-                          ' ' +
-                          ru.lateDays}
-                    </small>
-                  </span>
-                </span>
-                <span>
-                  <span className={'badge ' + (row.actual ? '' : 'plan')}>
-                    {row.actual ? ru.performed : row.paid !== '0' ? ru.partial : ru.plannedStatus}
-                  </span>
-                </span>
-                <span className={positive ? 'success' : 'error'}>
-                  {positive ? '+' : ''}
-                  {rubles(row.delta)}
-                </span>
-                <strong className={BigInt(row.free) < 0n ? 'error' : ''}>
-                  {row.included ? rubles(row.free) : '—'}
-                </strong>
+        ) : (
+          <>
+            <div className="ledger-filters">
+              <div className="switcher">
+                {(Object.keys(ru.opFilters) as (keyof typeof ru.opFilters)[]).map((key) => (
+                  <button className="plain" key={key} aria-pressed={filter === key} onClick={() => choose(key)}>
+                    {ru.opFilters[key]}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                ref={searchBox}
+                placeholder={ru.searchOps}
+                aria-label={ru.searchOps}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <input
+                type="month"
+                aria-label={ru.month}
+                value={month}
+                onChange={(e) => {
+                  if (e.target.value) setMonth(e.target.value);
+                }}
+              />
+              <small>
+                {visible.length} {ru.shownOf} {rows.length}
+              </small>
+            </div>
+            <div className="sheet ledger-sheet">
+              <div className="ledger-row headings">
+                <span>{ru.opDate}</span>
+                <span>{ru.operation}</span>
+                <span>{ru.opStatus}</span>
+                <span>{ru.amountHeading}</span>
+                <span>{ru.remainingHeading}</span>
+              </div>
+              {!visible.length && <p>{rows.length ? ru.noMatches : ru.noOps}</p>}
+              {visible.map((row, index) => {
+                const p = map.get(row.portfolioId)!;
+                const info = details(row, p);
+                const overdue = !row.actual && row.date < today();
+                const positive = BigInt(row.delta) > 0n;
+                return (
+                  <button className="ledger-row plain" key={row.id + '-' + index} onClick={() => open(row)}>
+                    <span>{dateLabel(row.date)}</span>
+                    <span className="entry-name">
+                      <i aria-hidden="true" className={row.group ? 'plan' : positive ? 'income' : 'expense'}>
+                        {row.group ? '⇄' : positive ? '↙' : '↗'}
+                      </i>
+                      <span>
+                        {info.title}
+                        <small>
+                          {!single && p.name + ' · '}
+                          {info.line}
+                          {overdue &&
+                            ' · ' +
+                              ru.overdueOp +
+                              ' ' +
+                              Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
+                              ' ' +
+                              ru.lateDays}
+                        </small>
+                      </span>
+                    </span>
+                    <span>
+                      <span className={'badge ' + (row.actual ? '' : 'plan')}>
+                        {row.actual ? ru.performed : row.paid !== '0' ? ru.partial : ru.plannedStatus}
+                      </span>
+                    </span>
+                    <span className={positive ? 'success' : 'error'}>
+                      {positive ? '+' : ''}
+                      {rubles(row.delta)}
+                    </span>
+                    <strong className={BigInt(row.free) < 0n ? 'error' : ''}>
+                      {row.included ? rubles(row.free) : '—'}
+                    </strong>
+                  </button>
+                );
+              })}
+            </div>
+            {gap && (
+              <button className="gap" onClick={() => open(gap.row)}>
+                ⚠ {dateLabel(gap.row.at)} · {ru.gap} · {gap.p.name}
+                <small>
+                  {details(gap.row, gap.p).title} · {ru.missingFunds} {rubles(String(-BigInt(gap.row.free)))}
+                </small>
               </button>
-            );
-          })}
-        </div>
-        {gap && (
-          <button className="gap" onClick={() => open(gap.row)}>
-            ⚠ {dateLabel(gap.row.at)} · {ru.gap} · {gap.p.name}
-            <small>
-              {details(gap.row, gap.p).title} · {ru.missingFunds} {rubles(String(-BigInt(gap.row.free)))}
-            </small>
-          </button>
+            )}
+          </>
         )}
       </section>
       {draft && (

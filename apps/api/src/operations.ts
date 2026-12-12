@@ -150,6 +150,53 @@ export class OperationsController {
     });
   }
 
+  @Post('order')
+  @HttpCode(204)
+  async order(
+    @Headers('cookie') cookie: string,
+    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    const first = reference(body, 'first'),
+      second = reference(body, 'second');
+    if (!first || !second || first === second) throw new BadRequestException();
+    await this.db.$transaction(async (tx) => {
+      const where = { portfolioId, id: { in: [first, second] } };
+      const links = await tx.operation.findMany({ where, select: { group: true } });
+      const groups = links.flatMap((link) => (link.group ? [link.group] : []));
+      const peers = await tx.operation.findMany({
+        where: { group: { in: groups } },
+        select: { portfolioId: true },
+      });
+      for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
+        await writable(tx, id, userId);
+      const rows = await tx.operation.findMany({
+        where: { ...where, closed: false, cancelled: false, payments: { none: {} } },
+      });
+      const a = rows.find((r) => r.id === first),
+        b = rows.find((r) => r.id === second);
+      if (
+        !a ||
+        !b ||
+        a.due !== b.due ||
+        a.position === b.position ||
+        String(a.position) !== body.firstPosition ||
+        String(b.position) !== body.secondPosition
+      )
+        throw new ConflictException();
+      for (const [row, position] of [
+        [a, b.position],
+        [b, a.position],
+      ] as const) {
+        await tx.operation.updateMany({
+          where: row.group ? { group: row.group } : { id: row.id },
+          data: { position },
+        });
+      }
+    });
+  }
+
   @Post(':id/confirm')
   @HttpCode(204)
   async confirm(

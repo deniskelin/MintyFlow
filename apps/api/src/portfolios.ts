@@ -18,6 +18,8 @@ import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
+import { project } from '@mintyflow/core';
+import { reference } from './operations.js';
 
 const defaults = [
   'Зарплата',
@@ -126,6 +128,53 @@ export class PortfoliosController {
       selection: active.map((p) => p.id),
       portfolios: portfolios.map((row) => present(row, user.id, date, today)),
     };
+  }
+
+  @Get('forecast')
+  async forecast(
+    @Headers('cookie') cookie: string,
+    @Query('start') start: string,
+    @Query('today') today: string,
+    @Query('months') count = '12',
+    @Query('portfolio') portfolio?: string,
+  ) {
+    const { user } = await this.access.require(cookie);
+    dateOnly(start);
+    dateOnly(today);
+    if (!start.endsWith('-01') || start > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
+      throw new BadRequestException();
+    const id = reference({ portfolio }, 'portfolio');
+    const portfolios = await this.db.$transaction(
+      (tx) =>
+        tx.portfolio.findMany({
+          where: {
+            ...accessible(user.id),
+            ...(id ? { id } : { archived: false, id: user.selection.length ? { in: user.selection } : undefined }),
+          },
+          select: { types: typeQuery, operations: operationQuery },
+        }),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    if (id && !portfolios.length) throw new NotFoundException();
+    const accounts = portfolios.flatMap((p) =>
+      p.types.flatMap((type) =>
+        type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+      ),
+    );
+    return project(
+      accounts,
+      portfolios.flatMap((p) => p.operations),
+      start,
+      Number(count),
+      today,
+    ).map(({ date, open, low, close, income, expense }) => ({
+      date,
+      open: String(open),
+      low: String(low),
+      close: String(close),
+      income: String(income),
+      expense: String(expense),
+    }));
   }
 
   @Post('skip')

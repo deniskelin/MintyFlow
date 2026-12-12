@@ -217,6 +217,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await fill('date', '2026-12-18');
     await fill('amount', '200000');
     await fill('rate', '1,5');
+    await page.locator('select[name=feeAccount]').selectOption({ label: 'Семья · Зарплатный' });
     await button('Сохранить').click();
     await page.locator('button.ledger-row').filter({ hasText: 'Снятие с кредитки' }).click();
     await expect(page.getByRole('dialog')).toContainText('3 000 ₽');
@@ -255,6 +256,38 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Счета').click();
     await page.getByLabel('На дату', { exact: true }).fill('2026-12-12');
     await expect(page.locator('.metrics strong').first()).toHaveText('435 000 ₽');
+  });
+  await test.step('intraday gap changes when plans change order', async () => {
+    await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+    await button('Операции').click();
+    for (const [name, amount] of [
+      ['Аренда', '500000'],
+      ['Аванс', '200000'],
+    ]) {
+      await page.locator('.ledger .add-op').click();
+      if (name === 'Аванс') await button('Доход').click();
+      await fill('name', name);
+      await fill('amount', amount);
+      await fill('date', '2027-01-15');
+      await button('Сохранить').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    await page.locator('input[type=month]').fill('2026-12');
+    await button('Прогноз').click();
+    await expect(page.locator('.month-row')).toHaveCount(12);
+    await button('36 мес.').click();
+    await expect(page.locator('.month-row')).toHaveCount(36);
+    await page.locator('.month-row').nth(1).click();
+    const day = page.locator('[data-day="2027-01-15"]');
+    await expect(day.locator('.day-row')).toContainText('−128 000 ₽');
+    await expect(day.locator('.day-row')).toContainText('72 000 ₽');
+    await day.scrollIntoViewIfNeeded();
+    await expect(page.locator('.period-labels')).toBeInViewport();
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/forecast.png' });
+    await day.locator('.earlier').click();
+    await expect(day.locator('.day-row strong').first()).toHaveText('72 000 ₽');
+    await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
+    await button('Счета').click();
   });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();

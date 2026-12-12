@@ -203,7 +203,7 @@ export class OperationsController {
       second = reference(body, 'second');
     if (!first || !second || first === second) throw new BadRequestException();
     await this.db.$transaction(async (tx) => {
-      const where = { portfolioId, purgeAt: null, id: { in: [first, second] } };
+      const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [first, second] } };
       const links = await tx.operation.findMany({ where, select: { group: true } });
       const groups = links.flatMap((link) => (link.group ? [link.group] : []));
       const peers = await tx.operation.findMany({
@@ -252,7 +252,7 @@ export class OperationsController {
     await this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
       const operation = await tx.operation.findFirst({
-        where: { id, portfolioId, purgeAt: null },
+        where: { id, portfolioId, suspended: false, purgeAt: null },
         include: { payments: true },
       });
       if (!operation) throw new NotFoundException();
@@ -280,13 +280,13 @@ export class OperationsController {
     await this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, userId);
       const op = await tx.operation.findFirst({
-        where: { id, portfolioId, purgeAt: null },
+        where: { id, portfolioId, suspended: false, purgeAt: null },
         include: { payments: true },
       });
       if (!op) throw new NotFoundException();
       if (op.group) throw new BadRequestException();
       remainder(op, 0n, body);
-      await tx.operation.update({ where: { id }, data: { cancelled: true } });
+      await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
     });
   }
 
@@ -303,7 +303,7 @@ export class OperationsController {
     return this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
       const op = await tx.operation.findFirst({
-        where: { id, portfolioId, purgeAt: null, kind: 'EXPENSE' },
+        where: { id, portfolioId, suspended: false, purgeAt: null, kind: 'EXPENSE' },
         include: { payments: true, refunds: { where: { purgeAt: null }, include: { payments: true } } },
       });
       if (!op) throw new NotFoundException();
@@ -315,7 +315,7 @@ export class OperationsController {
       const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
       if (body.cancelRemainder === true) {
         remainder(op, 0n, body);
-        await tx.operation.update({ where: { id }, data: { cancelled: true } });
+        await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
       }
       return tx.operation.create({
         data: {

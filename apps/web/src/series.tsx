@@ -27,7 +27,14 @@ export type Series = {
     weekday: number;
     offset: number;
   };
-  versions: { from: string; plan: Plan }[];
+  versions: { from: string; plan: Plan; stopped?: boolean }[];
+  pauses: { from: string; until?: string }[];
+  operations: (Omit<Plan, 'kind' | 'name'> & {
+    slot: string;
+    due: string;
+    exception: boolean;
+    cancelled: boolean;
+  })[];
 };
 type DateRow = { slot: string; scheduled: string; date: string; provisional: boolean };
 type Props = { item: Portfolio; month: string; writable: boolean; close: () => void; reload: () => void };
@@ -55,13 +62,16 @@ function describe(s: Series['schedule']) {
 }
 export function Regular(props: Props) {
   const { item, month, writable, close } = props;
-  const [adding, add] = useState(false);
+  const [adding, add] = useState(false),
+    [selected, select] = useState<Series>();
   const rows = item.rows.filter((r) => r.seriesId && r.date.startsWith(month) && !r.cancelled);
   const total = (key: 'income' | 'expense') => rubles(String(rows.reduce((sum, r) => sum + BigInt(r[key]), 0n)));
   return (
     <Dialog close={close}>
       <section className="operation-form series">
-        {adding ? (
+        {selected ? (
+          <Manage {...props} series={selected} />
+        ) : adding ? (
           <Create {...props} />
         ) : (
           <>
@@ -93,6 +103,17 @@ export function Regular(props: Props) {
                       ? ru.nextSeries + ' · ' + label(next.date) + (next.provisional ? ' · ' + ru.provisional : '')
                       : ru.noNext}
                   </small>
+                  {s.pauses.map((p) => (
+                    <small key={p.from}>
+                      {ru.pausedSeries} · {label(p.from)}
+                      {p.until ? ' — ' + label(p.until) : '…'}
+                    </small>
+                  ))}
+                  {writable && (
+                    <button className="secondary" onClick={() => select(s)}>
+                      {ru.manageSeries}
+                    </button>
+                  )}
                 </article>
               );
             })}
@@ -100,6 +121,118 @@ export function Regular(props: Props) {
         )}
       </section>
     </Dialog>
+  );
+}
+function Manage({ item, series: s, close, reload }: Props & { series: Series }) {
+  const initial = s.operations.find((o) => o.due >= today() && !o.cancelled) ?? s.operations[0];
+  const [slot, pick] = useState(initial?.slot ?? ''),
+    [action, act] = useState(initial ? 'EDIT' : 'PAUSE'),
+    [scope, choose] = useState(initial ? 'ONE' : 'ALL'),
+    [busy, wait] = useState(false),
+    [error, fail] = useState('');
+  const entry = s.operations.find((o) => o.slot === slot);
+  const base = s.versions.filter((v) => v.from <= (scope === 'ALL' ? '' : slot)).at(-1)!.plan;
+  const pause = action === 'PAUSE' || action === 'RESUME';
+  const single = scope === 'ONE' || action === 'RESET';
+  async function apply(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    try {
+      wait(true);
+      fail('');
+      await finance('/' + item.id + '/series/' + s.id + '/change', {
+        ...Object.fromEntries(form),
+        amount: action === 'EDIT' ? kopecks(String(form.get('amount'))) : undefined,
+        revision: s.revision,
+        action,
+        slot,
+        scope: single ? 'ONE' : scope,
+        replace: form.has('replace'),
+      });
+      close();
+      reload();
+    } catch (err) {
+      fail((err as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <form onSubmit={apply}>
+      <h2>{base.name}</h2>
+      <p>{ru.seriesProtection}</p>
+      <label>
+        {ru.seriesAction}
+        <select name="action" value={action} onChange={(e) => act(e.target.value)}>
+          {Object.entries(ru.seriesActions)
+            .filter(([a]) => (a === 'RESUME' ? s.pauses.length : a !== 'RESET' || initial))
+            .map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
+        </select>
+      </label>
+      {pause ? (
+        <>
+          <label>
+            {ru.pauseFrom}
+            <input name="from" type="date" defaultValue={today()} required />
+          </label>
+          {action === 'PAUSE' && (
+            <label>
+              {ru.pauseUntil}
+              <input name="until" type="date" />
+            </label>
+          )}
+        </>
+      ) : (
+        <>
+          {action !== 'RESET' && (
+            <label>
+              {ru.seriesScope}
+              <select name="scope" value={scope} onChange={(e) => choose(e.target.value)}>
+                {options(initial ? ru.seriesScopes : { ALL: ru.seriesScopes.ALL })}
+              </select>
+            </label>
+          )}
+          {(single || scope === 'FUTURE') && (
+            <label>
+              {ru.seriesSlot}
+              <select name="slot" value={slot} onChange={(e) => pick(e.target.value)}>
+                {s.operations.map((o) => (
+                  <option value={o.slot} key={o.slot}>
+                    {label(o.slot)}
+                    {o.slot !== o.due ? ' → ' + label(o.due) : ''}
+                    {o.cancelled ? ' · ' + ru.skippedSeries : o.exception ? ' · ' + ru.exceptionSeries : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {action === 'EDIT' && (
+            <div key={scope + slot}>
+              {single && (
+                <label>
+                  {ru.opDate}
+                  <input type="date" name="date" defaultValue={entry?.due} required />
+                </label>
+              )}
+              <Details item={item} plan={single ? { ...base, ...entry } : base} />
+            </div>
+          )}
+          {!single && (
+            <label className="series-check">
+              <input type="checkbox" name="replace" />
+              {ru.replaceSeries}
+            </label>
+          )}
+          {action === 'TRASH' && <p>{ru.trashSeries}</p>}
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <button disabled={busy}>{ru.applySeries}</button>
+    </form>
   );
 }
 function Details({ item, plan }: { item: Portfolio; plan?: Plan }) {

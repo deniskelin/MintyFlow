@@ -62,7 +62,7 @@ export class HistoryController {
       where: { id: portfolioId, ...accessible(userId) },
       select: {
         operations: {
-          where: { OR: [{ purgeAt: null }, { purgeAt: { gt: new Date() } }] },
+          where: { suspended: false, OR: [{ purgeAt: null }, { purgeAt: { gt: new Date() } }] },
           orderBy: { createdAt: 'desc' },
           select: {
             id: true,
@@ -122,7 +122,7 @@ export class HistoryController {
     });
     if (new Set(ids).size !== ids.length) throw new BadRequestException();
     await this.db.$transaction(async (tx) => {
-      const where = { portfolioId, id: { in: ids } };
+      const where = { portfolioId, suspended: false, id: { in: ids } };
       const links = await tx.operation.findMany({ where, select: { group: true } });
       const groups = links.flatMap((o) => (o.group ? [o.group] : []));
       await lockGroups(tx, portfolioId, groups, userId);
@@ -228,7 +228,14 @@ export class HistoryController {
     if (!restore && body.action !== 'ARCHIVE') throw new BadRequestException();
     await this.db.$transaction(
       async (tx) => {
-        const where = { portfolioId, accountId: id, closed: false, cancelled: false, purgeAt: null };
+        const where = {
+          portfolioId,
+          accountId: id,
+          suspended: false,
+          closed: false,
+          cancelled: false,
+          purgeAt: null,
+        };
         const links = await tx.operation.findMany({ where, select: { group: true } });
         const groups = links.flatMap((o) => (o.group ? [o.group] : []));
         await lockGroups(tx, portfolioId, groups, userId);

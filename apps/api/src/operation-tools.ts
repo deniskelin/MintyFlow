@@ -115,7 +115,7 @@ export class ToolsController {
     }
     await this.db.$transaction(
       async (tx) => {
-        const where = { portfolioId, purgeAt: null, id: { in: [...selected.keys()] } };
+        const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [...selected.keys()] } };
         const links = await tx.operation.findMany({ where, select: { group: true } });
         const groups = links.flatMap((o) => (o.group ? [o.group] : []));
         if (new Set(groups).size !== groups.length) throw new BadRequestException();
@@ -145,6 +145,11 @@ export class ToolsController {
           if (!outstanding || item.date !== op.due || item.paid !== String(paid) || item.accountId !== op.accountId)
             throw new ConflictException();
           const target = op.group ? { group: op.group } : { id: op.id };
+          if (op.seriesId && action !== 'CONFIRM')
+            await tx.operation.update({
+              where: { id: op.id },
+              data: { exception: true, ...(action === 'SHIFT' ? { provisional: false } : {}) },
+            });
           const date = action === 'SHIFT' ? shift(op.due, body.days) : op.due;
           const accountId = action === 'ACCOUNT' ? reference(body, 'accountId') : op.accountId;
           if (action === 'ACCOUNT' && !accountId) throw new BadRequestException();

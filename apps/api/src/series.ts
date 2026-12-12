@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Headers,
@@ -9,13 +10,14 @@ import {
   UseGuards,
   NotFoundException,
 } from '@nestjs/common';
-import { occurrences, type Schedule, type Pause } from '@mintyflow/core';
+import { workingDate, occurrences, type Schedule, type Pause } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { Database } from './database.js';
 import { writable, accessible, lock } from './portfolio-access.js';
 import { accountFor, amount, reference, tagsOf } from './operations.js';
 import { horizon, scheduleOf, today } from './schedule.js';
-import type { Prisma, RecurringSeries } from './generated/prisma/client.js';
+import { dateOnly } from './accounts.js';
+import { Prisma, type RecurringSeries } from './generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 type Plan = {
   name: string;
@@ -54,7 +56,31 @@ function versionAt(series: RecurringSeries, slot: string) {
 async function extend(tx: Tx, series: RecurringSeries, through: string) {
   const { portfolioId, authorId, id: seriesId } = series;
   const issued = new Set(series.issued);
-  const dates = occurrences(series.schedule as Schedule, through, {}, series.pauses as Pause[]);
+  const existing = await tx.operation.findMany({
+    where: { seriesId },
+    select: {
+      id: true,
+      slot: true,
+      exception: true,
+      closed: true,
+      purgeAt: true,
+      suspended: true,
+      _count: { select: { payments: true } },
+    },
+  });
+  const protectedSlots = new Set(
+    existing.filter((o) => o.exception || o.closed || o._count.payments || o.purgeAt).map((o) => o.slot!),
+  );
+  const dates = occurrences(series.schedule as Schedule, through, {}, series.pauses as Pause[], protectedSlots);
+  const desired = new Set(dates.map((d) => d.slot));
+  for (const suspended of [true, false]) {
+    const ids = existing
+      .filter(
+        (o) => o.suspended !== suspended && !protectedSlots.has(o.slot!) && desired.has(o.slot!) !== suspended,
+      )
+      .map((o) => o.id);
+    if (ids.length) await tx.operation.updateMany({ where: { id: { in: ids } }, data: { suspended } });
+  }
   const archived = new Set(
     (
       await tx.account.findMany({
@@ -103,6 +129,121 @@ export class SeriesController {
     private readonly db: Database,
     private readonly access: Access,
   ) {}
+  @Post(':id/change')
+  async change(
+    @Headers('cookie') cookie: string,
+    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    return this.db.$transaction(
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        const series = await tx.recurringSeries.findFirst({ where: { id, portfolioId } });
+        if (!series) throw new NotFoundException();
+        if (body.revision !== series.revision) throw new ConflictException();
+        const action = field(body, 'action');
+        const pauses = series.pauses as Pause[];
+        let versions = series.versions as Version[];
+        if (action === 'PAUSE' || action === 'RESUME') {
+          const from = dateOnly(field(body, 'from'));
+          if (action === 'PAUSE') {
+            const until = body.until ? dateOnly(field(body, 'until')) : undefined;
+            if (
+              (until && until < from) ||
+              pauses.some((p) => (!p.until || p.until >= from) && (!until || until >= p.from))
+            )
+              throw new BadRequestException();
+            pauses.push(until ? { from, until } : { from });
+          } else {
+            const i = pauses.findIndex((p) => p.from <= from && (!p.until || from <= p.until));
+            if (i < 0) throw new BadRequestException();
+            if (pauses[i].from === from) pauses.splice(i, 1);
+            else pauses[i].until = new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10);
+          }
+        } else {
+          const scope = field(body, 'scope'),
+            slot = field(body, 'slot'),
+            single = scope === 'ONE';
+          if (
+            !['ONE', 'FUTURE', 'ALL'].includes(scope) ||
+            !['EDIT', 'RESET', 'TRASH', 'SKIP'].includes(action) ||
+            (!single && action === 'RESET')
+          )
+            throw new BadRequestException();
+          const from = scope === 'ALL' ? '' : slot;
+          const targets = await tx.operation.findMany({
+            where: {
+              seriesId: id,
+              purgeAt: null,
+              closed: false,
+              payments: { none: {} },
+              slot: single ? slot : { gte: from },
+            },
+            orderBy: { slot: 'asc' },
+          });
+          if (scope !== 'ALL' && !targets.some((o) => o.slot === slot && !o.suspended))
+            throw new ConflictException();
+          const selected = targets.filter((o) => single || !o.exception || body.replace === true);
+          const where = { id: { in: selected.map((o) => o.id) } };
+          const base = versionAt(series, from).plan;
+          let plan = base;
+          if (action === 'TRASH') {
+            const purgeAt = new Date(Date.now() + 30 * 86400000);
+            // У каждого платежа собственная корзина, восстановление не затронет соседние даты.
+            if (selected.length)
+              await tx.$executeRaw`UPDATE "Operation" SET "trashId"=id,"purgeAt"=${purgeAt} WHERE id IN (${Prisma.join(selected.map((o) => Prisma.sql`${o.id}::uuid`))})`;
+          } else if (action === 'SKIP') {
+            await tx.operation.updateMany({ where, data: { cancelled: true, exception: single } });
+          } else {
+            const manual = single && action === 'EDIT';
+            const first = selected[0];
+            const date = manual
+              ? dateOnly(field(body, 'date') || first.due)
+              : (first?.scheduled ?? (series.schedule as Schedule).start);
+            const source = manual
+              ? {
+                  ...base,
+                  accountId: first.accountId,
+                  categoryId: first.categoryId,
+                  comment: first.comment,
+                  amount: String(first.amount),
+                  tags: first.tags,
+                }
+              : base;
+            const input =
+              action === 'RESET'
+                ? base
+                : { ...source, ...body, name: base.name, kind: base.kind, tags: source.tags };
+            plan = await planOf(tx, portfolioId, input, date);
+            const values = { ...plan, amount: BigInt(plan.amount), cancelled: false, exception: manual };
+            if (manual) {
+              await tx.operation.updateMany({
+                where,
+                data: { ...values, due: date, planned: date, provisional: false },
+              });
+            } else {
+              await tx.operation.updateMany({ where, data: values });
+              for (const o of selected.filter((o) => o.exception)) {
+                const { date, provisional } = workingDate(o.scheduled!, series.schedule as Schedule);
+                await tx.operation.update({ where: { id: o.id }, data: { planned: date, due: date, provisional } });
+              }
+            }
+          }
+          if (!single)
+            versions = [...versions.filter((v) => v.from < from), { from, plan, stopped: action !== 'EDIT' }];
+        }
+        const updated = await tx.recurringSeries.update({
+          where: { id },
+          data: { versions, pauses, revision: { increment: 1 } },
+        });
+        await extend(tx, updated, horizon());
+        return { revision: updated.revision };
+      },
+      { timeout: 20000 },
+    );
+  }
   @Post('preview')
   async preview(
     @Headers('cookie') cookie: string,

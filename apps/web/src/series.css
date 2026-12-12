@@ -30,6 +30,12 @@
   flex: 1;
   min-width: 0;
 }
+.series-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.series-check input,
 .series fieldset input {
   display: block;
   width: 18px;

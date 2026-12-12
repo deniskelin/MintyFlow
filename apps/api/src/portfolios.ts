@@ -40,7 +40,27 @@ const selection = () =>
     operations: operationQuery,
     series: {
       orderBy: { createdAt: 'asc' },
-      select: { id: true, revision: true, schedule: true, versions: true, pauses: true },
+      select: {
+        id: true,
+        revision: true,
+        schedule: true,
+        versions: true,
+        pauses: true,
+        operations: {
+          where: { suspended: false, purgeAt: null, closed: false, payments: { none: {} } },
+          orderBy: { slot: 'asc' },
+          select: {
+            slot: true,
+            due: true,
+            accountId: true,
+            categoryId: true,
+            comment: true,
+            amount: true,
+            exception: true,
+            cancelled: true,
+          },
+        },
+      },
     },
     templates: { orderBy: { name: 'asc' }, select: { id: true, name: true, data: true } },
     members: { select: { userId: true, role: true, user: { select: { email: true } } } },
@@ -66,6 +86,10 @@ function present(
   if (!role) throw new NotFoundException();
   return {
     ...portfolio,
+    series: portfolio.series.map((s) => ({
+      ...s,
+      operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),
+    })),
     ...balances(types, date, operations, today),
     minimum: portfolio.minimum.toString(),
     role,

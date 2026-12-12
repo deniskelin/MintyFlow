@@ -1,0 +1,14 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!turbo.json
+!apps/
+!apps/*/
+!apps/*/package.json
+!apps/*/tsconfig.json
+!apps/web/index.html
+!apps/*/src/
+!apps/*/src/**
+!docs/design/theme.css
+!infrastructure/caddy/Caddyfile

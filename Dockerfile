@@ -1,0 +1,38 @@
+ARG NODE_IMAGE=node:24-bookworm-slim
+ARG CADDY_IMAGE=caddy:2-alpine
+FROM ${NODE_IMAGE} AS dependencies
+WORKDIR /workspace
+ARG NPM_REGISTRY=https://registry.npmjs.org
+RUN npm install --global pnpm@11.25.0 --registry="$NPM_REGISTRY"
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile --registry="$NPM_REGISTRY"
+
+FROM dependencies AS api-build
+COPY apps/api apps/api
+RUN pnpm --filter @mintyflow/api build
+
+FROM dependencies AS api-deps
+WORKDIR /runtime
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+RUN pnpm --filter @mintyflow/api install --offline --prod --frozen-lockfile
+
+FROM ${NODE_IMAGE} AS api
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=api-deps /runtime/node_modules ./node_modules
+COPY --from=api-deps /runtime/apps/api/node_modules ./apps/api/node_modules
+COPY --from=api-build /workspace/apps/api/dist ./apps/api/dist
+USER node
+CMD ["node", "apps/api/dist/main.js"]
+
+FROM dependencies AS web-build
+COPY apps/web apps/web
+COPY docs/design/theme.css docs/design/theme.css
+RUN pnpm --filter @mintyflow/web build
+
+FROM ${CADDY_IMAGE} AS web
+COPY infrastructure/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=web-build /workspace/apps/web/dist /srv

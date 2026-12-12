@@ -1,0 +1,27 @@
+[tasks.setup]
+description = "Подготовить секреты без изменения существующих ключей"
+run = "docker compose run --rm setup"
+
+[tasks.up]
+description = "Собрать и запустить локальную установку"
+run = "docker compose up --detach --wait --wait-timeout 120"
+
+[tasks.build]
+description = "Пересобрать образы после изменения исходного кода"
+run = "docker compose build"
+
+[tasks.status]
+description = "Показать состояние сервисов"
+run = "docker compose ps --all"
+
+[tasks.logs]
+description = "Показать последние сообщения сервисов"
+run = "docker compose logs --tail 100"
+
+[tasks.down]
+description = "Остановить установку с сохранением данных"
+run = "docker compose down"
+
+[tasks.restart]
+description = "Перезапустить все сервисы с проверкой готовности"
+run = ["docker compose down", "docker compose up --detach --wait --wait-timeout 120"]

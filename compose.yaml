@@ -1,0 +1,97 @@
+name: mintyflow
+
+x-build: &build
+  context: .
+  args:
+    NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+    CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2-alpine}
+    NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+
+services:
+  setup:
+    image: ${NODE_IMAGE:-node:24-bookworm-slim}
+    network_mode: none
+    volumes:
+      - credentials:/run/mintyflow
+    command:
+      - node
+      - -e
+      - |
+        const fs = require('node:fs');
+        const file = '/run/mintyflow/pg-password';
+        if (!fs.existsSync(file)) {
+          fs.writeFileSync(file, require('node:crypto').randomBytes(32).toString('hex'), {flag: 'wx', mode: 0o444});
+        }
+        if (!/^[a-f0-9]{64}$/.test(fs.readFileSync(file, 'utf8'))) process.exit(1);
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: mintyflow
+      POSTGRES_DB: mintyflow
+      POSTGRES_PASSWORD_FILE: /run/mintyflow/pg-password
+    volumes:
+      - credentials:/run/mintyflow:ro
+      - database:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mintyflow", "-d", "mintyflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      <<: *build
+      target: api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: mintyflow
+      PGUSER: mintyflow
+      PGPASSWORD_FILE: /run/mintyflow/pg-password
+    volumes:
+      - credentials:/run/mintyflow:ro
+    networks: [app, data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      start_period: 12s
+      start_interval: 2s
+      timeout: 4s
+      retries: 5
+
+  web:
+    build:
+      <<: *build
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [app]
+    ports:
+      - "127.0.0.1:${MINTYFLOW_PORT:-4173}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      start_period: 10s
+      start_interval: 2s
+      timeout: 3s
+      retries: 5
+
+networks:
+  app: {}
+  data:
+    internal: true
+
+volumes:
+  credentials:
+  database:

@@ -52,30 +52,33 @@ button.journal-link {
   grid-template-columns: 220px minmax(0, 1fr);
   min-height: calc(100dvh - var(--header));
 }
-.journal nav {
+.layout > .workspace-nav {
+  display: none;
+}
+.workspace-nav {
   padding: 12px 15px;
   background: var(--surface);
   border-right: 1px solid var(--border);
 }
-.journal nav > button {
+.workspace-nav > button {
   display: flex;
   align-items: center;
   text-align: left;
   gap: 12px;
   min-height: 42px;
 }
-.journal nav .plain {
+.workspace-nav .plain {
   color: var(--text);
   font-weight: 500;
 }
-.journal nav button[aria-current] {
+.workspace-nav button[aria-current] {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.journal nav .short-title {
+.workspace-nav .short-title {
   display: none;
 }
-.journal nav svg,
+.workspace-nav svg,
 .add-op svg {
   flex-shrink: 0;
 }
@@ -88,7 +91,7 @@ button.journal-link {
   margin: 0;
 }
 .ledger .line button,
-.journal nav .add-op {
+.workspace-nav .add-op {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -96,7 +99,7 @@ button.journal-link {
   margin: 0;
   min-height: 42px;
 }
-.journal nav .add-op {
+.workspace-nav .add-op {
   margin: 8px 0 30px;
 }
 .ledger-filters,
@@ -256,10 +259,10 @@ dialog:has(.operation-form) {
   .journal {
     grid-template-columns: 168px minmax(0, 1fr);
   }
-  .journal nav {
+  .workspace-nav {
     padding: 10px;
   }
-  .journal nav > button {
+  .workspace-nav > button {
     gap: 6px;
     padding: 7px;
   }
@@ -274,7 +277,8 @@ dialog:has(.operation-form) {
   .journal {
     display: block;
   }
-  .journal nav {
+  .layout > .workspace-nav,
+  .workspace-nav {
     position: fixed;
     inset: auto 0 0;
     display: flex;
@@ -283,7 +287,7 @@ dialog:has(.operation-form) {
     border-top: 1px solid var(--border);
     z-index: 1;
   }
-  .journal nav > button {
+  .workspace-nav > button {
     flex: 1 1 0;
     min-width: 0;
     justify-content: center;
@@ -297,13 +301,13 @@ dialog:has(.operation-form) {
     margin: 0;
     padding: 3px 0;
   }
-  .journal nav .short-title {
+  .workspace-nav .short-title {
     display: inline;
   }
-  .journal nav .wide-title {
+  .workspace-nav .wide-title {
     display: none;
   }
-  .journal nav .add-op {
+  .workspace-nav .add-op {
     order: 1;
     margin: 0 6px;
     padding: 0;
@@ -313,10 +317,10 @@ dialog:has(.operation-form) {
     flex: 0 0 40px;
     gap: 0;
   }
-  .journal nav > button:nth-last-of-type(-n + 2) {
+  .workspace-nav > button:nth-last-of-type(-n + 2) {
     order: 2;
   }
-  .journal nav select {
+  .workspace-nav select {
     display: none;
   }
   .scope-label {
@@ -335,7 +339,7 @@ dialog:has(.operation-form) {
     max-width: 50vw;
   }
   .ledger {
-    padding: 22px 12px 100px;
+    padding: 22px 12px calc(88px + env(safe-area-inset-bottom));
   }
   .ledger-filters {
     margin-top: 14px;

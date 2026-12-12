@@ -329,7 +329,99 @@ function OperationForm({
   );
 }
 
+type Section = 'overview' | 'accounts' | 'operations' | 'forecast';
+function Navigation({
+  active,
+  children,
+  overview,
+  accounts,
+  operations,
+  forecast,
+}: { active: Section; children: React.ReactNode } & Record<Section, () => void>) {
+  return (
+    <nav className="workspace-nav">
+      {children}
+      <button
+        className="plain"
+        aria-label={ru.overview}
+        aria-current={active === 'overview' ? 'page' : undefined}
+        onClick={overview}
+      >
+        <Icon path="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" />
+        <span className="wide-title">{ru.overview}</span>
+        <span className="short-title">{ru.shortOverview}</span>
+      </button>
+      <button className="plain" aria-current={active === 'operations' ? 'page' : undefined} onClick={operations}>
+        <Icon path="M3 7h17l-4-4M21 17H4l4 4" />
+        {ru.operations}
+      </button>
+      <button className="plain" aria-current={active === 'forecast' ? 'page' : undefined} onClick={forecast}>
+        <Icon path="M3 18l6-7 4 4 8-10m-7 0h7v7" />
+        {ru.forecast}
+      </button>
+      <button className="plain" aria-current={active === 'accounts' ? 'page' : undefined} onClick={accounts}>
+        <Icon path="M3 5h18v14H3ZM3 10h18M7 15h4" />
+        {ru.accounts}
+      </button>
+    </nav>
+  );
+}
+function AddOperation({ open }: { open: () => void }) {
+  return (
+    <button className="add-op" onClick={open}>
+      <Icon path="M5 12h14M12 5v14" />
+      {ru.operation}
+    </button>
+  );
+}
+export function PortfolioNavigation({
+  data,
+  single,
+  date,
+  select,
+  open,
+  reload,
+}: {
+  data: Data;
+  single?: Portfolio;
+  date: string;
+  select: (id: string) => void;
+  open: (page: 'operations' | 'forecast') => void;
+  reload: () => void;
+}) {
+  const scope = single ? [single] : data.portfolios.filter((p) => data.selection.includes(p.id));
+  const writable = scope.find(canWrite);
+  const [draft, edit] = useState<Draft>();
+  return (
+    <>
+      <Navigation
+        active={single ? 'accounts' : 'overview'}
+        overview={() => select('overview')}
+        accounts={() => select(single?.id ?? scope[0]?.id ?? data.portfolios[0].id)}
+        operations={() => open('operations')}
+        forecast={() => open('forecast')}
+      >
+        {writable && <AddOperation open={() => edit({ portfolioId: writable.id })} />}
+      </Navigation>
+      {draft && (
+        <OperationForm
+          draft={draft}
+          portfolios={scope}
+          all={data.portfolios}
+          date={date}
+          copy={(seed) => edit({ ...draft, seed })}
+          close={() => edit(undefined)}
+          saved={() => {
+            edit(undefined);
+            reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
 export function Journal({
+  initialPage,
   data,
   initial,
   date,
@@ -337,13 +429,14 @@ export function Journal({
   reload,
 }: {
   data: Data;
+  initialPage: 'operations' | 'forecast';
   initial: string;
   date: string;
   exit: (id: string) => void;
   reload: () => void;
 }) {
   const [id, select] = useState(initial);
-  const [forecast, setForecast] = useState(false);
+  const [forecast, setForecast] = useState(initialPage === 'forecast');
   const [month, setMonth] = useState(date.slice(0, 7));
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
@@ -400,43 +493,23 @@ export function Journal({
     </select>
   );
   const open = (row: Entry) => edit({ entry: row, portfolioId: row.portfolioId });
-  const newButton = writable && (
-    <button className="add-op" onClick={newEntry}>
-      <Icon path="M5 12h14M12 5v14" />
-      {ru.operation}
-    </button>
-  );
+  const newButton = writable && <AddOperation open={newEntry} />;
   return (
     <div className="journal">
-      <nav>
+      <Navigation
+        active={forecast ? 'forecast' : 'operations'}
+        overview={() => exit('overview')}
+        accounts={() => exit(single?.id ?? scope[0]?.id ?? '')}
+        forecast={() => setForecast(true)}
+        operations={() => {
+          setForecast(false);
+          choose('all');
+          search('');
+        }}
+      >
         {portfolioSelect}
         {newButton}
-        <button className="plain" aria-label={ru.overview} onClick={() => exit('overview')}>
-          <Icon path="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" />
-          <span className="wide-title">{ru.overview}</span>
-          <span className="short-title">{ru.shortOverview}</span>
-        </button>
-        <button
-          className="plain"
-          aria-current={forecast ? undefined : 'page'}
-          onClick={() => {
-            setForecast(false);
-            choose('all');
-            search('');
-          }}
-        >
-          <Icon path="M3 7h17l-4-4M21 17H4l4 4" />
-          {ru.operations}
-        </button>
-        <button className="plain" aria-current={forecast ? 'page' : undefined} onClick={() => setForecast(true)}>
-          <Icon path="M3 18l6-7 4 4 8-10m-7 0h7v7" />
-          {ru.forecast}
-        </button>
-        <button className="plain" onClick={() => exit(single?.id ?? scope[0]?.id ?? '')}>
-          <Icon path="M3 5h18v14H3ZM3 10h18M7 15h4" />
-          {ru.accounts}
-        </button>
-      </nav>
+      </Navigation>
       <section className="ledger">
         <div className="line">
           <div>

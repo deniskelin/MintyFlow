@@ -99,7 +99,27 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
         await page.screenshot({ path: 'test-results/menu-' + colorScheme + '.png' });
     }
   });
+  await test.step('mobile navigation stays available across overview, forecast and accounts', async () => {
+    const bar = page.locator('nav.workspace-nav');
+    const tab = (name) => bar.getByRole('button', { name, exact: true });
+    await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+    await tab('Сводный обзор').click();
+    await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/mobile-overview.png' });
+    await tab('Прогноз').click();
+    await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+    await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
+    await tab('Счета').click();
+    await tab('Операция').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+    await tab('Прогноз').click();
+    await tab('Сводный обзор').click();
+    await tab('Счета').click();
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('nav.workspace-nav')).toBeHidden();
   expect(await page.locator('.layout').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

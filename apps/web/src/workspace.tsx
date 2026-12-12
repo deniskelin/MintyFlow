@@ -6,7 +6,7 @@ import { Accounts, Metrics, type AccountData, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards, type CreditReport } from './credit';
 import { CalendarNotice } from './series';
-import { Journal, type Entry } from './journal';
+import { Journal, PortfolioNavigation, type Entry } from './journal';
 import type { Template } from './operation-tools';
 
 type Category = { id: string; name: string; archived: boolean };
@@ -236,7 +236,7 @@ export function Workspace({ invite }: { invite: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const [current, select] = useState('');
-  const [journal, setJournal] = useState(false);
+  const [journal, setJournal] = useState<'operations' | 'forecast'>();
   const [date, changeDate] = useState(today);
   const [loadedDate, setLoadedDate] = useState(date);
   const [editor, edit] = useState<Editor>();
@@ -301,20 +301,29 @@ export function Workspace({ invite }: { invite: string }) {
       {!journal && selected && !overview && <CalendarNotice key={selected.id} item={selected} reload={reload} />}
       {selected && journal ? (
         <Journal
+          initialPage={journal}
           data={data}
           date={loadedDate}
           initial={overview ? '' : selected.id}
           exit={(id) => {
             select(id);
-            setJournal(false);
+            setJournal(undefined);
           }}
           reload={reload}
         />
       ) : selected ? (
         <div className="layout">
+          <PortfolioNavigation
+            data={data}
+            single={overview ? undefined : selected}
+            date={loadedDate}
+            select={select}
+            open={setJournal}
+            reload={reload}
+          />
           <aside className="sheet">
             <h2>{ru.portfolios}</h2>
-            <button className="secondary journal-link" onClick={() => setJournal(true)}>
+            <button className="secondary journal-link" onClick={() => setJournal('operations')}>
               {ru.operations}
             </button>
             <button className="plain" aria-pressed={overview} onClick={() => select('overview')}>

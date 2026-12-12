@@ -141,6 +141,7 @@ export const ru = {
   cancelAmount: 'Отменить остаток',
   partial: 'Частично',
   forecast: 'Прогноз',
+  shortOverview: 'Обзор',
   monthsShort: 'мес.',
   forecastBasis: 'Свободные деньги после каждой операции',
   period: 'Период',

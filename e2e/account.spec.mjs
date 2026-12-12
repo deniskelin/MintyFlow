@@ -87,6 +87,18 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
   await expect(button('Дача')).toBeVisible();
   expect(await page.locator('html').evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/phone.png', fullPage: true });
+  await test.step('compact portfolio navigation and contrast on hover', async () => {
+    for (const colorScheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme });
+      expect((await page.locator('.layout aside').boundingBox()).height).toBeLessThan(130);
+      const settings = button('Настройки портфеля');
+      await settings.hover();
+      await expect(settings).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(settings).toHaveCSS('color', 'rgb(0, 67, 59)');
+      if (process.env.MINTYFLOW_PREVIEW)
+        await page.screenshot({ path: 'test-results/menu-' + colorScheme + '.png' });
+    }
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await page.locator('.layout').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
@@ -188,6 +200,10 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('В плане').click();
     await expect(salary).toHaveCount(0);
     await button('Все').click();
+    const center = await page.locator('nav .add-op').boundingBox();
+    expect(Math.abs(center.x + center.width / 2 - 195)).toBeLessThan(1);
+    expect((await page.locator('.journal nav').boundingBox()).height).toBeLessThan(58);
+    await page.emulateMedia({ colorScheme: 'dark' });
     expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/journal.png', fullPage: true });
     await page.setViewportSize({ width: 1440, height: 940 });

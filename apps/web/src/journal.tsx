@@ -9,6 +9,23 @@ import { Forecast } from './forecast';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 
 type Kind = keyof typeof ru.opTypes;
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
 export interface Entry {
   position: string;
   id: string;
@@ -344,7 +361,7 @@ export function Journal({
   const open = (row: Entry) => edit({ entry: row, portfolioId: row.portfolioId });
   const newButton = writable && (
     <button className="add-op" onClick={newEntry}>
-      <span aria-hidden="true">＋</span>
+      <Icon path="M5 12h14M12 5v14" />
       {ru.operation}
     </button>
   );
@@ -353,9 +370,10 @@ export function Journal({
       <nav>
         {portfolioSelect}
         {newButton}
-        <button className="plain" onClick={() => exit('overview')}>
-          <span aria-hidden="true">⌂</span>
-          {ru.overview}
+        <button className="plain" aria-label={ru.overview} onClick={() => exit('overview')}>
+          <Icon path="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" />
+          <span className="wide-title">{ru.overview}</span>
+          <span className="short-title">{ru.shortOverview}</span>
         </button>
         <button
           className="plain"
@@ -366,15 +384,15 @@ export function Journal({
             search('');
           }}
         >
-          <span aria-hidden="true">☷</span>
+          <Icon path="M3 7h17l-4-4M21 17H4l4 4" />
           {ru.operations}
         </button>
         <button className="plain" aria-current={forecast ? 'page' : undefined} onClick={() => setForecast(true)}>
-          <span aria-hidden="true">↗</span>
+          <Icon path="M3 18l6-7 4 4 8-10m-7 0h7v7" />
           {ru.forecast}
         </button>
         <button className="plain" onClick={() => exit(single?.id ?? scope[0]?.id ?? '')}>
-          <span aria-hidden="true">▤</span>
+          <Icon path="M3 5h18v14H3ZM3 10h18M7 15h4" />
           {ru.accounts}
         </button>
       </nav>

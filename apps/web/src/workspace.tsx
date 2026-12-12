@@ -264,7 +264,17 @@ export function Workspace({ invite }: { invite: string }) {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [date]);
-  const add = <button onClick={() => edit({ type: 'portfolio' })}>{ru.newPortfolio}</button>;
+  const add = (
+    <button
+      className="new-portfolio"
+      title={ru.newPortfolio}
+      aria-label={ru.newPortfolio}
+      onClick={() => edit({ type: 'portfolio' })}
+    >
+      <span aria-hidden="true">＋</span>
+      <span>{ru.newPortfolio}</span>
+    </button>
+  );
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
   if (error)
     return (

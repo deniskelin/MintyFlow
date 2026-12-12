@@ -120,6 +120,24 @@ dialog {
 .summary .line {
   margin-bottom: 22px;
 }
+.summary .line button {
+  background: #003c36;
+  color: white;
+  border: 1px solid #ffffff80;
+}
+.summary .line button:is(:hover, :focus-visible) {
+  background: white;
+  color: #00433b;
+  border-color: white;
+}
+.new-portfolio span:first-child {
+  margin-right: 5px;
+}
+.layout aside > button {
+  min-height: 40px;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
 .line {
   flex-wrap: wrap;
 }
@@ -211,17 +229,50 @@ dialog .dismiss {
   }
   .choices {
     display: flex;
-    gap: 8px;
+    grid-column: 1/-1;
+    gap: 6px;
+    margin: 0;
     overflow-x: auto;
   }
   .choices button {
-    min-width: 130px;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0;
+    gap: 0 6px;
+    padding: 5px 10px;
+    font-size: 13px;
+    line-height: 1.2;
     width: auto;
     flex-shrink: 0;
     max-width: 80%;
   }
+  .layout aside.sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr 40px;
+    gap: 6px;
+    padding: 8px;
+    align-items: center;
+  }
+  .layout aside h2,
+  .layout aside .new-portfolio span:last-child {
+    display: none;
+  }
   .layout aside > button {
-    margin-top: 12px;
+    margin: 0;
+    padding: 5px;
+    font-size: 13px;
+    border-radius: 9px;
+  }
+  .layout aside .new-portfolio {
+    grid-area: 1/3;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .layout aside .new-portfolio span:first-child {
+    margin: 0;
+  }
+  .layout aside > button:last-child:not(.new-portfolio) {
+    grid-column: 1/-1;
   }
   .summary {
     padding: 18px;

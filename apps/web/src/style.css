@@ -109,7 +109,7 @@ button {
   cursor: pointer;
 }
 button:hover {
-  background: var(--action-hover);
+  background: color-mix(in srgb, var(--action) 75%, black);
 }
 button:disabled {
   opacity: 0.6;
@@ -155,7 +155,9 @@ button:disabled {
   margin: 0 0 6px;
 }
 .secondary:hover {
-  color: var(--action-text);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .install {
   margin-top: 10px;

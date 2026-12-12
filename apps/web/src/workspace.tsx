@@ -4,6 +4,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, type AccountData, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
+import { Journal, type Entry } from './journal';
 
 type Category = { id: string; name: string; archived: boolean };
 export type Portfolio = AccountData & {
@@ -16,6 +17,7 @@ export type Portfolio = AccountData & {
   invites?: number;
   archived: boolean;
   categories: Category[];
+  rows: Entry[];
 };
 export interface Data {
   onboarded: boolean;
@@ -23,6 +25,7 @@ export interface Data {
   selection: string[];
   allSelected: boolean;
   summary: Portfolio['totals'];
+  rows: Entry[];
   trash: { id: string; name: string; purgeAt: string }[];
 }
 
@@ -219,6 +222,7 @@ export function Workspace({ invite }: { invite: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const [current, select] = useState('');
+  const [journal, setJournal] = useState(false);
   const [date, changeDate] = useState(today);
   const [loadedDate, setLoadedDate] = useState(date);
   const [editor, edit] = useState<Editor>();
@@ -227,7 +231,7 @@ export function Workspace({ invite }: { invite: string }) {
     const next = ++revision.current;
     setError('');
     try {
-      const result: Data = await finance('?date=' + date);
+      const result: Data = await finance('?date=' + date + '&today=' + today());
       if (next !== revision.current) return;
       setData(result);
       setLoadedDate(date);
@@ -270,10 +274,24 @@ export function Workspace({ invite }: { invite: string }) {
   const bin = <Bin trash={data.trash} reload={reload} />;
   return (
     <>
-      {selected ? (
+      {selected && journal ? (
+        <Journal
+          data={data}
+          date={loadedDate}
+          initial={overview ? '' : selected.id}
+          exit={(id) => {
+            select(id);
+            setJournal(false);
+          }}
+          reload={reload}
+        />
+      ) : selected ? (
         <div className="layout">
           <aside className="sheet">
             <h2>{ru.portfolios}</h2>
+            <button className="secondary journal-link" onClick={() => setJournal(true)}>
+              {ru.operations}
+            </button>
             <button className="plain" aria-pressed={overview} onClick={() => select('overview')}>
               {ru.overview}
             </button>

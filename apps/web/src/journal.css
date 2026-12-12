@@ -1,0 +1,337 @@
+.mobile-select {
+  display: none;
+}
+button.journal-link {
+  margin: 12px 0 0;
+}
+.workspace:has(.journal) {
+  max-width: none;
+  padding: 0;
+}
+.workspace:has(.journal) .topline {
+  background: var(--surface);
+  padding: 0 28px;
+  margin: 0;
+}
+.journal {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: calc(100dvh - var(--header));
+}
+.journal nav {
+  padding: 12px 15px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+.journal nav > button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  min-height: 42px;
+}
+.journal nav .plain {
+  color: var(--text);
+  font-weight: 500;
+}
+.journal nav button[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.journal nav span {
+  font-size: 19px;
+  line-height: 1;
+}
+.ledger {
+  padding: 34px clamp(18px, 3vw, 40px);
+  min-width: 0;
+}
+.ledger .line small,
+.ledger-row small {
+  margin: 0;
+}
+.ledger .line button,
+.journal nav .add-op {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 42px;
+}
+.journal nav .add-op {
+  margin: 8px 0 30px;
+}
+.add-op span {
+  font-size: 20px;
+  line-height: 1;
+}
+.ledger-filters,
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ledger-filters {
+  margin: 22px 0 16px;
+}
+.switcher {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 4px;
+  gap: 2px;
+  margin-right: auto;
+}
+.switcher button {
+  color: var(--text);
+  font-size: 13px;
+  width: auto;
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 8px;
+}
+.switcher [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ledger-filters input {
+  min-height: 38px;
+  max-width: 205px;
+  font-size: 14px;
+  border-color: var(--border);
+}
+.ledger-filters small {
+  margin: 0;
+}
+.ledger-sheet {
+  padding: 14px 20px;
+}
+.ledger-sheet > p {
+  text-align: center;
+  padding: 36px 0;
+  margin: 0;
+}
+.ledger .ledger-row {
+  display: grid;
+  grid-template-columns: 12% minmax(0, 2fr) 16% 17% 17%;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 16px 10px;
+  min-height: 74px;
+  border-radius: 0;
+  text-align: left;
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ledger .headings {
+  font-size: 13px;
+  border: 0;
+  color: var(--text-muted);
+  min-height: 54px;
+}
+.ledger-row > :nth-child(n + 4) {
+  text-align: right;
+}
+.ledger-row > :first-child {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ledger-row .badge {
+  font-size: 12px;
+}
+.ledger-row .plan {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.entry-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.entry-name i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font: 22px var(--font-ui);
+  border-radius: 10px;
+}
+.income {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.expense,
+.gap {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.gap {
+  margin-top: 16px;
+  text-align: left;
+  padding: 14px 18px;
+  font-weight: 600;
+}
+.gap:hover {
+  background: var(--danger-soft);
+  outline: 1px solid var(--danger);
+}
+.gap small {
+  font-weight: 400;
+  margin: 2px 0 0;
+  color: inherit;
+}
+dialog:has(.operation-form) {
+  width: min(440px, 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100%;
+  margin: 0 0 0 auto;
+  border-radius: 16px 0 0 16px;
+  padding: 28px;
+}
+.operation-form h2 {
+  margin-bottom: 18px;
+}
+.operation-form label {
+  margin: 12px 0 0;
+}
+.operation-form select,
+.operation-form input {
+  margin-top: 3px;
+}
+.operation-form .switcher button {
+  flex: 1;
+}
+.plan-info {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--background);
+  overflow-wrap: anywhere;
+}
+.plan-info p {
+  color: var(--text);
+}
+@media (max-width: 980px) {
+  .journal {
+    grid-template-columns: 168px minmax(0, 1fr);
+  }
+  .journal nav {
+    padding: 10px;
+  }
+  .journal nav > button {
+    gap: 6px;
+    padding: 7px;
+  }
+  .entry-name i {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .workspace:has(.journal) .topline {
+    padding: 0 14px;
+  }
+  .journal {
+    display: block;
+  }
+  .journal nav {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    padding: 5px 10px calc(5px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    z-index: 1;
+  }
+  .journal nav > button {
+    flex: 1;
+    align-items: center;
+    flex-direction: column;
+    font-size: 11px;
+    gap: 2px;
+    margin: 0;
+    padding: 6px 2px;
+  }
+  .journal nav .add-op {
+    order: 1;
+    margin: 0;
+    font-size: 0;
+    flex: 0 0 46px;
+    gap: 0;
+  }
+  .journal nav > button:last-of-type {
+    order: 2;
+  }
+  .journal nav select {
+    display: none;
+  }
+  .scope-label {
+    display: none;
+  }
+  .mobile-select {
+    display: block;
+  }
+  .mobile-select select {
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    border: 0;
+    margin: 0;
+    padding: 4px 0;
+    max-width: 50vw;
+  }
+  .ledger {
+    padding: 22px 12px 100px;
+  }
+  .ledger-filters {
+    margin-top: 14px;
+    gap: 8px;
+  }
+  .ledger-filters input {
+    flex: 1 1 43%;
+    max-width: none;
+    min-width: 0;
+    padding: 7px;
+    font-size: 13px;
+  }
+  .ledger-filters small {
+    display: none;
+  }
+  .ledger-filters .switcher {
+    flex-basis: 100%;
+  }
+  .ledger-filters .switcher button {
+    flex: 1;
+    padding: 5px 4px;
+  }
+  .ledger-sheet {
+    padding: 8px 12px;
+  }
+  .ledger .ledger-row {
+    grid-template-columns: 15% 1fr 32%;
+    padding: 12px 4px;
+    min-height: 68px;
+    font-size: 13px;
+  }
+  .ledger-row > :nth-child(3),
+  .ledger-row > :nth-child(5) {
+    display: none;
+  }
+  .ledger .headings {
+    min-height: 50px;
+  }
+  .ledger-row > :first-child {
+    font-size: 12px;
+  }
+  dialog:has(.operation-form) {
+    border-radius: 0;
+    padding: 22px;
+  }
+}

@@ -62,3 +62,59 @@ export function totals(accounts: Account[], date: string) {
   }
   return sum;
 }
+
+type LedgerAccount = Account & { id: string; overdueIncome: boolean; overdueExpense: boolean };
+type Payment = { accountId: string; date: string; amount: bigint };
+type Operation = {
+  id: string;
+  position: bigint;
+  kind: 'INCOME' | 'EXPENSE';
+  due: string;
+  amount: bigint;
+  accountId: string | null;
+  closed: boolean;
+  payments: Payment[];
+};
+
+export function ledger<T extends LedgerAccount>(
+  accounts: T[],
+  operations: Operation[],
+  asOf: string,
+  today = asOf,
+) {
+  const actual = new Map(accounts.map((a) => [a.id, { ...a }]));
+  const forecast = new Map(accounts.map((a) => [a.id, { ...a }]));
+  const events = operations.flatMap((op) => {
+    const payments = op.payments.map((payment) => ({
+      ...payment,
+      accountId: payment.accountId as string | null,
+      actual: true,
+    }));
+    if (!op.closed) payments.push({ accountId: op.accountId, date: op.due, amount: op.amount, actual: false });
+    return payments.map((p) => ({
+      id: op.id,
+      position: op.position,
+      kind: op.kind,
+      actual: p.actual,
+      accountId: p.accountId,
+      date: p.date,
+      at: p.actual || p.date >= today ? p.date : today,
+      delta: op.kind === 'INCOME' ? p.amount : -p.amount,
+    }));
+  });
+  events.sort((a, b) => a.at.localeCompare(b.at) || Number(a.position - b.position));
+  let unassigned = 0n;
+  const rows = events.map((event) => {
+    const { date, at, delta, accountId } = event;
+    const account = accountId ? forecast.get(accountId) : undefined;
+    const included =
+      at === date || (delta > 0n ? (account?.overdueIncome ?? false) : (account?.overdueExpense ?? true));
+    if (included) {
+      if (account) account.balance += delta;
+      else unassigned += delta;
+    }
+    if (event.actual && accountId && date <= asOf) actual.get(accountId)!.balance += delta;
+    return { ...event, included, free: totals([...forecast.values()], at).free + unassigned };
+  });
+  return { accounts: [...actual.values()], rows };
+}

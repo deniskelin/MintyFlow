@@ -29,6 +29,8 @@ model User {
   reset        PasswordReset?
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
+  operations   Operation[]
+  payments     Payment[]
   memberships  Membership[]
   selection    String[] @default([]) @db.Uuid
 }
@@ -42,6 +44,7 @@ model Portfolio {
   minimum    BigInt     @default(0)
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]
+  operations Operation[]
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
@@ -107,6 +110,8 @@ model Account {
   overdueExpense Boolean    @default(true)
   forbidNegative Boolean    @default(false)
   rules       AccountRule[]
+  operations  Operation[]
+  payments    Payment[]
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
 
   @@index([typeId])
@@ -152,6 +157,7 @@ model Invitation {
 }
 
 model Category {
+  operations  Operation[]
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
@@ -161,6 +167,51 @@ model Category {
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   @@unique([portfolioId, normalized])
+}
+
+enum OperationKind {
+  INCOME
+  EXPENSE
+}
+
+model Operation {
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  authorId    String    @db.Uuid
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  kind        OperationKind
+  name        String
+  comment     String
+  categoryId  String?   @db.Uuid
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  accountId   String?   @db.Uuid
+  account     Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  planned     String    @db.Char(10)
+  due         String    @db.Char(10)
+  amount      BigInt
+  position    BigInt    @default(autoincrement())
+  closed      Boolean   @default(false)
+  payments    Payment[]
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([portfolioId, due, position])
+}
+
+model Payment {
+  id          String    @id @default(uuid()) @db.Uuid
+  operationId String    @db.Uuid
+  operation   Operation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  accountId   String    @db.Uuid
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  authorId    String    @db.Uuid
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  date        String    @db.Char(10)
+  amount      BigInt
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([operationId])
+  @@index([accountId, date])
 }
 
 model Passkey {

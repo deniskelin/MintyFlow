@@ -35,7 +35,12 @@ export async function finance(path = '', data?: object) {
     body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(10000),
   });
-  if (response.status === 409) throw new Error(path === '/accept' ? ru.alreadyJoined : ru.duplicate);
+  if (response.status === 422)
+    throw new Error((await response.json()).code === 'negative' ? ru.negativeWarning : ru.negativeBlocked);
+  if (response.status === 409)
+    throw new Error(
+      path.includes('/operations') ? ru.opConflict : path === '/accept' ? ru.alreadyJoined : ru.duplicate,
+    );
   if (response.status === 410) throw new Error(ru.expiredInvite);
   if (response.status === 401 && (path.includes('/members/') || path.endsWith('/lifecycle')))
     throw new Error(ru.confirmError);

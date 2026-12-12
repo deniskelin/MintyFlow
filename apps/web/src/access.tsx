@@ -370,7 +370,10 @@ export function Access({ children }: { children: ReactNode }) {
   return (
     <div className="workspace">
       <div className="topline">
-        <span className="wordmark">MintyFlow</span>
+        <span className="wordmark">
+          <img width="30" height="30" alt="" src="/icon-192.png" />
+          MintyFlow
+        </span>
         {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
         <button className="profile secondary" aria-label={ru.account} onClick={() => setProfile(true)}>
           {session.user.email}

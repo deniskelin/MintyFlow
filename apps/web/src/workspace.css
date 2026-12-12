@@ -40,6 +40,9 @@ main:has(.workspace) > header {
   margin-bottom: 26px;
 }
 .wordmark {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 23px;
   font-weight: 750;
   color: var(--accent);
@@ -174,6 +177,10 @@ dialog .dismiss {
   margin: 0;
 }
 @media (max-width: 720px) {
+  .wordmark img {
+    height: 24px;
+    width: 24px;
+  }
   .workspace {
     padding: 0 14px 28px;
   }

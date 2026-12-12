@@ -16,7 +16,7 @@ import {
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
-import { typeQuery, balances, dateOnly } from './accounts.js';
+import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
 
 const defaults = [
@@ -34,6 +34,7 @@ const selection = () =>
     ownerId: true,
     archived: true,
     types: typeQuery,
+    operations: operationQuery,
     members: { select: { userId: true, role: true, user: { select: { email: true } } } },
     _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
     id: true,
@@ -50,13 +51,14 @@ function present(
   row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>,
   userId: string,
   date = new Date().toISOString().slice(0, 10),
+  today = date,
 ) {
-  const { members, ownerId, _count, types, ...portfolio } = row;
+  const { members, ownerId, _count, types, operations, ...portfolio } = row;
   const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
   if (!role) throw new NotFoundException();
   return {
     ...portfolio,
-    ...balances(types, date),
+    ...balances(types, date, operations, today),
     minimum: portfolio.minimum.toString(),
     role,
     ...(role === 'OWNER'
@@ -84,9 +86,14 @@ export class PortfoliosController {
   ) {}
 
   @Get()
-  async list(@Headers('cookie') cookie: string, @Query('date') date?: string) {
+  async list(
+    @Headers('cookie') cookie: string,
+    @Query('date') date?: string,
+    @Query('today') today = new Date().toISOString().slice(0, 10),
+  ) {
     const { user } = await this.access.require(cookie);
     if (date !== undefined) dateOnly(date);
+    dateOnly(today);
     const [portfolios, trash] = await this.db.$transaction(
       [
         this.db.portfolio.findMany({
@@ -104,17 +111,20 @@ export class PortfoliosController {
     );
     const selected = new Set(user.selection);
     const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
-    const summary = balances(
+    const combined = balances(
       active.flatMap((p) => p.types),
       date ?? new Date().toISOString().slice(0, 10),
-    ).totals;
+      active.flatMap((p) => p.operations),
+      today,
+    );
     return {
       onboarded: user.onboarded,
       trash,
-      summary,
+      summary: combined.totals,
+      rows: combined.rows,
       allSelected: !selected.size,
       selection: active.map((p) => p.id),
-      portfolios: portfolios.map((row) => present(row, user.id, date)),
+      portfolios: portfolios.map((row) => present(row, user.id, date, today)),
     };
   }
 

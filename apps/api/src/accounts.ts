@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
-import { effective, flagsAt, totals } from '@mintyflow/core';
+import { effective, flagsAt, totals, ledger } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { writable } from './portfolio-access.js';
 import { Database } from './database.js';
@@ -21,12 +21,37 @@ export const typeQuery = {
   include: { rules: true, accounts: { include: { rules: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
 } satisfies Prisma.AccountTypeFindManyArgs;
 
-export function balances(types: Prisma.AccountTypeGetPayload<typeof typeQuery>[], date: string) {
+export const operationQuery = {
+  include: { payments: { orderBy: { createdAt: 'asc' } } },
+} satisfies Prisma.OperationFindManyArgs;
+export function balances(
+  types: Prisma.AccountTypeGetPayload<typeof typeQuery>[],
+  date: string,
+  operations: Prisma.OperationGetPayload<typeof operationQuery>[],
+  today: string,
+) {
   const inputs = types.flatMap((type) =>
     type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
   );
-  const sum = totals(inputs, date);
+  const { accounts, rows } = ledger(inputs, operations, date, today);
+  const sum = totals(accounts, date);
+  const byId = new Map(operations.map((o) => [o.id, o]));
   return {
+    rows: rows.map((row) => {
+      const { amount, portfolioId, planned, name, categoryId, comment } = byId.get(row.id)!;
+      return {
+        ...row,
+        portfolioId,
+        planned,
+        name,
+        categoryId,
+        comment,
+        amount: String(amount),
+        position: String(row.position),
+        free: String(row.free),
+        delta: String(row.delta),
+      };
+    }),
     types: types.map((type) => ({
       id: type.id,
       name: type.name,
@@ -35,7 +60,7 @@ export function balances(types: Prisma.AccountTypeGetPayload<typeof typeQuery>[]
       icon: type.icon,
       flags: flagsAt(type.base, type.rules, [], date),
     })),
-    accounts: inputs.map(({ rules, typeRules, balance, limit, ...account }) => ({
+    accounts: accounts.map(({ rules, typeRules, balance, limit, ...account }) => ({
       ...account,
       balance: String(balance),
       limit: String(limit),

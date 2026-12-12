@@ -40,10 +40,11 @@ description = "Проверить форматирование, ESLint и тип
 run = "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --build --rm --no-deps checks"
 
 [tasks.test]
-description = "Проверить авторизацию и PWA с временной базой PostgreSQL"
+description = "Проверить финансовое ядро, API и PWA с временной базой PostgreSQL"
 run = [
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml build",
+  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps checks pnpm --filter @mintyflow/core test",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm test",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps migrate node node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",

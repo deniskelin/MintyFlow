@@ -19,3 +19,5 @@ services:
         - action: rebuild
           path: ./apps/api/src
           ignore: [generated/]
+        - action: rebuild
+          path: ./packages/core/src

@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
 import { portfolioTests } from './portfolios';
 import { sharingTests } from './sharing';
+import { accountTests } from './accounts';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -52,6 +53,7 @@ test('only one concurrent registration becomes administrator and closes public s
 
 portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));
 sharingTests(() => sessionCookie(responses.find((r) => r.ok)!));
+accountTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

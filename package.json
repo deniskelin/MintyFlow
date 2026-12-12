@@ -5,8 +5,8 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "format": "prettier --write apps e2e *.mjs",
-    "lint": "prettier --check apps e2e *.mjs && eslint apps e2e *.mjs --max-warnings 0",
+    "format": "prettier --write apps packages e2e *.mjs",
+    "lint": "prettier --check apps packages e2e *.mjs && eslint apps packages e2e *.mjs --max-warnings 0",
     "e2e": "playwright test"
   },
   "devDependencies": {

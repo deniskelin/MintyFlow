@@ -10,11 +10,13 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-import { Access, AuthGuard, field } from './access.js';
+import { Access, AuthGuard, field, nameOf } from './access.js';
 import { Database } from './database.js';
-import { Prisma } from './generated/prisma/client.js';
+import { Prisma, AccountBase } from './generated/prisma/client.js';
+import { typeQuery, balances, dateOnly } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
 
 const defaults = [
@@ -30,6 +32,7 @@ const defaults = [
 const selection = () =>
   ({
     ownerId: true,
+    types: typeQuery,
     members: { select: { userId: true, role: true, user: { select: { email: true } } } },
     _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
     id: true,
@@ -42,12 +45,17 @@ const selection = () =>
     },
   }) satisfies Prisma.PortfolioSelect;
 
-function present(row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>, userId: string) {
-  const { members, ownerId, _count, ...portfolio } = row;
+function present(
+  row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>,
+  userId: string,
+  date = new Date().toISOString().slice(0, 10),
+) {
+  const { members, ownerId, _count, types, ...portfolio } = row;
   const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
   if (!role) throw new NotFoundException();
   return {
     ...portfolio,
+    ...balances(types, date),
     minimum: portfolio.minimum.toString(),
     role,
     ...(role === 'OWNER'
@@ -59,11 +67,6 @@ function present(row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof sel
   };
 }
 
-export function nameOf(body: unknown) {
-  const name = field(body, 'name').normalize().trim().replace(/\s+/gu, ' ');
-  if (!name || name.length > 80 || /\p{Cc}/u.test(name)) throw new BadRequestException();
-  return name;
-}
 function settings(body: unknown) {
   const color = body && typeof body === 'object' && 'color' in body ? field(body, 'color') : '#059669';
   const minimum = body && typeof body === 'object' && 'minimum' in body ? field(body, 'minimum') : '0';
@@ -80,14 +83,15 @@ export class PortfoliosController {
   ) {}
 
   @Get()
-  async list(@Headers('cookie') cookie: string) {
+  async list(@Headers('cookie') cookie: string, @Query('date') date?: string) {
     const { user } = await this.access.require(cookie);
+    if (date !== undefined) dateOnly(date);
     const portfolios = await this.db.portfolio.findMany({
       where: accessible(user.id),
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: selection(),
     });
-    return { onboarded: user.onboarded, portfolios: portfolios.map((row) => present(row, user.id)) };
+    return { onboarded: user.onboarded, portfolios: portfolios.map((row) => present(row, user.id, date)) };
   }
 
   @Post('skip')
@@ -107,6 +111,7 @@ export class PortfoliosController {
         data: {
           ...data,
           ownerId: userId,
+          types: { create: Object.values(AccountBase).map((base) => ({ base })) },
           categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
         },
         select: selection(),

@@ -45,7 +45,8 @@ export async function finance(path = '', data?: object) {
   return response.status === 204 ? undefined : response.json();
 }
 
-export function rubles(value: string, group = true) {
+export function rubles(value: string, group = true): string {
+  if (value.startsWith('-')) return (group ? '−' : '-') + rubles(value.slice(1), group);
   const digits = value.padStart(3, '0');
   const fraction = digits.slice(-2);
   const whole = digits.slice(0, -2);
@@ -55,7 +56,8 @@ export function rubles(value: string, group = true) {
     (group ? ' ₽' : '')
   );
 }
-export function kopecks(text: string) {
+export function kopecks(text: string, signed = false): string {
+  if (signed && /^[−-]/.test(text.trim())) return (-BigInt(kopecks(text.trim().slice(1)))).toString();
   const parsed = /^(\d{1,16})(?:[,.](\d{1,2}))?$/.exec(text.trim().replace(/[ \u00a0\u202f]/g, ''));
   if (!parsed) throw new Error(ru.invalidMoney);
   return BigInt(parsed[1] + (parsed[2] ?? '').padEnd(2, '0')).toString();

@@ -4,6 +4,9 @@
 !pnpm-workspace.yaml
 !turbo.json
 !apps/
+!packages/
+!packages/core/
+!packages/core/**
 !apps/*/
 !apps/*/package.json
 !apps/*/tsconfig.json

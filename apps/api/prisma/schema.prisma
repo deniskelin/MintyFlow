@@ -43,8 +43,81 @@ model Portfolio {
   categories Category[]
   members    Membership[]
   invites    Invitation[]
+  types      AccountType[]
 
   @@index([ownerId])
+}
+
+enum AccountBase {
+  CASH
+  DEBIT
+  CREDIT
+  SAVINGS
+  BROKERAGE
+  DEPOSIT
+  OTHER
+  LOAN
+}
+
+enum CreditMode {
+  OWN
+  LIMIT
+  BALANCE
+}
+
+model AccountType {
+  id          String      @id @default(uuid()) @db.Uuid
+  portfolioId String      @db.Uuid
+  portfolio   Portfolio   @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  base        AccountBase
+  name        String?
+  icon        String?
+  color       String?
+  rules       TypeRule[]
+  accounts    Account[]
+
+  @@index([portfolioId])
+}
+
+model TypeRule {
+  typeId String      @db.Uuid
+  type   AccountType @relation(fields: [typeId], references: [id], onDelete: Cascade)
+  since  String      @db.Char(10)
+  free   Boolean
+  savings Boolean
+  net    Boolean
+
+  @@id([typeId, since])
+}
+
+model Account {
+  id          String        @id @default(uuid()) @db.Uuid
+  typeId      String        @db.Uuid
+  type        AccountType   @relation(fields: [typeId], references: [id], onDelete: Cascade)
+  name        String
+  currency    String        @default("RUB") @db.Char(3)
+  opening     String        @db.Char(10)
+  balance     BigInt
+  limit       BigInt        @default(0)
+  overdueIncome Boolean     @default(false)
+  overdueExpense Boolean    @default(true)
+  forbidNegative Boolean    @default(false)
+  rules       AccountRule[]
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([typeId])
+}
+
+model AccountRule {
+  accountId  String     @db.Uuid
+  account    Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  since      String     @db.Char(10)
+  free       Boolean?
+  savings    Boolean?
+  net        Boolean?
+  creditMode CreditMode @default(OWN)
+
+  @@id([accountId, since])
 }
 
 enum MemberRole {

@@ -250,3 +250,127 @@ select {
   margin: 0;
   gap: 8px;
 }
+.summary > .line:last-child {
+  margin: 18px 0 0;
+  font-size: var(--text-small);
+  color: var(--balance-label);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.metrics strong {
+  display: block;
+  letter-spacing: -0.4px;
+}
+.as-of {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.as-of input {
+  margin: 0;
+  background: #ffffff14;
+  border-color: #ffffff66;
+  color: white;
+  color-scheme: dark;
+  min-height: 36px;
+  font-size: 14px;
+  width: auto;
+  padding: 5px 8px;
+}
+.accounts {
+  margin-bottom: var(--tile-gap);
+}
+.account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  color: var(--text);
+  padding: 14px 6px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.account-row small {
+  font-weight: 400;
+  margin: 3px 0;
+}
+.account-row strong {
+  font-variant-numeric: tabular-nums;
+  min-width: fit-content;
+}
+.flags {
+  border: 0;
+  padding: 0;
+  margin: 20px 0;
+  min-width: 0;
+}
+.flags legend {
+  font-weight: 650;
+  font-size: 16px;
+}
+.flags label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 40% minmax(0, 1fr);
+  margin: 0;
+  font-weight: 400;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  font-weight: 400;
+  gap: 10px;
+  margin: 12px 0;
+}
+.toggle input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--action);
+  flex-shrink: 0;
+}
+.type-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.type-list button {
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  margin: 0;
+  width: auto;
+  min-height: 36px;
+}
+@media (max-width: 720px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .metrics > div:first-child {
+    grid-column: span 2;
+  }
+  .metrics > div:first-child strong {
+    font-size: 28px;
+  }
+  .metrics > div {
+    font-size: var(--text-small);
+  }
+  .metrics strong {
+    font-size: 18px;
+  }
+  .account-row strong {
+    min-width: 0;
+    max-width: 45%;
+    flex-shrink: 0;
+  }
+}

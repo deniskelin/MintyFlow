@@ -72,6 +72,12 @@ export function field(body: unknown, key: string) {
   return typeof value === 'string' ? value : '';
 }
 
+export function nameOf(body: unknown) {
+  const name = field(body, 'name').normalize().trim().replace(/\s+/gu, ' ');
+  if (!name || name.length > 80 || /\p{Cc}/u.test(name)) throw new BadRequestException();
+  return name;
+}
+
 export function validatePassword(password: string) {
   const length = [...password].length;
   if (length < 15 || length > 128) throw new BadRequestException();

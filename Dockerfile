@@ -7,6 +7,7 @@ RUN npm install --global pnpm@11.25.0 --registry="$NPM_REGISTRY"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY packages/core/package.json packages/core/
 RUN pnpm install --frozen-lockfile --registry="$NPM_REGISTRY"
 
 FROM dependencies AS migration
@@ -19,24 +20,27 @@ USER node
 WORKDIR /workspace/apps/api
 CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 
-FROM migration AS checks
+FROM migration AS domain
 USER root
 WORKDIR /workspace
+COPY packages/core packages/core
+RUN pnpm --filter @mintyflow/core build
+
+FROM domain AS checks
 COPY apps apps
 COPY e2e e2e
 COPY .prettierignore .prettierrc.json eslint.config.mjs playwright.config.mjs ./
 ENV TURBO_TELEMETRY_DISABLED=1
 CMD ["sh", "-ec", "pnpm lint && pnpm typecheck"]
 
-FROM migration AS api-build
-USER root
-WORKDIR /workspace
+FROM domain AS api-build
 COPY apps/api apps/api
 RUN pnpm --filter @mintyflow/api exec tsc
 
 FROM dependencies AS api-deps
 WORKDIR /runtime
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/core/package.json packages/core/
 COPY apps/api/package.json apps/api/
 RUN pnpm --filter @mintyflow/api install --offline --prod --frozen-lockfile
 
@@ -45,6 +49,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=api-deps /runtime/node_modules ./node_modules
 COPY --from=api-deps /runtime/apps/api/node_modules ./apps/api/node_modules
+COPY --from=api-build /workspace/packages/core /app/packages/core
 COPY --from=api-build /workspace/apps/api/dist ./apps/api/dist
 USER node
 CMD ["node", "apps/api/dist/main.js"]

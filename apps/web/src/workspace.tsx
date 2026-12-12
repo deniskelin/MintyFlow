@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, kopecks, rubles } from './finance';
 import { Sharing, Accept } from './sharing';
+import { Accounts, Metrics, type AccountData, today } from './accounts';
 
 type Category = { id: string; name: string; archived: boolean };
-export type Portfolio = {
+export type Portfolio = AccountData & {
   id: string;
   name: string;
   minimum: string;
@@ -118,7 +119,21 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
   );
 }
 
-function Details({ item, edit, reload }: { item: Portfolio; edit: (editor: Editor) => void; reload: () => void }) {
+function Details({
+  item,
+  edit,
+  reload,
+  all,
+  date,
+  changeDate,
+}: {
+  item: Portfolio;
+  edit: (editor: Editor) => void;
+  reload: () => void;
+  all: Portfolio[];
+  date: string;
+  changeDate: (date: string) => void;
+}) {
   const canEdit = item.role !== 'VIEWER';
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
@@ -151,9 +166,24 @@ function Details({ item, edit, reload }: { item: Portfolio; edit: (editor: Edito
             )}
           </div>
         </div>
-        <div>{ru.minimum}</div>
-        <strong>{rubles(item.minimum)}</strong>
+        <Metrics totals={item.totals} />
+        <div className="line">
+          <span>
+            {ru.minimum} · {rubles(item.minimum)}
+          </span>
+          <label className="as-of">
+            {ru.onDate}
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => {
+                if (event.target.value) changeDate(event.target.value);
+              }}
+            />
+          </label>
+        </div>
       </div>
+      <Accounts item={item} date={date} all={all} reload={reload} />
       <div className="sheet">
         <div className="line">
           <h2>{ru.categories}</h2>
@@ -181,15 +211,18 @@ export function Workspace({ invite }: { invite: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const [current, select] = useState('');
+  const [date, changeDate] = useState(today);
+  const [loadedDate, setLoadedDate] = useState(date);
   const [editor, edit] = useState<Editor>();
   const revision = useRef(0);
   async function reload(id?: string) {
     const next = ++revision.current;
     setError('');
     try {
-      const result: Data = await finance();
+      const result: Data = await finance('?date=' + date);
       if (next !== revision.current) return;
       setData(result);
+      setLoadedDate(date);
       edit((previous) => {
         const id = previous?.type === 'category' ? previous.parent.id : previous?.item?.id;
         return id && !result.portfolios.some((p) => p.id === id && p.role !== 'VIEWER') ? undefined : previous;
@@ -210,7 +243,7 @@ export function Workspace({ invite }: { invite: string }) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
+  }, [date]);
   const add = <button onClick={() => edit({ type: 'portfolio' })}>{ru.newPortfolio}</button>;
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
   if (error)
@@ -245,7 +278,15 @@ export function Workspace({ invite }: { invite: string }) {
             </div>
             {add}
           </aside>
-          <Details key={selected.id + selected.role} item={selected} edit={edit} reload={() => reload()} />
+          <Details
+            key={selected.id + selected.role}
+            item={selected}
+            edit={edit}
+            reload={() => reload()}
+            date={loadedDate}
+            changeDate={changeDate}
+            all={data.portfolios}
+          />
         </div>
       ) : (
         <section className="sheet welcome">

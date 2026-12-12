@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
-import { effective, flagsAt, totals, ledger } from '@mintyflow/core';
+import { effective, flagsAt, totals, ledger, allocate } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { writable } from './portfolio-access.js';
 import { Database } from './database.js';
@@ -22,7 +22,7 @@ export const typeQuery = {
 } satisfies Prisma.AccountTypeFindManyArgs;
 
 export const operationQuery = {
-  include: { payments: { orderBy: { createdAt: 'asc' } } },
+  include: { payments: { orderBy: { createdAt: 'asc' } }, splits: { orderBy: { categoryId: 'asc' } } },
 } satisfies Prisma.OperationFindManyArgs;
 export function balances(
   types: Prisma.AccountTypeGetPayload<typeof typeQuery>[],
@@ -42,8 +42,17 @@ export function balances(
       const { amount, portfolioId, planned, name, categoryId, comment, transfer, detached } = byId.get(row.id)!;
       const direction = transfer === 'WITHDRAW' || transfer === 'LOAN_RECEIPT' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
       const display = row.parts.find((part) => part.kind === direction) ?? row;
+      const op = byId.get(row.id)!;
+      const original = op.sourceId ? byId.get(op.sourceId)! : op;
+      const amounts = allocate(
+        row.expense + row.income,
+        original.splits.map((s) => s.amount),
+      );
       return {
         ...row,
+        tags: op.tags,
+        allocations: original.splits.map((s, i) => ({ categoryId: s.categoryId, amount: String(amounts[i]) })),
+        splits: original.splits.map((s) => ({ categoryId: s.categoryId, amount: String(s.amount) })),
         paid: String(row.paid),
         outstanding: String(row.outstanding),
         income: String(row.income),

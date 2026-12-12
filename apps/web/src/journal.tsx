@@ -6,6 +6,7 @@ import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
 import { Forecast } from './forecast';
+import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 
 type Kind = keyof typeof ru.opTypes;
@@ -27,6 +28,9 @@ function Icon({ path }: { path: string }) {
   );
 }
 export interface Entry {
+  tags: string[];
+  allocations: { categoryId: string; amount: string }[];
+  splits: { categoryId: string; amount: string }[];
   position: string;
   id: string;
   portfolioId: string;
@@ -59,7 +63,9 @@ function dateLabel(date: string, full = false) {
     .replace(/\.$/, '');
 }
 function details(row: Entry, portfolio: Portfolio) {
-  const category = portfolio.categories.find((c) => c.id === row.categoryId)?.name;
+  const category = row.splits.length
+    ? row.splits.map((s) => portfolio.categories.find((c) => c.id === s.categoryId)?.name).join(' · ')
+    : portfolio.categories.find((c) => c.id === row.categoryId)?.name;
   const account = portfolio.accounts.find((a) => a.id === row.accountId)?.name;
   if (row.transfer) {
     const title = row.detached
@@ -77,9 +83,10 @@ function details(row: Entry, portfolio: Portfolio) {
 function canWrite(p: Portfolio) {
   return !p.archived && p.role !== 'VIEWER';
 }
-type Draft = { portfolioId: string; entry?: Entry };
+type Draft = { portfolioId: string; entry?: Entry; seed?: Seed };
 
 function OperationForm({
+  copy,
   draft,
   portfolios,
   all,
@@ -88,6 +95,7 @@ function OperationForm({
   saved,
 }: {
   draft: Draft;
+  copy: (seed: Seed) => void;
   portfolios: Portfolio[];
   all: Portfolio[];
   date: string;
@@ -95,17 +103,20 @@ function OperationForm({
   saved: (date: string) => void;
 }) {
   const row = draft.entry;
+  const seed = draft.seed;
   const [portfolioId, select] = useState(draft.portfolioId);
   const item = portfolios.find((p) => p.id === portfolioId);
   const [done, setDone] = useState(!!row);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<Kind>(row?.kind === 'INCOME' ? 'INCOME' : 'EXPENSE');
-  const [transfer, setTransfer] = useState(!!row?.group);
+  const [kind, setKind] = useState<Kind>((row ?? seed)?.kind === 'INCOME' ? 'INCOME' : 'EXPENSE');
+  const [transfer, setTransfer] = useState(!!row?.group || !!seed?.from);
   const [refund, setRefund] = useState(false);
   if (transfer)
     return (
       <TransferForm
+        seed={seed}
+        copy={copy}
         portfolios={all}
         initial={portfolioId}
         row={row}
@@ -126,19 +137,34 @@ function OperationForm({
   const accounts = item.accounts.filter(
     (a) => !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
+  const purchase = row?.sourceId ? item.rows.find((r) => r.id === row.sourceId && r.actual) : row;
   const available =
-    row?.kind === 'EXPENSE' && row.actual && canWrite(item)
-      ? item.rows.filter((r) => r.sourceId === row.id).reduce((sum, r) => sum - BigInt(r.delta), BigInt(row.paid))
+    purchase?.kind === 'EXPENSE' && purchase.actual && canWrite(item)
+      ? item.rows
+          .filter((r) => r.sourceId === purchase.id)
+          .reduce((sum, r) => sum - BigInt(r.delta), BigInt(purchase.paid))
       : 0n;
-  if (refund && row)
-    return <RefundForm row={row} accounts={accounts} saved={saved} close={close} available={String(available)} />;
+  if (refund && purchase)
+    return (
+      <RefundForm
+        row={purchase}
+        duplicate={row?.sourceId ? row : undefined}
+        accounts={accounts}
+        saved={saved}
+        close={close}
+        available={String(available)}
+      />
+    );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const form = new FormData(event.currentTarget);
+    const values = Object.fromEntries(form);
     setBusy(true);
     try {
       await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), {
         ...values,
+        tags: tags(String(values.tags ?? '')),
+        splits: splitValues(form, kopecks(String(values.amount))),
         expectedPaid: row?.paid,
         kind,
         done,
@@ -173,6 +199,12 @@ function OperationForm({
               </p>
             )}
             {info?.account && <p>{info.account}</p>}
+            {row.allocations.map((s) => (
+              <p key={s.categoryId}>
+                {item.categories.find((c) => c.id === s.categoryId)?.name} · {rubles(s.amount)}
+              </p>
+            ))}
+            {row.tags.length > 0 && <p>{row.tags.map((t) => '#' + t).join(' ')}</p>}
             <Progress row={row} />
             {row.comment && <p>{row.comment}</p>}
             {!row.included && <p>{ru.excludedOp}</p>}
@@ -180,7 +212,7 @@ function OperationForm({
         )}
         {available > 0n && (
           <button type="button" onClick={() => setRefund(true)}>
-            {ru.planRefund}
+            {row?.sourceId ? ru.duplicateOp : ru.planRefund}
           </button>
         )}
         {!readOnly && (
@@ -224,13 +256,13 @@ function OperationForm({
                 required
                 name="amount"
                 inputMode="decimal"
-                defaultValue={row ? rubles(row.outstanding, false) : ''}
+                defaultValue={row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : ''}
               />
             </label>
             {!row && (
               <label>
                 {ru.opTitle}
-                <input name="name" maxLength={120} />
+                <input name="name" maxLength={120} defaultValue={seed?.name} />
               </label>
             )}
             <label>
@@ -240,7 +272,7 @@ function OperationForm({
             <div key={item.id}>
               <label>
                 {ru.opAccount}
-                <select name="accountId" required={done} defaultValue={row?.accountId ?? ''}>
+                <select name="accountId" required={done} defaultValue={row?.accountId ?? seed?.accountId ?? ''}>
                   <option value="">{done ? ru.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
                     <option value={a.id} key={a.id}>
@@ -251,22 +283,10 @@ function OperationForm({
               </label>
               {!row && (
                 <>
-                  <label>
-                    {ru.opCategory}
-                    <select name="categoryId">
-                      <option value="">{ru.noCategory}</option>
-                      {item.categories
-                        .filter((c) => !c.archived)
-                        .map((c) => (
-                          <option value={c.id} key={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
+                  <Classification item={item} seed={portfolioId === draft.portfolioId ? seed : undefined} />
                   <label>
                     {ru.opComment}
-                    <input name="comment" maxLength={2000} />
+                    <input name="comment" maxLength={2000} defaultValue={seed?.comment} />
                   </label>
                   <label className="toggle">
                     <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
@@ -288,6 +308,7 @@ function OperationForm({
             {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
         )}
+        {row && canWrite(item) && !row.sourceId && <Reuse row={row} saved={saved} copy={() => copy(row)} />}
       </form>
     </Dialog>
   );
@@ -312,6 +333,8 @@ export function Journal({
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
   const [draft, edit] = useState<Draft>();
+  const [tools, tool] = useState<'templates' | 'batch'>();
+  const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
@@ -328,11 +351,14 @@ export function Journal({
   const writable = scope.find(canWrite);
   const map = new Map(scope.map((p) => [p.id, p]));
   const rows = (single?.rows ?? data.rows).filter((row) => row.date.startsWith(month));
+  const choices = [...new Map(rows.flatMap((r) => r.tags).map((t) => [t.toLowerCase(), t])).values()].sort();
+  const activeTag = choices.includes(tag) ? tag : '';
   const visible = rows.filter((row) => {
+    if (activeTag && !row.tags.some((t) => t.toLowerCase() === activeTag.toLowerCase())) return false;
     if (filter !== 'all' && row.actual !== (filter === 'done')) return false;
     const p = map.get(row.portfolioId)!;
     const info = details(row, p);
-    return [info.title, info.line, info.account, row.comment, p.name]
+    return [info.title, info.line, info.account, row.comment, p.name, ...row.tags.map((t) => '#' + t)]
       .join(' ')
       .toLowerCase()
       .includes(query.trim().toLowerCase());
@@ -446,6 +472,28 @@ export function Journal({
                 {visible.length} {ru.shownOf} {rows.length}
               </small>
             </div>
+            <div className="journal-tools">
+              {choices.length > 0 && (
+                <select aria-label={ru.tag} value={activeTag} onChange={(e) => filterTag(e.target.value)}>
+                  <option value="">{ru.allTags}</option>
+                  {choices.map((t) => (
+                    <option key={t} value={t}>
+                      #{t}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {single && canWrite(single) && single.templates.length > 0 && (
+                <button className="plain" onClick={() => tool('templates')}>
+                  {ru.templates}
+                </button>
+              )}
+              {single && canWrite(single) && visible.some((r) => !r.actual) && (
+                <button className="secondary" onClick={() => tool('batch')}>
+                  {ru.batchTitle}
+                </button>
+              )}
+            </div>
             <div className="sheet ledger-sheet">
               <div className="ledger-row headings">
                 <span>{ru.opDate}</span>
@@ -472,6 +520,7 @@ export function Journal({
                         <small>
                           {!single && p.name + ' · '}
                           {info.line}
+                          {row.tags.map((t) => ' #' + t).join('')}
                           {overdue &&
                             ' · ' +
                               ru.overdueOp +
@@ -509,8 +558,37 @@ export function Journal({
           </>
         )}
       </section>
+      {single && canWrite(single) && tools === 'batch' && (
+        <Batch
+          item={single}
+          rows={visible}
+          title={(row) => details(row, single).title}
+          close={() => tool(undefined)}
+          saved={(savedDate) => {
+            tool(undefined);
+            filterTag('');
+            search('');
+            choose('all');
+            setMonth(savedDate.slice(0, 7));
+            reload();
+          }}
+        />
+      )}
+      {single && canWrite(single) && tools === 'templates' && (
+        <Templates
+          item={single}
+          close={() => tool(undefined)}
+          reload={reload}
+          apply={(seed) => {
+            tool(undefined);
+            edit({ portfolioId: single.id, seed });
+          }}
+        />
+      )}
       {draft && (
         <OperationForm
+          key={draft.entry?.id ?? 'new'}
+          copy={(seed) => edit({ portfolioId: draft.portfolioId, seed })}
           draft={draft}
           portfolios={scope}
           all={data.portfolios}
@@ -518,6 +596,7 @@ export function Journal({
           close={() => edit(undefined)}
           saved={(savedDate) => {
             edit(undefined);
+            filterTag('');
             choose('all');
             search('');
             setMonth(savedDate.slice(0, 7));

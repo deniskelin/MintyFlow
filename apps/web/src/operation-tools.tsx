@@ -1,0 +1,326 @@
+import { useState, type FormEvent } from 'react';
+import { Dialog, finance, kopecks, rubles } from './finance';
+import { ru } from './ru';
+import type { Entry } from './journal';
+import type { Portfolio } from './workspace';
+
+export type Seed = Pick<
+  Entry,
+  'name' | 'kind' | 'accountId' | 'categoryId' | 'comment' | 'amount' | 'tags' | 'splits'
+> & { from?: string; to?: string; fee?: string; interest?: string; feeAccount?: string };
+export type Template = { id: string; name: string; data: Seed };
+export function tags(text: string) {
+  return text
+    .split(',')
+    .map((t) => t.trim().replace(/^#/, ''))
+    .filter(Boolean);
+}
+export function splitValues(form: FormData, total: string) {
+  const ids = form.getAll('splitCategory');
+  const amounts = form.getAll('splitAmount');
+  const parts = ids.map((categoryId, i) => ({ categoryId, amount: kopecks(String(amounts[i])) }));
+  if (
+    ids.length &&
+    (new Set(ids).size !== ids.length ||
+      parts.some((p) => p.amount === '0') ||
+      parts.reduce((s, p) => s + BigInt(p.amount), 0n) !== BigInt(total))
+  )
+    throw new Error(ru.splitError);
+  return parts;
+}
+export function Classification({ item, seed }: { item: Portfolio; seed?: Seed }) {
+  const [count, resize] = useState(seed?.splits.length ?? 0);
+  const categories = item.categories.filter((c) => !c.archived);
+  const options = categories.map((c) => (
+    <option key={c.id} value={c.id}>
+      {c.name}
+    </option>
+  ));
+  return (
+    <>
+      {count === 0 ? (
+        <label>
+          {ru.opCategory}
+          <select name="categoryId" defaultValue={seed?.categoryId ?? ''}>
+            <option value="">{ru.noCategory}</option>
+            {options}
+          </select>
+        </label>
+      ) : (
+        <>
+          {Array.from({ length: count }, (_, i) => (
+            <div className="pin-row" key={i}>
+              <label>
+                {ru.opCategory} {i + 1}
+                <select name="splitCategory" required defaultValue={seed?.splits[i]?.categoryId ?? ''}>
+                  <option value="">{ru.noCategory}</option>
+                  {options}
+                </select>
+              </label>
+              <label>
+                {ru.opAmount}
+                <input
+                  name="splitAmount"
+                  required
+                  inputMode="decimal"
+                  defaultValue={seed?.splits[i] ? rubles(seed.splits[i].amount, false) : ''}
+                />
+              </label>
+            </div>
+          ))}
+          <button type="button" className="plain" onClick={() => resize(count === 2 ? 0 : count - 1)}>
+            {count === 2 ? ru.oneCategory : ru.removeSplit}
+          </button>
+        </>
+      )}
+      {categories.length > Math.max(1, count) && count < 50 && (
+        <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>
+          {count ? ru.addSplit : ru.split}
+        </button>
+      )}
+      <label>
+        {ru.tags}
+        <input name="tags" defaultValue={seed?.tags.join(', ')} />
+      </label>
+    </>
+  );
+}
+export function Reuse({
+  row,
+  copy,
+  saved,
+  template = true,
+}: {
+  row: Entry;
+  copy: () => void;
+  saved: (date: string) => void;
+  template?: boolean;
+}) {
+  const [name, change] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, report] = useState('');
+  const [busy, working] = useState(false);
+  async function store() {
+    working(true);
+    try {
+      await finance('/' + row.portfolioId + '/operations/' + row.id + '/template', { name });
+      saved(row.date);
+    } catch (e) {
+      report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      working(false);
+    }
+  }
+  return (
+    <>
+      <button className="plain" type="button" onClick={copy} disabled={busy}>
+        {ru.duplicateOp}
+      </button>
+      {template &&
+        (saving ? (
+          <>
+            <label>
+              {ru.templateName}
+              <input
+                name="templateName"
+                value={name}
+                onChange={(e) => change(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault();
+                }}
+                maxLength={80}
+              />
+            </label>
+            <button type="button" className="secondary" onClick={store} disabled={!name.trim() || busy}>
+              {ru.saveTemplate}
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </>
+        ) : (
+          <button className="plain" type="button" onClick={() => setSaving(true)}>
+            {ru.asTemplate}
+          </button>
+        ))}
+    </>
+  );
+}
+
+type Action = keyof typeof ru.batchActions;
+export function Batch({
+  item,
+  rows,
+  title,
+  close,
+  saved,
+}: {
+  item: Portfolio;
+  rows: Entry[];
+  title: (r: Entry) => string;
+  close: () => void;
+  saved: (date: string) => void;
+}) {
+  const [action, choose] = useState<Action>('SHIFT');
+  const [selected, select] = useState<Entry[]>([]);
+  const [busy, working] = useState(false);
+  const [error, report] = useState('');
+  const pending = rows.filter((r) => !r.actual);
+  const accounts = item.accounts.filter(
+    (a) => !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
+  );
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    working(true);
+    try {
+      const days = Number(data.days || 0);
+      await finance('/' + item.id + '/operations/batch', {
+        ...data,
+        action,
+        days,
+        allowNegative: error === ru.negativeWarning,
+        items: selected.map(({ id, date, paid, accountId }) => ({ id, date, paid, accountId })),
+      });
+      saved(new Date(Date.parse(selected[0].date) + days * 86400000).toISOString().slice(0, 10));
+    } catch (e) {
+      report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      working(false);
+    }
+  }
+  const invalid = selected.some(
+    (r) =>
+      (action === 'CONFIRM' && !r.accountId) ||
+      (action === 'CATEGORY' && (r.group || r.sourceId || r.paid !== '0')) ||
+      (action === 'ACCOUNT' && r.group && r.kind !== 'TRANSFER_OUT'),
+  );
+  return (
+    <Dialog
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      <form className="operation-form" onSubmit={submit} onChange={() => report('')}>
+        <h2>{ru.batchTitle}</h2>
+        <label>
+          {ru.batchAction}
+          <select name="action" value={action} onChange={(e) => choose(e.target.value as Action)}>
+            {(Object.keys(ru.batchActions) as Action[]).map((k) => (
+              <option key={k} value={k}>
+                {ru.batchActions[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {action === 'SHIFT' && (
+          <label>
+            {ru.shiftDays}
+            <input name="days" type="number" min="-3650" max="3650" defaultValue={1} required />
+          </label>
+        )}
+        {action === 'ACCOUNT' && (
+          <label>
+            {ru.opAccount}
+            <select name="accountId" required>
+              <option value="">{ru.pickAccount}</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {action === 'CATEGORY' && (
+          <label>
+            {ru.replaceSplit}
+            <select name="categoryId" required>
+              <option value="">{ru.noCategory}</option>
+              {item.categories
+                .filter((c) => !c.archived)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        {action === 'TAG' && (
+          <label>
+            {ru.tag}
+            <input name="tag" required maxLength={48} />
+          </label>
+        )}
+        <p>{action === 'CONFIRM' ? ru.confirmPlans : action === 'CANCEL' ? ru.keepActual : ru.batchHint}</p>
+        <div className="batch-list">
+          {pending.map((r) => {
+            const checked = selected.some((s) => s.id === r.id);
+            return (
+              <label className="toggle" key={r.id}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={!checked && selected.length >= 100}
+                  onChange={() => select(checked ? selected.filter((s) => s.id !== r.id) : [...selected, r])}
+                />
+                <span>
+                  {title(r)} · {rubles(r.delta)}
+                  <small>
+                    {r.date.split('-').reverse().join('.')} ·{' '}
+                    {item.accounts.find((a) => a.id === r.accountId)?.name ?? ru.noAccount}
+                  </small>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {invalid && <p role="alert">{ru.batchInvalid}</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button disabled={busy || invalid || !selected.length}>
+          {error === ru.negativeWarning ? ru.allowNegative : ru.batchApply + ' (' + selected.length + ')'}
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+export function Templates({
+  item,
+  apply,
+  close,
+  reload,
+}: {
+  item: Portfolio;
+  apply: (data: Seed) => void;
+  close: () => void;
+  reload: () => void;
+}) {
+  const [remove, ask] = useState('');
+  const [error, report] = useState('');
+  async function drop(id: string) {
+    try {
+      await finance('/' + item.id + '/operations/templates/' + id + '/remove', {});
+      reload();
+      close();
+    } catch {
+      report(ru.connectionError);
+    }
+  }
+  return (
+    <Dialog close={close}>
+      <h2>{ru.templates}</h2>
+      {item.templates.map((t) => (
+        <div key={t.id} className="line">
+          <button className="plain" onClick={() => apply(t.data)}>
+            {t.name} · {rubles(t.data.amount)}
+          </button>
+          <button className="secondary" onClick={() => (remove === t.id ? drop(t.id) : ask(t.id))}>
+            {remove === t.id ? ru.confirm : ru.removeTemplate}
+          </button>
+        </div>
+      ))}
+      {error && <p role="alert">{error}</p>}
+    </Dialog>
+  );
+}

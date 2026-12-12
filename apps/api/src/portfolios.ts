@@ -37,6 +37,7 @@ const selection = () =>
     archived: true,
     types: typeQuery,
     operations: operationQuery,
+    templates: { orderBy: { name: 'asc' }, select: { id: true, name: true, data: true } },
     members: { select: { userId: true, role: true, user: { select: { email: true } } } },
     _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
     id: true,

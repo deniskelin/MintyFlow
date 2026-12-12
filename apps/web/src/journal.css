@@ -1,6 +1,40 @@
 .mobile-select {
   display: none;
 }
+.journal-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.journal-tools:empty {
+  display: none;
+}
+.journal-tools button,
+.journal-tools select {
+  width: auto;
+  min-height: 36px;
+  font-size: 13px;
+  margin: 0;
+  padding: 6px 10px;
+  max-width: 100%;
+}
+.journal-tools select {
+  margin-right: auto;
+}
+.batch-list {
+  max-height: 40dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.batch-list label {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.batch-list small {
+  margin: 0;
+}
 button.journal-link {
   margin: 12px 0 0;
 }

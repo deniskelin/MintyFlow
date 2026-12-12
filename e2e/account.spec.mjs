@@ -305,6 +305,45 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
     await button('Счета').click();
   });
+  await test.step('reuse a split purchase, filter by tag, and confirm two plans', async () => {
+    await button('Операции').click();
+    await page.locator('.ledger .add-op').click();
+    await fill('name', 'Корзина покупок');
+    await fill('amount', '8500');
+    await fill('date', '2026-12-15');
+    await fill('tags', 'Семья, Отпуск');
+    await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
+    await button('Разбить по категориям').click();
+    await button('Ещё одна часть').click();
+    for (const [i, label] of ['Продукты', 'Жильё', 'Дача'].entries()) {
+      await page.locator('select[name=splitCategory]').nth(i).selectOption({ label });
+      await page.locator('input[name=splitAmount]').nth(i).fill(['5000', '1500', '2000'][i]);
+    }
+    await button('Сохранить').click();
+    const purchase = page.locator('button.ledger-row').filter({ hasText: 'Корзина покупок' });
+    await purchase.click();
+    await button('Сохранить как шаблон').click();
+    await fill('templateName', 'Пример покупки');
+    await button('Сохранить шаблон').click();
+    await button('Шаблоны').click();
+    await page.getByRole('button', { name: /Пример покупки/ }).click();
+    await expect(page.locator('input[name=splitAmount]')).toHaveCount(3);
+    await fill('date', '2026-12-16');
+    await button('Сохранить').click();
+    await expect(purchase).toHaveCount(2);
+    await page.getByLabel('Тег', { exact: true }).selectOption('Отпуск');
+    await expect(page.locator('button.ledger-row')).toHaveCount(2);
+    await purchase.first().click();
+    await button('Дублировать').click();
+    await expect(page.locator('input[name=amount]')).toHaveValue('8500');
+    await button('Закрыть').click();
+    await button('Выбрать планы').click();
+    await page.locator('select[name=action]').selectOption('CONFIRM');
+    for (const input of await page.locator('.batch-list input').all()) await input.check();
+    await button('Применить (2)').click();
+    await expect(purchase.filter({ hasText: 'Выполнена' })).toHaveCount(2);
+    await button('Счета').click();
+  });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();
   await button('Добавить ключ').click();

@@ -36,6 +36,7 @@ model User {
 }
 
 model Portfolio {
+  templates OperationTemplate[]
   id         String     @id @default(uuid()) @db.Uuid
   ownerId    String     @db.Uuid
   owner      User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -157,6 +158,7 @@ model Invitation {
 }
 
 model Category {
+  splits CategorySplit[]
   operations  Operation[]
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
@@ -180,6 +182,8 @@ enum OperationKind {
 }
 
 model Operation {
+  tags String[] @default([])
+  splits CategorySplit[]
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
@@ -210,6 +214,24 @@ model Operation {
   @@index([portfolioId, due, position])
   @@index([group])
   @@index([sourceId])
+}
+
+model OperationTemplate {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields:[portfolioId],references:[id],onDelete:Cascade)
+  name String
+  data Json
+  @@unique([portfolioId,name])
+}
+
+model CategorySplit {
+  operationId String @db.Uuid
+  operation Operation @relation(fields:[operationId],references:[id],onDelete:Cascade)
+  categoryId String @db.Uuid
+  category Category @relation(fields:[categoryId],references:[id],onDelete:NoAction)
+  amount BigInt
+  @@id([operationId,categoryId])
 }
 
 model Payment {

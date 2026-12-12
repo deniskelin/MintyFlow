@@ -44,7 +44,42 @@ export function reference(body: Record<string, unknown>, key: string) {
     throw new BadRequestException();
   return value;
 }
-async function accountFor(
+export function tagsOf(input: unknown) {
+  if (input === undefined) return [];
+  if (!Array.isArray(input) || input.length > 50) throw new BadRequestException();
+  const tags = new Map<string, string>();
+  for (const raw of input) {
+    if (typeof raw !== 'string') throw new BadRequestException();
+    const tag = raw.trim().normalize().replace(/\s+/gu, ' ');
+    if (!tag || tag.length > 48 || /[,#\p{Cc}]/u.test(tag)) throw new BadRequestException();
+    const key = tag.toLowerCase();
+    if (!tags.has(key)) tags.set(key, tag);
+  }
+  return [...tags.values()];
+}
+async function splitsFor(
+  tx: Prisma.TransactionClient,
+  portfolioId: string,
+  input: unknown,
+  total: bigint,
+  categoryId: string | null,
+) {
+  if (input === undefined || (Array.isArray(input) && !input.length)) return [];
+  if (!Array.isArray(input) || input.length < 2 || input.length > 50 || categoryId) throw new BadRequestException();
+  const parts = input.map((part) => {
+    if (!part || typeof part !== 'object') throw new BadRequestException();
+    const id = reference(part, 'categoryId');
+    if (!id) throw new BadRequestException();
+    return { categoryId: id, amount: amount(part) };
+  });
+  const ids = parts.map((p) => p.categoryId);
+  if (new Set(ids).size !== ids.length || parts.reduce((s, p) => s + p.amount, 0n) !== total)
+    throw new BadRequestException();
+  if ((await tx.category.count({ where: { portfolioId, archived: false, id: { in: ids } } })) !== ids.length)
+    throw new NotFoundException();
+  return parts;
+}
+export async function accountFor(
   tx: Prisma.TransactionClient,
   portfolioId: string,
   body: Record<string, unknown>,
@@ -129,8 +164,11 @@ export class OperationsController {
       if (categoryId && !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
         throw new NotFoundException();
       const accountId = await accountFor(tx, portfolioId, body, kind, closed);
+      const splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
       return tx.operation.create({
         data: {
+          tags: tagsOf(body.tags),
+          splits: { create: splits },
           portfolioId,
           authorId,
           kind,
@@ -274,6 +312,7 @@ export class OperationsController {
         data: {
           name: op.name,
           sourceId: id,
+          tags: op.tags,
           kind: 'REFUND',
           categoryId: op.categoryId,
           planned: date,

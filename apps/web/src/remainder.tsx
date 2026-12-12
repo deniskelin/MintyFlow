@@ -83,12 +83,13 @@ export function CancelRemainder({
 }
 
 export function RefundForm({
+  duplicate,
   row,
   saved,
   accounts,
   close,
   available,
-}: Props & { accounts: Portfolio['accounts']; close: () => void; available: string }) {
+}: Props & { accounts: Portfolio['accounts']; close: () => void; available: string; duplicate?: Entry }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -125,7 +126,15 @@ export function RefundForm({
         </p>
         <label>
           {ru.opAmount}
-          <input name="amount" inputMode="decimal" defaultValue={rubles(available, false)} required />
+          <input
+            name="amount"
+            inputMode="decimal"
+            defaultValue={rubles(
+              duplicate && BigInt(duplicate.amount) < BigInt(available) ? duplicate.amount : available,
+              false,
+            )}
+            required
+          />
         </label>
         <label>
           {ru.opDate}
@@ -133,7 +142,7 @@ export function RefundForm({
         </label>
         <label>
           {ru.opAccount}
-          <select name="accountId" required defaultValue={row.accountId ?? ''}>
+          <select name="accountId" required defaultValue={duplicate?.accountId ?? row.accountId ?? ''}>
             <option value="">{ru.pickAccount}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>

@@ -166,6 +166,20 @@ export function feeAmount(principal: bigint, fixed: bigint, basisPoints: bigint)
   return fixed + (principal * basisPoints + 5000n) / 10000n;
 }
 
+// Округляем накопленные доли. Разность соседних границ даёт точную сумму без потери копеек.
+export function allocate(total: bigint, weights: bigint[]) {
+  const sum = weights.reduce((a, b) => a + b, 0n);
+  let cumulative = 0n,
+    previous = 0n;
+  return weights.map((weight) => {
+    cumulative += weight;
+    const boundary = (total * cumulative + (total < 0n ? -sum : sum) / 2n) / sum;
+    const value = boundary - previous;
+    previous = boundary;
+    return value;
+  });
+}
+
 export function project(
   accounts: LedgerAccount[],
   operations: Operation[],

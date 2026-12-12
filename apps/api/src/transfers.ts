@@ -16,7 +16,7 @@ import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
-import { amount, reference, validateBalance, remainder } from './operations.js';
+import { amount, reference, validateBalance, remainder, tagsOf } from './operations.js';
 import type { OperationKind, Prisma } from './generated/prisma/client.js';
 
 function optional(body: Record<string, unknown>, key: string) {
@@ -25,7 +25,7 @@ function optional(body: Record<string, unknown>, key: string) {
   return BigInt(value);
 }
 type Leg = { kind: OperationKind; accountId: string; amount: bigint };
-async function check(
+export async function check(
   tx: Prisma.TransactionClient,
   legs: Leg[],
   authorId: string,
@@ -122,6 +122,7 @@ export class TransfersController {
           data: {
             group,
             transfer,
+            tags: tagsOf(body.tags),
             portfolioId,
             authorId,
             kind,
@@ -154,55 +155,66 @@ export class TransfersController {
     const date = dateOnly(field(body, 'date')),
       value = amount(body);
     await this.db.$transaction(async (tx) => {
-      const links = await tx.operation.findMany({ where: { group }, select: { portfolioId: true } });
-      for (const id of [...new Set(links.map((l) => l.portfolioId))].sort()) await writable(tx, id, authorId);
-      const rows = await tx.operation.findMany({ where: { group }, include: { payments: true } });
-      if (
-        !rows.some((r) => r.kind === 'TRANSFER_IN') ||
-        !rows.some((r) => r.kind === 'TRANSFER_OUT') ||
-        !rows.every((r) => r.accountId)
-      )
-        throw new NotFoundException();
-      const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
-      const next = remainder(original, value, body);
-      if (body.cancelRemainder === true) {
-        await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
-        return;
-      }
-      const replacement = reference(body, 'from');
-      if (
-        replacement &&
-        !(await tx.account.findFirst({ where: { id: replacement, type: { portfolioId: original.portfolioId } } }))
-      )
-        throw new NotFoundException();
-      const legs = rows
-        .filter((r) => !r.closed)
-        .map((r) => ({
-          id: r.id,
-          kind: r.kind,
-          accountId: r.kind === 'TRANSFER_OUT' && replacement ? replacement : r.accountId!,
-          amount: r.kind === 'FEE' || r.kind === 'INTEREST' ? r.amount : value,
-        }));
-      await check(tx, legs, authorId, date, rows[0].transfer!, true, body.allowNegative === true);
-      await tx.operation.updateMany({
-        where: { group, kind: { in: ['TRANSFER_OUT', 'TRANSFER_IN'] } },
-        data: next,
-      });
-      await tx.operation.updateMany({
-        where: { group, kind: { in: ['FEE', 'INTEREST'] } },
-        data: { closed: true },
-      });
-      const batch = randomUUID();
-      await tx.payment.createMany({
-        data: legs.map((l) => ({
-          operationId: l.id,
-          authorId,
-          accountId: l.accountId,
-          amount: l.amount,
-          date,
-          batch,
-        })),
-      });
+      await settleTransfer(tx, group, authorId, body, date, value);
     });
   }
+}
+
+export async function settleTransfer(
+  tx: Prisma.TransactionClient,
+  group: string,
+  authorId: string,
+  body: Record<string, unknown>,
+  date: string,
+  value: bigint,
+) {
+  const links = await tx.operation.findMany({ where: { group }, select: { portfolioId: true } });
+  for (const id of [...new Set(links.map((l) => l.portfolioId))].sort()) await writable(tx, id, authorId);
+  const rows = await tx.operation.findMany({ where: { group }, include: { payments: true } });
+  if (
+    !rows.some((r) => r.kind === 'TRANSFER_IN') ||
+    !rows.some((r) => r.kind === 'TRANSFER_OUT') ||
+    !rows.every((r) => r.accountId)
+  )
+    throw new NotFoundException();
+  const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
+  const next = remainder(original, value, body);
+  if (body.cancelRemainder === true) {
+    await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
+    return;
+  }
+  const replacement = reference(body, 'from');
+  if (
+    replacement &&
+    !(await tx.account.findFirst({ where: { id: replacement, type: { portfolioId: original.portfolioId } } }))
+  )
+    throw new NotFoundException();
+  const legs = rows
+    .filter((r) => !r.closed)
+    .map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      accountId: r.kind === 'TRANSFER_OUT' && replacement ? replacement : r.accountId!,
+      amount: r.kind === 'FEE' || r.kind === 'INTEREST' ? r.amount : value,
+    }));
+  await check(tx, legs, authorId, date, rows[0].transfer!, true, body.allowNegative === true);
+  await tx.operation.updateMany({
+    where: { group, kind: { in: ['TRANSFER_OUT', 'TRANSFER_IN'] } },
+    data: next,
+  });
+  await tx.operation.updateMany({
+    where: { group, kind: { in: ['FEE', 'INTEREST'] } },
+    data: { closed: true },
+  });
+  const batch = randomUUID();
+  await tx.payment.createMany({
+    data: legs.map((l) => ({
+      operationId: l.id,
+      authorId,
+      accountId: l.accountId,
+      amount: l.amount,
+      date,
+      batch,
+    })),
+  });
 }

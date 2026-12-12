@@ -4,9 +4,12 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { today } from './accounts';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
+import { Reuse, tags, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RemainderOptions } from './remainder';
 
 type Props = {
+  seed?: Seed;
+  copy: (data: Seed) => void;
   portfolios: Portfolio[];
   initial: string;
   row?: Entry;
@@ -16,7 +19,7 @@ type Props = {
   back: () => void;
 };
 
-export function TransferForm({ portfolios, initial, row, date, close, saved, back }: Props) {
+export function TransferForm({ portfolios, initial, row, date, close, saved, back, seed, copy }: Props) {
   const accounts = portfolios.flatMap((p) =>
     p.accounts.map((a) => ({
       id: a.id,
@@ -36,8 +39,13 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
     : [];
   const lookup = (id: string) => accounts.find((a) => a.id === id);
   const original = lookup(parts.find((l) => l.kind === 'TRANSFER_OUT')?.accountId ?? '');
-  const [from, source] = useState(original?.id ?? candidates.find((a) => a.portfolio === initial)?.id ?? '');
-  const [to, target] = useState('');
+  const [from, source] = useState(
+    original?.id ?? seed?.from ?? candidates.find((a) => a.portfolio === initial)?.id ?? '',
+  );
+  const [to, target] = useState(seed?.to ?? '');
+  const recipient = parts.find((p) => p.kind === 'TRANSFER_IN');
+  const fee = parts.find((p) => p.kind === 'FEE');
+  const interest = parts.find((p) => p.kind === 'INTEREST');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const debit = lookup(from),
@@ -72,6 +80,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
       const money = (key: string) => kopecks(String(values[key] || '0'));
       await finance('/transfers' + (row ? '/' + row.group + '/confirm' : ''), {
         ...values,
+        tags: tags(String(values.tags ?? '')),
         expectedPaid: row?.paid,
         from,
         to,
@@ -187,7 +196,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                 name="amount"
                 required
                 inputMode="decimal"
-                defaultValue={row ? rubles(row.outstanding, false) : ''}
+                defaultValue={row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : ''}
               />
             </label>
             <label>
@@ -199,13 +208,17 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                 {transfer === 'LOAN_PAYMENT' && (
                   <label>
                     {ru.interest}
-                    <input name="interest" inputMode="decimal" defaultValue="0" />
+                    <input
+                      name="interest"
+                      inputMode="decimal"
+                      defaultValue={rubles(seed?.interest ?? '0', false)}
+                    />
                   </label>
                 )}
                 <div className="pin-row">
                   <label>
                     {ru.fee}
-                    <input name="fee" inputMode="decimal" defaultValue="0" />
+                    <input name="fee" inputMode="decimal" defaultValue={rubles(seed?.fee ?? '0', false)} />
                   </label>
                   <label>
                     {ru.feeRate}
@@ -214,7 +227,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                 </div>
                 <label>
                   {ru.feeSource}
-                  <select name="feeAccount" key={from + to}>
+                  <select name="feeAccount" key={from + to} defaultValue={seed?.feeAccount ?? ''}>
                     {debit?.base !== 'LOAN' && <option value="">{ru.sourceDefault}</option>}
                     {candidates
                       .filter(
@@ -228,6 +241,10 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                         </option>
                       ))}
                   </select>
+                </label>
+                <label>
+                  {ru.tags}
+                  <input name="tags" defaultValue={seed?.tags.join(', ')} />
                 </label>
                 <label className="toggle">
                   <input type="checkbox" name="done" />
@@ -246,6 +263,23 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             </button>
             {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
+        )}
+        {row && original && recipient && parts.every((p) => lookup(p.accountId)?.editable) && (
+          <Reuse
+            row={row}
+            saved={saved}
+            template={recipient.portfolioId === original.portfolio}
+            copy={() =>
+              copy({
+                ...row,
+                from: original.id,
+                to: recipient.accountId,
+                feeAccount: fee?.accountId,
+                fee: fee?.delta.replace('-', ''),
+                interest: interest?.delta.replace('-', ''),
+              })
+            }
+          />
         )}
       </form>
     </Dialog>

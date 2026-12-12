@@ -34,6 +34,7 @@ export function sharingTests(cookie: () => string) {
     expect(await shared()).toEqual([expect.objectContaining({ id, role: 'VIEWER' })]);
     const settings = { name: 'Наш общий', color: '#114422', minimum: '110' };
     expect((await api(guest, path + '/settings', settings)).status).toBe(403);
+    expect((await api(guest, path + '/operations/batch', { items: [{ id }], action: 'CANCEL' })).status).toBe(403);
     expect((await api(guest, path + '/categories', { name: 'Бензин' })).status).toBe(403);
     const member = path + '/members/' + user.id;
     expect((await api(owner, member, { action: 'MANAGER' })).ok).toBe(true);

@@ -8,6 +8,7 @@ import { operationTests } from './operations';
 import { transferTests } from './transfers';
 import { partialTests } from './partial';
 import { forecastTests } from './forecast';
+import { toolsTests } from './tools';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -64,6 +65,7 @@ operationTests(() => sessionCookie(responses.find((r) => r.ok)!));
 transferTests(() => sessionCookie(responses.find((r) => r.ok)!));
 partialTests(() => sessionCookie(responses.find((r) => r.ok)!));
 forecastTests(() => sessionCookie(responses.find((r) => r.ok)!));
+toolsTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

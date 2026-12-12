@@ -5,6 +5,7 @@ import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, type AccountData, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
 import { Journal, type Entry } from './journal';
+import type { Template } from './operation-tools';
 
 type Category = { id: string; name: string; archived: boolean };
 export type Portfolio = AccountData & {
@@ -18,6 +19,7 @@ export type Portfolio = AccountData & {
   archived: boolean;
   categories: Category[];
   rows: Entry[];
+  templates: Template[];
   cancelledTransfers: number;
 };
 export interface Data {

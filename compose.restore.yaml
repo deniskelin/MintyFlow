@@ -3,6 +3,12 @@ services:
     environment:
       KEEP_RESTORED: "yes"
     volumes:
+      - source-key:/run/backup:ro
       - database:/target/database
       - credentials:/target/credentials
       - security:/target/security
+
+volumes:
+  source-key:
+    external: true
+    name: ${MINTYFLOW_SOURCE_KEY_VOLUME:-mintyflow_backup-key}

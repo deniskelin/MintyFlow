@@ -15,6 +15,15 @@ x-pg: &pg
   PGPASSWORD_FILE: /run/mintyflow/pg-password
 
 services:
+  backup-key:
+    profiles: [maintenance]
+    build: ./infrastructure/backup
+    network_mode: none
+    entrypoint: ["bash", "key.sh"]
+    volumes:
+      - backup-key:/run/backup
+      - ${MINTYFLOW_KEY_DIR:-${USERPROFILE:-${HOME}}/.mintyflow/recovery}:/owner
+
   backup:
     profiles: [backup]
     build: ./infrastructure/backup
@@ -26,8 +35,8 @@ services:
     environment:
       <<: *pg
       TZ: ${MINTYFLOW_BACKUP_TZ:-Europe/Moscow}
-      BACKUP_RECIPIENT: ${MINTYFLOW_BACKUP_RECIPIENT:-}
     volumes:
+      - backup-key:/run/backup:ro
       - credentials:/run/mintyflow:ro
       - security:/run/security:ro
       - ${MINTYFLOW_BACKUP_DIR:-./backups}:/backups
@@ -42,12 +51,7 @@ services:
     entrypoint: ["bash", "restore.sh"]
     volumes:
       - ${MINTYFLOW_BACKUP_DIR:-./backups}:/backups:ro
-      - type: bind
-        source: ${MINTYFLOW_RESTORE_IDENTITY:-./.local/backup.key}
-        target: /run/identity
-        read_only: true
-        bind:
-          create_host_path: false
+      - backup-key:/run/backup:ro
     tmpfs:
       - /work:size=2g,mode=0711
 
@@ -164,3 +168,4 @@ volumes:
   credentials:
   database:
   security:
+  backup-key:

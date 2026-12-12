@@ -56,6 +56,10 @@ run = "docker compose exec -T api node apps/api/dist/reset-password.js"
 description = "Создать зашифрованную копию работающей установки"
 run = "docker compose run --build --no-deps --rm backup manual"
 
+[tasks.backup-key]
+description = "Подготовить серверный ключ age и отдельную копию для владельца"
+run = "docker compose run --build --no-deps --rm backup-key"
+
 [tasks.restore]
 description = "Проверить копию во временной базе без доступа к основной установке"
 run = "docker compose run --build --no-deps --rm restore"

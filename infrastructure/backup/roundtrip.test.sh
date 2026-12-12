@@ -3,15 +3,15 @@ set -euo pipefail
 umask 077
 
 # Скрипт предназначен только для одноразового тестового контейнера.
-test ! -e /run/identity
+test ! -e /run/backup
 test ! -e /run/security
 test ! -e /backups
-mkdir /run/security /backups
+mkdir /run/security /run/backup /backups /owner
 openssl rand 32 >/run/security/totp-key
 openssl rand 32 >/run/security/pin-key
-age-keygen -o /run/identity 2>/dev/null
-export BACKUP_RECIPIENT
-BACKUP_RECIPIENT=$(age-keygen -y /run/identity)
+bash key.sh
+bash key.sh
+cmp /run/backup/identity /owner/mintyflow.key
 export PGPASSWORD_FILE=/work/password PGHOST=/work/source PGUSER=mintyflow PGDATABASE=mintyflow
 openssl rand -hex 32 >"$PGPASSWORD_FILE"
 install -d -o postgres -g postgres "$PGHOST"
@@ -38,6 +38,10 @@ test "$(find /backups -name 'auto-*.age' | wc -l)" = 1
 test "$(find /backups -name '.pending.*' | wc -l)" = 0
 
 psql -c 'TRUNCATE "User"'
+rm /run/backup/identity
+bash key.sh
+before=$(bash backup.sh before-update)
+bash restore.sh "$before"
 bash restore.sh "$name"
 mkdir -p /target/{database,credentials,security}
 KEEP_RESTORED=yes bash restore.sh "$name"

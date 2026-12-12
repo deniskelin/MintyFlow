@@ -26,7 +26,8 @@ snapshot() (
     test "$(stat -c %s "/run/security/$key")" -eq 32
     cp "/run/security/$key" "$work/$key"
   done
-  tar -C "$work" -cf - database.dump totp-key pin-key | age -r "$BACKUP_RECIPIENT" >"$tmp"
+  tar -C "$work" -cf - database.dump totp-key pin-key | age -r "$recipient" >"$tmp"
+  age -d -i /run/backup/identity "$tmp" | tar -C "$work" --compare -f -
   test -s "$tmp"
   sync "$tmp"
   mv -T -- "$tmp" "$archive"
@@ -34,10 +35,11 @@ snapshot() (
   if [[ $kind == auto ]]; then bash /opt/mintyflow/rotate.sh; fi
 )
 
-[[ ${BACKUP_RECIPIENT:-} =~ ^age1[a-z0-9]{58}$ ]] || {
-  echo 'Укажите открытый ключ age в MINTYFLOW_BACKUP_RECIPIENT.' >&2
+[[ -s /run/backup/identity ]] || {
+  echo 'Сначала выполните mise run backup-key.' >&2
   exit 1
 }
+recipient=$(age-keygen -y /run/backup/identity)
 
 case "${1:-}" in
   manual|before-update|auto) snapshot "$1" ;;

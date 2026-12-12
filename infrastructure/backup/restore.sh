@@ -7,7 +7,7 @@ archive=${1:-}
   exit 2
 }
 test -f "/backups/$archive"
-test -s /run/identity
+test -s /run/backup/identity
 if [[ ${KEEP_RESTORED:-} == yes ]]; then
   for dir in /target/database /target/credentials /target/security; do
     test -d "$dir"
@@ -21,7 +21,7 @@ work=$(mktemp -d /work/restore.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 
 # До успешной проверки всего шифротекста к базе не обращаемся.
-age --decrypt -i /run/identity "/backups/$archive" >"$work/archive.tar"
+age --decrypt -i /run/backup/identity "/backups/$archive" >"$work/archive.tar"
 for item in database.dump totp-key pin-key; do
   tar -xOf "$work/archive.tar" "$item" >"$work/$item"
 done

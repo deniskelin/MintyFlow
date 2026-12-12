@@ -70,6 +70,15 @@ export function forecastTests(cookie: () => string) {
       expense: '0',
     });
     expect(days[30].close).toBe('25000000');
+    const spending = path + '/spending?today=2026-12-12&through=';
+    expect(await (await call(spending + '2026-12-31')).json()).toMatchObject({
+      own: '0',
+      withCredit: null,
+      low: '-5000000',
+      lowDate: '2026-12-13',
+    });
+    expect((await call(spending + '2026-12-10')).status).toBe(400);
+    expect((await call(spending + '2030-01-01')).status).toBe(400);
     const { rows } = await state();
     const swap = (a: number, b: number) =>
       call(path + '/operations/order', {
@@ -85,6 +94,15 @@ export function forecastTests(cookie: () => string) {
     expect(after).toHaveLength(1096);
     expect(after[12]).toMatchObject({ low: '5000000', close: '5000000' });
     expect(after[30].close).toBe(days[30].close);
+    expect(await (await call(spending + '2026-12-31')).json()).toMatchObject({
+      own: '5000000',
+      lowDate: '2026-12-13',
+    });
+    const payday = await (
+      await call(path + '/operations', { date: '2026-12-15', name: 'Зарплата', kind: 'INCOME', amount: '200000' })
+    ).json();
+    expect((await call(spending + '2026-12-15&before=' + payday.id)).status).toBe(200);
+    expect((await call(spending + '2026-12-13&before=' + rows[3].id)).status).toBe(409);
     expect((await state()).rows[3].id).toBe(rows[4].id);
   });
 }

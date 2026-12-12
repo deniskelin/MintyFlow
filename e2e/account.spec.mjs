@@ -291,6 +291,19 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await page.locator('input[type=month]').fill('2026-12');
     await button('Прогноз').click();
     await expect(page.locator('.month-row')).toHaveCount(12);
+    const room = page.locator('.room-values strong');
+    await expect(room.first()).toHaveText('169 999,50 ₽');
+    await expect(room.last()).toHaveText('666 999,50 ₽');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/spending.png' });
+    const horizon = page.getByLabel('Период для расчёта трат');
+    await horizon.selectOption('THIRTY');
+    await expect(room.first()).toHaveText('169 999,50 ₽');
+    await horizon.selectOption('SALARY');
+    await page.getByLabel('Выберите ожидаемое поступление').selectOption({ index: 1 });
+    await expect(room.first()).toHaveText('0 ₽');
+    await horizon.selectOption('DATE');
+    await page.getByLabel('Последний день периода').fill('2027-01-15');
+    await expect(room.first()).toHaveText('0 ₽');
     await button('36 мес.').click();
     await expect(page.locator('.month-row')).toHaveCount(36);
     await page.locator('.month-row').nth(1).click();
@@ -303,6 +316,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await day.locator('.earlier').click();
     await expect(day.locator('.day-row strong').first()).toHaveText('72 000 ₽');
     await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
+    await expect(room.first()).toHaveText('66 999,50 ₽');
     await button('Счета').click();
   });
   await test.step('reuse a split purchase, filter by tag, and confirm two plans', async () => {

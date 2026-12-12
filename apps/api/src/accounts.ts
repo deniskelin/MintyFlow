@@ -51,6 +51,7 @@ export function balances(
       );
       return {
         ...row,
+        shortfalls: row.shortfalls.map((s) => ({ accountId: s.accountId, amount: String(s.amount) })),
         tags: op.tags,
         allocations: original.splits.map((s, i) => ({ categoryId: s.categoryId, amount: String(amounts[i]) })),
         splits: original.splits.map((s) => ({ categoryId: s.categoryId, amount: String(s.amount) })),

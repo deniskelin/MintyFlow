@@ -18,7 +18,7 @@ import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
-import { project } from '@mintyflow/core';
+import { project, spendingRoom } from '@mintyflow/core';
 import { reference } from './operations.js';
 
 const defaults = [
@@ -176,6 +176,50 @@ export class PortfoliosController {
       income: String(income),
       expense: String(expense),
     }));
+  }
+
+  @Get(':id/spending')
+  async spending(
+    @Headers('cookie') cookie: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('today') today: string,
+    @Query('through') through: string,
+    @Query('before') before?: string,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    dateOnly(today);
+    dateOnly(through);
+    const end = new Date(today);
+    end.setUTCMonth(end.getUTCMonth() + 36, 1);
+    if (through < today || Date.parse(through) >= end.getTime()) throw new BadRequestException();
+    const stop = reference({ before }, 'before');
+    const item = await this.db.$transaction(
+      (tx) =>
+        tx.portfolio.findFirst({
+          where: { ...accessible(userId), id, archived: false },
+          select: { minimum: true, types: typeQuery, operations: operationQuery },
+        }),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    if (!item) throw new NotFoundException();
+    if (
+      stop &&
+      !item.operations.some(
+        (o) => o.id === stop && o.kind === 'INCOME' && !o.closed && !o.cancelled && o.due === through,
+      )
+    )
+      throw new ConflictException();
+    const accounts = item.types.flatMap((type) =>
+      type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+    );
+    const result = spendingRoom(accounts, item.operations, today, through, item.minimum, stop ?? undefined);
+    return {
+      own: String(result.own),
+      withCredit: result.withCredit === null ? null : String(result.withCredit),
+      low: String(result.low),
+      lowDate: result.lowDate,
+      minimum: String(item.minimum),
+    };
   }
 
   @Post('skip')

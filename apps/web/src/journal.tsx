@@ -6,6 +6,7 @@ import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
 import { Forecast } from './forecast';
+import { Warning } from './spending';
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
@@ -29,6 +30,7 @@ function Icon({ path }: { path: string }) {
   );
 }
 export interface Entry {
+  shortfalls: { accountId: string; amount: string }[];
   tags: string[];
   allocations: { categoryId: string; amount: string }[];
   splits: { categoryId: string; amount: string }[];
@@ -538,6 +540,7 @@ export function Journal({
                               ' ' +
                               ru.lateDays}
                         </small>
+                        {single && <Warning item={single} row={row} />}
                       </span>
                     </span>
                     <span>

@@ -158,8 +158,18 @@ export function ledger<T extends LedgerAccount>(
       0n,
     );
     const income = event.kind === 'INCOME' ? event.delta : 0n;
+    const shortfalls: { accountId: string; amount: bigint }[] = [];
+    if (included) {
+      const debits = new Set(parts.flatMap((p) => (p.delta < 0n && p.accountId ? [p.accountId] : [])));
+      for (const id of debits) {
+        const a = forecast.get(id)!;
+        const available = a.balance + (a.base === 'CREDIT' ? a.limit : 0n);
+        if (a.base !== 'LOAN' && available < 0n) shortfalls.push({ accountId: id, amount: -available });
+      }
+    }
     return {
       ...event,
+      shortfalls,
       parts,
       included,
       income,
@@ -232,4 +242,57 @@ export function project(
     days.push({ date, open, low, close, income, expense });
   }
   return days;
+}
+
+export function spendingRoom(
+  inputs: LedgerAccount[],
+  operations: Operation[],
+  today: string,
+  through: string,
+  minimum: bigint,
+  beforeIncome?: string,
+) {
+  // Остаток на текущий момент уже включает проведённые сегодня платежи.
+  const { accounts, rows } = ledger(inputs, operations, today, today);
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const future = rows.filter((r) => r.included && r.at <= through && (!r.actual || r.date > today));
+  const start = totals(accounts, today);
+  let low = start.free,
+    lowDate = today,
+    combined = start.free + start.borrowed;
+  let credit = false,
+    unassigned = 0n,
+    index = 0;
+  function observe(date: string) {
+    const sum = totals(accounts, date);
+    const free = sum.free + unassigned;
+    if (free < low) {
+      low = free;
+      lowDate = date;
+    }
+    if (free + sum.borrowed < combined) combined = free + sum.borrowed;
+  }
+  horizon: for (let time = Date.parse(today); time <= Date.parse(through); time += 86400000) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    credit ||= accounts.some(
+      (a) =>
+        a.base === 'CREDIT' &&
+        a.opening <= date &&
+        (!a.archivedOn || date < a.archivedOn) &&
+        effective(a.rules, date)?.creditMode === 'LIMIT' &&
+        flagsAt(a.base, a.typeRules, a.rules, date).free,
+    );
+    observe(date);
+    while (index < future.length && future[index].at === date) {
+      const row = future[index++];
+      if (row.id === beforeIncome && !row.actual) break horizon;
+      for (const part of row.parts) {
+        if (part.accountId) byId.get(part.accountId)!.balance += part.delta;
+        else unassigned += part.delta;
+      }
+      observe(date);
+    }
+  }
+  const room = (value: bigint) => (value > minimum ? value - minimum : 0n);
+  return { own: room(low), withCredit: credit ? room(combined) : null, low, lowDate };
 }

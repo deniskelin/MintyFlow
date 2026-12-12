@@ -5,6 +5,7 @@ import { ru } from './ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './forecast.css';
+import { Spending, Warning } from './spending';
 
 type Day = { date: string; open: string; close: string; low: string; income: string; expense: string };
 function money(value: string) {
@@ -79,6 +80,7 @@ export function Forecast({
   const eligible = (r: Entry) => !r.actual && r.paid === '0' && r.at === r.date;
   return (
     <>
+      {single && !single.archived && <Spending item={single} open={open} title={title} />}
       <div className="ledger-filters">
         <div className="switcher">
           {[12, 24, 36].map((n) => (
@@ -139,6 +141,9 @@ export function Forecast({
                         {ru.gap} · {lowest.date.slice(8)}
                       </small>
                     )}
+                    {single && BigInt(lowest.low) >= 0n && BigInt(lowest.low) < BigInt(single.minimum) && (
+                      <small className="below-floor">{ru.belowMinimum}</small>
+                    )}
                   </span>
                   {money(lowest.low)}
                   {money(last.close)}
@@ -179,6 +184,7 @@ export function Forecast({
                                     <small>
                                       {r.actual ? ru.performed : ru.plannedStatus} · {rubles(r.delta)}
                                     </small>
+                                    {single && <Warning item={single} row={r} />}
                                   </span>
                                   {money(r.free)}
                                 </button>

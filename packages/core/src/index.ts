@@ -345,3 +345,4 @@ export function spendingRoom(
   const room = (value: bigint) => (value > minimum ? value - minimum : 0n);
   return { own: room(low), withCredit: credit ? room(combined) : null, low, lowDate };
 }
+export * from './analytics';

@@ -1,0 +1,118 @@
+.reports {
+  min-width: 0;
+  margin-top: 12px;
+}
+.report-controls,
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.report-controls select {
+  grid-column: 1/-1;
+}
+.report-controls :is(input, label, select) {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.report-controls input {
+  padding: 7px;
+  margin-top: 5px;
+}
+.report-grid .sheet {
+  margin: 0;
+  min-width: 0;
+}
+.report-grid .figure,
+.reports .bar-set {
+  display: grid;
+  text-align: left;
+  margin: 0;
+  padding: 14px;
+  gap: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+}
+.report-grid .figure:hover,
+.reports .bar-set:hover {
+  background: var(--accent-soft);
+}
+.report-grid .figure strong {
+  font-size: 20px;
+}
+.reports .bar-set {
+  margin-bottom: 10px;
+}
+.reports .bar-set i {
+  height: 8px;
+  display: block;
+  border-radius: 4px;
+}
+.comparison {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+  font-size: 14px;
+}
+.comparison summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reports .ring {
+  width: 160px;
+  display: block;
+  margin: auto;
+}
+.reports :is(circle, rect) {
+  cursor: pointer;
+}
+.trend {
+  height: 190px;
+  width: 100%;
+  background: repeating-linear-gradient(transparent 0 46px, var(--border) 46px 47px);
+}
+.trend-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.trend-keys button {
+  width: auto;
+  font-size: 13px;
+  padding: 8px;
+}
+.trend-keys button[aria-pressed='false'] {
+  opacity: 0.6;
+}
+.reports progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--accent);
+  margin-top: 6px;
+}
+.reports small {
+  display: block;
+  margin: 10px 0;
+}
+@media (max-width: 650px) {
+  .report-grid .sheet {
+    grid-column: 1/-1;
+  }
+  .report-grid .figure {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .report-grid .figure strong {
+    font-size: 16px;
+  }
+  .report-controls input {
+    font-size: 12px;
+    padding: 4px;
+  }
+}

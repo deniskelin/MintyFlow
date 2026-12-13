@@ -238,7 +238,9 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
   const [error, setError] = useState('');
   const home = useHome(viewerId);
   const [jump, setJump] = useState<Jump>();
-  const [current, select] = useState<string>(home.settings.start === 'accounts' ? 'accounts' : 'overview');
+  const [current, select] = useState<string>(
+    home.settings.start === 'accounts' || home.settings.start === 'analytics' ? home.settings.start : 'overview',
+  );
   const [journal, setJournal] = useState<'operations' | 'forecast' | undefined>(
     home.settings.start === 'operations' || home.settings.start === 'forecast' ? home.settings.start : undefined,
   );
@@ -299,7 +301,7 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
       </section>
     );
   if (!data) return <p role="status">{ru.wait}</p>;
-  const overview = current === 'overview' || (!current && data.portfolios.length > 1);
+  const overview = current === 'analytics' || current === 'overview' || (!current && data.portfolios.length > 1);
   const bin = <Bin trash={data.trash} reload={reload} />;
   return (
     <>
@@ -334,7 +336,11 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
             <button className="secondary journal-link" onClick={() => setJournal('operations')}>
               {ru.operations}
             </button>
-            <button className="plain" aria-pressed={overview} onClick={() => select('overview')}>
+            <button
+              className="plain"
+              aria-pressed={overview && current !== 'analytics'}
+              onClick={() => select('overview')}
+            >
               {ru.overview}
             </button>
             <div className="choices">
@@ -356,6 +362,7 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
           </aside>
           {overview ? (
             <Overview
+              analytics={current === 'analytics'}
               home={home}
               go={(target) => {
                 setJump(target);

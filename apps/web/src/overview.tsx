@@ -2,10 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, rubles } from './finance';
 import { CreditSummary } from './bank';
+import { Analytics } from './analytics';
 import { Dashboard, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 
 export function Overview({
+  analytics,
   home,
   go,
   data,
@@ -14,6 +16,7 @@ export function Overview({
   reload,
   select,
 }: {
+  analytics: boolean;
   home: HomeProps['home'];
   go: HomeProps['go'];
   data: Data;
@@ -42,7 +45,7 @@ export function Overview({
     <div>
       <section className="sheet home-title">
         <div className="line">
-          <h1>{ru.home}</h1>
+          <h1>{analytics ? ru.analytics : ru.home}</h1>
           {active.length > 0 && (
             <button
               className="secondary"
@@ -58,39 +61,50 @@ export function Overview({
 
         <div className="line">
           <span>{data.allSelected ? ru.allPortfolios : data.selection.length + ' / ' + active.length}</span>
-          <label className="as-of">
-            {ru.onDate}
-            <input
-              type="date"
-              value={date}
-              onChange={(event) => {
-                if (event.target.value) changeDate(event.target.value);
-              }}
-            />
-          </label>
+          <button className="plain" onClick={() => select(analytics ? 'overview' : 'analytics')}>
+            {analytics ? ru.home : ru.analytics}
+          </button>
+          {!analytics && (
+            <label className="as-of">
+              {ru.onDate}
+              <input
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  if (event.target.value) changeDate(event.target.value);
+                }}
+              />
+            </label>
+          )}
         </div>
       </section>
-      <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date }} />
-      <CreditSummary date={date} items={active.filter((p) => data.selection.includes(p.id))} />
-      <section className="sheet">
-        <h2>{ru.flags.free}</h2>
-        {!data.selection.length && <p>{ru.noSelection}</p>}
-        {active
-          .filter((p) => data.selection.includes(p.id))
-          .map((p) => {
-            const free = BigInt(p.totals.free);
-            const warning = free < 0n ? ru.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
-            return (
-              <button key={p.id} className="plain account-row" onClick={() => select(p.id)}>
-                <span>
-                  {p.name}
-                  {warning && <small className="error">⚠ {warning}</small>}
-                </span>
-                <strong>{rubles(p.totals.free)}</strong>
-              </button>
-            );
-          })}
-      </section>
+      {analytics ? (
+        <Analytics data={data} date={date} key={data.selection.join()} go={go} />
+      ) : (
+        <>
+          <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date }} />
+          <CreditSummary date={date} items={active.filter((p) => data.selection.includes(p.id))} />
+          <section className="sheet">
+            <h2>{ru.flags.free}</h2>
+            {!data.selection.length && <p>{ru.noSelection}</p>}
+            {active
+              .filter((p) => data.selection.includes(p.id))
+              .map((p) => {
+                const free = BigInt(p.totals.free);
+                const warning = free < 0n ? ru.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
+                return (
+                  <button key={p.id} className="plain account-row" onClick={() => select(p.id)}>
+                    <span>
+                      {p.name}
+                      {warning && <small className="error">⚠ {warning}</small>}
+                    </span>
+                    <strong>{rubles(p.totals.free)}</strong>
+                  </button>
+                );
+              })}
+          </section>
+        </>
+      )}
       {selection && (
         <Dialog close={() => setSelection(undefined)}>
           <h2>{ru.choosePortfolios}</h2>

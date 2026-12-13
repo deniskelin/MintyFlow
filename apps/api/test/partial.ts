@@ -48,16 +48,26 @@ export function partialTests(cookie: () => string) {
     const refundId = (await result.json()).id;
     expect((await call(path + '/operations/' + refundId + '/confirm', refund)).ok).toBe(true);
     expect((await state()).totals.free).toBe('59000000');
+    const report = async () =>
+      (await call('/analytics?portfolio=' + id + '&from=2026-12-01&to=2026-12-31&today=2026-12-12')).json();
+    expect((await report()).stats).toMatchObject({ income: '0', expense: '1000000', flow: '-1000000', load: null });
     const pair = await (
       await call('/transfers', { from: a.id, to: c.id, transfer: 'REPAY', amount: '26000000', date, fee: '5000' })
     ).json();
     const confirm = '/transfers/' + pair.group + '/confirm';
     expect((await call(confirm, { date, amount: '10000000', remainder: 'KEEP' })).ok).toBe(true);
+    const firstReport = await report();
+    expect(firstReport.lines.find((r: { kind: string }) => r.kind === 'TRANSFER_OUT')).toMatchObject({
+      plan: '26000000',
+      fact: '10000000',
+      remaining: '16000000',
+    });
     expect(
       (await call(confirm, { date, amount: '12000000', expectedPaid: '10000000', remainder: 'KEEP', from: b.id }))
         .ok,
     ).toBe(true);
     expect((await call(confirm, { date, amount: '4000000', expectedPaid: '22000000' })).ok).toBe(true);
+    expect((await report()).stats).toMatchObject({ service: '26005000', cost: '5000', expense: '1005000' });
     const final = await state();
     expect(final.totals).toMatchObject({ free: '32995000', net: '32995000' });
     expect(final.accounts.find((x: { id: string }) => x.id === b.id).balance).toBe('20000000');

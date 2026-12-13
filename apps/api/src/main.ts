@@ -17,6 +17,7 @@ import { ToolsController } from './operation-tools.js';
 import { CreditController } from './credit.js';
 import { CalendarController } from './calendar.js';
 import { SeriesController } from './series.js';
+import { AnalyticsController } from './analytics.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
 
@@ -55,6 +56,7 @@ class HealthController {
     SeriesController,
     HistoryController,
     MovesController,
+    AnalyticsController,
   ],
   providers: [Database, Access],
 })

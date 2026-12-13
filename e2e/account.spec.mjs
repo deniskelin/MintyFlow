@@ -107,6 +107,11 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
     await tab('Сводный обзор').click();
     await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+    const dateField = page.locator('.home-title .as-of input');
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await expect(dateField).toHaveCSS('color-scheme', colorScheme);
+    }
     await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
     await button('⚙ Настроить главную').click();
     await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');

@@ -332,12 +332,14 @@ select {
   gap: 8px;
   font-weight: 400;
 }
-.as-of input {
-  margin: 0;
+.summary .as-of input {
   background: #ffffff14;
   border-color: #ffffff66;
   color: white;
   color-scheme: dark;
+}
+.as-of input {
+  margin: 0;
   min-height: 36px;
   font-size: 14px;
   width: auto;

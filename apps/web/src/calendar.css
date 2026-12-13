@@ -1,5 +1,6 @@
 .cal-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 8px;
   position: sticky;
   bottom: 0;
@@ -13,6 +14,7 @@
 }
 .cal-actions .plain {
   width: auto;
+  white-space: nowrap;
 }
 .cal-gaps summary.cal-risk {
   padding: 10px 12px;

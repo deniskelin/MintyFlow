@@ -273,6 +273,45 @@ export class PortfoliosController {
     });
   }
 
+  @Get('spending')
+  async combinedSpending(
+    @Headers('cookie') cookie: string,
+    @Query('today') today: string,
+    @Query('through') through: string,
+  ) {
+    const { user } = await this.access.require(cookie);
+    dateOnly(today);
+    dateOnly(through);
+    const end = new Date(today);
+    end.setUTCMonth(end.getUTCMonth() + 36, 1);
+    if (through < today || Date.parse(through) >= end.getTime()) throw new BadRequestException();
+    await ensureSeries(this.db, user.id);
+    await ensureCredits(this.db, user.id);
+    const items = await this.db.$transaction(
+      (tx) =>
+        tx.portfolio.findMany({
+          where: {
+            ...accessible(user.id),
+            archived: false,
+            id: user.selection.length ? { in: user.selection } : undefined,
+          },
+          select: { minimum: true, types: typeQuery, operations: operationQuery },
+        }),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const accounts = items.flatMap((p) =>
+      p.types.flatMap((type) => type.accounts.map((a) => ({ ...a, base: type.base, typeRules: type.rules }))),
+    );
+    const minimum = items.reduce((sum, p) => sum + p.minimum, 0n);
+    const result = spendingRoom(
+      accounts,
+      items.flatMap((p) => p.operations),
+      today,
+      through,
+      minimum,
+    );
+    return { own: String(result.own), low: String(result.low), lowDate: result.lowDate, minimum: String(minimum) };
+  }
   @Get(':id/spending')
   async spending(
     @Headers('cookie') cookie: string,

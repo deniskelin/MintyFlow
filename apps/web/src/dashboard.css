@@ -1,0 +1,133 @@
+.home-title h1 {
+  font-size: clamp(18px, 2vw, 24px);
+  margin: 0;
+}
+.home-title .line {
+  flex-wrap: wrap;
+}
+.home-tools,
+.notice,
+.widget-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.home-tools button,
+.widget-option button,
+.widget-option select,
+.notice button {
+  width: auto;
+  margin: 0;
+  font-size: 13px;
+  min-height: 36px;
+  padding: 6px 9px;
+}
+.widget-option {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.widget-option label {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  min-width: 110px;
+}
+.widget-option button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.home-grid.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 6px 0 16px;
+}
+.home-grid.metrics > .tile {
+  min-width: 0;
+  grid-column: span 1;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.home-grid.metrics > .wide {
+  grid-column: span 2;
+}
+.tile button.stat {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  text-align: left;
+  padding: 16px;
+  display: grid;
+  gap: 9px;
+  justify-items: start;
+  color: inherit;
+  font-size: 13px;
+  border-radius: 13px;
+}
+.home-grid.metrics .tile button.stat strong {
+  font-size: clamp(17px, 1.65vw, 24px);
+  margin: 0;
+}
+.tile button.stat small {
+  font-weight: 400;
+  margin: 0;
+  color: inherit;
+  opacity: 0.8;
+}
+.home-grid.metrics > .tile-free,
+.tile-free button.stat:hover {
+  background: linear-gradient(120deg, #045d50, #087f65);
+  color: white;
+}
+.home-grid.metrics > .tile-chart {
+  align-self: start;
+}
+.tile .cal-chart {
+  margin: 0;
+  border: none;
+}
+.tile h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.tile-next,
+.tile-attention {
+  padding: 14px;
+}
+.notice button:first-child {
+  text-align: left;
+  flex: 1;
+}
+.notice + .notice {
+  border-top: 1px solid var(--border);
+}
+[data-density='compact'] .workspace :is(.sheet, .stat, .cal-box, .tile-next, .tile-attention) {
+  padding: 9px;
+}
+[data-density='roomy'] .workspace :is(.sheet, .stat, .cal-box, .tile-next, .tile-attention) {
+  padding: 21px;
+}
+[data-density='compact'] .workspace .home-grid {
+  gap: 6px;
+}
+[data-density='roomy'] .workspace .home-grid {
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .home-grid.metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tile button.stat {
+    padding: 12px;
+    font-size: 12px;
+  }
+  .home-title .line button {
+    padding: 7px;
+    min-height: 34px;
+    font-size: 12px;
+  }
+}

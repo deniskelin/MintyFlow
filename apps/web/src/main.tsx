@@ -99,6 +99,7 @@ function App() {
 
 const theme = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
+  if (document.documentElement.dataset.mode && document.documentElement.dataset.mode !== 'system') return;
   document.documentElement.dataset.theme = theme.matches ? 'dark' : 'light';
 }
 theme.addEventListener('change', applyTheme);

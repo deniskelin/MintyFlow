@@ -86,8 +86,18 @@ function Totals({ days }: { days: Day[] }) {
     </details>
   );
 }
-function Chart({ days, minimum, select }: { days: Day[]; minimum: bigint; select: (d: string) => void }) {
-  const [length, set] = useState(1),
+export function Chart({
+  days,
+  minimum,
+  select,
+  initialLength = 1,
+}: {
+  initialLength?: number;
+  days: Day[];
+  minimum: bigint;
+  select: (d: string) => void;
+}) {
+  const [length, set] = useState(initialLength),
     [hover, point] = useState('');
   const last = shift(days[0].date, 'month', length);
   const shown = days.filter((d) => d.date < last);

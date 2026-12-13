@@ -7,6 +7,7 @@ import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards, type CreditReport } from './credit';
 import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation, type Entry } from './journal';
+import { useHome, type Jump } from './dashboard';
 import type { Template } from './operation-tools';
 
 type Category = { id: string; name: string; archived: boolean };
@@ -235,8 +236,12 @@ function Details({
 export function Workspace({ invite, viewerId }: { invite: string; viewerId: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
-  const [current, select] = useState('');
-  const [journal, setJournal] = useState<'operations' | 'forecast'>();
+  const home = useHome(viewerId);
+  const [jump, setJump] = useState<Jump>();
+  const [current, select] = useState<string>(home.settings.start === 'accounts' ? 'accounts' : 'overview');
+  const [journal, setJournal] = useState<'operations' | 'forecast' | undefined>(
+    home.settings.start === 'operations' || home.settings.start === 'forecast' ? home.settings.start : undefined,
+  );
   const [date, changeDate] = useState(today);
   const [loadedDate, setLoadedDate] = useState(date);
   const [editor, edit] = useState<Editor>();
@@ -303,12 +308,14 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
         <Journal
           viewerId={viewerId}
           initialPage={journal}
+          jump={jump}
           data={data}
           date={loadedDate}
           initial={overview ? '' : selected.id}
           exit={(id) => {
             select(id);
             setJournal(undefined);
+            setJump(undefined);
           }}
           reload={reload}
         />
@@ -348,7 +355,18 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
             {bin}
           </aside>
           {overview ? (
-            <Overview data={data} date={loadedDate} changeDate={changeDate} reload={reload} select={select} />
+            <Overview
+              home={home}
+              go={(target) => {
+                setJump(target);
+                setJournal(target.entry ? 'operations' : 'forecast');
+              }}
+              data={data}
+              date={loadedDate}
+              changeDate={changeDate}
+              reload={reload}
+              select={select}
+            />
           ) : (
             <Details
               key={selected.id + selected.role + selected.archived}

@@ -1,0 +1,492 @@
+import { useEffect, useState } from 'react';
+import { today } from './accounts';
+import { Chart, type Day } from './calendar';
+import { Dialog, finance, rubles } from './finance';
+import { details, type Entry } from './journal';
+import { ru } from './ru';
+import type { Data } from './workspace';
+import './dashboard.css';
+
+const names = {
+  free: ru.flags.free,
+  room: ru.spendable,
+  net: ru.flags.net,
+  gap: ru.homeNext,
+  savings: ru.flags.savings,
+  debt: ru.calMetrics.debt,
+  limit: ru.homeLimit,
+  end: ru.homeEnd,
+  chart: ru.calChart,
+  attention: ru.attention,
+  next: ru.upcoming,
+};
+type Key = keyof typeof names;
+const keys = Object.keys(names) as Key[];
+type Settings = {
+  theme: keyof typeof ru.themes;
+  density: keyof typeof ru.densityOptions;
+  start: keyof typeof ru.homeSections;
+  order: Key[];
+  hidden: Key[];
+  wide: Key[];
+  period: Partial<Record<Key, number>>;
+  later: Record<string, string>;
+};
+const defaults: Settings = {
+  theme: 'system',
+  density: 'normal',
+  start: 'overview',
+  order: keys,
+  hidden: [],
+  wide: ['chart', 'next', 'attention'],
+  period: { gap: 12 },
+  later: {},
+};
+export function useHome(id: string) {
+  const key = 'minty-home-1-' + id;
+  const [settings, set] = useState<Settings>(() => {
+    try {
+      return { ...defaults, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
+    } catch {
+      return defaults;
+    }
+  });
+  useEffect(() => {
+    const root = document.documentElement.dataset;
+    root.mode = settings.theme;
+    root.density = settings.density;
+    const system = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    root.theme = settings.theme === 'system' ? system() : settings.theme;
+    try {
+      localStorage.setItem(key, JSON.stringify(settings));
+    } catch {
+      /* Хранилище отключено. */
+    }
+    return () => {
+      delete root.mode;
+      delete root.density;
+      root.theme = system();
+    };
+  }, [settings, key]);
+  return { settings, patch: (change: Partial<Settings>) => set((s) => ({ ...s, ...change })) };
+}
+export type Jump = { date: string; entry?: Entry };
+export type HomeProps = {
+  data: Data;
+  date: string;
+  home: ReturnType<typeof useHome>;
+  select: (id: string) => void;
+  go: (target: Jump) => void;
+};
+export const formatDay = (d: string) =>
+  new Date(d).toLocaleDateString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const amount = (v: bigint) => rubles(String(v));
+const toggle = (list: Key[], key: Key) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
+export function Dashboard({ data, date, home: { settings: s, patch }, select, go }: HomeProps) {
+  const [modal, open] = useState<Key | 'settings' | 'search'>(),
+    [query, search] = useState(''),
+    [more, expand] = useState(false);
+  const [days, show] = useState<Day[]>([]),
+    [room, setRoom] = useState<{ own: string; low: string; minimum: string; lowDate: string }>(),
+    [error, fail] = useState(false);
+  const scope = data.portfolios.filter((p) => data.selection.includes(p.id)),
+    accounts = scope.flatMap((p) =>
+      p.accounts
+        .filter((a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn))
+        .map((a) => ({ ...a, base: p.types.find((t) => t.id === a.typeId)?.base })),
+    );
+  const month = date.slice(0, 7) + '-01';
+  const through = (k: Key) => {
+    const end = new Date(month);
+    end.setUTCMonth(end.getUTCMonth() + (s.period[k] ?? 1), 0);
+    return end.toISOString().slice(0, 10);
+  };
+  const end = through('room');
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      finance('/forecast?metric=free&months=12&start=' + month + '&today=' + today()),
+      finance('/spending?today=' + date + '&through=' + end),
+    ])
+      .then(([d, r]) => {
+        if (active) {
+          show(d);
+          setRoom(r);
+          fail(false);
+        }
+      })
+      .catch(() => {
+        if (active) fail(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [data, month, date, end]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        search('');
+        open('search');
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  const gap = days.find((d) => d.date >= date && d.date <= through('gap') && BigInt(d.freeLow) < 0n);
+  const minimum = scope.reduce((n, p) => n + BigInt(p.minimum), 0n);
+  const value = (k: Key, a: (typeof accounts)[number]) => {
+    const b = BigInt(a.balance);
+    if (k === 'debt') return (a.base === 'LOAN' || a.base === 'CREDIT') && b < 0n ? -b : 0n;
+    if (k === 'free' && a.base === 'CREDIT' && a.rule.creditMode !== 'BALANCE' && b < 0n) return 0n;
+    if (k === 'limit') {
+      const left = BigInt(a.limit) + (b < 0n ? b : 0n);
+      return a.base === 'CREDIT' && left > 0n ? left : 0n;
+    }
+    return (k === 'free' || k === 'net' || k === 'savings') && a.flags[k] ? b : 0n;
+  };
+  const total = (k: Key) => amount(accounts.reduce((n, a) => n + value(k, a), 0n));
+  const closing = days.find((d) => d.date === through('end'));
+  const values: Partial<Record<Key, string>> = {
+    free: rubles(data.summary.free),
+    room: room && rubles(room.own),
+    net: rubles(data.summary.net),
+    gap: gap ? amount(-BigInt(gap.freeLow)) : days.length ? ru.homeNoGap : undefined,
+    savings: rubles(data.summary.savings),
+    debt: total('debt'),
+    limit: total('limit'),
+    end: closing && rubles(closing.close),
+  };
+  const rows = data.rows;
+  const title = (r: Entry) =>
+    details(
+      r,
+      scope.find((p) => p.id === r.portfolioId)!,
+    );
+  const pending = rows.filter((r) => !r.actual && !r.cancelled);
+  const alerts: { id: string; text: string; action: () => void; rank: number }[] = [];
+  const notify = (id: string, text: string, action: () => void, rank: number) => {
+    if (s.later[id] !== today()) alerts.push({ id, text, action, rank });
+  };
+  if (gap)
+    notify(
+      'gap' + gap.date,
+      ru.gap + ' · ' + formatDay(gap.date) + ' · ' + rubles(gap.freeLow),
+      () => go({ date: gap.date }),
+      0,
+    );
+  for (const entry of pending) {
+    if (entry.date > through('attention')) continue;
+    const warning = entry.shortfalls.length
+      ? ru.calShort
+      : entry.date < date
+        ? ru.overdueOp
+        : entry.date === date && entry.kind === 'INCOME'
+          ? ru.homePending
+          : '';
+    if (warning)
+      notify(
+        entry.id,
+        warning + ' · ' + title(entry).title + ' · ' + formatDay(entry.date),
+        () => go({ entry, date: entry.date }),
+        entry.shortfalls.length ? 1 : 2,
+      );
+  }
+  for (const p of scope) {
+    for (const report of p.credits) {
+      const a = p.accounts.find((a) => a.id === report.id);
+      for (const code of report.alerts)
+        if (a?.credit?.alerts?.includes(code) ?? true)
+          notify(
+            report.id + code,
+            a?.name + ' · ' + ru.alertKinds[code as keyof typeof ru.alertKinds],
+            () => select(p.id),
+            3,
+          );
+    }
+    if (p.calendar.offer) notify('calendar' + p.id, p.name + ' · ' + ru.calendarOffer, () => select(p.id), 4);
+  }
+  alerts.sort((a, b) => a.rank - b.rank);
+  const term = query.trim().toLowerCase();
+  const found = rows
+    .filter((r) => {
+      const t = title(r);
+      return [t.title, t.line, t.account, r.comment, ...r.tags, r.seriesId ? ru.seriesSlot : '']
+        .join(' ')
+        .toLowerCase()
+        .includes(term);
+    })
+    .slice(0, 25);
+  const matches = scope.filter((p) =>
+    [p.name, ...p.accounts.map((a) => a.name), ...p.categories.map((c) => c.name)].some((v) =>
+      v.toLowerCase().includes(term),
+    ),
+  );
+  function move(from: Key, to: Key) {
+    const order = [...s.order];
+    order.splice(order.indexOf(from), 1);
+    order.splice(s.order.indexOf(to), 0, from);
+    patch({ order });
+  }
+  return (
+    <div className="home">
+      <div className="home-tools">
+        <button
+          className="plain"
+          onClick={() => {
+            search('');
+            open('search');
+          }}
+        >
+          ⌕ {ru.homeSearch}
+        </button>
+        <button className="plain" onClick={() => open('settings')}>
+          ⚙ {ru.widgets}
+        </button>
+      </div>
+      {error && <p role="alert">{ru.connectionError}</p>}
+      <div className="home-grid metrics">
+        {s.order
+          .filter((k) => !s.hidden.includes(k))
+          .map((k) => (
+            <div
+              key={k}
+              className={'tile ' + (s.wide.includes(k) ? 'wide ' : '') + 'tile-' + k}
+              draggable
+              onDragStart={(e) => e.dataTransfer.setData('application/x-minty', k)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = e.dataTransfer.getData('application/x-minty') as Key;
+                if (keys.includes(from)) move(from, k);
+              }}
+            >
+              {k === 'chart' ? (
+                days.length > 0 && (
+                  <Chart
+                    days={days}
+                    initialLength={s.period.chart ?? 1}
+                    key={s.period.chart ?? 1}
+                    minimum={minimum}
+                    select={(date) => go({ date })}
+                  />
+                )
+              ) : k === 'attention' ? (
+                <>
+                  <h3>
+                    {ru.attention} · {alerts.length}
+                  </h3>
+                  {!alerts.length && <small>{ru.homeAll}</small>}
+                  {alerts.slice(0, more ? undefined : 4).map((n) => (
+                    <div className="notice" key={n.id}>
+                      <button className="plain" onClick={n.action}>
+                        {n.rank < 2 ? '⚠ ' : ''}
+                        {n.text}
+                      </button>
+                      <button
+                        className="plain"
+                        title={ru.later}
+                        aria-label={ru.later}
+                        onClick={() =>
+                          patch({
+                            later: {
+                              ...Object.fromEntries(Object.entries(s.later).filter(([, d]) => d === today())),
+                              [n.id]: today(),
+                            },
+                          })
+                        }
+                      >
+                        ◷
+                      </button>
+                    </div>
+                  ))}
+                  {!more && alerts.length > 4 && (
+                    <button className="plain" onClick={() => expand(true)}>
+                      {ru.homeMore}
+                    </button>
+                  )}
+                </>
+              ) : k === 'next' ? (
+                <>
+                  <h3>{ru.upcoming}</h3>
+                  {!pending.some((r) => r.date >= date && r.date <= through('next')) && (
+                    <small>{ru.noUpcoming}</small>
+                  )}
+                  {pending
+                    .filter((r) => r.date >= date && r.date <= through('next'))
+                    .slice(0, 8)
+                    .map((entry) => (
+                      <button
+                        key={entry.id}
+                        className="plain account-row"
+                        onClick={() => go({ date: entry.date, entry })}
+                      >
+                        <span>
+                          {title(entry).title}
+                          <small>{formatDay(entry.date)}</small>
+                        </span>
+                        {rubles(entry.delta)}
+                      </button>
+                    ))}
+                </>
+              ) : (
+                <button className="plain stat" onClick={() => open(k)}>
+                  <span>{names[k]}</span>
+                  <strong className={k === 'gap' && gap ? 'error' : ''}>{values[k] ?? '…'}</strong>
+                  <small>
+                    {k === 'gap' && gap
+                      ? formatDay(gap.date)
+                      : ['room', 'gap', 'end'].includes(k)
+                        ? ru.homeUntil + ' ' + formatDay(through(k))
+                        : formatDay(date)}
+                  </small>
+                </button>
+              )}
+            </div>
+          ))}
+      </div>
+      {modal && (
+        <Dialog close={() => open(undefined)}>
+          {modal === 'settings' ? (
+            <>
+              <h2>{ru.widgets}</h2>
+              {(
+                [
+                  ['theme', ru.homeTheme, ru.themes],
+                  ['density', ru.homeDensity, ru.densityOptions],
+                  ['start', ru.homeStart, ru.homeSections],
+                ] as const
+              ).map(([field, label, choices]) => (
+                <label key={field}>
+                  {label}
+                  <select value={s[field]} onChange={(e) => patch({ [field]: e.target.value })}>
+                    {Object.entries(choices).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              {s.order.map((key, i) => (
+                <div className="widget-option" key={key}>
+                  <label className="toggle">
+                    <input
+                      type="checkbox"
+                      checked={!s.hidden.includes(key)}
+                      onChange={() => patch({ hidden: toggle(s.hidden, key) })}
+                    />
+                    {names[key]}
+                  </label>
+                  <button
+                    className="plain"
+                    disabled={!i}
+                    aria-label={ru.moveEarlier + ' · ' + names[key]}
+                    onClick={() => move(key, s.order[i - 1])}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    className="plain"
+                    aria-label={s.wide.includes(key) ? ru.homeNarrow : ru.homeExpand}
+                    aria-pressed={s.wide.includes(key)}
+                    onClick={() => patch({ wide: toggle(s.wide, key) })}
+                  >
+                    ↔
+                  </button>
+                  {['gap', 'room', 'end', 'chart', 'next', 'attention'].includes(key) && (
+                    <select
+                      aria-label={ru.homeHorizon + ' · ' + names[key]}
+                      value={s.period[key] ?? 1}
+                      onChange={(e) => patch({ period: { ...s.period, [key]: Number(e.target.value) } })}
+                    >
+                      {[1, 3, 6, 12].map((n) => (
+                        <option key={n} value={n}>
+                          {n} {ru.monthsShort}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ))}
+              <button
+                className="secondary"
+                onClick={() => patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period })}
+              >
+                {ru.homeReset}
+              </button>
+              <button onClick={() => open(undefined)}>{ru.close}</button>
+            </>
+          ) : modal === 'search' ? (
+            <>
+              <h2>{ru.homeSearch}</h2>
+              <input
+                autoFocus
+                type="search"
+                aria-label={ru.homeSearch}
+                value={query}
+                placeholder={ru.homeSearchHint}
+                onChange={(e) => search(e.target.value)}
+              />
+              {ru.forecast.toLowerCase().includes(term) && (
+                <button className="plain" onClick={() => go({ date })}>
+                  {ru.forecast}
+                </button>
+              )}
+              {matches.map((p) => (
+                <button className="plain" key={p.id} onClick={() => select(p.id)}>
+                  {p.name} · {ru.accounts}
+                </button>
+              ))}
+              {found.map((entry, i) => (
+                <button className="plain account-row" key={i} onClick={() => go({ entry, date: entry.date })}>
+                  {title(entry).title} · {formatDay(entry.date)} · {rubles(entry.delta)}
+                </button>
+              ))}
+              {!matches.length && !found.length && term && !ru.forecast.toLowerCase().includes(term) && (
+                <p>{ru.homeNoResults}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <h2>{names[modal]}</h2>
+              <h3>{values[modal]}</h3>
+              {modal === 'room' && room ? (
+                <p>
+                  {ru.intradayLow} · {formatDay(room.lowDate)} · {rubles(room.low)}
+                  <br />
+                  {ru.minimum} · {rubles(room.minimum)}
+                </p>
+              ) : modal === 'gap' || modal === 'end' ? null : (
+                accounts
+                  .filter((a) => value(modal, a) !== 0n)
+                  .map((a) => (
+                    <div key={a.id} className="cal-line">
+                      {a.name}
+                      <strong>{amount(value(modal, a))}</strong>
+                    </div>
+                  ))
+              )}
+              <button
+                onClick={() =>
+                  go({
+                    date:
+                      modal === 'gap'
+                        ? (gap?.date ?? date)
+                        : modal === 'end'
+                          ? (closing?.date ?? date)
+                          : modal === 'room'
+                            ? (room?.lowDate ?? date)
+                            : date,
+                  })
+                }
+              >
+                {ru.forecast}
+              </button>
+            </>
+          )}
+        </Dialog>
+      )}
+    </div>
+  );
+}

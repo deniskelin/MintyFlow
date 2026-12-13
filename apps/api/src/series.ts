@@ -10,7 +10,7 @@ import {
   UseGuards,
   NotFoundException,
 } from '@nestjs/common';
-import { workingDate, occurrences, type Schedule, type Pause } from '@mintyflow/core';
+import { scheduledDate, occurrences, type Schedule, type Pause } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { Database } from './database.js';
 import { writable, accessible, lock } from './portfolio-access.js';
@@ -239,7 +239,12 @@ export class SeriesController {
               await tx.operation.updateMany({ where, data: values });
               const calendar = await calendarFor(tx, portfolioId);
               for (const o of selected.filter((o) => o.exception)) {
-                const { date, provisional } = workingDate(o.scheduled!, series.schedule as Schedule, calendar);
+                const { date, provisional } = scheduledDate(
+                  o.scheduled!,
+                  o.slot!,
+                  series.schedule as Schedule,
+                  calendar,
+                );
                 await tx.operation.update({
                   where: { id: o.id },
                   data: { planned: date, due: date, provisional, manualDate: false },

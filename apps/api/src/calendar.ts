@@ -8,7 +8,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { calendarVersion, russianCalendar, workingDate, type Schedule } from '@mintyflow/core';
+import { calendarVersion, russianCalendar, scheduledDate, type Schedule } from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
 import { writable, permission } from './portfolio-access.js';
@@ -67,7 +67,7 @@ export class CalendarController {
         for (const o of rows) {
           const rule = o.series!.schedule as Schedule;
           if (rule.calendar !== 'RU') continue;
-          const { date, provisional } = workingDate(o.scheduled!, rule, calendar);
+          const { date, provisional } = scheduledDate(o.scheduled!, o.slot!, rule, calendar);
           if (o.due === date && o.provisional === provisional) continue;
           seriesIds.add(o.seriesId!);
           if (date !== o.due && !o.cancelled && !o.suspended)

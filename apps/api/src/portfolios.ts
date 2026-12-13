@@ -24,6 +24,70 @@ import { ensureCredits } from './credit.js';
 import { ensureSeries } from './series.js';
 import { reference } from './operations.js';
 
+export async function projectFor(
+  tx: Prisma.TransactionClient,
+  user: { id: string; selection: string[] },
+  start: string,
+  today: string,
+  count: string,
+  portfolio?: string,
+  metric?: string,
+) {
+  dateOnly(start);
+  dateOnly(today);
+  if (!start.endsWith('-01') || start > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
+    throw new BadRequestException();
+  const id = reference({ portfolio }, 'portfolio');
+  const portfolios = await tx.portfolio.findMany({
+    where: {
+      ...accessible(user.id),
+      ...(id ? { id } : { archived: false, id: user.selection.length ? { in: user.selection } : undefined }),
+    },
+    select: { types: typeQuery, operations: operationQuery },
+  });
+  if (id && !portfolios.length) throw new NotFoundException();
+  const accounts = portfolios.flatMap((p) =>
+    p.types.flatMap((type) =>
+      type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+    ),
+  );
+  if (
+    metric &&
+    !['free', 'available', 'savings', 'net', 'debt'].includes(metric) &&
+    !accounts.some((a) => a.id === metric)
+  )
+    throw new NotFoundException();
+  return project(
+    accounts,
+    portfolios.flatMap((p) => p.operations),
+    start,
+    Number(count),
+    today,
+    metric,
+  ).map(({ date, open, low, close, income, expense, steps, balances, freeLow, freeOpen, inflow, outflow }) => ({
+    ...(metric
+      ? {
+          steps: steps.map((s) => ({
+            ...s,
+            balance: String(s.balance),
+            free: String(s.free),
+            change: String(s.change),
+          })),
+          balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, String(v)])),
+          freeLow: String(freeLow),
+          freeOpen: String(freeOpen),
+          inflow: String(inflow),
+          outflow: String(outflow),
+        }
+      : {}),
+    date,
+    open: String(open),
+    low: String(low),
+    close: String(close),
+    income: String(income),
+    expense: String(expense),
+  }));
+}
 const defaults = [
   'Зарплата',
   'Другие доходы',
@@ -204,64 +268,9 @@ export class PortfoliosController {
     const { user } = await this.access.require(cookie);
     await ensureSeries(this.db, user.id);
     await ensureCredits(this.db, user.id);
-    dateOnly(start);
-    dateOnly(today);
-    if (!start.endsWith('-01') || start > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
-      throw new BadRequestException();
-    const id = reference({ portfolio }, 'portfolio');
-    const portfolios = await this.db.$transaction(
-      (tx) =>
-        tx.portfolio.findMany({
-          where: {
-            ...accessible(user.id),
-            ...(id ? { id } : { archived: false, id: user.selection.length ? { in: user.selection } : undefined }),
-          },
-          select: { types: typeQuery, operations: operationQuery },
-        }),
-      { isolationLevel: 'RepeatableRead' },
-    );
-    if (id && !portfolios.length) throw new NotFoundException();
-    const accounts = portfolios.flatMap((p) =>
-      p.types.flatMap((type) =>
-        type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
-      ),
-    );
-    if (
-      metric &&
-      !['free', 'available', 'savings', 'net', 'debt'].includes(metric) &&
-      !accounts.some((a) => a.id === metric)
-    )
-      throw new NotFoundException();
-    return project(
-      accounts,
-      portfolios.flatMap((p) => p.operations),
-      start,
-      Number(count),
-      today,
-      metric,
-    ).map(({ date, open, low, close, income, expense, steps, balances, freeLow, freeOpen, inflow, outflow }) => ({
-      ...(metric
-        ? {
-            steps: steps.map((s) => ({
-              ...s,
-              balance: String(s.balance),
-              free: String(s.free),
-              change: String(s.change),
-            })),
-            balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, String(v)])),
-            freeLow: String(freeLow),
-            freeOpen: String(freeOpen),
-            inflow: String(inflow),
-            outflow: String(outflow),
-          }
-        : {}),
-      date,
-      open: String(open),
-      low: String(low),
-      close: String(close),
-      income: String(income),
-      expense: String(expense),
-    }));
+    return this.db.$transaction((tx) => projectFor(tx, user, start, today, count, portfolio, metric), {
+      isolationLevel: 'RepeatableRead',
+    });
   }
 
   @Get(':id/spending')

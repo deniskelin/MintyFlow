@@ -1,4 +1,5 @@
 export type Schedule = {
+  shifts?: { from: string; days: number }[];
   start: string;
   unit: 'DAY' | 'WEEK' | 'MONTH' | 'NTH' | 'END' | 'YEAR' | 'DATES';
   interval: number;
@@ -22,6 +23,11 @@ const day = 86400000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
 const weekday = (time: number) => new Date(time).getUTCDay() || 7;
 const pad = (n: number) => String(n).padStart(2, '0');
+export function scheduledDate(scheduled: string, slot: string, rule: Schedule, calendar: Calendar) {
+  const result = workingDate(scheduled, rule, calendar);
+  const offset = (rule.shifts ?? []).reduce((sum, s) => (s.from <= slot ? sum + s.days : sum), 0);
+  return { ...result, date: iso(Date.parse(result.date) + offset * day) };
+}
 export function workingDate(
   scheduled: string,
   rule: Pick<Schedule, 'calendar' | 'weekend'>,
@@ -64,7 +70,7 @@ export function occurrences(
     if (time < start || time > stop || full()) return;
     if (!preserve.has(slot) && pauses.some((p) => p.from <= scheduled && (!p.until || scheduled <= p.until)))
       return;
-    result.push({ slot, scheduled, ...workingDate(scheduled, rule, calendar) });
+    result.push({ slot, scheduled, ...scheduledDate(scheduled, slot, rule, calendar) });
   }
   if (rule.unit === 'DATES') {
     for (const date of rule.dates) emit(Date.parse(date));

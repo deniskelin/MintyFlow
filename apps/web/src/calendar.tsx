@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { today, type Account } from './accounts';
-import { rubles } from './finance';
+import { rubles, finance, Dialog } from './finance';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { ru } from './ru';
@@ -37,6 +37,8 @@ type Props = {
   add?: (date: string) => void;
   single?: Portfolio;
   scope: Portfolio[];
+  moved: (undo: { path: string; id: string; undo: string }) => void;
+  months: number;
   canOrder: boolean;
   swap: (a: Entry, b: Entry) => Promise<void>;
 };
@@ -150,7 +152,181 @@ function Chart({ days, minimum, select }: { days: Day[]; minimum: bigint; select
     </details>
   );
 }
+type MoveResult = {
+  token: string;
+  days: Day[];
+  late: boolean;
+  count: number;
+  draws: { date: string; value: string; fee: string; blocked: boolean }[];
+};
+function MoveDialog({
+  row,
+  target,
+  calendar,
+  close,
+  minimum,
+}: {
+  row: Entry;
+  target: string;
+  calendar: Props;
+  close: () => void;
+  minimum: bigint;
+}) {
+  const [to, setDate] = useState(target),
+    [scope, setScope] = useState('ONE'),
+    [error, fail] = useState(''),
+    [busy, wait] = useState(false);
+  const [preview, setPreview] = useState<MoveResult>();
+  const path = '/' + row.portfolioId + '/calendar/move';
+  const { id, date: from } = row;
+  const { metric, single } = calendar;
+  const start = (to < from ? to : from).slice(0, 7) + '-01';
+  const current = today();
+  const combined = !single;
+  const valid = to.length === 10 && to !== from;
+  const months = Math.min(
+    36,
+    Math.max(calendar.months, Math.ceil(Math.abs(Date.parse(to) - Date.parse(from)) / (28 * 86400000)) + 1),
+  );
+  const request = { id, from, to, scope, start, today: current, metric, months, combined };
+  useEffect(() => {
+    let active = true;
+    if (valid)
+      finance(path, { id, from, to, scope, start, today: current, metric, months, combined })
+        .then((p) => {
+          if (active) setPreview(p);
+        })
+        .catch((e) => {
+          if (active) fail(e.message);
+        });
+    return () => {
+      active = false;
+    };
+  }, [valid, path, id, from, to, scope, start, current, metric, months, combined]);
+  const [month, select] = useState('');
+  const selected = month || to.slice(0, 7);
+  const days = preview?.days.filter((d) => d.date.startsWith(selected)) ?? [];
+  function reset() {
+    setPreview(undefined);
+    fail('');
+    select('');
+  }
+  return (
+    <Dialog
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      <h2>
+        {ru.calMove} · {calendar.title(row)}
+      </h2>
+      <label>
+        {ru.calTo}
+        <input
+          required
+          type="date"
+          disabled={busy}
+          value={to}
+          onChange={(e) => {
+            reset();
+            setDate(e.target.value);
+          }}
+        />
+      </label>
+      {row.seriesId && !row.exception && (
+        <label>
+          {ru.seriesScope}
+          <select
+            disabled={busy}
+            value={scope}
+            onChange={(e) => {
+              reset();
+              setScope(e.target.value);
+            }}
+          >
+            {Object.entries(ru.seriesScopes).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error ? (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      ) : valid && !preview ? (
+        <p role="status">{ru.calWaiting}</p>
+      ) : null}
+      {preview && (
+        <>
+          <h3>{ru.calPreview}</h3>
+          {preview.late && <p className="cal-risk">⚠ {ru.calLate}</p>}
+          {preview.count > 1 && (
+            <p>
+              {ru.calCount} · {preview.count}
+            </p>
+          )}
+          {preview.draws.map((draw, i) => (
+            <p key={i} className={draw.blocked ? 'cal-risk' : ''}>
+              {label(draw.date)} · {draw.blocked ? ru.calBlocked : ru.calDraw + ' ' + rubles(draw.value)}
+            </p>
+          ))}
+          {[from, to].map((date) => {
+            const old = calendar.days.find((d) => d.date === date),
+              next = preview.days.find((d) => d.date === date);
+            return (
+              next && (
+                <button className="plain cal-line" key={date} onClick={() => select(date.slice(0, 7))}>
+                  {label(date)} · {ru.intradayLow} {old && rubles(old.low) + ' → '}
+                  {rubles(next.low)} {BigInt(next.freeLow) < 0n ? '⚠' : ''}
+                </button>
+              )
+            );
+          })}
+          {days.length > 0 ? (
+            <>
+              <Chart
+                days={preview.days.filter((d) => d.date >= selected + '-01')}
+                minimum={metric === 'free' ? minimum : 0n}
+                select={(date) => select(date.slice(0, 7))}
+              />
+              <Totals days={days} />
+            </>
+          ) : (
+            <p className="error">{ru.badData}</p>
+          )}
+        </>
+      )}
+      <div className="cal-actions">
+        <button
+          disabled={!preview || !days.length || busy || !!error}
+          onClick={async () => {
+            if (!preview) return;
+            wait(true);
+            try {
+              const result = await finance(path, { ...request, confirm: preview.token });
+              calendar.moved({ id, path, undo: result.undo });
+              close();
+            } catch (e) {
+              fail((e as Error).message);
+              wait(false);
+            }
+          }}
+        >
+          {ru.calConfirm}
+        </button>
+        <button className="plain" disabled={busy} onClick={close}>
+          {ru.cancel}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
 export function Calendar(props: Props) {
+  const [move, setMove] = useState<{ row: Entry; target: string }>();
+  const dragging = useRef<Entry | undefined>(undefined);
   const { days, selected, metric, detail, view, rows, title, accounts, open, add, pickDay, chooseMonth, scope } =
     props;
   const [panel, setPanel] = useState(false);
@@ -209,7 +385,48 @@ export function Calendar(props: Props) {
     accounts.find((a) => a.id === entries.get(keyOf(s))?.accountId)?.name ?? ru.noAccount;
   const stop = () => clearTimeout(timer.current);
   const panelOpen = panel || view === 'day';
-  const gap = visible.find((d) => risk(d) === 'gap');
+  const gaps = visible.filter((d) => risk(d) === 'gap');
+  const movable = (r?: Entry) =>
+    !!r &&
+    !r.actual &&
+    !r.cancelled &&
+    r.paid === '0' &&
+    !r.follows &&
+    scope.some((p) => p.id === r.portfolioId && !p.archived && p.role !== 'VIEWER');
+  const drag = (row?: Entry) =>
+    movable(row)
+      ? {
+          draggable: true,
+          onDragStart: (e: React.DragEvent) => {
+            dragging.current = row;
+            e.dataTransfer.setData('text/plain', row!.id);
+          },
+          onDragEnd: () => {
+            dragging.current = undefined;
+          },
+        }
+      : {};
+  function drop(date: string, other?: Entry) {
+    const row = dragging.current;
+    dragging.current = undefined;
+    if (!row) return;
+    if (row.date !== date) setMove({ row, target: date });
+    else if (
+      props.canOrder &&
+      other &&
+      row.id !== other.id &&
+      !other.actual &&
+      other.paid === '0' &&
+      (!other.follows || other.follows !== row.group)
+    )
+      void props.swap(row, other);
+  }
+  const moveButton = (row: Entry) =>
+    movable(row) && (
+      <button className="secondary" onClick={() => setMove({ row, target: row.date })}>
+        {ru.calMove}
+      </button>
+    );
   const detailPanel = (
     <section className={'cal-box cal-panel' + (panelOpen ? ' expanded' : '')} aria-label={label(selected)}>
       <div className="cal-line">
@@ -229,7 +446,16 @@ export function Calendar(props: Props) {
           prev = entries.get(keyOf(current.steps[i - 1] ?? s));
         if (!row) return null;
         return (
-          <div key={i} className="cal-event">
+          <div
+            key={i}
+            className="cal-event"
+            {...drag(row)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              drop(selected, row);
+            }}
+          >
             <button className="plain" onClick={() => open(row)}>
               <span>
                 {name(s)}
@@ -242,6 +468,7 @@ export function Calendar(props: Props) {
                 {ru.closing} · {rubles(s.balance)}
               </small>
             </button>
+            {moveButton(row)}
             {props.canOrder &&
               i > 0 &&
               prev &&
@@ -325,6 +552,11 @@ export function Calendar(props: Props) {
                 <div
                   key={d.date}
                   data-date={d.date}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    drop(d.date);
+                  }}
                   data-risk={status}
                   aria-current={d.date === today() ? 'date' : undefined}
                   className={'cal-cell' + (d.date === selected ? ' selected' : '')}
@@ -370,7 +602,7 @@ export function Calendar(props: Props) {
                         </>
                       ) : (
                         d.steps.slice(0, 2).map((s, j) => (
-                          <span key={j}>
+                          <span key={j} {...drag(entries.get(keyOf(s)))}>
                             {name(s)} · {rubles(s.change)}
                             {detail === 'full' && (
                               <small>
@@ -416,10 +648,69 @@ export function Calendar(props: Props) {
             })}
           </div>
         )}
-        {gap && (
-          <button className="cal-risk plain" onClick={() => pick(gap.date)}>
-            ⚠ {label(gap.date)} · {ru.gap} · {rubles(gap.freeLow)} ›
-          </button>
+        {move && (
+          <MoveDialog
+            {...move}
+            minimum={minimum}
+            calendar={props}
+            close={() => {
+              setMove(undefined);
+              setPanel(false);
+            }}
+          />
+        )}
+        {gaps.length > 0 && (
+          <section className="cal-box cal-gaps">
+            <h3>
+              {ru.calGaps} · {gaps.length}
+            </h3>
+            {gaps.map((d) => {
+              const index = d.freeOpen === d.freeLow ? -1 : d.steps.findIndex((s) => s.free === d.freeLow);
+              const cause = d.steps[index];
+              const recovered = days.find(
+                (day) =>
+                  day.date >= d.date &&
+                  day.steps.some((s, i) => (day.date !== d.date || i > index) && BigInt(s.free) >= 0n),
+              );
+              const step = recovered?.steps.find((s, i) => (recovered !== d || i > index) && BigInt(s.free) >= 0n);
+              const other = accounts.filter(
+                (a) =>
+                  a.id !== (cause && entries.get(keyOf(cause))?.accountId) && BigInt(d.balances[a.id] ?? 0) > 0n,
+              );
+              return (
+                <details key={d.date}>
+                  <summary className="cal-risk">
+                    {label(d.date)} · {rubles(d.freeLow)} · {cause ? name(cause) : ru.calOpeningGap}
+                  </summary>
+                  <p>
+                    {recovered && step
+                      ? ru.calRecovered + ' · ' + label(recovered.date) + ' · ' + name(step)
+                      : ru.calNoRecovery}
+                  </p>
+                  {other.length > 0 && (
+                    <p>
+                      {ru.calOther} · {other.map((a) => a.name + ' ' + rubles(d.balances[a.id])).join(', ')}
+                    </p>
+                  )}
+                  {d.steps.map((s) => {
+                    const r = entries.get(keyOf(s));
+                    return (
+                      r &&
+                      movable(r) && (
+                        <div key={keyOf(s)} className="cal-event">
+                          {name(s)}
+                          {moveButton(r)}
+                        </div>
+                      )
+                    );
+                  })}
+                  <button className="plain" onClick={() => pick(d.date)}>
+                    {label(d.date)} ›
+                  </button>
+                </details>
+              );
+            })}
+          </section>
         )}
         <Chart
           days={days.filter((d) => d.date >= month + '-01')}

@@ -63,3 +63,13 @@ test('distinct occurrences survive collisions; holidays fall back to provisional
   assert.deepEqual(dates({ ...rule, weekend: 'NEAREST' }), ['2027-01-01', '2027-01-04', '2027-01-04']);
   assert.equal(occurrences({ ...rule, calendar: 'RU' }, end)[0].provisional, true);
 });
+test('calendar shifts follow original slots, including extensions after an absent day', () => {
+  const rule = {
+    ...base,
+    shifts: [
+      { from: '2027-02-31', days: 2 },
+      { from: '2027-03-31', days: -1 },
+    ],
+  };
+  assert.deepEqual(dates(rule), ['2027-01-31', '2027-03-02', '2027-04-01']);
+});

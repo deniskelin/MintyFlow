@@ -237,7 +237,7 @@ async function syncPayment(
 function lastStatement(account: Account) {
   return (account.statements as { date: string; at: string }[]).at(-1);
 }
-async function calculate(tx: Tx, portfolioId: string, account: Account) {
+export async function calculate(tx: Tx, portfolioId: string, account: Account) {
   const t = policy(account.credit as Input, (account.credit as Policy).authorId);
   const rows = await tx.operation.findMany({
     where: {

@@ -89,6 +89,25 @@ export function forecastTests(cookie: () => string) {
     expect((await call(spending + '2026-12-10')).status).toBe(400);
     expect((await call(spending + '2030-01-01')).status).toBe(400);
     const { rows } = await state();
+    const move = {
+      id: rows[3].id,
+      from: '2026-12-13',
+      to: '2026-12-14',
+      start: '2026-12-01',
+      today: '2026-12-12',
+      metric: 'free',
+      months: 1,
+    };
+    const endpoint = path + '/calendar/move';
+    const preview = await (await call(endpoint, move)).json();
+    expect(preview.days[12].low).toBe('15000000');
+    expect((await (await call(url)).json())[12].low).toBe('-5000000');
+    const { undo } = await (await call(endpoint, { ...move, confirm: preview.token })).json();
+    expect((await (await call(url)).json())[12].low).toBe('15000000');
+    expect((await call(endpoint, { ...move, confirm: preview.token })).status).toBe(409);
+    expect((await call(endpoint, { id: move.id, undo })).ok).toBe(true);
+    expect((await call(endpoint, { id: move.id, undo })).status).toBe(409);
+    expect((await (await call(url)).json())[12].low).toBe('-5000000');
     const swap = (a: number, b: number) =>
       call(path + '/operations/order', {
         first: rows[a].id,

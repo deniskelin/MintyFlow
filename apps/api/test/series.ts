@@ -140,6 +140,23 @@ export function seriesTests(cookie: () => string) {
     const result = await state();
     expect(result.series[0].id).toBe(id);
     expect(result.rows).toHaveLength(3);
+    const endpoint = '/' + p.id + '/calendar/move';
+    const move = {
+      id: result.rows.find((r: { slot: string }) => r.slot === '2027-01-03').id,
+      from: '2027-01-04',
+      to: '2027-01-05',
+      scope: 'FUTURE',
+      start: '2027-01-01',
+      today: '2027-01-01',
+      months: 1,
+    };
+    const preview = await (await call(endpoint, move)).json();
+    expect(preview.count).toBe(2);
+    const { undo } = await (await call(endpoint, { ...move, confirm: preview.token })).json();
+    const dates = async () => (await state()).rows.map((r: { date: string }) => r.date).sort();
+    expect(await dates()).toEqual(['2027-01-04', '2027-01-05', '2027-01-05']);
+    expect((await call(endpoint, { id: move.id, undo })).ok).toBe(true);
+    expect(await dates()).toEqual(Array(3).fill('2027-01-04'));
     expect(new Set(result.rows.map((r: { slot: string }) => r.slot)).size).toBe(3);
     expect(
       result.rows.every((r: { seriesId: string; expense: string }) => r.seriesId === id && r.expense === '100000'),

@@ -328,6 +328,19 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await expect(page.locator('.cal-grid [data-date],.cal-year button')).toHaveCount(count);
     }
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/calendar-mobile.png' });
+    await button('Вперёд на период').click();
+    const gaps = page.locator('.cal-gaps');
+    await expect(gaps.locator('summary').first()).toContainText('−128 000 ₽');
+    await gaps.locator('summary').first().click();
+    await gaps.getByRole('button', { name: '15 января ›' }).click();
+    await page.locator('.cal-panel').getByRole('button', { name: 'Перенести' }).first().click();
+    await page.getByLabel('Новая дата').fill('2027-01-16');
+    await expect(page.locator('dialog .cal-chart')).toBeVisible();
+    await button('Подтвердить перенос').click();
+    await expect(gaps).toHaveCount(0);
+    await button('Отменить перенос').click();
+    await expect(gaps.locator('summary').first()).toContainText('−128 000 ₽');
+    await button('Назад на период').click();
     await page.getByLabel('Представление', { exact: true }).selectOption('list');
     await expect(page.locator('.month-row')).toHaveCount(12);
     const room = page.locator('.room-values strong');

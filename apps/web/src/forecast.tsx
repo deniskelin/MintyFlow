@@ -78,6 +78,7 @@ export function Forecast({
   const [months, horizon] = useState(12);
   const [days, show] = useState<Day[]>([]);
   const [expanded, expand] = useState(month);
+  const [undo, setUndo] = useState<{ path: string; id: string; undo: string }>();
   const [busy, working] = useState(false);
   const [error, report] = useState('');
   const [failed, fail] = useState('');
@@ -227,12 +228,43 @@ export function Forecast({
           </div>
         </>
       )}
+      {view !== 'list' && error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {undo && (
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={async () => {
+            working(true);
+            report('');
+            try {
+              await finance(undo.path, { id: undo.id, undo: undo.undo });
+              setUndo(undefined);
+              await reload();
+            } catch (e) {
+              report((e as Error).message);
+            } finally {
+              working(false);
+            }
+          }}
+        >
+          {ru.calUndo}
+        </button>
+      )}
       {failed ? (
         <p role="alert">{failed}</p>
       ) : !days.length || !days[0].date.startsWith(start) ? (
         <p>{ru.calculating}</p>
       ) : view !== 'list' ? (
         <Calendar
+          moved={(action) => {
+            report('');
+            setUndo(action);
+            reload();
+          }}
           {...{
             view,
             metric,
@@ -248,6 +280,7 @@ export function Forecast({
             single,
             scope,
             swap,
+            months,
             canOrder: !!canOrder,
           }}
           chooseMonth={(day) => {

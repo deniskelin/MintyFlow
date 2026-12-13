@@ -1,3 +1,38 @@
+.cal-actions {
+  display: flex;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.cal-actions button {
+  margin: 0;
+  font-size: 14px;
+}
+.cal-actions .plain {
+  width: auto;
+}
+.cal-gaps summary.cal-risk {
+  padding: 10px 12px;
+}
+.calendar [draggable='true'] {
+  cursor: grab;
+}
+.cal-gaps summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.cal-gaps h3 {
+  margin: 0;
+}
+.cal-gaps details + details {
+  border-top: 1px solid var(--border);
+}
+.cal-event button.secondary {
+  flex-shrink: 0;
+}
 .cal-controls,
 .cal-period,
 .cal-line,

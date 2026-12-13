@@ -26,7 +26,7 @@ const author = { select: { email: true } };
 const byAccount = { select: { archivedOn: true } };
 type Tx = Prisma.TransactionClient;
 
-async function lockGroups(tx: Tx, portfolioId: string, groups: string[], userId: string) {
+export async function lockGroups(tx: Tx, portfolioId: string, groups: string[], userId: string) {
   const peers = groups.length
     ? await tx.operation.findMany({ where: { group: { in: groups } }, select: { portfolioId: true } })
     : [];

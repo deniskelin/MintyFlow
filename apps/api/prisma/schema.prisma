@@ -38,6 +38,7 @@ model User {
 }
 
 model Portfolio {
+  lastMove Json?
   calendarVersion Int @default(0)
   calendarDismissed String[] @default([])
   calendarSeen String[] @default([])

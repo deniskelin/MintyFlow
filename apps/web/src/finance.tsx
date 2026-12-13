@@ -33,10 +33,11 @@ export async function finance(path = '', data?: object) {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
     body: data ? JSON.stringify(data) : undefined,
-    signal: AbortSignal.timeout(path.endsWith('/batch') ? 25000 : 10000),
+    signal: AbortSignal.timeout(path.endsWith('/batch') || path.endsWith('/calendar/move') ? 25000 : 10000),
   });
   if (response.status === 422)
     throw new Error((await response.json()).code === 'negative' ? ru.negativeWarning : ru.negativeBlocked);
+  if (response.status === 409 && path.endsWith('/calendar/move')) throw new Error(ru.calConflict);
   if (response.status === 409 && path.includes('/credit/')) throw new Error(ru.cardConflict);
   if (response.status === 409 && path.includes('/series/')) throw new Error(ru.seriesConflict);
   if (response.status === 409 && path.endsWith('/template')) throw new Error(ru.duplicateTemplate);

@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
+export COMPOSE_FILE=compose.yaml
 cd /opt/mintyflow-production
 exec 9>deploy.lock
 flock -n 9
@@ -33,18 +34,15 @@ printf '%s' "$token" | docker login ghcr.io -u deniskelin --password-stdin
 unset token
 compose=(docker compose --env-file "$next")
 "${compose[@]}" pull api migrate web
+database=mintyflow-postgres-db-1
+pg_image=$(docker inspect --format '{{.Image}}' "$database")
+candidate=$(sed -n 's/^MIGRATE_IMAGE=//p' "$next")
+docker exec "$database" pg_dump -U postgres -Fc mintyflow_prod |
+  bash rehearse.sh "$pg_image" "$candidate"
 "${compose[@]}" stop api
 if ! ./backup.sh before-"$tag"; then
   if [[ -f current.env ]]; then docker compose --env-file current.env start api; fi
   exit 1
 fi
-"${compose[@]}" run --rm --no-deps -T migrate
-"${compose[@]}" run --rm --no-deps -T -v "$PWD/admin.password:/run/first-password:ro" api node < bootstrap.cjs
-"${compose[@]}" up -d --wait --wait-timeout 120 api web
-curl --retry 18 --retry-delay 4 --retry-all-errors --max-time 10 -fsS \
-  --resolve fiiiiig.mooo.com:443:127.0.0.1 https://fiiiiig.mooo.com/api/health |
-  grep -q '"database":"ok"'
-if [[ -f current.env && "$old" != "$tag" ]]; then cp current.env previous.env; fi
-cp "$next" current.env.tmp
-mv current.env.tmp current.env
+bash activate.sh "$next"
 echo "Deployed $tag"

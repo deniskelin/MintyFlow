@@ -5,6 +5,7 @@ import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
+import { Exchange } from './exchange';
 import { Forecast } from './forecast';
 import { Warning } from './spending';
 import { CalendarNotice, Regular } from './series';
@@ -572,6 +573,7 @@ export function Journal({
               </small>
             </div>
             <div className="journal-tools">
+              <Exchange portfolios={data.portfolios} {...{ scope, month, reload }} />
               {single && (
                 <button className="secondary" onClick={() => tool('series')}>
                   {ru.regular}

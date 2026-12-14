@@ -33,8 +33,17 @@ export async function finance(path = '', data?: object) {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
     body: data ? JSON.stringify(data) : undefined,
-    signal: AbortSignal.timeout(path.endsWith('/batch') || path.endsWith('/calendar/move') ? 25000 : 10000),
+    signal: AbortSignal.timeout(
+      path.endsWith('/import') ||
+        path.endsWith('/export') ||
+        path.endsWith('/batch') ||
+        path.endsWith('/calendar/move')
+        ? 25000
+        : 10000,
+    ),
   });
+  if (response.status === 409 && path.endsWith('/import')) throw new Error(ru.fileStale);
+  if (response.status === 413 && path.endsWith('/import')) throw new Error(ru.fileSize);
   if (response.status === 422)
     throw new Error((await response.json()).code === 'negative' ? ru.negativeWarning : ru.negativeBlocked);
   if (response.status === 409 && path.endsWith('/calendar/move')) throw new Error(ru.calConflict);

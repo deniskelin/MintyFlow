@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
+import { exchangeTests } from './exchange';
 import { portfolioTests } from './portfolios';
 import { sharingTests } from './sharing';
 import { accountTests } from './accounts';
@@ -72,6 +73,7 @@ toolsTests(() => sessionCookie(responses.find((r) => r.ok)!));
 historyTests(() => sessionCookie(responses.find((r) => r.ok)!));
 seriesTests(() => sessionCookie(responses.find((r) => r.ok)!));
 creditTests(() => sessionCookie(responses.find((r) => r.ok)!));
+exchangeTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

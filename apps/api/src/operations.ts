@@ -131,6 +131,52 @@ export async function balanceAt(tx: Prisma.TransactionClient, account: Account, 
   return payments.reduce((sum, p) => sum + signed(p.operation.kind, p.amount), account.balance);
 }
 
+export async function createOperation(
+  tx: Prisma.TransactionClient,
+  portfolioId: string,
+  authorId: string,
+  body: Record<string, unknown>,
+) {
+  const kind = field(body, 'kind');
+  if (kind !== 'INCOME' && kind !== 'EXPENSE') throw new BadRequestException();
+  const planned = dateOnly(field(body, 'date'));
+  const value = amount(body);
+  const categoryId = reference(body, 'categoryId');
+  const name = field(body, 'name').trim();
+  const comment = field(body, 'comment').trim();
+  if (
+    name.length > 120 ||
+    comment.length > 2000 ||
+    name.includes('\0') ||
+    comment.includes('\0') ||
+    (body.done !== undefined && typeof body.done !== 'boolean')
+  )
+    throw new BadRequestException();
+  const closed = body.done === true;
+  if (categoryId && !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
+    throw new NotFoundException();
+  const accountId = await accountFor(tx, portfolioId, body, kind, closed);
+  const splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
+  return tx.operation.create({
+    data: {
+      tags: tagsOf(body.tags),
+      splits: { create: splits },
+      portfolioId,
+      authorId,
+      kind,
+      planned,
+      due: planned,
+      amount: value,
+      closed,
+      categoryId,
+      name,
+      comment,
+      accountId,
+      payments: closed && accountId ? { create: { accountId, amount: value, date: planned, authorId } } : undefined,
+    },
+    select: { id: true },
+  });
+}
 @Controller('api/portfolios/:portfolioId/operations')
 @UseGuards(AuthGuard)
 export class OperationsController {
@@ -146,48 +192,9 @@ export class OperationsController {
     @Body() body: Record<string, unknown>,
   ) {
     const { userId: authorId } = await this.access.require(cookie);
-    const kind = field(body, 'kind');
-    if (kind !== 'INCOME' && kind !== 'EXPENSE') throw new BadRequestException();
-    const planned = dateOnly(field(body, 'date'));
-    const value = amount(body);
-    const categoryId = reference(body, 'categoryId');
-    const name = field(body, 'name').trim();
-    const comment = field(body, 'comment').trim();
-    if (
-      name.length > 120 ||
-      comment.length > 2000 ||
-      name.includes('\0') ||
-      comment.includes('\0') ||
-      (body.done !== undefined && typeof body.done !== 'boolean')
-    )
-      throw new BadRequestException();
-    const closed = body.done === true;
     return this.db.$transaction(async (tx) => {
       await writable(tx, portfolioId, authorId);
-      if (categoryId && !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
-        throw new NotFoundException();
-      const accountId = await accountFor(tx, portfolioId, body, kind, closed);
-      const splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
-      return tx.operation.create({
-        data: {
-          tags: tagsOf(body.tags),
-          splits: { create: splits },
-          portfolioId,
-          authorId,
-          kind,
-          planned,
-          due: planned,
-          amount: value,
-          closed,
-          categoryId,
-          name,
-          comment,
-          accountId,
-          payments:
-            closed && accountId ? { create: { accountId, amount: value, date: planned, authorId } } : undefined,
-        },
-        select: { id: true },
-      });
+      return createOperation(tx, portfolioId, authorId, body);
     });
   }
 

@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -594,6 +596,65 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Подтвердить сверку').click();
     await expect(page.locator('.cards')).toContainText('История сверок (1)');
     await expect(page.locator('.cards')).toContainText('Оценка процентов · 125 ₽');
+  });
+  await test.step('preview CSV, cancel, import once and round trip all three exports', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button('Операции').click();
+    await page.locator('input[type=month]').first().fill('2027-07');
+    const dialog = page.locator('dialog');
+    const upload = async (file) => {
+      await button('Импорт').click();
+      await dialog.locator('input[type=file]').setInputFiles(file);
+      if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/mapping.png' });
+      await button('Предпросмотр').click();
+      await expect(dialog).toContainText('Проверка операций');
+    };
+    const source = {
+      name: 'plans.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'Дата;Сумма;Название;Комментарий\r\n15.07.2027;"-1 230,09";"Кафе; июль";"=1+2"\r\n16.07.2027;9900000000000000,01;Взнос;Тест\r\n31.02.2027;50;Ошибка;',
+      ),
+    };
+    await upload(source);
+    await expect(dialog).toContainText('Ошибки · 1');
+    await expect(dialog).toContainText('−1 230,09 ₽');
+    await dialog.locator('.dismiss').click();
+    await expect(page.locator('.ledger-row').filter({ hasText: 'Кафе; июль' })).toHaveCount(0);
+    await upload(source);
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/import.png' });
+    await button('Подтвердить импорт').click();
+    await expect(dialog).toContainText('Добавлено операций · 2');
+    await dialog.locator('.dismiss').click();
+    await expect(page.locator('.ledger-row').filter({ hasText: 'Кафе; июль' })).toHaveCount(1);
+    await button('Экспорт').click();
+    await dialog.getByLabel('Начало периода').fill('2027-07-15');
+    await dialog.getByLabel('Конец периода').fill('2027-07-16');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/export.png' });
+    const files = {};
+    for (const format of ['json', 'csv', 'xlsx']) {
+      await page.getByLabel('Формат файла').selectOption(format);
+      const event = page.waitForEvent('download');
+      await button('Скачать файл').click();
+      const download = await event;
+      files[format] = await readFile(await download.path());
+      if (process.env.MINTYFLOW_PREVIEW) await download.saveAs('test-results/exchange.' + format);
+    }
+    const result = JSON.parse(files.json.toString()).operations;
+    expect(result).toHaveLength(2);
+    expect(result.some((r) => r.amount === '990000000000000001')).toBe(true);
+    expect(result.some((r) => r.amount === '-123009' && r.name === 'Кафе; июль')).toBe(true);
+    expect(files.csv.toString()).toContain("'=1+2");
+    await dialog.locator('.dismiss').click();
+    await upload({
+      name: 'repeat.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: files.xlsx,
+    });
+    await expect(dialog).toContainText('Возможные дубликаты · 2');
+    await expect(button('Подтвердить импорт')).toBeDisabled();
+    await dialog.locator('.dismiss').click();
+    await button('Счета').click();
   });
   await button('Мой аккаунт').click();
   await button('Безопасность').click();

@@ -1,0 +1,49 @@
+# Changelog
+
+## 1.0.0 (2026-12-14)
+
+
+### Features
+
+* add verified passkey login, TOTP and single-use account recovery ([254f097](https://github.com/deniskelin/MintyFlow/commit/254f097212f6f88b28b57ecbf68f5973ad21bad1))
+* aggregate selected portfolios and manage archive and trash ([697aff1](https://github.com/deniskelin/MintyFlow/commit/697aff11fe0b2d404a2118cf67b5cc321959e002))
+* apply linked transfers, credit repayments and fees atomically ([513cb09](https://github.com/deniskelin/MintyFlow/commit/513cb09012ea664586f19a72eb97b633724e20fa))
+* bootstrap local MintyFlow stack with end-to-end readiness checks ([69cb465](https://github.com/deniskelin/MintyFlow/commit/69cb465955a29a2daf51c2198691f4de72afee2e))
+* calculate spending room and highlight cash shortfalls ([25d3771](https://github.com/deniskelin/MintyFlow/commit/25d37716a865db2758637177f38bba34a483ae4b))
+* compare original plans with payments and analyze portfolio trends ([6e157b5](https://github.com/deniskelin/MintyFlow/commit/6e157b5544b8d2175062c87a82bac9d5aa59c104))
+* connect the Render demo to PostgreSQL over a restricted SSH tunnel ([35f9481](https://github.com/deniskelin/MintyFlow/commit/35f94819b63c9e684391b6129336c1ef4b1bb0c9))
+* create portfolios with independent categories and exact balance thresholds ([95870d2](https://github.com/deniskelin/MintyFlow/commit/95870d233660320014fd2353f960ba877739581b))
+* deploy published stable tags to isolated production containers ([9844faa](https://github.com/deniskelin/MintyFlow/commit/9844faa505f0c13e4c1e58d4b1305e45a1a1f502))
+* edit, pause and resume recurring plans without rewriting payments ([8f3bced](https://github.com/deniskelin/MintyFlow/commit/8f3bced3aadbadd791527ab67388e8d01167fc81))
+* encrypt PostgreSQL backups and restore into isolated volumes ([6431ac4](https://github.com/deniskelin/MintyFlow/commit/6431ac4cc094d40e18aac9634b9328c4dd6cc3c8))
+* forecast daily cash lows and reorder planned payments ([facc131](https://github.com/deniskelin/MintyFlow/commit/facc13115388fc5c9191c612ee44ecf62f37c01c))
+* keep an isolated server backup key and verify the owner copy ([0afd82f](https://github.com/deniskelin/MintyFlow/commit/0afd82fc45fca07ceb2a91ee35e57513250f04c9))
+* link credit withdrawals to repayments and enforce fee limits ([d31460f](https://github.com/deniskelin/MintyFlow/commit/d31460f09126e56c8938c78d0972763c928f121c))
+* load Russian workdays and notify families of moved payments ([9ccda06](https://github.com/deniskelin/MintyFlow/commit/9ccda06640cf622d6dc5c41d55d0e8417565888b))
+* manage trusted devices with PIN unlock and session revocation ([8eca7c3](https://github.com/deniskelin/MintyFlow/commit/8eca7c30bd48305776f1a07db40919524579fe9e))
+* personalize the dashboard and navigate from alerts ([e4e1f6c](https://github.com/deniskelin/MintyFlow/commit/e4e1f6cd9c35c04977c88e033762650ab3dddbc8))
+* plan credit obligations and reconcile repayment coverage ([005d2e6](https://github.com/deniskelin/MintyFlow/commit/005d2e6755b35139e5272dc6fa38657dad785973))
+* plan income and expenses and reconcile actual payments in the ledger ([fa0cc84](https://github.com/deniskelin/MintyFlow/commit/fa0cc8486211f7d11a0bd21a7502cf6352bdfc12))
+* prepare private releases and update tagged installations with recovery checks ([034e35d](https://github.com/deniskelin/MintyFlow/commit/034e35d7e39e2539b8a3c403304ead9ef836c686))
+* preview and import spreadsheet operations and export scoped financial movements ([739534d](https://github.com/deniskelin/MintyFlow/commit/739534d168176261195e2c4b9f494fa078cc61f2))
+* preview and undo calendar moves and explain cash gaps ([67a22b7](https://github.com/deniskelin/MintyFlow/commit/67a22b75976e152b296c235da09675af6c947366))
+* reconcile balances and restore audited operations from trash ([d5e0928](https://github.com/deniskelin/MintyFlow/commit/d5e0928a1b4f24c9761a0806e36eb2379db8b537))
+* reconcile credit statements and show configurable account warnings ([4db3fd0](https://github.com/deniskelin/MintyFlow/commit/4db3fd050ef6d914e8f2e91910a367e1466ffca4))
+* register the first administrator and manage password sessions ([05b0778](https://github.com/deniskelin/MintyFlow/commit/05b07786b3f8671c8e7030262819ea19dfd1c97e))
+* reuse and batch edit planned operations with category splits and tags ([b943366](https://github.com/deniskelin/MintyFlow/commit/b94336654cb45da6a2820386ee102a5b1977d752))
+* schedule and preview recurring income and expenses ([ebe3b4f](https://github.com/deniskelin/MintyFlow/commit/ebe3b4f8a52fa83bb88b956f8d08550027723944))
+* settle operations in parts and link purchase refunds ([b280458](https://github.com/deniskelin/MintyFlow/commit/b280458bc4e895addb24150b32d71e44f9c50e32))
+* share portfolios through single-use invitations and enforce roles ([64ea737](https://github.com/deniskelin/MintyFlow/commit/64ea737624b8a15c2d829da42b20721761a695ff))
+* show calendar views with daily balances, cash flows and quick entry ([525a8bc](https://github.com/deniskelin/MintyFlow/commit/525a8bc1558e9f5feb76f5b0a951a90849fce2eb))
+* support HTTPS and an installable MintyFlow web app ([d47aeb7](https://github.com/deniskelin/MintyFlow/commit/d47aeb7cda73a2ed3652ab7c48f7468e9989c18a))
+* track account balances and inherited flags by effective date ([816983b](https://github.com/deniskelin/MintyFlow/commit/816983b232213d47d6253fc97b396fa2ac239b26))
+
+
+### Bug Fixes
+
+* allow time for remote PostgreSQL connections over SSH ([42dd414](https://github.com/deniskelin/MintyFlow/commit/42dd414d14cc84e83c9508608f8b0012db6f5cf9))
+* compact mobile navigation and improve action contrast ([7700800](https://github.com/deniskelin/MintyFlow/commit/77008001733570b688b1419b33ec6b88784f63ba))
+* keep mobile navigation available across portfolio screens ([e0722f0](https://github.com/deniskelin/MintyFlow/commit/e0722f0d59d0664ef557dd614a5d4808aaad840b))
+* keep the calendar cancel action on one line ([328aa2e](https://github.com/deniskelin/MintyFlow/commit/328aa2ed06f2b140397bb5f878dab1bce826c28e))
+* preserve the order of same-day repayments and linked withdrawals ([0f3f0c4](https://github.com/deniskelin/MintyFlow/commit/0f3f0c42007cfba350d7de247a665267b7019347))
+* respect the active theme in the dashboard date field ([afc5df2](https://github.com/deniskelin/MintyFlow/commit/afc5df23f50cf05d302c23be49b9723a33663656))

@@ -30,8 +30,6 @@ apps/api/src/generated/
 !e2e/
 !e2e/**
 !docs/design/theme.css
-!infrastructure/render/start.sh
-!infrastructure/render/init.mjs
 !infrastructure/caddy/Caddyfile
 !infrastructure/caddy/https.Caddyfile
 **/node_modules

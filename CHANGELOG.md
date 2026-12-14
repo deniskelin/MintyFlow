@@ -11,7 +11,6 @@
 * bootstrap local MintyFlow stack with end-to-end readiness checks ([69cb465](https://github.com/deniskelin/MintyFlow/commit/69cb465955a29a2daf51c2198691f4de72afee2e))
 * calculate spending room and highlight cash shortfalls ([25d3771](https://github.com/deniskelin/MintyFlow/commit/25d37716a865db2758637177f38bba34a483ae4b))
 * compare original plans with payments and analyze portfolio trends ([6e157b5](https://github.com/deniskelin/MintyFlow/commit/6e157b5544b8d2175062c87a82bac9d5aa59c104))
-* connect the Render demo to PostgreSQL over a restricted SSH tunnel ([35f9481](https://github.com/deniskelin/MintyFlow/commit/35f94819b63c9e684391b6129336c1ef4b1bb0c9))
 * create portfolios with independent categories and exact balance thresholds ([95870d2](https://github.com/deniskelin/MintyFlow/commit/95870d233660320014fd2353f960ba877739581b))
 * deploy published stable tags to isolated production containers ([9844faa](https://github.com/deniskelin/MintyFlow/commit/9844faa505f0c13e4c1e58d4b1305e45a1a1f502))
 * edit, pause and resume recurring plans without rewriting payments ([8f3bced](https://github.com/deniskelin/MintyFlow/commit/8f3bced3aadbadd791527ab67388e8d01167fc81))
@@ -41,7 +40,6 @@
 
 ### Bug Fixes
 
-* allow time for remote PostgreSQL connections over SSH ([42dd414](https://github.com/deniskelin/MintyFlow/commit/42dd414d14cc84e83c9508608f8b0012db6f5cf9))
 * compact mobile navigation and improve action contrast ([7700800](https://github.com/deniskelin/MintyFlow/commit/77008001733570b688b1419b33ec6b88784f63ba))
 * keep mobile navigation available across portfolio screens ([e0722f0](https://github.com/deniskelin/MintyFlow/commit/e0722f0d59d0664ef557dd614a5d4808aaad840b))
 * keep the calendar cancel action on one line ([328aa2e](https://github.com/deniskelin/MintyFlow/commit/328aa2ed06f2b140397bb5f878dab1bce826c28e))

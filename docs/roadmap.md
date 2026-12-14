@@ -14,6 +14,7 @@
 | [0.8.0](https://github.com/deniskelin/MintyFlow/milestone/8) | [Главная и аналитика](dashboard-and-analytics.md), персональные виджеты, графики и сравнение плана с фактом |
 | [0.9.0](https://github.com/deniskelin/MintyFlow/milestone/9) | Импорт Excel и CSV, экспорт XLSX, CSV и JSON, стабилизация |
 | [1.0.0](https://github.com/deniskelin/MintyFlow/milestone/10) | Первая стабильная версия для семейного использования |
+| [1.0.1](https://github.com/deniskelin/MintyFlow/milestone/11) | Устойчивость обновлений, внешние резервные копии и проверки локальной и продакшен-среды |
 
 ## Проверочный сценарий
 

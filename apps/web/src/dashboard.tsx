@@ -433,6 +433,11 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                   {ru.forecast}
                 </button>
               )}
+              {ru.analytics.toLowerCase().includes(term) && (
+                <button className="plain" onClick={() => select('analytics')}>
+                  {ru.analytics}
+                </button>
+              )}
               {matches.map((p) => (
                 <button className="plain" key={p.id} onClick={() => select(p.id)}>
                   {p.name} · {ru.accounts}
@@ -443,9 +448,11 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                   {title(entry).title} · {formatDay(entry.date)} · {rubles(entry.delta)}
                 </button>
               ))}
-              {!matches.length && !found.length && term && !ru.forecast.toLowerCase().includes(term) && (
-                <p>{ru.homeNoResults}</p>
-              )}
+              {!matches.length &&
+                !found.length &&
+                term &&
+                !ru.analytics.toLowerCase().includes(term) &&
+                !ru.forecast.toLowerCase().includes(term) && <p>{ru.homeNoResults}</p>}
             </>
           ) : (
             <>

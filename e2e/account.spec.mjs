@@ -107,6 +107,11 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
     await tab('Сводный обзор').click();
     await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+    const dateField = page.locator('.home-title .as-of input');
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await expect(dateField).toHaveCSS('color-scheme', colorScheme);
+    }
     await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
     await button('⚙ Настроить главную').click();
     await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
@@ -249,6 +254,29 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await page.emulateMedia({ colorScheme: 'dark' });
     expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/journal.png', fullPage: true });
+    await button('Сводный обзор').click();
+    await button('Аналитика').click();
+    const mode = page.getByRole('combobox', { name: 'Раздел аналитики' });
+    await page.getByLabel('Начало периода').fill('2026-12-01');
+    await page.getByLabel('Конец периода').fill('2026-12-31');
+    await expect(page.locator('.figure').first()).toContainText('145 000 ₽');
+    await mode.selectOption('plan');
+    const comparison = page.locator('.comparison').filter({ hasText: 'Зарплата' });
+    await comparison.locator('summary').click();
+    await expect(comparison).toContainText('160 000 ₽');
+    await expect(comparison).toContainText('−15 000 ₽');
+    await expect(comparison).toContainText('90,63%');
+    await expect(comparison).toContainText('Зарплатный');
+    expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
+    if (process.env.MINTYFLOW_PREVIEW)
+      await page.screenshot({ path: 'test-results/analytics.png', fullPage: true });
+    await mode.selectOption('capital');
+    await expect(page.locator('.trend polyline')).toHaveCount(3);
+    await mode.selectOption('forecast');
+    await page.getByLabel('Целевой капитал, ₽').fill('1000');
+    await expect(page.locator('.reports')).toContainText('Дата достижения цели');
+    await button('Счета').click();
+    await button('Операции').click();
     await page.setViewportSize({ width: 1440, height: 940 });
     if (process.env.MINTYFLOW_PREVIEW)
       await page.screenshot({ path: 'test-results/journal-desktop.png', fullPage: true });

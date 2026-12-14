@@ -89,6 +89,13 @@ export function forecastTests(cookie: () => string) {
     expect((await call(spending + '2026-12-10')).status).toBe(400);
     expect((await call(spending + '2030-01-01')).status).toBe(400);
     const { rows } = await state();
+    const reportUrl = '/analytics?portfolio=' + id + '&from=2026-12-01&to=2026-12-31&today=2026-12-12';
+    const report = async () => (await call(reportUrl)).json();
+    const before = await report();
+    expect(before.stats).toMatchObject({ income: '16000000', expense: '5000000', flow: '11000000' });
+    expect(before.timeline.at(-1)).toMatchObject({ net: '-5000000', debt: '20000000', free: '25000000' });
+    expect(before.lines.filter((r: { initial: unknown }) => !r.initial)).toHaveLength(3);
+    expect((await call('/analytics?from=2027-01-01&to=2026-12-01&today=2026-12-12')).status).toBe(400);
     const move = {
       id: rows[3].id,
       from: '2026-12-13',
@@ -104,6 +111,11 @@ export function forecastTests(cookie: () => string) {
     expect((await (await call(url)).json())[12].low).toBe('-5000000');
     const { undo } = await (await call(endpoint, { ...move, confirm: preview.token })).json();
     expect((await (await call(url)).json())[12].low).toBe('15000000');
+    expect((await report()).lines.find((l: { id: string }) => l.id === move.id)).toMatchObject({
+      initial: { date: '2026-12-13', amount: '20000000' },
+      due: '2026-12-14',
+      remaining: '20000000',
+    });
     expect((await call(endpoint, { ...move, confirm: preview.token })).status).toBe(409);
     expect((await call(endpoint, { id: move.id, undo })).ok).toBe(true);
     expect((await call(endpoint, { id: move.id, undo })).status).toBe(409);

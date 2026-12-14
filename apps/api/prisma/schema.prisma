@@ -196,6 +196,7 @@ enum OperationKind {
 }
 
 model Operation {
+  initialPlan Json?
   creditKey String?
   creditTransfer Boolean @default(false)
   @@index([portfolioId,creditKey])

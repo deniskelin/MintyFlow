@@ -92,7 +92,10 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts"
             -p 7422 mintyflow-deploy@fiiiiig.mooo.com deploy)
           expected=$(bash infrastructure/production/bundle.sh)
-          installed=$(echo preflight | "${remote[@]}" | tail -1)
+          if ! installed=$(echo preflight | "${remote[@]}" | tail -1); then
+            echo '::error::Проверьте доступность сервера и комплект файлов по docs/production.md'
+            exit 1
+          fi
           bash infrastructure/production/bundle.sh "$installed"
           if [[ "$TAG" == preflight ]]; then exit 0; fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p images.txt -D "$dir"

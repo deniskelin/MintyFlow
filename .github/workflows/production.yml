@@ -1,0 +1,101 @@
+name: Продакшен MintyFlow
+
+on:
+  workflow_run:
+    workflows: ['Выпуск MintyFlow']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Последний опубликованный тег или preflight для проверки SSH без деплоя
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mintyflow-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'deniskelin/MintyFlow' && github.event.repository.private &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/release.yml'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.tag }}
+          REVISION: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$REQUESTED" == preflight ]]; then
+            echo "tag=preflight" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=$(gh api "$repo/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | sed -n '1p')
+          if [[ -z "$tag" && -z "$REQUESTED" ]]; then exit 0; fi
+          [[ "$tag" =~ ^v[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$tag" == "$(gh api "$repo/releases/latest" --jq .tag_name)" ]]
+          sha=$(gh api "$repo/commits/$tag" --jq .sha)
+          if [[ -n "$REQUESTED" ]]; then
+            [[ "$REQUESTED" == "$tag" ]]
+          elif [[ "$REVISION" != "$sha" ]]; then
+            exit 0
+          fi
+          [[ "$(gh api "$repo/compare/$sha...main" --jq .merge_base_commit.sha)" == "$sha" ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://fiiiiig.mooo.com
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Установить опубликованные образы по дайджестам
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+          DEPLOY_KEY: ${{ secrets.MINTYFLOW_DEPLOY_KEY }}
+          HOST_KEY: ${{ secrets.MINTYFLOW_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$HOST_KEY" > "$dir/hosts"
+          unset DEPLOY_KEY HOST_KEY
+          remote=(ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts"
+            -p 7422 mintyflow-deploy@fiiiiig.mooo.com deploy)
+          if [[ "$TAG" == preflight ]]; then
+            echo preflight | "${remote[@]}"
+            exit 0
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p images.txt -D "$dir"
+          [[ $(wc -l < "$dir/images.txt") == 3 ]]
+          for service in api web migrate; do
+            grep -Ex "ghcr.io/deniskelin/mintyflow-$service@sha256:[0-9a-f]{64}" "$dir/images.txt" |
+              cut -d@ -f2 >> "$dir/digests"
+          done
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          { echo "$TAG"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
+            "${remote[@]}"
+          curl -fsS --retry 5 --max-time 15 https://fiiiiig.mooo.com/api/health | grep -q '"database":"ok"'

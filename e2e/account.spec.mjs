@@ -1,3 +1,4 @@
+import { december } from './december.mjs';
 import { Buffer } from 'node:buffer';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -656,6 +657,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await dialog.locator('.dismiss').click();
     await button('Счета').click();
   });
+  await test.step('December cash gap on desktop and mobile', () => december(page));
   await button('Мой аккаунт').click();
   await button('Безопасность').click();
   await button('Добавить ключ').click();

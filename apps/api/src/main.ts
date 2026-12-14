@@ -63,7 +63,7 @@ class AppModule {}
 async function start() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
-  await app.listen(3000, '0.0.0.0');
+  await app.listen(3000, process.env.API_BIND_HOST || '0.0.0.0');
 }
 
 void start();

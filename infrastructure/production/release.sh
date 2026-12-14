@@ -1,0 +1,72 @@
+#!/bin/bash
+# В prod команды запускаются из каталога установки под deploy.lock.
+set -euo pipefail
+
+migration_image() {
+  local image
+  image=$(sed -n 's/^MIGRATE_IMAGE=//p' "$1") || return 1
+  [[ -n "$image" && "$image" != *$'\n'* ]] || return 1
+  printf '%s\n' "$image"
+}
+
+release_path() {
+  local version
+  version=$(sed -n 's/^VERSION=//p' "$1") || return 1
+  [[ "$version" =~ ^v[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || return 1
+  printf 'releases/%s\n' "$version"
+}
+
+save_release() (
+  umask 077
+  local path tmp
+  path=$(release_path "$1")
+  mkdir -p releases
+  if [[ ! -d "$path" ]]; then
+    tmp=$(mktemp -d releases/.incoming.XXXXXXXX)
+    trap 'rm -rf "$tmp"' EXIT
+    cp "$1" "$tmp/images.env"
+    cp compose.yaml "$tmp/compose.yaml"
+    (cd "$tmp" && sha256sum --binary images.env compose.yaml > manifest.sha256)
+    mv -T "$tmp" "$path"
+  fi
+  (cd "$path" && sha256sum --check --quiet manifest.sha256)
+  cmp "$1" "$path/images.env"
+  cmp compose.yaml "$path/compose.yaml"
+)
+
+load_previous() {
+  local path
+  path=$(release_path current.env)
+  (cd "$path" && sha256sum --check --quiet manifest.sha256)
+  cmp current.env "$path/images.env"
+  # Относительные пути к секретам остаются привязаны к корню установки.
+  previous=(docker compose --project-directory . -f "$path/compose.yaml" --env-file "$path/images.env")
+}
+
+previous_schema_ready() {
+  "${previous[@]}" run --rm --no-deps -T migrate node node_modules/prisma/build/index.js migrate status
+}
+
+pause_for_backup() {
+  local running=''
+  if [[ -f current.env ]]; then
+    load_previous
+    running=$("${previous[@]}" ps --status running -q api)
+    if [[ -n "$running" ]]; then "${previous[@]}" stop api; fi
+  fi
+  if ! ./backup.sh "before-$1"; then
+    # После несовместимой миграции при повторном деплое API мог уже быть остановлен.
+    if [[ -n "$running" ]] && previous_schema_ready; then
+      "${previous[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 api
+    fi
+    return 1
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  case ${1:-} in
+    seed) save_release current.env ;;
+    pause) pause_for_backup "$2" ;;
+    *) exit 1 ;;
+  esac
+fi

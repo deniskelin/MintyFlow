@@ -1,11 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 next=${1:?}
-compose=(docker compose --env-file "$next")
-previous=(docker compose --env-file current.env)
+source ./release.sh
+compose=(docker compose -f compose.yaml --env-file "$next")
+if [[ -f current.env ]]; then load_previous; fi
 fingerprint() {
   local image
-  image=$(sed -n 's/^MIGRATE_IMAGE=//p' "$1")
+  image=$(migration_image "$1") || return 1
   docker run --pull never --rm --network none --entrypoint sh "$image" \
     -ec 'sha256sum prisma/schema.prisma prisma/migrations/*/migration.sql' | sha256sum
 }
@@ -18,7 +19,7 @@ recover() {
   if [[ -f current.env ]] &&
      before=$(fingerprint current.env) && after=$(fingerprint "$next") &&
      [[ "$before" == "$after" ]] &&
-     "${previous[@]}" run --rm --no-deps -T migrate node node_modules/prisma/build/index.js migrate status; then
+     previous_schema_ready; then
     "${previous[@]}" up -d --pull never --wait --wait-timeout 120 api web
     echo 'Previous containers restored. Deployment still failed.' >&2
   else
@@ -33,6 +34,7 @@ trap recover EXIT
 curl --retry 18 --retry-delay 4 --retry-all-errors --max-time 10 -fsS \
   --resolve fiiiiig.mooo.com:443:127.0.0.1 https://fiiiiig.mooo.com/api/health |
   grep -q '"database":"ok"'
+save_release "$next"
 if [[ -f current.env ]] && ! cmp -s current.env "$next"; then cp current.env previous.env; fi
 cp "$next" current.env.tmp
 mv current.env.tmp current.env

@@ -1,10 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
-export COMPOSE_FILE=compose.yaml
+export COMPOSE_FILE=compose.yaml COMPOSE_PROJECT_NAME=mintyflow-production
 cd /opt/mintyflow-production
 exec 9>deploy.lock
 flock -n 9
+source ./release.sh
+if [[ -f current.env ]]; then load_previous; fi
 read -r tag
 if [[ "$tag" == preflight ]]; then
   docker exec mintyflow-postgres-db-1 pg_isready -U mintyflow_prod -d mintyflow_prod
@@ -36,13 +38,9 @@ compose=(docker compose --env-file "$next")
 "${compose[@]}" pull api migrate web
 database=mintyflow-postgres-db-1
 pg_image=$(docker inspect --format '{{.Image}}' "$database")
-candidate=$(sed -n 's/^MIGRATE_IMAGE=//p' "$next")
+candidate=$(migration_image "$next")
 docker exec "$database" pg_dump -U postgres -Fc mintyflow_prod |
   bash rehearse.sh "$pg_image" "$candidate"
-"${compose[@]}" stop api
-if ! ./backup.sh before-"$tag"; then
-  if [[ -f current.env ]]; then docker compose --env-file current.env start api; fi
-  exit 1
-fi
+bash release.sh pause "$tag"
 bash activate.sh "$next"
 echo "Deployed $tag"

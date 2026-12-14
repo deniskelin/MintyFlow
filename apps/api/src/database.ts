@@ -7,7 +7,9 @@ import { PrismaClient } from './generated/prisma/client.js';
 export class Database extends PrismaClient implements OnApplicationShutdown {
   constructor() {
     const adapter = new PrismaPg({
-      password: readFileSync(process.env.PGPASSWORD_FILE!, 'utf8').trim(),
+      ...(process.env.PGPASSWORD_FILE
+        ? { password: readFileSync(process.env.PGPASSWORD_FILE, 'utf8').trim() }
+        : { connectionString: process.env.DATABASE_URL }),
       connectionTimeoutMillis: 1500,
       query_timeout: 3000,
       max: 8,

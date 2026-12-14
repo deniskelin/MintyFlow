@@ -62,3 +62,15 @@ RUN pnpm --filter @mintyflow/web build
 FROM ${CADDY_IMAGE} AS web
 COPY infrastructure/caddy/Caddyfile infrastructure/caddy/https.Caddyfile /etc/caddy/
 COPY --from=web-build /workspace/apps/web/dist /srv
+
+# Render собирает последний этап. Compose выбирает web, api и migration явно.
+FROM api-build AS render
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /workspace/apps/api
+COPY --from=web /usr/bin/caddy /usr/local/bin/caddy
+COPY --from=web /srv /srv
+COPY infrastructure/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY infrastructure/render/start.sh infrastructure/render/init.mjs ./
+ENV NODE_ENV=production API_BIND_HOST=127.0.0.1
+USER node
+CMD ["bash", "start.sh"]

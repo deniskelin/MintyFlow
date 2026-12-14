@@ -1,0 +1,58 @@
+name: mintyflow-production
+x-db: &db
+  PGHOST: mintyflow-postgres-db-1
+  PGUSER: mintyflow_prod
+  PGDATABASE: mintyflow_prod
+  PGPASSWORD_FILE: /run/secrets/db
+
+services:
+  migrate:
+    image: ${MIGRATE_IMAGE:?}
+    networks: [database]
+    secrets: [db]
+    environment: *db
+  api:
+    image: ${API_IMAGE:?}
+    restart: unless-stopped
+    networks: [database, app]
+    environment:
+      <<: *db
+      APP_ORIGIN: https://fiiiiig.mooo.com
+      TOTP_KEY_FILE: /run/secrets/totp
+      PIN_KEY_FILE: /run/secrets/pin
+    secrets: [db, totp, pin]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  web:
+    image: ${WEB_IMAGE:?}
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/etc/caddy/https.Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      MINTYFLOW_HOST: fiiiiig.mooo.com
+    networks: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificates:/data
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  database:
+    external: true
+    name: mintyflow-postgres_default
+  app: {}
+volumes:
+  certificates: {}
+secrets:
+  db:
+    file: ./secrets/db
+  pin:
+    file: ./secrets/pin
+  totp:
+    file: ./secrets/totp

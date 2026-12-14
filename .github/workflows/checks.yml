@@ -44,6 +44,8 @@ jobs:
         run: mise run lint
       - name: Собрать образы, проверить API и миграции PostgreSQL
         run: mise run test
+      - name: Проверить обнаружение расхождений серверных файлов
+        run: bash infrastructure/production/test-bundle.sh
       - name: Проверить миграции и повторный запуск продакшена в изоляции
         run: bash infrastructure/production/test.sh
       - name: Проверить ротацию и восстановление зашифрованной копии

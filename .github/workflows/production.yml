@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
     steps:
       - id: check
         env:
@@ -55,6 +56,7 @@ jobs:
           fi
           [[ "$(gh api "$repo/compare/$sha...main" --jq .merge_base_commit.sha)" == "$sha" ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: release
@@ -68,6 +70,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.sha || github.sha }}
+          persist-credentials: false
       - name: Установить опубликованные образы по дайджестам
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,10 +91,10 @@ jobs:
           remote=(ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts"
             -p 7422 mintyflow-deploy@fiiiiig.mooo.com deploy)
-          if [[ "$TAG" == preflight ]]; then
-            echo preflight | "${remote[@]}"
-            exit 0
-          fi
+          expected=$(bash infrastructure/production/bundle.sh)
+          installed=$(echo preflight | "${remote[@]}" | tail -1)
+          bash infrastructure/production/bundle.sh "$installed"
+          if [[ "$TAG" == preflight ]]; then exit 0; fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p images.txt -D "$dir"
           [[ $(wc -l < "$dir/images.txt") == 3 ]]
           for service in api web migrate; do
@@ -96,6 +102,6 @@ jobs:
               cut -d@ -f2 >> "$dir/digests"
           done
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
-          { echo "$TAG"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
+          { echo "$TAG"; echo "$expected"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
             "${remote[@]}"
           curl -fsS --retry 5 --max-time 15 https://fiiiiig.mooo.com/api/health | grep -q '"database":"ok"'

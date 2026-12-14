@@ -7,10 +7,12 @@ flock -n 9
 read -r tag
 if [[ "$tag" == preflight ]]; then
   docker exec mintyflow-postgres-db-1 pg_isready -U mintyflow_prod -d mintyflow_prod
-  echo 'Production SSH ready'
+  bash bundle.sh
   exit 0
 fi
 [[ "$tag" =~ ^v[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+read -r expected
+bash bundle.sh "$expected"
 if [[ -f current.env ]]; then
   old=$(sed -n 's/^VERSION=//p' current.env)
   [[ $(printf '%s\n' "$old" "$tag" | sort -V | tail -1) == "$tag" ]] || exit 1

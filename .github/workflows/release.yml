@@ -2,17 +2,66 @@ name: Выпуск MintyFlow
 
 on:
   push:
-    tags: ['v*.*.*']
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Повторить публикацию существующего черновика (например, v1.0.0)
+        required: true
+        type: string
+
+concurrency:
+  group: release-please-${{ github.repository }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private && github.repository == 'deniskelin/MintyFlow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      tag: ${{ steps.draft.outputs.tag }}
+      sha: ${{ steps.draft.outputs.sha }}
+    steps:
+      - id: release
+        if: github.event_name == 'push'
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - id: draft
+        if: steps.release.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          part='(0|[1-9][0-9]*)'
+          [[ "$TAG" =~ ^v[1-9][0-9]*\.$part\.$part$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,targetCommitish |
+            jq -e --arg tag "$TAG" --arg sha "$sha" '.isDraft and .tagName == $tag and .targetCommitish == $sha'
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
   verify:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
     uses: ./.github/workflows/checks.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
   publish:
-    needs: verify
-    if: github.event.repository.private && github.repository == 'deniskelin/MintyFlow'
+    needs: [prepare, verify]
+    env:
+      MINTYFLOW_VERSION: ${{ needs.prepare.outputs.tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -21,16 +70,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Убедиться, что стабильный тег указывает на коммит из main
         run: |
-          part='(0|[1-9][0-9]*)'
-          [[ "$GITHUB_REF_NAME" =~ ^v$part\.$part\.$part$ ]]
+          test "$(git rev-parse "refs/tags/$MINTYFLOW_VERSION^{commit}")" = "$(git rev-parse HEAD)"
+          test "v$(cat version.txt)" = "$MINTYFLOW_VERSION"
+          test "v$(jq -r '.["."]' .release-please-manifest.json)" = "$MINTYFLOW_VERSION"
           git merge-base --is-ancestor HEAD origin/main
       - name: Собрать образы релиза
         run: |
-          export MINTYFLOW_VERSION="$GITHUB_REF_NAME"
           docker compose -f compose.yaml -f compose.images.yaml build api web migrate
       - name: Опубликовать приватные образы и журнал изменений
         env:
@@ -47,9 +97,10 @@ jobs:
             else
               grep -q 'HTTP 404' error.log || { cat error.log >&2; exit 1; }
             fi
-            image="ghcr.io/deniskelin/$package:$GITHUB_REF_NAME"
+            image="ghcr.io/deniskelin/$package:$MINTYFLOW_VERSION"
             docker push "$image"
             test "$(gh api "$path" --jq .visibility)" = private
             docker image inspect --format '{{index .RepoDigests 0}}' "$image" >> images.txt
           done
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "MintyFlow $GITHUB_REF_NAME" images.txt
+          gh release upload "$MINTYFLOW_VERSION" images.txt --clobber
+          gh release edit "$MINTYFLOW_VERSION" --draft=false --latest --verify-tag

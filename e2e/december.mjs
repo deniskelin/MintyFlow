@@ -1,0 +1,91 @@
+import { expect } from '@playwright/test';
+
+export async function december(page) {
+  const origin = new URL(page.url()).origin;
+  const viewport = page.viewportSize();
+  const api = async (path = '', data) => {
+    const response = await page.request.fetch('/api/portfolios' + path, {
+      headers: { origin },
+      method: data ? 'POST' : 'GET',
+      data,
+    });
+    if (!response.ok()) throw Error(path + ' ' + response.status());
+    return response.status() !== 204 && response.json();
+  };
+  const p = await api('', { name: 'Декабрь' });
+  await api('/selection', { ids: [p.id] });
+  const route = '/' + p.id;
+  for (const [name, balance] of [
+    ['Зарплатный', '30000000'],
+    ['Кредитка 1', '-26000000'],
+    ['Кредитка 2', '-20000000'],
+  ]) {
+    const typeId = p.types.find((t) => t.base === (balance.startsWith('-') ? 'CREDIT' : 'DEBIT')).id;
+    await api(route + '/accounts', {
+      name,
+      typeId,
+      balance,
+      opening: '2026-12-01',
+      limit: balance.startsWith('-') ? '30000000' : '0',
+    });
+  }
+  const { accounts } = (await api()).portfolios.find((item) => item.id === p.id);
+  const [cash, one, two] = ['Зарплатный', 'Кредитка 1', 'Кредитка 2'].map(
+    (name) => accounts.find((a) => a.name === name).id,
+  );
+  for (const [name, kind, amount] of [
+    ['Зарплата', 'INCOME', '16000000'],
+    ['Еда на декабрь', 'EXPENSE', '5000000'],
+  ])
+    await api(route + '/operations', { name, kind, amount, date: '2026-12-10', accountId: cash, done: true });
+  for (const [card, amount, due, value, offset] of [
+    [one, '26000000', '2026-12-11', '20000000', 7],
+    [two, '20000000', '2026-12-13', '10000000', 0],
+  ]) {
+    const policy = { source: cash, manual: [{ due, amount }], start: '2026-12-01', cap: '30000000', revision: 0 };
+    const path = route + '/credit/' + card;
+    const { links } = await api(path, policy);
+    await api(path, {
+      ...policy,
+      revision: 1,
+      draws: [{ group: links[0].group, destination: cash, offset, value, kind: 'FIXED' }],
+    });
+    if (card === one) await api('/transfers/' + links[0].group + '/confirm', { date: due, amount });
+  }
+  const result = await api('/forecast?portfolio=' + p.id + '&start=2026-12-01&today=2026-12-12&months=1');
+  expect(result[12]).toMatchObject({ low: '-5000000', close: '5000000' });
+  expect(result[17].close).toBe('25000000');
+  for (const [width, height] of [
+    [1440, 940],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const btn = (name) => page.getByRole('button', { name, exact: true });
+    for (const [id, value] of Object.entries({
+      free: '150 000 ₽',
+      room: '0 ₽',
+      gap: '50 000 ₽',
+      net: '−50 000 ₽',
+      end: '250 000 ₽',
+    }))
+      await expect(page.locator('.tile-' + id + ' strong').first()).toHaveText(value);
+
+    await page.locator('.notice button').first().click();
+    await expect(page.locator('.cal-panel')).toContainText('13 декабря');
+    await btn('Сводный обзор').click();
+    await btn('Аналитика').click();
+    await expect(page.locator('.figure').first()).toContainText('160 000 ₽');
+    await expect(page.locator('.figure').nth(1)).toContainText('50 000 ₽');
+    const mode = page.getByRole('combobox', { name: 'Раздел аналитики' });
+    for (const key of ['categories', 'plan', 'capital', 'credit', 'monthly', 'forecast']) {
+      await mode.selectOption(key);
+      if (key === 'credit') await expect(page.locator('progress')).toHaveCount(2);
+      if (key === 'categories') await expect(page.locator('.ring')).toHaveCount(1);
+      expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await btn('Сводный обзор').click();
+    await expect(page.locator('.tile-free')).toBeVisible();
+  }
+  await page.setViewportSize(viewport);
+}

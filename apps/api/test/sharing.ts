@@ -39,6 +39,11 @@ export function sharingTests(cookie: () => string) {
     const member = path + '/members/' + user.id;
     const ops = path + '/operations';
     const plan = await (await api(owner, ops, { kind: 'EXPENSE', date: '2026-12-11', amount: '1000' })).json();
+    const filter = { portfolios: [id], from: '2026-12-01', to: '2026-12-31' };
+    expect(await (await api(guest, '/exchange/export', filter)).json()).toHaveLength(1);
+    expect(
+      (await api(guest, ops + '/import', { rows: [{ kind: 'INCOME', date: '2026-12-12', amount: '100' }] })).status,
+    ).toBe(403);
     const remove = { action: 'TRASH', ids: [plan.id] };
     expect((await api(guest, ops + '/lifecycle', remove)).status).toBe(403);
     expect((await api(owner, member, { action: 'MANAGER' })).ok).toBe(true);
@@ -48,6 +53,7 @@ export function sharingTests(cookie: () => string) {
     expect((await api(guest, path + '/invitations', { role: 'VIEWER' })).status).toBe(403);
     expect((await api(owner, member, { action: 'REVOKE' })).ok).toBe(true);
     expect(await shared()).toEqual([]);
+    expect((await api(guest, '/exchange/export', filter)).status).toBe(404);
     expect((await api(guest, ops + '/history')).status).toBe(404);
     const [audit] = await (await api(owner, ops + '/history')).json();
     expect(audit.author).toBe('owner@family.test');

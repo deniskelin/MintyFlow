@@ -1,0 +1,88 @@
+dialog:has(.file-panel) {
+  width: min(620px, 96vw);
+}
+.file-panel {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-panel :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  margin: 4px 0;
+  font-size: 14px;
+}
+.journal-tools .file-panel select {
+  width: 100%;
+  margin-right: 0;
+}
+.file-panel .file-grid label {
+  display: block;
+}
+.file-panel small {
+  display: block;
+  color: var(--text-muted);
+  line-height: 1.55;
+  margin: 6px 0;
+}
+.file-panel .toggle {
+  font-size: 14px;
+  min-width: 0;
+}
+.file-panel .toggle input {
+  width: 19px;
+  margin: 0;
+}
+.file-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+}
+.file-grid label {
+  min-width: 0;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.file-check {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.file-check summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.exchange-list {
+  max-height: 42dvh;
+  overflow: auto;
+}
+.file-panel .import-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+  margin: 0;
+}
+.file-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.file-actions button {
+  font-size: 14px;
+  line-height: 1.3;
+}
+@media (max-width: 480px) {
+  .file-panel .import-row strong {
+    grid-column: 2;
+  }
+  .file-grid select,
+  .file-grid input {
+    padding: 4px;
+  }
+  .file-panel label {
+    font-size: 12px;
+  }
+}

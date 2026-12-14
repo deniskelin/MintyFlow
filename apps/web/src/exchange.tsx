@@ -1,0 +1,524 @@
+import { useState, type ReactNode } from 'react';
+import { Dialog, finance, rubles } from './finance';
+import { ru } from './ru';
+import { readWorkbook } from './workbook';
+import { csv, fields, guess, parseRow, saveFile, type Mapping, type Separator } from './exchange-format';
+import type { Portfolio } from './workspace';
+import './exchange.css';
+type Props = { portfolios: Portfolio[]; scope: Portfolio[]; month: string; reload: () => void };
+type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
+type Review = { rows: Row[]; numbers: number[]; errors: string[]; token: string; duplicates: number[] };
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : ru.connectionError);
+function Picker({
+  name,
+  value,
+  set,
+  children,
+}: {
+  name: string;
+  value: string;
+  set: (v: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label>
+      {name}
+      <select aria-label={name} value={value} onChange={(e) => set(e.target.value)}>
+        {children}
+      </select>
+    </label>
+  );
+}
+function ImportPanel({
+  p,
+  finish,
+  busy,
+  wait,
+}: {
+  p: Portfolio;
+  finish: (count: number) => void;
+  busy: boolean;
+  wait: (v: boolean) => void;
+}) {
+  const [filename, labelFile] = useState('');
+  const [book, setBook] = useState<Awaited<ReturnType<typeof readWorkbook>>>(),
+    [raw, setRaw] = useState<ArrayBuffer>(),
+    [sheet, change] = useState('0'),
+    [separator, split] = useState<Separator>('auto');
+  const [table, set] = useState<string[][]>([]),
+    [map, bind] = useState<Mapping>({}),
+    [format, dates] = useState('auto'),
+    [decimal, units] = useState('auto'),
+    [account, assign] = useState(''),
+    [actual, status] = useState(false);
+  const [review, check] = useState<Review>(),
+    [selected, select] = useState<number[]>([]),
+    [error, fail] = useState(''),
+    [negative, allow] = useState(false);
+  const path = '/' + p.id + '/operations/import';
+  function populate(rows: string[][]) {
+    if (rows.length > 301) throw Error(ru.fileSize);
+    if (rows.length < 2 || rows[0].length < 2) throw Error();
+    set(rows);
+    bind(guess(rows[0]));
+  }
+  async function load(action: () => Promise<string[][]>) {
+    wait(true);
+    set([]);
+    fail('');
+    check(undefined);
+    try {
+      populate(await action());
+    } catch (e) {
+      fail(message(e) === ru.fileSize ? ru.fileSize : ru.fileBad);
+    } finally {
+      wait(false);
+    }
+  }
+  async function file(f?: File) {
+    labelFile(f?.name ?? '');
+    status(false);
+    assign('');
+    dates('auto');
+    units('auto');
+    setBook(undefined);
+    setRaw(undefined);
+    change('0');
+    split('auto');
+    set([]);
+    fail('');
+    check(undefined);
+    if (!f) return;
+    await load(async () => {
+      if (f.size > 5 * 1024 * 1024) throw Error();
+      const bytes = await f.arrayBuffer();
+      if (/\.xlsx$/i.test(f.name)) {
+        const reader = await readWorkbook(bytes);
+        setBook(reader);
+        return reader.load(0);
+      }
+      if (!/\.csv$/i.test(f.name)) throw Error();
+      setRaw(bytes);
+      return csv(bytes, 'auto');
+    });
+  }
+  async function preview() {
+    const rows: Row[] = [],
+      numbers: number[] = [],
+      errors: string[] = [];
+    table.slice(1).forEach((cells, i) => {
+      const result = parseRow(cells, map, p, format, book?.old ?? false, decimal, account, actual);
+      if (result.row) {
+        rows.push(result.row);
+        numbers.push(i + 2);
+      } else errors.push(ru.fileLine + ' ' + (i + 2) + ' · ' + result.error);
+    });
+    wait(true);
+    fail('');
+    allow(false);
+    try {
+      if (new TextEncoder().encode(JSON.stringify(rows)).length > 90000) throw Error(ru.fileSize);
+      const { token, duplicates } = rows.length ? await finance(path, { rows }) : { token: '', duplicates: [] };
+      check({ rows, numbers, errors, token, duplicates });
+      select(rows.map((_, i) => i).filter((i) => !duplicates.includes(i)));
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function commit(r: Review) {
+    wait(true);
+    fail('');
+    try {
+      const result = await finance(path, { rows: r.rows, selected, confirm: r.token, allowNegative: negative });
+      finish(result.created);
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  if (review)
+    return (
+      <div>
+        <h3>{ru.fileReview}</h3>
+        <small>
+          {filename}
+          {book ? ' · ' + book.sheets[+sheet].name : ''}
+        </small>
+        <p>
+          {ru.fileChoose} · {selected.length} • {ru.fileDuplicates} · {review.duplicates.length} • {ru.fileInvalid}{' '}
+          · {review.errors.length}
+        </p>
+        <small>{ru.fileHintReview}</small>
+        <div className="exchange-list">
+          {review.errors.map((e) => (
+            <p className="error" key={e}>
+              {e}
+            </p>
+          ))}
+          {review.rows.map((r, i) => (
+            <label className="toggle import-row" key={i}>
+              <input
+                type="checkbox"
+                checked={selected.includes(i)}
+                onChange={(e) => select(e.target.checked ? [...selected, i] : selected.filter((v) => v !== i))}
+              />
+              <span>
+                {review.numbers[i]} · {r.date} · {r.name || ru.opTypes[r.kind as keyof typeof ru.opTypes]}
+                <small>
+                  {p.accounts.find((a) => a.id === r.accountId)?.name ?? ru.noAccount} ·{' '}
+                  {p.categories.find((c) => c.id === r.categoryId)?.name ?? ru.noCategory} ·{' '}
+                  {r.done ? ru.performed : ru.plannedStatus}
+                </small>
+                {review.duplicates.includes(i) && <b className="error">⚠ {ru.fileDuplicate}</b>}
+              </span>
+              <strong>
+                {r.kind === 'EXPENSE' ? '−' : '+'}
+                {rubles(r.amount)}
+              </strong>
+            </label>
+          ))}
+        </div>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {(error === ru.negativeWarning || negative) && (
+          <label className="toggle">
+            <input type="checkbox" checked={negative} onChange={(e) => allow(e.target.checked)} />
+            {ru.fileNegative}
+          </label>
+        )}
+        <div className="file-actions">
+          <button
+            className="plain"
+            onClick={() => {
+              check(undefined);
+              fail('');
+            }}
+          >
+            {ru.fileBack}
+          </button>
+          <button disabled={busy || !selected.length} onClick={() => commit(review)}>
+            {ru.fileAccept}
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <div hidden={!!review}>
+      <label>
+        {ru.fileLabel}
+        <input type="file" accept=".csv,.xlsx" onChange={(e) => file(e.target.files?.[0])} />
+      </label>
+      {filename && <small>{filename}</small>}
+      <small>{ru.fileHint}</small>
+      {book && (
+        <Picker
+          name={ru.fileSheet}
+          value={sheet}
+          set={(v) => {
+            status(false);
+            assign('');
+            change(v);
+            load(() => book.load(+v));
+          }}
+        >
+          {book.sheets.map((s, i) => (
+            <option key={i} value={i}>
+              {s.name}
+            </option>
+          ))}
+        </Picker>
+      )}
+      {raw && (
+        <Picker
+          name={ru.fileDelimiter}
+          value={separator}
+          set={(v) => {
+            split(v as Separator);
+            load(async () => csv(raw, v as Separator));
+          }}
+        >
+          {Object.entries(ru.fileSeparators).map(([v, n]) => (
+            <option key={v} value={v}>
+              {n}
+            </option>
+          ))}
+        </Picker>
+      )}
+      {table.length > 0 && (
+        <>
+          <h3>{ru.fileMapping}</h3>
+          <div className="file-grid">
+            {fields.map((k) => (
+              <Picker
+                key={k}
+                name={ru.fileColumns[k]}
+                value={String(map[k] ?? '')}
+                set={(v) => bind({ ...map, [k]: v === '' ? undefined : +v })}
+              >
+                <option value="">{k === 'kind' ? ru.fileSigned : ru.fileSkip}</option>
+                {table[0].map((n, i) => (
+                  <option key={i} value={i}>
+                    {i + 1} · {n.slice(0, 40)} · {table[1][i]?.slice(0, 25)}
+                  </option>
+                ))}
+              </Picker>
+            ))}
+          </div>
+          <div className="file-grid">
+            <Picker name={ru.fileDates} value={format} set={dates}>
+              <option value="auto">{ru.fileAuto}</option>
+              <option value="DMY">31.12.2026</option>
+              <option value="MDY">12/31/2026</option>
+              <option value="YMD">2026-12-31</option>
+            </Picker>
+            <Picker name={ru.fileNumber} value={decimal} set={units}>
+              <option value="auto">{ru.fileAuto}</option>
+              <option value=",">1 234,56</option>
+              <option value=".">1 234.56</option>
+            </Picker>
+            <Picker name={ru.fileFallback} value={account} set={assign}>
+              <option value="">{ru.noAccount}</option>
+              {p.accounts
+                .filter((a) => !a.archivedOn)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </Picker>
+            <Picker name={ru.fileStatus} value={String(actual)} set={(v) => status(v === 'true')}>
+              <option value="false">{ru.plannedStatus}</option>
+              <option value="true">{ru.performed}</option>
+            </Picker>
+          </div>
+          <small>{ru.fileAccountHint}</small>
+          <button
+            disabled={busy || map.date === undefined || map.amount === undefined || map.amount === map.date}
+            onClick={preview}
+          >
+            {ru.filePreview}
+          </button>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Checks({
+  label,
+  items,
+  values,
+  set,
+}: {
+  label: string;
+  items: { id: string; name: string }[];
+  values: string[] | undefined;
+  set: (v: string[] | undefined) => void;
+}) {
+  return (
+    <details className="file-check">
+      <summary>
+        {label} · {values?.length ?? ru.fileAll}
+      </summary>
+      <button className="plain" onClick={() => set(undefined)}>
+        {ru.fileAll}
+      </button>
+      {items.map((item) => (
+        <label key={item.id} className="toggle">
+          <input
+            type="checkbox"
+            checked={!values || values.includes(item.id)}
+            onChange={(e) => {
+              const current = values ?? items.map((v) => v.id);
+              set(e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id));
+            }}
+          />
+          {item.name}
+        </label>
+      ))}
+    </details>
+  );
+}
+function ExportPanel({
+  portfolios,
+  scope,
+  month,
+  busy,
+  wait,
+}: Props & { busy: boolean; wait: (v: boolean) => void }) {
+  const last = new Date(month + '-01');
+  last.setUTCMonth(last.getUTCMonth() + 1, 0);
+  const [from, start] = useState(month + '-01'),
+    [to, end] = useState(last.toISOString().slice(0, 10)),
+    [format, choose] = useState('xlsx');
+  const [ids, pick] = useState<string[] | undefined>(scope.map((p) => p.id)),
+    [accounts, select] = useState<string[]>(),
+    [categories, filter] = useState<string[]>();
+  const [error, fail] = useState(''),
+    [count, show] = useState(0);
+  const selected = portfolios.filter((p) => !ids || ids.includes(p.id));
+  const options = (key: 'accounts' | 'categories') =>
+    selected.flatMap((p) => p[key].map((i) => ({ id: i.id, name: p.name + ' · ' + i.name })));
+  async function download() {
+    wait(true);
+    fail('');
+    show(0);
+    try {
+      const rows = await finance('/exchange/export', {
+        portfolios: selected.map((p) => p.id),
+        accounts,
+        categories,
+        from,
+        to,
+      });
+      if (!rows.length) throw Error(ru.fileNone);
+      saveFile(rows, format, from + '_' + to);
+      show(rows.length);
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <div className="file-grid">
+        <label>
+          {ru.reportStart}
+          <input type="date" value={from} onChange={(e) => start(e.target.value)} />
+        </label>
+        <label>
+          {ru.reportEnd}
+          <input type="date" value={to} onChange={(e) => end(e.target.value)} />
+        </label>
+      </div>
+      <Picker name={ru.fileFormats} value={format} set={choose}>
+        {['xlsx', 'csv', 'json'].map((f) => (
+          <option key={f} value={f}>
+            {f.toUpperCase()}
+          </option>
+        ))}
+      </Picker>
+      <Checks
+        label={ru.portfolios}
+        items={portfolios}
+        values={ids}
+        set={(v) => {
+          pick(v);
+          select(undefined);
+          filter(undefined);
+        }}
+      />
+      <Checks label={ru.accounts} items={options('accounts')} values={accounts} set={select} />
+      <Checks label={ru.categories} items={options('categories')} values={categories} set={filter} />
+      <small>{ru.fileExportHint}</small>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {count > 0 && (
+        <p role="status">
+          {ru.fileTotal} · {count}
+        </p>
+      )}
+      <button
+        disabled={
+          busy ||
+          !from ||
+          !to ||
+          from > to ||
+          !selected.length ||
+          accounts?.length === 0 ||
+          categories?.length === 0
+        }
+        onClick={download}
+      >
+        {ru.fileDownload}
+      </button>
+    </>
+  );
+}
+export function Exchange(props: Props) {
+  const [mode, open] = useState<'import' | 'export'>(),
+    [id, pick] = useState(''),
+    [busy, wait] = useState(false),
+    [count, done] = useState(0);
+  const writable = props.portfolios.filter((p) => !p.archived && p.role !== 'VIEWER');
+  const p = writable.find((p) => p.id === id);
+  return (
+    <>
+      {writable.length > 0 && (
+        <button
+          className="secondary"
+          onClick={() => {
+            pick(writable.find((p) => props.scope.includes(p))?.id ?? writable[0].id);
+            done(0);
+            open('import');
+          }}
+        >
+          {ru.fileImport}
+        </button>
+      )}
+      <button className="secondary" onClick={() => open('export')}>
+        {ru.fileExport}
+      </button>
+      {mode && (
+        <Dialog
+          close={() => {
+            if (!busy) open(undefined);
+          }}
+        >
+          <h2>{mode === 'import' ? ru.fileImport : ru.fileExport}</h2>
+          <fieldset className="file-panel" disabled={busy}>
+            {mode === 'export' ? (
+              <ExportPanel {...props} busy={busy} wait={wait} />
+            ) : count ? (
+              <>
+                <p role="status">
+                  {ru.fileDone} · {count}
+                </p>
+                <button onClick={() => open(undefined)}>{ru.close}</button>
+              </>
+            ) : (
+              <>
+                <Picker name={ru.filePortfolio} value={id} set={pick}>
+                  {writable.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </Picker>
+                {p ? (
+                  <ImportPanel
+                    key={p.id}
+                    p={p}
+                    wait={wait}
+                    busy={busy}
+                    finish={(n) => {
+                      done(n);
+                      props.reload();
+                    }}
+                  />
+                ) : (
+                  <p>{ru.fileNoAccess}</p>
+                )}
+              </>
+            )}
+          </fieldset>
+        </Dialog>
+      )}
+    </>
+  );
+}

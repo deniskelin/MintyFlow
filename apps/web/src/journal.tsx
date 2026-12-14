@@ -74,7 +74,7 @@ function dateLabel(date: string, full = false) {
     .toLocaleDateString('ru-RU', full ? {} : { day: 'numeric', month: 'short' })
     .replace(/\.$/, '');
 }
-function details(row: Entry, portfolio: Portfolio) {
+export function details(row: Entry, portfolio: Portfolio) {
   const category = row.splits.length
     ? row.splits.map((s) => portfolio.categories.find((c) => c.id === s.categoryId)?.name).join(' · ')
     : portfolio.categories.find((c) => c.id === row.categoryId)?.name;
@@ -423,6 +423,7 @@ export function PortfolioNavigation({
 export function Journal({
   viewerId,
   initialPage,
+  jump,
   data,
   initial,
   date,
@@ -432,6 +433,7 @@ export function Journal({
   data: Data;
   viewerId: string;
   initialPage: 'operations' | 'forecast';
+  jump?: { date: string; entry?: Entry };
   initial: string;
   date: string;
   exit: (id: string) => void;
@@ -439,10 +441,12 @@ export function Journal({
 }) {
   const [id, select] = useState(initial);
   const [forecast, setForecast] = useState(initialPage === 'forecast');
-  const [month, setMonth] = useState(date.slice(0, 7));
+  const [month, setMonth] = useState((jump?.date ?? date).slice(0, 7));
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
-  const [draft, edit] = useState<Draft>();
+  const [draft, edit] = useState<Draft | undefined>(
+    jump?.entry ? { entry: jump.entry, portfolioId: jump.entry.portfolioId } : undefined,
+  );
   const [tools, tool] = useState<'templates' | 'batch' | 'history' | 'series'>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
@@ -526,6 +530,7 @@ export function Journal({
           <Forecast
             key={single?.id ?? 'all'}
             viewerId={viewerId}
+            jump={jump?.date}
             scope={scope}
             add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
             single={single}

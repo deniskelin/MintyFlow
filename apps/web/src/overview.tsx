@@ -2,16 +2,20 @@ import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, rubles } from './finance';
 import { CreditSummary } from './bank';
-import { Metrics } from './accounts';
+import { Dashboard, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 
 export function Overview({
+  home,
+  go,
   data,
   date,
   changeDate,
   reload,
   select,
 }: {
+  home: HomeProps['home'];
+  go: HomeProps['go'];
   data: Data;
   date: string;
   changeDate: (date: string) => void;
@@ -36,9 +40,9 @@ export function Overview({
   }
   return (
     <div>
-      <section className="summary">
+      <section className="sheet home-title">
         <div className="line">
-          <h1>{ru.overview}</h1>
+          <h1>{ru.home}</h1>
           {active.length > 0 && (
             <button
               className="secondary"
@@ -51,7 +55,7 @@ export function Overview({
             </button>
           )}
         </div>
-        <Metrics totals={data.summary} />
+
         <div className="line">
           <span>{data.allSelected ? ru.allPortfolios : data.selection.length + ' / ' + active.length}</span>
           <label className="as-of">
@@ -66,6 +70,7 @@ export function Overview({
           </label>
         </div>
       </section>
+      <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date }} />
       <CreditSummary date={date} items={active.filter((p) => data.selection.includes(p.id))} />
       <section className="sheet">
         <h2>{ru.flags.free}</h2>

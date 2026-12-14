@@ -21,6 +21,7 @@ function periods(days: Day[]) {
   return [...result];
 }
 export function Forecast({
+  jump,
   viewerId,
   scope,
   add,
@@ -33,6 +34,7 @@ export function Forecast({
   title,
 }: {
   viewerId: string;
+  jump?: string;
   scope: Portfolio[];
   add?: (date: string) => void;
   single?: Portfolio;
@@ -45,6 +47,7 @@ export function Forecast({
 }) {
   const storage = 'minty-calendar-' + viewerId;
   const [view, changeView] = useState<View>(() => {
+    if (jump) return 'day';
     try {
       const saved = localStorage.getItem(storage);
       if (saved && Object.hasOwn(ru.calViews, saved)) return saved as View;
@@ -55,7 +58,7 @@ export function Forecast({
   });
   const [metric, measure] = useState('free');
   const [detail, density] = useState('normal');
-  const [focus, focusDay] = useState(today().startsWith(month) ? today() : month + '-01');
+  const [focus, focusDay] = useState(jump ?? (today().startsWith(month) ? today() : month + '-01'));
   const selected = focus.startsWith(month) ? focus : month + '-01';
   const accounts = scope.flatMap((p) =>
     p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),

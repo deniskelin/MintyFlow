@@ -356,9 +356,6 @@ dialog:has(.operation-form) {
   .workspace-nav > button:nth-last-of-type(-n + 2) {
     order: 2;
   }
-  .ledger {
-    padding: 22px 12px calc(88px + env(safe-area-inset-bottom));
-  }
   .ledger-filters {
     margin-top: 14px;
     gap: 8px;

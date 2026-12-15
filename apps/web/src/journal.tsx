@@ -330,7 +330,7 @@ function OperationForm({
   );
 }
 
-type Section = 'overview' | 'accounts' | 'operations' | 'forecast';
+type Section = 'overview' | 'accounts' | 'operations' | 'forecast' | 'analytics';
 function Navigation({
   active,
   children,
@@ -338,14 +338,23 @@ function Navigation({
   accounts,
   operations,
   forecast,
+  analytics,
 }: { active: Section; children: React.ReactNode } & Record<Section, () => void>) {
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 720px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const current = compact && active === 'analytics' ? 'overview' : active;
   return (
     <nav className="workspace-nav">
       {children}
       <button
         className="plain"
         aria-label={ru.overview}
-        aria-current={active === 'overview' ? 'page' : undefined}
+        aria-current={current === 'overview' ? 'page' : undefined}
         onClick={overview}
       >
         <Icon path="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" />
@@ -356,6 +365,12 @@ function Navigation({
         <Icon path="M3 7h17l-4-4M21 17H4l4 4" />
         {ru.operations}
       </button>
+      {!compact && (
+        <button className="plain" aria-current={active === 'analytics' ? 'page' : undefined} onClick={analytics}>
+          <Icon path="M4 20V12M12 20V4M20 20V8" />
+          {ru.analytics}
+        </button>
+      )}
       <button className="plain" aria-current={active === 'forecast' ? 'page' : undefined} onClick={forecast}>
         <Icon path="M3 18l6-7 4 4 8-10m-7 0h7v7" />
         {ru.forecast}
@@ -377,6 +392,7 @@ function AddOperation({ open }: { open: () => void }) {
 }
 export function PortfolioNavigation({
   data,
+  analytics,
   single,
   date,
   select,
@@ -385,6 +401,7 @@ export function PortfolioNavigation({
 }: {
   data: Data;
   single?: Portfolio;
+  analytics: boolean;
   date: string;
   select: (id: string) => void;
   open: (page: 'operations' | 'forecast') => void;
@@ -396,7 +413,8 @@ export function PortfolioNavigation({
   return (
     <>
       <Navigation
-        active={single ? 'accounts' : 'overview'}
+        active={single ? 'accounts' : analytics ? 'analytics' : 'overview'}
+        analytics={() => select('analytics')}
         overview={() => select('overview')}
         accounts={() => select(single?.id ?? scope[0]?.id ?? data.portfolios[0].id)}
         operations={() => open('operations')}
@@ -505,6 +523,7 @@ export function Journal({
     <div className="journal">
       <Navigation
         active={forecast ? 'forecast' : 'operations'}
+        analytics={() => exit('analytics')}
         overview={() => exit('overview')}
         accounts={() => exit(single?.id ?? scope[0]?.id ?? '')}
         forecast={() => setForecast(true)}

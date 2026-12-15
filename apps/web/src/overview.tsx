@@ -61,7 +61,7 @@ export function Overview({
 
         <div className="line">
           <span>{data.allSelected ? ru.allPortfolios : data.selection.length + ' / ' + active.length}</span>
-          <button className="plain" onClick={() => select(analytics ? 'overview' : 'analytics')}>
+          <button className="plain mobile-analytics" onClick={() => select(analytics ? 'overview' : 'analytics')}>
             {analytics ? ru.home : ru.analytics}
           </button>
           {!analytics && (

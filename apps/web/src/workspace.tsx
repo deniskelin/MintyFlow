@@ -323,43 +323,36 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
         />
       ) : selected ? (
         <div className="layout">
-          <PortfolioNavigation
-            data={data}
-            single={overview ? undefined : selected}
-            date={loadedDate}
-            select={select}
-            open={setJournal}
-            reload={reload}
-          />
-          <aside className="sheet">
-            <h2>{ru.portfolios}</h2>
-            <button className="secondary journal-link" onClick={() => setJournal('operations')}>
-              {ru.operations}
-            </button>
-            <button
-              className="plain"
-              aria-pressed={overview && current !== 'analytics'}
-              onClick={() => select('overview')}
-            >
-              {ru.overview}
-            </button>
-            <div className="choices">
-              {data.portfolios.map((item) => (
-                <button
-                  key={item.id}
-                  className="plain"
-                  aria-pressed={!overview && selected.id === item.id}
-                  onClick={() => select(item.id)}
-                >
-                  <i style={{ background: item.color }} />
-                  {item.name}
-                  <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
-                </button>
-              ))}
-            </div>
-            {add}
-            {bin}
-          </aside>
+          <div className="workspace-sidebar">
+            <PortfolioNavigation
+              analytics={current === 'analytics'}
+              data={data}
+              single={overview ? undefined : selected}
+              date={loadedDate}
+              select={select}
+              open={setJournal}
+              reload={reload}
+            />
+            <aside className="sheet">
+              <h2>{ru.portfolios}</h2>
+              <div className="choices">
+                {data.portfolios.map((item) => (
+                  <button
+                    key={item.id}
+                    className="plain"
+                    aria-pressed={!overview && selected.id === item.id}
+                    onClick={() => select(item.id)}
+                  >
+                    <i style={{ background: item.color }} />
+                    {item.name}
+                    <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
+                  </button>
+                ))}
+              </div>
+              {add}
+              {bin}
+            </aside>
+          </div>
           {overview ? (
             <Overview
               analytics={current === 'analytics'}

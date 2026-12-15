@@ -253,8 +253,6 @@ dialog .dismiss {
     padding: 8px;
     align-items: center;
   }
-  .layout aside > .journal-link,
-  .layout aside > button[aria-pressed],
   .layout aside h2,
   .layout aside .new-portfolio span:last-child {
     display: none;

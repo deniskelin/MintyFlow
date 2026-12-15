@@ -172,6 +172,7 @@ function Details({
     );
   return (
     <section className="detail">
+      <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
           <h1>{item.name}</h1>
@@ -305,7 +306,6 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
   const bin = <Bin trash={data.trash} reload={reload} />;
   return (
     <>
-      {!journal && selected && !overview && <CalendarNotice key={selected.id} item={selected} reload={reload} />}
       {selected && journal ? (
         <Journal
           viewerId={viewerId}
@@ -320,39 +320,22 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
             setJump(undefined);
           }}
           reload={reload}
+          createPortfolio={add}
+          bin={bin}
         />
       ) : selected ? (
         <div className="layout">
-          <div className="workspace-sidebar">
-            <PortfolioNavigation
-              analytics={current === 'analytics'}
-              data={data}
-              single={overview ? undefined : selected}
-              date={loadedDate}
-              select={select}
-              open={setJournal}
-              reload={reload}
-            />
-            <aside className="sheet">
-              <h2>{ru.portfolios}</h2>
-              <div className="choices">
-                {data.portfolios.map((item) => (
-                  <button
-                    key={item.id}
-                    className="plain"
-                    aria-pressed={!overview && selected.id === item.id}
-                    onClick={() => select(item.id)}
-                  >
-                    <i style={{ background: item.color }} />
-                    {item.name}
-                    <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
-                  </button>
-                ))}
-              </div>
-              {add}
-              {bin}
-            </aside>
-          </div>
+          <PortfolioNavigation
+            analytics={current === 'analytics'}
+            data={data}
+            single={overview ? undefined : selected}
+            date={loadedDate}
+            select={select}
+            open={setJournal}
+            reload={reload}
+            createPortfolio={add}
+            bin={bin}
+          />
           {overview ? (
             <Overview
               analytics={current === 'analytics'}

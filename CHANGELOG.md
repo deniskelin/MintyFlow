@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.2](https://github.com/deniskelin/MintyFlow/compare/v1.1.1...v1.1.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **web:** reserve scrollbar gutter only on desktop ([b315235](https://github.com/deniskelin/MintyFlow/commit/b3152350e91ae27a4501a5d804879e0545f0cba3))
+* **web:** stabilize desktop sidebar and add icon collapse ([7ecd018](https://github.com/deniskelin/MintyFlow/commit/7ecd01825b2464d36ac485bdb4680001462ef05b))
+* **web:** статичное меню и сворачивание до иконок ([9d57b36](https://github.com/deniskelin/MintyFlow/commit/9d57b3674571062d79cfeab5da16975bb52f63c5))
+
 ## [1.1.1](https://github.com/deniskelin/MintyFlow/compare/v1.1.0...v1.1.1) (2026-12-15)
 
 

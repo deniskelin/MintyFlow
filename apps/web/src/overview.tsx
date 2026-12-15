@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { Dialog, finance, rubles } from './finance';
+import { Dialog, finance, rubles, selectionLabel } from './finance';
 import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
 import { Dashboard, type HomeProps } from './dashboard';
@@ -60,7 +60,7 @@ export function Overview({
         </div>
 
         <div className="line">
-          <span>{data.allSelected ? ru.allPortfolios : data.selection.length + ' / ' + active.length}</span>
+          <span>{selectionLabel(data)}</span>
           <button className="plain mobile-analytics" onClick={() => select(analytics ? 'overview' : 'analytics')}>
             {analytics ? ru.home : ru.analytics}
           </button>

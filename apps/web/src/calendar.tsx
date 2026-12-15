@@ -54,13 +54,38 @@ export function shift(date: string, view: View, n: number) {
 }
 const label = (s: string) =>
   new Date(s).toLocaleDateString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-const compact = (s: string) =>
+export const compact = (s: string) =>
   new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 })
     .format(Number(s) / 100)
+    .replace('-', '−')
     .replace(' тыс.', 'к')
     .replace(' млн', 'м');
 const money = (n: bigint) => rubles(String(n));
 const lowDay = (days: Day[]) => days.reduce((a, b) => (BigInt(a.low) < BigInt(b.low) ? a : b));
+export function GapHighlight({ day, select }: { day: Day; select: (date: string) => void }) {
+  const date = new Date(day.date).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  return (
+    <button className="gap-highlight" onClick={() => select(day.date)}>
+      <span>
+        {date} · {ru.cashShortage} <strong>{money(-BigInt(day.freeLow))}</strong>
+      </span>
+      <span className="gap-balances">
+        <span>
+          {ru.intradayLow} {rubles(day.freeLow)}
+        </span>
+        <span>
+          {ru.evening} {rubles(day.close)}
+        </span>
+      </span>
+      <b>{ru.reviewDay} →</b>
+    </button>
+  );
+}
 const sum = (days: Day[], key: 'inflow' | 'outflow') => money(days.reduce((n, d) => n + BigInt(d[key]), 0n));
 const keyOf = (s: Step | Entry) => s.id + ':' + s.actual + ':' + s.batch;
 function Totals({ days }: { days: Day[] }) {
@@ -396,6 +421,7 @@ export function Calendar(props: Props) {
   const stop = () => clearTimeout(timer.current);
   const panelOpen = panel || view === 'day';
   const gaps = visible.filter((d) => risk(d) === 'gap');
+  const highlighted = gaps.find((d) => d.date >= today()) ?? gaps[0];
   const movable = (r?: Entry) =>
     !!r &&
     !r.actual &&
@@ -537,6 +563,7 @@ export function Calendar(props: Props) {
   return (
     <div className={'calendar view-' + view}>
       <div className="cal-body">
+        {view === 'month' && metric === 'free' && highlighted && <GapHighlight day={highlighted} select={pick} />}
         {view === 'year' ? (
           <div className="cal-year">
             {Array.from({ length: 12 }, (_, i) => {
@@ -604,45 +631,55 @@ export function Calendar(props: Props) {
                       <b>{Number(d.date.slice(-2))}</b>
                       {warning && <span title={warning}>⚠</span>}
                     </span>
-                    <span className="cal-changes">
-                      {detail === 'compact' ? (
-                        <>
-                          +{rubles(d.inflow)}
-                          <br />−{rubles(d.outflow)}
-                        </>
-                      ) : (
-                        d.steps.slice(0, 2).map((s, j) => (
-                          <span key={j} {...drag(entries.get(keyOf(s)))}>
-                            {name(s)} · {rubles(s.change)}
-                            {detail === 'full' && (
-                              <small>
-                                {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus} ·{' '}
-                                {rubles(s.balance)}
-                              </small>
-                            )}
+                    {view === 'day' && (
+                      <span className="cal-changes">
+                        {detail === 'compact' ? (
+                          <>
+                            +{rubles(d.inflow)}
+                            <br />−{rubles(d.outflow)}
+                          </>
+                        ) : (
+                          d.steps.slice(0, 2).map((s, j) => (
+                            <span key={j} {...drag(entries.get(keyOf(s)))}>
+                              {name(s)} · {rubles(s.change)}
+                              {detail === 'full' && (
+                                <small>
+                                  {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus} ·{' '}
+                                  {rubles(s.balance)}
+                                </small>
+                              )}
+                            </span>
+                          ))
+                        )}
+                        {d.steps.length > 2 && detail !== 'compact' && (
+                          <span>
+                            {ru.calMore} {d.steps.length - 2}
                           </span>
-                        ))
-                      )}
-                      {d.steps.length > 2 && detail !== 'compact' && (
-                        <span>
-                          {ru.calMore} {d.steps.length - 2}
-                        </span>
-                      )}
-                    </span>
+                        )}
+                      </span>
+                    )}
                     <span
                       className="cal-move"
                       data-direction={
                         BigInt(d.close) > BigInt(d.open) ? 'up' : BigInt(d.close) < BigInt(d.open) ? 'down' : ''
                       }
                     >
-                      {d.close !== d.open && money(BigInt(d.close) - BigInt(d.open))}
+                      {d.close !== d.open && <span>{money(BigInt(d.close) - BigInt(d.open))}</span>}
                     </span>
-                    {d.low !== d.close && (
-                      <span className="cal-low" title={ru.intradayLow + ' ' + rubles(d.low)}>
-                        ↓ {compact(d.low)}
-                      </span>
+                    {status === 'gap' && metric === 'free' && view === 'month' ? (
+                      <strong className="day-deficit" title={ru.intradayLow + ' ' + rubles(d.low)}>
+                        {compact(d.low)}
+                      </strong>
+                    ) : (
+                      <>
+                        {d.low !== d.close && (
+                          <span className="cal-low" title={ru.intradayLow + ' ' + rubles(d.low)}>
+                            ↓ {compact(d.low)}
+                          </span>
+                        )}
+                        <strong title={rubles(d.close)}>{compact(d.close)}</strong>
+                      </>
                     )}
-                    <strong title={rubles(d.close)}>{compact(d.close)}</strong>
                   </button>
                   {add && (
                     <button
@@ -658,6 +695,7 @@ export function Calendar(props: Props) {
             })}
           </div>
         )}
+        {view === 'month' && metric === 'free' && gaps.length > 0 && <small className="gap-key">{ru.gapKey}</small>}
         {move && (
           <MoveDialog
             {...move}

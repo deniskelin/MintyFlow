@@ -116,6 +116,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await expect(dateField).toHaveCSS('color-scheme', colorScheme);
     }
     await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+    await expect(page.locator('.tile-gap')).toContainText('Без разрывов');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await tab('Прогноз').click();
@@ -238,9 +239,9 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Выбрать портфели').click();
     await page.getByLabel('Семья', { exact: true }).uncheck();
     await button('Сохранить').click();
-    await expect(page.locator('.metrics strong').first()).toHaveText('0 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
     await page.reload();
-    await expect(page.locator('.metrics strong').first()).toHaveText('0 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
     const accounts = page.getByLabel('Показатель', { exact: true });
     await button('Прогноз').click();
     await expect(accounts).toBeVisible();
@@ -249,12 +250,12 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Выбрать портфели').click();
     await page.getByLabel('Все активные портфели').check();
     await button('Сохранить').click();
-    await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('300 000 ₽');
     await page.setViewportSize({ width: 1440, height: 900 });
     await button('Прогноз').click();
     await expect(accounts).toContainText('Семья · Зарплатный');
     await button('Сводный обзор').click();
-    await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('300 000 ₽');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.choices').getByText('Личное').click();
     await button('Архивировать').click();

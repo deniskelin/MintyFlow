@@ -227,6 +227,15 @@ dialog .dismiss {
   .category-list {
     gap: 0;
   }
+  .summary {
+    padding: 18px;
+  }
+  .line button {
+    font-size: 12px;
+    padding: 8px;
+  }
+}
+@media (max-width: 1150px) {
   .choices {
     display: flex;
     grid-column: 1;
@@ -273,13 +282,6 @@ dialog .dismiss {
   }
   .layout aside > button:last-child:not(.new-portfolio) {
     grid-column: 1/-1;
-  }
-  .summary {
-    padding: 18px;
-  }
-  .line button {
-    font-size: 12px;
-    padding: 8px;
   }
 }
 .member,

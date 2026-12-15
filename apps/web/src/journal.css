@@ -51,6 +51,7 @@
 }
 @media (width > 720px) {
   .workspace-sidebar,
+  .workspace-sidebar .workspace-nav,
   .journal > .workspace-nav {
     position: sticky;
     top: 0;
@@ -58,7 +59,16 @@
     max-height: 100dvh;
     overflow-y: auto;
   }
+  .workspace-sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+  .workspace-sidebar aside {
+    overflow-y: auto;
+  }
   .workspace-sidebar .workspace-nav {
+    width: 100%;
+    flex-shrink: 0;
     border: 1px solid var(--border);
     border-radius: var(--panel-radius);
     margin-bottom: 12px;
@@ -87,9 +97,6 @@
 .workspace-nav button[aria-current] {
   background: var(--accent-soft);
   color: var(--accent);
-}
-.workspace-nav .short-title {
-  display: none;
 }
 .workspace-nav svg,
 .add-op svg {
@@ -268,17 +275,52 @@ dialog:has(.operation-form) {
 .plan-info p {
   color: var(--text);
 }
-@media (max-width: 980px) {
+@media (720px < width <= 1150px) {
+  .workspace-sidebar {
+    display: contents;
+  }
+  .workspace .layout,
   .journal {
-    grid-template-columns: 168px minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .workspace .layout {
+    gap: 12px;
+  }
+  .workspace-sidebar .workspace-nav {
+    grid-row: 1 / span 2;
   }
   .workspace-nav {
-    padding: 10px;
+    padding: 6px;
   }
   .workspace-nav > button {
-    gap: 6px;
-    padding: 7px;
+    justify-content: center;
+    padding: 6px;
   }
+  .workspace-nav button span {
+    display: none;
+  }
+}
+@media (max-width: 1150px) {
+  .workspace-nav select {
+    display: none;
+  }
+  .scope-label {
+    display: none;
+  }
+  .mobile-select {
+    display: block;
+  }
+  .mobile-select select {
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    border: 0;
+    margin: 0;
+    padding: 4px 0;
+    max-width: 50vw;
+  }
+}
+@media (max-width: 980px) {
   .entry-name i {
     display: none;
   }
@@ -313,12 +355,6 @@ dialog:has(.operation-form) {
     margin: 0;
     padding: 3px 0;
   }
-  .workspace-nav .short-title {
-    display: inline;
-  }
-  .workspace-nav .wide-title {
-    display: none;
-  }
   .workspace-nav .add-op {
     order: 1;
     margin: 0 6px;
@@ -331,24 +367,6 @@ dialog:has(.operation-form) {
   }
   .workspace-nav > button:nth-last-of-type(-n + 2) {
     order: 2;
-  }
-  .workspace-nav select {
-    display: none;
-  }
-  .scope-label {
-    display: none;
-  }
-  .mobile-select {
-    display: block;
-  }
-  .mobile-select select {
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 13px;
-    border: 0;
-    margin: 0;
-    padding: 4px 0;
-    max-width: 50vw;
   }
   .ledger {
     padding: 22px 12px calc(88px + env(safe-area-inset-bottom));

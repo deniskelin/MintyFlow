@@ -330,15 +330,18 @@ function OperationForm({
   );
 }
 
-type Section = 'overview' | 'accounts' | 'operations' | 'forecast' | 'analytics';
+const sections = [
+  { section: 'overview', path: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z' },
+  { section: 'operations', path: 'M3 7h17l-4-4M21 17H4l4 4' },
+  { section: 'analytics', path: 'M4 20V12M12 20V4M20 20V8' },
+  { section: 'forecast', path: 'M3 18l6-7 4 4 8-10m-7 0h7v7' },
+  { section: 'accounts', path: 'M3 5h18v14H3ZM3 10h18M7 15h4' },
+] as const;
+type Section = (typeof sections)[number]['section'];
 function Navigation({
   active,
   children,
-  overview,
-  accounts,
-  operations,
-  forecast,
-  analytics,
+  ...open
 }: { active: Section; children: React.ReactNode } & Record<Section, () => void>) {
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
   useEffect(() => {
@@ -351,42 +354,30 @@ function Navigation({
   return (
     <nav className="workspace-nav">
       {children}
-      <button
-        className="plain"
-        aria-label={ru.overview}
-        aria-current={current === 'overview' ? 'page' : undefined}
-        onClick={overview}
-      >
-        <Icon path="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" />
-        <span className="wide-title">{ru.overview}</span>
-        <span className="short-title">{ru.shortOverview}</span>
-      </button>
-      <button className="plain" aria-current={active === 'operations' ? 'page' : undefined} onClick={operations}>
-        <Icon path="M3 7h17l-4-4M21 17H4l4 4" />
-        {ru.operations}
-      </button>
-      {!compact && (
-        <button className="plain" aria-current={active === 'analytics' ? 'page' : undefined} onClick={analytics}>
-          <Icon path="M4 20V12M12 20V4M20 20V8" />
-          {ru.analytics}
-        </button>
-      )}
-      <button className="plain" aria-current={active === 'forecast' ? 'page' : undefined} onClick={forecast}>
-        <Icon path="M3 18l6-7 4 4 8-10m-7 0h7v7" />
-        {ru.forecast}
-      </button>
-      <button className="plain" aria-current={active === 'accounts' ? 'page' : undefined} onClick={accounts}>
-        <Icon path="M3 5h18v14H3ZM3 10h18M7 15h4" />
-        {ru.accounts}
-      </button>
+      {sections.map(({ section, path }) => {
+        if (compact && section === 'analytics') return null;
+        return (
+          <button
+            key={section}
+            className="plain"
+            title={ru[section]}
+            aria-label={ru[section]}
+            aria-current={current === section ? 'page' : undefined}
+            onClick={open[section]}
+          >
+            <Icon path={path} />
+            <span>{compact && section === 'overview' ? ru.shortOverview : ru[section]}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
 function AddOperation({ open }: { open: () => void }) {
   return (
-    <button className="add-op" onClick={open}>
+    <button className="add-op" title={ru.operation} aria-label={ru.operation} onClick={open}>
       <Icon path="M5 12h14M12 5v14" />
-      {ru.operation}
+      <span>{ru.operation}</span>
     </button>
   );
 }

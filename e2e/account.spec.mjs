@@ -116,6 +116,12 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await expect(dateField).toHaveCSS('color-scheme', colorScheme);
     }
     await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await tab('Прогноз').click();
+    await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
+    await tab('Сводный обзор').click();
+    await page.setViewportSize({ width: 390, height: 844 });
     await button('⚙ Настроить главную').click();
     await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
     await page.getByRole('combobox', { name: 'Плотность', exact: true }).selectOption('compact');
@@ -155,6 +161,12 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       const choose = await button('Выбрать портфели').boundingBox();
       const date = await page.locator('.home-title .as-of input').boundingBox();
       expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
+      if (width === 721) {
+        await expect(page.getByRole('navigation')).toHaveCSS('width', '64px');
+        await button('Прогноз').click();
+        await expect(page.getByRole('combobox', { name: 'Портфель', exact: true })).toBeVisible();
+        await button('Сводный обзор').click();
+      }
     }
     await button('Счета').click();
   });
@@ -229,12 +241,18 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(page.locator('.metrics strong').first()).toHaveText('0 ₽');
     await page.reload();
     await expect(page.locator('.metrics strong').first()).toHaveText('0 ₽');
+    const accounts = page.getByLabel('Показатель', { exact: true });
+    await button('Прогноз').click();
+    await expect(accounts).toBeVisible();
+    await expect(accounts).not.toContainText('Семья · Зарплатный');
+    await button('Сводный обзор').click();
     await button('Выбрать портфели').click();
     await page.getByLabel('Все активные портфели').check();
     await button('Сохранить').click();
     await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
     await page.setViewportSize({ width: 1440, height: 900 });
     await button('Прогноз').click();
+    await expect(accounts).toContainText('Семья · Зарплатный');
     await button('Сводный обзор').click();
     await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
     await page.setViewportSize({ width: 390, height: 844 });

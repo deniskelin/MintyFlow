@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/deniskelin/MintyFlow/compare/v1.1.0...v1.1.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ci:** expose browser globals to e2e modules ([7fb793a](https://github.com/deniskelin/MintyFlow/commit/7fb793a31e45f51e6f49f701c2d4f6cb1705b17e))
+* **ci:** expose browser globals to e2e modules ([87dad34](https://github.com/deniskelin/MintyFlow/commit/87dad3407a31e5fa9f49c664984d50cafe12d57d))
+
 ## [1.1.0](https://github.com/deniskelin/MintyFlow/compare/v1.0.0...v1.1.0) (2026-12-15)
 
 

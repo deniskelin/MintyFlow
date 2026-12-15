@@ -631,31 +631,33 @@ export function Calendar(props: Props) {
                       <b>{Number(d.date.slice(-2))}</b>
                       {warning && <span title={warning}>⚠</span>}
                     </span>
-                    <span className="cal-changes">
-                      {detail === 'compact' ? (
-                        <>
-                          +{rubles(d.inflow)}
-                          <br />−{rubles(d.outflow)}
-                        </>
-                      ) : (
-                        d.steps.slice(0, 2).map((s, j) => (
-                          <span key={j} {...drag(entries.get(keyOf(s)))}>
-                            {name(s)} · {rubles(s.change)}
-                            {detail === 'full' && (
-                              <small>
-                                {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus} ·{' '}
-                                {rubles(s.balance)}
-                              </small>
-                            )}
+                    {view === 'day' && (
+                      <span className="cal-changes">
+                        {detail === 'compact' ? (
+                          <>
+                            +{rubles(d.inflow)}
+                            <br />−{rubles(d.outflow)}
+                          </>
+                        ) : (
+                          d.steps.slice(0, 2).map((s, j) => (
+                            <span key={j} {...drag(entries.get(keyOf(s)))}>
+                              {name(s)} · {rubles(s.change)}
+                              {detail === 'full' && (
+                                <small>
+                                  {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus} ·{' '}
+                                  {rubles(s.balance)}
+                                </small>
+                              )}
+                            </span>
+                          ))
+                        )}
+                        {d.steps.length > 2 && detail !== 'compact' && (
+                          <span>
+                            {ru.calMore} {d.steps.length - 2}
                           </span>
-                        ))
-                      )}
-                      {d.steps.length > 2 && detail !== 'compact' && (
-                        <span>
-                          {ru.calMore} {d.steps.length - 2}
-                        </span>
-                      )}
-                    </span>
+                        )}
+                      </span>
+                    )}
                     <span
                       className="cal-move"
                       data-direction={

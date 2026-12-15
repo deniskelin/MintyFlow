@@ -26,6 +26,17 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      - name: Проверить заголовок Pull Request
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          export LC_ALL=C
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: .+$'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::Заголовок PR должен соответствовать Conventional Commits: <type>(<scope>)?: <описание>. Например: fix(web): ..."
+            exit 1
+          fi
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.1.0](https://github.com/deniskelin/MintyFlow/compare/v1.0.0...v1.1.0) (2026-12-15)
+
+
+### Features
+
+* **web:** prioritize cash gaps and show closing balances in the overview and calendar ([#93](https://github.com/deniskelin/MintyFlow/issues/93)) ([ec78d93](https://github.com/deniskelin/MintyFlow/commit/ec78d93a5fe996568be23369f6a83c4eadb9f4ad))
+* **web:** кассовые разрывы на главной, график остатков и календарь прогноза ([1719bb9](https://github.com/deniskelin/MintyFlow/commit/1719bb9ab2960c7a9a197aa11332114d0744a83e))
+
+
+### Bug Fixes
+
+* **web:** align mobile shell and expand visual checks ([381294c](https://github.com/deniskelin/MintyFlow/commit/381294cf960676f67caca1983c0b9a288dcbb489))
+* **web:** align section shell and simplify calendar cells ([1fcb7ad](https://github.com/deniskelin/MintyFlow/commit/1fcb7adda65bff8cdb1b433134ac27725f7d43cc))
+* **web:** collapse navigation on tablets and isolate portfolio scrolling ([#91](https://github.com/deniskelin/MintyFlow/issues/91)) ([a289179](https://github.com/deniskelin/MintyFlow/commit/a28917913a383ddf63e1b17c3bf34399d00675e0))
+* **web:** keep desktop sections accessible and space overview controls ([#91](https://github.com/deniskelin/MintyFlow/issues/91)) ([2cd0025](https://github.com/deniskelin/MintyFlow/commit/2cd00257332cd94e6b88fabbf8dbcfa6a66574b0))
+* **web:** keep forecast metrics and cash gap figures readable on narrow screens ([3846e28](https://github.com/deniskelin/MintyFlow/commit/3846e28bf1fb93601489deb9b7859f03f981b449))
+* **web:** единая оболочка разделов и компактные ячейки календаря ([232d26f](https://github.com/deniskelin/MintyFlow/commit/232d26fc5b9b551efc0a1e3c310a0d29cd834645))
+* **web:** постоянное меню на десктопе и отступ перед полем даты ([e85be6f](https://github.com/deniskelin/MintyFlow/commit/e85be6f9a232a414881dfce5f1ca43eb6081555c))
+
 ## 1.0.0 (2026-12-14)
 
 

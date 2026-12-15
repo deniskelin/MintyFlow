@@ -33,22 +33,20 @@ export function ClosingChart({
   const ticks = [...new Set([low, high])];
   if (y('0') > 21 && y('0') < 79) ticks.push(0);
   const steps = period.map((d, i) => 'V' + y(d.close) + ' H' + ((i + 1) * 100) / period.length).join(' ');
-  const caption =
-    dayLabel(current.date) +
-    ' · ' +
-    ru.intradayLow +
-    ' ' +
-    rubles(current.low) +
-    ' · ' +
-    ru.evening +
-    ' ' +
-    rubles(current.close);
+  const caption = [
+    dayLabel(current.date),
+    ru.intradayLow + ' ' + rubles(current.low),
+    ru.evening + ' ' + rubles(current.close),
+  ];
   return (
     <details className="cal-box cal-chart closing-chart" open>
       <summary>{ru.closingChart}</summary>
       <div className="cal-line">
         <button className="plain" onClick={() => select(current.date)}>
-          {caption} →
+          {caption.map((part) => (
+            <span key={part}>{part}</span>
+          ))}{' '}
+          →
         </button>
         <select
           aria-label={ru.period}
@@ -109,7 +107,7 @@ export function ClosingChart({
           max={last}
           value={period.indexOf(current)}
           aria-label={ru.calDays}
-          aria-valuetext={caption}
+          aria-valuetext={caption.join(' · ')}
           onChange={(e) => choose(period[Number(e.target.value)].date)}
           onPointerMove={(e) => {
             if (e.pointerType !== 'mouse') return;

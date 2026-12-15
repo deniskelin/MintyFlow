@@ -74,8 +74,13 @@ export function GapHighlight({ day, select }: { day: Day; select: (date: string)
       <span>
         {date} · {ru.cashShortage} <strong>{money(-BigInt(day.freeLow))}</strong>
       </span>
-      <span>
-        {ru.intradayLow} {rubles(day.freeLow)} · {ru.evening} {rubles(day.close)}
+      <span className="gap-balances">
+        <span>
+          {ru.intradayLow} {rubles(day.freeLow)}
+        </span>
+        <span>
+          {ru.evening} {rubles(day.close)}
+        </span>
       </span>
       <b>{ru.reviewDay} →</b>
     </button>
@@ -657,7 +662,7 @@ export function Calendar(props: Props) {
                         BigInt(d.close) > BigInt(d.open) ? 'up' : BigInt(d.close) < BigInt(d.open) ? 'down' : ''
                       }
                     >
-                      {d.close !== d.open && money(BigInt(d.close) - BigInt(d.open))}
+                      {d.close !== d.open && <span>{money(BigInt(d.close) - BigInt(d.open))}</span>}
                     </span>
                     {status === 'gap' && metric === 'free' && view === 'month' ? (
                       <strong className="day-deficit" title={ru.intradayLow + ' ' + rubles(d.low)}>

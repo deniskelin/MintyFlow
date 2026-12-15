@@ -194,6 +194,10 @@
   }
 }
 .closing-chart .cal-line button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
   margin: 0;
   padding: 5px;
   text-align: left;

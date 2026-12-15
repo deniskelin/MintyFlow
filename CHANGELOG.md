@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/deniskelin/MintyFlow/compare/v1.1.2...v1.2.0) (2026-12-15)
+
+
+### Features
+
+* **web:** create recurring operations from operation form ([d7052da](https://github.com/deniskelin/MintyFlow/commit/d7052da3c1be528fe7c1d33a2cd9d776e450ef4e))
+
 ## [1.1.2](https://github.com/deniskelin/MintyFlow/compare/v1.1.1...v1.1.2) (2026-12-15)
 
 

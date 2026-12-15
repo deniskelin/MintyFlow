@@ -28,7 +28,15 @@ export function splitValues(form: FormData, total: string) {
     throw new Error(ru.splitError);
   return parts;
 }
-export function Classification({ item, seed }: { item: Portfolio; seed?: Seed }) {
+export function Classification({
+  item,
+  seed,
+  recurring = false,
+}: {
+  item: Portfolio;
+  seed?: Seed;
+  recurring?: boolean;
+}) {
   const [count, resize] = useState(seed?.splits.length ?? 0);
   const categories = item.categories.filter((c) => !c.archived);
   const options = categories.map((c) => (
@@ -38,7 +46,7 @@ export function Classification({ item, seed }: { item: Portfolio; seed?: Seed })
   ));
   return (
     <>
-      {count === 0 ? (
+      {recurring || count === 0 ? (
         <label>
           {ru.opCategory}
           <select name="categoryId" defaultValue={seed?.categoryId ?? ''}>
@@ -73,7 +81,7 @@ export function Classification({ item, seed }: { item: Portfolio; seed?: Seed })
           </button>
         </>
       )}
-      {categories.length > Math.max(1, count) && count < 50 && (
+      {!recurring && categories.length > Math.max(1, count) && count < 50 && (
         <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>
           {count ? ru.addSplit : ru.split}
         </button>

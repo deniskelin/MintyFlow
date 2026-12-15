@@ -130,7 +130,7 @@ export function seriesTests(cookie: () => string) {
         (x: { id: string }) => x.id === p.id,
       );
     const schedule = { start: '2027-01-02', unit: 'DAY', weekend: 'NEXT', count: 3 };
-    const body = { name: 'Обед', kind: 'EXPENSE', amount: '100000', schedule };
+    const body = { name: 'Обед', kind: 'EXPENSE', amount: '100000', tags: ['Еда', 'Работа'], schedule };
     for (const invalid of [{ interval: 0 }, { until: '2027-01-03' }, { unit: 'WEEK', weekdays: [8] }])
       expect((await call(path, { ...body, schedule: { ...schedule, ...invalid } })).status).toBe(400);
     const rows = await (await call(path + '/preview', body)).json();
@@ -161,5 +161,6 @@ export function seriesTests(cookie: () => string) {
     expect(
       result.rows.every((r: { seriesId: string; expense: string }) => r.seriesId === id && r.expense === '100000'),
     ).toBe(true);
+    expect(result.rows.every((r: { tags: string[] }) => r.tags.join(',') === 'Еда,Работа')).toBe(true);
   });
 }

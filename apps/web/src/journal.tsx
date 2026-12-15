@@ -8,7 +8,15 @@ import { TransferForm } from './transfer';
 import { Exchange } from './exchange';
 import { Forecast } from './forecast';
 import { Warning } from './spending';
-import { CalendarNotice, Regular } from './series';
+import {
+  CalendarNotice,
+  Regular,
+  ScheduleFields,
+  defaultSchedule,
+  describeSchedule,
+  type DateRow,
+  type ScheduleRule,
+} from './series';
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
@@ -75,6 +83,7 @@ function dateLabel(date: string, full = false) {
     .toLocaleDateString('ru-RU', full ? {} : { day: 'numeric', month: 'short' })
     .replace(/\.$/, '');
 }
+const dotDate = (date: string) => date.split('-').reverse().join('.');
 export function details(row: Entry, portfolio: Portfolio) {
   const category = row.splits.length
     ? row.splits.map((s) => portfolio.categories.find((c) => c.id === s.categoryId)?.name).join(' · ')
@@ -107,6 +116,7 @@ function OperationForm({
   date,
   close,
   saved,
+  manageSeries,
 }: {
   draft: Draft;
   copy: (seed: Seed) => void;
@@ -115,6 +125,7 @@ function OperationForm({
   date: string;
   close: () => void;
   saved: (date: string) => void;
+  manageSeries?: (seriesId: string, slot?: string) => void;
 }) {
   const row = draft.entry;
   const seed = draft.seed;
@@ -126,6 +137,52 @@ function OperationForm({
   const [kind, setKind] = useState<Kind>((row ?? seed)?.kind === 'INCOME' ? 'INCOME' : 'EXPENSE');
   const [transfer, setTransfer] = useState(!!row?.group || !!seed?.from);
   const [refund, setRefund] = useState(false);
+  const [repeat, setRepeat] = useState(false);
+  const [schedule, setSchedule] = useState<ScheduleRule>();
+  const [previewRows, setPreviewRows] = useState<DateRow[]>();
+  const [showAllPreview, expandPreview] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [amountText, setAmountText] = useState(
+    row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : '',
+  );
+  const [nameText, setNameText] = useState(seed?.name ?? '');
+  const [opDate, setOpDate] = useState(row ? today() : date);
+  const scheduleKey = schedule ? JSON.stringify(schedule) : '';
+  useEffect(() => {
+    if (!repeat || !schedule || !/^\d{4}-\d{2}-\d{2}$/.test(schedule.start)) {
+      setPreviewRows(undefined);
+      setPreviewError('');
+      return;
+    }
+    if (schedule.unit === 'WEEK' && !(schedule.weekdays ?? []).length) {
+      setPreviewRows(undefined);
+      setPreviewError(ru.pickWeekday);
+      return;
+    }
+    if (schedule.unit === 'DATES' && !(schedule.dates ?? []).length) {
+      setPreviewRows(undefined);
+      setPreviewError('');
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const rows: DateRow[] = await finance('/' + portfolioId + '/series/preview', { schedule });
+        if (!active) return;
+        setPreviewRows(rows);
+        setPreviewError(rows.length ? '' : ru.emptyDates);
+        expandPreview(false);
+      } catch (e) {
+        if (!active) return;
+        setPreviewRows(undefined);
+        setPreviewError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      }
+    }, 120);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [repeat, scheduleKey, portfolioId]);
   if (transfer)
     return (
       <TransferForm
@@ -175,21 +232,50 @@ function OperationForm({
     const values = Object.fromEntries(form);
     setBusy(true);
     try {
-      await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), {
-        ...values,
-        tags: tags(String(values.tags ?? '')),
-        splits: splitValues(form, kopecks(String(values.amount))),
-        expectedPaid: row?.paid,
-        kind,
-        done,
-        amount: kopecks(String(values.amount)),
-        allowNegative: error === ru.negativeWarning,
-      });
-      saved(String(values.date));
+      const amount = kopecks(String(values.amount));
+      if (repeat) {
+        if (!schedule) throw new Error(ru.emptyDates);
+        if (schedule.unit === 'WEEK' && !(schedule.weekdays ?? []).length) throw new Error(ru.pickWeekday);
+        if (amount === '0') throw new Error(ru.invalidMoney);
+        const categoryId = String(values.categoryId ?? '');
+        const category = item?.categories.find((c) => c.id === categoryId);
+        const fallback = ru.opTypes[kind] + (category ? ' · ' + category.name : '');
+        const name = (String(values.name ?? '').trim() || fallback).slice(0, 80);
+        await finance('/' + portfolioId + '/series', {
+          name,
+          kind,
+          amount,
+          date: opDate,
+          accountId: values.accountId ?? '',
+          categoryId,
+          comment: values.comment ?? '',
+          tags: tags(String(values.tags ?? '')),
+          schedule: { ...schedule, start: opDate },
+        });
+      } else {
+        await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), {
+          ...values,
+          tags: tags(String(values.tags ?? '')),
+          splits: splitValues(form, amount),
+          expectedPaid: row?.paid,
+          kind,
+          done,
+          amount,
+          allowNegative: error === ru.negativeWarning,
+        });
+      }
+      saved(opDate);
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
       setBusy(false);
     }
+  }
+  const visiblePreview = previewRows?.slice(0, showAllPreview ? undefined : 5) ?? [];
+  let previewTotal = rubles('0');
+  try {
+    previewTotal = rubles(String(BigInt(kopecks(amountText)) * BigInt(visiblePreview.length)));
+  } catch {
+    // Сумма ещё вводится — показываем нулевой итог до корректного значения.
   }
   return (
     <Dialog
@@ -270,18 +356,24 @@ function OperationForm({
                 required
                 name="amount"
                 inputMode="decimal"
-                defaultValue={row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : ''}
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
               />
             </label>
             {!row && (
               <label>
                 {ru.opTitle}
-                <input name="name" maxLength={120} defaultValue={seed?.name} />
+                <input
+                  name="name"
+                  maxLength={repeat ? 80 : 120}
+                  value={nameText}
+                  onChange={(e) => setNameText(e.target.value)}
+                />
               </label>
             )}
             <label>
-              {ru.opDate}
-              <input name="date" type="date" defaultValue={row ? today() : date} required />
+              {repeat ? ru.startSeries : ru.opDate}
+              <input name="date" type="date" value={opDate} onChange={(e) => setOpDate(e.target.value)} required />
             </label>
             <div key={item.id}>
               <label>
@@ -297,15 +389,85 @@ function OperationForm({
               </label>
               {!row && (
                 <>
-                  <Classification item={item} seed={portfolioId === draft.portfolioId ? seed : undefined} />
+                  <Classification
+                    item={item}
+                    seed={portfolioId === draft.portfolioId ? seed : undefined}
+                    recurring={repeat}
+                  />
                   <label>
                     {ru.opComment}
                     <input name="comment" maxLength={2000} defaultValue={seed?.comment} />
                   </label>
+                  {!repeat && (
+                    <label className="toggle">
+                      <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
+                      {ru.markActual}
+                    </label>
+                  )}
                   <label className="toggle">
-                    <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
-                    {ru.markActual}
+                    <input
+                      type="checkbox"
+                      name="repeat"
+                      checked={repeat}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRepeat(checked);
+                        if (checked) {
+                          setNameText((value) => value.slice(0, 80));
+                          setDone(false);
+                          setSchedule(defaultSchedule(opDate));
+                          setPreviewRows(undefined);
+                          setPreviewError('');
+                        } else {
+                          setSchedule(undefined);
+                          setPreviewRows(undefined);
+                          setPreviewError('');
+                        }
+                      }}
+                    />
+                    {ru.repeat}
                   </label>
+                  {repeat && (
+                    <div className="series repeat-settings">
+                      <ScheduleFields start={opDate} onChange={setSchedule} />
+                      {schedule && <p className="series-description">{describeSchedule(schedule)}</p>}
+                      {previewError && (
+                        <p role="alert" className="error">
+                          {previewError}
+                        </p>
+                      )}
+                      {visiblePreview.length > 0 && (
+                        <div className="series-preview">
+                          <strong>{showAllPreview ? ru.allDates : ru.firstDates}</strong>
+                          <ol>
+                            {visiblePreview.map((r) => (
+                              <li key={r.slot}>
+                                {r.slot !== r.date && dotDate(r.slot) + ' → '}
+                                {dotDate(r.date)}
+                                <small>
+                                  {[
+                                    r.slot !== r.scheduled && ru.missingMoved,
+                                    r.date !== r.scheduled && ru.dayMoved,
+                                    r.provisional && ru.provisional,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </small>
+                              </li>
+                            ))}
+                          </ol>
+                          <p>
+                            {ru.sumDates} · <strong>{previewTotal}</strong>
+                          </p>
+                          {(previewRows?.length ?? 0) > 5 && (
+                            <button type="button" className="plain" onClick={() => expandPreview(!showAllPreview)}>
+                              {showAllPreview ? ru.firstDates : ru.allDates}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -321,6 +483,15 @@ function OperationForm({
             </button>
             {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
+        )}
+        {row?.seriesId && manageSeries && canWrite(item) && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => manageSeries(row.seriesId!, row.slot ?? undefined)}
+          >
+            {ru.manageSeries}
+          </button>
         )}
         {row && canWrite(item) && !row.sourceId && !row.kind.startsWith('ADJUST_') && (
           <Reuse row={row} saved={saved} copy={() => copy(row)} />
@@ -580,6 +751,7 @@ export function Journal({
     jump?.entry ? { entry: jump.entry, portfolioId: jump.entry.portfolioId } : undefined,
   );
   const [tools, tool] = useState<'templates' | 'batch' | 'history' | 'series'>();
+  const [seriesTarget, setSeriesTarget] = useState<{ id: string; slot?: string }>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -718,7 +890,13 @@ export function Journal({
               <div className="journal-tools">
                 <Exchange portfolios={data.portfolios} {...{ scope, month, reload }} />
                 {single && (
-                  <button className="secondary" onClick={() => tool('series')}>
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setSeriesTarget(undefined);
+                      tool('series');
+                    }}
+                  >
                     {ru.regular}
                   </button>
                 )}
@@ -821,7 +999,12 @@ export function Journal({
           item={single}
           month={month}
           writable={canWrite(single)}
-          close={() => tool(undefined)}
+          initialSeries={seriesTarget?.id}
+          initialSlot={seriesTarget?.slot}
+          close={() => {
+            tool(undefined);
+            setSeriesTarget(undefined);
+          }}
           reload={reload}
         />
       )}
@@ -861,6 +1044,13 @@ export function Journal({
           portfolios={scope}
           all={data.portfolios}
           date={draft.date ?? (month === date.slice(0, 7) ? date : month + '-01')}
+          manageSeries={(seriesId, slot) => {
+            const portfolioId = draft.entry?.portfolioId;
+            if (portfolioId) select(portfolioId);
+            edit(undefined);
+            setSeriesTarget({ id: seriesId, slot });
+            tool('series');
+          }}
           close={() => edit(undefined)}
           saved={(savedDate) => {
             edit(undefined);

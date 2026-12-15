@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { today } from './accounts';
 import { Dialog, finance, kopecks, rubles } from './finance';
 import { ru } from './ru';
@@ -14,19 +14,28 @@ type Plan = {
   accountId: string | null;
   comment: string;
 };
+export type ScheduleRule = {
+  start: string;
+  unit: Unit;
+  interval?: number;
+  days?: number[];
+  weekdays?: number[];
+  ordinal?: number;
+  weekday?: number;
+  offset?: number;
+  months?: number[];
+  dates?: string[];
+  count?: number;
+  until?: string;
+  missing?: 'SKIP' | 'LAST' | 'CARRY';
+  weekend?: 'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST';
+  calendar?: 'WEEK' | 'RU';
+};
+export type DateRow = { slot: string; scheduled: string; date: string; provisional: boolean };
 export type Series = {
   id: string;
   revision: number;
-  schedule: {
-    start: string;
-    unit: Unit;
-    interval: number;
-    days: number[];
-    weekdays: number[];
-    ordinal: number;
-    weekday: number;
-    offset: number;
-  };
+  schedule: ScheduleRule;
   versions: { from: string; plan: Plan; stopped?: boolean }[];
   pauses: { from: string; until?: string }[];
   operations: (Omit<Plan, 'kind' | 'name'> & {
@@ -36,8 +45,15 @@ export type Series = {
     cancelled: boolean;
   })[];
 };
-type DateRow = { slot: string; scheduled: string; date: string; provisional: boolean };
-type Props = { item: Portfolio; month: string; writable: boolean; close: () => void; reload: () => void };
+type Props = {
+  item: Portfolio;
+  month: string;
+  writable: boolean;
+  close: () => void;
+  reload: () => void;
+  initialSeries?: string;
+  initialSlot?: string;
+};
 const label = (s: string) => s.split('-').reverse().join('.');
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([v, t]) => (
@@ -45,20 +61,96 @@ const options = (items: Record<string, string>) =>
       {t}
     </option>
   ));
-function describe(s: Series['schedule']) {
-  const extra =
-    s.unit === 'MONTH' || s.unit === 'YEAR'
-      ? s.days.join(', ')
-      : s.unit === 'WEEK'
-        ? s.weekdays.map((d) => ru.weekdayNames[d - 1]).join(', ')
-        : s.unit === 'NTH'
-          ? ru.ordinals[s.ordinal === -1 ? 5 : s.ordinal - 1] + ' ' + ru.weekdayNames[s.weekday - 1]
-          : s.unit === 'END'
-            ? '−' + s.offset
-            : '';
-  return [ru.units[s.unit], extra, s.interval > 1 ? ru.interval + ' ' + s.interval : '']
-    .filter(Boolean)
-    .join(' · ');
+const weekdayOf = (date: string) => {
+  const parsed = new Date(date + 'T00:00:00Z');
+  return date.length === 10 && !Number.isNaN(parsed.getTime()) ? parsed.getUTCDay() || 7 : 1;
+};
+const plural = (value: number, forms: readonly string[]) => {
+  const abs = Math.abs(value) % 100;
+  const last = abs % 10;
+  return forms[abs > 10 && abs < 20 ? 2 : last === 1 ? 0 : last >= 2 && last <= 4 ? 1 : 2];
+};
+const list = (items: string[], conjunction = ru.scheduleDesc.and) =>
+  items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' ' + conjunction + ' ' + items.at(-1);
+export function defaultSchedule(start: string): ScheduleRule {
+  return {
+    start,
+    unit: 'MONTH',
+    interval: 1,
+    days: [Number(start.slice(-2)) || 1],
+    weekdays: [weekdayOf(start)],
+    ordinal: 1,
+    weekday: 1,
+    offset: 0,
+    missing: 'LAST',
+    weekend: 'KEEP',
+    calendar: 'WEEK',
+  };
+}
+export function describeSchedule(s: ScheduleRule): string {
+  const t = ru.scheduleDesc;
+  const interval = s.interval ?? 1;
+  const days = s.days?.length ? [...s.days].sort((a, b) => a - b) : [Number(s.start.slice(-2)) || 1];
+  const weekdays = s.weekdays?.length ? [...s.weekdays].sort((a, b) => a - b) : [weekdayOf(s.start)];
+  const months = s.months ?? [];
+  const ordinalF = (n: number) => t.intervalF[n] ?? `${n}-ю`;
+  const ordinalGen = (n: number) => t.intervalGen[n] ?? `${n}-го`;
+  const daysPhrase = (items: number[]) => `${list(items.map((d) => `${d}-го`))} ${t.dayNumber}`;
+  const monthPeriod = months.length
+    ? `${t.in} ${list(months.map((m) => t.monthsPrepositional[m - 1] ?? ''))}`
+    : interval === 1
+      ? t.eachMonth
+      : `${t.eachMonthOrdinal} ${ordinalGen(interval)} ${t.monthWord}`;
+  let text: string;
+  if (s.unit === 'DAY') {
+    text = `${t.prefix} ${interval === 1 ? t.daily : `${t.everyDays} ${interval} ${plural(interval, t.dayWord)}`}`;
+  } else if (s.unit === 'WEEK') {
+    const names = weekdays.map((d) => t.weekdaysDative[d - 1] ?? '');
+    if (interval === 1) text = `${t.prefix} ${t.byWeekdays} ${list(names)}`;
+    else if (weekdays.length === 1)
+      text = `${t.prefix} ${t.everyWeekday} ${ordinalF(interval)} ${t.weekdaysAccusative[weekdays[0] - 1] ?? ''}`;
+    else
+      text = `${t.prefix} ${t.byWeekdays} ${list(names)} ${t.everyWeekday} ${ordinalF(interval)} ${plural(interval, t.weekWord)}`;
+  } else if (s.unit === 'MONTH') {
+    text = `${t.prefix} ${daysPhrase(days)} ${monthPeriod}`;
+  } else if (s.unit === 'NTH') {
+    const weekday = s.weekday ?? 1;
+    const ordinalIndex = s.ordinal === -1 ? 5 : Math.min(Math.max((s.ordinal ?? 1) - 1, 0), 4);
+    const gender = (['m', 'm', 'f', 'm', 'f', 'f', 'n'] as const)[weekday - 1] ?? 'm';
+    const ordinal = t.ordinalsAcc[gender][ordinalIndex];
+    const prep = (s.ordinal ?? 1) === 2 ? t.on : t.in;
+    text = `${t.prefix} ${prep} ${ordinal} ${t.weekdaysAccusative[weekday - 1] ?? ''} ${monthPeriod}`;
+  } else if (s.unit === 'END') {
+    const offset = s.offset ?? 0;
+    const monthSuffix = months.length
+      ? list(months.map((m) => t.monthsGenitive[m - 1] ?? ''))
+      : interval === 1
+        ? t.eachMonth
+        : `${t.eachMonthOrdinal} ${ordinalGen(interval)} ${t.monthWord}`;
+    text =
+      offset === 0
+        ? `${t.prefix} ${t.lastDay} ${monthSuffix}`
+        : `${t.prefix} ${t.before} ${offset} ${plural(offset, t.dayWord)} ${t.beforeEnd} ${monthSuffix}`;
+  } else if (s.unit === 'YEAR') {
+    const month = Number(s.start.slice(5, 7)) || 1;
+    const datePhrase =
+      days.length === 1
+        ? `${days[0]} ${t.monthsGenitive[month - 1] ?? ''}`
+        : `${list(days.map((d) => `${d}-го`))} ${t.monthsGenitive[month - 1] ?? ''}`;
+    text =
+      interval === 1
+        ? `${t.prefix} ${t.yearly} ${datePhrase}`
+        : `${t.prefix} ${t.onceIn} ${interval} ${plural(interval, t.yearWord)} ${datePhrase}`;
+  } else {
+    const dates = (s.dates ?? []).map(label);
+    const shown =
+      dates.length > 3 ? `${dates.slice(0, 3).join(', ')} ${t.more} ${dates.length - 3}` : dates.join(', ');
+    text = `${t.prefix} ${t.selectedDates} ${shown}`;
+  }
+  if (s.count !== undefined) text += `, ${t.total} ${s.count} ${plural(s.count, t.timesWord)}`;
+  else if (s.until) text += `, ${t.until} ${label(s.until)}`;
+  if (s.weekend && s.weekend !== 'KEEP') text += ` ${t.shift[s.weekend]}`;
+  return text;
 }
 export function CalendarNotice({
   item,
@@ -122,18 +214,17 @@ export function CalendarNotice({
   );
 }
 export function Regular(props: Props) {
-  const { item, month, writable, close } = props;
-  const [adding, add] = useState(false),
-    [selected, select] = useState<Series>();
+  const { item, month, writable, close, initialSeries, initialSlot } = props;
+  const [selected, select] = useState<Series | undefined>(() =>
+    initialSeries ? item.series.find((s) => s.id === initialSeries) : undefined,
+  );
   const rows = item.rows.filter((r) => r.seriesId && r.date.startsWith(month) && !r.cancelled);
   const total = (key: 'income' | 'expense') => rubles(String(rows.reduce((sum, r) => sum + BigInt(r[key]), 0n)));
   return (
     <Dialog close={close}>
       <section className="operation-form series">
         {selected ? (
-          <Manage {...props} series={selected} />
-        ) : adding ? (
-          <Create {...props} />
+          <Manage {...props} initialSlot={initialSlot} series={selected} />
         ) : (
           <>
             <h2>{ru.regular}</h2>
@@ -146,7 +237,6 @@ export function Regular(props: Props) {
                 {ru.opTypes.EXPENSE} · {total('expense')}
               </div>
             </div>
-            {writable && <button onClick={() => add(true)}>{ru.newSeries}</button>}
             {!item.series.length && <p>{ru.emptySeries}</p>}
             {writable && <CalendarNotice item={item} reload={props.reload} manual />}
             {item.series.map((s) => {
@@ -159,7 +249,7 @@ export function Regular(props: Props) {
                   <strong>
                     {plan.name} · {rubles(next?.amount ?? plan.amount)}
                   </strong>
-                  <div>{describe(s.schedule)}</div>
+                  <div>{describeSchedule(s.schedule)}</div>
                   <small>
                     {next
                       ? ru.nextSeries + ' · ' + label(next.date) + (next.provisional ? ' · ' + ru.provisional : '')
@@ -185,8 +275,11 @@ export function Regular(props: Props) {
     </Dialog>
   );
 }
-function Manage({ item, series: s, close, reload }: Props & { series: Series }) {
-  const initial = s.operations.find((o) => o.due >= today() && !o.cancelled) ?? s.operations[0];
+function Manage({ item, series: s, close, reload, initialSlot }: Props & { series: Series }) {
+  const initial =
+    s.operations.find((o) => o.slot === initialSlot) ??
+    s.operations.find((o) => o.due >= today() && !o.cancelled) ??
+    s.operations[0];
   const [slot, pick] = useState(initial?.slot ?? ''),
     [action, act] = useState(initial ? 'EDIT' : 'PAUSE'),
     [scope, choose] = useState(initial ? 'ONE' : 'ALL'),
@@ -222,6 +315,7 @@ function Manage({ item, series: s, close, reload }: Props & { series: Series }) 
   return (
     <form onSubmit={apply}>
       <h2>{base.name}</h2>
+      <p className="series-description">{describeSchedule(s.schedule)}</p>
       <p>{ru.seriesProtection}</p>
       <label>
         {ru.seriesAction}
@@ -341,30 +435,90 @@ function Details({ item, plan }: { item: Portfolio; plan?: Plan }) {
     </>
   );
 }
-function Rule() {
-  const [unit, set] = useState<Unit>('MONTH');
-  const [end, stop] = useState('NEVER');
-  const [start, begin] = useState(today());
+export function ScheduleFields({ start, onChange }: { start: string; onChange: (schedule: ScheduleRule) => void }) {
+  const [unit, setUnit] = useState<Unit>('MONTH');
+  const [end, stop] = useState<'NEVER' | 'COUNT' | 'UNTIL'>('NEVER');
+  const [interval, setInterval] = useState('1');
+  const [days, setDays] = useState('');
+  const [months, setMonths] = useState('');
+  const [weekdays, setWeekdays] = useState<number[]>(() => [weekdayOf(start)]);
+  const [ordinal, setOrdinal] = useState('1');
+  const [weekday, setWeekday] = useState('1');
+  const [offset, setOffset] = useState('0');
+  const [dates, setDates] = useState('');
+  const [count, setCount] = useState('');
+  const [until, setUntil] = useState('');
+  const [missing, setMissing] = useState<'SKIP' | 'LAST' | 'CARRY'>('LAST');
+  const [weekend, setWeekend] = useState<'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST'>('KEEP');
+  const [calendar, setCalendar] = useState<'WEEK' | 'RU'>('WEEK');
+  useEffect(() => {
+    setWeekdays([weekdayOf(start)]);
+  }, [start]);
+  const parseNumbers = (value: string, max: number) =>
+    [...new Set(value.split(',').map((part) => Number(part.trim())))]
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= max)
+      .sort((a, b) => a - b);
+  const parsedDays = parseNumbers(days, 31);
+  const parsedMonths = parseNumbers(months, 12);
+  const parsedInterval = Math.min(Math.max(Math.trunc(Number(interval)) || 1, 1), 365);
+  const parsedOffset = Math.min(Math.max(Math.trunc(Number(offset)) || 0, 0), 27);
+  const parsedOrdinal = Number(ordinal) === -1 ? -1 : Math.min(Math.max(Math.trunc(Number(ordinal)) || 1, 1), 5);
+  const parsedWeekday = Math.min(Math.max(Math.trunc(Number(weekday)) || 1, 1), 7);
+  const parsedCount =
+    end === 'COUNT' && Number(count) >= 1 ? Math.min(Math.trunc(Number(count)), 100000) : undefined;
+  const schedule: ScheduleRule = {
+    start,
+    unit,
+    interval: parsedInterval,
+    days:
+      unit === 'MONTH' || unit === 'YEAR' ? (parsedDays.length ? parsedDays : [Number(start.slice(-2)) || 1]) : [1],
+    weekdays: unit === 'WEEK' ? weekdays : [weekdayOf(start)],
+    ordinal: parsedOrdinal,
+    weekday: parsedWeekday,
+    offset: parsedOffset,
+    ...(parsedMonths.length ? { months: parsedMonths } : {}),
+    ...(unit === 'DATES'
+      ? {
+          dates: dates
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean),
+        }
+      : {}),
+    missing,
+    weekend,
+    calendar,
+    ...(end === 'UNTIL' && until ? { until } : {}),
+    ...(parsedCount !== undefined ? { count: parsedCount } : {}),
+  };
+  const scheduleKey = JSON.stringify(schedule);
+  useEffect(() => {
+    onChange(schedule);
+  }, [scheduleKey, onChange]);
   return (
     <>
       <label>
-        {ru.startSeries}
-        <input type="date" name="start" required value={start} onChange={(e) => begin(e.target.value)} />
-      </label>
-      <label>
         {ru.repeat}
-        <select name="unit" value={unit} onChange={(e) => set(e.target.value as Unit)}>
+        <select
+          name="unit"
+          value={unit}
+          onChange={(e) => {
+            const next = e.target.value as Unit;
+            setUnit(next);
+            setMissing(next === 'NTH' ? 'SKIP' : 'LAST');
+          }}
+        >
           {options(ru.units)}
         </select>
       </label>
       {unit === 'DATES' && (
         <label>
           {ru.datesList}
-          <input name="dates" required />
+          <input name="dates" required value={dates} onChange={(e) => setDates(e.target.value)} />
         </label>
       )}
       {unit === 'WEEK' && (
-        <fieldset key={start}>
+        <fieldset>
           <legend>{ru.weekDays}</legend>
           {ru.weekdayNames.map((day, i) => (
             <label key={day}>
@@ -372,7 +526,14 @@ function Rule() {
                 type="checkbox"
                 name="weekdays"
                 value={i + 1}
-                defaultChecked={new Date(start).getUTCDay() === (i + 1) % 7}
+                checked={weekdays.includes(i + 1)}
+                onChange={(e) =>
+                  setWeekdays((previous) =>
+                    e.target.checked
+                      ? [...previous, i + 1].sort((a, b) => a - b)
+                      : previous.filter((value) => value !== i + 1),
+                  )
+                }
               />
               {day}
             </label>
@@ -383,7 +544,7 @@ function Rule() {
         <div className="series-pair">
           <label>
             {ru.ordinal}
-            <select name="ordinal">
+            <select name="ordinal" value={ordinal} onChange={(e) => setOrdinal(e.target.value)}>
               {ru.ordinals.map((d, i) => (
                 <option key={d} value={i === 5 ? -1 : i + 1}>
                   {d}
@@ -393,7 +554,7 @@ function Rule() {
           </label>
           <label>
             {ru.weekDays}
-            <select name="weekday">
+            <select name="weekday" value={weekday} onChange={(e) => setWeekday(e.target.value)}>
               {ru.weekdayNames.map((d, i) => (
                 <option key={d} value={i + 1}>
                   {d}
@@ -406,7 +567,14 @@ function Rule() {
       {unit === 'END' && (
         <label>
           {ru.offset}
-          <input type="number" name="offset" min="0" max="27" defaultValue="0" />
+          <input
+            type="number"
+            name="offset"
+            min="0"
+            max="27"
+            value={offset}
+            onChange={(e) => setOffset(e.target.value)}
+          />
         </label>
       )}
       <details key={unit}>
@@ -414,25 +582,41 @@ function Rule() {
         {unit !== 'DATES' && (
           <label>
             {ru.interval}
-            <input name="interval" type="number" min="1" max="365" defaultValue="1" />
+            <input
+              name="interval"
+              type="number"
+              min="1"
+              max="365"
+              value={interval}
+              onChange={(e) => setInterval(e.target.value)}
+            />
           </label>
         )}
         {['MONTH', 'YEAR'].includes(unit) && (
           <label>
             {ru.monthDays}
-            <input name="days" placeholder={start.slice(-2)} />
+            <input
+              name="days"
+              placeholder={start.slice(-2)}
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+            />
           </label>
         )}
         {['MONTH', 'NTH', 'END'].includes(unit) && (
           <label>
             {ru.monthsSeries}
-            <input name="months" placeholder="3, 6, 9" />
+            <input name="months" placeholder="3, 6, 9" value={months} onChange={(e) => setMonths(e.target.value)} />
           </label>
         )}
         {['MONTH', 'YEAR', 'NTH'].includes(unit) && (
           <label>
             {ru.missingDay}
-            <select name="missing" defaultValue={unit === 'NTH' ? 'SKIP' : 'LAST'}>
+            <select
+              name="missing"
+              value={missing}
+              onChange={(e) => setMissing(e.target.value as 'SKIP' | 'LAST' | 'CARRY')}
+            >
               {options(
                 unit === 'NTH' ? { SKIP: ru.missingRules.SKIP, LAST: ru.missingRules.LAST } : ru.missingRules,
               )}
@@ -441,142 +625,54 @@ function Rule() {
         )}
         <label>
           {ru.restDays}
-          <select name="weekend">{options(ru.shiftRules)}</select>
+          <select
+            name="weekend"
+            value={weekend}
+            onChange={(e) => setWeekend(e.target.value as 'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST')}
+          >
+            {options(ru.shiftRules)}
+          </select>
         </label>
         <label>
           {ru.calendarRule}
-          <select name="calendar">{options(ru.workRules)}</select>
+          <select name="calendar" value={calendar} onChange={(e) => setCalendar(e.target.value as 'WEEK' | 'RU')}>
+            {options(ru.workRules)}
+          </select>
         </label>
       </details>
       <label>
         {ru.endRule}
-        <select value={end} onChange={(e) => stop(e.target.value)}>
+        <select value={end} onChange={(e) => stop(e.target.value as 'NEVER' | 'COUNT' | 'UNTIL')}>
           {options(ru.stopRules)}
         </select>
       </label>
       {end === 'UNTIL' && (
         <label>
           {ru.stopRules.UNTIL}
-          <input name="until" required type="date" min={start} />
+          <input
+            name="until"
+            required
+            type="date"
+            min={start}
+            value={until}
+            onChange={(e) => setUntil(e.target.value)}
+          />
         </label>
       )}
       {end === 'COUNT' && (
         <label>
           {ru.stopRules.COUNT}
-          <input name="count" required type="number" min="1" max="100000" />
+          <input
+            name="count"
+            required
+            type="number"
+            min="1"
+            max="100000"
+            value={count}
+            onChange={(e) => setCount(e.target.value)}
+          />
         </label>
       )}
     </>
-  );
-}
-function Create({ item, close, reload }: Props) {
-  const [rows, show] = useState<DateRow[]>(),
-    [all, expand] = useState(false),
-    [value, set] = useState('0'),
-    [error, fail] = useState(''),
-    [busy, wait] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const v = Object.fromEntries(form) as Record<string, string>;
-    const path = '/' + item.id + '/series';
-    try {
-      wait(true);
-      fail('');
-      const amount = kopecks(v.amount);
-      if (amount === '0') throw new Error(ru.invalidMoney);
-      const schedule = {
-        unit: v.unit,
-        start: v.start,
-        until: v.until,
-        missing: v.missing,
-        weekend: v.weekend,
-        calendar: v.calendar,
-        weekdays: v.unit === 'WEEK' ? form.getAll('weekdays').map(Number) : undefined,
-        dates: v.dates?.split(',').map((d) => d.trim()),
-        ...Object.fromEntries(
-          ['interval', 'ordinal', 'weekday', 'offset', 'count'].filter((k) => v[k]).map((k) => [k, Number(v[k])]),
-        ),
-        ...Object.fromEntries(['days', 'months'].filter((k) => v[k]).map((k) => [k, v[k].split(',').map(Number)])),
-      };
-      const body = { ...v, amount, schedule };
-      if (!rows) {
-        const dates = await finance(path + '/preview', body);
-        if (!dates.length) throw new Error(ru.emptyDates);
-        set(amount);
-        show(dates);
-        expand(false);
-      } else {
-        await finance(path, body);
-        close();
-        reload();
-      }
-    } catch (err) {
-      fail((err as Error).message);
-    } finally {
-      wait(false);
-    }
-  }
-  const visible = rows?.slice(0, all ? undefined : 5);
-  return (
-    <form onSubmit={submit}>
-      <h2>{ru.newSeries}</h2>
-      <div hidden={!!rows}>
-        <label>
-          {ru.opTitle}
-          <input name="name" required maxLength={80} />
-        </label>
-        <label>
-          {ru.opKind}
-          <select name="kind" defaultValue="EXPENSE">
-            {options(ru.opTypes)}
-          </select>
-        </label>
-        <Details item={item} />
-        <Rule />
-      </div>
-      {rows && visible && (
-        <>
-          <strong>{all ? ru.allDates : ru.firstDates}</strong>
-          <ol>
-            {visible.map((r) => (
-              <li key={r.slot}>
-                {r.slot !== r.date && label(r.slot) + ' → '}
-                {label(r.date)}
-                <small>
-                  {[
-                    r.slot !== r.scheduled && ru.missingMoved,
-                    r.date !== r.scheduled && ru.dayMoved,
-                    r.provisional && ru.provisional,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </li>
-            ))}
-          </ol>
-          <p>
-            {ru.sumDates} · <strong>{rubles(String(BigInt(value) * BigInt(visible.length)))}</strong>
-          </p>
-          {rows.length > 5 && (
-            <button type="button" className="plain" onClick={() => expand(!all)}>
-              {all ? ru.firstDates : ru.allDates}
-            </button>
-          )}
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              show(undefined);
-              fail('');
-            }}
-          >
-            {ru.back}
-          </button>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>{rows ? ru.saveSeries : ru.previewSeries}</button>
-    </form>
   );
 }

@@ -35,25 +35,41 @@
 .batch-list small {
   margin: 0;
 }
-button.journal-link {
-  margin: 12px 0 0;
-}
-.workspace:has(.journal) {
-  max-width: none;
-  padding: 0;
-}
-.workspace:has(.journal) .topline {
-  background: var(--surface);
-  padding: 0 28px;
-  margin: 0;
-}
 .journal {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  min-height: calc(100dvh - var(--header));
+  grid-template-columns: 255px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
 }
-.layout > .workspace-nav {
-  display: none;
+@media (width > 720px) {
+  .workspace-sidebar,
+  .workspace-sidebar .workspace-nav,
+  .journal > .workspace-nav {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100dvh;
+    overflow-y: auto;
+  }
+  .workspace-sidebar {
+    display: flex;
+    flex-direction: column;
+  }
+  .workspace-sidebar aside {
+    overflow-y: auto;
+  }
+  .workspace-sidebar .workspace-nav,
+  .journal > .workspace-nav {
+    width: 100%;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--panel-radius);
+    margin-bottom: 12px;
+  }
+  .home-title .mobile-analytics,
+  .ledger .line .add-op {
+    display: none;
+  }
 }
 .workspace-nav {
   padding: 12px 15px;
@@ -75,15 +91,12 @@ button.journal-link {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.workspace-nav .short-title {
-  display: none;
-}
 .workspace-nav svg,
 .add-op svg {
   flex-shrink: 0;
 }
 .ledger {
-  padding: 34px clamp(18px, 3vw, 40px);
+  padding: 0;
   min-width: 0;
 }
 .ledger .line small,
@@ -100,7 +113,7 @@ button.journal-link {
   min-height: 42px;
 }
 .workspace-nav .add-op {
-  margin: 8px 0 30px;
+  margin: 8px 0 12px;
 }
 .ledger-filters,
 .switcher {
@@ -255,29 +268,58 @@ dialog:has(.operation-form) {
 .plan-info p {
   color: var(--text);
 }
-@media (max-width: 980px) {
+@media (720px < width <= 1150px) {
+  .workspace-sidebar {
+    display: contents;
+  }
+  .workspace .layout,
   .journal {
-    grid-template-columns: 168px minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .workspace-sidebar .workspace-nav {
+    grid-row: 1 / span 2;
   }
   .workspace-nav {
-    padding: 10px;
+    padding: 6px;
   }
   .workspace-nav > button {
-    gap: 6px;
-    padding: 7px;
+    justify-content: center;
+    padding: 6px;
   }
+  .workspace-nav button span {
+    display: none;
+  }
+}
+@media (max-width: 1150px) {
+  .workspace-nav select {
+    display: none;
+  }
+  .scope-label {
+    display: none;
+  }
+  .mobile-select {
+    display: block;
+  }
+  .mobile-select select {
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    border: 0;
+    margin: 0;
+    padding: 4px 0;
+    max-width: 50vw;
+  }
+}
+@media (max-width: 980px) {
   .entry-name i {
     display: none;
   }
 }
 @media (max-width: 720px) {
-  .workspace:has(.journal) .topline {
-    padding: 0 14px;
-  }
   .journal {
     display: block;
   }
-  .layout > .workspace-nav,
   .workspace-nav {
     position: fixed;
     inset: auto 0 0;
@@ -301,12 +343,6 @@ dialog:has(.operation-form) {
     margin: 0;
     padding: 3px 0;
   }
-  .workspace-nav .short-title {
-    display: inline;
-  }
-  .workspace-nav .wide-title {
-    display: none;
-  }
   .workspace-nav .add-op {
     order: 1;
     margin: 0 6px;
@@ -319,27 +355,6 @@ dialog:has(.operation-form) {
   }
   .workspace-nav > button:nth-last-of-type(-n + 2) {
     order: 2;
-  }
-  .workspace-nav select {
-    display: none;
-  }
-  .scope-label {
-    display: none;
-  }
-  .mobile-select {
-    display: block;
-  }
-  .mobile-select select {
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 13px;
-    border: 0;
-    margin: 0;
-    padding: 4px 0;
-    max-width: 50vw;
-  }
-  .ledger {
-    padding: 22px 12px calc(88px + env(safe-area-inset-bottom));
   }
   .ledger-filters {
     margin-top: 14px;

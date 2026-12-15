@@ -1,5 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ru } from './ru';
+import type { Data } from './workspace';
+
+export function selectionLabel(data: Data) {
+  const active = data.portfolios.filter((p) => !p.archived);
+  if (data.selection.length === 1) return active.find((p) => p.id === data.selection[0])?.name ?? ru.overview;
+  return data.allSelected
+    ? ru.allPortfolios
+    : ru.selectedPortfolios + ' · ' + data.selection.length + ' / ' + active.length;
+}
+
 export function clearInvite() {
   history.replaceState(null, '', location.pathname + location.search);
   window.dispatchEvent(new Event('hashchange'));

@@ -4,7 +4,18 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   { ignores: ['**/dist/**', '**/generated/**', '**/node_modules/**'] },
-  { files: ['e2e/*.spec.mjs'], languageOptions: { globals: { navigator: 'readonly', caches: 'readonly' } } },
+  {
+    files: ['e2e/*.mjs'],
+    languageOptions: {
+      globals: {
+        navigator: 'readonly',
+        caches: 'readonly',
+        document: 'readonly',
+        getComputedStyle: 'readonly',
+        innerWidth: 'readonly',
+      },
+    },
+  },
   { files: ['**/*.{ts,tsx}'], extends: [js.configs.recommended, tseslint.configs.recommended] },
   {
     files: ['**/*.mjs', 'apps/web/sw.js'],

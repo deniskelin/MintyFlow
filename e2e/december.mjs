@@ -1,8 +1,12 @@
+/* global document, getComputedStyle, innerWidth */
 import { expect } from '@playwright/test';
 
 export async function december(page) {
   const origin = new URL(page.url()).origin;
   const viewport = page.viewportSize();
+  const pageErrors = [];
+  const onPageError = (error) => pageErrors.push(String(error));
+  page.on('pageerror', onPageError);
   const api = async (path = '', data) => {
     const response = await page.request.fetch('/api/portfolios' + path, {
       headers: { origin },
@@ -55,13 +59,13 @@ export async function december(page) {
   const result = await api('/forecast?portfolio=' + p.id + '&start=2026-12-01&today=2026-12-12&months=1');
   expect(result[12]).toMatchObject({ low: '-5000000', close: '5000000' });
   expect(result[17].close).toBe('25000000');
+  const btn = (name) => page.getByRole('button', { name, exact: true });
   for (const [width, height] of [
     [1440, 940],
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    const btn = (name) => page.getByRole('button', { name, exact: true });
     for (const [id, value] of Object.entries({
       free: '150 000 ₽',
       room: '0 ₽',
@@ -114,5 +118,101 @@ export async function december(page) {
     await btn('Сводный обзор').click();
     await expect(page.locator('.tile-free')).toBeVisible();
   }
+  const shell = () =>
+    page.evaluate(() => {
+      const rect = (selector) => {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width) };
+      };
+      const nav = document.querySelector('nav.workspace-nav');
+      const nr = nav.getBoundingClientRect();
+      const ns = getComputedStyle(nav);
+      const main = document.querySelector('.ledger, .home-title');
+      const mr = main.getBoundingClientRect();
+      return {
+        topbar: rect('.topline'),
+        logo: rect('.topline .wordmark'),
+        nav: {
+          x: Math.round(nr.x),
+          y: Math.round(nr.y),
+          width: Math.round(nr.width),
+          radius: ns.borderRadius,
+          background: ns.backgroundColor,
+        },
+        main: { x: Math.round(mr.x), width: Math.round(mr.width) },
+        overflow: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('.tile-free')).toBeVisible();
+    const home = await shell();
+    expect(home.overflow).toBe(true);
+    if (width > 720) {
+      expect(home.nav.width).toBe(width > 1150 ? 255 : 64);
+      expect(home.main.x - (home.nav.x + home.nav.width)).toBe(width > 1150 ? 22 : 12);
+    }
+    await btn('Операции').click();
+    await expect(page.locator('.ledger-row').first()).toBeVisible();
+    expect(await shell()).toEqual(home);
+    await btn('Прогноз').click();
+    await expect(page.getByRole('combobox', { name: 'Представление', exact: true })).toBeVisible();
+    expect(await shell()).toEqual(home);
+    await btn('Сводный обзор').click();
+    await expect(page.locator('.tile-free')).toBeVisible();
+  }
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await btn('Прогноз').click();
+  const view = page.getByRole('combobox', { name: 'Представление', exact: true });
+  await view.selectOption('month');
+  const risk = page.locator('.cal-grid [data-date="2026-12-13"]');
+  await expect(risk).toContainText('−50к');
+  await expect(risk).not.toContainText('Погашение');
+  await expect(page.locator('.cal-changes')).toHaveCount(0);
+  const detail = page.getByRole('combobox', { name: 'Детализация', exact: true });
+  await expect(detail).toHaveCount(0);
+  await risk.locator('.cal-pick').click();
+  await view.selectOption('week');
+  await expect(page.locator('.cal-grid [data-date]')).toHaveCount(7);
+  await expect(page.locator('.cal-changes')).toHaveCount(0);
+  await expect(detail).toHaveCount(0);
+  await view.selectOption('day');
+  await expect(page.locator('.cal-grid [data-date]')).toHaveCount(1);
+  await expect(page.locator('.cal-changes')).toHaveCount(1);
+  await expect(page.locator('.cal-changes')).toContainText('Погашение');
+  await expect(detail).toBeVisible();
+  await detail.selectOption('compact');
+  await expect(page.locator('.cal-changes')).not.toContainText('Погашение');
+  await expect(page.locator('.cal-changes')).toContainText('+100 000 ₽');
+  await detail.selectOption('full');
+  await expect(page.locator('.cal-changes')).toContainText('Кредитка');
+  await detail.selectOption('normal');
+  await view.selectOption('month');
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('.tile-free')).toBeVisible();
+    await btn('Прогноз').click();
+    await page.getByRole('combobox', { name: 'Представление', exact: true }).selectOption('month');
+    await page.locator('.cal-grid [data-date]').first().waitFor();
+    await page.locator('.cal-grid [data-date="2026-12-13"] .cal-pick').click();
+    const scrim = page.locator('.cal-scrim');
+    await expect(scrim).toBeVisible();
+    await page.mouse.move(10, 10);
+    await expect(scrim).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.333)');
+    await page.mouse.click(10, 10);
+    await expect(scrim).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto('/');
+  await btn('Сводный обзор').click();
+  await expect(page.locator('.tile-free')).toBeVisible();
+  page.off('pageerror', onPageError);
+  expect(pageErrors).toEqual([]);
   await page.setViewportSize(viewport);
 }

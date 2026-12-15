@@ -289,7 +289,9 @@
     overscroll-behavior: contain;
     padding-bottom: calc(18px + env(safe-area-inset-bottom));
   }
-  .cal-scrim {
+  /* Подложка — кнопка, поэтому явно перекрываем общий hover кнопок. */
+  .cal-scrim,
+  .cal-scrim:hover {
     display: block;
     position: fixed;
     inset: 0;

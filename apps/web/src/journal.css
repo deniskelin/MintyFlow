@@ -35,19 +35,11 @@
 .batch-list small {
   margin: 0;
 }
-.workspace:has(.journal) {
-  max-width: none;
-  padding: 0;
-}
-.workspace:has(.journal) .topline {
-  background: var(--surface);
-  padding: 0 28px;
-  margin: 0;
-}
 .journal {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  min-height: calc(100dvh - var(--header));
+  grid-template-columns: 255px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
 }
 @media (width > 720px) {
   .workspace-sidebar,
@@ -66,7 +58,8 @@
   .workspace-sidebar aside {
     overflow-y: auto;
   }
-  .workspace-sidebar .workspace-nav {
+  .workspace-sidebar .workspace-nav,
+  .journal > .workspace-nav {
     width: 100%;
     flex-shrink: 0;
     border: 1px solid var(--border);
@@ -103,7 +96,7 @@
   flex-shrink: 0;
 }
 .ledger {
-  padding: 34px clamp(18px, 3vw, 40px);
+  padding: 0;
   min-width: 0;
 }
 .ledger .line small,
@@ -282,8 +275,6 @@ dialog:has(.operation-form) {
   .workspace .layout,
   .journal {
     grid-template-columns: 64px minmax(0, 1fr);
-  }
-  .workspace .layout {
     gap: 12px;
   }
   .workspace-sidebar .workspace-nav {
@@ -326,9 +317,6 @@ dialog:has(.operation-form) {
   }
 }
 @media (max-width: 720px) {
-  .workspace:has(.journal) .topline {
-    padding: 0 14px;
-  }
   .journal {
     display: block;
   }
@@ -367,9 +355,6 @@ dialog:has(.operation-form) {
   }
   .workspace-nav > button:nth-last-of-type(-n + 2) {
     order: 2;
-  }
-  .ledger {
-    padding: 22px 12px calc(88px + env(safe-area-inset-bottom));
   }
   .ledger-filters {
     margin-top: 14px;

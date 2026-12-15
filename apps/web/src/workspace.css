@@ -1,5 +1,7 @@
-html:has(.workspace) {
-  scrollbar-gutter: stable;
+@media (min-width: 1151px) {
+  html:has(.workspace) {
+    scrollbar-gutter: stable;
+  }
 }
 body:has(.workspace) {
   display: block;

@@ -116,6 +116,13 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await expect(dateField).toHaveCSS('color-scheme', colorScheme);
     }
     await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+    await expect(page.locator('.tile-gap')).toContainText('Без разрывов');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await tab('Прогноз').click();
+    await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
+    await tab('Сводный обзор').click();
+    await page.setViewportSize({ width: 390, height: 844 });
     await button('⚙ Настроить главную').click();
     await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
     await page.getByRole('combobox', { name: 'Плотность', exact: true }).selectOption('compact');
@@ -147,7 +154,41 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await tab('Счета').click();
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('nav.workspace-nav')).toBeHidden();
+  await test.step('portfolio picker stays clear of the date across breakpoints', async () => {
+    await button('Сводный обзор').click();
+    for (const width of [390, 721, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(button('Выбрать портфели')).toBeVisible();
+      const choose = await button('Выбрать портфели').boundingBox();
+      const date = await page.locator('.home-title .as-of input').boundingBox();
+      expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
+      if (width === 721) {
+        await expect(page.getByRole('navigation')).toHaveCSS('width', '64px');
+        await button('Прогноз').click();
+        await expect(page.getByRole('combobox', { name: 'Портфель', exact: true })).toBeVisible();
+        await button('Сводный обзор').click();
+      }
+    }
+    await button('Счета').click();
+  });
+  await test.step('desktop navigation keeps the overview and forecast one action apart', async () => {
+    const menu = page.getByRole('navigation');
+    const tab = (name) => menu.getByRole('button', { name, exact: true });
+    await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+    await tab('Сводный обзор').click();
+    await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+    await page.mouse.move(0, 0);
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop-overview.png' });
+    await tab('Прогноз').press('Enter');
+    await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+    await tab('Сводный обзор').click();
+    await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+    for (const name of ['Аналитика', 'Операции', 'Счета']) {
+      await button(name).click();
+      await expect(tab(name)).toHaveAttribute('aria-current', 'page');
+    }
+  });
   expect(await page.locator('.layout').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -166,6 +207,11 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await guest.locator('.choices').getByText('Семья').click();
       await expect(guest.getByRole('heading', { name: 'Семья' })).toBeVisible();
       await expect(guest.getByText('Настройки портфеля')).toHaveCount(0);
+      const menu = guest.getByRole('navigation');
+      await menu.getByRole('button', { name: 'Прогноз' }).click();
+      await expect(menu.getByRole('button', { name: 'Операция', exact: true })).toHaveCount(0);
+      await menu.getByRole('button', { name: 'Сводный обзор' }).click();
+      await expect(menu.getByRole('button', { name: 'Операция', exact: true })).toHaveCount(0);
       await page.reload();
       await page.locator('.choices').getByText('Семья').click();
       await button('Участники').click();
@@ -193,13 +239,24 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Выбрать портфели').click();
     await page.getByLabel('Семья', { exact: true }).uncheck();
     await button('Сохранить').click();
-    await expect(page.locator('.metrics strong').first()).toHaveText('0 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
     await page.reload();
-    await expect(page.locator('.metrics strong').first()).toHaveText('0 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
+    const accounts = page.getByLabel('Показатель', { exact: true });
+    await button('Прогноз').click();
+    await expect(accounts).toBeVisible();
+    await expect(accounts).not.toContainText('Семья · Зарплатный');
+    await button('Сводный обзор').click();
     await button('Выбрать портфели').click();
     await page.getByLabel('Все активные портфели').check();
     await button('Сохранить').click();
-    await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
+    await expect(page.locator('.tile-free strong')).toHaveText('300 000 ₽');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await button('Прогноз').click();
+    await expect(accounts).toContainText('Семья · Зарплатный');
+    await button('Сводный обзор').click();
+    await expect(page.locator('.tile-free strong')).toHaveText('300 000 ₽');
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.choices').getByText('Личное').click();
     await button('Архивировать').click();
     await button('Подтвердить').click();

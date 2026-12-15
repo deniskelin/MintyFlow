@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { finance, Dialog, rubles, kopecks } from './finance';
+import { finance, Dialog, rubles, kopecks, selectionLabel } from './finance';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
@@ -330,53 +330,60 @@ function OperationForm({
   );
 }
 
-type Section = 'overview' | 'accounts' | 'operations' | 'forecast';
+const sections = [
+  { section: 'overview', path: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z' },
+  { section: 'operations', path: 'M3 7h17l-4-4M21 17H4l4 4' },
+  { section: 'analytics', path: 'M4 20V12M12 20V4M20 20V8' },
+  { section: 'forecast', path: 'M3 18l6-7 4 4 8-10m-7 0h7v7' },
+  { section: 'accounts', path: 'M3 5h18v14H3ZM3 10h18M7 15h4' },
+] as const;
+type Section = (typeof sections)[number]['section'];
 function Navigation({
   active,
   children,
-  overview,
-  accounts,
-  operations,
-  forecast,
+  ...open
 }: { active: Section; children: React.ReactNode } & Record<Section, () => void>) {
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 720px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const current = compact && active === 'analytics' ? 'overview' : active;
   return (
     <nav className="workspace-nav">
       {children}
-      <button
-        className="plain"
-        aria-label={ru.overview}
-        aria-current={active === 'overview' ? 'page' : undefined}
-        onClick={overview}
-      >
-        <Icon path="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" />
-        <span className="wide-title">{ru.overview}</span>
-        <span className="short-title">{ru.shortOverview}</span>
-      </button>
-      <button className="plain" aria-current={active === 'operations' ? 'page' : undefined} onClick={operations}>
-        <Icon path="M3 7h17l-4-4M21 17H4l4 4" />
-        {ru.operations}
-      </button>
-      <button className="plain" aria-current={active === 'forecast' ? 'page' : undefined} onClick={forecast}>
-        <Icon path="M3 18l6-7 4 4 8-10m-7 0h7v7" />
-        {ru.forecast}
-      </button>
-      <button className="plain" aria-current={active === 'accounts' ? 'page' : undefined} onClick={accounts}>
-        <Icon path="M3 5h18v14H3ZM3 10h18M7 15h4" />
-        {ru.accounts}
-      </button>
+      {sections.map(({ section, path }) => {
+        if (compact && section === 'analytics') return null;
+        return (
+          <button
+            key={section}
+            className="plain"
+            title={ru[section]}
+            aria-label={ru[section]}
+            aria-current={current === section ? 'page' : undefined}
+            onClick={open[section]}
+          >
+            <Icon path={path} />
+            <span>{compact && section === 'overview' ? ru.shortOverview : ru[section]}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
 function AddOperation({ open }: { open: () => void }) {
   return (
-    <button className="add-op" onClick={open}>
+    <button className="add-op" title={ru.operation} aria-label={ru.operation} onClick={open}>
       <Icon path="M5 12h14M12 5v14" />
-      {ru.operation}
+      <span>{ru.operation}</span>
     </button>
   );
 }
 export function PortfolioNavigation({
   data,
+  analytics,
   single,
   date,
   select,
@@ -385,6 +392,7 @@ export function PortfolioNavigation({
 }: {
   data: Data;
   single?: Portfolio;
+  analytics: boolean;
   date: string;
   select: (id: string) => void;
   open: (page: 'operations' | 'forecast') => void;
@@ -396,7 +404,8 @@ export function PortfolioNavigation({
   return (
     <>
       <Navigation
-        active={single ? 'accounts' : 'overview'}
+        active={single ? 'accounts' : analytics ? 'analytics' : 'overview'}
+        analytics={() => select('analytics')}
         overview={() => select('overview')}
         accounts={() => select(single?.id ?? scope[0]?.id ?? data.portfolios[0].id)}
         operations={() => open('operations')}
@@ -488,9 +497,12 @@ export function Journal({
   const newEntry = () => {
     if (writable) edit({ portfolioId: writable.id });
   };
+  const overviewLabel = selectionLabel(data);
   const portfolioSelect = (
     <select aria-label={ru.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>
-      <option value="">{ru.overview}</option>
+      <option value="">
+        {overviewLabel} · {ru.overview}
+      </option>
       {data.portfolios.map((p) => (
         <option key={p.id} value={p.id}>
           {p.name}
@@ -505,6 +517,7 @@ export function Journal({
     <div className="journal">
       <Navigation
         active={forecast ? 'forecast' : 'operations'}
+        analytics={() => exit('analytics')}
         overview={() => exit('overview')}
         accounts={() => exit(single?.id ?? scope[0]?.id ?? '')}
         forecast={() => setForecast(true)}
@@ -521,7 +534,7 @@ export function Journal({
         <div className="line">
           <div>
             <h1>{forecast ? ru.forecast : ru.operations}</h1>
-            <small className="scope-label">{single?.name ?? ru.overview}</small>
+            <small className="scope-label">{single?.name ?? overviewLabel}</small>
             <div className="mobile-select">{portfolioSelect}</div>
           </div>
           {newButton}

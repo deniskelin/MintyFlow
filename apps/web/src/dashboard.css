@@ -9,8 +9,10 @@
   font-size: clamp(18px, 2vw, 24px);
   margin: 0;
 }
-.home-title .line {
-  flex-wrap: wrap;
+.home-title {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .home-tools,
 .notice,
@@ -137,4 +139,120 @@
     min-height: 34px;
     font-size: 12px;
   }
+}
+.home-grid.metrics > .tile-gap.wide,
+.home-grid.metrics > .tile-next.wide,
+.home-grid.metrics > .tile-chart.wide {
+  grid-column: 1/-1;
+}
+.home-grid.metrics > .tile-gap:has(.gap-highlight) {
+  border: none;
+}
+.tile-gap .gap-highlight {
+  height: 100%;
+}
+.home-grid.metrics > .tile-gap .stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+.home-grid.metrics > .tile-gap .stat strong {
+  font-size: 15px;
+  color: var(--accent);
+}
+.home-grid.metrics > .tile-end,
+.tile-end button.stat:hover {
+  background: var(--balance-background);
+  color: white;
+}
+.tile-free button.stat:hover,
+.tile-end button.stat:hover {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+.tile-next .account-row {
+  margin: 0;
+  font-size: 14px;
+  padding-block: 9px;
+}
+.tile-next .account-row:last-child {
+  border: 0;
+}
+.tile-next .inflow {
+  color: var(--accent);
+}
+@media (min-width: 1101px) {
+  .home-grid.metrics > :is(.tile-free, .tile-end):not(.wide) {
+    grid-column: span 2;
+  }
+  .home-grid.metrics > :is(.tile-free, .tile-end).wide {
+    grid-column: 1/-1;
+  }
+  .home-grid.metrics > .tile-attention.wide {
+    grid-column: 1/-1;
+  }
+}
+.closing-chart .cal-line button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 5px;
+  text-align: left;
+  width: auto;
+  color: var(--text);
+  font-size: 14px;
+}
+.closing-chart .cal-line select {
+  flex-shrink: 0;
+}
+.closing-plot {
+  position: relative;
+  margin: 10px 5px 0 54px;
+}
+.closing-plot .tick {
+  position: absolute;
+  right: calc(100% + 6px);
+  transform: translateY(-50%);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.closing-plot svg {
+  display: block;
+}
+.closing-plot i,
+.closing-plot span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.closing-plot i {
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  border: 2px solid var(--gap-text);
+  background: var(--surface);
+  border-radius: 50%;
+}
+.closing-plot span {
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--text-muted);
+}
+.closing-plot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: crosshair;
+  opacity: 0;
+}
+.closing-plot:focus-within {
+  outline: 2px solid var(--accent);
+}
+.closing-chart small {
+  margin: 0;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
-import { Chart, type Day } from './calendar';
+import { GapHighlight, type Day } from './calendar';
+import { ClosingChart } from './closing-chart';
 import { Dialog, finance, rubles } from './finance';
 import { details, type Entry } from './journal';
 import { ru } from './ru';
@@ -16,12 +17,13 @@ const names = {
   debt: ru.calMetrics.debt,
   limit: ru.homeLimit,
   end: ru.homeEnd,
-  chart: ru.calChart,
+  chart: ru.closingChart,
   attention: ru.attention,
   next: ru.upcoming,
 };
 type Key = keyof typeof names;
-const keys = Object.keys(names) as Key[];
+const previousOrder = Object.keys(names) as Key[];
+const keys: Key[] = ['gap', 'free', 'end', 'next', 'chart', 'room', 'net', 'savings', 'debt', 'limit', 'attention'];
 type Settings = {
   theme: keyof typeof ru.themes;
   density: keyof typeof ru.densityOptions;
@@ -38,7 +40,7 @@ const defaults: Settings = {
   start: 'overview',
   order: keys,
   hidden: [],
-  wide: ['chart', 'next', 'attention'],
+  wide: ['gap', 'chart', 'next', 'attention'],
   period: { gap: 12 },
   later: {},
 };
@@ -46,7 +48,12 @@ export function useHome(id: string) {
   const key = 'minty-home-1-' + id;
   const [settings, set] = useState<Settings>(() => {
     try {
-      return { ...defaults, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
+      const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
+      if (saved.order?.join() === previousOrder.join()) {
+        saved.order = keys;
+        if (saved.wide && !saved.wide.includes('gap')) saved.wide.push('gap');
+      }
+      return { ...defaults, ...saved };
     } catch {
       return defaults;
     }
@@ -134,7 +141,6 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
     return () => window.removeEventListener('keydown', key);
   }, []);
   const gap = days.find((d) => d.date >= date && d.date <= through('gap') && BigInt(d.freeLow) < 0n);
-  const minimum = scope.reduce((n, p) => n + BigInt(p.minimum), 0n);
   const value = (k: Key, a: (typeof accounts)[number]) => {
     const b = BigInt(a.balance);
     if (k === 'debt') return (a.base === 'LOAN' || a.base === 'CREDIT') && b < 0n ? -b : 0n;
@@ -168,7 +174,7 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
   const notify = (id: string, text: string, action: () => void, rank: number) => {
     if (s.later[id] !== today()) alerts.push({ id, text, action, rank });
   };
-  if (gap)
+  if (gap && s.hidden.includes('gap'))
     notify(
       'gap' + gap.date,
       ru.gap + ' · ' + formatDay(gap.date) + ' · ' + rubles(gap.freeLow),
@@ -261,13 +267,15 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                 if (keys.includes(from)) move(from, k);
               }}
             >
-              {k === 'chart' ? (
+              {k === 'gap' && gap ? (
+                <GapHighlight day={gap} select={(date) => go({ date })} />
+              ) : k === 'chart' ? (
                 days.length > 0 && (
-                  <Chart
+                  <ClosingChart
                     days={days}
+                    date={date}
                     initialLength={s.period.chart ?? 1}
                     key={s.period.chart ?? 1}
-                    minimum={minimum}
                     select={(date) => go({ date })}
                   />
                 )
@@ -325,20 +333,21 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                           {title(entry).title}
                           <small>{formatDay(entry.date)}</small>
                         </span>
-                        {rubles(entry.delta)}
+                        <b className={BigInt(entry.delta) > 0n ? 'inflow' : ''}>
+                          {BigInt(entry.delta) > 0n ? '+' : ''}
+                          {rubles(entry.delta)}
+                        </b>
                       </button>
                     ))}
                 </>
               ) : (
                 <button className="plain stat" onClick={() => open(k)}>
                   <span>{names[k]}</span>
-                  <strong className={k === 'gap' && gap ? 'error' : ''}>{values[k] ?? '…'}</strong>
+                  <strong>{values[k] ?? '…'}</strong>
                   <small>
-                    {k === 'gap' && gap
-                      ? formatDay(gap.date)
-                      : ['room', 'gap', 'end'].includes(k)
-                        ? ru.homeUntil + ' ' + formatDay(through(k))
-                        : formatDay(date)}
+                    {['room', 'gap', 'end'].includes(k)
+                      ? ru.homeUntil + ' ' + formatDay(through(k))
+                      : formatDay(date)}
                   </small>
                 </button>
               )}

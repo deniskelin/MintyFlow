@@ -572,23 +572,32 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Подтвердить').click();
     await expect(account).not.toContainText('В архиве');
   });
-  await test.step('Регулярные расходы и переносы', async () => {
+  await test.step('Регулярные операции, описание расписания и переносы', async () => {
     await button('Операции').click();
-    await button('Регулярные').click();
-    await button('Новая серия').click();
+    await page.locator('.ledger .add-op').click();
     await fill('name', 'Подписка');
     await fill('amount', '5000');
-    await fill('start', '2027-01-31');
-    await button('Проверить даты').click();
+    await fill('date', '2027-01-31');
+    const repeat = page.locator('input[name=repeat]');
+    await repeat.check();
     const pane = page.locator('.series');
+    await expect(pane).toContainText('Повторяется 31-го числа каждого месяца');
     await expect(pane).toContainText('28.02.2027');
-    await expect(pane.locator('li')).toHaveCount(5);
+    await expect(pane.locator('ol li')).toHaveCount(5);
     await expect(pane).toContainText('25 000 ₽');
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/series.png' });
-    await button('Сохранить серию').click();
+    await button('Сохранить').click();
     await expect(pane).toHaveCount(0);
+    const subscription = page.locator('button.ledger-row').filter({ hasText: 'Подписка' });
+    await expect(subscription).toBeVisible();
+    await subscription.click();
+    await button('Управлять серией').click();
+    await expect(pane).toContainText('Повторяется 31-го числа каждого месяца');
+    await expect(pane.locator('[name=slot]')).toHaveValue('2027-01-31');
+    await page.keyboard.press('Escape');
     await button('Регулярные').click();
     await expect(pane).toContainText('Подписка');
+    await expect(pane).toContainText('Повторяется 31-го числа каждого месяца');
     await button('Управлять серией').click();
     await fill('amount', '7500');
     await button('Применить изменения').click();
@@ -606,17 +615,21 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await page.keyboard.press('Escape');
     await button('Отклонить').click();
     await expect(page.locator('.calendar-notice')).toHaveCount(0);
-    await button('Регулярные').click();
-    await button('Новая серия').click();
+    await page.locator('.ledger .add-op').click();
     await fill('name', 'Аванс');
     await fill('amount', '25000');
-    await fill('start', '2027-01-01');
+    await fill('date', '2027-01-01');
+    await repeat.check();
+    await pane.locator('[name=unit]').selectOption('WEEK');
     await pane.locator('summary').click();
+    await pane.locator('[name=interval]').fill('2');
     await pane.locator('[name=weekend]').selectOption('NEXT');
     await pane.locator('[name=calendar]').selectOption('RU');
-    await button('Проверить даты').click();
+    await expect(pane.locator('.series-description')).toHaveText(
+      'Повторяется каждую вторую пятницу с переносом на следующий рабочий день',
+    );
     await expect(pane).toContainText('Предварительно');
-    await button('Сохранить серию').click();
+    await button('Сохранить').click();
     await expect(pane).toHaveCount(0);
     await button('Регулярные').click();
     await pane.getByRole('button', { name: 'Загрузить', exact: true }).click();
@@ -699,9 +712,10 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       if (process.env.MINTYFLOW_PREVIEW) await download.saveAs('test-results/exchange.' + format);
     }
     const result = JSON.parse(files.json.toString()).operations;
-    expect(result).toHaveLength(2);
+    expect(result).toHaveLength(3);
     expect(result.some((r) => r.amount === '990000000000000001')).toBe(true);
     expect(result.some((r) => r.amount === '-123009' && r.name === 'Кафе; июль')).toBe(true);
+    expect(result.some((r) => r.amount === '-2500000' && r.name === 'Аванс')).toBe(true);
     expect(files.csv.toString()).toContain("'=1+2");
     await dialog.locator('.dismiss').click();
     await upload({
@@ -709,7 +723,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: files.xlsx,
     });
-    await expect(dialog).toContainText('Возможные дубликаты · 2');
+    await expect(dialog).toContainText('Возможные дубликаты · 3');
     await expect(button('Подтвердить импорт')).toBeDisabled();
     await dialog.locator('.dismiss').click();
     await button('Счета').click();

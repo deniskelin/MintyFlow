@@ -28,7 +28,15 @@ export function splitValues(form: FormData, total: string) {
     throw new Error(ru.splitError);
   return parts;
 }
-export function Classification({ item, seed }: { item: Portfolio; seed?: Seed }) {
+export function Classification({
+  item,
+  seed,
+  recurring = false,
+}: {
+  item: Portfolio;
+  seed?: Seed;
+  recurring?: boolean;
+}) {
   const [count, resize] = useState(seed?.splits.length ?? 0);
   const categories = item.categories.filter((c) => !c.archived);
   const options = categories.map((c) => (
@@ -36,23 +44,28 @@ export function Classification({ item, seed }: { item: Portfolio; seed?: Seed })
       {c.name}
     </option>
   ));
+  const single = recurring || count === 0;
   return (
     <>
-      {count === 0 ? (
-        <label>
-          {ru.opCategory}
-          <select name="categoryId" defaultValue={seed?.categoryId ?? ''}>
-            <option value="">{ru.noCategory}</option>
-            {options}
-          </select>
-        </label>
-      ) : (
-        <>
+      <label hidden={!single}>
+        {ru.opCategory}
+        <select name="categoryId" defaultValue={seed?.categoryId ?? ''} disabled={!single}>
+          <option value="">{ru.noCategory}</option>
+          {options}
+        </select>
+      </label>
+      {count > 0 && (
+        <div hidden={recurring}>
           {Array.from({ length: count }, (_, i) => (
             <div className="pin-row" key={i}>
               <label>
                 {ru.opCategory} {i + 1}
-                <select name="splitCategory" required defaultValue={seed?.splits[i]?.categoryId ?? ''}>
+                <select
+                  name="splitCategory"
+                  required={!recurring}
+                  disabled={recurring}
+                  defaultValue={seed?.splits[i]?.categoryId ?? ''}
+                >
                   <option value="">{ru.noCategory}</option>
                   {options}
                 </select>
@@ -61,19 +74,25 @@ export function Classification({ item, seed }: { item: Portfolio; seed?: Seed })
                 {ru.opAmount}
                 <input
                   name="splitAmount"
-                  required
+                  required={!recurring}
+                  disabled={recurring}
                   inputMode="decimal"
                   defaultValue={seed?.splits[i] ? rubles(seed.splits[i].amount, false) : ''}
                 />
               </label>
             </div>
           ))}
-          <button type="button" className="plain" onClick={() => resize(count === 2 ? 0 : count - 1)}>
+          <button
+            type="button"
+            className="plain"
+            disabled={recurring}
+            onClick={() => resize(count === 2 ? 0 : count - 1)}
+          >
             {count === 2 ? ru.oneCategory : ru.removeSplit}
           </button>
-        </>
+        </div>
       )}
-      {categories.length > Math.max(1, count) && count < 50 && (
+      {!recurring && categories.length > Math.max(1, count) && count < 50 && (
         <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>
           {count ? ru.addSplit : ru.split}
         </button>

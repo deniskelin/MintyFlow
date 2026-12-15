@@ -41,7 +41,7 @@ async function planOf(tx: Tx, portfolioId: string, body: Record<string, unknown>
     throw new NotFoundException();
   const accountId = await accountFor(tx, portfolioId, { ...body, date }, kind, false);
   return {
-    name: nameOf(body),
+    name: nameOf(body, 120),
     kind,
     comment,
     categoryId,

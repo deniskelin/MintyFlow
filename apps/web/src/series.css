@@ -91,3 +91,19 @@
   min-width: 0;
   max-width: 100%;
 }
+.repeat-settings {
+  margin-top: 12px;
+}
+.series-description {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--background);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.series-preview {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

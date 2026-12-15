@@ -91,9 +91,11 @@ export async function december(page) {
     if (process.env.MINTYFLOW_PREVIEW)
       await page.screenshot({ path: 'test-results/home-' + width + '.png', fullPage: true });
     await warning.click();
-    await expect(
-      page.getByRole('combobox', { name: 'Портфель', exact: true }).locator('option:checked'),
-    ).toContainText('Декабрь');
+    if (width > 1150) await expect(page.locator('.scope-label')).toContainText('Декабрь');
+    else
+      await expect(
+        page.getByRole('combobox', { name: 'Портфель', exact: true }).locator('option:checked'),
+      ).toContainText('Декабрь');
     await expect(page.locator('.cal-panel')).toContainText('13 декабря');
     await page.getByLabel('Представление', { exact: true }).selectOption('month');
     const risk = page.locator('.cal-grid [data-date="2026-12-13"]');
@@ -123,13 +125,33 @@ export async function december(page) {
         const el = document.querySelector(selector);
         if (!el) return null;
         const r = el.getBoundingClientRect();
-        return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width) };
+        return {
+          x: Math.round(r.x),
+          y: Math.round(r.y),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+        };
       };
       const nav = document.querySelector('nav.workspace-nav');
       const nr = nav.getBoundingClientRect();
       const ns = getComputedStyle(nav);
-      const main = document.querySelector('.ledger, .home-title');
+      const main = document.querySelector('.ledger, .home-title, .detail');
       const mr = main.getBoundingClientRect();
+      const desktop = innerWidth > 1150;
+      const buttons = desktop
+        ? [...nav.querySelectorAll('button')].map((b) => {
+            const r = b.getBoundingClientRect();
+            return {
+              label: (b.getAttribute('aria-label') || b.textContent || '').trim(),
+              x: Math.round(r.x),
+              y: Math.round(r.y),
+              width: Math.round(r.width),
+              height: Math.round(r.height),
+            };
+          })
+        : null;
+      const aside = desktop ? document.querySelector('.workspace-sidebar aside.sheet') : null;
+      const ar = aside?.getBoundingClientRect();
       return {
         topbar: rect('.topline'),
         logo: rect('.topline .wordmark'),
@@ -137,9 +159,22 @@ export async function december(page) {
           x: Math.round(nr.x),
           y: Math.round(nr.y),
           width: Math.round(nr.width),
+          height: Math.round(nr.height),
           radius: ns.borderRadius,
           background: ns.backgroundColor,
         },
+        buttons,
+        aside: ar
+          ? {
+              x: Math.round(ar.x),
+              y: Math.round(ar.y),
+              width: Math.round(ar.width),
+              height: Math.round(ar.height),
+              choices: [...aside.querySelectorAll('.choices button')].map((b) =>
+                b.textContent.replace(/\s+/g, ' ').trim(),
+              ),
+            }
+          : null,
         main: { x: Math.round(mr.x), width: Math.round(mr.width) },
         overflow: document.documentElement.scrollWidth <= innerWidth,
       };
@@ -160,9 +195,40 @@ export async function december(page) {
     await btn('Прогноз').click();
     await expect(page.getByRole('combobox', { name: 'Представление', exact: true })).toBeVisible();
     expect(await shell()).toEqual(home);
+    await btn('Счета').click();
+    await expect(page.locator('.summary')).toBeVisible();
+    expect(await shell()).toEqual(home);
+    await btn('Сводный обзор').click();
+    await expect(page.locator('.tile-free')).toBeVisible();
+    if (width > 720) await btn('Аналитика').click();
+    else await page.locator('.home-title .mobile-analytics').click();
+    await expect(page.locator('.figure').first()).toBeVisible();
+    expect(await shell()).toEqual(home);
     await btn('Сводный обзор').click();
     await expect(page.locator('.tile-free')).toBeVisible();
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  const expanded = await shell();
+  await expect(page.getByRole('button', { name: 'Свернуть меню', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Свернуть меню', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Развернуть меню', exact: true })).toBeVisible();
+  const collapsed = await shell();
+  expect(collapsed.overflow).toBe(true);
+  expect(collapsed.nav.width).toBe(64);
+  expect(collapsed.aside.width).toBe(64);
+  await btn('Операции').click();
+  await expect(page.locator('.ledger-row').first()).toBeVisible();
+  expect(await shell()).toEqual(collapsed);
+  await btn('Прогноз').click();
+  await expect(page.getByRole('combobox', { name: 'Представление', exact: true })).toBeVisible();
+  expect(await shell()).toEqual(collapsed);
+  await btn('Сводный обзор').click();
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await page.getByRole('button', { name: 'Развернуть меню', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Свернуть меню', exact: true })).toBeVisible();
+  expect(await shell()).toEqual(expanded);
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto('/');
   await expect(page.locator('.tile-free')).toBeVisible();

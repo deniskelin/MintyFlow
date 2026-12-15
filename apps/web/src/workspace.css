@@ -1,3 +1,6 @@
+html:has(.workspace) {
+  scrollbar-gutter: stable;
+}
 body:has(.workspace) {
   display: block;
   place-items: stretch;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { finance, Dialog, rubles, kopecks } from './finance';
+import { finance, Dialog, rubles, kopecks, selectionLabel } from './finance';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
@@ -497,9 +497,12 @@ export function Journal({
   const newEntry = () => {
     if (writable) edit({ portfolioId: writable.id });
   };
+  const overviewLabel = selectionLabel(data);
   const portfolioSelect = (
     <select aria-label={ru.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>
-      <option value="">{ru.overview}</option>
+      <option value="">
+        {overviewLabel} · {ru.overview}
+      </option>
       {data.portfolios.map((p) => (
         <option key={p.id} value={p.id}>
           {p.name}
@@ -531,7 +534,7 @@ export function Journal({
         <div className="line">
           <div>
             <h1>{forecast ? ru.forecast : ru.operations}</h1>
-            <small className="scope-label">{single?.name ?? ru.overview}</small>
+            <small className="scope-label">{single?.name ?? overviewLabel}</small>
             <div className="mobile-select">{portfolioSelect}</div>
           </div>
           {newButton}

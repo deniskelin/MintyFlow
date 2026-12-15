@@ -389,3 +389,65 @@
   background: var(--accent-soft);
   color: var(--text);
 }
+:root {
+  --gap-text: #a12234;
+}
+:root[data-theme='dark'] {
+  --gap-text: #ffaba6;
+}
+.calendar .cal-risk,
+.calendar button.cal-risk,
+.cal-cell[data-risk='gap'] .cal-low,
+.day-deficit {
+  color: var(--gap-text);
+}
+.cal-cell .day-deficit {
+  font-weight: 750;
+  font-size: 1.04em;
+}
+button.gap-highlight {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 14px 16px;
+  text-align: left;
+  color: var(--gap-text);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--gap-text) 24%, transparent);
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+button.gap-highlight:hover {
+  border-color: var(--gap-text);
+}
+.gap-highlight span:first-child {
+  font-weight: 650;
+  font-size: 16px;
+}
+.home-grid.metrics .gap-highlight strong {
+  display: inline;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+.cal-body .gap-highlight {
+  margin-bottom: 12px;
+}
+.gap-key {
+  margin: 8px 0 12px;
+}
+.cal-cell[data-risk='gap'].selected {
+  box-shadow: inset 0 0 0 1px var(--gap-text);
+}
+@media (min-width: 721px) {
+  button.gap-highlight {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 12px;
+  }
+  .gap-highlight b {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+}

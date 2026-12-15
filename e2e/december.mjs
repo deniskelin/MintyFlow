@@ -71,8 +71,35 @@ export async function december(page) {
     }))
       await expect(page.locator('.tile-' + id + ' strong').first()).toHaveText(value);
 
-    await page.locator('.notice button').first().click();
+    const warning = page.locator('.tile-gap button');
+    await expect(warning).toContainText('13 декабря');
+    await expect(warning).toContainText('К вечеру 50 000 ₽');
+    await expect(page.locator('.home-title')).toContainText('Декабрь');
+    const chart = page.locator('.tile-chart');
+    await expect(chart).toContainText('Минимум −50 000 ₽');
+    await expect(chart).toContainText('К вечеру 50 000 ₽');
+    const slider = chart.getByRole('slider');
+    await slider.press('ArrowRight');
+    await expect(slider).toHaveAttribute('aria-valuetext', /14 дек/);
+    await slider.press('ArrowLeft');
+    await expect(slider).toHaveAttribute('aria-valuetext', /13 дек/);
+    await page.mouse.move(0, 0);
+    await page.locator('html').evaluate((node) => node.scrollTo(0, 0));
+    if (process.env.MINTYFLOW_PREVIEW)
+      await page.screenshot({ path: 'test-results/home-' + width + '.png', fullPage: true });
+    await warning.click();
+    await expect(
+      page.getByRole('combobox', { name: 'Портфель', exact: true }).locator('option:checked'),
+    ).toContainText('Декабрь');
     await expect(page.locator('.cal-panel')).toContainText('13 декабря');
+    await page.getByLabel('Представление', { exact: true }).selectOption('month');
+    const risk = page.locator('.cal-grid [data-date="2026-12-13"]');
+    await expect(risk).toContainText('−50к');
+    await expect(page.locator('.cal-body .gap-highlight')).toContainText('К вечеру 50 000 ₽');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/month-' + width + '.png' });
+    await page.locator('.cal-body .gap-highlight').click();
+    await expect(page.locator('.cal-panel')).toContainText('−50 000 ₽');
+    if (width === 390) await page.keyboard.press('Escape');
     await btn('Сводный обзор').click();
     await btn('Аналитика').click();
     await expect(page.locator('.figure').first()).toContainText('160 000 ₽');

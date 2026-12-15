@@ -14,8 +14,11 @@ import {
   ScheduleFields,
   defaultSchedule,
   describeSchedule,
+  dottedDate,
+  scheduleError,
   type DateRow,
   type ScheduleRule,
+  type SeriesTarget,
 } from './series';
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
@@ -83,7 +86,6 @@ function dateLabel(date: string, full = false) {
     .toLocaleDateString('ru-RU', full ? {} : { day: 'numeric', month: 'short' })
     .replace(/\.$/, '');
 }
-const dotDate = (date: string) => date.split('-').reverse().join('.');
 export function details(row: Entry, portfolio: Portfolio) {
   const category = row.splits.length
     ? row.splits.map((s) => portfolio.categories.find((c) => c.id === s.categoryId)?.name).join(' · ')
@@ -125,7 +127,7 @@ function OperationForm({
   date: string;
   close: () => void;
   saved: (date: string) => void;
-  manageSeries?: (seriesId: string, slot?: string) => void;
+  manageSeries?: (target: SeriesTarget) => void;
 }) {
   const row = draft.entry;
   const seed = draft.seed;
@@ -147,6 +149,7 @@ function OperationForm({
   );
   const [nameText, setNameText] = useState(seed?.name ?? '');
   const [opDate, setOpDate] = useState(row ? today() : date);
+  const markDone = done && !repeat;
   const scheduleKey = schedule ? JSON.stringify(schedule) : '';
   useEffect(() => {
     if (!repeat || !schedule || !/^\d{4}-\d{2}-\d{2}$/.test(schedule.start)) {
@@ -154,14 +157,15 @@ function OperationForm({
       setPreviewError('');
       return;
     }
-    if (schedule.unit === 'WEEK' && !(schedule.weekdays ?? []).length) {
-      setPreviewRows(undefined);
-      setPreviewError(ru.pickWeekday);
-      return;
-    }
     if (schedule.unit === 'DATES' && !(schedule.dates ?? []).length) {
       setPreviewRows(undefined);
       setPreviewError('');
+      return;
+    }
+    const invalid = scheduleError(schedule);
+    if (invalid) {
+      setPreviewRows(undefined);
+      setPreviewError(invalid);
       return;
     }
     let active = true;
@@ -235,12 +239,18 @@ function OperationForm({
       const amount = kopecks(String(values.amount));
       if (repeat) {
         if (!schedule) throw new Error(ru.emptyDates);
-        if (schedule.unit === 'WEEK' && !(schedule.weekdays ?? []).length) throw new Error(ru.pickWeekday);
+        const invalid = scheduleError(schedule);
+        if (invalid) throw new Error(invalid);
         if (amount === '0') throw new Error(ru.invalidMoney);
+        const recurringSchedule = { ...schedule, start: opDate };
+        const preview: DateRow[] = await finance('/' + portfolioId + '/series/preview', {
+          schedule: recurringSchedule,
+        });
+        if (!preview.length) throw new Error(ru.emptyDates);
         const categoryId = String(values.categoryId ?? '');
         const category = item?.categories.find((c) => c.id === categoryId);
         const fallback = ru.opTypes[kind] + (category ? ' · ' + category.name : '');
-        const name = (String(values.name ?? '').trim() || fallback).slice(0, 80);
+        const name = String(values.name ?? '').trim() || fallback;
         await finance('/' + portfolioId + '/series', {
           name,
           kind,
@@ -250,7 +260,7 @@ function OperationForm({
           categoryId,
           comment: values.comment ?? '',
           tags: tags(String(values.tags ?? '')),
-          schedule: { ...schedule, start: opDate },
+          schedule: recurringSchedule,
         });
       } else {
         await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), {
@@ -363,12 +373,7 @@ function OperationForm({
             {!row && (
               <label>
                 {ru.opTitle}
-                <input
-                  name="name"
-                  maxLength={repeat ? 80 : 120}
-                  value={nameText}
-                  onChange={(e) => setNameText(e.target.value)}
-                />
+                <input name="name" maxLength={120} value={nameText} onChange={(e) => setNameText(e.target.value)} />
               </label>
             )}
             <label>
@@ -378,8 +383,8 @@ function OperationForm({
             <div key={item.id}>
               <label>
                 {ru.opAccount}
-                <select name="accountId" required={done} defaultValue={row?.accountId ?? seed?.accountId ?? ''}>
-                  <option value="">{done ? ru.pickAccount : ru.noAccount}</option>
+                <select name="accountId" required={markDone} defaultValue={row?.accountId ?? seed?.accountId ?? ''}>
+                  <option value="">{markDone ? ru.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
                     <option value={a.id} key={a.id}>
                       {a.name}
@@ -413,8 +418,6 @@ function OperationForm({
                         const checked = e.target.checked;
                         setRepeat(checked);
                         if (checked) {
-                          setNameText((value) => value.slice(0, 80));
-                          setDone(false);
                           setSchedule(defaultSchedule(opDate));
                           setPreviewRows(undefined);
                           setPreviewError('');
@@ -442,8 +445,8 @@ function OperationForm({
                           <ol>
                             {visiblePreview.map((r) => (
                               <li key={r.slot}>
-                                {r.slot !== r.date && dotDate(r.slot) + ' → '}
-                                {dotDate(r.date)}
+                                {r.slot !== r.date && dottedDate(r.slot) + ' → '}
+                                {dottedDate(r.date)}
                                 <small>
                                   {[
                                     r.slot !== r.scheduled && ru.missingMoved,
@@ -477,8 +480,8 @@ function OperationForm({
                 {error}
               </p>
             )}
-            {done && !accounts.length && <p>{ru.opAccountWarning}</p>}
-            <button disabled={busy || (done && !accounts.length)}>
+            {markDone && !accounts.length && <p>{ru.opAccountWarning}</p>}
+            <button disabled={busy || (markDone && !accounts.length)}>
               {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
             </button>
             {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
@@ -488,7 +491,7 @@ function OperationForm({
           <button
             type="button"
             className="secondary"
-            onClick={() => manageSeries(row.seriesId!, row.slot ?? undefined)}
+            onClick={() => manageSeries({ id: row.seriesId!, slot: row.slot ?? undefined })}
           >
             {ru.manageSeries}
           </button>
@@ -751,7 +754,7 @@ export function Journal({
     jump?.entry ? { entry: jump.entry, portfolioId: jump.entry.portfolioId } : undefined,
   );
   const [tools, tool] = useState<'templates' | 'batch' | 'history' | 'series'>();
-  const [seriesTarget, setSeriesTarget] = useState<{ id: string; slot?: string }>();
+  const [seriesTarget, setSeriesTarget] = useState<SeriesTarget>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -999,8 +1002,7 @@ export function Journal({
           item={single}
           month={month}
           writable={canWrite(single)}
-          initialSeries={seriesTarget?.id}
-          initialSlot={seriesTarget?.slot}
+          target={seriesTarget}
           close={() => {
             tool(undefined);
             setSeriesTarget(undefined);
@@ -1044,11 +1046,11 @@ export function Journal({
           portfolios={scope}
           all={data.portfolios}
           date={draft.date ?? (month === date.slice(0, 7) ? date : month + '-01')}
-          manageSeries={(seriesId, slot) => {
+          manageSeries={(target) => {
             const portfolioId = draft.entry?.portfolioId;
             if (portfolioId) select(portfolioId);
             edit(undefined);
-            setSeriesTarget({ id: seriesId, slot });
+            setSeriesTarget(target);
             tool('series');
           }}
           close={() => edit(undefined)}

@@ -32,6 +32,7 @@ export type ScheduleRule = {
   calendar?: 'WEEK' | 'RU';
 };
 export type DateRow = { slot: string; scheduled: string; date: string; provisional: boolean };
+export type SeriesTarget = { id: string; slot?: string };
 export type Series = {
   id: string;
   revision: number;
@@ -51,10 +52,10 @@ type Props = {
   writable: boolean;
   close: () => void;
   reload: () => void;
-  initialSeries?: string;
-  initialSlot?: string;
+  target?: SeriesTarget;
 };
-const label = (s: string) => s.split('-').reverse().join('.');
+export const dottedDate = (s: string) => s.split('-').reverse().join('.');
+const label = dottedDate;
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([v, t]) => (
     <option key={v} value={v}>
@@ -93,24 +94,28 @@ export function describeSchedule(s: ScheduleRule): string {
   const days = s.days?.length ? [...s.days].sort((a, b) => a - b) : [Number(s.start.slice(-2)) || 1];
   const weekdays = s.weekdays?.length ? [...s.weekdays].sort((a, b) => a - b) : [weekdayOf(s.start)];
   const months = s.months ?? [];
-  const ordinalF = (n: number) => t.intervalF[n] ?? `${n}-ю`;
-  const ordinalGen = (n: number) => t.intervalGen[n] ?? `${n}-го`;
+  const ordinalF = (n: number) => t.intervalF[n] ?? `${n}${t.ordinalFeminineSuffix}`;
+  const ordinalGen = (n: number) => t.intervalGen[n] ?? `${n}${t.ordinalGenitiveSuffix}`;
   const daysPhrase = (items: number[]) => `${list(items.map((d) => `${d}-го`))} ${t.dayNumber}`;
+  const monthList = list(months.map((m) => t.monthsPrepositional[m - 1] ?? ''));
+  const everyMonths = `${t.every} ${interval} ${plural(interval, t.monthWord)}`;
   const monthPeriod = months.length
-    ? `${t.in} ${list(months.map((m) => t.monthsPrepositional[m - 1] ?? ''))}`
+    ? interval === 1
+      ? `${t.in} ${monthList}`
+      : `${t.in} ${monthList}, ${everyMonths}`
     : interval === 1
       ? t.eachMonth
-      : `${t.eachMonthOrdinal} ${ordinalGen(interval)} ${t.monthWord}`;
+      : `${t.eachMonthOrdinal} ${ordinalGen(interval)} ${t.monthWord[1]}`;
   let text: string;
   if (s.unit === 'DAY') {
-    text = `${t.prefix} ${interval === 1 ? t.daily : `${t.everyDays} ${interval} ${plural(interval, t.dayWord)}`}`;
+    text = `${t.prefix} ${interval === 1 ? t.daily : `${t.every} ${interval} ${plural(interval, t.dayWord)}`}`;
   } else if (s.unit === 'WEEK') {
     const names = weekdays.map((d) => t.weekdaysDative[d - 1] ?? '');
     if (interval === 1) text = `${t.prefix} ${t.byWeekdays} ${list(names)}`;
     else if (weekdays.length === 1)
       text = `${t.prefix} ${t.everyWeekday} ${ordinalF(interval)} ${t.weekdaysAccusative[weekdays[0] - 1] ?? ''}`;
     else
-      text = `${t.prefix} ${t.byWeekdays} ${list(names)} ${t.everyWeekday} ${ordinalF(interval)} ${plural(interval, t.weekWord)}`;
+      text = `${t.prefix} ${t.byWeekdays} ${list(names)} ${t.everyWeekday} ${ordinalF(interval)} ${t.weekWord[0]}`;
   } else if (s.unit === 'MONTH') {
     text = `${t.prefix} ${daysPhrase(days)} ${monthPeriod}`;
   } else if (s.unit === 'NTH') {
@@ -122,11 +127,14 @@ export function describeSchedule(s: ScheduleRule): string {
     text = `${t.prefix} ${prep} ${ordinal} ${t.weekdaysAccusative[weekday - 1] ?? ''} ${monthPeriod}`;
   } else if (s.unit === 'END') {
     const offset = s.offset ?? 0;
+    const monthNames = list(months.map((m) => t.monthsGenitive[m - 1] ?? ''));
     const monthSuffix = months.length
-      ? list(months.map((m) => t.monthsGenitive[m - 1] ?? ''))
+      ? interval === 1
+        ? monthNames
+        : `${monthNames}, ${everyMonths}`
       : interval === 1
         ? t.eachMonth
-        : `${t.eachMonthOrdinal} ${ordinalGen(interval)} ${t.monthWord}`;
+        : `${t.eachMonthOrdinal} ${ordinalGen(interval)} ${t.monthWord[1]}`;
     text =
       offset === 0
         ? `${t.prefix} ${t.lastDay} ${monthSuffix}`
@@ -151,6 +159,11 @@ export function describeSchedule(s: ScheduleRule): string {
   else if (s.until) text += `, ${t.until} ${label(s.until)}`;
   if (s.weekend && s.weekend !== 'KEEP') text += ` ${t.shift[s.weekend]}`;
   return text;
+}
+export function scheduleError(schedule: ScheduleRule): string | undefined {
+  if (schedule.unit === 'WEEK' && !(schedule.weekdays ?? []).length) return ru.pickWeekday;
+  if (schedule.unit === 'DATES' && !(schedule.dates ?? []).length) return ru.emptyDates;
+  return undefined;
 }
 export function CalendarNotice({
   item,
@@ -214,9 +227,9 @@ export function CalendarNotice({
   );
 }
 export function Regular(props: Props) {
-  const { item, month, writable, close, initialSeries, initialSlot } = props;
+  const { item, month, writable, close, target } = props;
   const [selected, select] = useState<Series | undefined>(() =>
-    initialSeries ? item.series.find((s) => s.id === initialSeries) : undefined,
+    target ? item.series.find((s) => s.id === target.id) : undefined,
   );
   const rows = item.rows.filter((r) => r.seriesId && r.date.startsWith(month) && !r.cancelled);
   const total = (key: 'income' | 'expense') => rubles(String(rows.reduce((sum, r) => sum + BigInt(r[key]), 0n)));
@@ -224,7 +237,7 @@ export function Regular(props: Props) {
     <Dialog close={close}>
       <section className="operation-form series">
         {selected ? (
-          <Manage {...props} initialSlot={initialSlot} series={selected} />
+          <Manage {...props} series={selected} />
         ) : (
           <>
             <h2>{ru.regular}</h2>
@@ -275,9 +288,9 @@ export function Regular(props: Props) {
     </Dialog>
   );
 }
-function Manage({ item, series: s, close, reload, initialSlot }: Props & { series: Series }) {
+function Manage({ item, series: s, close, reload, target }: Props & { series: Series }) {
   const initial =
-    s.operations.find((o) => o.slot === initialSlot) ??
+    s.operations.find((o) => o.slot === target?.slot) ??
     s.operations.find((o) => o.due >= today() && !o.cancelled) ??
     s.operations[0];
   const [slot, pick] = useState(initial?.slot ?? ''),
@@ -442,6 +455,7 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
   const [days, setDays] = useState('');
   const [months, setMonths] = useState('');
   const [weekdays, setWeekdays] = useState<number[]>(() => [weekdayOf(start)]);
+  const [weekdaysTouched, touchWeekdays] = useState(false);
   const [ordinal, setOrdinal] = useState('1');
   const [weekday, setWeekday] = useState('1');
   const [offset, setOffset] = useState('0');
@@ -452,8 +466,8 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
   const [weekend, setWeekend] = useState<'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST'>('KEEP');
   const [calendar, setCalendar] = useState<'WEEK' | 'RU'>('WEEK');
   useEffect(() => {
-    setWeekdays([weekdayOf(start)]);
-  }, [start]);
+    if (!weekdaysTouched) setWeekdays([weekdayOf(start)]);
+  }, [start, weekdaysTouched]);
   const parseNumbers = (value: string, max: number) =>
     [...new Set(value.split(',').map((part) => Number(part.trim())))]
       .filter((n) => Number.isInteger(n) && n >= 1 && n <= max)
@@ -498,7 +512,7 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
   return (
     <>
       <label>
-        {ru.repeat}
+        {ru.repeatSchedule}
         <select
           name="unit"
           value={unit}
@@ -527,13 +541,14 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
                 name="weekdays"
                 value={i + 1}
                 checked={weekdays.includes(i + 1)}
-                onChange={(e) =>
+                onChange={(e) => {
+                  touchWeekdays(true);
                   setWeekdays((previous) =>
                     e.target.checked
                       ? [...previous, i + 1].sort((a, b) => a - b)
                       : previous.filter((value) => value !== i + 1),
-                  )
-                }
+                  );
+                }}
               />
               {day}
             </label>

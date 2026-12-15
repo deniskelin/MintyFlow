@@ -72,9 +72,9 @@ export function field(body: unknown, key: string) {
   return typeof value === 'string' ? value : '';
 }
 
-export function nameOf(body: unknown) {
+export function nameOf(body: unknown, max = 80) {
   const name = field(body, 'name').normalize().trim().replace(/\s+/gu, ' ');
-  if (!name || name.length > 80 || /\p{Cc}/u.test(name)) throw new BadRequestException();
+  if (!name || name.length > max || /\p{Cc}/u.test(name)) throw new BadRequestException();
   return name;
 }
 

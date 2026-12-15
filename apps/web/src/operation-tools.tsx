@@ -44,23 +44,28 @@ export function Classification({
       {c.name}
     </option>
   ));
+  const single = recurring || count === 0;
   return (
     <>
-      {recurring || count === 0 ? (
-        <label>
-          {ru.opCategory}
-          <select name="categoryId" defaultValue={seed?.categoryId ?? ''}>
-            <option value="">{ru.noCategory}</option>
-            {options}
-          </select>
-        </label>
-      ) : (
-        <>
+      <label hidden={!single}>
+        {ru.opCategory}
+        <select name="categoryId" defaultValue={seed?.categoryId ?? ''} disabled={!single}>
+          <option value="">{ru.noCategory}</option>
+          {options}
+        </select>
+      </label>
+      {count > 0 && (
+        <div hidden={recurring}>
           {Array.from({ length: count }, (_, i) => (
             <div className="pin-row" key={i}>
               <label>
                 {ru.opCategory} {i + 1}
-                <select name="splitCategory" required defaultValue={seed?.splits[i]?.categoryId ?? ''}>
+                <select
+                  name="splitCategory"
+                  required={!recurring}
+                  disabled={recurring}
+                  defaultValue={seed?.splits[i]?.categoryId ?? ''}
+                >
                   <option value="">{ru.noCategory}</option>
                   {options}
                 </select>
@@ -69,17 +74,23 @@ export function Classification({
                 {ru.opAmount}
                 <input
                   name="splitAmount"
-                  required
+                  required={!recurring}
+                  disabled={recurring}
                   inputMode="decimal"
                   defaultValue={seed?.splits[i] ? rubles(seed.splits[i].amount, false) : ''}
                 />
               </label>
             </div>
           ))}
-          <button type="button" className="plain" onClick={() => resize(count === 2 ? 0 : count - 1)}>
+          <button
+            type="button"
+            className="plain"
+            disabled={recurring}
+            onClick={() => resize(count === 2 ? 0 : count - 1)}
+          >
             {count === 2 ? ru.oneCategory : ru.removeSplit}
           </button>
-        </>
+        </div>
       )}
       {!recurring && categories.length > Math.max(1, count) && count < 50 && (
         <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>

@@ -769,7 +769,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
 
   const other = await browser.newPage();
   try {
-    await other.goto('/');
+    await other.goto('http://localhost:14173/');
     await other.locator('input[name=email]').fill(email);
     await other.locator('input[name=password]').fill(password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();

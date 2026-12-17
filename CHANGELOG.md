@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/deniskelin/MintyFlow/compare/v1.2.0...v1.3.0) (2026-12-17)
+
+
+### Features
+
+* **web:** единый выбор дат и периодов ([4bb7735](https://github.com/deniskelin/MintyFlow/commit/4bb77358760c4b068e8681dca746c4a582fa1cbb))
+* **web:** единый выбор дат и периодов ([6b88aed](https://github.com/deniskelin/MintyFlow/commit/6b88aed6a319a1b272a52dc9b24f003a2c6ec450))
+
 ## [1.2.0](https://github.com/deniskelin/MintyFlow/compare/v1.1.2...v1.2.0) (2026-12-15)
 
 

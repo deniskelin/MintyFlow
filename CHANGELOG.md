@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/deniskelin/MintyFlow/compare/v1.4.1...v1.5.0) (2026-12-17)
+
+
+### Features
+
+* **api:** материализовать план портфеля на записи ([f131a10](https://github.com/deniskelin/MintyFlow/commit/f131a1042f6094a6d1b6cd569f9c591342a13174))
+
+
+### Bug Fixes
+
+* **checks:** test HTTP to HTTPS redirect on the plain HTTP endpoint ([56c4999](https://github.com/deniskelin/MintyFlow/commit/56c4999750f98c82fdca9565c3d940961cee39cb))
+* **checks:** verify HTTP to HTTPS redirect on the plain HTTP endpoint ([6f7bcc4](https://github.com/deniskelin/MintyFlow/commit/6f7bcc4985811aa87566aa6c2a7cbe4cfd5c72f6))
+
 ## [1.4.1](https://github.com/deniskelin/MintyFlow/compare/v1.4.0...v1.4.1) (2026-12-17)
 
 

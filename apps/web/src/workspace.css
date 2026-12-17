@@ -458,3 +458,37 @@ select {
 aside button[aria-pressed='true'] {
   background: var(--accent-soft);
 }
+
+@media (max-width: 360px) {
+  .topline {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .wordmark {
+    gap: 4px;
+    font-size: 16px;
+  }
+  .wordmark img {
+    width: 22px;
+    height: 22px;
+  }
+  .topline .badge {
+    padding: 2px 3px;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .topline button.profile {
+    min-width: 0;
+    max-width: 30%;
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+  .choices {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    overflow-x: visible;
+  }
+  .choices button {
+    max-width: 100%;
+  }
+}

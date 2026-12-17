@@ -3,6 +3,7 @@ import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
   certificateSummary,
+  checkHttpRedirect,
   checkPwa,
   checkWeb,
   normalizeVersion,
@@ -98,6 +99,27 @@ describe('smoke helpers', () => {
     await checkWeb(new URL(base));
     await checkPwa(new URL(base));
     assert.equal(versionMatches('1.3.0', '1.3.0'), true);
+  });
+
+  test('checks the plain HTTP redirect to HTTPS', async () => {
+    const headers = (location) => ({
+      get: (name) => (name.toLowerCase() === 'location' ? location : null),
+    });
+    await checkHttpRedirect('https://example.test', async (requestUrl) => {
+      assert.equal(requestUrl, 'http://example.test/');
+      return { status: 308, headers: headers('https://example.test/') };
+    });
+    await assert.rejects(
+      checkHttpRedirect('https://example.test', async () => ({ status: 200, headers: headers(null) })),
+      /HTTP не перенаправляется/,
+    );
+    await assert.rejects(
+      checkHttpRedirect('https://example.test', async () => ({
+        status: 308,
+        headers: headers('https://other.test/'),
+      })),
+      /Неверный адрес/,
+    );
   });
 
   test('reports a missing asset', async () => {

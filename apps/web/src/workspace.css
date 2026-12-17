@@ -337,18 +337,22 @@ select {
   gap: 8px;
   font-weight: 400;
 }
-.summary .as-of input {
-  background: #ffffff14;
-  border-color: #ffffff66;
-  color: white;
-  color-scheme: dark;
-}
 .as-of input {
   margin: 0;
   min-height: 36px;
   font-size: 14px;
   width: auto;
   padding: 5px 8px;
+}
+.summary .as-of .date-field .period-trigger {
+  border-color: #ffffff66;
+  background: #ffffff14;
+  color: white;
+}
+.summary .as-of .date-field .period-trigger:hover {
+  border-color: #ffffff;
+  background: #ffffff2b;
+  color: white;
 }
 .accounts {
   margin-bottom: var(--tile-gap);

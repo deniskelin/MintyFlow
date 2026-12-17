@@ -5,6 +5,8 @@ import { readWorkbook } from './workbook';
 import { csv, fields, guess, parseRow, saveFile, type Mapping, type Separator } from './exchange-format';
 import type { Portfolio } from './workspace';
 import './exchange.css';
+import { PeriodPicker } from './date-picker';
+import { singleMonth, type PeriodRange } from './period';
 type Props = { portfolios: Portfolio[]; scope: Portfolio[]; month: string; reload: () => void };
 type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
 type Review = { rows: Row[]; numbers: number[]; errors: string[]; token: string; duplicates: number[] };
@@ -357,17 +359,21 @@ function ExportPanel({
   busy,
   wait,
 }: Props & { busy: boolean; wait: (v: boolean) => void }) {
-  const last = new Date(month + '-01');
-  last.setUTCMonth(last.getUTCMonth() + 1, 0);
-  const [from, start] = useState(month + '-01'),
-    [to, end] = useState(last.toISOString().slice(0, 10)),
-    [format, choose] = useState('xlsx');
+  const defaultPeriod = singleMonth(month + '-01');
+  const [period, changePeriod] = useState<PeriodRange>(defaultPeriod);
+  const from = period.from;
+  const to = period.to;
+  const [format, choose] = useState('xlsx');
   const [ids, pick] = useState<string[] | undefined>(scope.map((p) => p.id)),
     [accounts, select] = useState<string[]>(),
     [categories, filter] = useState<string[]>();
   const [error, fail] = useState(''),
     [count, show] = useState(0);
   const selected = portfolios.filter((p) => !ids || ids.includes(p.id));
+  const allDates = selected.flatMap((p) => p.rows.map((row) => row.date)).sort();
+  const allTime: PeriodRange | null = allDates.length
+    ? { mode: 'dates', from: allDates[0], to: allDates[allDates.length - 1] }
+    : null;
   const options = (key: 'accounts' | 'categories') =>
     selected.flatMap((p) => p[key].map((i) => ({ id: i.id, name: p.name + ' · ' + i.name })));
   async function download() {
@@ -394,14 +400,21 @@ function ExportPanel({
   return (
     <>
       <div className="file-grid">
-        <label>
-          {ru.reportStart}
-          <input type="date" value={from} onChange={(e) => start(e.target.value)} />
-        </label>
-        <label>
-          {ru.reportEnd}
-          <input type="date" value={to} onChange={(e) => end(e.target.value)} />
-        </label>
+        <div className="file-period">
+          <PeriodPicker
+            value={period}
+            onApply={changePeriod}
+            onReset={() => changePeriod(defaultPeriod)}
+            canReset={
+              period.mode !== defaultPeriod.mode ||
+              period.from !== defaultPeriod.from ||
+              period.to !== defaultPeriod.to
+            }
+            ariaLabel={ru.period}
+            allowAllTime
+            allTime={allTime}
+          />
+        </div>
       </div>
       <Picker name={ru.fileFormats} value={format} set={choose}>
         {['xlsx', 'csv', 'json'].map((f) => (

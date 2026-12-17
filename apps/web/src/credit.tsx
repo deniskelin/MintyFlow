@@ -5,6 +5,7 @@ import { Bank, Costs, Warnings, AlertFields } from './bank';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './credit.css';
+import { DatePicker } from './date-picker';
 type Bill = { due: string; amount: string };
 type Draw = {
   group: string;
@@ -162,7 +163,13 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         <h2>{card.name}</h2>
         <label>
           {ru.creditStart}
-          <input name="start" type="date" min={card.opening} defaultValue={t?.start ?? card.opening} required />
+          <DatePicker
+            name="start"
+            min={card.opening}
+            defaultValue={t?.start ?? card.opening}
+            required
+            ariaLabel={ru.creditStart}
+          />
         </label>
         <label>
           {ru.graceMode}
@@ -176,12 +183,12 @@ function Settings({ card, report, item, close, reload }: CardProps) {
               <div key={i} className="credit-pair">
                 <label>
                   {ru.creditDue}
-                  <input
-                    type="date"
+                  <DatePicker
                     required
                     name={'due' + i}
                     value={b.due}
-                    onChange={(e) => edit(manual.map((m, j) => (j === i ? { ...m, due: e.target.value } : m)))}
+                    onChange={(next) => edit(manual.map((m, j) => (j === i ? { ...m, due: next } : m)))}
+                    ariaLabel={ru.creditDue}
                   />
                 </label>
                 <label>
@@ -265,7 +272,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         <Money name="rate" title={ru.cardRate} value={String(t?.rate ?? 500)} />
         <label>
           {ru.paymentDue}
-          <input name="paymentDue" type="date" defaultValue={t?.paymentDue} />
+          <DatePicker name="paymentDue" defaultValue={t?.paymentDue} clearable ariaLabel={ru.paymentDue} />
         </label>
         <Money name="annual" title={ru.annualRate} value={String(t?.annual ?? 0)} />
         <label>
@@ -301,7 +308,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           </label>
           <label>
             {ru.drawReset}
-            <input name="reset" type="date" defaultValue={t?.reset} />
+            <DatePicker name="reset" defaultValue={t?.reset} clearable ariaLabel={ru.drawReset} />
           </label>
           <label>
             {ru.drawBasis}
@@ -451,7 +458,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
             </label>
             <label>
               {ru.drawFixed}
-              <input type="date" name="date" defaultValue={current?.date} />
+              <DatePicker name="date" defaultValue={current?.date} clearable ariaLabel={ru.drawFixed} />
             </label>
             <label>
               {ru.drawRule}

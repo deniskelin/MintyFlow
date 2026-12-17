@@ -5,6 +5,7 @@ import { ru } from './ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './spending.css';
+import { SpendingHorizonPicker, type SpendingMode } from './date-picker';
 
 type Result = { own: string; withCredit: string | null; low: string; lowDate: string; minimum: string };
 const label = (date: string) => date.split('-').reverse().join('.');
@@ -103,53 +104,25 @@ export function Spending({
     <section className="sheet spending">
       <div className="line">
         <h2>{ru.spendable}</h2>
-        <select
-          aria-label={ru.horizon}
-          value={mode}
-          onChange={(e) => {
+        <SpendingHorizonPicker
+          mode={mode as SpendingMode}
+          custom={custom}
+          payId={pay?.id ?? ''}
+          options={options.map((r) => ({
+            id: r.id,
+            date: r.date,
+            label: `${label(r.date)} · ${title(r)} · ${rubles(r.outstanding)}`,
+          }))}
+          day={day}
+          ariaLabel={ru.horizon}
+          onChange={(next) => {
             reset();
-            choose(e.target.value as keyof typeof ru.horizons);
-          }}
-        >
-          {Object.entries(ru.horizons).map(([key, text]) => (
-            <option key={key} value={key}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </div>
-      {mode === 'DATE' && (
-        <input
-          type="date"
-          aria-label={ru.through}
-          min={day}
-          max={max}
-          value={custom}
-          onChange={(e) => {
-            reset();
-            pick(e.target.value);
+            choose(next.mode as keyof typeof ru.horizons);
+            pick(next.custom);
+            select(next.payId);
           }}
         />
-      )}
-      {mode === 'SALARY' && options.length > 0 && (
-        <select
-          aria-label={ru.nextIncome}
-          value={pay?.id ?? ''}
-          onChange={(e) => {
-            reset();
-            select(e.target.value);
-          }}
-        >
-          <option value="" disabled>
-            {ru.nextIncome}
-          </option>
-          {options.map((r) => (
-            <option key={r.id} value={r.id}>
-              {label(r.date)} · {title(r)} · {rubles(r.outstanding)}
-            </option>
-          ))}
-        </select>
-      )}
+      </div>
       {failed ? (
         <p role="alert">{ru.connectionError}</p>
       ) : !valid ? (

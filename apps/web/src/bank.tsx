@@ -4,6 +4,8 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { ru } from './ru';
 import type { CreditReport, Policy } from './credit';
 import type { Portfolio } from './workspace';
+import { PeriodPicker } from './date-picker';
+import { singleMonth, type PeriodRange } from './period';
 
 type Key = keyof typeof ru.bankFields;
 type Values = Record<Key, string>;
@@ -209,8 +211,10 @@ export function Warnings({ card, item, report }: Props) {
   ) : null;
 }
 export function Costs({ reports, date }: { reports: CreditReport[]; date: string }) {
-  const [from, start] = useState(date.slice(0, 7) + '-01'),
-    [to, end] = useState(date);
+  const defaultPeriod = singleMonth(date);
+  const [period, changePeriod] = useState<PeriodRange>(defaultPeriod);
+  const from = period.from;
+  const to = period.to;
   const costs = reports.flatMap((r) => r.costs).filter((c) => c.date >= from && c.date <= to);
   const sum = (k: 'interest' | 'fee') => costs.reduce((s, c) => s + BigInt(c[k]), 0n);
   return (
@@ -219,14 +223,17 @@ export function Costs({ reports, date }: { reports: CreditReport[]; date: string
         {ru.costTitle} · {rubles(String(sum('fee') + sum('interest')))}
       </summary>
       <div className="credit-pair">
-        <label>
-          {ru.costFrom}
-          <input type="date" value={from} max={to} onChange={(e) => start(e.target.value)} />
-        </label>
-        <label>
-          {ru.costTo}
-          <input type="date" value={to} min={from} onChange={(e) => end(e.target.value)} />
-        </label>
+        <PeriodPicker
+          value={period}
+          onApply={changePeriod}
+          onReset={() => changePeriod(defaultPeriod)}
+          canReset={
+            period.mode !== defaultPeriod.mode ||
+            period.from !== defaultPeriod.from ||
+            period.to !== defaultPeriod.to
+          }
+          ariaLabel={ru.period}
+        />
       </div>
       <p>
         {ru.costFees} · {rubles(String(sum('fee')))}

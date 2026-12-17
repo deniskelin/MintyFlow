@@ -3,6 +3,7 @@ import { ru } from './ru';
 import { Dialog, finance, kopecks, rubles } from './finance';
 import type { Portfolio } from './workspace';
 import { ArchiveAccount, Reconcile } from './reconcile';
+import { DatePicker } from './date-picker';
 type Base = keyof typeof ru.bases;
 type Flag = keyof typeof ru.flags;
 type Flags = Record<Flag, boolean>;
@@ -207,12 +208,12 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
           )}
           <label>
             {isAccount && !account ? ru.opening : ru.since}
-            <input
+            <DatePicker
               required
               name={isAccount && !account ? 'opening' : 'since'}
-              type="date"
               min={account?.opening}
               defaultValue={start}
+              ariaLabel={isAccount && !account ? ru.opening : ru.since}
             />
           </label>
           <fieldset className="flags" key={typeId}>

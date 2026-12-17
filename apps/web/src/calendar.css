@@ -51,8 +51,6 @@
   flex-wrap: wrap;
   margin: 12px 0;
 }
-.cal-period input,
-.cal-period button,
 .cal-controls select,
 .calendar select,
 .cal-panel button.dismiss,
@@ -63,14 +61,26 @@
   font-size: 13px;
   padding: 6px 10px;
 }
-.cal-period .plain,
+.cal-period > .plain,
 .cal-panel button.dismiss {
   font-size: 21px;
   padding: 3px 12px;
 }
-.cal-period input {
+.cal-period > button {
+  margin: 0;
+  width: auto;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.cal-period .period-trigger {
   font-weight: 650;
-  max-width: 48%;
+}
+.forecast-basis {
+  display: block;
+  margin: 4px 0 12px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
 }
 .calendar {
   display: grid;
@@ -264,6 +274,20 @@
 .view-day .cal-grid {
   grid-template-columns: 1fr;
 }
+.cal-cell.period-disabled {
+  opacity: 0.36;
+}
+.cal-cell.period-disabled .cal-pick,
+.cal-cell.period-disabled .cal-pick:hover {
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+.cal-year button.muted,
+.cal-year button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .view-day .cal-changes {
   display: grid;
 }
@@ -312,6 +336,36 @@
   .cal-period {
     gap: 4px;
     flex-wrap: nowrap;
+  }
+  .cal-period > .plain {
+    flex: 0 0 auto;
+    min-width: 26px;
+    padding: 3px 7px;
+    font-size: 18px;
+  }
+  .cal-period > .secondary {
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .cal-period .period-field {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .cal-period .period-control {
+    width: 100%;
+  }
+  .cal-period .period-trigger {
+    width: 100%;
+    gap: 5px;
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  .cal-period .period-trigger svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
   }
   .cal-controls select {
     flex: 1;

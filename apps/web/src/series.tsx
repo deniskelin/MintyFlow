@@ -4,6 +4,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './series.css';
+import { DatePicker } from './date-picker';
 
 type Unit = keyof typeof ru.units;
 type Plan = {
@@ -346,12 +347,12 @@ function Manage({ item, series: s, close, reload, target }: Props & { series: Se
         <>
           <label>
             {ru.pauseFrom}
-            <input name="from" type="date" defaultValue={today()} required />
+            <DatePicker name="from" defaultValue={today()} required ariaLabel={ru.pauseFrom} />
           </label>
           {action === 'PAUSE' && (
             <label>
               {ru.pauseUntil}
-              <input name="until" type="date" />
+              <DatePicker name="until" clearable ariaLabel={ru.pauseUntil} />
             </label>
           )}
         </>
@@ -384,7 +385,7 @@ function Manage({ item, series: s, close, reload, target }: Props & { series: Se
               {single && (
                 <label>
                   {ru.opDate}
-                  <input type="date" name="date" defaultValue={entry?.due} required />
+                  <DatePicker name="date" defaultValue={entry?.due} required ariaLabel={ru.opDate} />
                 </label>
               )}
               <Details item={item} plan={single ? { ...base, ...entry } : base} />
@@ -664,13 +665,13 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
       {end === 'UNTIL' && (
         <label>
           {ru.stopRules.UNTIL}
-          <input
+          <DatePicker
             name="until"
             required
-            type="date"
             min={start}
             value={until}
-            onChange={(e) => setUntil(e.target.value)}
+            onChange={(next) => next && setUntil(next)}
+            ariaLabel={ru.stopRules.UNTIL}
           />
         </label>
       )}

@@ -4,6 +4,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import type { Entry } from './journal';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
+import { DatePicker } from './date-picker';
 
 export function Progress({ row }: { row: Entry }) {
   if (row.paid === '0') return null;
@@ -30,7 +31,7 @@ export function RemainderOptions({ row }: { row: Entry }) {
       {move && (
         <label>
           {ru.nextDate}
-          <input name="nextDate" type="date" required defaultValue={row.date} />
+          <DatePicker name="nextDate" required defaultValue={row.date} ariaLabel={ru.nextDate} />
         </label>
       )}
     </>
@@ -138,7 +139,7 @@ export function RefundForm({
         </label>
         <label>
           {ru.opDate}
-          <input name="date" type="date" defaultValue={today()} required />
+          <DatePicker name="date" defaultValue={today()} required ariaLabel={ru.opDate} />
         </label>
         <label>
           {ru.opAccount}

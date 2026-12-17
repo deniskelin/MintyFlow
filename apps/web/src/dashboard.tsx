@@ -7,6 +7,8 @@ import { details, type Entry } from './journal';
 import { ru } from './ru';
 import type { Data } from './workspace';
 import './dashboard.css';
+import { HorizonPicker } from './date-picker';
+import { clampHorizon } from './period';
 
 const names = {
   free: ru.flags.free,
@@ -103,16 +105,18 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
         .map((a) => ({ ...a, base: p.types.find((t) => t.id === a.typeId)?.base })),
     );
   const month = date.slice(0, 7) + '-01';
+  const horizon = (k: Key) => clampHorizon(s.period[k] ?? 1);
   const through = (k: Key) => {
     const end = new Date(month);
-    end.setUTCMonth(end.getUTCMonth() + (s.period[k] ?? 1), 0);
+    end.setUTCMonth(end.getUTCMonth() + horizon(k), 0);
     return end.toISOString().slice(0, 10);
   };
   const end = through('room');
+  const neededMonths = Math.max(12, ...keys.filter((k) => k !== 'attention').map(horizon));
   useEffect(() => {
     let active = true;
     Promise.all([
-      finance('/forecast?metric=free&months=12&start=' + month + '&today=' + today()),
+      finance('/forecast?metric=free&months=' + neededMonths + '&start=' + month + '&today=' + today()),
       finance('/spending?today=' + date + '&through=' + end),
     ])
       .then(([d, r]) => {
@@ -128,7 +132,7 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
     return () => {
       active = false;
     };
-  }, [data, month, date, end]);
+  }, [data, month, date, end, neededMonths]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && !document.querySelector('dialog[open]')) {
@@ -274,8 +278,8 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                   <ClosingChart
                     days={days}
                     date={date}
-                    initialLength={s.period.chart ?? 1}
-                    key={s.period.chart ?? 1}
+                    length={horizon('chart')}
+                    onLengthChange={(months) => patch({ period: { ...s.period, chart: months } })}
                     select={(date) => go({ date })}
                   />
                 )
@@ -404,17 +408,12 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                     ↔
                   </button>
                   {['gap', 'room', 'end', 'chart', 'next', 'attention'].includes(key) && (
-                    <select
-                      aria-label={ru.homeHorizon + ' · ' + names[key]}
+                    <HorizonPicker
                       value={s.period[key] ?? 1}
-                      onChange={(e) => patch({ period: { ...s.period, [key]: Number(e.target.value) } })}
-                    >
-                      {[1, 3, 6, 12].map((n) => (
-                        <option key={n} value={n}>
-                          {n} {ru.monthsShort}
-                        </option>
-                      ))}
-                    </select>
+                      date={date}
+                      onChange={(months) => patch({ period: { ...s.period, [key]: months } })}
+                      ariaLabel={ru.homeHorizon + ' · ' + names[key]}
+                    />
                   )}
                 </div>
               ))}

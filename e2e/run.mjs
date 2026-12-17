@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { ADMIN_STATE } from './config.mjs';
 
 const stack = [
   'compose',
@@ -13,6 +15,7 @@ const stack = [
 ];
 const compose = (...args) => execFileSync('docker', [...stack, ...args], { stdio: 'inherit' });
 export default async function setup() {
+  rmSync(ADMIN_STATE, { force: true });
   compose('down');
   try {
     compose('up', '--build', '--detach', '--wait', '--wait-timeout', '120', 'web');
@@ -22,5 +25,6 @@ export default async function setup() {
   }
   return async () => {
     compose('down');
+    rmSync(ADMIN_STATE, { force: true });
   };
 }

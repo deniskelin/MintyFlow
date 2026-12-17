@@ -495,18 +495,17 @@ button.gap-highlight:hover {
 }
 @media (max-width: 380px) {
   button.gap-highlight {
-    padding: 10px 12px;
+    padding: 8px 10px;
+    gap: 2px;
   }
   .gap-balances {
-    font-size: 13px;
+    font-size: 12px;
     gap: 2px 8px;
   }
-  .cal-controls {
-    flex-wrap: wrap;
-  }
-  .cal-controls select:nth-child(2) {
-    flex: 1 1 100%;
-    order: 1;
+  .cal-controls,
+  .cal-period {
+    gap: 4px;
+    margin: 8px 0;
   }
 }
 .home-grid.metrics .gap-highlight strong {

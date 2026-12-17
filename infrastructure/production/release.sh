@@ -41,7 +41,7 @@ load_previous() {
   cmp current.env "$path/images.env"
   # Относительные пути к секретам остаются привязаны к корню установки.
   previous_profile=()
-  if [[ -s secrets/telegram-token ]]; then previous_profile=(--profile telegram); fi
+  if [[ -s secrets/telegram/token ]]; then previous_profile=(--profile telegram); fi
   previous=(docker compose --project-directory . -f "$path/compose.yaml" --env-file "$path/images.env" "${previous_profile[@]}")
 }
 

@@ -398,10 +398,13 @@ dialog:has(.operation-form) {
     padding: 8px 12px;
   }
   .ledger .ledger-row {
-    grid-template-columns: 15% 1fr 32%;
+    grid-template-columns: 15% minmax(0, 1fr) auto;
     padding: 12px 4px;
     min-height: 68px;
     font-size: 13px;
+  }
+  .ledger-row > :nth-child(4) {
+    white-space: nowrap;
   }
   .ledger-row > :nth-child(3),
   .ledger-row > :nth-child(5) {

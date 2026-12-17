@@ -15,17 +15,17 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     },
   });
   await page.goto('/');
-  await button(page, 'Мой аккаунт').click();
+  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
   await button(page, 'Безопасность').click();
   await button(page, 'Добавить ключ').click();
   await fill(page, 'password', user.password);
   await button(page, 'Подтвердить').click();
   await expect(button(page, 'Удалить ключ')).toBeVisible();
   await button(page, 'Назад').click();
-  await button(page, 'Мой аккаунт').click();
+  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
   await button(page, 'Выйти').click();
   await button(page, 'Войти с ключом доступа').click();
-  await button(page, 'Мой аккаунт').click();
+  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
   await button(page, 'Устройства и PIN').click();
   await button(page, 'Настроить PIN').click();
   await fill(page, 'name', 'Тестовый телефон');
@@ -33,7 +33,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await fill(page, 'repeat', '012345');
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
-  await button(page, 'Мой аккаунт').click();
+  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
   await button(page, 'Заблокировать').click();
   await fill(page, 'pin', '012345');
   await button(page, 'Разблокировать').click();
@@ -45,7 +45,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     await other.locator('input[name=email]').fill(user.email);
     await other.locator('input[name=password]').fill(user.password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
-    await other.getByRole('button', { name: 'Мой аккаунт', exact: true }).click();
+    await other.getByRole('button', { name: /Мой аккаунт/ }).click();
     await other.getByRole('button', { name: 'Устройства и PIN' }).click();
     await other.getByRole('button', { name: 'Завершить сеанс' }).click();
     await expect(other.getByText('Тестовый телефон')).toHaveCount(0);

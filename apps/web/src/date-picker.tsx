@@ -471,8 +471,7 @@ export function DatePicker({
         className="period-trigger date-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${labelText}: ${text}`}
-        aria-required={required || undefined}
+        aria-label={`${labelText}: ${text}${required ? ', ' + ru.dateRequired : ''}`}
         disabled={disabled}
         onClick={toggle}
       >

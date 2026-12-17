@@ -50,6 +50,20 @@ run = [
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
 ]
 
+[tasks.doctor]
+description = "Проверить Git, Docker, Compose, Node.js, gh, диск и конфигурацию"
+tools = { node = "22" }
+run = "node infrastructure/checks/doctor.mjs"
+
+[tasks.check]
+description = "Выполнить локальные проверки без браузерных сценариев"
+tools = { node = "22" }
+run = "node infrastructure/checks/check.mjs"
+
+[tasks.test-e2e]
+description = "Запустить браузерные сценарии Playwright"
+run = "pnpm e2e"
+
 [tasks.test-local]
 description = "Проверить локальную установку, интерфейс, PWA и финансовый сценарий"
 tools = { node = "22" }
@@ -59,6 +73,21 @@ run = "node infrastructure/checks/smoke.mjs --profile local"
 description = "Проверить продакшен: TLS, API, БД, версию, интерфейс, PWA и изолированный аккаунт"
 tools = { node = "22" }
 run = "node infrastructure/checks/smoke.mjs --profile production"
+
+[tasks.release-status]
+description = "Показать последний релиз, черновики, запуски выпуска и продакшена"
+tools = { node = "22" }
+run = "node infrastructure/checks/release-status.mjs"
+
+[tasks.production-status]
+description = "Проверить продакшен и показать последний выпуск и деплой"
+tools = { node = "22" }
+run = "node infrastructure/checks/production-status.mjs"
+
+[tasks.backup-verify]
+description = "Проверить расшифровку и восстановление последней или указанной резервной копии"
+tools = { node = "22" }
+run = "node infrastructure/checks/backup-verify.mjs"
 
 [tasks.https]
 description = "Запустить HTTPS через встроенный Caddy для MINTYFLOW_HOST"

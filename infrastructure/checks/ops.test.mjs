@@ -1,0 +1,56 @@
+import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { atLeastVersion, parseVersion } from './doctor.mjs';
+import { formatAge, selectLatestBackup } from './backup-verify.mjs';
+import { renderReleaseStatus } from './release-status.mjs';
+
+const directories = [];
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+describe('ops helpers', () => {
+  test('compares minimum tool versions', () => {
+    assert.deepEqual(parseVersion('Docker Compose version v2.24.4'), [2, 24, 4]);
+    assert.equal(atLeastVersion('2.24.4', '2.24.4'), true);
+    assert.equal(atLeastVersion('2.25.0', '2.24.4'), true);
+    assert.equal(atLeastVersion('2.23.9', '2.24.4'), false);
+    assert.equal(atLeastVersion('bad', '2.24.4'), false);
+  });
+
+  test('selects the newest valid backup and rejects an empty directory', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mintyflow-backups-'));
+    directories.push(directory);
+    assert.throws(() => selectLatestBackup(directory), /нет архивов/);
+    const older = join(directory, 'manual-2026-12-16-120000.age');
+    const newer = join(directory, 'auto-2026-12-17-030000.age');
+    writeFileSync(older, 'old');
+    writeFileSync(newer, 'new');
+    writeFileSync(join(directory, 'notes.txt'), 'ignored');
+    utimesSync(older, new Date('2026-12-16T12:00:00Z'), new Date('2026-12-16T12:00:00Z'));
+    utimesSync(newer, new Date('2026-12-17T03:00:00Z'), new Date('2026-12-17T03:00:00Z'));
+    assert.equal(selectLatestBackup(directory).name, 'auto-2026-12-17-030000.age');
+    mkdirSync(join(directory, 'manual-2026-12-18-120000.age'));
+    assert.throws(() => selectLatestBackup(directory), /повреждён/);
+    assert.equal(formatAge(2.5), '2.5 ч.');
+  });
+
+  test('renders release status and warns about mismatches', () => {
+    const lines = renderReleaseStatus({
+      repository: 'deniskelin/MintyFlow',
+      release: { tag_name: 'v1.3.0', published_at: '2026-12-17T05:59:27Z', assets: [{ name: 'images.txt' }] },
+      drafts: [],
+      releaseRuns: [{ conclusion: 'success', head_sha: 'abcdef123456', created_at: '2026-12-17T05:51:04Z' }],
+      productionRuns: [{ conclusion: 'failure', head_sha: 'abcdef123456', created_at: '2026-12-17T05:59:33Z' }],
+      local: { head: '1111111', describe: 'v1.2.0', version: '1.2.0' },
+    });
+    const text = lines.join('\n');
+    assert.match(text, /v1\.3\.0/);
+    assert.match(text, /images\.txt есть/);
+    assert.match(text, /отличается от релиза 1\.3\.0/);
+    assert.match(text, /статусом failure/);
+  });
+});

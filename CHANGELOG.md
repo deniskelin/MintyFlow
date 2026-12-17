@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/deniskelin/MintyFlow/compare/v1.6.0...v1.7.0) (2026-12-17)
+
+
+### Features
+
+* **testing:** расширить покрытие и полноту e2e-сценариев ([40f694d](https://github.com/deniskelin/MintyFlow/commit/40f694d9e1360ceba1881b9f8997cad89a7b439b))
+
 ## [1.6.0](https://github.com/deniskelin/MintyFlow/compare/v1.5.1...v1.6.0) (2026-12-17)
 
 

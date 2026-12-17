@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/deniskelin/MintyFlow/compare/v1.5.1...v1.6.0) (2026-12-17)
+
+
+### Features
+
+* **api:** добавить Telegram-бота, уведомления и вход через Telegram ([9380f23](https://github.com/deniskelin/MintyFlow/commit/9380f23cff3090d5723c18a29c6cd13f8027e47a))
+* **api:** добавить Telegram-бота, уведомления и вход через Telegram ([b9b5574](https://github.com/deniskelin/MintyFlow/commit/b9b55746202cb369b861005645022ab6e13c8673))
+
 ## [1.5.1](https://github.com/deniskelin/MintyFlow/compare/v1.5.0...v1.5.1) (2026-12-17)
 
 

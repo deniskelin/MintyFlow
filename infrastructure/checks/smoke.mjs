@@ -279,13 +279,13 @@ async function checkVersion(base, expectedVersion) {
   assert(versionMatches(actual, expectedVersion), `Версия интерфейса ${actual} не совпадает с ${expectedVersion}`);
 }
 
-async function checkHttpRedirect(base) {
+export async function checkHttpRedirect(base, fetchImpl = fetchResponse) {
   const url = new URL(base);
   if (url.protocol !== 'https:') return;
-  const response = await fetchResponse(`${url.protocol}//${url.host}/`, { timeout });
+  const response = await fetchImpl(`http://${url.host}/`, { timeout });
   assert([301, 302, 307, 308].includes(response.status), 'HTTP не перенаправляется на HTTPS');
   assert(
-    response.headers.get('location')?.startsWith(`${url.protocol}//${url.host}`),
+    response.headers.get('location')?.startsWith(`https://${url.host}`),
     'Неверный адрес HTTPS-перенаправления',
   );
 }

@@ -137,6 +137,7 @@ docker compose -f compose.yaml -f compose.external.yaml run --rm --no-deps web
 | `mise run release-status` | Статус последнего релиза и запусков выпуска |
 | `mise run production-status` | Статус продакшена и его проверки |
 | `mise run backup-verify` | Проверка восстановления резервной копии |
+| `mise run monitor` | Мониторинг продакшена и оповещений |
 | `mise run lint` | Проверка качества кода |
 
 ## Резервные копии

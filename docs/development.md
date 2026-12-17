@@ -36,7 +36,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 |---|---|
 | `mise run lint` | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma |
 | `mise run test` | Образы клиента и API, миграции на чистой PostgreSQL, Vitest через Caddy и отсутствие расхождений схемы с Prisma |
-| `pnpm e2e` | Регистрация, Passkey, PIN, потеря сети и отзыв устройства из второго профиля браузера |
+| `pnpm e2e` | Независимые браузерные сценарии: вход, портфели, счета, операции, календарь, кредиты, аналитика, обмен, декабрьский пример и PWA |
 | `mise run test-backup` | Ротация, шифрование, восстановление и отказ при повреждении архива |
 | `node --test infrastructure/release/update.test.mjs` | Порядок обновления, обработка ошибок и выбор конфигурации Compose |
 
@@ -59,6 +59,25 @@ pnpm e2e
 ```
 
 Для использования установленного Chrome можно вместо загрузки Chromium задать переменную окружения `PLAYWRIGHT_CHANNEL=chrome`. Playwright запускает проект `mintyflow-e2e` на `http://localhost:14173` с временной базой и останавливает его после теста. Проверка Passkey использует виртуальный аутентификатор. Для исправления форматирования выполните `pnpm format` и просмотрите изменения. После обновления схемы локальный клиент Prisma можно создать через `pnpm --filter @mintyflow/api exec prisma generate`.
+
+### Отдельные браузерные сценарии
+
+Сценарии разделены на независимые файлы в `e2e`. Общие фикстуры пользователя и портфеля находятся в `e2e/fixtures.mjs`: каждый тест получает уникальную почту и собственный портфель, а общие входные данные создаются через API. Перед сценариями проект `setup` выполняет `e2e/first-admin.spec.mjs` и создаёт администратора для выдачи приглашений; при запуске отдельного файла Playwright автоматически запускает эту зависимость. Каждый файл можно запускать отдельно:
+
+```sh
+pnpm exec playwright test e2e/login.spec.mjs
+pnpm exec playwright test e2e/portfolios.spec.mjs
+pnpm exec playwright test e2e/accounts.spec.mjs
+pnpm exec playwright test e2e/operations.spec.mjs
+pnpm exec playwright test e2e/calendar.spec.mjs
+pnpm exec playwright test e2e/credits.spec.mjs
+pnpm exec playwright test e2e/analytics.spec.mjs
+pnpm exec playwright test e2e/exchange.spec.mjs
+pnpm exec playwright test e2e/december.spec.mjs
+pnpm exec playwright test e2e/pwa.spec.mjs
+```
+
+Отдельный тест внутри файла запускается через `pnpm exec playwright test e2e/accounts.spec.mjs -g "archives and restores"`, а `pnpm exec playwright test --project=setup` запускает только первичную регистрацию администратора. Проверки адаптивности выполняются для ширины 390 и 1440 px.
 
 ## Финансовая модель
 

@@ -11,4 +11,15 @@ export default defineConfig({
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     viewport: { width: 390, height: 844 },
   },
+  projects: [
+    {
+      name: 'setup',
+      testMatch: /first-admin\.spec\.mjs/,
+    },
+    {
+      name: 'scenarios',
+      testIgnore: /first-admin\.spec\.mjs/,
+      dependencies: ['setup'],
+    },
+  ],
 });

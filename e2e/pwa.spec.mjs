@@ -1,0 +1,126 @@
+import { button, expect, test } from './fixtures.mjs';
+
+test('compact navigation, theme settings, search and calendar notice on mobile', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await button(page, 'Счета').click();
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme });
+    expect((await page.locator('.layout aside').boundingBox()).height).toBeLessThan(130);
+    const settings = button(page, 'Настройки портфеля');
+    await settings.hover();
+    await expect(settings).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(settings).toHaveCSS('color', 'rgb(0, 67, 59)');
+    if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/menu-' + colorScheme + '.png' });
+  }
+  const bar = page.locator('nav.workspace-nav');
+  const tab = (name) => bar.getByRole('button', { name, exact: true });
+  await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+  await tab('Сводный обзор').click();
+  await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+  const dateField = page.locator('.home-title .as-of .period-trigger');
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await expect(dateField).toHaveCSS('color-scheme', colorScheme);
+  }
+  await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+  await expect(page.locator('.tile-gap')).toContainText('Без разрывов');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tab('Прогноз').click();
+  await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
+  await tab('Сводный обзор').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, '⚙ Настроить главную').click();
+  await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
+  await page.getByRole('combobox', { name: 'Плотность', exact: true }).selectOption('compact');
+  await page.getByLabel('Накопления', { exact: true }).uncheck();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await expect(page.locator('.tile-savings')).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox').fill('Зарплатный');
+  await expect(page.locator('dialog')).toContainText('Семья');
+  await page.locator('dialog .dismiss').click();
+  if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/mobile-overview.png' });
+  await page.locator('.notice button').first().click();
+  await expect(page.locator('.calendar-notice')).toBeVisible();
+  await tab('Сводный обзор').click();
+  await tab('Прогноз').click();
+  await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+  await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
+  await tab('Счета').click();
+  await tab('Операция').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+  await tab('Прогноз').click();
+  await tab('Сводный обзор').click();
+  await tab('Счета').click();
+});
+
+test('portfolio picker stays clear of the date across breakpoints and desktop navigation', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await button(page, 'Счета').click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await button(page, 'Сводный обзор').click();
+  for (const width of [390, 721, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(button(page, 'Выбрать портфели')).toBeVisible();
+    const choose = await button(page, 'Выбрать портфели').boundingBox();
+    const date = await page.locator('.home-title .as-of .period-trigger').boundingBox();
+    expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
+    if (width === 721) {
+      await expect(page.getByRole('navigation')).toHaveCSS('width', '64px');
+      await button(page, 'Прогноз').click();
+      await expect(page.getByRole('combobox', { name: 'Портфель', exact: true })).toBeVisible();
+      await button(page, 'Сводный обзор').click();
+    }
+  }
+  await button(page, 'Счета').click();
+  const menu = page.getByRole('navigation');
+  const tab = (name) => menu.getByRole('button', { name, exact: true });
+  await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+  await tab('Сводный обзор').click();
+  await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+  await page.mouse.move(0, 0);
+  if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop-overview.png' });
+  await tab('Прогноз').press('Enter');
+  await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+  await tab('Сводный обзор').click();
+  await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
+  for (const name of ['Аналитика', 'Операции', 'Счета']) {
+    await button(page, name).click();
+    await expect(tab(name)).toHaveAttribute('aria-current', 'page');
+  }
+  expect(await page.locator('.layout').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
+  if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+});
+
+test('offline shell serves cached assets and restores the session online', async ({ page, context, user }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await expect(page.getByText(user.email)).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByText(user.email)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Нет подключения к серверу')).toBeVisible();
+  const paths = await page.evaluate(async () => {
+    const keys = await caches.keys();
+    const files = await Promise.all(keys.map(async (key) => (await caches.open(key)).keys()));
+    return files.flat().map((request) => new URL(request.url).pathname);
+  });
+  expect(paths).toContain('/');
+  expect(paths.every((path) => path === '/' || path.startsWith('/assets/'))).toBe(true);
+  await context.setOffline(false);
+  await expect(page.getByText(user.email)).toBeVisible({ timeout: 15000 });
+});

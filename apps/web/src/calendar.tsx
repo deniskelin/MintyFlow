@@ -622,7 +622,10 @@ export function Calendar(props: Props) {
             {visible.map((d, i) => {
               const status = risk(d),
                 warning = messages[status],
-                allowed = allowedDay(d.date);
+                allowed = allowedDay(d.date),
+                dayDescription = [label(d.date), rubles(d.close), ru.intradayLow + ' ' + rubles(d.low), warning]
+                  .filter(Boolean)
+                  .join(' · ');
               return (
                 <div
                   key={d.date}
@@ -657,19 +660,9 @@ export function Calendar(props: Props) {
                     type="button"
                     className="plain cal-pick"
                     disabled={!allowed}
-                    aria-label={
-                      label(d.date) +
-                      ' · ' +
-                      rubles(d.close) +
-                      ' · ' +
-                      ru.intradayLow +
-                      ' ' +
-                      rubles(d.low) +
-                      ' ' +
-                      warning
-                    }
                     onClick={() => allowed && pick(d.date)}
                   >
+                    <span className="visually-hidden">{dayDescription}</span>
                     <span className="cal-number">
                       <b>{Number(d.date.slice(-2))}</b>
                       {warning && <span title={warning}>⚠</span>}

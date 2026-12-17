@@ -1,6 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 const origin = 'http://web:8080';
+
+test('health and web report the version from version.txt', async () => {
+  const expected = readFileSync('/workspace/version.txt', 'utf8').trim();
+  const healthResponse = await fetch(origin + '/api/health');
+  expect(healthResponse.status).toBe(200);
+  expect(healthResponse.headers.get('cache-control')).toContain('no-store');
+  expect(await healthResponse.json()).toEqual({ status: 'ok', database: 'ok', version: expected });
+  const versionResponse = await fetch(origin + '/version.txt');
+  expect(versionResponse.status).toBe(200);
+  expect((await versionResponse.text()).trim()).toBe(expected);
+});
 
 test('the standalone app links a valid manifest and full-size icons', async () => {
   const html = await (await fetch(origin)).text();

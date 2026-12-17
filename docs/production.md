@@ -12,6 +12,8 @@
 6. Проверьте [состояние базы](https://fiiiiig.mooo.com/api/health) и вход. В Actions можно запустить «Продакшен MintyFlow» из `main` с параметром `preflight` для проверки SSH, PostgreSQL и соответствия конфигурации ветке `main` без установки или с последним опубликованным тегом для повтора. Теги нельзя перемещать. Сервер отклоняет понижение версии и изменение дайджестов установленного тега.
 7. После развёртывания workflow запускает `node infrastructure/checks/smoke.mjs --profile production`: проверяет TLS и срок сертификата, перенаправление HTTP, API, PostgreSQL, версию `version.txt` и `/api/health`, статику интерфейса и PWA. Если в окружении `production` заданы секреты `MINTYFLOW_SMOKE_EMAIL` и `MINTYFLOW_SMOKE_PASSWORD`, дополнительно входит в изолированную учётную запись без второго фактора, проверяет финансовый прогноз во временном портфеле и удаляет его. Секреты не выводятся в журнал. Для ручной проверки выполните `mise run test-production` с теми же переменными; без них проверяются публичные компоненты, а `-- --require-auth` требует вход.
 
+Во время слияния релизного PR и до завершения публикации и деплоя не сливайте в `main` посторонние PR: production workflow сопоставляет коммит события с тегом последнего релиза и может пропустить деплой. Если это произошло, дождитесь окончания выпуска и запустите деплой вручную из `main` с последним тегом: `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z`. Для ручной проверки без деплоя используйте `-f tag=preflight`.
+
 ## Сервер
 
 Рабочий каталог — `/opt/mintyflow-production`. Серверные файлы из [infrastructure/production](../infrastructure/production) устанавливаются администратором перед первым запуском. Изменения Compose и скриптов требуют отдельной синхронизации с сервером. Ключ GitHub может запустить только установленный `deploy.sh`. У него нет интерактивного доступа или членства в группе Docker.
@@ -33,13 +35,42 @@
 
 [Workflow «Мониторинг MintyFlow»](../.github/workflows/monitor.yml) запускается каждые 30 минут и проверяет доступность сайта, срок TLS-сертификата, API, PostgreSQL и результат последнего выпуска и деплоя. При сбое шаг завершается с ошибкой, поэтому GitHub присылает уведомление владельцу; если задан секрет `MINTYFLOW_ALERT_WEBHOOK`, отправляется JSON-уведомление без секретов. Локально ту же проверку можно выполнить командой `mise run monitor` или `mise run production-status`.
 
-Для проверки диска, памяти, контейнера PostgreSQL, целостности `current.env` и свежести ежедневных копий на сервере установите `infrastructure/production/monitor.sh` в `/opt/mintyflow-production/monitor.sh` (файл не входит в `bundle.sh` и не меняет сумму серверного комплекта), задайте права `700` и добавьте запуск в cron от root, например каждые 15 минут:
-
-```cron
-*/15 * * * * . /etc/mintyflow-monitor.env && /opt/mintyflow-production/monitor.sh >>/var/log/mintyflow-monitor.log 2>&1
-```
+Для проверки диска, памяти, контейнера PostgreSQL, целостности `current.env` и свежести ежедневных копий на сервере установите `infrastructure/production/monitor.sh` в `/opt/mintyflow-production/monitor.sh` (файл не входит в `bundle.sh` и не меняет сумму серверного комплекта) и настройте cron по регламенту ниже.
 
 В `/etc/mintyflow-monitor.env` с правами `600` можно задать `MINTYFLOW_ALERT_WEBHOOK`, пороги `MINTYFLOW_MIN_DISK_GB`, `MINTYFLOW_MIN_MEM_MB`, `MINTYFLOW_CERT_MIN_DAYS`, `MINTYFLOW_BACKUP_MAX_AGE_HOURS` и `MINTYFLOW_PUBLIC_URL`. Состояние хранится в `monitor.state`: при первом сбое или изменении набора сбойных проверок уходит оповещение `failure`, при восстановлении — `recovery`, повтор того же сбоя не дублирует сообщение. В уведомление попадают только имена проверок и обезличенные сообщения без паролей, токенов, адресов и финансовых данных. Сценарий сбоя, восстановления и отсутствия секретов в оповещении проверяется командой `bash infrastructure/production/monitor.test.sh`.
+
+#### Регламент установки серверного монитора
+
+1. На рабочей машине из проверенного коммита передайте только `infrastructure/production/monitor.sh` во временный закрытый каталог на сервере (например, `scp infrastructure/production/monitor.sh root@fiiiiig.mooo.com:/root/monitor.sh.new`). Сверьте `sha256sum` файла с локальным.
+2. На сервере от root выполните `install -o root -g root -m 0700 /root/monitor.sh.new /opt/mintyflow-production/monitor.sh` и удалите временную копию. Скрипт не входит в `bundle.sh` и не меняет проверяемую сумму комплекта деплоя.
+3. Создайте `/etc/mintyflow-monitor.env` с правами `0600` и укажите `MINTYFLOW_ALERT_WEBHOOK` (если используется) и пороги. Проверьте запуск без записи боевого состояния: `MINTYFLOW_MONITOR_STATE=/tmp/mintyflow-monitor.state bash /opt/mintyflow-production/monitor.sh`; затем удалите временный state-файл.
+4. Установите `/etc/cron.d/mintyflow-monitor` с запуском от root каждые 15 минут и проверьте журнал после первого запуска:
+   ```cron
+   */15 * * * * root . /etc/mintyflow-monitor.env && /opt/mintyflow-production/monitor.sh >>/var/log/mintyflow-monitor.log 2>&1
+   ```
+5. При обновлении `monitor.sh` повторите шаги 1–3 и убедитесь, что `monitor.state` остаётся на месте, чтобы не потерять состояние для оповещения о восстановлении.
+
+#### Изолированная учётная запись для проверки продакшена
+
+Полная проверка `smoke.mjs` на продакшене использует отдельную учётную запись без прав администратора и без второго фактора. Она не должна содержать реальных финансовых данных; временный портфель создаётся и удаляется за один запуск.
+
+1. Сгенерируйте или введите пароль от 15 до 128 символов и создайте/обновите учётную запись из проверенного релиза на сервере от root под блокировкой `deploy.lock` (как в разделе синхронизации), передав пароль только через stdin:
+   ```bash
+   read -rsp 'Пароль smoke-аккаунта: ' MINTYFLOW_SMOKE_PASSWORD; echo
+   release=$(sed -n 's/^VERSION=//p' /opt/mintyflow-production/current.env)
+   printf '%s' "$MINTYFLOW_SMOKE_PASSWORD" | docker compose -p mintyflow-production --project-directory /opt/mintyflow-production \
+     -f "/opt/mintyflow-production/releases/$release/compose.yaml" \
+     --env-file /opt/mintyflow-production/current.env \
+     run --rm --no-deps -T api node apps/api/dist/smoke-account.js smoke@fiiiiig.mooo.com
+   unset MINTYFLOW_SMOKE_PASSWORD
+   ```
+   Скрипт читает пароль из stdin, создаёт пользователя без прав администратора либо сбрасывает пароль существующей изолированной учётной записи, удаляя её сессии, Passkeys, резервные коды и второй фактор. Учётную запись администратора или пользователя с портфелями скрипт не изменяет.
+2. На рабочей машине сохраните тот же пароль в секреты окружения `production` (не передавайте его через аргументы командной строки):
+   ```bash
+   gh secret set MINTYFLOW_SMOKE_EMAIL --env production --repo deniskelin/MintyFlow --body smoke@fiiiiig.mooo.com
+   gh secret set MINTYFLOW_SMOKE_PASSWORD --env production --repo deniskelin/MintyFlow
+   ```
+   Для второй команды введите пароль в запросе или передайте его через stdin. После этого workflow «Продакшен MintyFlow» будет выполнять авторизованный финансовый сценарий после каждого деплоя; секреты в журнал не выводятся. Временный портфель удаляется в конце проверки, а при ошибке очистки скрипт сообщает об этом.
 
 ## Сбой обновления
 

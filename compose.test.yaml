@@ -31,6 +31,7 @@ services:
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     volumes:
       - ./apps/api/test:/workspace/apps/api/test:ro
+      - ./version.txt:/workspace/version.txt:ro
     networks: [app]
     depends_on:
       web:

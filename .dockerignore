@@ -31,6 +31,12 @@ apps/api/src/generated/
 !e2e/
 !e2e/**
 !docs/design/theme.css
+!infrastructure/
+!infrastructure/checks/
+!infrastructure/checks/**
+!infrastructure/release/
+!infrastructure/release/**
+!infrastructure/caddy/
 !infrastructure/caddy/Caddyfile
 !infrastructure/caddy/https.Caddyfile
 **/node_modules

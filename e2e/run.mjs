@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { ADMIN_STATE } from './config.mjs';
+import { ADMIN_STATE, BASE_URL, E2E_PORT, E2E_PROJECT } from './config.mjs';
 
 const stack = [
   'compose',
   '-p',
-  'mintyflow-e2e',
+  E2E_PROJECT,
   '-f',
   'compose.yaml',
   '-f',
@@ -13,7 +13,11 @@ const stack = [
   '-f',
   'compose.e2e.yaml',
 ];
-const compose = (...args) => execFileSync('docker', [...stack, ...args], { stdio: 'inherit' });
+const compose = (...args) =>
+  execFileSync('docker', [...stack, ...args], {
+    stdio: 'inherit',
+    env: { ...process.env, MINTYFLOW_E2E_PORT: E2E_PORT, MINTYFLOW_E2E_ORIGIN: BASE_URL },
+  });
 export default async function setup() {
   rmSync(ADMIN_STATE, { force: true });
   compose('down');

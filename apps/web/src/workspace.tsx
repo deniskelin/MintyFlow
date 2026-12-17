@@ -289,7 +289,20 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
       aria-label={ru.newPortfolio}
       onClick={() => edit({ type: 'portfolio' })}
     >
-      <span aria-hidden="true">＋</span>
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+        <path d="M12 11v5M9.5 13.5h5" />
+      </svg>
       <span>{ru.newPortfolio}</span>
     </button>
   );

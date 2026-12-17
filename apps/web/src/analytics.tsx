@@ -259,6 +259,12 @@ function Categories({ lines, data, drill }: { lines: Line[]; data: Data; drill: 
     </>
   );
 }
+function monthTitle(key: string) {
+  const value = new Date(key + '-01T12:00:00Z')
+    .toLocaleDateString('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .replace(/\s*г\.$/, '');
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: Drill }) {
   const periods = plan
     ? [...Object.keys(ru.opTypes)]
@@ -293,7 +299,11 @@ function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: D
                 ),
             ] as const,
         );
-    return { label: plan ? (k === 'INCOME' ? ru.figures.income : ru.figures.expense) : k, values, lines };
+    return {
+      label: plan ? (k === 'INCOME' ? ru.figures.income : ru.figures.expense) : monthTitle(k),
+      values,
+      lines,
+    };
   });
   const max = Math.max(1, ...items.flatMap((item) => item.values.map(([, v]) => Math.abs(Number(v)))));
   return (

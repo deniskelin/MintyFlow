@@ -135,8 +135,16 @@ dialog {
   color: #00433b;
   border-color: white;
 }
-.new-portfolio span:first-child {
-  margin-right: 5px;
+.new-portfolio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.new-portfolio svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 .layout aside > button {
   min-height: 40px;

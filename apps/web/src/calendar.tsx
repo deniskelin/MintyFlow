@@ -751,7 +751,7 @@ export function Calendar(props: Props) {
             }}
           />
         )}
-        {gaps.length > 0 && (
+        {view !== 'day' && gaps.length > 0 && (
           <section className="cal-box cal-gaps">
             <h3>
               {ru.calGaps} · {gaps.length}

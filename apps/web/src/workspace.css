@@ -267,7 +267,7 @@ dialog .dismiss {
     padding: 8px;
     align-items: center;
   }
-  .layout aside h2,
+  .workspace-sidebar aside h2,
   .layout aside .new-portfolio span:last-child {
     display: none;
   }

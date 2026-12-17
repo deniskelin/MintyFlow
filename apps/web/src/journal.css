@@ -248,7 +248,18 @@ dialog:has(.operation-form) {
   max-width: 100%;
   margin: 0 0 0 auto;
   border-radius: 16px 0 0 16px;
-  padding: 28px;
+  padding: 28px 28px 0;
+}
+.operation-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  margin: 16px -28px 0;
+  padding: 10px 28px 28px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 .operation-form h2 {
   margin-bottom: 18px;
@@ -404,7 +415,11 @@ dialog:has(.operation-form) {
   }
   dialog:has(.operation-form) {
     border-radius: 0;
-    padding: 22px;
+    padding: 22px 22px 0;
+  }
+  .operation-form-actions {
+    margin: 16px -22px 0;
+    padding: 10px 22px calc(22px + env(safe-area-inset-bottom));
   }
 }
 @media (min-width: 1151px) {

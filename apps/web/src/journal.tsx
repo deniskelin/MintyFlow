@@ -483,16 +483,18 @@ function OperationForm({
               )}
             </div>
             {row && <RemainderOptions row={row} />}
-            {error && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-            {markDone && !accounts.length && <p>{ru.opAccountWarning}</p>}
-            <button disabled={busy || (markDone && !accounts.length)}>
-              {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
-            </button>
-            {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
+            <div className="operation-form-actions">
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              {markDone && !accounts.length && <p>{ru.opAccountWarning}</p>}
+              <button disabled={busy || (markDone && !accounts.length)}>
+                {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
+              </button>
+              {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
+            </div>
           </>
         )}
         {row?.seriesId && manageSeries && canWrite(item) && (

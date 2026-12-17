@@ -375,7 +375,11 @@ export function Access({ children }: { children: ReactNode }) {
           MintyFlow
         </span>
         {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
-        <button className="profile secondary" aria-label={ru.account} onClick={() => setProfile(true)}>
+        <button
+          className="profile secondary"
+          aria-label={`${session.user.email} — ${ru.account}`}
+          onClick={() => setProfile(true)}
+        >
           {session.user.email}
         </button>
       </div>

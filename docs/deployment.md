@@ -128,9 +128,15 @@ docker compose -f compose.yaml -f compose.external.yaml run --rm --no-deps web
 | `mise run restore-copy -- имя-файла.age` | Создание независимой установки в пустых томах |
 | `mise run test-backup` | Проверка ротации и восстановления на тестовых данных |
 | `mise run reset-password` | [Одноразовый сброс доступа](architecture.md#восстановление-доступа) |
+| `mise run doctor` | Диагностика окружения и конфигурации |
+| `mise run check` | Локальные проверки без браузерных сценариев |
 | `mise run test` | Запуск тестов |
+| `mise run test-e2e` | Браузерные сценарии Playwright |
 | `mise run test-local` | Проверка локальной установки и финансового сценария |
 | `mise run test-production` | Проверка продакшена и изолированного аккаунта |
+| `mise run release-status` | Статус последнего релиза и запусков выпуска |
+| `mise run production-status` | Статус продакшена и его проверки |
+| `mise run backup-verify` | Проверка восстановления резервной копии |
 | `mise run lint` | Проверка качества кода |
 
 ## Резервные копии

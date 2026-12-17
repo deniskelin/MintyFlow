@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.4.0](https://github.com/deniskelin/MintyFlow/compare/v1.3.0...v1.4.0) (2026-12-17)
+
+
+### Features
+
+* **checks:** verify local and production installations after deploy ([260c413](https://github.com/deniskelin/MintyFlow/commit/260c4133f059ed914bb3967509d1ecd07ceb922c))
+* **checks:** verify local and production installations after deploy ([c8afa9a](https://github.com/deniskelin/MintyFlow/commit/c8afa9ae0e99e491ee2c3d79241e7b63081355aa))
+* **ops:** add mise diagnostics, status and backup verification commands ([0b360e7](https://github.com/deniskelin/MintyFlow/commit/0b360e7482cde2de5f30d4dd96892a348984fa8f))
+* **ops:** add mise diagnostics, status and backup verification commands ([22a296f](https://github.com/deniskelin/MintyFlow/commit/22a296fcbb82d2542fe11df6c5fd4848d625b13d))
+* **ops:** monitor production health, backups and releases with alerts ([5094de0](https://github.com/deniskelin/MintyFlow/commit/5094de0ae852e40f657c914fb419edfe7afc5ed2))
+* **ops:** monitor production health, backups and releases with alerts ([1bf64f1](https://github.com/deniskelin/MintyFlow/commit/1bf64f147f7ebe3e08ff5504b0ed013d3a68eb85))
+
+
+### Bug Fixes
+
+* **ci:** make release publishing idempotent ([3403fcf](https://github.com/deniskelin/MintyFlow/commit/3403fcf477969ef269b74a1eba89b0d35752b993))
+* **ci:** make release publishing reliable and idempotent ([c37c1de](https://github.com/deniskelin/MintyFlow/commit/c37c1de785de234029449123c8cca342bc948c9d))
+
 ## [1.3.0](https://github.com/deniskelin/MintyFlow/compare/v1.2.0...v1.3.0) (2026-12-17)
 
 

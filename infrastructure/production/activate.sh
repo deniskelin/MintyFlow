@@ -4,7 +4,7 @@ next=${1:?}
 source ./release.sh
 profile=()
 bot=()
-if [[ -s secrets/telegram-token ]]; then
+if [[ -s secrets/telegram/token ]]; then
   profile=(--profile telegram)
   bot=(telegram)
 fi

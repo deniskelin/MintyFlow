@@ -295,6 +295,10 @@
   .calendar {
     display: block;
   }
+  .view-day .cal-grid,
+  .cal-detail {
+    display: none;
+  }
   .cal-side {
     margin-top: 12px;
   }

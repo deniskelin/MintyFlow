@@ -228,7 +228,12 @@ export function Forecast({
           </optgroup>
         </select>
         {view === 'day' && (
-          <select aria-label={ru.calDetail} value={detail} onChange={(e) => density(e.target.value)}>
+          <select
+            className="cal-detail"
+            aria-label={ru.calDetail}
+            value={detail}
+            onChange={(e) => density(e.target.value)}
+          >
             {Object.entries(ru.calDetails).map(([v, t]) => (
               <option key={v} value={v}>
                 {t}

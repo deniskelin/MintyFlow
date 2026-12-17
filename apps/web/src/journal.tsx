@@ -559,7 +559,7 @@ function Navigation({
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  const current = compact && active === 'analytics' ? 'overview' : active;
+  const current = active;
   const toggleLabel = collapsed ? ru.expandMenu : ru.collapseMenu;
   return (
     <nav className="workspace-nav">

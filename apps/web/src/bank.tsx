@@ -203,7 +203,7 @@ export function Warnings({ card, item, report }: Props) {
   }
   const enabled = [...alerts].filter((k) => card.credit?.alerts?.includes(k) ?? true);
   return enabled.length ? (
-    <ul role="status">
+    <ul aria-live="polite">
       {enabled.map((k) => (
         <li key={k}>{ru.alertKinds[k as keyof typeof ru.alertKinds]}</li>
       ))}

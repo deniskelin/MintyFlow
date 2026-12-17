@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1](https://github.com/deniskelin/MintyFlow/compare/v1.7.0...v1.7.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deploy:** читать токен Telegram из отдельного каталога секрета ([d74468e](https://github.com/deniskelin/MintyFlow/commit/d74468e88b86016766c712df787dd1ac0253c63b))
+* **deploy:** читать токен Telegram из отдельного каталога секрета ([46c6d46](https://github.com/deniskelin/MintyFlow/commit/46c6d469466da324df5cc5e1c13bfc767ec9df22))
+
 ## [1.7.0](https://github.com/deniskelin/MintyFlow/compare/v1.6.0...v1.7.0) (2026-12-17)
 
 

@@ -251,6 +251,10 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
   const [loadedDate, setLoadedDate] = useState(date);
   const [editor, edit] = useState<Editor>();
   const revision = useRef(0);
+  const section = journal ?? current;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [section]);
   async function reload(id?: string) {
     const next = ++revision.current;
     setError('');

@@ -775,6 +775,9 @@ export function Journal({
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [forecast, id]);
+  useEffect(() => {
     const find = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();

@@ -3,6 +3,18 @@ import { tokenHash } from './access.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
+const touched = new WeakMap<object, Set<string>>();
+export function touch(tx: Tx, ...ids: string[]) {
+  let set = touched.get(tx);
+  if (!set) {
+    set = new Set();
+    touched.set(tx, set);
+  }
+  for (const id of ids) set.add(id);
+}
+export function touchedPortfolios(tx: Tx) {
+  return [...(touched.get(tx) ?? [])].sort();
+}
 export function accessible(userId: string) {
   return { purgeAt: null, OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
 }
@@ -28,6 +40,7 @@ export async function permission(tx: Tx, portfolioId: string, userId: string) {
 export async function writable(tx: Tx, portfolioId: string, userId: string) {
   if ((await permission(tx, portfolioId, userId)) === 'VIEWER') throw new ForbiddenException();
   await recordActor(tx, userId);
+  touch(tx, portfolioId);
 }
 export async function recordActor(tx: Tx, userId: string) {
   await tx.$queryRaw`SELECT set_config('mintyflow.actor',${userId},true)`;

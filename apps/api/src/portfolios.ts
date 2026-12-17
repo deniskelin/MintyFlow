@@ -20,9 +20,10 @@ import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
 import { calendarVersion as currentCalendar, project, spendingRoom } from '@mintyflow/core';
-import { ensureCredits } from './credit.js';
-import { ensureSeries } from './series.js';
+import { creditReports } from './credit.js';
 import { reference } from './operations.js';
+import { writePortfolios } from './plan.js';
+import { ReadsPlan } from './plan-read.js';
 
 export async function projectFor(
   tx: Prisma.TransactionClient,
@@ -209,30 +210,32 @@ export class PortfoliosController {
   ) {}
 
   @Get()
+  @ReadsPlan()
   async list(
     @Headers('cookie') cookie: string,
     @Query('date') date?: string,
     @Query('today') today = new Date().toISOString().slice(0, 10),
   ) {
     const { user } = await this.access.require(cookie);
-    await ensureSeries(this.db, user.id);
-    const reports = await ensureCredits(this.db, user.id);
     if (date !== undefined) dateOnly(date);
     dateOnly(today);
-    const [portfolios, trash] = await this.db.$transaction(
-      [
-        this.db.portfolio.findMany({
-          where: accessible(user.id),
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          select: selection(),
-        }),
-        this.db.portfolio.findMany({
-          where: { ownerId: user.id, purgeAt: { gt: new Date() } },
-          select: { id: true, name: true, purgeAt: true },
-          orderBy: { purgeAt: 'asc' },
-        }),
-      ],
-      { isolationLevel: 'RepeatableRead' },
+    const { portfolios, trash, reports } = await this.db.$transaction(
+      async (tx) => {
+        const [portfolios, trash] = await Promise.all([
+          tx.portfolio.findMany({
+            where: accessible(user.id),
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: selection(),
+          }),
+          tx.portfolio.findMany({
+            where: { ownerId: user.id, purgeAt: { gt: new Date() } },
+            select: { id: true, name: true, purgeAt: true },
+            orderBy: { purgeAt: 'asc' },
+          }),
+        ]);
+        return { portfolios, trash, reports: await creditReports(tx, user.id) };
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 20000 },
     );
     const selected = new Set(user.selection);
     const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
@@ -257,6 +260,7 @@ export class PortfoliosController {
   }
 
   @Get('forecast')
+  @ReadsPlan()
   async forecast(
     @Headers('cookie') cookie: string,
     @Query('start') start: string,
@@ -266,14 +270,13 @@ export class PortfoliosController {
     @Query('metric') metric?: string,
   ) {
     const { user } = await this.access.require(cookie);
-    await ensureSeries(this.db, user.id);
-    await ensureCredits(this.db, user.id);
     return this.db.$transaction((tx) => projectFor(tx, user, start, today, count, portfolio, metric), {
       isolationLevel: 'RepeatableRead',
     });
   }
 
   @Get('spending')
+  @ReadsPlan()
   async combinedSpending(
     @Headers('cookie') cookie: string,
     @Query('today') today: string,
@@ -285,8 +288,6 @@ export class PortfoliosController {
     const end = new Date(today);
     end.setUTCMonth(end.getUTCMonth() + 36, 1);
     if (through < today || Date.parse(through) >= end.getTime()) throw new BadRequestException();
-    await ensureSeries(this.db, user.id);
-    await ensureCredits(this.db, user.id);
     const items = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({
@@ -313,6 +314,7 @@ export class PortfoliosController {
     return { own: String(result.own), low: String(result.low), lowDate: result.lowDate, minimum: String(minimum) };
   }
   @Get(':id/spending')
+  @ReadsPlan()
   async spending(
     @Headers('cookie') cookie: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -321,8 +323,6 @@ export class PortfoliosController {
     @Query('before') before?: string,
   ) {
     const { userId } = await this.access.require(cookie);
-    await ensureSeries(this.db, userId);
-    await ensureCredits(this.db, userId);
     dateOnly(today);
     dateOnly(through);
     const end = new Date(today);
@@ -388,7 +388,7 @@ export class PortfoliosController {
   @HttpCode(204)
   async change(@Headers('cookie') cookie: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await writable(tx, id, userId);
       await tx.portfolio.update({ where: { id }, data: settings(body) });
     });
@@ -408,7 +408,7 @@ export class PortfoliosController {
     const archived = body && typeof body === 'object' && 'archived' in body ? body.archived : undefined;
     if (archived !== undefined && typeof archived !== 'boolean') throw new BadRequestException();
     try {
-      await this.db.$transaction(async (tx) => {
+      await writePortfolios(this.db, async (tx) => {
         await writable(tx, portfolioId, userId);
         if (id) {
           const result = await tx.category.updateMany({ where: { id, portfolioId }, data: { ...data, archived } });

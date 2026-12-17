@@ -35,7 +35,7 @@ export async function checkDraw(tx: Tx, row: Row, date: string) {
   if (!payment || !rule || testRule(t, rule, payment, date, card.limit, BigInt(t.cap), true).blocked)
     throw new ConflictException();
 }
-export async function syncDraws(tx: Tx, portfolioId: string, card: Account, t: Policy) {
+export async function drawsPlan(tx: Tx, portfolioId: string, card: Account, t: Policy) {
   const prefix = card.id + ':draw/';
   const rows = await tx.operation.findMany({
     where: {
@@ -68,6 +68,7 @@ export async function syncDraws(tx: Tx, portfolioId: string, card: Account, t: P
     })
     .sort((a, b) => a.date.localeCompare(b.date));
   const keep = new Set<string>();
+  const writes: ((tx: Tx) => Promise<void>)[] = [];
   for (const { d, payment, date } of schedule) {
     const creditKey = prefix + d.group;
     const old = outgoing.find((o) => o.creditKey === creditKey);
@@ -105,7 +106,9 @@ export async function syncDraws(tx: Tx, portfolioId: string, card: Account, t: P
       const amount = kind === 'FEE' ? fee : value;
       if (!amount) {
         if (existing && !existing.suspended)
-          await tx.operation.update({ where: { id: existing.id }, data: { suspended: true } });
+          writes.push(async (tx) => {
+            await tx.operation.update({ where: { id: existing.id }, data: { suspended: true } });
+          });
         continue;
       }
       const accountId = kind === 'TRANSFER_IN' ? d.destination : card.id;
@@ -117,24 +120,35 @@ export async function syncDraws(tx: Tx, portfolioId: string, card: Account, t: P
           existing.amount !== amount ||
           existing.accountId !== accountId
         )
-          await tx.operation.update({ where: { id: existing.id }, data });
+          writes.push(async (tx) => {
+            await tx.operation.update({ where: { id: existing.id }, data });
+          });
       } else {
-        const created: { position: bigint } = await tx.operation.create({
-          data: { ...common, ...data, position, kind },
-          select: { position: true },
+        writes.push(async (tx) => {
+          const created: { position: bigint } = await tx.operation.create({
+            data: { ...common, ...data, position, kind },
+            select: { position: true },
+          });
+          position = created.position;
         });
-        position = created.position;
       }
     }
   }
   for (const o of outgoing)
     if (!o.suspended && !o.closed && !o.payments.length && !keep.has(o.creditKey!))
-      await tx.operation.updateMany({ where: { group: o.group }, data: { suspended: true } });
+      writes.push(async (tx) => {
+        await tx.operation.updateMany({ where: { group: o.group }, data: { suspended: true } });
+      });
   const { used, free, next } = allowance(t, today(), usage);
   return {
-    draws,
-    usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },
-    links: payments.map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
+    report: {
+      draws,
+      usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },
+      links: payments.map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
+    },
+    apply: async (tx: Tx) => {
+      for (const write of writes) await write(tx);
+    },
   };
 }
 export async function validateDraws(tx: Tx, portfolioId: string, id: string, t: Policy) {

@@ -17,8 +17,8 @@ import { dateOnly, operationQuery } from './accounts.js';
 import { Database } from './database.js';
 import { amount, createOperation, reference } from './operations.js';
 import { accessible, writable } from './portfolio-access.js';
-import { ensureSeries } from './series.js';
-import { ensureCredits } from './credit.js';
+import { writePortfolios } from './plan.js';
+import { ReadsPlan } from './plan-read.js';
 
 type Input = Record<string, unknown>;
 function ids(value: unknown) {
@@ -57,57 +57,55 @@ export class ExchangeController {
       if (!['INCOME', 'EXPENSE'].includes(kind) || r.splits !== undefined) throw new BadRequestException();
       return key(kind, dateOnly(field(r, 'date')), amount(r), reference(r, 'accountId'));
     });
-    return this.db.$transaction(
-      async (tx) => {
-        await writable(tx, portfolioId, userId);
-        const existing = await tx.operation.findMany({
-          where: { ...operationQuery.where, portfolioId, kind: { in: ['INCOME', 'EXPENSE'] } },
-          select: {
-            kind: true,
-            due: true,
-            amount: true,
-            accountId: true,
-            closed: true,
-            cancelled: true,
-            payments: { select: { date: true, amount: true, accountId: true } },
-          },
+    return writePortfolios(this.db, async (tx) => {
+      await writable(tx, portfolioId, userId);
+      const existing = await tx.operation.findMany({
+        where: { ...operationQuery.where, portfolioId, kind: { in: ['INCOME', 'EXPENSE'] } },
+        select: {
+          kind: true,
+          due: true,
+          amount: true,
+          accountId: true,
+          closed: true,
+          cancelled: true,
+          payments: { select: { date: true, amount: true, accountId: true } },
+        },
+      });
+      const seen = new Set<string>();
+      for (const o of existing) {
+        const { outstanding } = progress(o);
+        if (outstanding) seen.add(key(o.kind, o.due, outstanding, o.accountId));
+        for (const p of o.payments) seen.add(key(o.kind, p.date, p.amount, p.accountId));
+      }
+      const duplicates: number[] = [];
+      keys.forEach((v, i) => {
+        if (seen.has(v)) duplicates.push(i);
+        seen.add(v);
+      });
+      const token = createHash('sha256')
+        .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
+        .digest('hex');
+      if (body.confirm === undefined) return { token, duplicates };
+      if (body.confirm !== token) throw new ConflictException();
+      const indices = body.selected;
+      if (
+        !Array.isArray(indices) ||
+        !indices.length ||
+        indices.some((i) => !Number.isInteger(i) || i < 0 || i >= rows.length) ||
+        new Set(indices).size !== indices.length
+      )
+        throw new BadRequestException();
+      for (const i of indices.sort((a, b) => a - b))
+        await createOperation(tx, portfolioId, userId, {
+          ...rows[i],
+          allowNegative: body.allowNegative === true,
         });
-        const seen = new Set<string>();
-        for (const o of existing) {
-          const { outstanding } = progress(o);
-          if (outstanding) seen.add(key(o.kind, o.due, outstanding, o.accountId));
-          for (const p of o.payments) seen.add(key(o.kind, p.date, p.amount, p.accountId));
-        }
-        const duplicates: number[] = [];
-        keys.forEach((v, i) => {
-          if (seen.has(v)) duplicates.push(i);
-          seen.add(v);
-        });
-        const token = createHash('sha256')
-          .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
-          .digest('hex');
-        if (body.confirm === undefined) return { token, duplicates };
-        if (body.confirm !== token) throw new ConflictException();
-        const indices = body.selected;
-        if (
-          !Array.isArray(indices) ||
-          !indices.length ||
-          indices.some((i) => !Number.isInteger(i) || i < 0 || i >= rows.length) ||
-          new Set(indices).size !== indices.length
-        )
-          throw new BadRequestException();
-        for (const i of indices.sort((a, b) => a - b))
-          await createOperation(tx, portfolioId, userId, {
-            ...rows[i],
-            allowNegative: body.allowNegative === true,
-          });
-        return { created: indices.length };
-      },
-      { timeout: 20000 },
-    );
+      return { created: indices.length };
+    });
   }
 
   @Post('exchange/export')
+  @ReadsPlan()
   async exportRows(@Headers('cookie') cookie: string, @Body() body: Input) {
     const { userId } = await this.access.require(cookie);
     const from = dateOnly(field(body, 'from')),
@@ -116,8 +114,6 @@ export class ExchangeController {
       accounts = ids(body.accounts ?? []),
       categories = ids(body.categories ?? []);
     if (!portfolios.length || from > to) throw new BadRequestException();
-    await ensureSeries(this.db, userId);
-    await ensureCredits(this.db, userId);
     const scope = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({

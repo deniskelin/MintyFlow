@@ -5,8 +5,7 @@ import { Database } from './database.js';
 import { dateOnly, typeQuery, operationQuery } from './accounts.js';
 import { reference } from './operations.js';
 import { accessible } from './portfolio-access.js';
-import { ensureCredits } from './credit.js';
-import { ensureSeries } from './series.js';
+import { ReadsPlan } from './plan-read.js';
 
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
 @Controller('api/portfolios')
@@ -17,6 +16,7 @@ export class AnalyticsController {
     private readonly access: Access,
   ) {}
   @Get('analytics')
+  @ReadsPlan()
   async report(
     @Headers('cookie') cookie: string,
     @Query('from') from: string,
@@ -31,8 +31,6 @@ export class AnalyticsController {
     const months = monthIndex(to) - monthIndex(from) + 1;
     if (to < from || months > 36 || to > '9998-12-31' || today > '9996-12-31') throw new BadRequestException();
     const id = reference({ portfolio }, 'portfolio');
-    await ensureSeries(this.db, user.id);
-    await ensureCredits(this.db, user.id);
     const scope = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({

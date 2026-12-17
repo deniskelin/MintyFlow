@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1](https://github.com/deniskelin/MintyFlow/compare/v1.5.0...v1.5.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ci:** close retrospective gaps in checks and runbooks ([b9cafe5](https://github.com/deniskelin/MintyFlow/commit/b9cafe563135310dcd272d442bca128db8adf8e5))
+* **ci:** close retrospective gaps in checks and runbooks ([a8368e3](https://github.com/deniskelin/MintyFlow/commit/a8368e30a6a900e01b2d2404636952ceada1789f))
+
 ## [1.5.0](https://github.com/deniskelin/MintyFlow/compare/v1.4.1...v1.5.0) (2026-12-17)
 
 

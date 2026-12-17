@@ -54,6 +54,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Проверить закреплённые SHA GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node infrastructure/checks/actions.mjs
       - name: Проверить конфигурации Compose
         env:
           MINTYFLOW_HOST: localhost
@@ -82,15 +86,9 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec playwright install --with-deps chromium
       - name: Проверить сценарии обновления и публикации
-        run: |
-          pnpm exec prettier --check infrastructure/release
-          pnpm exec eslint infrastructure/release
-          node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
+        run: node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
       - name: Проверить скрипты проверки установки
-        run: |
-          pnpm exec prettier --check infrastructure/checks
-          pnpm exec eslint infrastructure/checks
-          node --test infrastructure/checks/*.test.mjs
+        run: node --test infrastructure/checks/*.test.mjs
       - name: Проверить пользовательский сценарий в Chromium
         run: pnpm e2e
       - name: Остановить тестовые контейнеры

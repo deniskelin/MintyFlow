@@ -60,14 +60,20 @@ function main() {
     run(`Конфигурация Compose ${index + 1}`, command, args, env);
   }
   run('Форматирование, ESLint и типы', 'mise', ['run', 'lint']);
+  run('Закреплённые SHA GitHub Actions', process.execPath, ['infrastructure/checks/actions.mjs']);
   run('Ядро, API, миграции PostgreSQL и PWA', 'mise', ['run', 'test']);
   run('Обнаружение расхождений серверных файлов', bash, ['infrastructure/production/test-bundle.sh']);
   run('Изолированный продакшен и миграции', bash, ['infrastructure/production/test.sh']);
   run('Мониторинг и оповещения', bash, ['infrastructure/production/monitor.test.sh']);
   run('Ротация и восстановление резервной копии', 'mise', ['run', 'test-backup']);
-  run('Сценарий обновления', process.execPath, ['--test', 'infrastructure/release/update.test.mjs']);
+  run('Сценарий обновления', process.execPath, [
+    '--test',
+    'infrastructure/release/update.test.mjs',
+    'infrastructure/release/publish.test.mjs',
+  ]);
   run('Скрипты проверки установки', process.execPath, [
     '--test',
+    'infrastructure/checks/actions.test.mjs',
     'infrastructure/checks/ops.test.mjs',
     'infrastructure/checks/smoke.test.mjs',
     'infrastructure/checks/monitor.test.mjs',

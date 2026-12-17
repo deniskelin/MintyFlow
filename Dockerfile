@@ -29,6 +29,7 @@ RUN pnpm --filter @mintyflow/core build
 FROM domain AS checks
 COPY apps apps
 COPY e2e e2e
+COPY infrastructure infrastructure
 COPY .prettierignore .prettierrc.json eslint.config.mjs playwright.config.mjs ./
 ENV TURBO_TELEMETRY_DISABLED=1
 CMD ["sh", "-ec", "pnpm lint && pnpm typecheck"]

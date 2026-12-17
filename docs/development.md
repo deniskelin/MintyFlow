@@ -35,9 +35,9 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | Команда | Что проверяем |
 |---|---|
 | `mise run doctor` | Git, Docker и Compose, Node.js, mise, gh, свободное место, `.env`, конфигурация Compose и локальный порт |
-| `mise run check` | Compose-конфигурации, линтеры, тесты API и ядра, серверные сценарии, резервные копии и модульные тесты скриптов |
-| `mise run lint` | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma |
-| `mise run test` | Образы клиента и API, миграции на чистой PostgreSQL, Vitest через Caddy и отсутствие расхождений схемы с Prisma |
+| `mise run check` | Compose-конфигурации, линтеры, проверка SHA GitHub Actions, тесты API и ядра, серверные сценарии, резервные копии и модульные тесты скриптов |
+| `mise run lint` | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma, включая скрипты `infrastructure/checks` и `infrastructure/release` |
+| `mise run test` | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, Vitest через Caddy и отсутствие расхождений схемы с Prisma |
 | `mise run test-e2e` | Браузерные сценарии Playwright (требуется `pnpm install` и браузер Chromium) |
 | `mise run test-local` | Проверка запущенной локальной установки: API, БД, версия, интерфейс, PWA и финансовый сценарий в изолированной учётной записи |
 | `mise run test-production` | Проверка продакшена: TLS, перенаправление HTTP, API, БД, версия, интерфейс, PWA и финансовый сценарий изолированного аккаунта |
@@ -49,6 +49,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `pnpm run visual` | Визуальные эталоны главного экрана в двух темах, контраст, доступность и переполнение на 375×812, 390×844, 768×1024 и 1440×900 |
 | `mise run test-backup` | Ротация, шифрование, восстановление и отказ при повреждении архива |
 | `actionlint` | Синтаксис, выражения и оболочка сценариев GitHub Actions |
+| `node infrastructure/checks/actions.mjs` | Все `uses:` в workflows закреплены полным существующим 40-символьным SHA коммита |
 | `node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs` | Порядок обновления, идемпотентная публикация образов и обработка ошибок |
 
 ### Выпуск версии
@@ -69,7 +70,7 @@ pnpm exec playwright install chromium
 pnpm e2e
 ```
 
-Для использования установленного Chrome можно вместо загрузки Chromium задать переменную окружения `PLAYWRIGHT_CHANNEL=chrome`. Playwright запускает проект `mintyflow-e2e` на `http://localhost:14173` с временной базой и останавливает его после теста. Проверка Passkey использует виртуальный аутентификатор. Для исправления форматирования выполните `pnpm format` и просмотрите изменения. После обновления схемы локальный клиент Prisma можно создать через `pnpm --filter @mintyflow/api exec prisma generate`.
+Для использования установленного Chrome можно вместо загрузки Chromium задать переменную окружения `PLAYWRIGHT_CHANNEL=chrome`. Playwright запускает проект `mintyflow-e2e` на `http://localhost:14173` с временной базой и останавливает его после теста. В параллельных worktree задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT`, например `MINTYFLOW_E2E_PROJECT=mintyflow-e2e-$USER MINTYFLOW_E2E_PORT=15173 pnpm e2e`; адрес `http://localhost:15173` подставится в браузер и API автоматически. Проверка Passkey использует виртуальный аутентификатор. Для исправления форматирования выполните `pnpm format` и просмотрите изменения. После обновления схемы локальный клиент Prisma можно создать через `pnpm --filter @mintyflow/api exec prisma generate`.
 
 ### Отдельные браузерные сценарии
 
@@ -92,16 +93,29 @@ pnpm exec playwright test e2e/pwa.spec.mjs
 
 ### Визуальные эталоны
 
-`e2e/visual.spec.mjs` проверяет главный экран в светлой и тёмной темах для размеров 375×812, 390×844, 768×1024 и 1440×900. Кроме сравнения снимков тест проверяет доступность навигации и основных действий, активацию вкладок с клавиатуры, контраст текста в обычном и наведённом состоянии и отсутствие горизонтального переполнения. Эталоны лежат в `e2e/visual.spec.mjs-snapshots/` и зависят от платформы, поэтому для CI их нужно обновлять в Linux-окружении (например, через контейнер Playwright или отдельный запуск в CI), а не сравнивать снимки, снятые в Windows.
+`e2e/visual.spec.mjs` проверяет главный экран в светлой и тёмной темах для размеров 375×812, 390×844, 768×1024 и 1440×900. Кроме сравнения снимков тест проверяет доступность навигации и основных действий, активацию вкладок с клавиатуры, контраст текста в обычном и наведённом состоянии и отсутствие горизонтального переполнения. Эталоны лежат в `e2e/visual.spec.mjs-snapshots/` и зависят от платформы, поэтому для CI их нужно обновлять в Linux-окружении, а не сравнивать снимки, снятые в Windows.
 
-Запуск и обновление эталонов:
+Запуск и обновление эталонов на своей платформе:
 
 ```sh
 pnpm run visual
 pnpm run visual:update
 ```
 
+Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`:
+
+```sh
+gh workflow run visual-baselines.yml --ref main -f branch=opencode/your-branch
+run=$(gh run list --workflow visual-baselines.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run watch "$run" --exit-status
+rm -rf .local/visual-baselines
+gh run download "$run" -n visual-linux-snapshots -D .local/visual-baselines
+cp .local/visual-baselines/*-linux.png e2e/visual.spec.mjs-snapshots/
+```
+
 Перед обновлением эталонов просмотрите различия `git diff --stat` и изменённые PNG: обновляйте снимки только после осознанного изменения интерфейса или шрифтов, а не для маскировки регрессии. Для одного размера или темы используйте `-g`, например `pnpm exec playwright test e2e/visual.spec.mjs -g "390x844 dark"`.
+
+При изменении интерфейса обновляйте Linux-эталоны в том же PR или отдельным PR сразу после слияния UI-изменений. Пока эталоны не обновлены, не сливайте следующие UI-PR. Во время слияния релизного PR и до завершения публикации и деплоя не сливайте в `main` посторонние PR — иначе production workflow может пропустить деплой; порядок ручного повтора описан в [docs/production.md](production.md#политика-выпуска).
 
 ## Финансовая модель
 

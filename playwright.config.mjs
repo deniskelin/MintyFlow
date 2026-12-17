@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { BASE_URL } from './e2e/config.mjs';
 
 export default defineConfig({
   testDir: './e2e',
@@ -7,7 +8,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   timeout: 60000,
   use: {
-    baseURL: 'http://localhost:14173',
+    baseURL: BASE_URL,
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     viewport: { width: 390, height: 844 },
   },

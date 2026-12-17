@@ -85,6 +85,10 @@
 | Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../deployment.md#резервные-копии) |
 | Preflight продакшена не проходит | Смотрите `gh run view <id> --log-failed`, сверяйте `docs/production.md`; не выводите секреты |
 | `git worktree remove` не удаляет каталог | Закройте процессы, держащие файлы, и повторите; при необходимости удалите каталог после `git worktree prune` |
+| Порт `14173` или проект `mintyflow-e2e` занят другим агентом | Задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` для `pnpm e2e`; адрес и `APP_ORIGIN` подставятся автоматически |
+| Production workflow пропустил деплой после релиза | Проверьте, что во время выпуска в `main` не сливались посторонние PR; после окончания выпуска запустите `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z` |
+| Не удалось запустить workflow через `workflow_dispatch` | Workflow должен существовать на default-ветке (`main`); для генерации Linux-эталонов используйте `visual-baselines.yml` с входом `branch` |
+| Нужно дождаться CI без ручного опроса | Используйте `gh run watch <id> --exit-status` или `gh pr checks <pr> --watch` вместо повторяющихся запросов |
 
 ## Полезные безопасные команды
 
@@ -97,8 +101,12 @@ docker compose ls
 docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml logs
 gh run list --limit 10
 gh run view <run-id> --log-failed
+gh run watch <run-id> --exit-status
+gh pr checks <pr> --watch
 gh release view <tag>
 ```
+
+Для ожидания проверок и релизов используйте `gh run watch` и `gh pr checks --watch`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API.
 
 Для проверки конфигурации Compose без вывода секретов используйте `docker compose config --quiet` (для HTTPS-режима предварительно задайте `MINTYFLOW_HOST=localhost`). Перед запуском `gh run view` убедитесь, что в журнале нет чувствительных данных, которые нельзя цитировать.
 

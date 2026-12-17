@@ -89,6 +89,11 @@ description = "Проверить расшифровку и восстановл
 tools = { node = "22" }
 run = "node infrastructure/checks/backup-verify.mjs"
 
+[tasks.monitor]
+description = "Проверить продакшен и отправить оповещение при сбое или восстановлении"
+tools = { node = "22" }
+run = "node infrastructure/checks/monitor.mjs --state-file .local/monitor-state.json"
+
 [tasks.https]
 description = "Запустить HTTPS через встроенный Caddy для MINTYFLOW_HOST"
 run = "docker compose -f compose.yaml -f compose.https.yaml up --detach --wait --wait-timeout 120"

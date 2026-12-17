@@ -72,6 +72,8 @@ jobs:
         run: bash infrastructure/production/test-bundle.sh
       - name: Проверить миграции и повторный запуск продакшена в изоляции
         run: bash infrastructure/production/test.sh
+      - name: Проверить мониторинг, оповещения и восстановление
+        run: bash infrastructure/production/monitor.test.sh
       - name: Проверить ротацию и восстановление зашифрованной копии
         run: mise run test-backup
       - name: Установить браузер и зависимости тестов

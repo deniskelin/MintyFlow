@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.4.1](https://github.com/deniskelin/MintyFlow/compare/v1.4.0...v1.4.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ci:** use correct setup-node revision in production workflow ([f908160](https://github.com/deniskelin/MintyFlow/commit/f908160e23b9e2d3b00478a890a704742558ba49))
+* **ci:** use correct setup-node revision in production workflow ([854d3ba](https://github.com/deniskelin/MintyFlow/commit/854d3baacd26da91cf9b96a50e71c12c326fb4de))
+* **web:** вернуть фокус и замкнуть Tab в диалогах ([8ce1ae1](https://github.com/deniskelin/MintyFlow/commit/8ce1ae18626891e384ba2e2a80921c92b24a253c))
+* **web:** включить видимый текст в accessible name профиля и дней календаря ([cb87f2e](https://github.com/deniskelin/MintyFlow/commit/cb87f2e8711de663f5ad6462bea6c8853208d275))
+* **web:** закрепить «Применить» в мобильной шторке «Период» ([176f079](https://github.com/deniskelin/MintyFlow/commit/176f07946ac47334151b61bc6aca87ce1e2ad418))
+* **web:** закрепить «Сохранить» в форме операции на мобильном ([969b2b1](https://github.com/deniskelin/MintyFlow/commit/969b2b1f06943ab1065d2b5df83933c5c4591349))
+* **web:** запретить перенос суммы в журнале на 320 px ([d81384b](https://github.com/deniskelin/MintyFlow/commit/d81384b82f4922ee3adfefb2664a8a150d8d03ea))
+* **web:** исправить контраст подписи выбранного портфеля ([8576709](https://github.com/deniskelin/MintyFlow/commit/8576709d04f25d19522d1d6e9703f5c5a663bcf1))
+* **web:** повысить читаемость месячной сетки прогноза на телефоне ([c7e1f8e](https://github.com/deniskelin/MintyFlow/commit/c7e1f8e8ee18315666bd6a059fd4b03b0c2406b6))
+* **web:** поднять календарь с остатками в первом экране «Прогноза» на 320 px ([4c84e2b](https://github.com/deniskelin/MintyFlow/commit/4c84e2bb7c5ede5c9e0eb55e10b5559252afbce4))
+* **web:** показывать дату в мобильной панели дня и убрать дубль разрыва ([f174b71](https://github.com/deniskelin/MintyFlow/commit/f174b71c094fe7c83e0270653245777972f9cf3b))
+* **web:** развести кнопку создания портфеля и добавления операции ([914b1ec](https://github.com/deniskelin/MintyFlow/commit/914b1ec831457f54b765f43445def556d1475cd2))
+* **web:** сбрасывать прокрутку при смене раздела ([b90c090](https://github.com/deniskelin/MintyFlow/commit/b90c09047376a886bdf3681974112098ecf38ceb))
+* **web:** сохранить семантику списка предупреждений в «Счетах» ([62627b3](https://github.com/deniskelin/MintyFlow/commit/62627b3bf15b8ee19d61c591a312fe961c51f4a8))
+* **web:** убрать aria-required с кнопки даты и объявить обязательность ([b9f4493](https://github.com/deniskelin/MintyFlow/commit/b9f44930c61db3cee0cd52b3bb3a8c39f538f71b))
+* **web:** убрать дубль «Свободных денег» на «Главной» ([aa7f02e](https://github.com/deniskelin/MintyFlow/commit/aa7f02e2e516d2c482b410671d6539ad63798a1a))
+* **web:** убрать подсветку «Обзора» на мобильной «Аналитике» ([1886d97](https://github.com/deniskelin/MintyFlow/commit/1886d973eb467e2142f8ba1afdb5b16717e120fb))
+* **web:** убрать технический месяц и синий ползунок в «Аналитике» ([5e992cd](https://github.com/deniskelin/MintyFlow/commit/5e992cd758943c9b852785f29cd772c4da0c1c65))
+* **web:** увеличить области нажатия в мобильных шторках и настройках ([7530d8b](https://github.com/deniskelin/MintyFlow/commit/7530d8b1e9006d319a589a98726f9d0e50a38dba))
+* **web:** уместить шапку и выбранный портфель на 320 px ([be2f851](https://github.com/deniskelin/MintyFlow/commit/be2f851fae9fb603c1d6ce97304cf952d2379ad4))
+
 ## [1.4.0](https://github.com/deniskelin/MintyFlow/compare/v1.3.0...v1.4.0) (2026-12-17)
 
 

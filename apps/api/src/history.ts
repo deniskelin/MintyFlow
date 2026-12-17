@@ -17,6 +17,7 @@ import { progress } from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 import { balanceAt, reference } from './operations.js';
 import { dateOnly } from './accounts.js';
 import { check } from './transfers.js';
@@ -121,7 +122,7 @@ export class HistoryController {
       return uuid;
     });
     if (new Set(ids).size !== ids.length) throw new BadRequestException();
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       const where = { portfolioId, suspended: false, id: { in: ids } };
       const links = await tx.operation.findMany({ where, select: { group: true } });
       const groups = links.flatMap((o) => (o.group ? [o.group] : []));
@@ -183,7 +184,7 @@ export class HistoryController {
     if (!/^-?\d{1,18}$/.test(text) || comment.length > 2000 || comment.includes('\0'))
       throw new BadRequestException();
     const balance = BigInt(text);
-    return this.db.$transaction(async (tx) => {
+    return writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, authorId);
       const account = await tx.account.findFirst({
         where: { id, archivedOn: null, type: { portfolioId } },
@@ -226,86 +227,83 @@ export class HistoryController {
     const { userId } = await this.access.require(cookie);
     const restore = body.action === 'RESTORE';
     if (!restore && body.action !== 'ARCHIVE') throw new BadRequestException();
-    await this.db.$transaction(
-      async (tx) => {
-        const where = {
-          portfolioId,
-          accountId: id,
-          suspended: false,
-          closed: false,
-          cancelled: false,
-          purgeAt: null,
-        };
-        const links = await tx.operation.findMany({ where, select: { group: true } });
-        const groups = links.flatMap((o) => (o.group ? [o.group] : []));
-        await lockGroups(tx, portfolioId, groups, userId);
-        const account = await tx.account.findFirst({ where: { id, type: { portfolioId } } });
-        if (!account) throw new NotFoundException();
-        if (!!account.archivedOn !== restore) throw new ConflictException();
-        if (restore) {
-          await tx.account.update({ where: { id }, data: { archivedOn: null } });
-          return;
+    await writePortfolios(this.db, async (tx) => {
+      const where = {
+        portfolioId,
+        accountId: id,
+        suspended: false,
+        closed: false,
+        cancelled: false,
+        purgeAt: null,
+      };
+      const links = await tx.operation.findMany({ where, select: { group: true } });
+      const groups = links.flatMap((o) => (o.group ? [o.group] : []));
+      await lockGroups(tx, portfolioId, groups, userId);
+      const account = await tx.account.findFirst({ where: { id, type: { portfolioId } } });
+      if (!account) throw new NotFoundException();
+      if (!!account.archivedOn !== restore) throw new ConflictException();
+      if (restore) {
+        await tx.account.update({ where: { id }, data: { archivedOn: null } });
+        return;
+      }
+      const date = dateOnly(field(body, 'date'));
+      if (
+        date < account.opening ||
+        (await balanceAt(tx, account, date)) !== 0n ||
+        (await tx.payment.findFirst({
+          where: { accountId: id, operation: { purgeAt: null }, date: { gt: date } },
+        }))
+      )
+        throw new ConflictException();
+      const plans = await tx.operation.findMany({ where });
+      const decisions = Array.isArray(body.plans) ? body.plans : [];
+      const keys = new Set(plans.map((o) => o.group ?? o.id));
+      if (keys.size !== decisions.length || plans.some((o) => o.group && !groups.includes(o.group)))
+        throw new ConflictException();
+      for (const key of keys) {
+        const choice = decisions.find((d) => d?.id === key);
+        if (!choice) throw new ConflictException();
+        const plan = plans.find((o) => (o.group ?? o.id) === key)!;
+        const target = plan.group ? { group: plan.group } : { id: plan.id };
+        if (choice.action === 'CANCEL') {
+          await tx.operation.updateMany({ where: { ...target, closed: false }, data: { cancelled: true } });
+          continue;
         }
-        const date = dateOnly(field(body, 'date'));
-        if (
-          date < account.opening ||
-          (await balanceAt(tx, account, date)) !== 0n ||
-          (await tx.payment.findFirst({
-            where: { accountId: id, operation: { purgeAt: null }, date: { gt: date } },
-          }))
-        )
-          throw new ConflictException();
-        const plans = await tx.operation.findMany({ where });
-        const decisions = Array.isArray(body.plans) ? body.plans : [];
-        const keys = new Set(plans.map((o) => o.group ?? o.id));
-        if (keys.size !== decisions.length || plans.some((o) => o.group && !groups.includes(o.group)))
-          throw new ConflictException();
-        for (const key of keys) {
-          const choice = decisions.find((d) => d?.id === key);
-          if (!choice) throw new ConflictException();
-          const plan = plans.find((o) => (o.group ?? o.id) === key)!;
-          const target = plan.group ? { group: plan.group } : { id: plan.id };
-          if (choice.action === 'CANCEL') {
-            await tx.operation.updateMany({ where: { ...target, closed: false }, data: { cancelled: true } });
-            continue;
-          }
-          let accountId: string | null = null;
-          if (choice.action === 'MOVE') {
-            accountId = reference(choice, 'accountId');
-            if (!accountId || accountId === id) throw new BadRequestException();
-            const dest = await tx.account.findFirst({
-              where: { id: accountId, type: { portfolioId }, archivedOn: null },
-              include: { type: true },
+        let accountId: string | null = null;
+        if (choice.action === 'MOVE') {
+          accountId = reference(choice, 'accountId');
+          if (!accountId || accountId === id) throw new BadRequestException();
+          const dest = await tx.account.findFirst({
+            where: { id: accountId, type: { portfolioId }, archivedOn: null },
+            include: { type: true },
+          });
+          if (
+            !dest ||
+            dest.opening > plan.due ||
+            dest.type.base === 'BROKERAGE' ||
+            (!plan.group && dest.type.base === 'LOAN')
+          )
+            throw new BadRequestException();
+          if (plan.group) {
+            const legs = await tx.operation.findMany({
+              where: { group: plan.group, closed: false, purgeAt: null },
             });
-            if (
-              !dest ||
-              dest.opening > plan.due ||
-              dest.type.base === 'BROKERAGE' ||
-              (!plan.group && dest.type.base === 'LOAN')
-            )
-              throw new BadRequestException();
-            if (plan.group) {
-              const legs = await tx.operation.findMany({
-                where: { group: plan.group, closed: false, purgeAt: null },
-              });
-              if (!legs.some((l) => l.kind === 'TRANSFER_IN') || !legs.some((l) => l.kind === 'TRANSFER_OUT'))
-                throw new ConflictException();
-              await check(
-                tx,
-                legs.map((l) => ({ ...l, accountId: l.accountId === id ? accountId! : l.accountId! })),
-                userId,
-                plan.due,
-                plan.transfer!,
-                false,
-                false,
-              );
-            }
-          } else if (choice.action !== 'UNASSIGN' || plan.group) throw new BadRequestException();
-          await tx.operation.updateMany({ where: { ...where, ...target }, data: { accountId } });
-        }
-        await tx.account.update({ where: { id }, data: { archivedOn: date } });
-      },
-      { timeout: 15000 },
-    );
+            if (!legs.some((l) => l.kind === 'TRANSFER_IN') || !legs.some((l) => l.kind === 'TRANSFER_OUT'))
+              throw new ConflictException();
+            await check(
+              tx,
+              legs.map((l) => ({ ...l, accountId: l.accountId === id ? accountId! : l.accountId! })),
+              userId,
+              plan.due,
+              plan.transfer!,
+              false,
+              false,
+            );
+          }
+        } else if (choice.action !== 'UNASSIGN' || plan.group) throw new BadRequestException();
+        await tx.operation.updateMany({ where: { ...where, ...target }, data: { accountId } });
+      }
+      await tx.account.update({ where: { id }, data: { archivedOn: date } });
+    });
   }
 }

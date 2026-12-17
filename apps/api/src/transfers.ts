@@ -17,6 +17,7 @@ import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 import { amount, reference, validateBalance, remainder, tagsOf } from './operations.js';
 import type { OperationKind, Prisma } from './generated/prisma/client.js';
 
@@ -112,7 +113,7 @@ export class TransfersController {
     if (fee) legs.push({ kind: 'FEE', accountId: reference(body, 'feeAccount') ?? from, amount: fee });
     if (interest) legs.push({ kind: 'INTEREST', accountId: from, amount: interest });
     const closed = body.done === true;
-    return this.db.$transaction(async (tx) => {
+    return writePortfolios(this.db, async (tx) => {
       const accounts = await check(tx, legs, authorId, date, transfer, closed, body.allowNegative === true);
       const group = randomUUID();
       let position: bigint | undefined;
@@ -156,7 +157,7 @@ export class TransfersController {
     const { userId: authorId } = await this.access.require(cookie);
     const date = dateOnly(field(body, 'date')),
       value = amount(body);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await settleTransfer(tx, group, authorId, body, date, value);
     });
   }

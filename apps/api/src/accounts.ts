@@ -14,6 +14,7 @@ import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
 import { effective, flagsAt, totals, ledger, allocate } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { writable } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 import { Database } from './database.js';
 
 export const typeQuery = {
@@ -152,7 +153,7 @@ export class AccountsController {
     const { userId } = await this.access.require(cookie);
     const since = dateOnly(field(body, 'since'));
     const data = { free: bool(body.free), savings: bool(body.savings), net: bool(body.net) };
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       if (id) {
         if (!(await tx.accountType.findFirst({ where: { id, portfolioId } }))) throw new NotFoundException();
@@ -198,7 +199,7 @@ export class AccountsController {
       overdueExpense: bool(body.overdueExpense ?? true),
       forbidNegative: bool(body.forbidNegative ?? false),
     };
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       if (id) {
         const since = dateOnly(field(body, 'since'));

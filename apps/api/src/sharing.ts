@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { Access, AuthGuard, field, tokenHash } from './access.js';
 import { Database } from './database.js';
 import { join, owner, permission } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
@@ -35,7 +36,7 @@ export class SharingController {
     if (role !== 'VIEWER' && role !== 'MANAGER') throw new BadRequestException();
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 86400000);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await owner(tx, portfolioId, userId);
       await tx.invitation.deleteMany({ where: { expiresAt: { lte: new Date() } } });
       await tx.invitation.create({ data: { tokenHash: tokenHash(token), portfolioId, role, expiresAt } });
@@ -47,7 +48,7 @@ export class SharingController {
   @HttpCode(204)
   async cancel(@Headers('cookie') cookie: string, @Param('id', ParseUUIDPipe) portfolioId: string) {
     const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await owner(tx, portfolioId, userId);
       await tx.invitation.deleteMany({ where: { portfolioId } });
     });
@@ -56,7 +57,7 @@ export class SharingController {
   @Post('accept')
   async accept(@Headers('cookie') cookie: string, @Body() body: unknown) {
     const { userId } = await this.access.require(cookie);
-    return this.db.$transaction((tx) => join(tx, userId, field(body, 'token')));
+    return writePortfolios(this.db, (tx) => join(tx, userId, field(body, 'token')));
   }
 
   @Post(':id/members/:member')
@@ -70,7 +71,7 @@ export class SharingController {
     const action = field(body, 'action');
     const { userId } =
       action === 'TRANSFER' ? await this.access.confirm(cookie, body) : await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await owner(tx, portfolioId, userId);
       const where = { portfolioId, userId: member };
       if (action === 'MANAGER' || action === 'VIEWER') {
@@ -92,7 +93,7 @@ export class SharingController {
   @HttpCode(204)
   async leave(@Headers('cookie') cookie: string, @Param('id', ParseUUIDPipe) portfolioId: string) {
     const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       if ((await permission(tx, portfolioId, userId)) === 'OWNER') throw new ForbiddenException();
       await tx.membership.deleteMany({ where: { portfolioId, userId } });
     });

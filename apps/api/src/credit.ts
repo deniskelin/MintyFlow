@@ -13,7 +13,8 @@ import {
 import { isDeepStrictEqual } from 'node:util';
 import { today } from './schedule.js';
 import { randomUUID } from 'node:crypto';
-import { syncDraws, validateDraws } from './draws.js';
+import { planDraws, validateDraws, type DrawsReport } from './draws.js';
+import { deferredWrites, type DeferredWrites } from './writes.js';
 import {
   estimatedInterest,
   creditAlerts,
@@ -27,7 +28,8 @@ import {
 } from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
-import { accessible, writable, lock } from './portfolio-access.js';
+import { accessible, writable } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 import { dateOnly } from './accounts.js';
 import { balanceAt, amount, reference } from './operations.js';
 import type { Account, Prisma } from './generated/prisma/client.js';
@@ -183,8 +185,8 @@ function eventsFor(account: Account, t: Policy, rows: Row[]) {
   }
   return events;
 }
-async function syncPayment(
-  tx: Tx,
+function schedulePaymentWrites(
+  writes: DeferredWrites,
   portfolioId: string,
   account: Account,
   t: Policy,
@@ -200,22 +202,31 @@ async function syncPayment(
     const total = value + progress(linked).paid;
     const group = linked.group!;
     if (value && linked.planned !== paymentDate && linked.due === linked.planned)
-      await tx.operation.updateMany({ where: { group }, data: { planned: paymentDate, due: paymentDate } });
+      writes.add(async (tx) => {
+        await tx.operation.updateMany({ where: { group }, data: { planned: paymentDate, due: paymentDate } });
+      });
     if (!value) {
       if (!linked.suspended)
-        await tx.operation.updateMany({
-          where: { group },
-          data: linked.payments.length ? { closed: true } : { suspended: true },
+        writes.add(async (tx) => {
+          await tx.operation.updateMany({
+            where: { group },
+            data: linked.payments.length ? { closed: true } : { suspended: true },
+          });
         });
     } else {
       if (linked.amount !== total || linked.suspended)
-        await tx.operation.updateMany({ where: { group }, data: { amount: total, suspended: false } });
+        writes.add(async (tx) => {
+          await tx.operation.updateMany({ where: { group }, data: { amount: total, suspended: false } });
+        });
       if (rows.some((o) => o.group === group && o.kind === 'TRANSFER_OUT' && o.accountId !== t.source))
-        await tx.operation.updateMany({ where: { group, kind: 'TRANSFER_OUT' }, data: { accountId: t.source } });
+        writes.add(async (tx) => {
+          await tx.operation.updateMany({ where: { group, kind: 'TRANSFER_OUT' }, data: { accountId: t.source } });
+        });
     }
     return;
   }
   if (!value || !t.source || rows.some((o) => o.creditKey === creditKey)) return;
+  const source = t.source;
   const data = {
     creditKey,
     portfolioId,
@@ -228,16 +239,18 @@ async function syncPayment(
     name: '',
     comment: '',
   };
-  const { position } = await tx.operation.create({
-    data: { ...data, accountId: t.source, kind: 'TRANSFER_OUT' },
-    select: { position: true },
+  writes.add(async (tx) => {
+    const { position } = await tx.operation.create({
+      data: { ...data, accountId: source, kind: 'TRANSFER_OUT' },
+      select: { position: true },
+    });
+    await tx.operation.create({ data: { ...data, position, accountId: account.id, kind: 'TRANSFER_IN' } });
   });
-  await tx.operation.create({ data: { ...data, position, accountId: account.id, kind: 'TRANSFER_IN' } });
 }
 function lastStatement(account: Account) {
   return (account.statements as { date: string; at: string }[]).at(-1);
 }
-export async function calculate(tx: Tx, portfolioId: string, account: Account) {
+async function creditContext(tx: Tx, portfolioId: string, account: Account) {
   const t = policy(account.credit as Input, (account.credit as Policy).authorId);
   const rows = await tx.operation.findMany({
     where: {
@@ -289,6 +302,7 @@ export async function calculate(tx: Tx, portfolioId: string, account: Account) {
     ...bills.map((b) => b.due),
     ...rows.filter((o) => o.creditKey?.startsWith(account.id + '/')).map((o) => o.creditKey!.split('/')[1]),
   ]);
+  const writes = deferredWrites();
   for (const due of dues) {
     const bill = bills.find((b) => b.due === due);
     const previous = rows.find(
@@ -301,8 +315,8 @@ export async function calculate(tx: Tx, portfolioId: string, account: Account) {
     );
     if (previous && bill && progress(previous).outstanding !== bill.remaining) changed = true;
     const paymentDate = t.strategy === 'MIN' && active?.due === due && t.paymentDue ? t.paymentDue : due;
-    await syncPayment(
-      tx,
+    schedulePaymentWrites(
+      writes,
       portfolioId,
       account,
       t,
@@ -312,8 +326,26 @@ export async function calculate(tx: Tx, portfolioId: string, account: Account) {
       paymentDate,
     );
   }
+  const context: CreditContext = { t, rows, bills, now, balance, minimum, alerts, costs, changed, writes };
+  return context;
+}
+type Bill = ReturnType<typeof obligations>[number];
+type CreditContext = {
+  t: Policy;
+  rows: Row[];
+  bills: Bill[];
+  now: string;
+  balance: bigint;
+  minimum: bigint;
+  alerts: string[];
+  costs: { date: string; fee: string; interest: string }[];
+  changed: boolean;
+  writes: DeferredWrites;
+};
+function creditResponse(ctx: CreditContext, draws: DrawsReport, account: Account) {
+  const { t, rows, bills, now, balance, minimum, alerts, costs, changed } = ctx;
   return {
-    ...(await syncDraws(tx, portfolioId, account, t)),
+    ...draws,
     debt: String(balance < 0n ? -balance : 0n),
     available: String(account.limit + balance),
     minimum: String(minimum),
@@ -337,25 +369,36 @@ export async function calculate(tx: Tx, portfolioId: string, account: Account) {
       .map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
   };
 }
-export async function ensureCredits(db: Database, userId: string) {
-  const where = {
-    archivedOn: null,
-    creditRevision: { gt: 0 },
-    type: { base: 'CREDIT' as const, portfolio: { ...accessible(userId), archived: false } },
-  };
-  const cards = await db.account.findMany({ where, select: { id: true, type: { select: { portfolioId: true } } } });
+export async function calculate(tx: Tx, portfolioId: string, account: Account) {
+  const ctx = await creditContext(tx, portfolioId, account);
+  await ctx.writes.apply(tx);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t);
+  await plan.writes.apply(tx);
+  return creditResponse(ctx, plan.report, account);
+}
+export async function creditReport(tx: Tx, portfolioId: string, account: Account) {
+  const ctx = await creditContext(tx, portfolioId, account);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t);
+  return creditResponse(ctx, plan.report, account);
+}
+export async function actualizeCredits(tx: Tx, portfolioId: string) {
+  const cards = await tx.account.findMany({
+    where: { archivedOn: null, type: { base: 'CREDIT', portfolioId } },
+    orderBy: { id: 'asc' },
+  });
+  for (const account of cards) if (account.credit != null) await calculate(tx, portfolioId, account);
+}
+export async function creditReports(tx: Tx, userId: string) {
+  const cards = await tx.account.findMany({
+    where: { archivedOn: null, type: { base: 'CREDIT', portfolio: { ...accessible(userId), archived: false } } },
+    include: { type: { select: { portfolioId: true } } },
+    orderBy: { id: 'asc' },
+  });
   const reports = [];
   for (const card of cards) {
-    const portfolioId = card.type.portfolioId;
-    const result = await db.$transaction(
-      async (tx) => {
-        await lock(tx, portfolioId);
-        const account = await tx.account.findFirst({ where: { ...where, id: card.id } });
-        if (account) return calculate(tx, portfolioId, account);
-      },
-      { timeout: 20000 },
-    );
-    if (result) reports.push(result);
+    if (card.credit == null) continue;
+    const { type, ...account } = card;
+    reports.push(await creditReport(tx, type.portfolioId, account));
   }
   return reports;
 }
@@ -374,100 +417,97 @@ export class CreditController {
     @Body() body: Input,
   ) {
     const { userId } = await this.access.require(cookie);
-    return this.db.$transaction(
-      async (tx) => {
-        await writable(tx, portfolioId, userId);
-        const account = await tx.account.findFirst({
-          where: { id, archivedOn: null, type: { portfolioId, base: 'CREDIT' } },
-        });
-        if (!account || !account.credit) throw new NotFoundException();
-        if (account.creditRevision !== body.revision) throw new ConflictException();
-        const report = await calculate(tx, portfolioId, account);
-        const t = policy(account.credit as Input, userId);
-        const date = today();
-        const bill = report.bills.find((b) => BigInt(b.paid) < BigInt(b.amount));
-        const previous = {
-          debt: report.debt,
-          available: report.available,
-          minimum: report.minimum,
-          interest: report.interest,
-          free: report.usage.free,
-          due: bill?.due ?? date,
-          grace: bill ? String(BigInt(bill.amount) - BigInt(bill.paid)) : '0',
-        };
-        const current = {
-          debt: money(body.debt),
-          available: money(body.available),
-          minimum: money(body.minimum),
-          interest: money(body.interest),
-          free: money(body.free),
-          due: dateOnly(field(body, 'due')),
-          grace: money(body.grace),
-        };
-        if (
-          Object.keys(current).some((key) => body[key] === undefined) ||
-          date < account.opening ||
-          BigInt(current.free) > BigInt(t.cap) ||
-          BigInt(current.grace) > BigInt(current.debt) ||
-          BigInt(current.minimum) > BigInt(current.debt) ||
-          current.due < account.opening
-        )
-          throw new BadRequestException();
-        const charged = body.charged === true;
-        if (body.confirm !== true) return { previous, current, charged };
-        if (!isDeepStrictEqual(previous, body.expected)) throw new ConflictException();
-        const balance = await balanceAt(tx, account, date);
-        const interest = charged ? BigInt(current.interest) : 0n;
-        const delta = -BigInt(current.debt) - balance + interest;
-        const record = async (kind: 'ADJUST_UP' | 'ADJUST_DOWN' | 'INTEREST', value: bigint) => {
-          if (!value) return;
-          await tx.operation.create({
-            data: {
-              portfolioId,
-              authorId: userId,
-              kind,
-              accountId: id,
-              amount: value,
-              planned: date,
-              due: date,
-              closed: true,
-              name: kind === 'INTEREST' ? 'Проценты по кредиту' : '',
-              comment: 'Сверка с банком',
-              payments: { create: { authorId: userId, accountId: id, amount: value, date } },
-            },
-          });
-        };
-        await record('INTEREST', interest);
-        await record(delta > 0n ? 'ADJUST_UP' : 'ADJUST_DOWN', delta > 0n ? delta : -delta);
-        const statements = [
-          ...(account.statements as Prisma.JsonArray),
-          { previous, current, date, charged, at: new Date().toISOString(), userId },
-        ];
-        const credit: Policy = {
-          ...t,
-          authorId: userId,
-          minimum: current.minimum,
-          interest: current.interest,
-          reset: date,
-          used: String(BigInt(t.cap) - BigInt(current.free)),
-          manual: [
-            ...(BigInt(current.grace) ? [{ due: current.due, amount: current.grace }] : []),
-            ...t.manual.filter((b) => b.due !== previous.due && b.due !== current.due && b.due > date),
-          ],
-        };
-        const updated = await tx.account.update({
-          where: { id },
+    return writePortfolios(this.db, async (tx) => {
+      await writable(tx, portfolioId, userId);
+      const account = await tx.account.findFirst({
+        where: { id, archivedOn: null, type: { portfolioId, base: 'CREDIT' } },
+      });
+      if (!account || !account.credit) throw new NotFoundException();
+      if (account.creditRevision !== body.revision) throw new ConflictException();
+      const report = await calculate(tx, portfolioId, account);
+      const t = policy(account.credit as Input, userId);
+      const date = today();
+      const bill = report.bills.find((b) => BigInt(b.paid) < BigInt(b.amount));
+      const previous = {
+        debt: report.debt,
+        available: report.available,
+        minimum: report.minimum,
+        interest: report.interest,
+        free: report.usage.free,
+        due: bill?.due ?? date,
+        grace: bill ? String(BigInt(bill.amount) - BigInt(bill.paid)) : '0',
+      };
+      const current = {
+        debt: money(body.debt),
+        available: money(body.available),
+        minimum: money(body.minimum),
+        interest: money(body.interest),
+        free: money(body.free),
+        due: dateOnly(field(body, 'due')),
+        grace: money(body.grace),
+      };
+      if (
+        Object.keys(current).some((key) => body[key] === undefined) ||
+        date < account.opening ||
+        BigInt(current.free) > BigInt(t.cap) ||
+        BigInt(current.grace) > BigInt(current.debt) ||
+        BigInt(current.minimum) > BigInt(current.debt) ||
+        current.due < account.opening
+      )
+        throw new BadRequestException();
+      const charged = body.charged === true;
+      if (body.confirm !== true) return { previous, current, charged };
+      if (!isDeepStrictEqual(previous, body.expected)) throw new ConflictException();
+      const balance = await balanceAt(tx, account, date);
+      const interest = charged ? BigInt(current.interest) : 0n;
+      const delta = -BigInt(current.debt) - balance + interest;
+      const record = async (kind: 'ADJUST_UP' | 'ADJUST_DOWN' | 'INTEREST', value: bigint) => {
+        if (!value) return;
+        await tx.operation.create({
           data: {
-            credit,
-            statements,
-            limit: BigInt(current.debt) + BigInt(current.available),
-            creditRevision: { increment: 1 },
+            portfolioId,
+            authorId: userId,
+            kind,
+            accountId: id,
+            amount: value,
+            planned: date,
+            due: date,
+            closed: true,
+            name: kind === 'INTEREST' ? 'Проценты по кредиту' : '',
+            comment: 'Сверка с банком',
+            payments: { create: { authorId: userId, accountId: id, amount: value, date } },
           },
         });
-        return calculate(tx, portfolioId, updated);
-      },
-      { timeout: 20000 },
-    );
+      };
+      await record('INTEREST', interest);
+      await record(delta > 0n ? 'ADJUST_UP' : 'ADJUST_DOWN', delta > 0n ? delta : -delta);
+      const statements = [
+        ...(account.statements as Prisma.JsonArray),
+        { previous, current, date, charged, at: new Date().toISOString(), userId },
+      ];
+      const credit: Policy = {
+        ...t,
+        authorId: userId,
+        minimum: current.minimum,
+        interest: current.interest,
+        reset: date,
+        used: String(BigInt(t.cap) - BigInt(current.free)),
+        manual: [
+          ...(BigInt(current.grace) ? [{ due: current.due, amount: current.grace }] : []),
+          ...t.manual.filter((b) => b.due !== previous.due && b.due !== current.due && b.due > date),
+        ],
+      };
+      const updated = await tx.account.update({
+        where: { id },
+        data: {
+          credit,
+          statements,
+          limit: BigInt(current.debt) + BigInt(current.available),
+          creditRevision: { increment: 1 },
+        },
+      });
+      return calculate(tx, portfolioId, updated);
+    });
   }
   @Post(':id')
   async save(
@@ -477,37 +517,34 @@ export class CreditController {
     @Body() body: Input,
   ) {
     const { userId } = await this.access.require(cookie);
-    return this.db.$transaction(
-      async (tx) => {
-        await writable(tx, portfolioId, userId);
-        const account = await tx.account.findFirst({
-          where: { id, archivedOn: null, type: { portfolioId, base: 'CREDIT' } },
-        });
-        if (!account) throw new NotFoundException();
-        if (account.creditRevision !== body.revision) throw new ConflictException();
-        const credit = policy(body, userId);
-        if (credit.start < account.opening || (credit.paymentDue && credit.paymentDue < credit.start))
-          throw new BadRequestException();
-        if (
-          credit.source &&
-          !(await tx.account.findFirst({
-            where: {
-              id: credit.source,
-              archivedOn: null,
-              opening: { lte: credit.start },
-              type: { portfolioId, base: { notIn: ['CREDIT', 'BROKERAGE', 'LOAN'] } },
-            },
-          }))
-        )
-          throw new BadRequestException();
-        await validateDraws(tx, portfolioId, id, credit);
-        const updated = await tx.account.update({
-          where: { id },
-          data: { credit, creditRevision: { increment: 1 } },
-        });
-        return calculate(tx, portfolioId, updated);
-      },
-      { timeout: 20000 },
-    );
+    return writePortfolios(this.db, async (tx) => {
+      await writable(tx, portfolioId, userId);
+      const account = await tx.account.findFirst({
+        where: { id, archivedOn: null, type: { portfolioId, base: 'CREDIT' } },
+      });
+      if (!account) throw new NotFoundException();
+      if (account.creditRevision !== body.revision) throw new ConflictException();
+      const credit = policy(body, userId);
+      if (credit.start < account.opening || (credit.paymentDue && credit.paymentDue < credit.start))
+        throw new BadRequestException();
+      if (
+        credit.source &&
+        !(await tx.account.findFirst({
+          where: {
+            id: credit.source,
+            archivedOn: null,
+            opening: { lte: credit.start },
+            type: { portfolioId, base: { notIn: ['CREDIT', 'BROKERAGE', 'LOAN'] } },
+          },
+        }))
+      )
+        throw new BadRequestException();
+      await validateDraws(tx, portfolioId, id, credit);
+      const updated = await tx.account.update({
+        where: { id },
+        data: { credit, creditRevision: { increment: 1 } },
+      });
+      return calculate(tx, portfolioId, updated);
+    });
   }
 }

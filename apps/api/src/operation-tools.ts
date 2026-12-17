@@ -15,6 +15,7 @@ import { progress } from '@mintyflow/core';
 import { Access, AuthGuard, nameOf, field } from './access.js';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 import { accountFor, reference, tagsOf } from './operations.js';
 import { dateOnly } from './accounts.js';
 import { check, settleTransfer } from './transfers.js';
@@ -43,7 +44,7 @@ export class ToolsController {
   ) {
     const { userId } = await this.access.require(cookie);
     const name = nameOf(body);
-    return this.db.$transaction(async (tx) => {
+    return writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       const op = await tx.operation.findFirst({
         where: { id, portfolioId, purgeAt: null },
@@ -89,7 +90,7 @@ export class ToolsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       if (!(await tx.operationTemplate.deleteMany({ where: { portfolioId, id } })).count)
         throw new NotFoundException();
@@ -113,105 +114,101 @@ export class ToolsController {
       if (!id || selected.has(id)) throw new BadRequestException();
       selected.set(id, item);
     }
-    await this.db.$transaction(
-      async (tx) => {
-        const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [...selected.keys()] } };
-        const links = await tx.operation.findMany({ where, select: { group: true } });
-        const groups = links.flatMap((o) => (o.group ? [o.group] : []));
-        if (new Set(groups).size !== groups.length) throw new BadRequestException();
-        const peers = await tx.operation.findMany({
-          where: { group: { in: groups } },
-          select: { portfolioId: true },
-        });
-        for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
-          await writable(tx, id, authorId);
-        const rows = await tx.operation.findMany({
-          where,
-          include: { payments: true },
-          orderBy: [{ due: 'asc' }, { position: 'asc' }],
-        });
-        if (rows.length !== selected.size) throw new NotFoundException();
-        const categoryId = reference(body, 'categoryId');
-        if (
-          action === 'CATEGORY' &&
-          (!categoryId ||
-            !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
-        )
-          throw new NotFoundException();
-        for (const op of rows) {
-          if (op.kind === 'FEE' || op.kind === 'INTEREST') throw new BadRequestException();
-          const { paid, outstanding } = progress(op);
-          const item = selected.get(op.id)!;
-          if (!outstanding || item.date !== op.due || item.paid !== String(paid) || item.accountId !== op.accountId)
-            throw new ConflictException();
-          const target = op.group ? { group: op.group } : { id: op.id };
-          if (op.seriesId && action !== 'CONFIRM')
+    await writePortfolios(this.db, async (tx) => {
+      const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [...selected.keys()] } };
+      const links = await tx.operation.findMany({ where, select: { group: true } });
+      const groups = links.flatMap((o) => (o.group ? [o.group] : []));
+      if (new Set(groups).size !== groups.length) throw new BadRequestException();
+      const peers = await tx.operation.findMany({
+        where: { group: { in: groups } },
+        select: { portfolioId: true },
+      });
+      for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
+        await writable(tx, id, authorId);
+      const rows = await tx.operation.findMany({
+        where,
+        include: { payments: true },
+        orderBy: [{ due: 'asc' }, { position: 'asc' }],
+      });
+      if (rows.length !== selected.size) throw new NotFoundException();
+      const categoryId = reference(body, 'categoryId');
+      if (
+        action === 'CATEGORY' &&
+        (!categoryId || !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
+      )
+        throw new NotFoundException();
+      for (const op of rows) {
+        if (op.kind === 'FEE' || op.kind === 'INTEREST') throw new BadRequestException();
+        const { paid, outstanding } = progress(op);
+        const item = selected.get(op.id)!;
+        if (!outstanding || item.date !== op.due || item.paid !== String(paid) || item.accountId !== op.accountId)
+          throw new ConflictException();
+        const target = op.group ? { group: op.group } : { id: op.id };
+        if (op.seriesId && action !== 'CONFIRM')
+          await tx.operation.update({
+            where: { id: op.id },
+            data: { exception: true, ...(action === 'SHIFT' ? { provisional: false, manualDate: true } : {}) },
+          });
+        const date = action === 'SHIFT' ? shift(op.due, body.days) : op.due;
+        const accountId = action === 'ACCOUNT' ? reference(body, 'accountId') : op.accountId;
+        if (action === 'ACCOUNT' && !accountId) throw new BadRequestException();
+        if (action === 'TAG') {
+          await tx.operation.updateMany({ where: target, data: { tags: tagsOf([...op.tags, body.tag]) } });
+        } else if (action === 'CANCEL') {
+          await tx.operation.updateMany({ where: { ...target, closed: false }, data: { cancelled: true } });
+        } else if (action === 'CATEGORY') {
+          if (op.group || op.sourceId || paid) throw new BadRequestException();
+          await tx.operation.update({ where: { id: op.id }, data: { categoryId, splits: { deleteMany: {} } } });
+        } else if (action === 'CONFIRM' && op.group) {
+          await settleTransfer(
+            tx,
+            op.group,
+            authorId,
+            { expectedPaid: String(paid), allowNegative: body.allowNegative },
+            date,
+            outstanding,
+          );
+        } else if (action === 'SHIFT' || action === 'ACCOUNT' || action === 'CONFIRM') {
+          if (op.group) {
+            const legs = await tx.operation.findMany({ where: { group: op.group, closed: false } });
+            if (
+              !legs.some((l) => l.kind === 'TRANSFER_IN') ||
+              !legs.some((l) => l.kind === 'TRANSFER_OUT') ||
+              legs.some((l) => !l.accountId)
+            )
+              throw new ConflictException();
+            if (action === 'ACCOUNT' && op.kind !== 'TRANSFER_OUT') throw new BadRequestException();
+            await check(
+              tx,
+              legs.map((l) => ({ ...l, accountId: op.id === l.id ? accountId! : l.accountId! })),
+              authorId,
+              date,
+              op.transfer!,
+              false,
+              false,
+            );
+          } else {
+            await accountFor(
+              tx,
+              portfolioId,
+              { date, accountId, amount: String(outstanding), allowNegative: body.allowNegative },
+              op.kind,
+              action === 'CONFIRM',
+            );
+          }
+          if (action === 'SHIFT')
+            await tx.operation.updateMany({ where: { ...target, closed: false }, data: { due: date } });
+          else if (action === 'ACCOUNT') await tx.operation.update({ where: { id: op.id }, data: { accountId } });
+          else
             await tx.operation.update({
               where: { id: op.id },
-              data: { exception: true, ...(action === 'SHIFT' ? { provisional: false, manualDate: true } : {}) },
+              data: {
+                closed: true,
+                payments: { create: { authorId, accountId: accountId!, date, amount: outstanding } },
+              },
             });
-          const date = action === 'SHIFT' ? shift(op.due, body.days) : op.due;
-          const accountId = action === 'ACCOUNT' ? reference(body, 'accountId') : op.accountId;
-          if (action === 'ACCOUNT' && !accountId) throw new BadRequestException();
-          if (action === 'TAG') {
-            await tx.operation.updateMany({ where: target, data: { tags: tagsOf([...op.tags, body.tag]) } });
-          } else if (action === 'CANCEL') {
-            await tx.operation.updateMany({ where: { ...target, closed: false }, data: { cancelled: true } });
-          } else if (action === 'CATEGORY') {
-            if (op.group || op.sourceId || paid) throw new BadRequestException();
-            await tx.operation.update({ where: { id: op.id }, data: { categoryId, splits: { deleteMany: {} } } });
-          } else if (action === 'CONFIRM' && op.group) {
-            await settleTransfer(
-              tx,
-              op.group,
-              authorId,
-              { expectedPaid: String(paid), allowNegative: body.allowNegative },
-              date,
-              outstanding,
-            );
-          } else if (action === 'SHIFT' || action === 'ACCOUNT' || action === 'CONFIRM') {
-            if (op.group) {
-              const legs = await tx.operation.findMany({ where: { group: op.group, closed: false } });
-              if (
-                !legs.some((l) => l.kind === 'TRANSFER_IN') ||
-                !legs.some((l) => l.kind === 'TRANSFER_OUT') ||
-                legs.some((l) => !l.accountId)
-              )
-                throw new ConflictException();
-              if (action === 'ACCOUNT' && op.kind !== 'TRANSFER_OUT') throw new BadRequestException();
-              await check(
-                tx,
-                legs.map((l) => ({ ...l, accountId: op.id === l.id ? accountId! : l.accountId! })),
-                authorId,
-                date,
-                op.transfer!,
-                false,
-                false,
-              );
-            } else {
-              await accountFor(
-                tx,
-                portfolioId,
-                { date, accountId, amount: String(outstanding), allowNegative: body.allowNegative },
-                op.kind,
-                action === 'CONFIRM',
-              );
-            }
-            if (action === 'SHIFT')
-              await tx.operation.updateMany({ where: { ...target, closed: false }, data: { due: date } });
-            else if (action === 'ACCOUNT') await tx.operation.update({ where: { id: op.id }, data: { accountId } });
-            else
-              await tx.operation.update({
-                where: { id: op.id },
-                data: {
-                  closed: true,
-                  payments: { create: { authorId, accountId: accountId!, date, amount: outstanding } },
-                },
-              });
-          } else throw new BadRequestException();
-        }
-      },
-      { timeout: 15000 },
-    );
+        } else throw new BadRequestException();
+      }
+    });
   }
 }

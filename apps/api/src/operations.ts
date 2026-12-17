@@ -17,6 +17,7 @@ import { dateOnly } from './accounts.js';
 import { signed, progress } from '@mintyflow/core';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
+import { writePortfolios } from './plan.js';
 import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
 
 export function amount(body: unknown) {
@@ -192,7 +193,7 @@ export class OperationsController {
     @Body() body: Record<string, unknown>,
   ) {
     const { userId: authorId } = await this.access.require(cookie);
-    return this.db.$transaction(async (tx) => {
+    return writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, authorId);
       return createOperation(tx, portfolioId, authorId, body);
     });
@@ -209,7 +210,7 @@ export class OperationsController {
     const first = reference(body, 'first'),
       second = reference(body, 'second');
     if (!first || !second || first === second) throw new BadRequestException();
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [first, second] } };
       const links = await tx.operation.findMany({ where, select: { group: true } });
       const groups = links.flatMap((link) => (link.group ? [link.group] : []));
@@ -273,7 +274,7 @@ export class OperationsController {
     const { userId: authorId } = await this.access.require(cookie);
     const date = dateOnly(field(body, 'date'));
     const value = amount(body);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, authorId);
       const operation = await tx.operation.findFirst({
         where: { id, portfolioId, suspended: false, purgeAt: null },
@@ -301,7 +302,7 @@ export class OperationsController {
     @Body() body: Record<string, unknown>,
   ) {
     const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       const op = await tx.operation.findFirst({
         where: { id, portfolioId, suspended: false, purgeAt: null },
@@ -324,7 +325,7 @@ export class OperationsController {
     const { userId: authorId } = await this.access.require(cookie);
     const value = amount(body);
     const date = dateOnly(field(body, 'date'));
-    return this.db.$transaction(async (tx) => {
+    return writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, authorId);
       const op = await tx.operation.findFirst({
         where: { id, portfolioId, suspended: false, purgeAt: null, kind: 'EXPENSE' },

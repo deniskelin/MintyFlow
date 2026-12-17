@@ -2,7 +2,8 @@ import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
+import { PlanReadInterceptor } from './plan-read.js';
 import { Database } from './database.js';
 import { AuthController } from './auth.js';
 import { Access } from './access.js';
@@ -64,7 +65,7 @@ class HealthController {
     AnalyticsController,
     ExchangeController,
   ],
-  providers: [Database, Access],
+  providers: [Database, Access, { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor }],
 })
 class AppModule {}
 

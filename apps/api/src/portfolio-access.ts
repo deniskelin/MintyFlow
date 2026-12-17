@@ -3,6 +3,18 @@ import { tokenHash } from './access.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
+const touched = new WeakMap<object, Set<string>>();
+function touch(tx: Tx, id: string) {
+  let set = touched.get(tx);
+  if (!set) {
+    set = new Set();
+    touched.set(tx, set);
+  }
+  set.add(id);
+}
+export function touchedPortfolios(tx: Tx) {
+  return [...(touched.get(tx) ?? [])].sort();
+}
 export function accessible(userId: string) {
   return { purgeAt: null, OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
 }
@@ -11,6 +23,7 @@ export async function lock(tx: Tx, id: string) {
   const [portfolio] = await tx.$queryRaw<
     { ownerId: string; name: string; archived: boolean; purgeAt: Date | null }[]
   >`SELECT "ownerId",name,archived,"purgeAt" FROM "Portfolio" WHERE id=${id}::uuid FOR UPDATE`;
+  touch(tx, id);
   return portfolio;
 }
 

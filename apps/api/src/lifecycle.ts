@@ -17,6 +17,7 @@ import {
 import { Access, AuthGuard, field } from './access.js';
 import { accessible, lock, recordActor } from './portfolio-access.js';
 import { Database } from './database.js';
+import { writePortfolios } from './plan.js';
 
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
@@ -69,7 +70,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException();
     const { userId } =
       action === 'PURGE' ? await this.access.confirm(cookie, body) : await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
+    await writePortfolios(this.db, async (tx) => {
       const item = await lock(tx, id);
       const now = Date.now();
       if (!item || (item.purgeAt && item.purgeAt.getTime() <= now)) throw new NotFoundException();
@@ -88,8 +89,9 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
               portfolioId: { not: id },
               portfolio: { purgeAt: null },
             },
-            select: { group: true },
+            select: { group: true, portfolioId: true },
           });
+          for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
           await tx.operation.updateMany({
             where: { group: { in: peers.map((r) => r.group!) } },
             data: { detached: false },
@@ -110,8 +112,9 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
         });
         const peers = await tx.operation.findMany({
           where: { group: { in: own.map((r) => r.group!) }, portfolioId: { not: id } },
-          select: { group: true },
+          select: { group: true, portfolioId: true },
         });
+        for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
         const group = { in: peers.map((r) => r.group!) };
         await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
         await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });

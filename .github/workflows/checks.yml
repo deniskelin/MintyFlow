@@ -84,6 +84,11 @@ jobs:
           pnpm exec prettier --check infrastructure/release
           pnpm exec eslint infrastructure/release
           node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
+      - name: Проверить скрипты проверки установки
+        run: |
+          pnpm exec prettier --check infrastructure/checks
+          pnpm exec eslint infrastructure/checks
+          node --test infrastructure/checks/*.test.mjs
       - name: Проверить пользовательский сценарий в Chromium
         run: pnpm e2e
       - name: Остановить тестовые контейнеры

@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Database } from './database.js';
@@ -22,6 +24,8 @@ import { AnalyticsController } from './analytics.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
 
+const version = readFileSync(resolve(__dirname, '../../../version.txt'), 'utf8').trim();
+
 @Controller('api')
 class HealthController {
   constructor(private readonly db: Database) {}
@@ -31,7 +35,7 @@ class HealthController {
   async check() {
     try {
       await this.db.$queryRaw`SELECT 1`;
-      return { status: 'ok', database: 'ok' };
+      return { status: 'ok', database: 'ok', version };
     } catch {
       throw new ServiceUnavailableException({ status: 'unavailable', database: 'error' });
     }

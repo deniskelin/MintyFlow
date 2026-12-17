@@ -45,6 +45,18 @@ dialog:has(.file-panel) {
   font-size: 13px;
   margin: 6px 0;
 }
+.file-grid .file-period {
+  grid-column: 1/-1;
+  min-width: 0;
+  margin: 6px 0;
+}
+.file-period .period-field,
+.file-period .period-control {
+  max-width: 100%;
+}
+.file-period .period-trigger {
+  max-width: 100%;
+}
 .file-check {
   padding: 12px 0;
   border-bottom: 1px solid var(--border);

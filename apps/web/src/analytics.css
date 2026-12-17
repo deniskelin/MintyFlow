@@ -12,6 +12,10 @@
 .report-controls select {
   grid-column: 1/-1;
 }
+.report-controls .analytics-period {
+  grid-column: 1/-1;
+  min-width: 0;
+}
 .report-controls :is(input, label, select) {
   min-width: 0;
   width: 100%;

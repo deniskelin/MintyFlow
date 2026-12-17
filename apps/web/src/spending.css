@@ -22,6 +22,13 @@
 .spending .line select {
   margin: 0;
 }
+.spending .line .period-field {
+  min-width: 0;
+  max-width: 100%;
+}
+.spending .line .period-trigger {
+  max-width: 100%;
+}
 .room-values {
   display: flex;
   flex-wrap: wrap;

@@ -5,6 +5,8 @@ import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
 import { Dashboard, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
+import { DatePicker } from './date-picker';
+import type { PeriodRange } from './period';
 
 export function Overview({
   analytics,
@@ -15,6 +17,9 @@ export function Overview({
   changeDate,
   reload,
   select,
+  workingPeriod,
+  applyWorkingPeriod,
+  resetWorkingPeriod,
 }: {
   analytics: boolean;
   home: HomeProps['home'];
@@ -24,6 +29,9 @@ export function Overview({
   changeDate: (date: string) => void;
   reload: () => void;
   select: (id: string) => void;
+  workingPeriod: PeriodRange | null;
+  applyWorkingPeriod: (period: PeriodRange) => void;
+  resetWorkingPeriod: () => void;
 }) {
   const active = data.portfolios.filter((item) => !item.archived);
   const [selection, setSelection] = useState<string[]>();
@@ -67,19 +75,26 @@ export function Overview({
           {!analytics && (
             <label className="as-of">
               {ru.onDate}
-              <input
-                type="date"
+              <DatePicker
                 value={date}
-                onChange={(event) => {
-                  if (event.target.value) changeDate(event.target.value);
-                }}
+                onChange={(next) => next && changeDate(next)}
+                ariaLabel={ru.onDate}
+                align="right"
               />
             </label>
           )}
         </div>
       </section>
       {analytics ? (
-        <Analytics data={data} date={date} key={data.selection.join()} go={go} />
+        <Analytics
+          data={data}
+          date={date}
+          key={data.selection.join()}
+          go={go}
+          workingPeriod={workingPeriod}
+          applyWorkingPeriod={applyWorkingPeriod}
+          resetWorkingPeriod={resetWorkingPeriod}
+        />
       ) : (
         <>
           <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date }} />

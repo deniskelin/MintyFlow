@@ -5,6 +5,8 @@ import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { ru } from './ru';
 import './calendar.css';
+import { DatePicker, HorizonPicker } from './date-picker';
+import type { PeriodRange } from './period';
 
 export type View = keyof typeof ru.calViews;
 type Step = { id: string; actual: boolean; batch: string | null; balance: string; free: string; change: string };
@@ -41,6 +43,7 @@ type Props = {
   months: number;
   canOrder: boolean;
   swap: (a: Entry, b: Entry) => Promise<void>;
+  period?: PeriodRange | null;
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const weekday = (s: string) => (new Date(s).getUTCDay() + 6) % 7;
@@ -140,13 +143,15 @@ export function Chart({
         <span>
           {label(current.date)} · {rubles(current.close)} · {ru.intradayLow} {rubles(current.low)}
         </span>
-        <select aria-label={ru.period} value={length} onChange={(e) => set(Number(e.target.value))}>
-          {[1, 3, 6, 12].map((n) => (
-            <option key={n} value={n}>
-              {n} {ru.monthsShort}
-            </option>
-          ))}
-        </select>
+        <HorizonPicker
+          value={length}
+          date={days[0]?.date ?? today()}
+          onChange={(months) => {
+            set(months);
+            point('');
+          }}
+          ariaLabel={ru.period}
+        />
       </div>
       <svg viewBox="0 0 800 144" preserveAspectRatio="none" onPointerLeave={() => point('')}>
         <path d={'M0 ' + y(minimum) + ' H800'} stroke="currentColor" opacity=".45" strokeDasharray="4 6" />
@@ -257,15 +262,17 @@ function MoveDialog({
       </h2>
       <label>
         {ru.calTo}
-        <input
-          required
-          type="date"
-          disabled={busy}
+        <DatePicker
+          name="calMove"
           value={to}
-          onChange={(e) => {
+          onChange={(next) => {
+            if (!next) return;
             reset();
-            setDate(e.target.value);
+            setDate(next);
           }}
+          disabled={busy}
+          required
+          ariaLabel={ru.calTo}
         />
       </label>
       {row.seriesId && !row.exception && (
@@ -362,11 +369,26 @@ function MoveDialog({
 export function Calendar(props: Props) {
   const [move, setMove] = useState<{ row: Entry; target: string }>();
   const dragging = useRef<Entry | undefined>(undefined);
-  const { days, selected, metric, detail, view, rows, title, accounts, open, add, pickDay, chooseMonth, scope } =
-    props;
+  const {
+    days,
+    selected,
+    metric,
+    detail,
+    view,
+    rows,
+    title,
+    accounts,
+    open,
+    add,
+    pickDay,
+    chooseMonth,
+    scope,
+    period,
+  } = props;
   const [panel, setPanel] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const month = selected.slice(0, 7);
+  const allowedDay = (date: string) => !period || (date >= period.from && date <= period.to);
   const visible = days.filter((d) =>
     view === 'year'
       ? d.date.startsWith(selected.slice(0, 4))
@@ -376,6 +398,7 @@ export function Calendar(props: Props) {
           ? d.date === selected
           : d.date.startsWith(month),
   );
+  const activeDays = visible.filter((d) => allowedDay(d.date));
   const minimum = scope.reduce((s, p) => s + BigInt(p.minimum), 0n);
   const entries = new Map(rows.map((r) => [keyOf(r), r]));
   const current = days.find((d) => d.date === selected);
@@ -420,7 +443,7 @@ export function Calendar(props: Props) {
     accounts.find((a) => a.id === entries.get(keyOf(s))?.accountId)?.name ?? ru.noAccount;
   const stop = () => clearTimeout(timer.current);
   const panelOpen = panel || view === 'day';
-  const gaps = visible.filter((d) => risk(d) === 'gap');
+  const gaps = activeDays.filter((d) => risk(d) === 'gap');
   const highlighted = gaps.find((d) => d.date >= today()) ?? gaps[0];
   const movable = (r?: Entry) =>
     !!r &&
@@ -567,13 +590,27 @@ export function Calendar(props: Props) {
         {view === 'year' ? (
           <div className="cal-year">
             {Array.from({ length: 12 }, (_, i) => {
-              const period = visible.filter((d) => Number(d.date.slice(5, 7)) === i + 1);
+              const year = selected.slice(0, 4);
+              const key = `${year}-${String(i + 1).padStart(2, '0')}`;
+              const monthDays = days.filter((d) => d.date.startsWith(key) && allowedDay(d.date));
+              const monthName = new Date(key + '-01T12:00:00Z').toLocaleDateString('ru-RU', {
+                month: 'long',
+                timeZone: 'UTC',
+              });
+              if (!monthDays.length)
+                return (
+                  <button type="button" className="plain muted" key={key} disabled>
+                    {monthName}
+                    <strong>—</strong>
+                    <small>Вне периода</small>
+                  </button>
+                );
               return (
-                <button className="plain" key={i} onClick={() => chooseMonth(period[0].date)}>
-                  {new Date(period[0].date).toLocaleDateString('ru-RU', { month: 'long', timeZone: 'UTC' })}
-                  <strong>{rubles(period.at(-1)!.close)}</strong>
+                <button type="button" className="plain" key={key} onClick={() => chooseMonth(monthDays[0].date)}>
+                  {monthName}
+                  <strong>{rubles(monthDays.at(-1)!.close)}</strong>
                   <small>
-                    {ru.intradayLow} · {rubles(lowDay(period).low)}
+                    {ru.intradayLow} · {rubles(lowDay(monthDays).low)}
                   </small>
                 </button>
               );
@@ -584,7 +621,8 @@ export function Calendar(props: Props) {
             {view !== 'day' && ru.weekdayNames.map((n) => <small key={n}>{n}</small>)}
             {visible.map((d, i) => {
               const status = risk(d),
-                warning = messages[status];
+                warning = messages[status],
+                allowed = allowedDay(d.date);
               return (
                 <div
                   key={d.date}
@@ -592,28 +630,33 @@ export function Calendar(props: Props) {
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
-                    drop(d.date);
+                    if (allowed) drop(d.date);
                   }}
                   data-risk={status}
                   aria-current={d.date === today() ? 'date' : undefined}
-                  className={'cal-cell' + (d.date === selected ? ' selected' : '')}
+                  className={
+                    'cal-cell' + (d.date === selected ? ' selected' : '') + (allowed ? '' : ' period-disabled')
+                  }
                   style={{ gridColumnStart: !i && view === 'month' ? weekday(d.date) + 1 : undefined }}
                   onContextMenu={(e) => {
-                    if (add) {
+                    if (add && allowed) {
                       e.preventDefault();
                       add(d.date);
                     }
                   }}
-                  onDoubleClick={() => add?.(d.date)}
+                  onDoubleClick={() => allowed && add?.(d.date)}
                   onPointerDown={(e) => {
-                    if (e.pointerType === 'touch' && add) timer.current = window.setTimeout(() => add(d.date), 550);
+                    if (allowed && e.pointerType === 'touch' && add)
+                      timer.current = window.setTimeout(() => add(d.date), 550);
                   }}
                   onPointerUp={stop}
                   onPointerCancel={stop}
                   onPointerMove={stop}
                 >
                   <button
+                    type="button"
                     className="plain cal-pick"
+                    disabled={!allowed}
                     aria-label={
                       label(d.date) +
                       ' · ' +
@@ -625,7 +668,7 @@ export function Calendar(props: Props) {
                       ' ' +
                       warning
                     }
-                    onClick={() => pick(d.date)}
+                    onClick={() => allowed && pick(d.date)}
                   >
                     <span className="cal-number">
                       <b>{Number(d.date.slice(-2))}</b>
@@ -681,8 +724,9 @@ export function Calendar(props: Props) {
                       </>
                     )}
                   </button>
-                  {add && (
+                  {add && allowed && (
                     <button
+                      type="button"
                       className="cal-plus secondary"
                       aria-label={ru.calAdd + ' · ' + label(d.date)}
                       onClick={() => add(d.date)}
@@ -771,7 +815,7 @@ export function Calendar(props: Props) {
           <button className="cal-scrim" aria-label={ru.close} onClick={() => setPanel(false)} />
         )}
         {detailPanel}
-        <Totals days={visible} />
+        <Totals days={activeDays} />
       </aside>
     </div>
   );

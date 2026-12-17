@@ -9,6 +9,8 @@ import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation, type Entry } from './journal';
 import { useHome, type Jump } from './dashboard';
 import type { Template } from './operation-tools';
+import { DatePicker } from './date-picker';
+import { useWorkingPeriod } from './working-period';
 
 type Category = { id: string; name: string; archived: boolean };
 export type Portfolio = AccountData & {
@@ -193,12 +195,11 @@ function Details({
           </span>
           <label className="as-of">
             {ru.onDate}
-            <input
-              type="date"
+            <DatePicker
               value={date}
-              onChange={(event) => {
-                if (event.target.value) changeDate(event.target.value);
-              }}
+              onChange={(next) => next && changeDate(next)}
+              ariaLabel={ru.onDate}
+              align="right"
             />
           </label>
         </div>
@@ -238,6 +239,7 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const home = useHome(viewerId);
+  const working = useWorkingPeriod(viewerId);
   const [jump, setJump] = useState<Jump>();
   const [current, select] = useState<string>(
     home.settings.start === 'accounts' || home.settings.start === 'analytics' ? home.settings.start : 'overview',
@@ -322,6 +324,9 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
           reload={reload}
           createPortfolio={add}
           bin={bin}
+          period={working.period}
+          applyPeriod={working.applyPeriod}
+          resetPeriod={working.resetPeriod}
         />
       ) : selected ? (
         <div className="layout">
@@ -349,6 +354,9 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
               changeDate={changeDate}
               reload={reload}
               select={select}
+              workingPeriod={working.period}
+              applyWorkingPeriod={working.applyPeriod}
+              resetWorkingPeriod={working.resetPeriod}
             />
           ) : (
             <Details

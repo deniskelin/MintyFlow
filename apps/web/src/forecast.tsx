@@ -8,6 +8,9 @@ import './forecast.css';
 import { Spending, Warning } from './spending';
 
 import { Calendar, type Day, type View, shift, monday } from './calendar';
+import { PeriodPicker } from './date-picker';
+import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
+
 function money(value: string) {
   return <strong className={BigInt(value) < 0n ? 'error' : ''}>{rubles(value)}</strong>;
 }
@@ -20,6 +23,20 @@ function periods(days: Day[]) {
   }
   return [...result];
 }
+function clampDate(date: string, period: PeriodRange) {
+  return date < period.from ? period.from : date > period.to ? period.to : date;
+}
+function initialFocus(jump: string | undefined, period: PeriodRange | null, fallbackMonth: string) {
+  const current = today();
+  if (period) {
+    if (jump && jump >= period.from && jump <= period.to) return jump;
+    if (current >= period.from && current <= period.to) return current;
+    return current < period.from ? period.from : period.to;
+  }
+  if (jump) return jump;
+  return current.startsWith(fallbackMonth) ? current : fallbackMonth + '-01';
+}
+
 export function Forecast({
   jump,
   viewerId,
@@ -27,8 +44,10 @@ export function Forecast({
   add,
   single,
   rows,
-  month,
-  setMonth,
+  date,
+  period,
+  applyPeriod,
+  resetPeriod,
   reload,
   open,
   title,
@@ -39,8 +58,10 @@ export function Forecast({
   add?: (date: string) => void;
   single?: Portfolio;
   rows: Entry[];
-  month: string;
-  setMonth: (month: string) => void;
+  date: string;
+  period: PeriodRange | null;
+  applyPeriod: (period: PeriodRange) => void;
+  resetPeriod: () => void;
   reload: () => void;
   open: (r: Entry) => void;
   title: (r: Entry) => string;
@@ -58,35 +79,59 @@ export function Forecast({
   });
   const [metric, measure] = useState('free');
   const [detail, density] = useState('normal');
-  const [focus, focusDay] = useState(jump ?? (today().startsWith(month) ? today() : month + '-01'));
-  const selected = focus.startsWith(month) ? focus : month + '-01';
-  const accounts = scope.flatMap((p) =>
-    p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
-  );
-  const start =
-    view === 'week' ? monday(selected).slice(0, 7) : view === 'year' ? month.slice(0, 4) + '-01' : month;
-  function pickDay(date: string) {
-    focusDay(date);
-    setMonth(date.slice(0, 7));
-  }
-  function switchView(v: View) {
-    changeView(v);
-    expand(month);
-    try {
-      localStorage.setItem(storage, v);
-    } catch {
-      /* Хранилище браузера отключено. */
-    }
-  }
-  const [months, horizon] = useState(12);
+  const [fallbackMonth, setFallbackMonth] = useState((jump ?? date).slice(0, 7));
+  const [focus, focusDay] = useState(() => initialFocus(jump, period, (jump ?? date).slice(0, 7)));
   const [days, show] = useState<Day[]>([]);
-  const [expanded, expand] = useState(month);
+  const [expanded, expand] = useState((jump ?? date).slice(0, 7));
   const [undo, setUndo] = useState<{ path: string; id: string; undo: string }>();
   const [busy, working] = useState(false);
   const [error, report] = useState('');
   const [failed, fail] = useState('');
   const id = single?.id ?? '';
   const current = today();
+  const accounts = scope.flatMap((p) =>
+    p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
+  );
+  const selected = focus;
+  const activePeriod: PeriodRange =
+    period ?? (view === 'list' ? monthsRangeFor(fallbackMonth) : singleMonth(fallbackMonth + '-01'));
+
+  function pickDay(nextDate: string) {
+    if (period) {
+      focusDay(clampDate(nextDate, period));
+    } else {
+      focusDay(nextDate);
+      setFallbackMonth(nextDate.slice(0, 7));
+    }
+  }
+  function switchView(v: View) {
+    changeView(v);
+    try {
+      localStorage.setItem(storage, v);
+    } catch {
+      /* Хранилище браузера отключено. */
+    }
+  }
+
+  useEffect(() => {
+    if (!period) return;
+    setFallbackMonth(period.from.slice(0, 7));
+    focusDay((previous) => {
+      const now = today();
+      if (previous >= period.from && previous <= period.to) return previous;
+      return now >= period.from && now <= period.to ? now : now < period.from ? period.from : period.to;
+    });
+    expand(period.from.slice(0, 7));
+  }, [period?.from, period?.to, period?.mode]);
+
+  const fetchStartMonth =
+    view === 'week'
+      ? monday(period ? period.from : focus).slice(0, 7)
+      : view === 'year' && !period
+        ? focus.slice(0, 4) + '-01'
+        : period
+          ? period.from.slice(0, 7)
+          : activePeriod.from.slice(0, 7);
   useEffect(() => {
     let active = true;
     fail('');
@@ -94,11 +139,11 @@ export function Forecast({
       '/forecast?portfolio=' +
         id +
         '&start=' +
-        start +
+        fetchStartMonth +
         '-01&today=' +
         current +
         '&months=' +
-        months +
+        MAX_MONTHS +
         '&metric=' +
         metric,
     )
@@ -111,7 +156,8 @@ export function Forecast({
     return () => {
       active = false;
     };
-  }, [id, start, current, months, rows, metric]);
+  }, [id, fetchStartMonth, current, rows, metric]);
+
   async function swap(first: Entry, second: Entry) {
     working(true);
     report('');
@@ -131,6 +177,25 @@ export function Forecast({
   }
   const canOrder = single && !single.archived && single.role !== 'VIEWER';
   const eligible = (r: Entry) => !r.actual && r.paid === '0' && r.at === r.date;
+  const startReady = days.length > 0 && days[0].date.slice(0, 7) === fetchStartMonth;
+
+  function navTarget(direction: -1 | 1) {
+    const raw = shift(selected, view, direction);
+    if (!period) return raw;
+    if (view === 'month') {
+      const key = raw.slice(0, 7);
+      if (key < period.from.slice(0, 7) || key > period.to.slice(0, 7)) return undefined;
+      return clampDate(raw, period);
+    }
+    if (view === 'year') {
+      const year = raw.slice(0, 4);
+      if (year < period.from.slice(0, 4) || year > period.to.slice(0, 4)) return undefined;
+      return clampDate(raw, period);
+    }
+    return raw < period.from || raw > period.to ? undefined : raw;
+  }
+  const todayAllowed = !period || (current >= period.from && current <= period.to);
+
   return (
     <>
       <div className="cal-controls">
@@ -172,65 +237,69 @@ export function Forecast({
           </select>
         )}
       </div>
-      {view !== 'list' && (
-        <div className="cal-period">
-          <button className="plain" aria-label={ru.calPrev} onClick={() => pickDay(shift(selected, view, -1))}>
+      {view === 'list' && single && !single.archived && <Spending item={single} open={open} title={title} />}
+      <div className="cal-period">
+        {view !== 'list' && (
+          <button
+            type="button"
+            className="plain"
+            aria-label={ru.calPrev}
+            disabled={!navTarget(-1)}
+            onClick={() => {
+              const target = navTarget(-1);
+              if (target) pickDay(target);
+            }}
+          >
             ‹
           </button>
-          <input
-            aria-label={ru.month}
-            type="month"
-            value={month}
-            min="0001-01"
-            max="9996-12"
-            onChange={(e) => {
-              if (e.target.value && e.target.validity.valid) pickDay(e.target.value + '-01');
-            }}
-          />
-          <button className="plain" aria-label={ru.calForward} onClick={() => pickDay(shift(selected, view, 1))}>
-            ›
-          </button>
-          <button className="secondary" onClick={() => pickDay(today())}>
-            {ru.calToday}
-          </button>
-        </div>
-      )}
-      {view === 'list' && (
-        <>
-          {single && !single.archived && <Spending item={single} open={open} title={title} />}
-          <div className="ledger-filters">
-            <div className="switcher">
-              {[12, 24, 36].map((n) => (
-                <button
-                  key={n}
-                  className="plain"
-                  aria-pressed={months === n}
-                  onClick={() => {
-                    if (n !== months) show([]);
-                    horizon(n);
-                  }}
-                >
-                  {n} {ru.monthsShort}
-                </button>
-              ))}
-            </div>
-            <input
-              aria-label={ru.month}
-              type="month"
-              value={month}
-              min="0001-01"
-              max="9996-12"
-              onChange={(event) => {
-                if (event.target.value && event.target.validity.valid) {
-                  setMonth(event.target.value);
-                  expand(event.target.value);
-                }
+        )}
+        <PeriodPicker
+          value={activePeriod}
+          onApply={(next) => {
+            applyPeriod(next);
+            const target =
+              current >= next.from && current <= next.to ? current : current < next.from ? next.from : next.to;
+            focusDay(target);
+            expand(target.slice(0, 7));
+          }}
+          onReset={() => {
+            resetPeriod();
+            setFallbackMonth(date.slice(0, 7));
+            const month = date.slice(0, 7);
+            focusDay(current.startsWith(month) ? current : date);
+            expand(month);
+          }}
+          canReset={period !== null}
+          ariaLabel={ru.period}
+          maxMonths={36}
+        />
+        {view !== 'list' && (
+          <>
+            <button
+              type="button"
+              className="plain"
+              aria-label={ru.calForward}
+              disabled={!navTarget(1)}
+              onClick={() => {
+                const target = navTarget(1);
+                if (target) pickDay(target);
               }}
-            />
-            <small>{ru.forecastBasis}</small>
-          </div>
-        </>
-      )}
+            >
+              ›
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!todayAllowed}
+              title={!todayAllowed ? 'Сегодня вне выбранного периода' : undefined}
+              onClick={() => pickDay(current)}
+            >
+              {ru.calToday}
+            </button>
+          </>
+        )}
+      </div>
+      {view === 'list' && <small className="forecast-basis">{ru.forecastBasis}</small>}
       {view !== 'list' && error && (
         <p role="alert" className="error">
           {error}
@@ -238,6 +307,7 @@ export function Forecast({
       )}
       {undo && (
         <button
+          type="button"
           className="secondary"
           disabled={busy}
           onClick={async () => {
@@ -259,7 +329,7 @@ export function Forecast({
       )}
       {failed ? (
         <p role="alert">{failed}</p>
-      ) : !days.length || !days[0].date.startsWith(start) ? (
+      ) : !startReady ? (
         <p>{ru.calculating}</p>
       ) : view !== 'list' ? (
         <Calendar
@@ -283,8 +353,9 @@ export function Forecast({
             single,
             scope,
             swap,
-            months,
+            months: period ? monthSpan(period.from, period.to) : 12,
             canOrder: !!canOrder,
+            period,
           }}
           chooseMonth={(day) => {
             pickDay(day);
@@ -298,102 +369,115 @@ export function Forecast({
             <span>{ru.intradayLow}</span>
             <span>{ru.closing}</span>
           </div>
-          {periods(days).map(([key, list]) => {
-            const lowest = list.reduce((a, b) => (BigInt(a.low) <= BigInt(b.low) ? a : b));
-            const name = new Date(key + '-01T12:00:00').toLocaleDateString('ru-RU', {
-              month: 'long',
-              year: 'numeric',
-            });
-            const last = list[list.length - 1];
-            return (
-              <div key={key}>
-                <button
-                  className="plain period month-row"
-                  aria-expanded={key === expanded}
-                  onClick={() => expand(key === expanded ? '' : key)}
-                >
-                  <span>
-                    {key === expanded ? '▾' : '▸'} {name}
-                    {BigInt(lowest.low) < 0n && (
-                      <small className="error">
-                        {ru.gap} · {lowest.date.slice(8)}
-                      </small>
-                    )}
-                    {single && BigInt(lowest.low) >= 0n && BigInt(lowest.low) < BigInt(single.minimum) && (
-                      <small className="below-floor">{ru.belowMinimum}</small>
-                    )}
-                  </span>
-                  {money(lowest.low)}
-                  {money(last.close)}
-                </button>
-                {key === expanded && (
-                  <div className="daily">
-                    <div className="flows">
-                      {ru.opTypes.INCOME} {rubles(String(list.reduce((s, d) => s + BigInt(d.income), 0n)))} ·{' '}
-                      {ru.opTypes.EXPENSE} {rubles(String(list.reduce((s, d) => s + BigInt(d.expense), 0n)))}
-                    </div>
-                    {error && (
-                      <p role="alert" className="error">
-                        {error}
-                      </p>
-                    )}
-                    {list.map((day) => {
-                      const events = rows.filter((r) => r.included && r.at === day.date);
-                      return (
-                        <div key={day.date} data-day={day.date}>
-                          <div className="period day-row">
-                            <span>
-                              {new Date(day.date + 'T12:00:00').toLocaleDateString('ru-RU', {
-                                day: 'numeric',
-                                month: 'short',
-                                weekday: 'short',
-                              })}
-                            </span>
-                            {money(day.low)}
-                            {money(day.close)}
+          {periods(days.filter((day) => day.date >= activePeriod.from && day.date <= activePeriod.to)).map(
+            ([key, list]) => {
+              const lowest = list.reduce((a, b) => (BigInt(a.low) <= BigInt(b.low) ? a : b));
+              const name = new Date(key + '-01T12:00:00').toLocaleDateString('ru-RU', {
+                month: 'long',
+                year: 'numeric',
+              });
+              const last = list[list.length - 1];
+              return (
+                <div key={key}>
+                  <button
+                    type="button"
+                    className="plain period month-row"
+                    aria-expanded={key === expanded}
+                    onClick={() => expand(key === expanded ? '' : key)}
+                  >
+                    <span>
+                      {key === expanded ? '▾' : '▸'} {name}
+                      {BigInt(lowest.low) < 0n && (
+                        <small className="error">
+                          {ru.gap} · {lowest.date.slice(8)}
+                        </small>
+                      )}
+                      {single && BigInt(lowest.low) >= 0n && BigInt(lowest.low) < BigInt(single.minimum) && (
+                        <small className="below-floor">{ru.belowMinimum}</small>
+                      )}
+                    </span>
+                    {money(lowest.low)}
+                    {money(last.close)}
+                  </button>
+                  {key === expanded && (
+                    <div className="daily">
+                      <div className="flows">
+                        {ru.opTypes.INCOME} {rubles(String(list.reduce((s, d) => s + BigInt(d.income), 0n)))} ·{' '}
+                        {ru.opTypes.EXPENSE} {rubles(String(list.reduce((s, d) => s + BigInt(d.expense), 0n)))}
+                      </div>
+                      {error && (
+                        <p role="alert" className="error">
+                          {error}
+                        </p>
+                      )}
+                      {list.map((day) => {
+                        const events = rows.filter((r) => r.included && r.at === day.date);
+                        return (
+                          <div key={day.date} data-day={day.date}>
+                            <div className="period day-row">
+                              <span>
+                                {new Date(day.date + 'T12:00:00').toLocaleDateString('ru-RU', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  weekday: 'short',
+                                })}
+                              </span>
+                              {money(day.low)}
+                              {money(day.close)}
+                            </div>
+                            {events.map((r, i) => {
+                              const previous = events[i - 1];
+                              return (
+                                <div className="movement" key={r.id + '-' + i}>
+                                  <button type="button" className="plain" onClick={() => open(r)}>
+                                    <span>
+                                      {title(r)}
+                                      {r.provisional && ' · ' + ru.provisional}
+                                      <small>
+                                        {r.actual ? ru.performed : ru.plannedStatus} · {rubles(r.delta)}
+                                      </small>
+                                      {single && <Warning item={single} row={r} />}
+                                    </span>
+                                    {money(day.steps[i]?.balance ?? r.free)}
+                                  </button>
+                                  {canOrder &&
+                                    previous &&
+                                    (!r.follows || r.follows !== previous.group) &&
+                                    eligible(previous) &&
+                                    eligible(r) && (
+                                      <button
+                                        type="button"
+                                        className="secondary earlier"
+                                        aria-label={ru.moveEarlier + ' · ' + title(r)}
+                                        disabled={busy}
+                                        onClick={() => swap(previous, r)}
+                                      >
+                                        ↑
+                                      </button>
+                                    )}
+                                </div>
+                              );
+                            })}
                           </div>
-                          {events.map((r, i) => {
-                            const previous = events[i - 1];
-                            return (
-                              <div className="movement" key={r.id + '-' + i}>
-                                <button className="plain" onClick={() => open(r)}>
-                                  <span>
-                                    {title(r)}
-                                    {r.provisional && ' · ' + ru.provisional}
-                                    <small>
-                                      {r.actual ? ru.performed : ru.plannedStatus} · {rubles(r.delta)}
-                                    </small>
-                                    {single && <Warning item={single} row={r} />}
-                                  </span>
-                                  {money(day.steps[i]?.balance ?? r.free)}
-                                </button>
-                                {canOrder &&
-                                  previous &&
-                                  (!r.follows || r.follows !== previous.group) &&
-                                  eligible(previous) &&
-                                  eligible(r) && (
-                                    <button
-                                      className="secondary earlier"
-                                      aria-label={ru.moveEarlier + ' · ' + title(r)}
-                                      disabled={busy}
-                                      onClick={() => swap(previous, r)}
-                                    >
-                                      ↑
-                                    </button>
-                                  )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          )}
         </div>
       )}
     </>
   );
+}
+
+function monthsRangeFor(month: string): PeriodRange {
+  const start = monthStart(month + '-01');
+  return { mode: 'months', from: start, to: monthEnd(addMonthsLocal(start, 11)) };
+}
+function addMonthsLocal(date: string, count: number) {
+  const [year, month] = date.slice(0, 7).split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1 + count, 1)).toISOString().slice(0, 10);
 }

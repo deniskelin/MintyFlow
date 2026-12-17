@@ -193,7 +193,7 @@
     grid-column: 1/-1;
   }
 }
-.closing-chart .cal-line button {
+.closing-chart .cal-line > button.plain {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

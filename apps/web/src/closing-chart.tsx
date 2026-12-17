@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { compact, shift, type Day } from './calendar';
 import { rubles } from './finance';
 import { ru } from './ru';
+import { HorizonPicker } from './date-picker';
 
 const dayLabel = (date: string) =>
   new Date(date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -9,15 +10,16 @@ const dayLabel = (date: string) =>
 export function ClosingChart({
   days,
   date,
-  initialLength,
+  length,
+  onLengthChange,
   select,
 }: {
   days: Day[];
   date: string;
-  initialLength: number;
+  length: number;
+  onLengthChange: (months: number) => void;
   select: (date: string) => void;
 }) {
-  const [length, setLength] = useState(initialLength);
   const [chosen, choose] = useState('');
   const until = shift(days[0].date, 'month', length);
   const period = days.filter((d) => d.date < until);
@@ -48,20 +50,15 @@ export function ClosingChart({
           ))}{' '}
           →
         </button>
-        <select
-          aria-label={ru.period}
+        <HorizonPicker
           value={length}
-          onChange={(e) => {
-            setLength(Number(e.target.value));
+          date={date}
+          onChange={(months) => {
+            onLengthChange(months);
             choose('');
           }}
-        >
-          {[1, 3, 6, 12].map((n) => (
-            <option key={n} value={n}>
-              {n} {ru.monthsShort}
-            </option>
-          ))}
-        </select>
+          ariaLabel={ru.period}
+        />
       </div>
       <div className="closing-plot">
         {ticks.map((n) => (

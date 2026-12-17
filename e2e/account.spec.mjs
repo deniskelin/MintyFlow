@@ -21,6 +21,75 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
   const password = randomUUID();
   const button = (name) => page.getByRole('button', { name, exact: true });
   const fill = (name, value) => page.locator('input[name="' + name + '"]').fill(value);
+  const visibleTrigger = (name) =>
+    page
+      .locator('[data-date-field="' + name + '"] .period-trigger')
+      .filter({ visible: true })
+      .last();
+  const openPicker = async (trigger) => {
+    await trigger.click();
+    const pop = page.locator('.picker-popover').last();
+    await pop.waitFor();
+    return pop;
+  };
+  const goToDateMonth = async (pop, targetMonth) => {
+    const days = pop.locator('.picker-days');
+    await days.waitFor();
+    for (let i = 0; i < 72; i++) {
+      const current = await days.getAttribute('data-month');
+      if (current === targetMonth) return;
+      const cur = Number(current.slice(0, 4)) * 12 + Number(current.slice(5, 7));
+      const tar = Number(targetMonth.slice(0, 4)) * 12 + Number(targetMonth.slice(5, 7));
+      const name =
+        cur > tar
+          ? cur - tar >= 12
+            ? 'Предыдущий год'
+            : 'Предыдущий месяц'
+          : tar - cur >= 12
+            ? 'Следующий год'
+            : 'Следующий месяц';
+      await pop.getByRole('button', { name, exact: true }).click();
+    }
+    throw new Error('Не удалось перейти к месяцу ' + targetMonth);
+  };
+  const goToYear = async (pop, year) => {
+    const months = pop.locator('.picker-months');
+    for (let i = 0; i < 40; i++) {
+      if (Number(await months.getAttribute('data-year')) === year) return;
+      const cur = Number(await months.getAttribute('data-year'));
+      await pop.getByRole('button', { name: cur > year ? 'Предыдущий год' : 'Следующий год', exact: true }).click();
+    }
+    throw new Error('Не удалось перейти к году ' + year);
+  };
+  const pickDate = async (trigger, iso) => {
+    const pop = await openPicker(trigger);
+    await goToDateMonth(pop, iso.slice(0, 7));
+    await pop.locator('[data-date="' + iso + '"]').click();
+    await expect(pop).toHaveCount(0);
+  };
+  const fillDate = async (name, iso) => pickDate(visibleTrigger(name), iso);
+  const pickAsOf = async (iso) =>
+    pickDate(page.locator('.as-of .period-trigger').filter({ visible: true }).last(), iso);
+  const applyPeriod = async (trigger, fromIso, toIso, mode = 'dates') => {
+    const pop = await openPicker(trigger);
+    if (mode === 'months') {
+      await pop.getByRole('tab', { name: 'Месяцы', exact: true }).click();
+      const fromMonth = fromIso.slice(0, 7);
+      const toMonth = toIso.slice(0, 7);
+      await goToYear(pop, Number(fromMonth.slice(0, 4)));
+      await pop.locator('[data-month="' + fromMonth + '-01"]').click();
+      await goToYear(pop, Number(toMonth.slice(0, 4)));
+      if (toMonth !== fromMonth) await pop.locator('[data-month="' + toMonth + '-01"]').click();
+    } else {
+      await pop.getByRole('tab', { name: 'Даты', exact: true }).click();
+      await goToDateMonth(pop, fromIso.slice(0, 7));
+      await pop.locator('[data-date="' + fromIso + '"]').click();
+      await goToDateMonth(pop, toIso.slice(0, 7));
+      await pop.locator('[data-date="' + toIso + '"]').click();
+    }
+    await pop.getByRole('button', { name: 'Применить', exact: true }).click();
+    await expect(pop).toHaveCount(0);
+  };
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await fill('email', email);
@@ -36,12 +105,13 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
   await button('Сохранить').click();
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await test.step('create accounts and keep available credit separate', async () => {
-    const asOf = page.getByLabel('На дату', { exact: true });
-    await asOf.fill('2026-12-12');
-    await expect(asOf).toHaveValue('2026-12-12');
+    await pickAsOf('2026-12-12');
+    await expect(page.locator('.as-of .period-trigger-text').filter({ visible: true }).last()).toHaveText(
+      '12.12.2026',
+    );
     await button('Добавить счёт').click();
     await fill('name', 'Зарплатный');
-    await fill('opening', '2026-01-01');
+    await fillDate('opening', '2026-01-01');
     await fill('balance', '300000');
     await button('Сохранить').click();
     await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
@@ -63,16 +133,16 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Сохранить').click();
     await expect(page.getByRole('button', { name: /Резерв/ })).toBeVisible();
     await button('Дебетовый').click();
-    await fill('since', '2026-07-01');
+    await fillDate('since', '2026-07-01');
     await page.locator('select[name=savings]').selectOption('true');
     await button('Сохранить').click();
     const savings = page.locator('.metrics strong').nth(1);
     await expect(savings).toHaveText('300 000 ₽');
-    await asOf.fill('2026-06-30');
+    await pickAsOf('2026-06-30');
     await expect(savings).toHaveText('0 ₽');
-    await asOf.fill('2026-07-01');
+    await pickAsOf('2026-07-01');
     await expect(savings).toHaveText('300 000 ₽');
-    await asOf.fill('2026-12-12');
+    await pickAsOf('2026-12-12');
     await expect(page.locator('.summary')).toContainText('540 000 ₽');
     await button('Типы счетов').click();
   });
@@ -110,7 +180,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
     await tab('Сводный обзор').click();
     await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
-    const dateField = page.locator('.home-title .as-of input');
+    const dateField = page.locator('.home-title .as-of .period-trigger');
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
       await expect(dateField).toHaveCSS('color-scheme', colorScheme);
@@ -160,7 +230,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await page.setViewportSize({ width, height: 900 });
       await expect(button('Выбрать портфели')).toBeVisible();
       const choose = await button('Выбрать портфели').boundingBox();
-      const date = await page.locator('.home-title .as-of input').boundingBox();
+      const date = await page.locator('.home-title .as-of .period-trigger').boundingBox();
       expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
       if (width === 721) {
         await expect(page.getByRole('navigation')).toHaveCSS('width', '64px');
@@ -286,12 +356,12 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Доход').click();
     await fill('name', 'Зарплата');
     await fill('amount', '160000');
-    await fill('date', '2026-12-10');
+    await fillDate('date', '2026-12-10');
     await button('Сохранить').click();
     const salary = page.locator('button.ledger-row').filter({ hasText: 'Зарплата' });
     await salary.click();
     await fill('amount', '145000');
-    await fill('date', '2026-12-11');
+    await fillDate('date', '2026-12-11');
     await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
     await button('Подтвердить выполнение').click();
     await expect(salary).toContainText('145 000 ₽');
@@ -301,7 +371,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await add.click();
     await fill('name', 'Еда на декабрь');
     await fill('amount', '50000');
-    await fill('date', '2026-12-12');
+    await fillDate('date', '2026-12-12');
     await page.locator('select[name=categoryId]').selectOption({ label: 'Продукты' });
     await button('Сохранить').click();
     await expect(page.locator('button.ledger-row')).toHaveCount(2);
@@ -317,8 +387,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Сводный обзор').click();
     await button('Аналитика').click();
     const mode = page.getByRole('combobox', { name: 'Раздел аналитики' });
-    await page.getByLabel('Начало периода').fill('2026-12-01');
-    await page.getByLabel('Конец периода').fill('2026-12-31');
+    await applyPeriod(page.locator('.analytics-period .period-trigger'), '2026-12-01', '2026-12-31');
     await expect(page.locator('.figure').first()).toContainText('145 000 ₽');
     await mode.selectOption('plan');
     const comparison = page.locator('.comparison').filter({ hasText: 'Зарплата' });
@@ -335,6 +404,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await mode.selectOption('forecast');
     await page.getByLabel('Целевой капитал, ₽').fill('1000');
     await expect(page.locator('.reports')).toContainText('Дата достижения цели');
+    await page.locator('.analytics-period .period-clear').click();
     await button('Счета').click();
     await button('Операции').click();
     await page.setViewportSize({ width: 1440, height: 940 });
@@ -342,26 +412,26 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       await page.screenshot({ path: 'test-results/journal-desktop.png', fullPage: true });
     await button('Счета').click();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByLabel('На дату', { exact: true }).fill('2026-12-12');
+    await pickAsOf('2026-12-12');
     await expect(page.locator('.metrics strong').first()).toHaveText('445 000 ₽');
     await button('Операции').click();
     await add.click();
     await button('Перевод').click();
     await page.locator('select[name=from]').selectOption({ label: 'Семья · Зарплатный' });
     await page.locator('select[name=to]').selectOption({ label: 'Семья · Кредитка 1' });
-    await fill('date', '2026-12-13');
+    await fillDate('date', '2026-12-13');
     await fill('amount', '260000');
     await button('Сохранить').click();
     const repayment = page.locator('button.ledger-row').filter({ hasText: 'Погашение кредитки' });
     await repayment.click();
-    await fill('date', '2026-12-13');
+    await fillDate('date', '2026-12-13');
     await button('Подтвердить выполнение').click();
     await expect(repayment).toContainText('Выполнена');
     await add.click();
     await button('Перевод').click();
     await page.locator('select[name=from]').selectOption({ label: 'Семья · Кредитка 1' });
     await page.locator('select[name=to]').selectOption({ label: 'Семья · Зарплатный' });
-    await fill('date', '2026-12-18');
+    await fillDate('date', '2026-12-18');
     await fill('amount', '200000');
     await fill('rate', '1,5');
     await page.locator('select[name=feeAccount]').selectOption({ label: 'Семья · Зарплатный' });
@@ -376,10 +446,10 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     const food = page.locator('button.ledger-row').filter({ hasText: 'Еда на декабрь' });
     await food.click();
     await fill('amount', '30000');
-    await fill('date', '2026-12-12');
+    await fillDate('date', '2026-12-12');
     await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
     await page.locator('select[name=remainder]').selectOption('MOVE');
-    await fill('nextDate', '2026-12-19');
+    await fillDate('nextDate', '2026-12-19');
     await button('Подтвердить выполнение').click();
     const pending = food.filter({ hasText: 'Частично' });
     await expect(pending).toContainText('20 000 ₽');
@@ -392,16 +462,16 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await food.click();
     await button('Запланировать возврат').click();
     await fill('amount', '20000');
-    await fill('date', '2026-12-12');
+    await fillDate('date', '2026-12-12');
     await button('Запланировать возврат').click();
     const refund = food.filter({ hasText: 'Возврат' });
     await expect(refund).toContainText('20 000 ₽');
     await refund.click();
-    await fill('date', '2026-12-12');
+    await fillDate('date', '2026-12-12');
     await button('Подтвердить выполнение').click();
     await expect(refund).toContainText('Выполнена');
     await button('Счета').click();
-    await page.getByLabel('На дату', { exact: true }).fill('2026-12-12');
+    await pickAsOf('2026-12-12');
     await expect(page.locator('.metrics strong').first()).toHaveText('435 000 ₽');
   });
   await test.step('intraday gap changes when plans change order', async () => {
@@ -415,11 +485,10 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
       if (name === 'Аванс') await button('Доход').click();
       await fill('name', name);
       await fill('amount', amount);
-      await fill('date', '2027-01-15');
+      await fillDate('date', '2027-01-15');
       await button('Сохранить').click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
-    await page.locator('input[type=month]').fill('2026-12');
     await button('Прогноз').click();
     const grid = page.locator('.cal-grid');
     await expect(grid.locator('[data-date]')).toHaveCount(31);
@@ -445,7 +514,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await gaps.locator('summary').first().click();
     await gaps.getByRole('button', { name: '15 января ›' }).click();
     await page.locator('.cal-panel').getByRole('button', { name: 'Перенести' }).first().click();
-    await page.getByLabel('Новая дата').fill('2027-01-16');
+    await fillDate('calMove', '2027-01-16');
     await expect(page.locator('dialog .cal-chart')).toBeVisible();
     await button('Подтвердить перенос').click();
     await expect(gaps).toHaveCount(0);
@@ -458,16 +527,33 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(room.first()).toHaveText('169 999,50 ₽');
     await expect(room.last()).toHaveText('666 999,50 ₽');
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/spending.png' });
-    const horizon = page.getByLabel('Период для расчёта трат');
-    await horizon.selectOption('THIRTY');
+    const horizon = page.locator('.spending-picker .period-trigger');
+    const applySpending = async (name) => {
+      const pop = await openPicker(horizon);
+      await pop.getByRole('button', { name, exact: true }).click();
+      await pop.getByRole('button', { name: 'Применить', exact: true }).click();
+      await expect(pop).toHaveCount(0);
+    };
+    await applySpending('Ближайшие 30 дней');
     await expect(room.first()).toHaveText('169 999,50 ₽');
-    await horizon.selectOption('SALARY');
-    await page.getByLabel('Выберите ожидаемое поступление').selectOption({ index: 1 });
+    {
+      const pop = await openPicker(horizon);
+      await pop.getByRole('button', { name: 'До зарплаты', exact: true }).click();
+      await pop.getByLabel('Выберите ожидаемое поступление').selectOption({ index: 1 });
+      await pop.getByRole('button', { name: 'Применить', exact: true }).click();
+      await expect(pop).toHaveCount(0);
+    }
     await expect(room.first()).toHaveText('0 ₽');
-    await horizon.selectOption('DATE');
-    await page.getByLabel('Последний день периода').fill('2027-01-15');
+    {
+      const pop = await openPicker(horizon);
+      await pop.getByRole('button', { name: 'До выбранной даты', exact: true }).click();
+      await goToDateMonth(pop, '2027-01');
+      await pop.locator('[data-date="2027-01-15"]').click();
+      await pop.getByRole('button', { name: 'Применить', exact: true }).click();
+      await expect(pop).toHaveCount(0);
+    }
     await expect(room.first()).toHaveText('0 ₽');
-    await button('36 мес.').click();
+    await applyPeriod(page.locator('.cal-period .period-trigger'), '2026-12-01', '2029-11-30', 'months');
     await expect(page.locator('.month-row')).toHaveCount(36);
     await page.locator('.month-row').nth(1).click();
     const day = page.locator('[data-day="2027-01-15"]');
@@ -480,6 +566,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(day.locator('.day-row strong').first()).toHaveText('72 000 ₽');
     await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
     await expect(room.first()).toHaveText('66 999,50 ₽');
+    await page.locator('.cal-period .period-clear').click();
     await button('Счета').click();
   });
   await test.step('reuse a split purchase, filter by tag, and confirm two plans', async () => {
@@ -487,7 +574,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await page.locator('.ledger .add-op').click();
     await fill('name', 'Корзина покупок');
     await fill('amount', '8500');
-    await fill('date', '2026-12-15');
+    await fillDate('date', '2026-12-15');
     await fill('tags', 'Семья, Отпуск');
     await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
     await button('Разбить по категориям').click();
@@ -505,7 +592,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Шаблоны').click();
     await page.getByRole('button', { name: /Пример покупки/ }).click();
     await expect(page.locator('input[name=splitAmount]')).toHaveCount(3);
-    await fill('date', '2026-12-16');
+    await fillDate('date', '2026-12-16');
     await button('Сохранить').click();
     await expect(purchase).toHaveCount(2);
     await page.getByLabel('Тег', { exact: true }).selectOption('Отпуск');
@@ -522,11 +609,11 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await button('Счета').click();
   });
   await test.step('reconcile, inspect authorship, restore and archive a zero balance account', async () => {
-    await page.getByLabel('На дату', { exact: true }).fill('2026-12-12');
+    await pickAsOf('2026-12-12');
     await button('Добавить счёт').click();
     await fill('name', 'Сверка');
     await fill('balance', '103450');
-    await fill('opening', '2026-01-01');
+    await fillDate('opening', '2026-01-01');
     await button('Сохранить').click();
     const account = page.locator('button.account-row').filter({ hasText: 'Сверка' });
     await account.click();
@@ -577,7 +664,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await page.locator('.ledger .add-op').click();
     await fill('name', 'Подписка');
     await fill('amount', '5000');
-    await fill('date', '2027-01-31');
+    await fillDate('date', '2027-01-31');
     const repeat = page.locator('input[name=repeat]');
     await repeat.check();
     const pane = page.locator('.series');
@@ -606,8 +693,8 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await expect(pane).toContainText('7 500 ₽');
     await button('Управлять серией').click();
     await pane.locator('[name=action]').selectOption('PAUSE');
-    await fill('from', '2027-02-01');
-    await fill('until', '2027-03-31');
+    await fillDate('from', '2027-02-01');
+    await fillDate('until', '2027-03-31');
     await button('Применить изменения').click();
     await expect(pane).toHaveCount(0);
     await button('Регулярные').click();
@@ -618,7 +705,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await page.locator('.ledger .add-op').click();
     await fill('name', 'Аванс');
     await fill('amount', '25000');
-    await fill('date', '2027-01-01');
+    await fillDate('date', '2027-01-01');
     await repeat.check();
     await pane.locator('[name=unit]').selectOption('WEEK');
     await pane.locator('summary').click();
@@ -643,8 +730,8 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
   await test.step('Кредитный план и снятие', async () => {
     await button('Счета').click();
     await button('Условия счёта').click();
-    await fill('start', '2027-01-01');
-    await fill('due0', '2027-01-11');
+    await fillDate('start', '2027-01-01');
+    await fillDate('due0', '2027-01-11');
     await fill('bill0', '260000');
     await page.locator('select[name=source]').selectOption({ label: 'Зарплатный' });
     await page.locator('.credit-form summary').filter({ hasText: 'Лимит снятий' }).click();
@@ -671,7 +758,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
   await test.step('preview CSV, cancel, import once and round trip all three exports', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await button('Операции').click();
-    await page.locator('input[type=month]').first().fill('2027-07');
+    await applyPeriod(page.locator('.ledger-filters .period-trigger'), '2027-07-01', '2027-07-31', 'months');
     const dialog = page.locator('dialog');
     const upload = async (file) => {
       await button('Импорт').click();
@@ -699,8 +786,7 @@ test('first admin, passkey, PIN, revocation and offline shell', async ({ browser
     await dialog.locator('.dismiss').click();
     await expect(page.locator('.ledger-row').filter({ hasText: 'Кафе; июль' })).toHaveCount(1);
     await button('Экспорт').click();
-    await dialog.getByLabel('Начало периода').fill('2027-07-15');
-    await dialog.getByLabel('Конец периода').fill('2027-07-16');
+    await applyPeriod(dialog.locator('.file-period .period-trigger'), '2027-07-15', '2027-07-16');
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/export.png' });
     const files = {};
     for (const format of ['json', 'csv', 'xlsx']) {

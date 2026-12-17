@@ -23,6 +23,8 @@ import {
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
+import { DatePicker, PeriodPicker } from './date-picker';
+import { singleMonth, type PeriodRange } from './period';
 
 type Kind = keyof typeof ru.opTypes;
 function Icon({ path }: { path: string }) {
@@ -378,7 +380,13 @@ function OperationForm({
             )}
             <label>
               {repeat ? ru.startSeries : ru.opDate}
-              <input name="date" type="date" value={opDate} onChange={(e) => setOpDate(e.target.value)} required />
+              <DatePicker
+                name="date"
+                value={opDate}
+                onChange={(next) => next && setOpDate(next)}
+                required
+                ariaLabel={repeat ? ru.startSeries : ru.opDate}
+              />
             </label>
             <div key={item.id}>
               <label>
@@ -733,6 +741,9 @@ export function Journal({
   reload,
   createPortfolio,
   bin,
+  period,
+  applyPeriod,
+  resetPeriod,
 }: {
   data: Data;
   viewerId: string;
@@ -744,10 +755,16 @@ export function Journal({
   reload: () => void;
   createPortfolio: React.ReactNode;
   bin: React.ReactNode;
+  period: PeriodRange | null;
+  applyPeriod: (period: PeriodRange) => void;
+  resetPeriod: () => void;
 }) {
   const [id, select] = useState(initial);
   const [forecast, setForecast] = useState(initialPage === 'forecast');
-  const [month, setMonth] = useState((jump?.date ?? date).slice(0, 7));
+  const journalDefault = singleMonth(date);
+  const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
+    jump?.date ? singleMonth(jump.date) : journalDefault,
+  );
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
   const [draft, edit] = useState<Draft | undefined>(
@@ -771,7 +788,8 @@ export function Journal({
   const scope = single ? [single] : data.portfolios.filter((p) => data.selection.includes(p.id));
   const writable = scope.find(canWrite);
   const map = new Map(scope.map((p) => [p.id, p]));
-  const rows = (single?.rows ?? data.rows).filter((row) => row.date.startsWith(month));
+  const allRows = single?.rows ?? data.rows;
+  const rows = allRows.filter((row) => row.date >= localPeriod.from && row.date <= localPeriod.to);
   const choices = [...new Map(rows.flatMap((r) => r.tags).map((t) => [t.toLowerCase(), t])).values()].sort();
   const activeTag = choices.includes(tag) ? tag : '';
   const visible = rows.filter((row) => {
@@ -787,10 +805,14 @@ export function Journal({
   const gap = scope
     .flatMap((p) =>
       p.rows
-        .filter((r) => r.included && r.date.startsWith(month) && BigInt(r.free) < 0n)
+        .filter((r) => r.included && r.date >= localPeriod.from && r.date <= localPeriod.to && BigInt(r.free) < 0n)
         .map((row) => ({ row, p })),
     )
     .sort((a, b) => a.row.at.localeCompare(b.row.at))[0];
+  const allDates = allRows.map((row) => row.date).sort();
+  const allTime: PeriodRange | null = allDates.length
+    ? { mode: 'dates', from: allDates[0], to: allDates[allDates.length - 1] }
+    : null;
   const newEntry = () => {
     if (writable) edit({ portfolioId: writable.id });
   };
@@ -854,8 +876,10 @@ export function Journal({
               add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
               single={single}
               rows={single?.rows ?? data.rows}
-              month={month}
-              setMonth={setMonth}
+              date={date}
+              period={period}
+              applyPeriod={applyPeriod}
+              resetPeriod={resetPeriod}
               reload={reload}
               open={open}
               title={(row) => details(row, map.get(row.portfolioId)!).title}
@@ -878,20 +902,25 @@ export function Journal({
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
-                <input
-                  type="month"
-                  aria-label={ru.month}
-                  value={month}
-                  onChange={(e) => {
-                    if (e.target.value) setMonth(e.target.value);
-                  }}
+                <PeriodPicker
+                  value={localPeriod}
+                  onApply={setLocalPeriod}
+                  onReset={() => setLocalPeriod(journalDefault)}
+                  canReset={
+                    localPeriod.mode !== journalDefault.mode ||
+                    localPeriod.from !== journalDefault.from ||
+                    localPeriod.to !== journalDefault.to
+                  }
+                  ariaLabel={ru.period}
+                  allowAllTime
+                  allTime={allTime}
                 />
                 <small>
                   {visible.length} {ru.shownOf} {rows.length}
                 </small>
               </div>
               <div className="journal-tools">
-                <Exchange portfolios={data.portfolios} {...{ scope, month, reload }} />
+                <Exchange portfolios={data.portfolios} {...{ scope, month: date.slice(0, 7), reload }} />
                 {single && (
                   <button
                     className="secondary"
@@ -1000,7 +1029,7 @@ export function Journal({
       {single && tools === 'series' && (
         <Regular
           item={single}
-          month={month}
+          month={localPeriod.from.slice(0, 7)}
           writable={canWrite(single)}
           target={seriesTarget}
           close={() => {
@@ -1022,7 +1051,7 @@ export function Journal({
             filterTag('');
             search('');
             choose('all');
-            setMonth(savedDate.slice(0, 7));
+            setLocalPeriod(singleMonth(savedDate));
             reload();
           }}
         />
@@ -1045,7 +1074,7 @@ export function Journal({
           draft={draft}
           portfolios={scope}
           all={data.portfolios}
-          date={draft.date ?? (month === date.slice(0, 7) ? date : month + '-01')}
+          date={draft.date ?? (localPeriod.from.slice(0, 7) === date.slice(0, 7) ? date : localPeriod.from)}
           manageSeries={(target) => {
             const portfolioId = draft.entry?.portfolioId;
             if (portfolioId) select(portfolioId);
@@ -1059,7 +1088,7 @@ export function Journal({
             filterTag('');
             choose('all');
             search('');
-            setMonth(savedDate.slice(0, 7));
+            setLocalPeriod(singleMonth(savedDate));
             reload();
           }}
         />

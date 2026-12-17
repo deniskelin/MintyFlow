@@ -3,6 +3,7 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { ru } from './ru';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
+import { DatePicker } from './date-picker';
 
 type Account = Portfolio['accounts'][number];
 type Props = { item: Portfolio; account: Account; date: string; close: () => void; reload: () => void };
@@ -70,16 +71,16 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
         <p>{account.name}</p>
         <label>
           {ru.opDate}
-          <input
-            type="date"
+          <DatePicker
             name="date"
             required
             min={account.opening}
             value={day}
-            onChange={(e) => {
-              changeDay(e.target.value);
+            onChange={(next) => {
+              changeDay(next);
               report('');
             }}
+            ariaLabel={ru.opDate}
           />
         </label>
         <label>

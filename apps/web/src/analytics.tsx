@@ -5,6 +5,8 @@ import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
 import { ru } from './ru';
 import './analytics.css';
+import { PeriodPicker } from './date-picker';
+import { singleMonth, type PeriodRange } from './period';
 type Metric = 'net' | 'debt' | 'savings' | 'free';
 type Point = { date: string } & Record<Metric, string>;
 type Asset = { id: string; name: string; base: string; balance: string; limit: string };
@@ -39,11 +41,6 @@ const metrics: Metric[] = ['net', 'savings', 'debt'];
 const decimal = (v: string | null, unit = '%') =>
   v === null ? '—' : (Number(v) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + unit;
 const money = (n: bigint) => rubles(String(n));
-const last = (date: string) => {
-  const end = new Date(date);
-  end.setUTCMonth(end.getUTCMonth() + 1, 0);
-  return end.toISOString().slice(0, 10);
-};
 const spending = (r: Line) => ['EXPENSE', 'INTEREST', 'FEE', 'REFUND'].includes(r.kind);
 const sign = (r: Line) => (r.kind === 'REFUND' ? -1n : 1n);
 function title(r: Line) {
@@ -369,15 +366,33 @@ function Goal({ data }: { data: Data }) {
     </section>
   );
 }
-export function Analytics({ data, date, go }: { data: Data; date: string; go: (j: Jump) => void }) {
-  const [from, start] = useState(date.slice(0, 7) + '-01'),
-    [to, end] = useState(last(date)),
-    [mode, choose] = useState<keyof typeof ru.reports>('summary'),
+export function Analytics({
+  data,
+  date,
+  go,
+  workingPeriod,
+  applyWorkingPeriod,
+  resetWorkingPeriod,
+}: {
+  data: Data;
+  date: string;
+  go: (j: Jump) => void;
+  workingPeriod: PeriodRange | null;
+  applyWorkingPeriod: (period: PeriodRange) => void;
+  resetWorkingPeriod: () => void;
+}) {
+  const period = workingPeriod ?? singleMonth(date);
+  const from = period.from;
+  const to = period.to;
+  const [mode, choose] = useState<keyof typeof ru.reports>('summary'),
     [filter, limit] = useState<keyof typeof ru.reportFilters>('all');
   const [report, set] = useState<Report>(),
     [error, fail] = useState(''),
     [detail, show] = useState<{ name: string; lines: Line[] }>();
   const current = today();
+  useEffect(() => {
+    set(undefined);
+  }, [from, to]);
   useEffect(() => {
     let active = true;
     if (!from || !to || from > to) {
@@ -432,28 +447,16 @@ export function Analytics({ data, date, go }: { data: Data; date: string; go: (j
             </option>
           ))}
         </select>
-        <label>
-          {ru.reportStart}
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => {
-              set(undefined);
-              start(e.target.value);
-            }}
+        <div className="analytics-period">
+          <PeriodPicker
+            value={period}
+            onApply={applyWorkingPeriod}
+            onReset={resetWorkingPeriod}
+            canReset={workingPeriod !== null}
+            ariaLabel={ru.period}
+            maxMonths={36}
           />
-        </label>
-        <label>
-          {ru.reportEnd}
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => {
-              set(undefined);
-              end(e.target.value);
-            }}
-          />
-        </label>
+        </div>
       </section>
       {error ? (
         <p role="alert">{error}</p>

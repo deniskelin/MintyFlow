@@ -6,6 +6,7 @@ import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { Reuse, tags, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RemainderOptions } from './remainder';
+import { DatePicker } from './date-picker';
 
 type Props = {
   seed?: Seed;
@@ -202,7 +203,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             </label>
             <label>
               {ru.opDate}
-              <input type="date" name="date" required defaultValue={row ? today() : date} />
+              <DatePicker name="date" required defaultValue={row ? today() : date} ariaLabel={ru.opDate} />
             </label>
             {!row && (
               <>

@@ -134,7 +134,13 @@ const selection = () =>
       },
     },
     templates: { orderBy: { name: 'asc' }, select: { id: true, name: true, data: true } },
-    members: { select: { userId: true, role: true, user: { select: { email: true } } } },
+    members: {
+      select: {
+        userId: true,
+        role: true,
+        user: { select: { email: true, telegramAccount: { select: { username: true } } } },
+      },
+    },
     _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
     id: true,
     name: true,
@@ -187,7 +193,13 @@ function present(
     role,
     ...(role === 'OWNER'
       ? {
-          members: members.map((m) => ({ id: m.userId, role: m.role, email: m.user.email })),
+          members: members.map((m) => ({
+            id: m.userId,
+            role: m.role,
+            email:
+              m.user.email ??
+              (m.user.telegramAccount?.username ? '@' + m.user.telegramAccount.username : 'Telegram'),
+          })),
           invites: _count.invites,
         }
       : {}),

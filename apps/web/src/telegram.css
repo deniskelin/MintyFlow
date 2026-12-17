@@ -1,0 +1,103 @@
+.telegram-panel {
+  max-width: 720px;
+}
+.tg-card {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 16px 0;
+  background: var(--surface);
+}
+.tg-card h2 {
+  margin-top: 0;
+}
+.tg-hint {
+  font-size: var(--text-small);
+  color: var(--text-muted);
+}
+.tg-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+.tg-check input {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  min-height: 20px;
+}
+.tg-events {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+.tg-events legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.tg-number {
+  display: grid;
+  grid-template-columns: 1fr 90px;
+  align-items: center;
+  gap: 10px;
+}
+.tg-number input {
+  margin: 0;
+}
+.tg-quiet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.tg-portfolio {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.tg-portfolio:first-of-type {
+  border-top: 0;
+}
+.tg-portfolio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tg-link-button {
+  display: inline-block;
+  text-align: center;
+  padding: 12px 16px;
+  border-radius: var(--control-radius, 12px);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  margin: 8px 0;
+  text-decoration: none;
+}
+.tg-link-button:hover {
+  filter: brightness(1.08);
+}
+.tg-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 6px 0;
+}
+.tg-login {
+  margin-top: 6px;
+}
+.tg-flow {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .tg-quiet {
+    grid-template-columns: 1fr;
+  }
+}

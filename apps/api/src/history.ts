@@ -23,8 +23,11 @@ import { dateOnly } from './accounts.js';
 import { check } from './transfers.js';
 import type { Prisma } from './generated/prisma/client.js';
 
-const author = { select: { email: true } };
+const author = { select: { email: true, telegramAccount: { select: { username: true } } } };
 const byAccount = { select: { archivedOn: true } };
+function authorLabel(user: { email: string | null; telegramAccount: { username: string | null } | null }) {
+  return user.email ?? (user.telegramAccount?.username ? '@' + user.telegramAccount.username : 'Telegram');
+}
 type Tx = Prisma.TransactionClient;
 
 export async function lockGroups(tx: Tx, portfolioId: string, groups: string[], userId: string) {
@@ -98,10 +101,10 @@ export class HistoryController {
     if (!portfolio) throw new NotFoundException();
     return portfolio.operations.map((o) => ({
       ...o,
-      author: o.author.email,
+      author: authorLabel(o.author),
       amount: String(o.amount),
-      payments: o.payments.map((p) => ({ ...p, amount: String(p.amount), author: p.author.email })),
-      changes: o.changes.map((c) => ({ ...c, author: c.author.email })),
+      payments: o.payments.map((p) => ({ ...p, amount: String(p.amount), author: authorLabel(p.author) })),
+      changes: o.changes.map((c) => ({ ...c, author: authorLabel(c.author) })),
     }));
   }
 

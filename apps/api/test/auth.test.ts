@@ -14,6 +14,7 @@ import { creditTests } from './credit';
 import { seriesTests } from './series';
 import { historyTests } from './history';
 import { planTests } from './plan';
+import { telegramTests } from './telegram';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -76,6 +77,7 @@ seriesTests(() => sessionCookie(responses.find((r) => r.ok)!));
 creditTests(() => sessionCookie(responses.find((r) => r.ok)!));
 exchangeTests(() => sessionCookie(responses.find((r) => r.ok)!));
 planTests(() => sessionCookie(responses.find((r) => r.ok)!));
+telegramTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

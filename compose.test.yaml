@@ -20,6 +20,9 @@ services:
       TEST_PLANNING_DATE: "2026-12-12"
       APP_ORIGIN: http://web:8080
       WEBAUTHN_RP_ID: ""
+      TELEGRAM_BOT_TOKEN: "123456:TEST-bot-token"
+      TELEGRAM_BOT_USERNAME: mintyflow_test_bot
+      TELEGRAM_INTERNAL_SECRET: "test-telegram-internal-secret"
   web:
     ports: !reset []
   test:

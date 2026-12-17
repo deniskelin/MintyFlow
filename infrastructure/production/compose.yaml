@@ -20,12 +20,35 @@ services:
       APP_ORIGIN: https://fiiiiig.mooo.com
       TOTP_KEY_FILE: /run/secrets/totp
       PIN_KEY_FILE: /run/secrets/pin
+      TELEGRAM_BOT_TOKEN_FILE: /host-secrets/telegram-token
     secrets: [db, totp, pin]
+    volumes:
+      - ./secrets:/host-secrets:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
       interval: 5s
       timeout: 4s
       retries: 12
+  telegram:
+    image: ${API_IMAGE:?}
+    profiles: [telegram]
+    command: ["node", "apps/api/dist/bot/main.js"]
+    restart: on-failure
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_INTERNAL_URL: http://api:3000
+      APP_ORIGIN: https://fiiiiig.mooo.com
+      TELEGRAM_WEBAPP_URL: https://fiiiiig.mooo.com
+      TELEGRAM_BOT_TOKEN_FILE: /host-secrets/telegram-token
+      PIN_KEY_FILE: /run/secrets/pin
+      TELEGRAM_STATE_FILE: /state/offset
+    secrets: [pin]
+    volumes:
+      - ./secrets:/host-secrets:ro
+      - telegram-state:/state
+    networks: [app]
   web:
     image: ${WEB_IMAGE:?}
     restart: unless-stopped
@@ -49,6 +72,7 @@ networks:
   app: {}
 volumes:
   certificates: {}
+  telegram-state: {}
 secrets:
   db:
     file: ./secrets/db

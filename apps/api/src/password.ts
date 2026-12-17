@@ -23,7 +23,7 @@ export async function hashPassword(password: string) {
   return ['argon2id-v1', salt.toString('base64url'), key.toString('base64url')].join('$');
 }
 
-export async function verifyPassword(password: string, stored?: string) {
+export async function verifyPassword(password: string, stored?: string | null) {
   // Для неизвестного адреса выполняем такое же вычисление.
   const [version, salt, hash] = stored?.split('$') ?? [];
   const nonce = salt ? Buffer.from(salt, 'base64url') : randomBytes(16);

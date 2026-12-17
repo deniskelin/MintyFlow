@@ -128,6 +128,9 @@ services:
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
       TOTP_KEY_FILE: /run/security/totp-key
       PIN_KEY_FILE: /run/security/pin-key
+      TELEGRAM_BOT_TOKEN_FILE: /run/security/telegram-token
+      TELEGRAM_BOT_TOKEN: ${MINTYFLOW_TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${MINTYFLOW_TELEGRAM_BOT_USERNAME:-}
     volumes:
       - credentials:/run/mintyflow:ro
       - security:/run/security:ro
@@ -139,6 +142,28 @@ services:
       start_interval: 2s
       timeout: 4s
       retries: 5
+
+  telegram:
+    profiles: [telegram]
+    build:
+      <<: *build
+      target: api
+    restart: on-failure
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_INTERNAL_URL: http://api:3000
+      APP_ORIGIN: http://127.0.0.1:${MINTYFLOW_PORT:-4173}
+      TELEGRAM_WEBAPP_URL: ${MINTYFLOW_TELEGRAM_WEBAPP_URL:-}
+      TELEGRAM_BOT_TOKEN_FILE: /run/security/telegram-token
+      TELEGRAM_BOT_TOKEN: ${MINTYFLOW_TELEGRAM_BOT_TOKEN:-}
+      PIN_KEY_FILE: /run/security/pin-key
+      TELEGRAM_STATE_FILE: /state/offset
+    volumes:
+      - security:/run/security:ro
+      - telegram-state:/state
+    networks: [app]
 
   web:
     build:
@@ -169,3 +194,4 @@ volumes:
   database:
   security:
   backup-key:
+  telegram-state:

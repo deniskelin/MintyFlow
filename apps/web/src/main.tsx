@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ru } from './ru';
 import { Access } from './access';
+import { captureTelegramWebApp, TelegramWebAppBoot } from './telegram';
 import '../../../docs/design/theme.css';
 import './style.css';
 import './workspace.css';
@@ -55,6 +56,7 @@ function SystemStatus() {
 function App() {
   return (
     <main>
+      <TelegramWebAppBoot />
       <header>
         <div className="brand">
           <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -104,6 +106,25 @@ function applyTheme() {
 }
 theme.addEventListener('change', applyTheme);
 applyTheme();
+captureTelegramWebApp();
+if (
+  location.hash.includes('tgWebApp') ||
+  'TelegramWebviewProxy' in window ||
+  navigator.userAgent.includes('Telegram')
+) {
+  const script = document.createElement('script');
+  script.src = 'https://telegram.org/js/telegram-web-app.js';
+  script.onload = () => {
+    const app = window.Telegram?.WebApp;
+    try {
+      app?.ready?.();
+      app?.expand?.();
+    } catch {
+      /* Внешний сценарий Telegram недоступен. */
+    }
+  };
+  document.head.appendChild(script);
+}
 createRoot(document.getElementById('root')!).render(<App />);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

@@ -112,7 +112,8 @@ export class Access {
   async confirm(cookie: string, body: unknown) {
     const session = await this.require(cookie);
     this.limit('confirm:' + session.user.id);
-    await this.verify(session.user, body);
+    // Аккаунт без пароля подтверждает действие активной сессией Telegram.
+    if (session.user.passwordHash) await this.verify(session.user, body);
     return session;
   }
 
@@ -154,7 +155,7 @@ export class Access {
     const result = await this.db.$transaction(async (tx) => {
       // Сброс пароля мог произойти, пока проверялись учётные данные.
       const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "User" WHERE id = ${user.id}::uuid AND "passwordHash" = ${user.passwordHash}
+        SELECT id FROM "User" WHERE id = ${user.id}::uuid AND "passwordHash" IS NOT DISTINCT FROM ${user.passwordHash}::text
         AND "totpSecret" IS NOT DISTINCT FROM ${user.totpSecret} FOR UPDATE
       `;
       if (!locked.length) throw new UnauthorizedException();

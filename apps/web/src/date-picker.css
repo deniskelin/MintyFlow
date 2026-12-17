@@ -630,4 +630,35 @@ label:not(.as-of) > .date-field .period-trigger {
   .spending .period-field {
     max-width: 100%;
   }
+  .picker-popover .picker-close {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .picker-popover .picker-chip,
+  .picker-popover .picker-tab,
+  .picker-popover .picker-nav-btn,
+  .picker-popover .picker-whole-year,
+  .picker-popover .picker-month,
+  .picker-popover .picker-day,
+  .picker-popover .picker-apply {
+    min-height: 44px;
+  }
+  .picker-popover .picker-nav-btn {
+    width: 44px;
+    min-width: 44px;
+  }
+  .picker-popover .picker-day {
+    height: 44px;
+  }
+  .period-field .period-control:has(.period-clear) .period-trigger {
+    padding-right: 44px;
+  }
+  .period-field .period-clear {
+    right: 0;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }

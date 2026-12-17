@@ -251,3 +251,15 @@
 .closing-chart small {
   margin: 0;
 }
+
+@media (max-width: 720px) {
+  .widget-option button,
+  .widget-option select {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .widget-option input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+  }
+}

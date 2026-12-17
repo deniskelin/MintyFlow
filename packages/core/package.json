@@ -6,6 +6,6 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-test-coverage --test-coverage-branches=95 --test-coverage-include=dist/*.js test/*.test.mjs"
+    "test": "node --test --experimental-test-coverage --test-coverage-branches=95 --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-include=dist/*.js test/*.test.mjs"
   }
 }

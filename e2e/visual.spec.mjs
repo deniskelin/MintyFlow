@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures.mjs';
+import { button, expect, seedSalaryHistory, test } from './fixtures.mjs';
 
 const viewports = [
   { name: '375x812', width: 375, height: 812 },
@@ -114,6 +114,21 @@ async function verifyAccessibilityAndLayout(page, nav) {
   await page.mouse.move(0, 0);
 }
 
+async function prepareScreen(page, viewport, theme) {
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.setViewportSize({ width: viewport.width, height: viewport.height });
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.addStyleTag({
+    content:
+      '*,*::before,*::after{animation:none!important;transition:none!important;}html{scrollbar-width:none!important;}html::-webkit-scrollbar{display:none!important;}',
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(0, 0);
+}
+
 for (const viewport of viewports) {
   for (const theme of themes) {
     test(`visual overview ${viewport.name} ${theme}`, async ({ page, portfolio }) => {
@@ -128,6 +143,74 @@ for (const viewport of viewports) {
         caret: 'hide',
         maxDiffPixelRatio: 0.002,
       });
+    });
+
+    test(`visual screens ${viewport.name} ${theme}`, async ({ page, user, portfolio }) => {
+      expect(portfolio.account('Зарплатный')).toBeTruthy();
+      await seedSalaryHistory(user.api, portfolio);
+      const screens = [
+        {
+          name: 'operations',
+          open: async () => {
+            await button(page, 'Операции').click();
+            await expect(page.locator('button.ledger-row').first()).toBeVisible();
+          },
+          fullPage: true,
+        },
+        {
+          name: 'accounts',
+          open: async () => {
+            await button(page, 'Счета').click();
+            await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+          },
+          fullPage: true,
+        },
+        {
+          name: 'calendar',
+          open: async () => {
+            await button(page, 'Прогноз').click();
+            await expect(page.locator('.cal-grid [data-date]').first()).toBeVisible();
+          },
+          fullPage: true,
+        },
+        {
+          name: 'analytics',
+          open: async () => {
+            await page
+              .getByRole('button', { name: 'Аналитика', exact: true })
+              .filter({ visible: true })
+              .last()
+              .click();
+            await expect(page.locator('.figure').first()).toBeVisible();
+          },
+          fullPage: true,
+        },
+        {
+          name: 'operation-form',
+          open: async () => {
+            await page
+              .getByRole('button', { name: 'Операция', exact: true })
+              .filter({ visible: true })
+              .last()
+              .click();
+            await expect(page.locator('dialog[open]')).toBeVisible();
+          },
+          fullPage: false,
+        },
+      ];
+      for (const screen of screens) {
+        await prepareScreen(page, viewport, theme);
+        await screen.open();
+        await page.waitForLoadState('networkidle');
+        await page.evaluate(() => document.fonts.ready);
+        await page.mouse.move(0, 0);
+        await expect(page).toHaveScreenshot(`${screen.name}-${viewport.name}-${theme}.png`, {
+          fullPage: screen.fullPage,
+          animations: 'disabled',
+          caret: 'hide',
+          maxDiffPixelRatio: 0.002,
+        });
+      }
     });
   }
 }

@@ -635,6 +635,10 @@ label:not(.as-of) > .date-field .period-trigger {
     min-width: 44px;
     min-height: 44px;
   }
+  .widget-option .horizon-picker .period-trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .picker-popover .picker-chip,
   .picker-popover .picker-tab,
   .picker-popover .picker-nav-btn,

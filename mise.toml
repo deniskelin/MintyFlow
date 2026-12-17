@@ -50,6 +50,16 @@ run = [
   "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
 ]
 
+[tasks.test-local]
+description = "Проверить локальную установку, интерфейс, PWA и финансовый сценарий"
+tools = { node = "22" }
+run = "node infrastructure/checks/smoke.mjs --profile local"
+
+[tasks.test-production]
+description = "Проверить продакшен: TLS, API, БД, версию, интерфейс, PWA и изолированный аккаунт"
+tools = { node = "22" }
+run = "node infrastructure/checks/smoke.mjs --profile production"
+
 [tasks.https]
 description = "Запустить HTTPS через встроенный Caddy для MINTYFLOW_HOST"
 run = "docker compose -f compose.yaml -f compose.https.yaml up --detach --wait --wait-timeout 120"

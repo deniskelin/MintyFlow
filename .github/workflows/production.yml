@@ -108,3 +108,13 @@ jobs:
           { echo "$TAG"; echo "$expected"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
             "${remote[@]}"
           curl -fsS --retry 5 --max-time 15 https://fiiiiig.mooo.com/api/health | grep -q '"database":"ok"'
+      - uses: actions/setup-node@8ccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Проверить установку после развёртывания
+        if: needs.release.outputs.tag != 'preflight'
+        env:
+          MINTYFLOW_SMOKE_EMAIL: ${{ secrets.MINTYFLOW_SMOKE_EMAIL }}
+          MINTYFLOW_SMOKE_PASSWORD: ${{ secrets.MINTYFLOW_SMOKE_PASSWORD }}
+          EXPECTED_VERSION: ${{ needs.release.outputs.tag }}
+        run: node infrastructure/checks/smoke.mjs --profile production --expected-version "$EXPECTED_VERSION"

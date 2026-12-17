@@ -51,6 +51,7 @@ COPY --from=api-deps /runtime/node_modules ./node_modules
 COPY --from=api-deps /runtime/apps/api/node_modules ./apps/api/node_modules
 COPY --from=api-build /workspace/packages/core /app/packages/core
 COPY --from=api-build /workspace/apps/api/dist ./apps/api/dist
+COPY version.txt ./version.txt
 USER node
 CMD ["node", "apps/api/dist/main.js"]
 
@@ -62,3 +63,4 @@ RUN pnpm --filter @mintyflow/web build
 FROM ${CADDY_IMAGE} AS web
 COPY infrastructure/caddy/Caddyfile infrastructure/caddy/https.Caddyfile /etc/caddy/
 COPY --from=web-build /workspace/apps/web/dist /srv
+COPY version.txt /srv/version.txt

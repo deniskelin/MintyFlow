@@ -1,0 +1,305 @@
+import { Logger } from '@nestjs/common';
+import { project } from '@mintyflow/core';
+import { Database } from './database.js';
+import { accessible } from './portfolio-access.js';
+import { operationQuery, typeQuery } from './accounts.js';
+import { creditReport } from './credit.js';
+import { today } from './schedule.js';
+import { mergeEvents, quietNow, type NotificationEvents } from './telegram-config.js';
+import type { Prisma } from './generated/prisma/client.js';
+
+type Tx = Prisma.TransactionClient;
+
+function addDays(date: string, days: number) {
+  return new Date(Date.parse(date + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+}
+
+function money(value: bigint) {
+  const negative = value < 0n;
+  const digits = (negative ? -value : value).toString().padStart(3, '0');
+  const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const fraction = digits.slice(-2);
+  return (negative ? '−' : '') + whole + (fraction === '00' ? '' : ',' + fraction) + ' ₽';
+}
+
+const kindNames: Record<string, string> = {
+  INCOME: 'Доход',
+  EXPENSE: 'Расход',
+  TRANSFER_OUT: 'Перевод',
+  TRANSFER_IN: 'Перевод',
+  FEE: 'Комиссия',
+  INTEREST: 'Проценты',
+  REFUND: 'Возврат',
+  ADJUST_UP: 'Корректировка',
+  ADJUST_DOWN: 'Корректировка',
+};
+const creditAlertsText: Record<string, string> = {
+  PAYMENT: 'напоминание о платеже',
+  GRACE: 'заканчивается льготный период',
+  SHORT: 'не хватает средств на платёж',
+  CAP: 'превышен лимит снятия без комиссии',
+  LIMIT: 'заканчивается доступный лимит',
+  BLOCK: 'повторное снятие заблокировано',
+  CHANGE: 'план погашения изменился',
+  OVERDUE: 'платёж просрочен',
+};
+
+type DeliveryData = {
+  userId: string;
+  portfolioId: string;
+  chatId: string;
+  kind: string;
+  dedupeKey: string;
+  text: string;
+};
+
+type OpenOperation = {
+  id: string;
+  kind: string;
+  name: string;
+  due: string;
+  group: string | null;
+  creditKey: string | null;
+  amount: bigint;
+  closed: boolean;
+  cancelled: boolean;
+  payments: { amount: bigint }[];
+};
+
+function outstanding(row: OpenOperation) {
+  const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
+  return row.closed || row.cancelled || paid >= row.amount ? 0n : row.amount - paid;
+}
+
+async function portfolioDeliveries(
+  tx: Tx,
+  userId: string,
+  chatId: string,
+  portfolio: { id: string; name: string },
+  events: NotificationEvents,
+  day: string,
+): Promise<DeliveryData[]> {
+  const deliveries: DeliveryData[] = [];
+  const base = { userId, portfolioId: portfolio.id, chatId };
+  const operations = await tx.operation.findMany({
+    where: {
+      portfolioId: portfolio.id,
+      purgeAt: null,
+      suspended: false,
+      closed: false,
+      cancelled: false,
+      creditKey: null,
+    },
+    select: {
+      id: true,
+      kind: true,
+      name: true,
+      due: true,
+      group: true,
+      creditKey: true,
+      amount: true,
+      closed: true,
+      cancelled: true,
+      payments: { select: { amount: true } },
+    },
+    orderBy: [{ due: 'asc' }, { position: 'asc' }],
+  });
+  const representatives = new Map<string, OpenOperation>();
+  for (const row of operations) {
+    if (outstanding(row) <= 0n) continue;
+    const key = row.group ?? row.id;
+    const current = representatives.get(key);
+    if (!current || (row.kind === 'TRANSFER_OUT' && current.kind !== 'TRANSFER_OUT')) representatives.set(key, row);
+  }
+  const open = [...representatives.values()];
+  const upcomingEnd = addDays(day, events.upcoming.daysBefore);
+  if (events.upcoming.enabled) {
+    for (const row of open) {
+      if (row.due < day || row.due > upcomingEnd) continue;
+      deliveries.push({
+        ...base,
+        kind: 'upcoming',
+        dedupeKey: `upcoming:${userId}:${portfolio.id}:${row.id}:${row.due}`,
+        text: [
+          `Скоро платёж · «${portfolio.name}»`,
+          `${row.name || kindNames[row.kind] || 'Платёж'} — ${money(outstanding(row))}`,
+          `Срок: ${row.due}`,
+        ].join('\n'),
+      });
+    }
+  }
+  if (events.overdue.enabled) {
+    for (const row of open) {
+      if (row.due >= day) continue;
+      deliveries.push({
+        ...base,
+        kind: 'overdue',
+        dedupeKey: `overdue:${userId}:${portfolio.id}:${row.id}:${row.due}`,
+        text: [
+          `Просрочен платёж · «${portfolio.name}»`,
+          `${row.name || kindNames[row.kind] || 'Платёж'} — ${money(outstanding(row))}`,
+          `Срок был: ${row.due}`,
+        ].join('\n'),
+      });
+    }
+  }
+  if (events.cashGap.enabled) {
+    const data = await tx.portfolio.findFirst({
+      where: { id: portfolio.id },
+      select: { types: typeQuery, operations: operationQuery },
+    });
+    if (data) {
+      const accounts = data.types.flatMap((type) =>
+        type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+      );
+      const days = project(accounts, data.operations, day, 1, day, 'free').slice(0, events.cashGap.daysAhead + 1);
+      const gap = days.find((item) => BigInt(item.freeLow) < 0n);
+      if (gap) {
+        const deficit = -BigInt(gap.freeLow);
+        deliveries.push({
+          ...base,
+          kind: 'cashGap',
+          dedupeKey: `cashGap:${userId}:${portfolio.id}:${gap.date}`,
+          text: [
+            `Кассовый разрыв · «${portfolio.name}»`,
+            `${gap.date}: не хватит ${money(deficit)}`,
+            'План можно поправить в календаре MintyFlow.',
+          ].join('\n'),
+        });
+      }
+    }
+  }
+  if (events.credit.enabled) {
+    const cards = await tx.account.findMany({
+      where: { archivedOn: null, type: { base: 'CREDIT', portfolioId: portfolio.id } },
+      orderBy: { id: 'asc' },
+    });
+    for (const card of cards) {
+      if (card.credit == null) continue;
+      const report = await creditReport(tx, portfolio.id, card);
+      const bill = report.bills.find((item) => BigInt(item.paid) < BigInt(item.amount));
+      const due = bill?.due ?? day.slice(0, 7);
+      for (const alert of report.alerts) {
+        const label = creditAlertsText[alert];
+        if (!label) continue;
+        const remaining = bill ? BigInt(bill.amount) - BigInt(bill.paid) : 0n;
+        const lines = [`Кредитный счёт · «${portfolio.name}»`, `${card.name}: ${label}`];
+        if (bill) lines.push(`К ${bill.due}: ${money(remaining)}`);
+        deliveries.push({
+          ...base,
+          kind: 'credit',
+          dedupeKey: `credit:${userId}:${portfolio.id}:${card.id}:${alert}:${alert === 'CHANGE' ? day : due}`,
+          text: lines.join('\n'),
+        });
+      }
+    }
+  }
+  return deliveries;
+}
+
+export async function generateDeliveries(db: Database, now = new Date()) {
+  const day = today();
+  const accounts = await db.telegramAccount.findMany({ select: { userId: true, chatId: true } });
+  for (const link of accounts) {
+    const settings = await db.telegramSettings.findUnique({ where: { userId: link.userId } });
+    if (!settings?.enabled) continue;
+    if (quietNow(now, settings.timezone, settings.quietStart, settings.quietEnd)) continue;
+    const portfolios = await db.portfolio.findMany({
+      where: { ...accessible(link.userId), archived: false },
+      select: { id: true, name: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    if (!portfolios.length) continue;
+    const overrides = await db.telegramPortfolioSettings.findMany({ where: { userId: link.userId } });
+    try {
+      await db.$transaction(
+        async (tx) => {
+          const deliveries: DeliveryData[] = [];
+          for (const portfolio of portfolios) {
+            const override = overrides.find((item) => item.portfolioId === portfolio.id);
+            if (override && !override.enabled) continue;
+            const events = mergeEvents(settings.events, override?.events);
+            deliveries.push(...(await portfolioDeliveries(tx, link.userId, link.chatId, portfolio, events, day)));
+          }
+          if (deliveries.length) await tx.telegramDelivery.createMany({ data: deliveries, skipDuplicates: true });
+        },
+        { timeout: 20000 },
+      );
+    } catch (error) {
+      Logger.error(
+        'Не удалось подготовить Telegram-уведомления',
+        error instanceof Error ? error.name : 'Error',
+        'TelegramDelivery',
+      );
+    }
+  }
+}
+
+export async function claimDeliveries(db: Database, limit = 50) {
+  const now = new Date();
+  await db.telegramDelivery.updateMany({
+    where: { status: 'SENDING', lockedUntil: { lt: now } },
+    data: { status: 'PENDING', lockedUntil: null },
+  });
+  const rows = await db.$transaction(async (tx) => {
+    const pending = await tx.telegramDelivery.findMany({
+      where: {
+        status: 'PENDING',
+        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+      },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+    if (!pending.length) return [];
+    const valid = [];
+    for (const item of pending) {
+      const link = await tx.telegramAccount.findUnique({ where: { userId: item.userId } });
+      const portfolioAllowed =
+        !item.portfolioId ||
+        !!(await tx.portfolio.findFirst({
+          where: { id: item.portfolioId, ...accessible(item.userId), archived: false },
+          select: { id: true },
+        }));
+      if (!link || link.chatId !== item.chatId || !portfolioAllowed) {
+        await tx.telegramDelivery.update({
+          where: { id: item.id },
+          data: { status: 'FAILED', error: 'Доступ или привязка изменились', lockedUntil: null },
+        });
+        continue;
+      }
+      valid.push(item);
+    }
+    if (!valid.length) return [];
+    await tx.telegramDelivery.updateMany({
+      where: { id: { in: valid.map((item) => item.id) }, status: 'PENDING' },
+      data: { status: 'SENDING', lockedUntil: new Date(now.getTime() + 120_000) },
+    });
+    return valid;
+  });
+  return rows.map(({ id, chatId, kind, text }) => ({ id, chatId, kind, text }));
+}
+
+export async function recordDelivery(db: Database, id: string, ok: boolean, error?: string) {
+  const delivery = await db.telegramDelivery.findUnique({ where: { id } });
+  if (!delivery || delivery.status === 'SENT' || delivery.status === 'FAILED') return { updated: false };
+  if (ok) {
+    await db.telegramDelivery.update({
+      where: { id },
+      data: { status: 'SENT', sentAt: new Date(), lockedUntil: null, error: null },
+    });
+    return { updated: true };
+  }
+  const attempts = delivery.attempts + 1;
+  const failed = attempts >= 5;
+  await db.telegramDelivery.update({
+    where: { id },
+    data: {
+      status: failed ? 'FAILED' : 'PENDING',
+      attempts,
+      error: (error || 'Telegram API error').replace(/\s+/g, ' ').slice(0, 300),
+      lockedUntil: null,
+      nextAttemptAt: failed ? null : new Date(Date.now() + Math.min(3600, 60 * attempts) * 1000),
+    },
+  });
+  return { updated: true };
+}

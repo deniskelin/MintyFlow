@@ -5,10 +5,21 @@ import { canUseKey, keyLogin, request, ResetPassword, Security } from './securit
 import { Devices, Locked } from './devices';
 import { Workspace } from './workspace';
 import { Dialog, clearInvite } from './finance';
+import {
+  shouldTelegramAutoAuth,
+  suppressTelegramAutoAuth,
+  TelegramLoginButton,
+  TelegramSettingsPanel,
+  telegramWebAppAuth,
+} from './telegram';
 
 type Session =
   | { user: null; registrationOpen: boolean; locked?: boolean }
-  | { user: { id: string; email: string; isAdmin: boolean }; expiresAt: string; trustedUntil?: string };
+  | {
+      user: { id: string; email: string | null; isAdmin: boolean };
+      expiresAt: string;
+      trustedUntil?: string;
+    };
 
 function Credentials({
   first,
@@ -27,6 +38,49 @@ function Credentials({
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [tgState, setTgState] = useState<'form' | 'checking' | 'unlinked'>(() =>
+    shouldTelegramAutoAuth() ? 'checking' : 'form',
+  );
+  const [tgProfile, setTgProfile] = useState<{ username?: string | null; firstName?: string | null }>({});
+  const tgStarted = useRef(false);
+
+  useEffect(() => {
+    if (!shouldTelegramAutoAuth() || tgStarted.current) return;
+    tgStarted.current = true;
+    let active = true;
+    telegramWebAppAuth(false, invite)
+      .then((result) => {
+        if (!active || !result) return;
+        if (result.response.ok && result.data?.user) onSession(result.data);
+        else if (result.response.ok && result.data?.status === 'unlinked') {
+          setTgProfile(result.data.telegram ?? {});
+          setTgState('unlinked');
+        } else setTgState('form');
+      })
+      .catch(() => {
+        if (active) setTgState('form');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function createTelegram() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await telegramWebAppAuth(true, invite);
+      if (!result) return setTgState('form');
+      if (result.response.ok && result.data?.user) onSession(result.data);
+      else if (result.response.status === 409) setError(ru.telegramClosed);
+      else if (result.response.status === 410) setError(ru.expiredInvite);
+      else setError(ru.connectionError);
+    } catch {
+      setError(ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function useKey() {
     setBusy(true);
@@ -89,6 +143,46 @@ function Credentials({
           setError('');
         }}
       />
+    );
+  if (tgState === 'checking')
+    return (
+      <p role="status" className="tg-login-check">
+        {ru.wait}
+      </p>
+    );
+  if (tgState === 'unlinked')
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void createTelegram();
+        }}
+      >
+        <h1>{ru.telegramUnlinkedTitle}</h1>
+        <p>{ru.telegramUnlinkedHint}</p>
+        {tgProfile.username && (
+          <p>
+            Telegram: <strong>@{tgProfile.username}</strong>
+          </p>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button disabled={busy}>{busy ? ru.wait : ru.telegramCreate}</button>
+        <button
+          type="button"
+          className="plain"
+          disabled={busy}
+          onClick={() => {
+            setError('');
+            setTgState('form');
+          }}
+        >
+          {ru.telegramHaveAccount}
+        </button>
+      </form>
     );
   return (
     <form onSubmit={submit}>
@@ -170,11 +264,69 @@ function Credentials({
           {ru.passkeyLogin}
         </button>
       )}
+      {!register && <TelegramLoginButton onSession={onSession} />}
       {!register && (
         <button type="button" className="plain" disabled={busy} onClick={() => setReset(true)}>
           {ru.reset}
         </button>
       )}
+    </form>
+  );
+}
+
+function CredentialsSetup({ back, onSaved }: { back: () => void; onSaved: () => Promise<void> }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    if (values.password !== values.repeat) return setError(ru.mismatch);
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/auth/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: values.email, password: values.password }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(typeof body?.message === 'string' ? body.message : ru.connectionError);
+      }
+      await onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit}>
+      <h1>{ru.telegramCredentialsTitle}</h1>
+      <p>{ru.telegramCredentialsHint}</p>
+      <label>
+        {ru.email}
+        <input name="email" type="email" autoComplete="username" required maxLength={254} />
+      </label>
+      <label>
+        {ru.password}
+        <input name="password" type="password" autoComplete="new-password" minLength={15} required />
+      </label>
+      <small>{ru.passwordHint}</small>
+      <label>
+        {ru.repeatPassword}
+        <input name="repeat" type="password" autoComplete="new-password" required />
+      </label>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <button disabled={busy}>{busy ? ru.wait : ru.save}</button>
+      <button type="button" className="plain" disabled={busy} onClick={back}>
+        {ru.cancel}
+      </button>
     </form>
   );
 }
@@ -189,7 +341,7 @@ export function Access({ children }: { children: ReactNode }) {
   }, []);
   const install = useInstall();
   const [profile, setProfile] = useState(false);
-  const [screen, setScreen] = useState<'account' | 'security' | 'devices'>('account');
+  const [screen, setScreen] = useState<'account' | 'security' | 'devices' | 'telegram' | 'credentials'>('account');
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -314,6 +466,7 @@ export function Access({ children }: { children: ReactNode }) {
 
   async function logout() {
     signingOut.current = true;
+    suppressTelegramAutoAuth();
     ++revision.current;
     setBusy(true);
     try {
@@ -355,11 +508,11 @@ export function Access({ children }: { children: ReactNode }) {
     );
   if (!session.user && session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
   if (!session.user) return <Credentials first={session.registrationOpen} invite={invite} onSession={setSession} />;
-  if (screen === 'security') return <Security key={session.user.email} back={() => setScreen('account')} />;
+  if (screen === 'security') return <Security key={session.user.id} back={() => setScreen('account')} />;
   if (screen === 'devices')
     return (
       <Devices
-        key={session.user.email}
+        key={session.user.id}
         back={() => setScreen('account')}
         onChange={() => {
           setScreen('account');
@@ -367,6 +520,28 @@ export function Access({ children }: { children: ReactNode }) {
         }}
       />
     );
+  if (screen === 'telegram')
+    return (
+      <TelegramSettingsPanel
+        key={session.user.id}
+        user={session.user}
+        back={() => setScreen('account')}
+        refreshSession={async () => {
+          await refresh(true);
+        }}
+      />
+    );
+  if (screen === 'credentials')
+    return (
+      <CredentialsSetup
+        back={() => setScreen('account')}
+        onSaved={async () => {
+          await refresh(true);
+          setScreen('account');
+        }}
+      />
+    );
+  const accountLabel = session.user.email ?? ru.telegramAccount;
   return (
     <div className="workspace">
       <div className="topline">
@@ -377,18 +552,18 @@ export function Access({ children }: { children: ReactNode }) {
         {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
         <button
           className="profile secondary"
-          aria-label={`${session.user.email} — ${ru.account}`}
+          aria-label={`${accountLabel} — ${ru.account}`}
           onClick={() => setProfile(true)}
         >
-          {session.user.email}
+          {accountLabel}
         </button>
       </div>
-      <Workspace viewerId={session.user.id} key={session.user.email} invite={invite} />
+      <Workspace viewerId={session.user.id} key={session.user.id} invite={invite} />
       {profile && (
         <Dialog close={() => setProfile(false)}>
           <div className="account">
             <h1>{ru.account}</h1>
-            <p className="email">{session.user.email}</p>
+            <p className="email">{accountLabel}</p>
             {error && (
               <p role="alert" className="error">
                 {error}
@@ -416,6 +591,26 @@ export function Access({ children }: { children: ReactNode }) {
               }}
             >
               {ru.devices}
+            </button>
+            {!session.user.email && (
+              <button
+                className="secondary key-login"
+                onClick={() => {
+                  setProfile(false);
+                  setScreen('credentials');
+                }}
+              >
+                {ru.telegramAddCredentials}
+              </button>
+            )}
+            <button
+              className="secondary key-login"
+              onClick={() => {
+                setProfile(false);
+                setScreen('telegram');
+              }}
+            >
+              {ru.telegram}
             </button>
             {install}
             <button data-end-session className="plain" disabled={busy} onClick={logout}>

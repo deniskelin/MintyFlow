@@ -2,6 +2,9 @@ services:
   api:
     environment:
       APP_ORIGIN: https://${MINTYFLOW_HOST:?Set MINTYFLOW_HOST to the HTTPS hostname}
+  telegram:
+    environment:
+      APP_ORIGIN: https://${MINTYFLOW_HOST:?Set MINTYFLOW_HOST to the HTTPS hostname}
   web:
     # Внешний прокси читает статику из тома. Встроенный Caddy не запускается.
     command: ["sh", "-ec", "cp -R /srv/. /export/"]

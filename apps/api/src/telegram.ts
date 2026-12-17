@@ -1,0 +1,201 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Access, AuthGuard, tokenHash } from './access.js';
+import { Database } from './database.js';
+import { accessible } from './portfolio-access.js';
+import {
+  botToken,
+  defaultNotificationEvents,
+  mergeEvents,
+  parseEventsInput,
+  validClock,
+  validTimezone,
+} from './telegram-config.js';
+
+async function botUsername(db: Database) {
+  const info = await db.telegramBotInfo.findUnique({ where: { id: 1 } });
+  return info?.username ?? process.env.TELEGRAM_BOT_USERNAME?.trim() ?? null;
+}
+
+function eventsOverrides(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  return Object.values(raw).some(
+    (item) => item && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).length > 0,
+  );
+}
+
+async function settingsView(db: Database, userId: string) {
+  const [account, settings, portfolios, overrides] = await Promise.all([
+    db.telegramAccount.findUnique({ where: { userId } }),
+    db.telegramSettings.findUnique({ where: { userId } }),
+    db.portfolio.findMany({
+      where: { ...accessible(userId), archived: false },
+      select: { id: true, name: true, ownerId: true, members: { where: { userId }, select: { role: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    db.telegramPortfolioSettings.findMany({ where: { userId } }),
+  ]);
+  const username = await botUsername(db);
+  return {
+    available: !!botToken(),
+    botUsername: username,
+    account: account
+      ? {
+          telegramId: account.telegramId,
+          username: account.username,
+          firstName: account.firstName,
+          linkedAt: account.linkedAt,
+        }
+      : null,
+    settings: {
+      enabled: settings?.enabled ?? false,
+      quietStart: settings?.quietStart ?? null,
+      quietEnd: settings?.quietEnd ?? null,
+      timezone: settings?.timezone ?? 'Europe/Moscow',
+      events: mergeEvents(settings?.events),
+    },
+    eventDefaults: defaultNotificationEvents,
+    portfolios: portfolios.map((portfolio) => {
+      const override = overrides.find((item) => item.portfolioId === portfolio.id);
+      return {
+        id: portfolio.id,
+        name: portfolio.name,
+        role: portfolio.ownerId === userId ? 'OWNER' : (portfolio.members[0]?.role ?? 'VIEWER'),
+        enabled: override?.enabled ?? true,
+        custom: override ? eventsOverrides(override.events) : false,
+        events: mergeEvents(settings?.events, override?.events),
+      };
+    }),
+  };
+}
+
+@Controller('api/telegram')
+@UseGuards(AuthGuard)
+export class TelegramController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
+
+  @Get('config')
+  async config() {
+    return { enabled: !!botToken(), botUsername: await botUsername(this.db) };
+  }
+
+  @Get()
+  async get(@Headers('cookie') cookie: string) {
+    const { userId } = await this.access.require(cookie);
+    return settingsView(this.db, userId);
+  }
+
+  @Post('link-token')
+  async linkToken(@Headers('cookie') cookie: string) {
+    const { userId } = await this.access.require(cookie);
+    this.access.limit('telegram-link:' + userId);
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 15 * 60_000);
+    await this.db.$transaction([
+      this.db.telegramLinkToken.deleteMany({
+        where: { userId, OR: [{ expiresAt: { lte: new Date() } }, { usedAt: { not: null } }] },
+      }),
+      this.db.telegramLinkToken.create({
+        data: { tokenHash: tokenHash(token), userId, kind: 'LINK', expiresAt },
+      }),
+    ]);
+    const username = await botUsername(this.db);
+    return {
+      token,
+      expiresAt,
+      botUsername: username,
+      deepLink: username ? `https://t.me/${username}?start=link_${token}` : null,
+    };
+  }
+
+  @Post('unlink')
+  @HttpCode(204)
+  async unlink(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    const session = await this.access.confirm(cookie, body);
+    if (!session.user.passwordHash)
+      throw new ConflictException('Сначала задайте email и пароль, чтобы не потерять доступ к аккаунту.');
+    await this.db.$transaction([
+      this.db.telegramAccount.deleteMany({ where: { userId: session.userId } }),
+      this.db.telegramDelivery.deleteMany({ where: { userId: session.userId } }),
+    ]);
+  }
+
+  @Post('settings')
+  @HttpCode(204)
+  async saveSettings(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    const { userId } = await this.access.require(cookie);
+    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const current = await this.db.telegramSettings.findUnique({ where: { userId } });
+    const enabled = input.enabled === undefined ? (current?.enabled ?? false) : input.enabled;
+    if (typeof enabled !== 'boolean') throw new BadRequestException('Некорректный переключатель уведомлений.');
+    const quietStart = 'quietStart' in input ? validClock(input.quietStart) : (current?.quietStart ?? null);
+    const quietEnd = 'quietEnd' in input ? validClock(input.quietEnd) : (current?.quietEnd ?? null);
+    if (!!quietStart !== !!quietEnd)
+      throw new BadRequestException('Укажите и начало, и конец тихих часов, либо очистите оба поля.');
+    const timezone = 'timezone' in input ? validTimezone(input.timezone) : (current?.timezone ?? 'Europe/Moscow');
+    const events = input.events === undefined ? (current?.events ?? {}) : parseEventsInput(input.events);
+    // Пустой ввод событий очищает сохранённые переопределения.
+    const data = {
+      enabled,
+      quietStart,
+      quietEnd,
+      timezone,
+      events: Object.keys(events).length ? events : {},
+    };
+    await this.db.telegramSettings.upsert({
+      where: { userId },
+      create: { userId, ...data },
+      update: data,
+    });
+    if (!enabled) await this.db.telegramDelivery.deleteMany({ where: { userId, status: { not: 'SENT' } } });
+  }
+
+  @Post('portfolios/:id')
+  @HttpCode(204)
+  async savePortfolio(
+    @Headers('cookie') cookie: string,
+    @Param('id', ParseUUIDPipe) portfolioId: string,
+    @Body() body: unknown,
+  ) {
+    const { userId } = await this.access.require(cookie);
+    const portfolio = await this.db.portfolio.findFirst({
+      where: { id: portfolioId, ...accessible(userId), archived: false },
+      select: { id: true },
+    });
+    if (!portfolio) throw new NotFoundException();
+    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const current = await this.db.telegramPortfolioSettings.findUnique({
+      where: { userId_portfolioId: { userId, portfolioId } },
+    });
+    const enabled = input.enabled === undefined ? (current?.enabled ?? true) : input.enabled;
+    if (typeof enabled !== 'boolean') throw new BadRequestException('Некорректный переключатель уведомлений.');
+    let events = current?.events ?? {};
+    if (input.custom === false) events = {};
+    else if (input.events !== undefined) events = parseEventsInput(input.events);
+    await this.db.telegramPortfolioSettings.upsert({
+      where: { userId_portfolioId: { userId, portfolioId } },
+      create: { userId, portfolioId, enabled, events },
+      update: { enabled, events },
+    });
+    if (!enabled)
+      await this.db.telegramDelivery.deleteMany({
+        where: { userId, portfolioId, status: { not: 'SENT' } },
+      });
+  }
+}

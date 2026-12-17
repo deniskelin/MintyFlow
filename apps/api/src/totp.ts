@@ -6,9 +6,9 @@ import { Secret, TOTP } from 'otpauth';
 const key = readFileSync(process.env.TOTP_KEY_FILE!);
 if (key.length !== 32) throw new Error('Invalid TOTP key');
 
-export function provision(userId: string, email: string) {
+export function provision(userId: string, email: string | null) {
   const secret = new Secret({ size: 20 });
-  const otp = new TOTP({ issuer: 'MintyFlow', label: email, secret });
+  const otp = new TOTP({ issuer: 'MintyFlow', label: email ?? userId, secret });
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(userId));

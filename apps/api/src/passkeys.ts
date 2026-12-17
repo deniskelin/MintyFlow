@@ -79,7 +79,7 @@ export class PasskeysController {
     const options = await generateRegistrationOptions({
       rpName: 'MintyFlow',
       rpID,
-      userName: session.user.email,
+      userName: session.user.email ?? session.userId,
       userID: new TextEncoder().encode(session.userId),
       excludeCredentials: keys,
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },

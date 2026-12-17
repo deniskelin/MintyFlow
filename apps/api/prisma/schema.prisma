@@ -19,8 +19,8 @@ model User {
   series RecurringSeries[]
   changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid
-  email        String    @unique
-  passwordHash String
+  email        String?   @unique
+  passwordHash String?
   isAdmin      Boolean   @default(false)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   sessions     Session[]
@@ -35,6 +35,96 @@ model User {
   payments     Payment[]
   memberships  Membership[]
   selection    String[] @default([]) @db.Uuid
+  telegramAccount TelegramAccount?
+  telegramSettings TelegramSettings?
+  telegramPortfolios TelegramPortfolioSettings[]
+}
+
+model TelegramAccount {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @unique @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  telegramId String    @unique
+  chatId     String
+  username   String?
+  firstName  String?
+  linkedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime? @db.Timestamptz(3)
+}
+
+model TelegramSettings {
+  userId     String   @id @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled    Boolean  @default(false)
+  quietStart String?
+  quietEnd   String?
+  timezone   String   @default("Europe/Moscow")
+  events     Json     @default("{}")
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model TelegramPortfolioSettings {
+  userId      String    @db.Uuid
+  portfolioId String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  enabled     Boolean   @default(true)
+  events      Json      @default("{}")
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@id([userId, portfolioId])
+  @@index([portfolioId])
+}
+
+model TelegramLinkToken {
+  tokenHash String    @id
+  userId    String    @db.Uuid
+  kind      String
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model TelegramLoginRequest {
+  tokenHash  String    @id
+  status     String    @default("PENDING")
+  userId     String?   @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  approvedAt DateTime? @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model TelegramBotInfo {
+  id        Int      @id
+  username  String
+  botId     String
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model TelegramDelivery {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  portfolioId   String?   @db.Uuid
+  chatId        String
+  kind          String
+  dedupeKey     String    @unique
+  text          String
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime? @db.Timestamptz(3)
+  lockedUntil   DateTime? @db.Timestamptz(3)
+  error         String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  sentAt        DateTime? @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([userId])
 }
 
 model Portfolio {
@@ -59,6 +149,7 @@ model Portfolio {
   types      AccountType[]
   archived   Boolean @default(false)
   purgeAt    DateTime? @db.Timestamptz(3)
+  telegramSettings TelegramPortfolioSettings[]
 
   @@index([ownerId])
   @@index([purgeAt])

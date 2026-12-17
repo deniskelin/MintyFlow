@@ -24,6 +24,9 @@ import { ExchangeController } from './exchange.js';
 import { AnalyticsController } from './analytics.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
+import { TelegramController } from './telegram.js';
+import { TelegramInternalController } from './telegram-internal.js';
+import { TelegramAuthController } from './telegram-auth.js';
 
 const version = readFileSync(resolve(__dirname, '../../../version.txt'), 'utf8').trim();
 
@@ -64,6 +67,9 @@ class HealthController {
     MovesController,
     AnalyticsController,
     ExchangeController,
+    TelegramController,
+    TelegramInternalController,
+    TelegramAuthController,
   ],
   providers: [Database, Access, { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor }],
 })

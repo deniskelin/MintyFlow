@@ -40,7 +40,9 @@ load_previous() {
   (cd "$path" && sha256sum --check --quiet manifest.sha256)
   cmp current.env "$path/images.env"
   # Относительные пути к секретам остаются привязаны к корню установки.
-  previous=(docker compose --project-directory . -f "$path/compose.yaml" --env-file "$path/images.env")
+  previous_profile=()
+  if [[ -s secrets/telegram-token ]]; then previous_profile=(--profile telegram); fi
+  previous=(docker compose --project-directory . -f "$path/compose.yaml" --env-file "$path/images.env" "${previous_profile[@]}")
 }
 
 previous_schema_ready() {

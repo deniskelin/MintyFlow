@@ -21,3 +21,6 @@ services:
           ignore: [generated/]
         - action: rebuild
           path: ./packages/core/src
+  telegram:
+    environment:
+      APP_ORIGIN: http://127.0.0.1:4174

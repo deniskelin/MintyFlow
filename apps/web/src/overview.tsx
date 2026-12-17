@@ -34,6 +34,7 @@ export function Overview({
   resetWorkingPeriod: () => void;
 }) {
   const active = data.portfolios.filter((item) => !item.archived);
+  const selectedActive = active.filter((p) => data.selection.includes(p.id));
   const [selection, setSelection] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -98,13 +99,12 @@ export function Overview({
       ) : (
         <>
           <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date }} />
-          <CreditSummary date={date} items={active.filter((p) => data.selection.includes(p.id))} />
-          <section className="sheet">
-            <h2>{ru.flags.free}</h2>
-            {!data.selection.length && <p>{ru.noSelection}</p>}
-            {active
-              .filter((p) => data.selection.includes(p.id))
-              .map((p) => {
+          <CreditSummary date={date} items={selectedActive} />
+          {selectedActive.length !== 1 && (
+            <section className="sheet">
+              <h2>{ru.flags.free}</h2>
+              {!data.selection.length && <p>{ru.noSelection}</p>}
+              {selectedActive.map((p) => {
                 const free = BigInt(p.totals.free);
                 const warning = free < 0n ? ru.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
                 return (
@@ -117,7 +117,8 @@ export function Overview({
                   </button>
                 );
               })}
-          </section>
+            </section>
+          )}
         </>
       )}
       {selection && (

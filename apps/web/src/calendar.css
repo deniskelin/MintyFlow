@@ -385,14 +385,15 @@
   }
   .cal-cell .cal-pick {
     min-height: 62px;
-    padding: 5px 2px;
+    padding: 5px 1px;
     text-align: center;
     align-items: center;
-    gap: 2px;
-    font-size: clamp(10px, 2.7vw, 12px);
+    gap: 3px;
+    font-size: 12px;
   }
   .cal-cell .cal-plus,
-  .cal-changes {
+  .cal-changes,
+  .cal-cell .cal-low {
     display: none;
   }
   .cal-cell {
@@ -413,7 +414,7 @@
     background: var(--accent);
   }
   .cal-move[data-direction='down'] {
-    background: #df3440;
+    background: repeating-linear-gradient(90deg, #df3440 0 4px, transparent 4px 6px);
   }
   .cal-year {
     grid-template-columns: repeat(2, minmax(0, 1fr));

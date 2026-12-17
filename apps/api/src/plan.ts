@@ -6,6 +6,8 @@ import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
 
+// Модуль PortfolioPlan: серии и кредиты актуализируются в транзакции мутации.
+// Затронутым считается каждый портфель, заблокированный через lock().
 export async function actualizePlan(tx: Tx, portfolioId: string) {
   const portfolio = await tx.portfolio.findUnique({
     where: { id: portfolioId },
@@ -16,17 +18,14 @@ export async function actualizePlan(tx: Tx, portfolioId: string) {
   await actualizeCredits(tx, portfolioId);
 }
 
-export async function writePortfolios<T>(
-  db: Database,
-  fn: (tx: Tx) => Promise<T>,
-  options?: { timeout?: number },
-): Promise<T> {
+// Шов записи: обработчик мутирует данные, а шов актуализирует план затронутых портфелей до коммита.
+export async function writePortfolios<T>(db: Database, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.$transaction(
     async (tx) => {
       const result = await fn(tx);
       for (const id of touchedPortfolios(tx)) await actualizePlan(tx, id);
       return result;
     },
-    { timeout: options?.timeout ?? 20000 },
+    { timeout: 20000 },
   );
 }

@@ -13,7 +13,8 @@ import {
 import { isDeepStrictEqual } from 'node:util';
 import { today } from './schedule.js';
 import { randomUUID } from 'node:crypto';
-import { drawsPlan, validateDraws } from './draws.js';
+import { planDraws, validateDraws, type DrawsReport } from './draws.js';
+import { deferredWrites, type DeferredWrites } from './writes.js';
 import {
   estimatedInterest,
   creditAlerts,
@@ -184,7 +185,8 @@ function eventsFor(account: Account, t: Policy, rows: Row[]) {
   }
   return events;
 }
-function paymentWrites(
+function schedulePaymentWrites(
+  writes: DeferredWrites,
   portfolioId: string,
   account: Account,
   t: Policy,
@@ -196,17 +198,16 @@ function paymentWrites(
   const creditKey = account.id + '/' + due;
   const linked = rows.find((o) => o.creditKey === creditKey && o.kind === 'TRANSFER_IN' && !o.closed);
   if (linked) {
-    if (linked.cancelled || linked.purgeAt) return [];
+    if (linked.cancelled || linked.purgeAt) return;
     const total = value + progress(linked).paid;
     const group = linked.group!;
-    const writes: ((tx: Tx) => Promise<void>)[] = [];
     if (value && linked.planned !== paymentDate && linked.due === linked.planned)
-      writes.push(async (tx) => {
+      writes.add(async (tx) => {
         await tx.operation.updateMany({ where: { group }, data: { planned: paymentDate, due: paymentDate } });
       });
     if (!value) {
       if (!linked.suspended)
-        writes.push(async (tx) => {
+        writes.add(async (tx) => {
           await tx.operation.updateMany({
             where: { group },
             data: linked.payments.length ? { closed: true } : { suspended: true },
@@ -214,17 +215,18 @@ function paymentWrites(
         });
     } else {
       if (linked.amount !== total || linked.suspended)
-        writes.push(async (tx) => {
+        writes.add(async (tx) => {
           await tx.operation.updateMany({ where: { group }, data: { amount: total, suspended: false } });
         });
       if (rows.some((o) => o.group === group && o.kind === 'TRANSFER_OUT' && o.accountId !== t.source))
-        writes.push(async (tx) => {
+        writes.add(async (tx) => {
           await tx.operation.updateMany({ where: { group, kind: 'TRANSFER_OUT' }, data: { accountId: t.source } });
         });
     }
-    return writes;
+    return;
   }
-  if (!value || !t.source || rows.some((o) => o.creditKey === creditKey)) return [];
+  if (!value || !t.source || rows.some((o) => o.creditKey === creditKey)) return;
+  const source = t.source;
   const data = {
     creditKey,
     portfolioId,
@@ -237,15 +239,13 @@ function paymentWrites(
     name: '',
     comment: '',
   };
-  return [
-    async (tx: Tx) => {
-      const { position } = await tx.operation.create({
-        data: { ...data, accountId: t.source!, kind: 'TRANSFER_OUT' },
-        select: { position: true },
-      });
-      await tx.operation.create({ data: { ...data, position, accountId: account.id, kind: 'TRANSFER_IN' } });
-    },
-  ];
+  writes.add(async (tx) => {
+    const { position } = await tx.operation.create({
+      data: { ...data, accountId: source, kind: 'TRANSFER_OUT' },
+      select: { position: true },
+    });
+    await tx.operation.create({ data: { ...data, position, accountId: account.id, kind: 'TRANSFER_IN' } });
+  });
 }
 function lastStatement(account: Account) {
   return (account.statements as { date: string; at: string }[]).at(-1);
@@ -302,7 +302,7 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account) {
     ...bills.map((b) => b.due),
     ...rows.filter((o) => o.creditKey?.startsWith(account.id + '/')).map((o) => o.creditKey!.split('/')[1]),
   ]);
-  const writes: ((tx: Tx) => Promise<void>)[] = [];
+  const writes = deferredWrites();
   for (const due of dues) {
     const bill = bills.find((b) => b.due === due);
     const previous = rows.find(
@@ -315,25 +315,34 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account) {
     );
     if (previous && bill && progress(previous).outstanding !== bill.remaining) changed = true;
     const paymentDate = t.strategy === 'MIN' && active?.due === due && t.paymentDue ? t.paymentDue : due;
-    writes.push(
-      ...paymentWrites(
-        portfolioId,
-        account,
-        t,
-        rows,
-        due,
-        t.planning === 'AUTO' && source && source.opening <= paymentDate && bill ? bill.remaining : 0n,
-        paymentDate,
-      ),
+    schedulePaymentWrites(
+      writes,
+      portfolioId,
+      account,
+      t,
+      rows,
+      due,
+      t.planning === 'AUTO' && source && source.opening <= paymentDate && bill ? bill.remaining : 0n,
+      paymentDate,
     );
   }
-  return { t, rows, bills, now, balance, minimum, alerts, costs, changed, writes };
+  const context: CreditContext = { t, rows, bills, now, balance, minimum, alerts, costs, changed, writes };
+  return context;
 }
-function creditResponse(
-  ctx: Awaited<ReturnType<typeof creditContext>>,
-  draws: Awaited<ReturnType<typeof drawsPlan>>['report'],
-  account: Account,
-) {
+type Bill = ReturnType<typeof obligations>[number];
+type CreditContext = {
+  t: Policy;
+  rows: Row[];
+  bills: Bill[];
+  now: string;
+  balance: bigint;
+  minimum: bigint;
+  alerts: string[];
+  costs: { date: string; fee: string; interest: string }[];
+  changed: boolean;
+  writes: DeferredWrites;
+};
+function creditResponse(ctx: CreditContext, draws: DrawsReport, account: Account) {
   const { t, rows, bills, now, balance, minimum, alerts, costs, changed } = ctx;
   return {
     ...draws,
@@ -362,14 +371,14 @@ function creditResponse(
 }
 export async function calculate(tx: Tx, portfolioId: string, account: Account) {
   const ctx = await creditContext(tx, portfolioId, account);
-  for (const write of ctx.writes) await write(tx);
-  const plan = await drawsPlan(tx, portfolioId, account, ctx.t);
-  await plan.apply(tx);
+  await ctx.writes.apply(tx);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t);
+  await plan.writes.apply(tx);
   return creditResponse(ctx, plan.report, account);
 }
 export async function creditReport(tx: Tx, portfolioId: string, account: Account) {
   const ctx = await creditContext(tx, portfolioId, account);
-  const plan = await drawsPlan(tx, portfolioId, account, ctx.t);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t);
   return creditResponse(ctx, plan.report, account);
 }
 export async function actualizeCredits(tx: Tx, portfolioId: string) {

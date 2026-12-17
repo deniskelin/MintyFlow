@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Access, AuthGuard, field } from './access.js';
-import { accessible, lock, recordActor, touch } from './portfolio-access.js';
+import { accessible, lock, recordActor } from './portfolio-access.js';
 import { Database } from './database.js';
 import { writePortfolios } from './plan.js';
 
@@ -76,7 +76,6 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       if (!item || (item.purgeAt && item.purgeAt.getTime() <= now)) throw new NotFoundException();
       if (item.ownerId !== userId) throw new ForbiddenException();
       await recordActor(tx, userId);
-      touch(tx, id);
       if (action === 'RESTORE' && (item.archived || item.purgeAt)) {
         await tx.portfolio.update({ where: { id }, data: { archived: false, purgeAt: null } });
         if (item.purgeAt) {
@@ -92,7 +91,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
             },
             select: { group: true, portfolioId: true },
           });
-          touch(tx, ...peers.map((p) => p.portfolioId));
+          for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
           await tx.operation.updateMany({
             where: { group: { in: peers.map((r) => r.group!) } },
             data: { detached: false },
@@ -115,7 +114,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
           where: { group: { in: own.map((r) => r.group!) }, portfolioId: { not: id } },
           select: { group: true, portfolioId: true },
         });
-        touch(tx, ...peers.map((p) => p.portfolioId));
+        for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
         const group = { in: peers.map((r) => r.group!) };
         await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
         await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });

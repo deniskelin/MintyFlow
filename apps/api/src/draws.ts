@@ -4,7 +4,13 @@ import { allowance, drawPlan, plusDays, progress, signed, type Draw } from '@min
 import type { Account, Prisma } from './generated/prisma/client.js';
 import type { Policy } from './credit.js';
 import { today } from './schedule.js';
+import { deferredWrites } from './writes.js';
 type Tx = Prisma.TransactionClient;
+export type DrawsReport = {
+  draws: { date: string; blocked: boolean; group: string; value: string; fee: string; over: boolean }[];
+  usage: { used: string; free: string; next: string; exceeded: boolean };
+  links: { group: string | null; date: string; amount: string }[];
+};
 type Row = Prisma.OperationGetPayload<{ include: { payments: true } }>;
 const sumPaid = (o: Row, date: string) => o.payments.reduce((s, p) => s + (p.date <= date ? p.amount : 0n), 0n);
 function testRule(t: Policy, d: Draw, p: Row, date: string, available: bigint, free: bigint, actual = false) {
@@ -35,7 +41,7 @@ export async function checkDraw(tx: Tx, row: Row, date: string) {
   if (!payment || !rule || testRule(t, rule, payment, date, card.limit, BigInt(t.cap), true).blocked)
     throw new ConflictException();
 }
-export async function drawsPlan(tx: Tx, portfolioId: string, card: Account, t: Policy) {
+export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: Policy) {
   const prefix = card.id + ':draw/';
   const rows = await tx.operation.findMany({
     where: {
@@ -68,7 +74,7 @@ export async function drawsPlan(tx: Tx, portfolioId: string, card: Account, t: P
     })
     .sort((a, b) => a.date.localeCompare(b.date));
   const keep = new Set<string>();
-  const writes: ((tx: Tx) => Promise<void>)[] = [];
+  const writes = deferredWrites();
   for (const { d, payment, date } of schedule) {
     const creditKey = prefix + d.group;
     const old = outgoing.find((o) => o.creditKey === creditKey);
@@ -106,7 +112,7 @@ export async function drawsPlan(tx: Tx, portfolioId: string, card: Account, t: P
       const amount = kind === 'FEE' ? fee : value;
       if (!amount) {
         if (existing && !existing.suspended)
-          writes.push(async (tx) => {
+          writes.add(async (tx) => {
             await tx.operation.update({ where: { id: existing.id }, data: { suspended: true } });
           });
         continue;
@@ -120,11 +126,12 @@ export async function drawsPlan(tx: Tx, portfolioId: string, card: Account, t: P
           existing.amount !== amount ||
           existing.accountId !== accountId
         )
-          writes.push(async (tx) => {
+          writes.add(async (tx) => {
             await tx.operation.update({ where: { id: existing.id }, data });
           });
       } else {
-        writes.push(async (tx) => {
+        // Создания одной группы выполняются по порядку: позиция берётся у первого созданного шага.
+        writes.add(async (tx) => {
           const created: { position: bigint } = await tx.operation.create({
             data: { ...common, ...data, position, kind },
             select: { position: true },
@@ -136,20 +143,16 @@ export async function drawsPlan(tx: Tx, portfolioId: string, card: Account, t: P
   }
   for (const o of outgoing)
     if (!o.suspended && !o.closed && !o.payments.length && !keep.has(o.creditKey!))
-      writes.push(async (tx) => {
+      writes.add(async (tx) => {
         await tx.operation.updateMany({ where: { group: o.group }, data: { suspended: true } });
       });
   const { used, free, next } = allowance(t, today(), usage);
-  return {
-    report: {
-      draws,
-      usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },
-      links: payments.map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
-    },
-    apply: async (tx: Tx) => {
-      for (const write of writes) await write(tx);
-    },
+  const report: DrawsReport = {
+    draws,
+    usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },
+    links: payments.map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
   };
+  return { report, writes };
 }
 export async function validateDraws(tx: Tx, portfolioId: string, id: string, t: Policy) {
   if (new Set(t.draws.map((d) => d.group)).size !== t.draws.length) throw new BadRequestException();

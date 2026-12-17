@@ -31,6 +31,8 @@ type Plan = {
   tags: string[];
 };
 type Version = { from: string; plan: Plan; stopped?: boolean };
+// Сброс через помечает серию устаревшей, чтобы шов записи пересчитал её повторения.
+const STALE_THROUGH = '0001-01-01';
 
 async function planOf(tx: Tx, portfolioId: string, body: Record<string, unknown>, date: string): Promise<Plan> {
   const kind = field(body, 'kind');
@@ -129,13 +131,18 @@ export async function actualizeSeries(tx: Tx, portfolioId: string) {
 
 export async function extendHorizon(db: Database, userId: string) {
   const through = horizon();
-  const where = { through: { lt: through }, portfolio: { ...accessible(userId), archived: false } };
-  const stale = await db.recurringSeries.findMany({ where, select: { portfolioId: true, id: true } });
-  for (const { portfolioId, id } of stale)
+  const stale = await db.recurringSeries.findMany({
+    where: { through: { lt: through }, portfolio: { ...accessible(userId), archived: false } },
+    select: { portfolioId: true },
+  });
+  for (const portfolioId of [...new Set(stale.map((s) => s.portfolioId))].sort())
     await db.$transaction(async (tx) => {
       await lock(tx, portfolioId);
-      const series = await tx.recurringSeries.findFirst({ where: { ...where, id } });
-      if (series) await extend(tx, series, through);
+      const portfolio = await tx.portfolio.findFirst({
+        where: { id: portfolioId, ...accessible(userId), archived: false },
+        select: { id: true },
+      });
+      if (portfolio) await actualizeSeries(tx, portfolioId);
     });
 }
 
@@ -263,7 +270,7 @@ export class SeriesController {
       }
       const updated = await tx.recurringSeries.update({
         where: { id },
-        data: { versions, pauses, revision: { increment: 1 }, through: '0001-01-01' },
+        data: { versions, pauses, revision: { increment: 1 }, through: STALE_THROUGH },
       });
       return { revision: updated.revision };
     });
@@ -275,7 +282,7 @@ export class SeriesController {
     @Body() body: Record<string, unknown>,
   ) {
     const { userId } = await this.access.require(cookie);
-    const calendar = await this.db.$transaction(async (tx) => {
+    const calendar = await writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       return calendarFor(tx, portfolioId);
     });
@@ -299,7 +306,7 @@ export class SeriesController {
       if (!first) throw new BadRequestException();
       const plan = await planOf(tx, portfolioId, body, first.date);
       const series = await tx.recurringSeries.create({
-        data: { portfolioId, authorId, schedule, through: '0001-01-01', versions: [{ from: '', plan }] },
+        data: { portfolioId, authorId, schedule, through: STALE_THROUGH, versions: [{ from: '', plan }] },
       });
       return { id: series.id };
     });

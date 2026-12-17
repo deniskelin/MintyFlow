@@ -1,15 +1,24 @@
-x-release: &release
-  labels:
-    org.opencontainers.image.source: https://github.com/deniskelin/MintyFlow
-    org.opencontainers.image.version: ${MINTYFLOW_VERSION:?Set MINTYFLOW_VERSION to the release tag}
+x-labels: &labels
+  org.opencontainers.image.source: https://github.com/deniskelin/MintyFlow
+  org.opencontainers.image.version: ${MINTYFLOW_VERSION:?Set MINTYFLOW_VERSION to the release tag}
+  org.opencontainers.image.revision: ${MINTYFLOW_REVISION:-}
 
 services:
   api:
-    build: *release
+    build:
+      labels:
+        <<: *labels
+        com.mintyflow.service: api
     image: ghcr.io/deniskelin/mintyflow-api:${MINTYFLOW_VERSION:?Set MINTYFLOW_VERSION to the release tag}
   web:
-    build: *release
+    build:
+      labels:
+        <<: *labels
+        com.mintyflow.service: web
     image: ghcr.io/deniskelin/mintyflow-web:${MINTYFLOW_VERSION:?Set MINTYFLOW_VERSION to the release tag}
   migrate:
-    build: *release
+    build:
+      labels:
+        <<: *labels
+        com.mintyflow.service: migrate
     image: ghcr.io/deniskelin/mintyflow-migrate:${MINTYFLOW_VERSION:?Set MINTYFLOW_VERSION to the release tag}

@@ -7,7 +7,9 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write apps packages e2e *.mjs",
     "lint": "prettier --check apps packages e2e *.mjs && eslint apps packages e2e *.mjs --max-warnings 0",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "visual": "playwright test e2e/visual.spec.mjs",
+    "visual:update": "playwright test e2e/visual.spec.mjs --update-snapshots"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

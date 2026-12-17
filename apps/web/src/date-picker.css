@@ -589,8 +589,17 @@ label:not(.as-of) > .date-field .period-trigger {
     width: auto !important;
     max-width: none;
     max-height: 84dvh;
-    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+    padding: 14px 14px 0;
     border-radius: 18px 18px 0 0;
+  }
+  .picker-popover .picker-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 12px -14px 0;
+    padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
   }
   .period-field .period-trigger {
     min-height: 40px;

@@ -62,6 +62,7 @@ jobs:
     needs: [prepare, verify]
     env:
       MINTYFLOW_VERSION: ${{ needs.prepare.outputs.tag }}
+      MINTYFLOW_REVISION: ${{ needs.prepare.outputs.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -73,6 +74,9 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Убедиться, что стабильный тег указывает на коммит из main
         run: |
           test "$(git rev-parse "refs/tags/$MINTYFLOW_VERSION^{commit}")" = "$(git rev-parse HEAD)"
@@ -85,22 +89,17 @@ jobs:
       - name: Опубликовать приватные образы и журнал изменений
         env:
           GH_TOKEN: ${{ github.token }}
+          MINTYFLOW_DIAGNOSTICS: diagnostics/release.json
         run: |
           set -euo pipefail
+          mkdir -p diagnostics
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          for service in api web migrate; do
-            package="mintyflow-$service"
-            path="/users/$GITHUB_REPOSITORY_OWNER/packages/container/$package"
-            if visibility=$(gh api "$path" --jq .visibility 2>error.log); then
-              test "$visibility" = private
-            else
-              grep -q 'HTTP 404' error.log || { cat error.log >&2; exit 1; }
-            fi
-            image="ghcr.io/deniskelin/$package:$MINTYFLOW_VERSION"
-            docker push "$image"
-            test "$(gh api "$path" --jq .visibility)" = private
-            docker image inspect --format '{{index .RepoDigests 0}}' "$image" >> images.txt
-          done
-          gh release upload "$MINTYFLOW_VERSION" images.txt --clobber
-          gh release edit "$MINTYFLOW_VERSION" --draft=false --latest --verify-tag
+          node infrastructure/release/publish.mjs
+      - name: Сохранить диагностику выпуска
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-diagnostics
+          path: diagnostics/
+          if-no-files-found: ignore

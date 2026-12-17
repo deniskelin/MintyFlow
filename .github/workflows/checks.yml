@@ -26,6 +26,19 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+      - name: Проверить сценарии GitHub Actions
+        env:
+          ACTIONLINT_VERSION: 1.7.10
+          ACTIONLINT_SHA256: f4c76b71db5755a713e6055cbb0857ed07e103e028bda117817660ebadb4386f
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          curl -fsSL -o "$dir/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "$ACTIONLINT_SHA256" "$dir/actionlint.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$dir/actionlint.tar.gz" -C "$dir" actionlint
+          "$dir/actionlint" -color
       - name: Проверить заголовок Pull Request
         if: github.event_name == 'pull_request'
         env:
@@ -66,11 +79,11 @@ jobs:
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec playwright install --with-deps chromium
-      - name: Проверить сценарий обновления
+      - name: Проверить сценарии обновления и публикации
         run: |
           pnpm exec prettier --check infrastructure/release
           pnpm exec eslint infrastructure/release
-          node --test infrastructure/release/update.test.mjs
+          node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
       - name: Проверить пользовательский сценарий в Chromium
         run: pnpm e2e
       - name: Остановить тестовые контейнеры

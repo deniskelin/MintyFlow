@@ -20,6 +20,7 @@ import {
   botToken,
   botUsername,
   defaultNotificationEvents,
+  linkTokenTtlMs,
   mergeEvents,
   parseEventsInput,
   validClock,
@@ -114,7 +115,7 @@ export class TelegramController {
     const { userId } = await this.access.require(cookie);
     this.access.limit('telegram-link:' + userId);
     const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + 15 * 60_000);
+    const expiresAt = new Date(Date.now() + linkTokenTtlMs());
     await this.db.$transaction([
       this.db.telegramLinkToken.deleteMany({ where: { userId } }),
       this.db.telegramLinkToken.create({

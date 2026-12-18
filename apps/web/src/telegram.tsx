@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { CredentialsForm } from './credentials-form';
-import { timezones } from './timezone';
+import { TimezoneSelect } from './timezone-select';
 import './telegram.css';
 
 type TelegramWindow = {
@@ -616,12 +616,7 @@ export function TelegramSettingsPanel({
             </label>
             <label>
               {ru.timezone}
-              <input name="timezone" defaultValue={data.settings.timezone} list="timezone-options" required />
-              <datalist id="timezone-options">
-                {timezones.map((zone) => (
-                  <option key={zone} value={zone} />
-                ))}
-              </datalist>
+              <TimezoneSelect value={data.settings.timezone} />
             </label>
             <p className="tg-hint">{ru.telegramQuietHint}</p>
             <div className="tg-quiet">

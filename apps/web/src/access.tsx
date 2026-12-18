@@ -6,7 +6,8 @@ import { Devices, Locked } from './devices';
 import { Workspace } from './workspace';
 import { Dialog, clearInvite } from './finance';
 import { CredentialsForm } from './credentials-form';
-import { timezones, setUserTimezone } from './timezone';
+import { setUserTimezone } from './timezone';
+import { TimezoneSelect } from './timezone-select';
 import {
   shouldTelegramAutoAuth,
   suppressTelegramAutoAuth,
@@ -328,12 +329,7 @@ function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => 
     <form className="timezone-form" onSubmit={submit}>
       <label>
         {ru.timezone}
-        <input name="timezone" defaultValue={timezone} list="timezone-options" required autoComplete="off" />
-        <datalist id="timezone-options">
-          {timezones.map((zone) => (
-            <option key={zone} value={zone} />
-          ))}
-        </datalist>
+        <TimezoneSelect value={timezone} />
       </label>
       <small className="tg-hint">{ru.timezoneHint}</small>
       {error && (

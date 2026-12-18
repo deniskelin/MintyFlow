@@ -29,6 +29,13 @@
 - При ошибке `Filename too long` включите длинные пути (`git config --system core.longpaths true` или `git config core.longpaths true` в репозитории) и по возможности размещайте worktree по более короткому пути.
 - Если `git worktree remove` не может удалить каталог из-за занятых файлов, закройте редактор, Node.js, Docker-процессы и повторите. В новой worktree при необходимости подтвердите доверие к `mise.toml`: `mise trust mise.toml`.
 
+## Перед открытием Pull Request
+
+- Сделайте `git fetch origin`, проверьте `git log --oneline HEAD..origin/main` и при отставании выполните `git rebase origin/main` до открытия PR. После rebase заново запустите `pnpm lint` и `pnpm typecheck`: новые коммиты в `main` могли добавить код, не проходивший ваши строгие флаги.
+- Убедитесь, что PR не конфликтует с `main`: `gh pr view <номер> --json mergeable,mergeStateStatus` должен показывать `MERGEABLE`/`MERGEABLE`, а не `CONFLICTING`/`DIRTY`. Конфликт блокирует часть проверок и откладывает слияние.
+- Изменения `Dockerfile`, `.dockerignore`, workspace-зависимостей или lockfile считаются проверенными только после реального `mise run lint`/`mise run test` или зелёного CI. Временные образы и локальные обходы не заменяют сборку Dockerfile: сетевые сбои Docker не отменяют проверку образа.
+- Для установки production-зависимостей API с workspace-пакетами используйте фильтр с зависимостями (`pnpm --filter "@mintyflow/api..." install ...`): обычный `--filter @mintyflow/api` не ставит зависимости `@mintyflow/contracts` (например, `zod`).
+
 ## Node.js, npm и pnpm
 
 - В корне зафиксирован `packageManager: pnpm@11.25.0`. CI ставит его через `npm install --global pnpm@11.25.0` и запускает `pnpm install --frozen-lockfile --ignore-scripts`. Не смешивайте npm и pnpm в рабочем пространстве и не коммитьте `package-lock.json`.

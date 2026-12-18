@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { formatDateTime } from './timezone';
 import { Dialog, finance, rubles, selectionLabel } from './finance';
 import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
@@ -257,7 +258,7 @@ export function Bin({ trash, reload }: { trash: Data['trash']; reload: (id?: str
             <div key={p.id} className="member">
               <strong>{p.name}</strong>
               <small>
-                {ru.purgeAt} · {new Date(p.purgeAt).toLocaleString('ru-RU')}
+                {ru.purgeAt} · {formatDateTime(p.purgeAt)}
               </small>
               <Lifecycle
                 item={p}

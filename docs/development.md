@@ -45,7 +45,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run production-status`                                                                 | Последний релиз и запуск продакшена, затем публичные проверки и проверки изолированного аккаунта на продакшене                                                                  |
 | `mise run backup-verify`                                                                     | Выбор последней или указанной резервной копии, расшифровка и восстановление во временной базе                                                                                   |
 | `mise run monitor`                                                                           | Проверка доступности, TLS, API, PostgreSQL и выпуска с оповещением в webhook                                                                                                    |
-| `pnpm e2e`                                                                                   | Независимые браузерные сценарии: вход, портфели, счета, операции, календарь, кредиты, аналитика, обмен, декабрьский пример и PWA                                                |
+| `pnpm e2e`                                                                                   | Независимые браузерные сценарии: вход, портфели, счета, операции, календарь, кредиты, аналитика, обмен, декабрьский пример, Telegram-панель и PWA                                             |
 | `pnpm run visual`                                                                            | Визуальные эталоны главной, операций, счетов, календаря, аналитики и формы операции в двух темах, контраст, доступность и переполнение на 375×812, 390×844, 768×1024 и 1440×900 |
 | `mise run test-backup`                                                                       | Ротация, шифрование, восстановление и отказ при повреждении архива                                                                                                              |
 | `actionlint`                                                                                 | Синтаксис, выражения и оболочка сценариев GitHub Actions                                                                                                                        |
@@ -90,6 +90,7 @@ pnpm exec playwright test e2e/pwa.spec.mjs
 pnpm exec playwright test e2e/mobile.spec.mjs
 pnpm exec playwright test e2e/picker.spec.mjs
 pnpm exec playwright test e2e/security.spec.mjs
+pnpm exec playwright test e2e/telegram.spec.mjs
 ```
 
 Отдельный тест внутри файла запускается через `pnpm exec playwright test e2e/accounts.spec.mjs -g "archives and restores"`, а `pnpm exec playwright test --project=setup` запускает только первичную регистрацию администратора. Проверки адаптивности выполняются для ширины 390 и 1440 px.

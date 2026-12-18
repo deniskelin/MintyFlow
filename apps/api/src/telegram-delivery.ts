@@ -4,8 +4,8 @@ import { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { creditReport } from './credit.js';
-import { today } from './schedule.js';
-import { mergeEvents, quietNow, type NotificationEvents } from './telegram-config.js';
+import { mergeEvents, type NotificationEvents } from './telegram-config.js';
+import { quietNow, todayIn } from './timezone.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
@@ -43,6 +43,10 @@ const creditAlertsText: Record<string, string> = {
   CHANGE: 'план погашения изменился',
   OVERDUE: 'платёж просрочен',
 };
+
+function eventEnabled(events: NotificationEvents, kind: string) {
+  return kind in events && events[kind as keyof NotificationEvents].enabled;
+}
 
 type DeliveryData = {
   userId: string;
@@ -152,7 +156,7 @@ async function portfolioDeliveries(
       const accounts = data.types.flatMap((type) =>
         type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
       );
-      const days = project(accounts, data.operations, day, 1, day, 'free').slice(0, events.cashGap.daysAhead + 1);
+      const days = project(accounts, data.operations, day, 2, day, 'free').slice(0, events.cashGap.daysAhead + 1);
       const gap = days.find((item) => BigInt(item.freeLow) < 0n);
       if (gap) {
         const deficit = -BigInt(gap.freeLow);
@@ -176,7 +180,7 @@ async function portfolioDeliveries(
     });
     for (const card of cards) {
       if (card.credit == null) continue;
-      const report = await creditReport(tx, portfolio.id, card);
+      const report = await creditReport(tx, portfolio.id, card, day);
       const bill = report.bills.find((item) => BigInt(item.paid) < BigInt(item.amount));
       const due = bill?.due ?? day.slice(0, 7);
       for (const alert of report.alerts) {
@@ -198,12 +202,16 @@ async function portfolioDeliveries(
 }
 
 export async function generateDeliveries(db: Database, now = new Date()) {
-  const day = today();
   const accounts = await db.telegramAccount.findMany({ select: { userId: true, chatId: true } });
   for (const link of accounts) {
-    const settings = await db.telegramSettings.findUnique({ where: { userId: link.userId } });
+    const settings = await db.telegramSettings.findUnique({
+      where: { userId: link.userId },
+      include: { user: { select: { timezone: true } } },
+    });
     if (!settings?.enabled) continue;
-    if (quietNow(now, settings.timezone, settings.quietStart, settings.quietEnd)) continue;
+    const timezone = settings.user.timezone;
+    if (quietNow(now, timezone, settings.quietStart, settings.quietEnd)) continue;
+    const day = todayIn(timezone, now);
     const portfolios = await db.portfolio.findMany({
       where: { ...accessible(link.userId), archived: false },
       select: { id: true, name: true },
@@ -251,7 +259,8 @@ export async function claimDeliveries(db: Database, limit = 50) {
       take: limit,
     });
     if (!pending.length) return [];
-    const valid = [];
+    const claimed = [];
+    const lockedUntil = new Date(now.getTime() + 120_000);
     for (const item of pending) {
       const link = await tx.telegramAccount.findUnique({ where: { userId: item.userId } });
       const portfolioAllowed =
@@ -261,36 +270,54 @@ export async function claimDeliveries(db: Database, limit = 50) {
           select: { id: true },
         }));
       if (!link || link.chatId !== item.chatId || !portfolioAllowed) {
-        await tx.telegramDelivery.update({
-          where: { id: item.id },
+        await tx.telegramDelivery.updateMany({
+          where: { id: item.id, status: 'PENDING' },
           data: { status: 'FAILED', error: 'Доступ или привязка изменились', lockedUntil: null },
         });
         continue;
       }
-      valid.push(item);
+      // Настройки могли измениться между созданием доставки и её отправкой.
+      const settings = await tx.telegramSettings.findUnique({
+        where: { userId: item.userId },
+        include: { user: { select: { timezone: true } } },
+      });
+      const override = item.portfolioId
+        ? await tx.telegramPortfolioSettings.findUnique({
+            where: { userId_portfolioId: { userId: item.userId, portfolioId: item.portfolioId } },
+          })
+        : null;
+      const events = mergeEvents(settings?.events, override?.events);
+      if (!settings?.enabled || (override && !override.enabled) || !eventEnabled(events, item.kind)) {
+        await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
+        continue;
+      }
+      if (quietNow(now, settings.user.timezone, settings.quietStart, settings.quietEnd)) continue;
+      const updated = await tx.telegramDelivery.updateMany({
+        where: { id: item.id, status: 'PENDING' },
+        data: { status: 'SENDING', lockedUntil },
+      });
+      if (updated.count) claimed.push(item);
     }
-    if (!valid.length) return [];
-    await tx.telegramDelivery.updateMany({
-      where: { id: { in: valid.map((item) => item.id) }, status: 'PENDING' },
-      data: { status: 'SENDING', lockedUntil: new Date(now.getTime() + 120_000) },
-    });
-    return valid;
+    return claimed;
   });
   return rows.map(({ id, chatId, kind, text }) => ({ id, chatId, kind, text }));
 }
 
-export async function recordDelivery(db: Database, id: string, ok: boolean, error?: string) {
+export async function recordDelivery(db: Database, id: string, ok: boolean, error?: string, permanent = false) {
   const delivery = await db.telegramDelivery.findUnique({ where: { id } });
   if (!delivery || delivery.status === 'SENT' || delivery.status === 'FAILED') return { updated: false };
   if (ok) {
-    await db.telegramDelivery.update({
-      where: { id },
-      data: { status: 'SENT', sentAt: new Date(), lockedUntil: null, error: null },
-    });
+    await db.$transaction([
+      db.telegramDelivery.update({
+        where: { id },
+        data: { status: 'SENT', sentAt: new Date(), lockedUntil: null, error: null },
+      }),
+      db.telegramDelivery.deleteMany({ where: { userId: delivery.userId, status: 'FAILED' } }),
+    ]);
     return { updated: true };
   }
   const attempts = delivery.attempts + 1;
-  const failed = attempts >= 5;
+  const failed = permanent || attempts >= 5;
   await db.telegramDelivery.update({
     where: { id },
     data: {

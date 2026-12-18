@@ -8,6 +8,21 @@ const webAppUrl = (process.env.TELEGRAM_WEBAPP_URL ?? process.env.APP_ORIGIN ?? 
 const pollInterval = Number(process.env.TELEGRAM_POLL_INTERVAL_MS ?? 15_000);
 const stateFile = process.env.TELEGRAM_STATE_FILE ?? '/state/offset';
 let botUsername = '';
+let stopped = false;
+
+class TelegramApiError extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
+    super(message);
+    this.name = 'TelegramApiError';
+  }
+}
+
+function permanentTelegramError(error: unknown) {
+  return error instanceof TelegramApiError && (error.code === 400 || error.code === 403);
+}
 
 function log(message: string, error?: unknown) {
   if (error === undefined) console.log(`[telegram] ${message}`);
@@ -30,9 +45,10 @@ async function telegram<T = unknown>(method: string, payload: object = {}): Prom
   const result = (await response.json().catch(() => ({ ok: false, description: `HTTP ${response.status}` }))) as {
     ok: boolean;
     result?: T;
+    error_code?: number;
     description?: string;
   };
-  if (!result.ok) throw new Error(result.description || `HTTP ${response.status}`);
+  if (!result.ok) throw new TelegramApiError(result.description || `HTTP ${response.status}`, result.error_code);
   return result.result as T;
 }
 
@@ -75,11 +91,19 @@ type TelegramUpdate = {
     from?: { id: number; username?: string; first_name?: string; is_bot?: boolean };
     text?: string;
   };
+  callback_query?: {
+    id: string;
+    from?: { id: number; username?: string; first_name?: string; is_bot?: boolean };
+    message?: { chat: { id: number }; message_id: number };
+    data?: string;
+  };
 };
 
 async function handleMessage(update: TelegramUpdate) {
   const message = update.message;
   if (!message?.text?.startsWith('/') || !message.from || message.from.is_bot) return;
+  // Команды и привязка работают только в личном чате, чтобы уведомления не попали в группу.
+  if (message.chat.id !== message.from.id) return;
   const chatId = String(message.chat.id);
   const telegramId = String(message.from.id);
   const username = message.from.username;
@@ -118,18 +142,27 @@ async function handleMessage(update: TelegramUpdate) {
     return;
   }
   if (command === 'start' && payload.startsWith('login_')) {
+    const token = payload.slice('login_'.length);
+    if (!/^[A-Za-z0-9_-]{20,58}$/.test(token)) {
+      await reply(chatId, 'Ссылка для входа устарела. Запросите новую в браузере.', false);
+      return;
+    }
     try {
-      const result = await internal<{ ok: boolean; code?: string }>('login/confirm', {
-        token: payload.slice('login_'.length),
-        telegramId,
-      });
-      if (result.ok) await reply(chatId, 'Вход подтверждён. Вернитесь в браузер.', false);
-      else if (result.code === 'not_linked')
+      const status = await internal<{ linked: boolean; label?: string | null }>('status', { telegramId });
+      if (!status.linked) {
         await reply(
           chatId,
           'Telegram ещё не привязан к аккаунту MintyFlow. Войдите в приложение по email и паролю и привяжите Telegram в настройках — или создайте аккаунт в приложении через Telegram.',
         );
-      else await reply(chatId, 'Ссылка для входа устарела. Запросите новую в браузере.', false);
+        return;
+      }
+      await telegram('sendMessage', {
+        chat_id: chatId,
+        text: `Запрос на вход в MintyFlow${status.label ? ` для аккаунта ${status.label}` : ''}.\nЕсли вы входите в приложение из браузера, подтвердите вход кнопкой ниже. Никому не пересылайте это сообщение: подтверждение впустит аккаунт этого Telegram в браузер.`,
+        reply_markup: {
+          inline_keyboard: [[{ text: 'Подтвердить вход', callback_data: `login:${token}` }]],
+        },
+      });
     } catch (error) {
       log('Ошибка входа', error);
       await reply(chatId, 'Не удалось подтвердить вход. Попробуйте ещё раз позже.', false);
@@ -192,6 +225,51 @@ async function handleMessage(update: TelegramUpdate) {
   }
 }
 
+async function handleCallback(update: TelegramUpdate) {
+  const query = update.callback_query;
+  if (!query?.message || !query.from || query.from.is_bot || !query.data?.startsWith('login:')) return;
+  if (query.message.chat.id !== query.from.id) return;
+  const chatId = String(query.message.chat.id);
+  const telegramId = String(query.from.id);
+  const token = query.data.slice('login:'.length);
+  let text = 'Не удалось подтвердить вход. Попробуйте ещё раз позже.';
+  let toast = 'Ошибка';
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
+    text = 'Ссылка для входа устарела. Запросите новую в браузере.';
+    toast = 'Ссылка устарела';
+  } else {
+    try {
+      const result = await internal<{ ok: boolean; code?: string }>('login/confirm', { token, telegramId });
+      if (result.ok) {
+        text = 'Вход подтверждён. Вернитесь в браузер.';
+        toast = 'Готово';
+      } else if (result.code === 'not_linked') {
+        text = 'Этот Telegram ещё не привязан к аккаунту MintyFlow.';
+        toast = 'Не привязан';
+      } else {
+        text = 'Ссылка для входа устарела. Запросите новую в браузере.';
+        toast = 'Ссылка устарела';
+      }
+    } catch (error) {
+      log('Ошибка входа', error);
+    }
+  }
+  try {
+    await telegram('answerCallbackQuery', { callback_query_id: query.id, text: toast });
+  } catch (error) {
+    log('Не удалось ответить на нажатие кнопки', error);
+  }
+  try {
+    await telegram('editMessageText', {
+      chat_id: chatId,
+      message_id: query.message.message_id,
+      text,
+    });
+  } catch (error) {
+    log('Не удалось обновить сообщение подтверждения', error);
+  }
+}
+
 function loadOffset() {
   try {
     return existsSync(stateFile) ? Number(readFileSync(stateFile, 'utf8').trim()) || 0 : 0;
@@ -236,7 +314,7 @@ async function setupBot() {
   log(`Бот @${me.username} запущен`);
 }
 
-async function deliverLoop() {
+async function deliverOnce() {
   try {
     const result = await internal<{ messages: { id: string; chatId: string; text: string }[] }>('poll', {
       limit: 25,
@@ -254,14 +332,34 @@ async function deliverLoop() {
         const detail = error instanceof Error ? error.message : 'Telegram API error';
         log('Ошибка отправки', error);
         try {
-          await internal('result', { id: message.id, ok: false, error: detail });
+          await internal('result', {
+            id: message.id,
+            ok: false,
+            error: detail,
+            permanent: permanentTelegramError(error),
+          });
         } catch (reportError) {
           log('Не удалось сообщить результат отправки', reportError);
         }
       }
     }
+    return result.messages.length;
   } catch (error) {
     log('Ошибка опроса очереди', error);
+    return 0;
+  }
+}
+
+let delivering = false;
+async function deliverLoop() {
+  if (delivering) return;
+  delivering = true;
+  try {
+    for (let batch = 0; batch < 10 && !stopped; batch++) {
+      if (!(await deliverOnce())) break;
+    }
+  } finally {
+    delivering = false;
   }
 }
 
@@ -277,7 +375,6 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  let stopped = false;
   let offset = loadOffset();
   const stop = () => {
     stopped = true;
@@ -285,14 +382,8 @@ async function main() {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 
-  let delivering = false;
   const timer = setInterval(
-    async () => {
-      if (delivering || stopped) return;
-      delivering = true;
-      await deliverLoop();
-      delivering = false;
-    },
+    () => void deliverLoop(),
     Number.isFinite(pollInterval) && pollInterval >= 1000 ? pollInterval : 15_000,
   );
   void deliverLoop();
@@ -302,11 +393,12 @@ async function main() {
       const updates = await telegram<TelegramUpdate[]>('getUpdates', {
         offset,
         timeout: 25,
-        allowed_updates: ['message'],
+        allowed_updates: ['message', 'callback_query'],
       });
       for (const update of updates) {
         offset = update.update_id + 1;
-        await handleMessage(update);
+        if (update.callback_query) await handleCallback(update);
+        else await handleMessage(update);
       }
       if (updates.length) saveOffset(offset);
     } catch (error) {

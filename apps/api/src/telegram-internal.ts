@@ -53,7 +53,7 @@ export class TelegramInternalController {
       typeof input.id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.id) ? input.id : '';
     if (!id || typeof input.ok !== 'boolean') throw new BadRequestException();
     const error = typeof input.error === 'string' ? input.error : undefined;
-    await recordDelivery(this.db, id, input.ok, error);
+    await recordDelivery(this.db, id, input.ok, error, input.permanent === true);
   }
 
   @Post('link')
@@ -75,9 +75,12 @@ export class TelegramInternalController {
     const hash = tokenHash(rawToken);
     const now = new Date();
     return this.db.$transaction(async (tx) => {
-      const record = await tx.telegramLinkToken.findUnique({ where: { tokenHash: hash } });
-      if (!record || record.kind !== 'LINK' || record.usedAt || record.expiresAt <= now)
-        return { ok: false, code: 'expired' };
+      const [record] = await tx.$queryRaw<{ userId: string }[]>`
+        SELECT "userId" FROM "TelegramLinkToken"
+        WHERE "tokenHash" = ${hash} AND kind = 'LINK' AND "usedAt" IS NULL AND "expiresAt" > ${now}
+        FOR UPDATE
+      `;
+      if (!record) return { ok: false, code: 'expired' };
       const byTelegram = await tx.telegramAccount.findUnique({ where: { telegramId } });
       if (byTelegram && byTelegram.userId !== record.userId) return { ok: false, code: 'taken' };
       const byUser = await tx.telegramAccount.findUnique({ where: { userId: record.userId } });
@@ -95,9 +98,8 @@ export class TelegramInternalController {
         where: { tokenHash: hash },
         data: { usedAt: now },
       });
-      await tx.telegramLinkToken.deleteMany({
-        where: { userId: record.userId, OR: [{ expiresAt: { lte: now } }, { usedAt: { not: null } }] },
-      });
+      // После привязки прежние ссылки становятся недействительными.
+      await tx.telegramLinkToken.deleteMany({ where: { userId: record.userId } });
       // Сообщения старому чату больше не отправляем.
       await tx.telegramDelivery.deleteMany({ where: { userId: record.userId, status: { not: 'SENT' } } });
       return { ok: true };
@@ -116,7 +118,11 @@ export class TelegramInternalController {
     const hash = tokenHash(rawToken);
     const now = new Date();
     return this.db.$transaction(async (tx) => {
-      const request = await tx.telegramLoginRequest.findUnique({ where: { tokenHash: hash } });
+      const [request] = await tx.$queryRaw<{ status: string; expiresAt: Date }[]>`
+        SELECT status, "expiresAt" FROM "TelegramLoginRequest"
+        WHERE "tokenHash" = ${hash}
+        FOR UPDATE
+      `;
       if (!request || request.status !== 'PENDING' || request.expiresAt <= now)
         return { ok: false, code: 'expired' };
       const account = await tx.telegramAccount.findUnique({ where: { telegramId } });
@@ -138,7 +144,7 @@ export class TelegramInternalController {
     const telegramId = digits(input.telegramId);
     const account = await this.db.telegramAccount.findUnique({
       where: { telegramId },
-      include: { user: { select: { telegramSettings: true } } },
+      include: { user: { select: { email: true, telegramSettings: true } } },
     });
     if (!account) return { linked: false };
     await this.db.telegramAccount.update({
@@ -147,6 +153,7 @@ export class TelegramInternalController {
     });
     return {
       linked: true,
+      label: account.user.email ?? (account.username ? `@${account.username}` : 'Telegram'),
       notificationsEnabled: account.user.telegramSettings?.enabled ?? false,
     };
   }

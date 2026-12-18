@@ -103,6 +103,27 @@ test('login creates a separate session and logout revokes only its token', async
   expect((await session(first)).user).toEqual(admin);
 });
 
+test('user timezone is stored on the user and returned by every session', async () => {
+  const first = sessionCookie(responses.find((r) => r.ok)!);
+  const change = (timezone: unknown, cookie = first, requestOrigin = origin) =>
+    fetch(origin + '/api/auth/timezone', {
+      method: 'POST',
+      headers: { origin: requestOrigin, 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ timezone }),
+    });
+  expect((await session(first)).user.timezone).toBe('Europe/Moscow');
+  const saved = await change('Asia/Vladivostok');
+  expect(saved.status).toBe(200);
+  expect((await saved.json()).user).toMatchObject({ timezone: 'Asia/Vladivostok' });
+  expect((await session(first)).user.timezone).toBe('Asia/Vladivostok');
+  expect((await change('Mars/Olympus')).status).toBe(400);
+  expect((await session(first)).user.timezone).toBe('Asia/Vladivostok');
+  expect((await change('UTC', '', origin)).status).toBe(401);
+  expect((await change('UTC', first, 'https://other.example')).status).toBe(403);
+  expect((await change('Europe/Moscow')).status).toBe(200);
+  expect((await session(first)).user.timezone).toBe('Europe/Moscow');
+});
+
 test('invalid input and foreign origins are rejected', async () => {
   expect((await post('register', { email: admin.email, password: 'short' })).status).toBe(400);
   expect((await post('login', { email: 'unknown@example.test', password })).status).toBe(401);

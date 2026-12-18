@@ -191,6 +191,20 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                     {ru.copy}
                   </button>
                   {copied && <p role="status">{copied}</p>}
+                  <a
+                    className="tg-link-button"
+                    href={
+                      'https://t.me/share/url?url=' +
+                      encodeURIComponent(link) +
+                      '&text=' +
+                      encodeURIComponent(ru.inviteShareText)
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {ru.shareTelegram}
+                  </a>
+                  <small>{ru.shareTelegramHint}</small>
                 </>
               )}
               {!!item.invites && (

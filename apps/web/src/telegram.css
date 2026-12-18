@@ -81,6 +81,11 @@
 .tg-link-button:hover {
   filter: brightness(1.08);
 }
+.tg-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text);
+}
 .tg-details summary {
   cursor: pointer;
   color: var(--accent);

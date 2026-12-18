@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { canUseKey, keyLogin, request } from './security';
 import { ru } from './ru';
+import { formatDateTime } from './timezone';
 
 interface Device {
   id: string;
@@ -153,8 +154,8 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
           {device.id === list.current && <span className="badge">{ru.thisDevice}</span>}
           <small>
             {device.trustedUntil
-              ? ru.trustedUntil + ' ' + new Date(device.trustedUntil).toLocaleString('ru-RU')
-              : new Date(device.createdAt).toLocaleString('ru-RU')}
+              ? ru.trustedUntil + ' ' + formatDateTime(device.trustedUntil)
+              : formatDateTime(device.createdAt)}
           </small>
           {device.id === list.current ? (
             <button className="secondary" onClick={() => setEdit(true)}>

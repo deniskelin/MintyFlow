@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ru } from './ru';
+import { formatDateTime } from './timezone';
 
 interface Settings {
   keys: { id: string; rpId: string; createdAt: string }[];
@@ -228,7 +229,7 @@ export function Security({ back }: { back: () => void }) {
           {settings.keys.map((key) => (
             <div key={key.id} className="key">
               <small>
-                {key.rpId} · {new Date(key.createdAt).toLocaleString('ru-RU')}
+                {key.rpId} · {formatDateTime(key.createdAt)}
               </small>
               <button className="plain" onClick={() => select('passkeys/remove', key.id)}>
                 {ru.removeKey}

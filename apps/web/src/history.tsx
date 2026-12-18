@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, finance, rubles } from './finance';
 import { ru } from './ru';
+import { formatDateTime } from './timezone';
 import type { Portfolio } from './workspace';
 import type { Entry } from './journal';
 import './history.css';
@@ -30,7 +31,7 @@ type RecordRow = Pick<
     changes: (Author & { previous: Values; current: Values })[];
   };
 const date = (text: string) => text.split('-').reverse().join('.');
-const stamp = (time: string) => new Date(time).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+const stamp = (time: string) => formatDateTime(time, { dateStyle: 'short', timeStyle: 'short' });
 function by(actor: Author) {
   return actor.author + ' · ' + stamp(actor.createdAt);
 }

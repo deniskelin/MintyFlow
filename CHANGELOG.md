@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.0](https://github.com/deniskelin/MintyFlow/compare/v1.8.1...v1.9.0) (2026-12-18)
+
+
+### Features
+
+* **types:** контракты API, строгий TypeScript и доменные типы ([#181](https://github.com/deniskelin/MintyFlow/issues/181)) ([c34d051](https://github.com/deniskelin/MintyFlow/commit/c34d0515c3d0cf4b38d03f55356f31fd1b9a6736))
+
+
+### Bug Fixes
+
+* **web:** заменить ввод часового пояса выбором из списка ([#179](https://github.com/deniskelin/MintyFlow/issues/179)) ([0a080b2](https://github.com/deniskelin/MintyFlow/commit/0a080b24ba2982a0ef33add8e425fb74b445e2ee))
+
 ## [1.8.1](https://github.com/deniskelin/MintyFlow/compare/v1.8.0...v1.8.1) (2026-12-18)
 
 

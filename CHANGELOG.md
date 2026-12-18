@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.8.0](https://github.com/deniskelin/MintyFlow/compare/v1.7.1...v1.8.0) (2026-12-18)
+
+
+### Features
+
+* **telegram:** улучшить привязку, приглашения и мультитаймзонность ([cb1e0f8](https://github.com/deniskelin/MintyFlow/commit/cb1e0f8e44596bee295f98645c27f965ad77c42f))
+* **telegram:** улучшить привязку, приглашения и мультитаймзонность ([bea28fa](https://github.com/deniskelin/MintyFlow/commit/bea28fafe54bae51d17774556380cf719907bff0))
+
+
+### Bug Fixes
+
+* **telegram:** укрепить вход, привязку и доставку уведомлений ([e731c1c](https://github.com/deniskelin/MintyFlow/commit/e731c1c0458fb4e8b9e79c9609b49b41d1342df2))
+
 ## [1.7.1](https://github.com/deniskelin/MintyFlow/compare/v1.7.0...v1.7.1) (2026-12-17)
 
 

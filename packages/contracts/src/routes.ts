@@ -116,6 +116,7 @@ import {
   scenarioSaveInputSchema,
 } from './scenarios.js';
 import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
+import { goalListQuerySchema, goalSaveInputSchema, goalViewListSchema, planGoalSchema } from './goals.js';
 
 export type ApiContract = {
   method: 'GET' | 'POST';
@@ -412,6 +413,29 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   {
     method: 'POST',
     path: '/api/portfolios/:portfolioId/envelopes/:id/remove',
+    body: emptyBodySchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/goals',
+    query: goalListQuerySchema,
+    response: goalViewListSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/goals',
+    body: goalSaveInputSchema,
+    response: planGoalSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/goals/:id',
+    body: goalSaveInputSchema,
+    response: planGoalSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/goals/:id/remove',
     body: emptyBodySchema,
   },
 

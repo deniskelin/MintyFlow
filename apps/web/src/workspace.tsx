@@ -14,6 +14,7 @@ import { Accounts, Metrics, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards } from './credit';
 import { Envelopes } from './envelopes';
+import { Goals } from './goals';
 import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
@@ -218,6 +219,7 @@ function Details({
         )}
       </div>
       <Envelopes item={item} reload={reload} />
+      <Goals item={item} />
       {item.role === 'OWNER' && <Lifecycle item={item} reload={reload} />}
     </section>
   );

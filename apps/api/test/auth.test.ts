@@ -18,6 +18,7 @@ import { planTests } from './plan';
 import { snapshotTests } from './snapshots';
 import { scenarioTests } from './scenarios';
 import { envelopeTests } from './envelopes';
+import { goalTests } from './goals';
 import { telegramTests } from './telegram';
 import { telegramActionTests } from './telegram-actions';
 
@@ -86,6 +87,7 @@ planTests(() => sessionCookie(responses.find((r) => r.ok)!));
 snapshotTests(() => sessionCookie(responses.find((r) => r.ok)!));
 scenarioTests(() => sessionCookie(responses.find((r) => r.ok)!));
 envelopeTests(() => sessionCookie(responses.find((r) => r.ok)!));
+goalTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramActionTests(() => sessionCookie(responses.find((r) => r.ok)!));
 

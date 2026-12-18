@@ -25,6 +25,7 @@ import { ExchangeController } from './exchange.js';
 import { AnalyticsController } from './analytics.js';
 import { ScenariosController } from './scenarios.js';
 import { EnvelopesController } from './envelopes.js';
+import { GoalsController } from './goals.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
@@ -73,6 +74,7 @@ class HealthController {
     SnapshotsController,
     ScenariosController,
     EnvelopesController,
+    GoalsController,
     ExchangeController,
     TelegramController,
     TelegramInternalController,

@@ -4,10 +4,13 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !turbo.json
+!tsconfig.base.json
 !apps/
 !packages/
 !packages/core/
 !packages/core/**
+!packages/contracts/
+!packages/contracts/**
 !apps/*/
 !apps/*/package.json
 !apps/*/tsconfig.json

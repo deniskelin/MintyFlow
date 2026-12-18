@@ -52,7 +52,7 @@ function randomTelegramId(prefix = 600000000) {
   return String(prefix + Math.floor(Math.random() * 99999999));
 }
 
-async function cookieFrom(response: Response, fallback = '') {
+function cookieFrom(response: Response, fallback = '') {
   const raw = response.headers.get('set-cookie');
   if (!raw) return fallback;
   const minty = raw.split(/,(?=\s*mintyflow_session=)/).find((part) => part.includes('mintyflow_session='));
@@ -83,7 +83,7 @@ export function telegramTests(adminCookie: () => string) {
       }),
     });
     expect(registered.status).toBe(201);
-    const userCookie = await cookieFrom(registered);
+    const userCookie = cookieFrom(registered);
     const userCall = (path: string, data?: object) => api(userCookie, path, data);
     const root = '/' + portfolio.id;
 
@@ -135,7 +135,7 @@ export function telegramTests(adminCookie: () => string) {
         invite: otherInvite.token,
       }),
     });
-    const otherCookie = await cookieFrom(otherUser);
+    const otherCookie = cookieFrom(otherUser);
     const otherLink = await (await telegramCall(otherCookie, '/link-token', {})).json();
     const taken = await (await internal('link', { token: otherLink.token, telegramId, chatId })).json();
     expect(taken).toMatchObject({ ok: false, code: 'taken' });
@@ -311,7 +311,7 @@ export function telegramTests(adminCookie: () => string) {
     const appLogin = await webapp(initData(user));
     expect(appLogin.status).toBe(200);
     expect((await appLogin.json()).user.email).toBe('telegram-user@example.test');
-    expect((await cookieFrom(appLogin)).length).toBeGreaterThan(10);
+    expect(cookieFrom(appLogin).length).toBeGreaterThan(10);
     const broken = await webapp('auth_date=1&user=%7B%7D&hash=' + '0'.repeat(64));
     expect(broken.status).toBe(401);
     const old = await webapp(initData(user, Math.floor(Date.now() / 1000) - 90000));
@@ -364,7 +364,7 @@ export function telegramTests(adminCookie: () => string) {
     const statusResponse = await loginStatus(start.token);
     const status = await statusResponse.json();
     expect(status).toMatchObject({ status: 'approved', user: { email: 'telegram-user@example.test' } });
-    expect((await cookieFrom(statusResponse)).length).toBeGreaterThan(10);
+    expect(cookieFrom(statusResponse).length).toBeGreaterThan(10);
     expect(await (await loginStatus(start.token)).json()).toEqual({ status: 'expired' });
 
     // Новый Telegram-пользователь создаёт аккаунт в WebApp по приглашению и позже задаёт email и пароль.
@@ -381,7 +381,7 @@ export function telegramTests(adminCookie: () => string) {
     expect(createdResponse.status).toBe(200);
     const created = await createdResponse.json();
     expect(created.user).toMatchObject({ email: null });
-    const newCookie = await cookieFrom(createdResponse);
+    const newCookie = cookieFrom(createdResponse);
     expect((await telegramCall(newCookie, '/unlink', {})).status).toBe(409);
     const newEmail = `tg-${randomUUID().slice(0, 8)}@example.test`;
     const badCredential = await fetch(origin + '/api/auth/credentials', {
@@ -482,7 +482,7 @@ export function telegramTests(adminCookie: () => string) {
     expect(creation.status).toBe(200);
     const created = await creation.json();
     expect(created.user).toMatchObject({ email: null });
-    const cookie = await cookieFrom(creation);
+    const cookie = cookieFrom(creation);
     const call = (path = '', data?: object) => api(cookie, path, data);
     const portfolio = await (await call('', { name: 'Уведомления' })).json();
     const root = '/' + portfolio.id;

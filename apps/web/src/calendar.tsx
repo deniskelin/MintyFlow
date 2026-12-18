@@ -7,23 +7,11 @@ import { ru } from './ru';
 import './calendar.css';
 import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
+import { movePreviewSchema, undoResponseSchema, type MovePreview, type ProjectionDay } from './contracts';
 
 export type View = keyof typeof ru.calViews;
 type Step = { id: string; actual: boolean; batch: string | null; balance: string; free: string; change: string };
-export type Day = {
-  date: string;
-  open: string;
-  close: string;
-  low: string;
-  freeOpen: string;
-  freeLow: string;
-  income: string;
-  expense: string;
-  inflow: string;
-  outflow: string;
-  steps: Step[];
-  balances: Record<string, string>;
-};
+export type Day = ProjectionDay;
 type Props = {
   view: View;
   metric: string;
@@ -36,14 +24,14 @@ type Props = {
   rows: Entry[];
   open: (r: Entry) => void;
   title: (r: Entry) => string;
-  add?: (date: string) => void;
-  single?: Portfolio;
+  add?: ((date: string) => void) | undefined;
+  single?: Portfolio | undefined;
   scope: Portfolio[];
   moved: (undo: { path: string; id: string; undo: string }) => void;
   months: number;
   canOrder: boolean;
   swap: (a: Entry, b: Entry) => Promise<void>;
-  period?: PeriodRange | null;
+  period?: PeriodRange | null | undefined;
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const weekday = (s: string) => (new Date(s).getUTCDay() + 6) % 7;
@@ -94,13 +82,13 @@ const keyOf = (s: Step | Entry) => s.id + ':' + s.actual + ':' + s.batch;
 function Totals({ days }: { days: Day[] }) {
   const gaps = days.filter((d) => BigInt(d.freeLow) < 0n);
   const items = [
-    [ru.calStart, rubles(days[0].open)],
+    [ru.calStart, rubles(days[0]!.open)],
     [ru.calIn, sum(days, 'inflow')],
     [ru.calOut, sum(days, 'outflow')],
     [ru.intradayLow, rubles(lowDay(days).low)],
     [ru.closing, rubles(days.at(-1)!.close)],
     [ru.calDeficit, String(gaps.length)],
-    [ru.calNext, gaps.length ? label(gaps[0].date) : '—'],
+    [ru.calNext, gaps.length ? label(gaps[0]!.date) : '—'],
   ];
   return (
     <details className="cal-box" open>
@@ -127,7 +115,7 @@ export function Chart({
 }) {
   const [length, set] = useState(initialLength),
     [hover, point] = useState('');
-  const last = shift(days[0].date, 'month', length);
+  const last = shift(days[0]!.date, 'month', length);
   const shown = days.filter((d) => d.date < last);
   const values = shown.flatMap((d) => [Number(d.open), Number(d.close), ...d.steps.map((s) => Number(s.balance))]);
   const lo = Math.min(Number(minimum), ...values),
@@ -173,7 +161,7 @@ export function Chart({
                   key={j}
                   x1={x + (j * width) / (points.length - 1)}
                   x2={x + ((j + 1) * width) / (points.length - 1)}
-                  y1={y(points[j])}
+                  y1={y(points[j]!)}
                   y2={y(v)}
                   stroke="var(--accent)"
                   strokeWidth="2"
@@ -192,13 +180,7 @@ export function Chart({
     </details>
   );
 }
-type MoveResult = {
-  token: string;
-  days: Day[];
-  late: boolean;
-  count: number;
-  draws: { date: string; value: string; fee: string; blocked: boolean }[];
-};
+type MoveResult = MovePreview;
 function MoveDialog({
   row,
   target,
@@ -232,12 +214,12 @@ function MoveDialog({
   useEffect(() => {
     let active = true;
     if (valid)
-      finance(path, { id, from, to, scope, start, today: current, metric, months, combined })
+      finance(path, movePreviewSchema, { id, from, to, scope, start, today: current, metric, months, combined })
         .then((p) => {
           if (active) setPreview(p);
         })
-        .catch((e) => {
-          if (active) fail(e.message);
+        .catch((e: unknown) => {
+          if (active) fail(e instanceof Error ? e.message : ru.connectionError);
         });
     return () => {
       active = false;
@@ -348,7 +330,7 @@ function MoveDialog({
             if (!preview) return;
             wait(true);
             try {
-              const result = await finance(path, { ...request, confirm: preview.token });
+              const result = await finance(path, undoResponseSchema, { ...request, confirm: preview.token });
               calendar.moved({ id, path, undo: result.undo });
               close();
             } catch (e) {
@@ -572,7 +554,7 @@ export function Calendar(props: Props) {
           .map((a) => (
             <div key={a.id} className="cal-line">
               {a.name}
-              <strong>{rubles(current.balances[a.id])}</strong>
+              <strong>{rubles(current.balances[a.id]!)}</strong>
             </div>
           ))}
       </details>
@@ -606,7 +588,7 @@ export function Calendar(props: Props) {
                   </button>
                 );
               return (
-                <button type="button" className="plain" key={key} onClick={() => chooseMonth(monthDays[0].date)}>
+                <button type="button" className="plain" key={key} onClick={() => chooseMonth(monthDays[0]!.date)}>
                   {monthName}
                   <strong>{rubles(monthDays.at(-1)!.close)}</strong>
                   <small>
@@ -774,7 +756,7 @@ export function Calendar(props: Props) {
                   </p>
                   {other.length > 0 && (
                     <p>
-                      {ru.calOther} · {other.map((a) => a.name + ' ' + rubles(d.balances[a.id])).join(', ')}
+                      {ru.calOther} · {other.map((a) => a.name + ' ' + rubles(d.balances[a.id]!)).join(', ')}
                     </p>
                   )}
                   {d.steps.map((s) => {

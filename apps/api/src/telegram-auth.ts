@@ -177,7 +177,7 @@ export class TelegramAuthController {
       )
         throw new GoneException();
       const created = await tx.user.create({
-        data: { email: null, passwordHash: null, isAdmin: !installation.initialized },
+        data: { email: null, passwordHash: null, isAdmin: !installation?.initialized },
       });
       if (created.isAdmin) {
         await tx.installation.update({

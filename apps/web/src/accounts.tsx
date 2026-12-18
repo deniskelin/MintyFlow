@@ -3,36 +3,12 @@ import { ru } from './ru';
 import { Dialog, finance, kopecks, rubles } from './finance';
 import type { Portfolio } from './workspace';
 import { ArchiveAccount, Reconcile } from './reconcile';
+import { formValues } from './api';
 import { DatePicker } from './date-picker';
-type Base = keyof typeof ru.bases;
+import type { Account, AccountType, PortfolioTotals } from './contracts';
+export type { Account, AccountType };
 type Flag = keyof typeof ru.flags;
-type Flags = Record<Flag, boolean>;
-type Totals = Record<Flag | 'borrowed', string>;
-type AccountType = {
-  id: string;
-  name: string | null;
-  base: Base;
-  flags: Flags;
-  color: string | null;
-  icon: string | null;
-};
-export type Account = {
-  statements: import('./bank').Statement[];
-  credit: import('./credit').Policy | null;
-  creditRevision: number;
-  archivedOn: string | null;
-  id: string;
-  name: string;
-  typeId: string;
-  balance: string;
-  limit: string;
-  opening: string;
-  flags: Flags;
-  rule: Record<Flag, boolean | null> & { creditMode: string };
-  overdueIncome: boolean;
-  overdueExpense: boolean;
-  forbidNegative: boolean;
-};
+type Totals = PortfolioTotals;
 export interface AccountData {
   types: AccountType[];
   accounts: Account[];
@@ -85,7 +61,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
   if (account && action === 'balance') return <Reconcile {...{ account, date: start, item, close, reload }} />;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const values = Object.fromEntries(new FormData(e.currentTarget));
+    const values = formValues(new FormData(e.currentTarget));
     setBusy(true);
     try {
       const rules = Object.fromEntries(
@@ -108,6 +84,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
         : { base: selected.base };
       await finance(
         '/' + item.id + (isAccount ? '/accounts' : '/types') + (editor.existing ? '/' + editor.existing.id : ''),
+        null,
         { ...values, ...settings, ...rules },
       );
       close();
@@ -221,7 +198,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
                 <select
                   name={flag}
                   defaultValue={
-                    isAccount ? String(account?.rule[flag] ?? 'inherit') : String((copy ?? selected).flags[flag])
+                    isAccount ? String(account?.rule?.[flag] ?? 'inherit') : String((copy ?? selected).flags[flag])
                   }
                 >
                   {isAccount && (
@@ -238,7 +215,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
           {isAccount && selected.base === 'CREDIT' && (
             <label>
               {ru.creditMode}
-              <select name="creditMode" defaultValue={account?.rule.creditMode ?? 'OWN'}>
+              <select name="creditMode" defaultValue={account?.rule?.creditMode ?? 'OWN'}>
                 {Object.entries(ru.modes).map(([key, title]) => (
                   <option key={key} value={key}>
                     {title}

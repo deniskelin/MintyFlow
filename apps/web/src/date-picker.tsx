@@ -126,8 +126,8 @@ function usePicker(open: boolean, setOpen: (open: boolean) => void, align: Align
         []),
     ].filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0 && el.offsetParent !== null);
     if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
@@ -207,15 +207,15 @@ function usePickerPopover({
 type CalendarDaysProps = {
   month: string;
   onMonthChange: (month: string) => void;
-  from?: string;
-  to?: string;
-  highlight?: { from: string; to: string };
-  disabled?: (date: string) => boolean;
+  from?: string | undefined;
+  to?: string | undefined;
+  highlight?: { from: string; to: string } | undefined;
+  disabled?: ((date: string) => boolean) | undefined;
   onPick: (date: string) => void;
-  onHover?: (date: string | null) => void;
-  min?: string;
-  max?: string;
-  focusDate?: string;
+  onHover?: ((date: string | null) => void) | undefined;
+  min?: string | undefined;
+  max?: string | undefined;
+  focusDate?: string | undefined;
 };
 
 function CalendarDays({
@@ -407,19 +407,19 @@ export function DatePicker({
   clearable,
   className = '',
 }: {
-  value?: string;
-  defaultValue?: string;
-  onChange?: (date: string) => void;
-  name?: string;
-  required?: boolean;
-  disabled?: boolean;
-  min?: string;
-  max?: string;
-  label?: string;
-  ariaLabel?: string;
-  align?: Align;
-  clearable?: boolean;
-  className?: string;
+  value?: string | undefined;
+  defaultValue?: string | undefined;
+  onChange?: ((date: string) => void) | undefined;
+  name?: string | undefined;
+  required?: boolean | undefined;
+  disabled?: boolean | undefined;
+  min?: string | undefined;
+  max?: string | undefined;
+  label?: string | undefined;
+  ariaLabel?: string | undefined;
+  align?: Align | undefined;
+  clearable?: boolean | undefined;
+  className?: string | undefined;
 }) {
   const controlled = value !== undefined;
   const [internal, setInternal] = useState(defaultValue ?? '');
@@ -492,12 +492,12 @@ function DatePickerBody({
   onClear,
 }: {
   current: string;
-  min?: string;
-  max?: string;
+  min?: string | undefined;
+  max?: string | undefined;
   viewMonth: string;
   setViewMonth: (month: string) => void;
   onPick: (date: string) => void;
-  clearable?: boolean;
+  clearable?: boolean | undefined;
   onClear: () => void;
 }) {
   const today = appToday();
@@ -562,14 +562,14 @@ export function PeriodPicker({
 }: {
   value: PeriodRange;
   onApply: (value: PeriodRange) => void;
-  onReset?: () => void;
-  canReset?: boolean;
-  ariaLabel?: string;
-  align?: Align;
-  maxMonths?: number;
-  allowAllTime?: boolean;
-  allTime?: PeriodRange | null;
-  className?: string;
+  onReset?: (() => void) | undefined;
+  canReset?: boolean | undefined;
+  ariaLabel?: string | undefined;
+  align?: Align | undefined;
+  maxMonths?: number | undefined;
+  allowAllTime?: boolean | undefined;
+  allTime?: PeriodRange | null | undefined;
+  className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<PeriodRange>(value);
@@ -659,7 +659,7 @@ export function PeriodPicker({
           aria-expanded={open}
           aria-label={`${labelText}: ${display}`}
           onClick={() => {
-            const next = { mode: value.mode, from: value.from, to: value.to } as PeriodRange;
+            const next: PeriodRange = { mode: value.mode, from: value.from, to: value.to };
             setDraft(next);
             setSelecting(false);
             setHoverValue(null);
@@ -719,7 +719,7 @@ function PeriodPickerBody({
   setViewYear: (year: number) => void;
   viewMonth: string;
   setViewMonth: (month: string) => void;
-  maxMonths?: number;
+  maxMonths?: number | undefined;
   onResetView: (value: PeriodRange) => void;
 }) {
   const today = appToday();

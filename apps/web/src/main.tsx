@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { ru } from './ru';
 import { Access } from './access';
 import { captureTelegramWebApp, TelegramWebAppBoot } from './telegram';
+import { parseResponse } from './api';
+import { healthStatusSchema } from './contracts';
 import '../../../docs/design/theme.css';
 import './style.css';
 import './workspace.css';
@@ -12,7 +14,7 @@ type Status = 'checking' | 'online' | 'api-down' | 'db-down';
 async function getStatus(): Promise<Status> {
   try {
     const response = await fetch('/api/health', { signal: AbortSignal.timeout(5000) });
-    const result = await response.json();
+    const result = await parseResponse(response, healthStatusSchema);
     if (response.status === 503 && result.database === 'error') return 'db-down';
     return response.ok && result.status === 'ok' && result.database === 'ok' ? 'online' : 'api-down';
   } catch {

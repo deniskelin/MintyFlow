@@ -32,6 +32,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@mintyflow/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@mintyflow/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -87,6 +90,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@mintyflow/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@simplewebauthn/browser':
         specifier: 14.2.0
         version: 14.2.0
@@ -116,7 +122,27 @@ importers:
         specifier: 8.4.2
         version: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
 
-  packages/core: {}
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@mintyflow/core':
+        specifier: workspace:*
+        version: link:../core
+      expect-type:
+        specifier: 1.4.0
+        version: 1.4.0
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+
+  packages/core:
+    devDependencies:
+      expect-type:
+        specifier: 1.4.0
+        version: 1.4.0
 
 packages:
 
@@ -2177,6 +2203,9 @@ packages:
   zeptomatch@2.1.0:
     resolution: {integrity: sha512-KiGErG2J0G82LSpniV0CtIzjlJ10E04j02VOudJsPyPwNZgGnRKQy7I1R7GMyg/QswnE4l7ohSGrQbQbjXPPDA==}
 
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
 snapshots:
 
   '@borewit/text-codec@0.2.3': {}
@@ -4225,3 +4254,5 @@ snapshots:
     dependencies:
       grammex: 3.1.13
       graphmatch: 1.1.1
+
+  zod@4.6.7: {}

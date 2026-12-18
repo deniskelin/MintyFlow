@@ -8,6 +8,7 @@
     "test:integration": "vitest run test"
   },
   "dependencies": {
+    "@mintyflow/contracts": "workspace:*",
     "@mintyflow/core": "workspace:*",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",

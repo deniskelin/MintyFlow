@@ -7,6 +7,7 @@ import type { Portfolio } from './workspace';
 import './exchange.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
+import { exportRowListSchema, importConfirmResponseSchema, importPreviewResponseSchema } from './contracts';
 type Props = { portfolios: Portfolio[]; scope: Portfolio[]; month: string; reload: () => void };
 type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
 type Review = { rows: Row[]; numbers: number[]; errors: string[]; token: string; duplicates: number[] };
@@ -60,9 +61,9 @@ function ImportPanel({
   const path = '/' + p.id + '/operations/import';
   function populate(rows: string[][]) {
     if (rows.length > 301) throw Error(ru.fileSize);
-    if (rows.length < 2 || rows[0].length < 2) throw Error();
+    if (rows.length < 2 || rows[0]!.length < 2) throw Error();
     set(rows);
-    bind(guess(rows[0]));
+    bind(guess(rows[0]!));
   }
   async function load(action: () => Promise<string[][]>) {
     wait(true);
@@ -120,7 +121,9 @@ function ImportPanel({
     allow(false);
     try {
       if (new TextEncoder().encode(JSON.stringify(rows)).length > 90000) throw Error(ru.fileSize);
-      const { token, duplicates } = rows.length ? await finance(path, { rows }) : { token: '', duplicates: [] };
+      const { token, duplicates } = rows.length
+        ? await finance(path, importPreviewResponseSchema, { rows })
+        : { token: '', duplicates: [] };
       check({ rows, numbers, errors, token, duplicates });
       select(rows.map((_, i) => i).filter((i) => !duplicates.includes(i)));
     } catch (e) {
@@ -133,7 +136,12 @@ function ImportPanel({
     wait(true);
     fail('');
     try {
-      const result = await finance(path, { rows: r.rows, selected, confirm: r.token, allowNegative: negative });
+      const result = await finance(path, importConfirmResponseSchema, {
+        rows: r.rows,
+        selected,
+        confirm: r.token,
+        allowNegative: negative,
+      });
       finish(result.created);
     } catch (e) {
       fail(message(e));
@@ -147,7 +155,7 @@ function ImportPanel({
         <h3>{ru.fileReview}</h3>
         <small>
           {filename}
-          {book ? ' · ' + book.sheets[+sheet].name : ''}
+          {book ? ' · ' + book.sheets[+sheet]!.name : ''}
         </small>
         <p>
           {ru.fileChoose} · {selected.length} • {ru.fileDuplicates} · {review.duplicates.length} • {ru.fileInvalid}{' '}
@@ -226,7 +234,7 @@ function ImportPanel({
             status(false);
             assign('');
             change(v);
-            load(() => book.load(+v));
+            void load(() => book.load(+v));
           }}
         >
           {book.sheets.map((s, i) => (
@@ -242,7 +250,7 @@ function ImportPanel({
           value={separator}
           set={(v) => {
             split(v as Separator);
-            load(async () => csv(raw, v as Separator));
+            void load(() => Promise.resolve(csv(raw, v as Separator)));
           }}
         >
           {Object.entries(ru.fileSeparators).map(([v, n]) => (
@@ -264,9 +272,9 @@ function ImportPanel({
                 set={(v) => bind({ ...map, [k]: v === '' ? undefined : +v })}
               >
                 <option value="">{k === 'kind' ? ru.fileSigned : ru.fileSkip}</option>
-                {table[0].map((n, i) => (
+                {table[0]!.map((n, i) => (
                   <option key={i} value={i}>
-                    {i + 1} · {n.slice(0, 40)} · {table[1][i]?.slice(0, 25)}
+                    {i + 1} · {n.slice(0, 40)} · {table[1]?.[i]?.slice(0, 25)}
                   </option>
                 ))}
               </Picker>
@@ -372,7 +380,7 @@ function ExportPanel({
   const selected = portfolios.filter((p) => !ids || ids.includes(p.id));
   const allDates = selected.flatMap((p) => p.rows.map((row) => row.date)).sort();
   const allTime: PeriodRange | null = allDates.length
-    ? { mode: 'dates', from: allDates[0], to: allDates[allDates.length - 1] }
+    ? { mode: 'dates', from: allDates[0]!, to: allDates[allDates.length - 1]! }
     : null;
   const options = (key: 'accounts' | 'categories') =>
     selected.flatMap((p) => p[key].map((i) => ({ id: i.id, name: p.name + ' · ' + i.name })));
@@ -381,7 +389,7 @@ function ExportPanel({
     fail('');
     show(0);
     try {
-      const rows = await finance('/exchange/export', {
+      const rows = await finance('/exchange/export', exportRowListSchema, {
         portfolios: selected.map((p) => p.id),
         accounts,
         categories,
@@ -476,7 +484,7 @@ export function Exchange(props: Props) {
         <button
           className="secondary"
           onClick={() => {
-            pick(writable.find((p) => props.scope.includes(p))?.id ?? writable[0].id);
+            pick(writable.find((p) => props.scope.includes(p))?.id ?? writable[0]!.id);
             done(0);
             open('import');
           }}

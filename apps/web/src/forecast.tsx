@@ -10,6 +10,7 @@ import { Spending, Warning } from './spending';
 import { Calendar, type Day, type View, shift, monday } from './calendar';
 import { PeriodPicker } from './date-picker';
 import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
+import { detailedProjectionDayListSchema, restoredResponseSchema } from './contracts';
 
 function money(value: string) {
   return <strong className={BigInt(value) < 0n ? 'error' : ''}>{rubles(value)}</strong>;
@@ -53,10 +54,10 @@ export function Forecast({
   title,
 }: {
   viewerId: string;
-  jump?: string;
+  jump?: string | undefined;
   scope: Portfolio[];
-  add?: (date: string) => void;
-  single?: Portfolio;
+  add?: ((date: string) => void) | undefined;
+  single?: Portfolio | undefined;
   rows: Entry[];
   date: string;
   period: PeriodRange | null;
@@ -146,6 +147,7 @@ export function Forecast({
         MAX_MONTHS +
         '&metric=' +
         metric,
+      detailedProjectionDayListSchema,
     )
       .then((result) => {
         if (active) show(result);
@@ -162,13 +164,13 @@ export function Forecast({
     working(true);
     report('');
     try {
-      await finance('/' + id + '/operations/order', {
+      await finance('/' + id + '/operations/order', null, {
         first: first.id,
         second: second.id,
         firstPosition: first.position,
         secondPosition: second.position,
       });
-      await reload();
+      reload();
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
     } finally {
@@ -177,7 +179,7 @@ export function Forecast({
   }
   const canOrder = single && !single.archived && single.role !== 'VIEWER';
   const eligible = (r: Entry) => !r.actual && r.paid === '0' && r.at === r.date;
-  const startReady = days.length > 0 && days[0].date.slice(0, 7) === fetchStartMonth;
+  const startReady = days.length > 0 && days[0]!.date.slice(0, 7) === fetchStartMonth;
 
   function navTarget(direction: -1 | 1) {
     const raw = shift(selected, view, direction);
@@ -319,9 +321,9 @@ export function Forecast({
             working(true);
             report('');
             try {
-              await finance(undo.path, { id: undo.id, undo: undo.undo });
+              await finance(undo.path, restoredResponseSchema, { id: undo.id, undo: undo.undo });
               setUndo(undefined);
-              await reload();
+              reload();
             } catch (e) {
               report((e as Error).message);
             } finally {
@@ -381,7 +383,7 @@ export function Forecast({
                 month: 'long',
                 year: 'numeric',
               });
-              const last = list[list.length - 1];
+              const last = list[list.length - 1]!;
               return (
                 <div key={key}>
                   <button
@@ -483,6 +485,6 @@ function monthsRangeFor(month: string): PeriodRange {
   return { mode: 'months', from: start, to: monthEnd(addMonthsLocal(start, 11)) };
 }
 function addMonthsLocal(date: string, count: number) {
-  const [year, month] = date.slice(0, 7).split('-').map(Number);
+  const [year = 0, month = 0] = date.slice(0, 7).split('-').map(Number);
   return new Date(Date.UTC(year, month - 1 + count, 1)).toISOString().slice(0, 10);
 }

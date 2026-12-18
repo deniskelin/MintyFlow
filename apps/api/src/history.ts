@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { progress } from '@mintyflow/core';
+import { progressOf as progress } from './core-adapters.js';
 import { Access, AuthGuard, field } from './access.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
@@ -259,12 +259,13 @@ export class HistoryController {
       )
         throw new ConflictException();
       const plans = await tx.operation.findMany({ where });
-      const decisions = Array.isArray(body.plans) ? body.plans : [];
+      const decisions: unknown[] = Array.isArray(body.plans) ? (body.plans as unknown[]) : [];
       const keys = new Set(plans.map((o) => o.group ?? o.id));
       if (keys.size !== decisions.length || plans.some((o) => o.group && !groups.includes(o.group)))
         throw new ConflictException();
       for (const key of keys) {
-        const choice = decisions.find((d) => d?.id === key);
+        const choice = decisions.find((d) => !!d && typeof d === 'object' && (d as { id?: unknown }).id === key) as
+          Record<string, unknown> | undefined;
         if (!choice) throw new ConflictException();
         const plan = plans.find((o) => (o.group ?? o.id) === key)!;
         const target = plan.group ? { group: plan.group } : { id: plan.id };

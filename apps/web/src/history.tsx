@@ -3,33 +3,12 @@ import { Dialog, finance, rubles } from './finance';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
 import type { Portfolio } from './workspace';
-import type { Entry } from './journal';
+import { historyRowListSchema, type HistoryRow, type HistoryValue } from './contracts';
 import './history.css';
 
 type Author = { author: string; createdAt: string };
-type Values = Record<string, string | string[] | boolean | null>;
-type RecordRow = Pick<
-  Entry,
-  | 'id'
-  | 'kind'
-  | 'group'
-  | 'name'
-  | 'comment'
-  | 'amount'
-  | 'transfer'
-  | 'planned'
-  | 'accountId'
-  | 'cancelled'
-  | 'sourceId'
-> &
-  Author & {
-    purgeAt: string | null;
-    trashId: string | null;
-    due: string;
-    closed: boolean;
-    payments: (Author & { date: string; amount: string; accountId: string })[];
-    changes: (Author & { previous: Values; current: Values })[];
-  };
+type Values = Record<string, HistoryValue>;
+type RecordRow = HistoryRow;
 const date = (text: string) => text.split('-').reverse().join('.');
 const stamp = (time: string) => formatDateTime(time, { dateStyle: 'short', timeStyle: 'short' });
 function by(actor: Author) {
@@ -57,7 +36,7 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
   const canEdit = !item.archived && item.role !== 'VIEWER';
   useEffect(() => {
     let active = true;
-    finance(path + '/history')
+    finance(path + '/history', historyRowListSchema)
       .then((data) => {
         if (active) load(data);
       })
@@ -74,9 +53,10 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
     if (value === null) return '—';
     if (typeof value === 'boolean') return value ? ru.enabled : ru.flagOff;
     if (Array.isArray(value)) return value.join(', ') || '—';
-    if (key === 'accountId') return account(value);
-    if (key === 'categoryId') return item.categories.find((c) => c.id === value)?.name ?? '—';
-    return key === 'due' ? date(value) : String(value);
+    if (key === 'accountId') return account(typeof value === 'string' ? value : null);
+    if (key === 'categoryId')
+      return item.categories.find((c) => c.id === (typeof value === 'string' ? value : ''))?.name ?? '—';
+    return key === 'due' && typeof value === 'string' ? date(value) : String(value);
   }
   const groups = new Map<string, RecordRow[]>();
   for (const o of rows ?? []) {
@@ -89,7 +69,7 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
   async function apply() {
     working(true);
     try {
-      await finance(path + '/lifecycle', { action: trash ? 'RESTORE' : 'TRASH', ids: selected });
+      await finance(path + '/lifecycle', null, { action: trash ? 'RESTORE' : 'TRASH', ids: selected });
       close();
       reload();
     } catch (e) {
@@ -151,7 +131,7 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
                 (o.transfer === 'WITHDRAW' || o.transfer === 'LOAN_RECEIPT' ? 'TRANSFER_IN' : 'TRANSFER_OUT'),
             ) ??
             parts.find((o) => !o.sourceId && o.kind !== 'FEE' && o.kind !== 'INTEREST') ??
-            parts[0];
+            parts[0]!;
           const checked = selected.includes(main.id);
           return (
             <div key={key} className="history-item">
@@ -208,8 +188,8 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
                       <div key={i}>
                         {Object.keys(c.current).map((k) => (
                           <p key={k}>
-                            {ru.changed[k as keyof typeof ru.changed] ?? ru.operation} · {format(k, c.previous[k])}{' '}
-                            → {format(k, c.current[k])}
+                            {ru.changed[k as keyof typeof ru.changed] ?? ru.operation} ·{' '}
+                            {format(k, c.previous[k] ?? null)} → {format(k, c.current[k] ?? null)}
                           </p>
                         ))}
                         <small>{by(c)}</small>

@@ -1,0 +1,891 @@
+import { z } from 'zod';
+import {
+  accountBaseSchema,
+  creditModeSchema,
+  dateSchema,
+  flagsSchema,
+  idSchema,
+  isoDateTimeSchema,
+  journalKindSchema,
+  moneySchema,
+  optionalReferenceSchema,
+  memberRoleSchema,
+  operationKindSchema,
+  roleSchema,
+  transferKindSchema,
+  unsignedMoneySchema,
+} from './primitives.js';
+
+export const publicUserSchema = z.object({
+  id: idSchema,
+  email: z.string().nullable(),
+  isAdmin: z.boolean(),
+  timezone: z.string(),
+});
+export type PublicUser = z.infer<typeof publicUserSchema>;
+
+export const scheduleUnitSchema = z.enum(['DAY', 'WEEK', 'MONTH', 'NTH', 'END', 'YEAR', 'DATES']);
+export const scheduleSchema = z.object({
+  start: dateSchema,
+  unit: scheduleUnitSchema,
+  interval: z.number(),
+  weekdays: z.array(z.number()),
+  days: z.array(z.number()),
+  ordinal: z.number(),
+  weekday: z.number(),
+  offset: z.number(),
+  months: z.array(z.number()),
+  dates: z.array(dateSchema),
+  count: z.number().optional(),
+  until: dateSchema.optional(),
+  missing: z.enum(['SKIP', 'LAST', 'CARRY']),
+  weekend: z.enum(['KEEP', 'NEXT', 'PREVIOUS', 'NEAREST']),
+  calendar: z.enum(['WEEK', 'RU']),
+  shifts: z.array(z.object({ from: z.string(), days: z.number() })).optional(),
+});
+export type Schedule = z.infer<typeof scheduleSchema>;
+
+export const occurrenceSchema = z.object({
+  slot: z.string(),
+  scheduled: dateSchema,
+  date: dateSchema,
+  provisional: z.boolean(),
+});
+export type Occurrence = z.infer<typeof occurrenceSchema>;
+
+export const seriesPlanSchema = z.object({
+  name: z.string(),
+  kind: journalKindSchema,
+  amount: moneySchema,
+  categoryId: z.string().nullable(),
+  accountId: z.string().nullable(),
+  comment: z.string(),
+  tags: z.array(z.string()),
+});
+export type SeriesPlan = z.infer<typeof seriesPlanSchema>;
+
+export const seriesVersionSchema = z.object({
+  from: z.string(),
+  plan: seriesPlanSchema,
+  stopped: z.boolean().optional(),
+});
+
+export const seriesOperationSchema = z.object({
+  slot: z.string(),
+  due: dateSchema,
+  accountId: z.string().nullable(),
+  categoryId: z.string().nullable(),
+  comment: z.string(),
+  amount: moneySchema,
+  exception: z.boolean(),
+  cancelled: z.boolean(),
+});
+
+export const pauseSchema = z.object({
+  from: dateSchema,
+  until: dateSchema.optional(),
+});
+
+export const seriesSchema = z.object({
+  id: idSchema,
+  revision: z.number(),
+  schedule: scheduleSchema,
+  versions: z.array(seriesVersionSchema),
+  pauses: z.array(pauseSchema),
+  operations: z.array(seriesOperationSchema),
+});
+export type Series = z.infer<typeof seriesSchema>;
+
+export const templateDataSchema = z.object({
+  name: z.string(),
+  amount: moneySchema,
+  kind: operationKindSchema,
+  accountId: z.string().nullable(),
+  categoryId: z.string().nullable(),
+  comment: z.string(),
+  tags: z.array(z.string()),
+  splits: z.array(z.object({ categoryId: z.string(), amount: moneySchema })),
+  from: z.string().nullable().optional(),
+  to: z.string().nullable().optional(),
+  fee: moneySchema.optional(),
+  feeAccount: z.string().nullable().optional(),
+  interest: moneySchema.optional(),
+});
+export type TemplateData = z.infer<typeof templateDataSchema>;
+
+export const templateSchema = z.object({ id: idSchema, name: z.string(), data: templateDataSchema });
+export type Template = z.infer<typeof templateSchema>;
+
+export const drawSchema = z.object({
+  group: idSchema,
+  destination: idSchema,
+  date: dateSchema.optional(),
+  offset: z.number(),
+  kind: z.enum(['FIXED', 'FREE', 'AVAILABLE', 'PERCENT', 'PAYMENT']),
+  condition: z.enum(['FULL', 'ANY', 'AMOUNT', 'NONE']),
+  applyFee: z.boolean(),
+  threshold: unsignedMoneySchema,
+  value: unsignedMoneySchema,
+});
+export type Draw = z.infer<typeof drawSchema>;
+
+export const drawTypeSchema = z.enum(['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'PAYMENT']);
+export const drawCheckSchema = z.enum(['FULL', 'ANY', 'AMOUNT', 'NONE']);
+
+export const creditPolicySchema = z.object({
+  annual: z.number(),
+  interest: unsignedMoneySchema.or(z.literal('')),
+  paymentDue: dateSchema.or(z.literal('')),
+  reminders: z.array(z.number()),
+  graceDays: z.array(z.number()),
+  alerts: z.array(z.string()),
+  draws: z.array(drawSchema),
+  period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE']),
+  days: z.number(),
+  cap: unsignedMoneySchema,
+  feeRate: z.number(),
+  low: unsignedMoneySchema,
+  high: unsignedMoneySchema,
+  basis: z.enum(['EXCESS', 'ALL']),
+  reset: dateSchema.optional(),
+  used: unsignedMoneySchema.optional(),
+  applies: z.array(z.string()),
+  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST']),
+  manual: z.array(z.object({ due: dateSchema, amount: unsignedMoneySchema })),
+  start: dateSchema,
+  cycle: z.number(),
+  grace: z.number(),
+  eligible: z.array(z.string()),
+  strategy: z.enum(['GRACE', 'MIN', 'FULL', 'FIXED', 'PERCENT']),
+  minimum: unsignedMoneySchema,
+  rate: z.number(),
+  percent: z.number(),
+  fixed: unsignedMoneySchema,
+  source: z.string().nullable(),
+  planning: z.enum(['AUTO', 'OFFER', 'ONLY']),
+  targets: z.record(idSchema, dateSchema),
+});
+export type CreditPolicy = z.infer<typeof creditPolicySchema>;
+
+export const creditReportBillSchema = z.object({
+  due: dateSchema,
+  amount: moneySchema,
+  paid: moneySchema,
+  minimum: moneySchema,
+  target: moneySchema,
+  covered: moneySchema,
+  remaining: moneySchema,
+});
+
+export const creditReportSchema = z.object({
+  draws: z.array(
+    z.object({
+      date: dateSchema,
+      blocked: z.boolean(),
+      group: idSchema,
+      value: moneySchema,
+      fee: moneySchema,
+      over: z.boolean(),
+    }),
+  ),
+  usage: z.object({
+    used: moneySchema,
+    free: moneySchema,
+    next: z.string(),
+    exceeded: z.boolean(),
+  }),
+  links: z.array(z.object({ group: idSchema, date: dateSchema, amount: moneySchema })),
+  debt: moneySchema,
+  available: moneySchema,
+  minimum: moneySchema,
+  interest: moneySchema,
+  costs: z.array(z.object({ date: dateSchema, fee: moneySchema, interest: moneySchema })),
+  alerts: z.array(z.string()),
+  id: idSchema,
+  bills: z.array(creditReportBillSchema),
+  payments: z.array(z.object({ group: idSchema, date: dateSchema, amount: moneySchema })),
+});
+export type CreditReport = z.infer<typeof creditReportSchema>;
+
+export const statementValuesSchema = z.object({
+  debt: unsignedMoneySchema,
+  available: unsignedMoneySchema,
+  minimum: unsignedMoneySchema,
+  interest: unsignedMoneySchema,
+  free: unsignedMoneySchema,
+  due: dateSchema,
+  grace: unsignedMoneySchema,
+});
+export type StatementValues = z.infer<typeof statementValuesSchema>;
+
+export const statementComparisonSchema = z.object({
+  previous: statementValuesSchema,
+  current: statementValuesSchema,
+  charged: z.boolean(),
+});
+export type StatementComparison = z.infer<typeof statementComparisonSchema>;
+
+export const statementSchema = z.object({
+  previous: statementValuesSchema,
+  current: statementValuesSchema,
+  date: dateSchema,
+  charged: z.boolean(),
+  at: isoDateTimeSchema,
+  userId: idSchema,
+});
+export type Statement = z.infer<typeof statementSchema>;
+
+export const ruleOutputSchema = z.object({
+  since: dateSchema,
+  free: z.boolean().nullable(),
+  savings: z.boolean().nullable(),
+  net: z.boolean().nullable(),
+  creditMode: creditModeSchema,
+});
+export type RuleOutput = z.infer<typeof ruleOutputSchema>;
+
+export const accountTypeSchema = z.object({
+  id: idSchema,
+  name: z.string().nullable(),
+  base: accountBaseSchema,
+  color: z.string().nullable(),
+  icon: z.string().nullable(),
+  flags: flagsSchema,
+});
+export type AccountType = z.infer<typeof accountTypeSchema>;
+
+export const accountSchema = z.object({
+  id: idSchema,
+  typeId: idSchema,
+  name: z.string(),
+  currency: z.string(),
+  opening: dateSchema,
+  overdueIncome: z.boolean(),
+  overdueExpense: z.boolean(),
+  forbidNegative: z.boolean(),
+  archivedOn: dateSchema.nullable(),
+  credit: creditPolicySchema.nullable(),
+  creditRevision: z.number(),
+  statements: z.array(statementSchema),
+  createdAt: isoDateTimeSchema,
+  base: accountBaseSchema,
+  balance: moneySchema,
+  limit: moneySchema,
+  flags: flagsSchema,
+  rule: ruleOutputSchema.optional(),
+});
+export type Account = z.infer<typeof accountSchema>;
+
+export const portfolioTotalsSchema = z.object({
+  free: moneySchema,
+  net: moneySchema,
+  savings: moneySchema,
+  borrowed: moneySchema,
+});
+export type PortfolioTotals = z.infer<typeof portfolioTotalsSchema>;
+
+export const categorySchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  archived: z.boolean(),
+});
+export type Category = z.infer<typeof categorySchema>;
+
+export const shortfallSchema = z.object({ accountId: idSchema, amount: moneySchema });
+
+export const entryPartSchema = z.object({
+  kind: operationKindSchema,
+  accountId: idSchema.nullable(),
+  portfolioId: idSchema,
+  delta: moneySchema,
+});
+
+export const splitAmountSchema = z.object({ categoryId: z.string().nullable(), amount: moneySchema });
+
+export const entrySchema = z.object({
+  id: idSchema,
+  position: moneySchema,
+  group: z.string().nullable(),
+  batch: z.string().nullable(),
+  paid: moneySchema,
+  outstanding: moneySchema,
+  kind: operationKindSchema,
+  actual: z.boolean(),
+  accountId: idSchema.nullable(),
+  date: dateSchema,
+  at: dateSchema,
+  delta: moneySchema,
+  shortfalls: z.array(shortfallSchema),
+  parts: z.array(entryPartSchema),
+  included: z.boolean(),
+  income: moneySchema,
+  expense: moneySchema,
+  free: moneySchema,
+  follows: z.string().nullable(),
+  seriesId: z.string().nullable(),
+  slot: z.string().nullable(),
+  scheduled: dateSchema.nullable(),
+  provisional: z.boolean(),
+  exception: z.boolean(),
+  tags: z.array(z.string()),
+  allocations: z.array(splitAmountSchema),
+  splits: z.array(splitAmountSchema),
+  sourceId: z.string().nullable(),
+  cancelled: z.boolean(),
+  transfer: transferKindSchema.nullable(),
+  detached: z.boolean(),
+  portfolioId: idSchema,
+  planned: dateSchema,
+  name: z.string(),
+  categoryId: z.string().nullable(),
+  comment: z.string(),
+  amount: moneySchema,
+});
+export type Entry = z.infer<typeof entrySchema>;
+
+export const projectedStepSchema = z.object({
+  id: idSchema,
+  batch: z.string().nullable(),
+  actual: z.boolean(),
+  balance: moneySchema,
+  free: moneySchema,
+  change: moneySchema,
+});
+
+export const projectionExtras = {
+  steps: z.array(projectedStepSchema),
+  balances: z.record(z.string(), moneySchema),
+  freeLow: moneySchema,
+  freeOpen: moneySchema,
+  inflow: moneySchema,
+  outflow: moneySchema,
+};
+
+export const projectionDaySchema = z.object({
+  date: dateSchema,
+  open: moneySchema,
+  low: moneySchema,
+  close: moneySchema,
+  income: moneySchema,
+  expense: moneySchema,
+  steps: z.array(projectedStepSchema).optional(),
+  balances: z.record(z.string(), moneySchema).optional(),
+  freeLow: moneySchema.optional(),
+  freeOpen: moneySchema.optional(),
+  inflow: moneySchema.optional(),
+  outflow: moneySchema.optional(),
+});
+
+export const detailedProjectionDaySchema = z.object({
+  date: dateSchema,
+  open: moneySchema,
+  low: moneySchema,
+  close: moneySchema,
+  income: moneySchema,
+  expense: moneySchema,
+  ...projectionExtras,
+});
+export type ProjectionDay = z.infer<typeof detailedProjectionDaySchema>;
+export type AnyProjectionDay = z.infer<typeof projectionDaySchema>;
+
+export const portfolioCalendarSchema = z.object({
+  loaded: z.boolean(),
+  offer: z.boolean(),
+  changes: z.array(z.object({ name: z.string(), before: z.string(), after: z.string() })),
+});
+
+export const portfolioMemberSchema = z.object({
+  id: idSchema,
+  role: memberRoleSchema,
+  email: z.string(),
+});
+export type PortfolioMember = z.infer<typeof portfolioMemberSchema>;
+
+export const portfolioPresentSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  color: z.string(),
+  minimum: moneySchema,
+  archived: z.boolean(),
+  calendar: portfolioCalendarSchema,
+  series: z.array(seriesSchema),
+  templates: z.array(templateSchema),
+  categories: z.array(categorySchema),
+  cancelledTransfers: z.number(),
+  rows: z.array(entrySchema),
+  types: z.array(accountTypeSchema),
+  accounts: z.array(accountSchema),
+  totals: portfolioTotalsSchema,
+  role: roleSchema,
+  members: z.array(portfolioMemberSchema).optional(),
+  invites: z.number().optional(),
+  credits: z.array(creditReportSchema),
+});
+export type Portfolio = z.infer<typeof portfolioPresentSchema>;
+
+export const workspaceDataSchema = z.object({
+  onboarded: z.boolean(),
+  trash: z.array(z.object({ id: idSchema, name: z.string(), purgeAt: isoDateTimeSchema })),
+  summary: portfolioTotalsSchema,
+  rows: z.array(entrySchema),
+  allSelected: z.boolean(),
+  selection: z.array(idSchema),
+  portfolios: z.array(portfolioPresentSchema),
+});
+export type WorkspaceData = z.infer<typeof workspaceDataSchema>;
+
+export const taskIdSchema = z.object({ taskId: z.string() });
+export const categoryInputSchema = z.object({
+  name: z.string(),
+  archived: z.boolean().optional(),
+});
+export const portfolioSettingsInputSchema = z.object({
+  name: z.string(),
+  color: z.string().optional(),
+  minimum: z.string().optional(),
+});
+
+export const selectionInputSchema = z.object({ ids: z.array(z.string()) });
+export const lifecycleInputSchema = z.object({
+  action: z.string(),
+  confirm: z.boolean().optional(),
+  name: z.string().optional(),
+});
+export const invitationInputSchema = z.object({ role: z.enum(['VIEWER', 'MANAGER']) });
+export const acceptInputSchema = z.object({ token: z.string() });
+export const memberActionInputSchema = z.object({ action: z.string() });
+
+export const typeFlagsInputSchema = z.object({
+  since: z.string(),
+  free: z.boolean(),
+  savings: z.boolean(),
+  net: z.boolean(),
+});
+
+export const accountRuleChoiceSchema = z.boolean().nullable().optional();
+export const accountInputSchema = z.object({
+  name: z.string(),
+  creditMode: creditModeSchema.nullable().optional(),
+  free: accountRuleChoiceSchema,
+  savings: accountRuleChoiceSchema,
+  net: accountRuleChoiceSchema,
+  overdueIncome: z.boolean().nullable().optional(),
+  overdueExpense: z.boolean().nullable().optional(),
+  forbidNegative: z.boolean().nullable().optional(),
+  since: z.string().optional(),
+  typeId: z.string().optional(),
+  currency: z.string().optional(),
+  opening: z.string().optional(),
+  balance: z.string().optional(),
+  limit: z.string().optional(),
+});
+
+export const typeInputSchema = typeFlagsInputSchema.extend({
+  base: accountBaseSchema.optional(),
+  color: z.string().optional(),
+  icon: z.string().optional(),
+  name: z.string().optional(),
+});
+
+export const reconcileInputSchema = z.object({
+  date: z.string(),
+  balance: z.string(),
+  expected: z.string().nullable().optional(),
+  comment: z.string().optional(),
+});
+
+export const archivePlanDecisionSchema = z.object({
+  id: z.string(),
+  action: z.enum(['MOVE', 'UNASSIGN', 'CANCEL']),
+  accountId: z.string().optional(),
+});
+
+export const archiveAccountInputSchema = z.object({
+  action: z.string(),
+  date: z.string().optional(),
+  plans: z.array(archivePlanDecisionSchema).optional(),
+});
+
+export const createOperationInputSchema = z.object({
+  kind: z.string(),
+  date: z.string(),
+  amount: z.string(),
+  categoryId: optionalNullable().optional(),
+  name: z.string().optional(),
+  comment: z.string().optional(),
+  done: z.boolean().optional(),
+  accountId: optionalNullable().optional(),
+  allowNegative: z.boolean().optional(),
+  splits: z.array(z.object({ categoryId: z.string(), amount: z.string() })).optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+function optionalNullable() {
+  return idSchema.nullable().or(z.literal(''));
+}
+
+export const orderInputSchema = z.object({
+  first: idSchema,
+  second: idSchema,
+  firstPosition: z.string(),
+  secondPosition: z.string(),
+});
+
+export const remainderSchema = z.object({
+  expectedPaid: z.string().optional(),
+  remainder: z.enum(['FINISH', 'KEEP', 'MOVE']).optional(),
+  nextDate: z.string().optional(),
+});
+
+export const confirmOperationInputSchema = remainderSchema.extend({
+  date: z.string(),
+  amount: z.string(),
+  accountId: optionalNullable().optional(),
+  allowNegative: z.boolean().optional(),
+});
+
+export const refundInputSchema = remainderSchema.extend({
+  date: z.string(),
+  amount: z.string(),
+  accountId: optionalNullable().optional(),
+  cancelRemainder: z.boolean().optional(),
+});
+
+export const transferInputSchema = z.object({
+  date: z.string(),
+  amount: z.string(),
+  transfer: z.string(),
+  from: idSchema,
+  to: idSchema,
+  rate: z.string().optional(),
+  fee: z.string().optional(),
+  feeAccount: optionalNullable().optional(),
+  interest: z.string().optional(),
+  done: z.boolean().optional(),
+  allowNegative: z.boolean().optional(),
+  creditTransfer: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+export const transferConfirmInputSchema = remainderSchema.extend({
+  date: z.string(),
+  amount: z.string(),
+  cancelRemainder: z.boolean().optional(),
+  from: optionalNullable().optional(),
+  allowNegative: z.boolean().optional(),
+  accountId: optionalNullable().optional(),
+});
+
+export const templateInputSchema = z.object({ name: z.string() });
+
+export const batchInputSchema = z.looseObject({
+  action: z.string().optional(),
+  items: z
+    .array(
+      z.looseObject({
+        id: idSchema,
+        date: z.string().optional(),
+        paid: z.string().optional(),
+        accountId: z.string().nullable().optional(),
+      }),
+    )
+    .optional(),
+  days: z.number().optional(),
+  accountId: optionalNullable().optional(),
+  categoryId: optionalNullable().optional(),
+  tag: z.string().optional(),
+  allowNegative: z.boolean().optional(),
+});
+
+export const historyLifecycleInputSchema = z.object({
+  action: z.enum(['RESTORE', 'TRASH']),
+  ids: z.array(idSchema),
+});
+
+export const importRowSchema = z.object({
+  kind: z.enum(['INCOME', 'EXPENSE']),
+  date: z.string(),
+  amount: z.string(),
+  accountId: optionalNullable().optional(),
+  categoryId: optionalNullable().optional(),
+  name: z.string().optional(),
+  comment: z.string().optional(),
+  done: z.boolean().optional(),
+  allowNegative: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  splits: z.unknown().optional(),
+});
+
+export const importInputSchema = z.object({
+  rows: z.array(importRowSchema).min(1).max(300),
+  confirm: z.string().optional(),
+  selected: z.array(z.number().int()).optional(),
+  allowNegative: z.boolean().optional(),
+});
+
+export const exportInputSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  portfolios: z.array(idSchema),
+  accounts: z.array(idSchema).optional(),
+  categories: z.array(idSchema).optional(),
+});
+
+export const exportRowSchema = z.object({
+  date: dateSchema,
+  amount: moneySchema,
+  kind: operationKindSchema,
+  name: z.string(),
+  actual: z.boolean(),
+  portfolio: z.string(),
+  account: z.string(),
+  category: z.string(),
+  tags: z.array(z.string()),
+  comment: z.string(),
+  transfer: transferKindSchema.nullable(),
+  operationId: idSchema,
+  group: z.string().nullable(),
+  portfolioId: idSchema,
+  accountId: idSchema.nullable(),
+  categoryId: z.string().nullable(),
+});
+export type ExportRow = z.infer<typeof exportRowSchema>;
+
+export const seriesCreateInputSchema = z.object({
+  schedule: z.record(z.string(), z.unknown()),
+  name: z.string().optional(),
+  kind: z.string().optional(),
+  amount: z.string().optional(),
+  categoryId: optionalNullable().optional(),
+  accountId: optionalNullable().optional(),
+  comment: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+export const seriesPreviewInputSchema = z.object({ schedule: z.record(z.string(), z.unknown()) });
+
+export const seriesChangeInputSchema = z.object({
+  revision: z.number(),
+  action: z.string(),
+  from: z.string().optional(),
+  until: z.string().optional(),
+  scope: z.string().optional(),
+  slot: z.string().optional(),
+  date: z.string().optional(),
+  amount: z.string().optional(),
+  accountId: optionalNullable().optional(),
+  categoryId: optionalNullable().optional(),
+  comment: z.string().optional(),
+  replace: z.boolean().optional(),
+});
+
+export const calendarInputSchema = z.object({ action: z.string() });
+
+export const moveInputSchema = z.object({
+  id: idSchema,
+  undo: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  scope: z.string().optional(),
+  start: z.string().optional(),
+  today: z.string().optional(),
+  metric: z.string().optional(),
+  months: z.number().optional(),
+  combined: z.boolean().optional(),
+  confirm: z.string().optional(),
+});
+
+export const movePreviewSchema = z.object({
+  days: z.array(detailedProjectionDaySchema),
+  token: z.string(),
+  draws: z.array(
+    z.object({
+      date: dateSchema,
+      blocked: z.boolean(),
+      group: idSchema,
+      value: moneySchema,
+      fee: moneySchema,
+      over: z.boolean(),
+    }),
+  ),
+  late: z.boolean(),
+  count: z.number(),
+});
+export type MovePreview = z.infer<typeof movePreviewSchema>;
+
+export const undoResponseSchema = z.object({ undo: idSchema });
+export const restoredResponseSchema = z.object({ restored: z.boolean() });
+export const moveResponseSchema = z.union([movePreviewSchema, undoResponseSchema, restoredResponseSchema]);
+
+export const creditAlertSchema = z.enum([
+  'PAYMENT',
+  'GRACE',
+  'SHORT',
+  'CAP',
+  'LIMIT',
+  'BLOCK',
+  'CHANGE',
+  'OVERDUE',
+]);
+
+export const historyValueSchema = z.union([z.string(), z.number(), z.array(z.string()), z.boolean(), z.null()]);
+export type HistoryValue = z.infer<typeof historyValueSchema>;
+
+export const occurrenceListSchema = z.array(occurrenceSchema);
+export const detailedProjectionDayListSchema = z.array(detailedProjectionDaySchema);
+export const exportRowListSchema = z.array(exportRowSchema);
+export const healthStatusSchema = z.object({ status: z.string(), database: z.string() });
+
+export const historyRowSchema = z.object({
+  id: idSchema,
+  kind: operationKindSchema,
+  group: z.string().nullable(),
+  transfer: transferKindSchema.nullable(),
+  sourceId: z.string().nullable(),
+  createdAt: isoDateTimeSchema,
+  author: z.string(),
+  name: z.string(),
+  comment: z.string(),
+  planned: dateSchema,
+  due: dateSchema,
+  amount: moneySchema,
+  accountId: idSchema.nullable(),
+  closed: z.boolean(),
+  cancelled: z.boolean(),
+  purgeAt: isoDateTimeSchema.nullable(),
+  trashId: z.string().nullable(),
+  payments: z.array(
+    z.object({
+      accountId: idSchema,
+      date: dateSchema,
+      amount: moneySchema,
+      createdAt: isoDateTimeSchema,
+      author: z.string(),
+    }),
+  ),
+  changes: z.array(
+    z.object({
+      author: z.string(),
+      createdAt: isoDateTimeSchema,
+      previous: z.record(z.string(), historyValueSchema),
+      current: z.record(z.string(), historyValueSchema),
+    }),
+  ),
+});
+export type HistoryRow = z.infer<typeof historyRowSchema>;
+export const historyRowListSchema = z.array(historyRowSchema);
+
+export const analyticsStatsSchema = z.object({
+  income: moneySchema,
+  expense: moneySchema,
+  cost: moneySchema,
+  service: moneySchema,
+  flow: moneySchema,
+  adjustments: moneySchema,
+  rate: moneySchema.nullable(),
+  load: moneySchema.nullable(),
+  average: moneySchema.nullable(),
+  runway: moneySchema.nullable(),
+});
+
+export const analyticsAssetSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  base: accountBaseSchema,
+  balance: moneySchema,
+  limit: moneySchema,
+});
+
+export const analyticsPointSchema = z.object({
+  date: dateSchema,
+  free: moneySchema,
+  net: moneySchema,
+  debt: moneySchema,
+  savings: moneySchema,
+});
+
+export const analyticsLineSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  kind: operationKindSchema,
+  transfer: transferKindSchema.nullable(),
+  accountId: idSchema.nullable(),
+  initial: z.object({ amount: moneySchema, date: dateSchema }).nullable(),
+  due: dateSchema,
+  remaining: moneySchema,
+  plan: moneySchema,
+  fact: moneySchema,
+  payments: z.array(z.object({ date: dateSchema, accountId: idSchema, amount: moneySchema })),
+  diff: moneySchema,
+  percent: moneySchema.nullable(),
+  categories: z.array(z.object({ categoryId: z.string().nullable(), amount: moneySchema })),
+  tags: z.array(z.string()),
+  cancelled: z.boolean(),
+  overdue: z.boolean(),
+});
+
+export const analyticsReportSchema = z.object({
+  stats: analyticsStatsSchema,
+  assets: z.array(analyticsAssetSchema),
+  timeline: z.array(analyticsPointSchema),
+  lines: z.array(analyticsLineSchema),
+});
+export type AnalyticsReport = z.infer<typeof analyticsReportSchema>;
+export type AnalyticsStats = z.infer<typeof analyticsStatsSchema>;
+export type AnalyticsAsset = z.infer<typeof analyticsAssetSchema>;
+export type AnalyticsPoint = z.infer<typeof analyticsPointSchema>;
+export type AnalyticsLine = z.infer<typeof analyticsLineSchema>;
+
+export const healthSchema = z.object({
+  status: z.literal('ok'),
+  database: z.literal('ok'),
+  version: z.string(),
+});
+export const healthUnavailableSchema = z.object({
+  status: z.literal('unavailable'),
+  database: z.literal('error'),
+});
+
+export const forecastQuerySchema = z.object({
+  start: dateSchema,
+  today: dateSchema,
+  months: z
+    .string()
+    .regex(/^(?:[1-9]|[12]\d|3[0-6])$/)
+    .optional(),
+  portfolio: optionalReferenceSchema,
+  metric: z.string().optional(),
+});
+
+export const spendingQuerySchema = z.object({
+  today: dateSchema,
+  through: dateSchema,
+  before: optionalReferenceSchema,
+});
+
+export const analyticsQuerySchema = z.object({
+  from: dateSchema,
+  to: dateSchema,
+  today: dateSchema,
+  portfolio: optionalReferenceSchema,
+});
+
+export const spendingResponseSchema = z.object({
+  own: moneySchema,
+  low: moneySchema,
+  lowDate: dateSchema,
+  minimum: moneySchema,
+});
+
+export const portfolioSpendingResponseSchema = spendingResponseSchema.extend({
+  withCredit: moneySchema.nullable(),
+});
+export type SpendingResult = z.infer<typeof spendingResponseSchema>;
+export type PortfolioSpendingResult = z.infer<typeof portfolioSpendingResponseSchema>;
+
+export const workspaceQuerySchema = z.object({
+  date: dateSchema.optional(),
+  today: dateSchema.optional(),
+});
+
+export const telemetry = { transferKindSchema, memberRoleSchema };

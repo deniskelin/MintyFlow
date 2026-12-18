@@ -29,7 +29,7 @@ function offsetLabel(timeZone: string, now: Date) {
     const match = /^GMT(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/.exec(raw ?? '');
     if (!match) return '';
     if (!match[1]) return 'UTC+00:00';
-    return `UTC${match[1]}${match[2].padStart(2, '0')}:${match[3] ?? '00'}`;
+    return `UTC${match[1]}${(match[2] ?? '').padStart(2, '0')}:${match[3] ?? '00'}`;
   } catch {
     return '';
   }

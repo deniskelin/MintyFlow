@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { parseResponse } from './api';
+import { credentialsResponseSchema } from './contracts';
 
 export function CredentialsForm({
   title,
@@ -31,9 +33,14 @@ export function CredentialsForm({
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(typeof body?.message === 'string' ? body.message : ru.connectionError);
+        const body: unknown = await response.json().catch(() => null);
+        throw new Error(
+          body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
+            ? body.message
+            : ru.connectionError,
+        );
       }
+      await parseResponse(response, credentialsResponseSchema);
       await onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : ru.connectionError);

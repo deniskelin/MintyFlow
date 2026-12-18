@@ -10,7 +10,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
 });
 function checksum(bytes: Uint8Array) {
   let n = 0xffffffff;
-  for (const b of bytes) n = (n >>> 8) ^ crcTable[(n ^ b) & 255];
+  for (const b of bytes) n = (n >>> 8) ^ crcTable[(n ^ b) & 255]!;
   return ~n >>> 0;
 }
 function archive(files: Record<string, string>) {
@@ -105,7 +105,7 @@ export function workbook(rows: string[][], name: string) {
       '"><cols><col min="1" max="12" width="23" customWidth="1"/></cols><sheetData>' +
       sheet +
       '</sheetData><autoFilter ref="A1:' +
-      String.fromCharCode(64 + rows[0].length) +
+      String.fromCharCode(64 + rows[0]!.length) +
       rows.length +
       '"/></worksheet>',
   });
@@ -187,7 +187,7 @@ export async function readWorkbook(bytes: ArrayBuffer) {
     sheets,
     old,
     load: async (index: number) => {
-      const sheet = await read(sheets[index].path!);
+      const sheet = await read(sheets[index]!.path!);
       const result: string[][] = [];
       for (const node of nodes(sheet, 'row')) {
         if (result.length > 301) break;

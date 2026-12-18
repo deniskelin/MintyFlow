@@ -35,7 +35,9 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
           this.db.portfolio.deleteMany({ where: { purgeAt: { lte: new Date() } } }),
         ])
         .catch(() => Logger.error('Не удалось очистить корзину портфелей.'));
-    this.timer = setInterval(clean, 60000);
+    this.timer = setInterval(() => {
+      void clean();
+    }, 60000);
     this.timer.unref();
     return clean().then(() => undefined);
   }

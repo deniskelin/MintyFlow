@@ -107,7 +107,7 @@ export class AuthController {
         throw new GoneException();
       if (invite && (await tx.user.findUnique({ where: { email } }))) throw new ConflictException();
       const user = await tx.user.create({
-        data: { email, passwordHash, isAdmin: !installation.initialized, sessions: { create: session.data } },
+        data: { email, passwordHash, isAdmin: !installation?.initialized, sessions: { create: session.data } },
         select: publicFields,
       });
       if (user.isAdmin) {

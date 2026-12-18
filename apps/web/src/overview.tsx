@@ -42,7 +42,7 @@ export function Overview({
   async function save() {
     setBusy(true);
     try {
-      await finance('/selection', { ids: selection?.length === active.length ? [] : selection });
+      await finance('/selection', null, { ids: selection?.length === active.length ? [] : selection });
       setSelection(undefined);
       reload();
     } catch {
@@ -178,7 +178,7 @@ export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string
     event.preventDefault();
     setBusy(true);
     try {
-      await finance('/' + item.id + '/lifecycle', {
+      await finance('/' + item.id + '/lifecycle', null, {
         action,
         ...Object.fromEntries(new FormData(event.currentTarget)),
         confirm: action === 'PURGE',

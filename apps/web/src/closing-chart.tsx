@@ -21,13 +21,14 @@ export function ClosingChart({
   select: (date: string) => void;
 }) {
   const [chosen, choose] = useState('');
-  const until = shift(days[0].date, 'month', length);
+  if (!days.length) return null;
+  const until = shift(days[0]!.date, 'month', length);
   const period = days.filter((d) => d.date < until);
   const last = period.length - 1;
   const current =
     period.find((d) => d.date === chosen) ??
     period.find((d) => d.date >= date && BigInt(d.low) < 0n) ??
-    period[last];
+    period[last]!;
   const low = Math.min(0, ...period.map((d) => Number(d.low)));
   const high = Math.max(0, ...period.map((d) => Number(d.close)));
   const x = (i: number) => ((i + 0.5) * 100) / period.length;
@@ -75,7 +76,7 @@ export function ClosingChart({
             vectorEffect="non-scaling-stroke"
           />
           <path
-            d={'M0 ' + y(period[0].close) + ' ' + steps}
+            d={'M0 ' + y(period[0]!.close) + ' ' + steps}
             stroke="var(--accent)"
             strokeWidth="2.5"
             fill="none"
@@ -105,7 +106,7 @@ export function ClosingChart({
           value={period.indexOf(current)}
           aria-label={ru.calDays}
           aria-valuetext={caption.join(' · ')}
-          onChange={(e) => choose(period[Number(e.target.value)].date)}
+          onChange={(e) => choose(period[Number(e.target.value)]!.date)}
           onPointerMove={(e) => {
             if (e.pointerType !== 'mouse') return;
             const box = e.currentTarget.getBoundingClientRect();
@@ -116,7 +117,7 @@ export function ClosingChart({
       </div>
       <div className="cal-line">
         {[0, Math.floor(last / 2), last].map((i) => (
-          <small key={i}>{dayLabel(period[i].date)}</small>
+          <small key={i}>{dayLabel(period[i]!.date)}</small>
         ))}
       </div>
       <small>{ru.chartKey}</small>

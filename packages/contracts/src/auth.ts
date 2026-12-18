@@ -1,0 +1,165 @@
+import { z } from 'zod';
+import { idSchema, isoDateTimeSchema, lowerIdSchema } from './primitives.js';
+import { publicUserSchema } from './models.js';
+
+export const grantSchema = z.object({
+  user: publicUserSchema,
+  expiresAt: isoDateTimeSchema,
+  trustedUntil: isoDateTimeSchema.optional(),
+  idleMinutes: z.number().optional(),
+});
+export type GrantResult = z.infer<typeof grantSchema>;
+
+export const sessionSchema = z.union([
+  z.object({
+    user: publicUserSchema,
+    expiresAt: isoDateTimeSchema,
+    trustedUntil: isoDateTimeSchema.nullable().optional(),
+    idleMinutes: z.number().optional(),
+    registrationOpen: z.boolean().optional(),
+  }),
+  z.object({ user: z.null(), locked: z.literal(true), registrationOpen: z.boolean() }),
+  z.object({ user: z.null(), locked: z.literal(true).optional(), registrationOpen: z.boolean() }),
+]);
+export type Session = z.infer<typeof sessionSchema>;
+
+const emailInput = z.string().refine((value) => {
+  const email = value.trim().toLowerCase();
+  return (
+    email.length > 0 && email.length <= 254 && !email.includes('\0') && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  );
+});
+const passwordInput = z.string().refine((value) => [...value].length >= 1 && [...value].length <= 128);
+
+export const registerInputSchema = z.object({
+  email: emailInput,
+  password: z.string().refine((value) => [...value].length >= 15 && [...value].length <= 128),
+  invite: z.string().optional(),
+});
+
+export const loginInputSchema = z.object({
+  email: emailInput,
+  password: passwordInput,
+  code: z.string().optional(),
+});
+
+export const registerResponseSchema = z.object({
+  user: publicUserSchema.extend({ email: z.string() }),
+  registrationOpen: z.boolean(),
+  expiresAt: isoDateTimeSchema,
+});
+
+export const timezoneInputSchema = z.object({ timezone: z.string() });
+export const timezoneResponseSchema = z.object({ user: publicUserSchema });
+
+export const securityResponseSchema = z.object({
+  keys: z.array(z.object({ id: z.string(), rpId: z.string(), createdAt: isoDateTimeSchema })),
+  backups: z.number(),
+  totp: z.boolean(),
+});
+
+export const confirmBodySchema = z.object({
+  password: z.string().optional(),
+  code: z.string().optional(),
+});
+export const emptyBodySchema = z.object({});
+export const totpEnableInputSchema = z.object({ code: z.string() });
+export const totpStartResponseSchema = z.object({ uri: z.string(), secret: z.string() });
+export const recoveryCodesResponseSchema = z.object({ codes: z.array(z.string()) });
+export const resetPasswordInputSchema = z.object({
+  token: z.string(),
+  newPassword: z.string().refine((value) => [...value].length >= 15 && [...value].length <= 128),
+});
+
+export const webAuthnCredentialSchema = z.looseObject({
+  id: z.string(),
+  rawId: z.string(),
+  type: z.string(),
+  response: z.looseObject({}),
+});
+export const registrationOptionsSchema = z.looseObject({
+  challenge: z.string(),
+  rp: z.looseObject({ name: z.string(), id: z.string() }),
+  user: z.looseObject({ id: z.string(), name: z.string() }),
+  pubKeyCredParams: z.array(z.unknown()),
+  timeout: z.number().optional(),
+});
+export const authenticationOptionsSchema = z.looseObject({
+  challenge: z.string(),
+  rpId: z.string(),
+  timeout: z.number().optional(),
+  userVerification: z.string().optional(),
+});
+export const passkeyRemoveInputSchema = confirmBodySchema.extend({ id: z.string().optional() });
+
+export const securitySettingsSchema = z.object({
+  keys: z.array(z.object({ id: z.string(), rpId: z.string(), createdAt: isoDateTimeSchema })),
+  backups: z.number(),
+  totp: z.boolean(),
+});
+export type SecuritySettings = z.infer<typeof securitySettingsSchema>;
+export const deviceSchema = z.object({
+  id: idSchema,
+  deviceName: z.string().nullable(),
+  createdAt: isoDateTimeSchema,
+  trustedUntil: isoDateTimeSchema.nullable(),
+  expiresAt: isoDateTimeSchema,
+});
+export type Device = z.infer<typeof deviceSchema>;
+export const deviceListSchema = z.object({
+  current: idSchema,
+  devices: z.array(deviceSchema),
+  totp: z.boolean(),
+});
+
+export type DeviceList = z.infer<typeof deviceListSchema>;
+export const trustDeviceInputSchema = confirmBodySchema.extend({
+  name: z.string(),
+  days: z.number().int().min(1).max(365).optional(),
+  idleMinutes: z.number().int().min(1).max(60).optional(),
+  pin: z.string().regex(/^\d{6}$/),
+});
+export const trustedSessionSchema = z.object({
+  user: publicUserSchema,
+  expiresAt: isoDateTimeSchema,
+  trustedUntil: isoDateTimeSchema,
+  idleMinutes: z.number(),
+});
+export const unlockInputSchema = z.object({ pin: z.string().regex(/^\d{6}$/) });
+export const unlockErrorSchema = z.object({ remaining: z.number() });
+export const renewResponseSchema = z.object({ expiresAt: isoDateTimeSchema });
+export const revokeDeviceInputSchema = z.object({ id: lowerIdSchema });
+
+export const telegramStartResponseSchema = z.object({
+  token: z.string(),
+  expiresAt: isoDateTimeSchema,
+  botUsername: z.string().nullable(),
+  deepLink: z.string().nullable(),
+});
+
+export const telegramStatusInputSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/) });
+export const telegramStatusResponseSchema = z.union([
+  z.object({ status: z.literal('expired') }),
+  z.object({ status: z.literal('pending') }),
+  grantSchema.extend({ status: z.literal('approved') }),
+]);
+export type TelegramStatusResponse = z.infer<typeof telegramStatusResponseSchema>;
+
+export const telegramWebAppInputSchema = z.looseObject({
+  initData: z.string(),
+  create: z.boolean().optional(),
+  invite: z.string().optional(),
+});
+export const telegramUnlinkedSchema = z.object({
+  status: z.literal('unlinked'),
+  telegram: z.object({ username: z.string().nullable(), firstName: z.string().nullable() }),
+  registrationOpen: z.boolean(),
+});
+export const telegramWebAppResponseSchema = z.union([telegramUnlinkedSchema, grantSchema]);
+export type TelegramWebAppResponse = z.infer<typeof telegramWebAppResponseSchema>;
+
+export const credentialsInputSchema = z.object({
+  email: emailInput,
+  password: z.string().refine((value) => [...value].length >= 15 && [...value].length <= 128),
+});
+export const credentialsResponseSchema = z.object({ user: publicUserSchema.extend({ email: z.string() }) });

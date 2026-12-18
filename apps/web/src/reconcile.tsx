@@ -4,6 +4,7 @@ import { ru } from './ru';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
+import { idResponse, workspaceDataSchema } from './contracts';
 
 type Account = Portfolio['accounts'][number];
 type Props = { item: Portfolio; account: Account; date: string; close: () => void; reload: () => void };
@@ -17,7 +18,7 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
   useEffect(() => {
     let active = true;
     if (day && day !== snapshot.day) {
-      finance('?date=' + day + '&today=' + today())
+      finance('?date=' + day + '&today=' + today(), workspaceDataSchema)
         .then((data: Data) => {
           if (!active) return;
           const a = data.portfolios.find((p) => p.id === item.id)?.accounts.find((a) => a.id === account.id);
@@ -47,7 +48,7 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
     working(true);
     try {
       const comment = new FormData(event.currentTarget).get('comment');
-      await finance('/' + item.id + '/accounts/' + account.id + '/reconcile', {
+      await finance('/' + item.id + '/accounts/' + account.id + '/reconcile', idResponse, {
         date: day,
         balance: kopecks(amount, true),
         expected,
@@ -145,7 +146,7 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
           ? { id, action: choice }
           : { id, action: 'MOVE', accountId: choice };
       });
-      await finance('/' + item.id + '/accounts/' + account.id + '/archive', {
+      await finance('/' + item.id + '/accounts/' + account.id + '/archive', null, {
         action: restore ? 'RESTORE' : 'ARCHIVE',
         date,
         plans: decisions,

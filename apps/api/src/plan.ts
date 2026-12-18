@@ -1,4 +1,4 @@
-import { Database } from './database.js';
+import type { Database } from './database.js';
 import { touchedPortfolios } from './portfolio-access.js';
 import { actualizeSeries } from './series.js';
 import { actualizeCredits } from './credit.js';

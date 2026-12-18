@@ -15,12 +15,12 @@ export function monthStart(date: string) {
 }
 
 export function monthEnd(date: string) {
-  const [year, month] = date.slice(0, 7).split('-').map(Number);
+  const [year = 0, month = 0] = date.slice(0, 7).split('-').map(Number);
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
 
 export function addMonths(date: string, count: number) {
-  const [year, month] = date.slice(0, 7).split('-').map(Number);
+  const [year = 0, month = 0] = date.slice(0, 7).split('-').map(Number);
   return new Date(Date.UTC(year, month - 1 + count, 1)).toISOString().slice(0, 10);
 }
 
@@ -29,7 +29,7 @@ export function addDays(date: string, count: number) {
 }
 
 export function monthIndex(date: string) {
-  const [year, month] = date.slice(0, 7).split('-').map(Number);
+  const [year = 0, month = 0] = date.slice(0, 7).split('-').map(Number);
   return year * 12 + month - 1;
 }
 
@@ -139,11 +139,11 @@ export function yearRange(year: number): PeriodRange {
 }
 
 export function daysInMonth(month: string) {
-  const [year, m] = month.split('-').map(Number);
+  const [year = 0, m = 0] = month.split('-').map(Number);
   return new Date(Date.UTC(year, m, 0)).getUTCDate();
 }
 
 export function firstWeekday(month: string) {
-  const [year, m] = month.split('-').map(Number);
+  const [year = 0, m = 0] = month.split('-').map(Number);
   return (new Date(Date.UTC(year, m - 1, 1)).getUTCDay() + 6) % 7;
 }

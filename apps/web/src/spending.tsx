@@ -6,8 +6,9 @@ import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './spending.css';
 import { SpendingHorizonPicker, type SpendingMode } from './date-picker';
+import { portfolioSpendingResponseSchema, type PortfolioSpendingResult } from './contracts';
 
-type Result = { own: string; withCredit: string | null; low: string; lowDate: string; minimum: string };
+type Result = PortfolioSpendingResult;
 const label = (date: string) => date.split('-').reverse().join('.');
 function monthEnd(day: string, months: number) {
   const result = new Date(day);
@@ -85,7 +86,10 @@ export function Spending({
       display(undefined);
       return;
     }
-    finance('/' + item.id + '/spending?today=' + day + '&through=' + through + (before ? '&before=' + before : ''))
+    finance(
+      '/' + item.id + '/spending?today=' + day + '&through=' + through + (before ? '&before=' + before : ''),
+      portfolioSpendingResponseSchema,
+    )
       .then((data) => {
         if (active) display(data);
       })
@@ -105,7 +109,7 @@ export function Spending({
       <div className="line">
         <h2>{ru.spendable}</h2>
         <SpendingHorizonPicker
-          mode={mode as SpendingMode}
+          mode={mode satisfies SpendingMode}
           custom={custom}
           payId={pay?.id ?? ''}
           options={options.map((r) => ({
@@ -117,7 +121,7 @@ export function Spending({
           ariaLabel={ru.horizon}
           onChange={(next) => {
             reset();
-            choose(next.mode as keyof typeof ru.horizons);
+            choose(next.mode);
             pick(next.custom);
             select(next.payId);
           }}
@@ -144,7 +148,7 @@ export function Spending({
             )}
           </div>
           <small>
-            {label(day)} – {label(through!)} · {ru.minimum} {rubles(result.minimum)}
+            {label(day)} – {label(through ?? '')} · {ru.minimum} {rubles(result.minimum)}
           </small>
           <small
             className={

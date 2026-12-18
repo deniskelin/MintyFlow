@@ -1,0 +1,19 @@
+{
+  "name": "@mintyflow/contracts",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@mintyflow/core": "workspace:*",
+    "expect-type": "1.4.0",
+    "vitest": "5.1.2"
+  }
+}

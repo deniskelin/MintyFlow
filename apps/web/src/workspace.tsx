@@ -1,44 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, kopecks, rubles } from './finance';
+import {
+  portfolioPresentSchema,
+  workspaceDataSchema,
+  type Category,
+  type Portfolio,
+  type WorkspaceData,
+} from '@mintyflow/contracts';
+import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
-import { Accounts, Metrics, type AccountData, today } from './accounts';
+import { Accounts, Metrics, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
-import { CreditCards, type CreditReport } from './credit';
+import { CreditCards } from './credit';
 import { CalendarNotice } from './series';
-import { Journal, PortfolioNavigation, type Entry } from './journal';
+import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
-import type { Template } from './operation-tools';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
 
-type Category = { id: string; name: string; archived: boolean };
-export type Portfolio = AccountData & {
-  id: string;
-  name: string;
-  minimum: string;
-  color: string;
-  role: keyof typeof ru.roles;
-  members?: { id: string; email: string; role: 'MANAGER' | 'VIEWER' }[];
-  invites?: number;
-  archived: boolean;
-  categories: Category[];
-  rows: Entry[];
-  series: import('./series').Series[];
-  calendar: { offer: boolean; loaded: boolean; changes: { name: string; before: string; after: string }[] };
-  credits: CreditReport[];
-  templates: Template[];
-  cancelledTransfers: number;
-};
-export interface Data {
-  onboarded: boolean;
-  portfolios: Portfolio[];
-  selection: string[];
-  allSelected: boolean;
-  summary: Portfolio['totals'];
-  rows: Entry[];
-  trash: { id: string; name: string; purgeAt: string }[];
-}
+export type { Category, Portfolio };
+export type Data = WorkspaceData;
 
 type Editor = { type: 'portfolio'; item?: Portfolio } | { type: 'category'; parent: Portfolio; item?: Category };
 
@@ -54,21 +36,25 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
         ? ru.editCategory
         : ru.addCategory;
   async function save(form: HTMLFormElement, archive = false) {
-    const fields = Object.fromEntries(new FormData(form));
+    const fields = formValues(new FormData(form));
     setBusy(true);
     try {
       if (editor.type === 'category') {
         const item = editor.item;
-        await finance('/' + editor.parent.id + '/categories' + (item ? '/' + item.id : ''), {
+        await finance('/' + editor.parent.id + '/categories' + (item ? '/' + item.id : ''), null, {
           ...fields,
           archived: archive ? !item?.archived : item?.archived,
         });
         saved();
       } else {
-        const result = await finance(editor.item ? '/' + editor.item.id + '/settings' : '', {
-          ...fields,
-          minimum: kopecks(String(fields.minimum)),
-        });
+        const result = await finance(
+          editor.item ? '/' + editor.item.id + '/settings' : '',
+          portfolioPresentSchema,
+          {
+            ...fields,
+            minimum: kopecks(String(fields.minimum)),
+          },
+        );
         saved(result?.id);
       }
     } catch (e) {
@@ -259,7 +245,7 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
     const next = ++revision.current;
     setError('');
     try {
-      const result: Data = await finance('?date=' + date + '&today=' + today());
+      const result = await finance('?date=' + date + '&today=' + today(), workspaceDataSchema);
       if (next !== revision.current) return;
       setData(result);
       setLoadedDate(date);
@@ -405,7 +391,7 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
             <button
               className="plain"
               onClick={() =>
-                finance('/skip', {})
+                finance('/skip', null, {})
                   .then(() => reload())
                   .catch(() => setError(ru.connectionError))
               }

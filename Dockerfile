@@ -4,10 +4,11 @@ FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /workspace
 ARG NPM_REGISTRY=https://registry.npmjs.org
 RUN npm install --global pnpm@11.25.0 --registry="$NPM_REGISTRY"
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/core/package.json packages/core/
+COPY packages/contracts/package.json packages/contracts/
 RUN pnpm install --frozen-lockfile --registry="$NPM_REGISTRY"
 
 FROM dependencies AS migration
@@ -24,7 +25,8 @@ FROM migration AS domain
 USER root
 WORKDIR /workspace
 COPY packages/core packages/core
-RUN pnpm --filter @mintyflow/core build
+COPY packages/contracts packages/contracts
+RUN pnpm --filter @mintyflow/core build && pnpm --filter @mintyflow/contracts build
 
 FROM domain AS checks
 COPY apps apps
@@ -42,8 +44,9 @@ FROM dependencies AS api-deps
 WORKDIR /runtime
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/core/package.json packages/core/
+COPY packages/contracts/package.json packages/contracts/
 COPY apps/api/package.json apps/api/
-RUN pnpm --filter @mintyflow/api install --offline --prod --frozen-lockfile
+RUN pnpm --filter "@mintyflow/api..." install --offline --prod --frozen-lockfile
 
 FROM ${NODE_IMAGE} AS api
 WORKDIR /app
@@ -51,12 +54,15 @@ ENV NODE_ENV=production
 COPY --from=api-deps /runtime/node_modules ./node_modules
 COPY --from=api-deps /runtime/apps/api/node_modules ./apps/api/node_modules
 COPY --from=api-build /workspace/packages/core /app/packages/core
+COPY --from=api-build /workspace/packages/contracts /app/packages/contracts
 COPY --from=api-build /workspace/apps/api/dist ./apps/api/dist
 COPY version.txt ./version.txt
 USER node
 CMD ["node", "apps/api/dist/main.js"]
 
 FROM dependencies AS web-build
+COPY packages/contracts packages/contracts
+RUN pnpm --filter @mintyflow/contracts build
 COPY apps/web apps/web
 COPY docs/design/theme.css docs/design/theme.css
 RUN pnpm --filter @mintyflow/web build

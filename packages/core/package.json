@@ -5,7 +5,10 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "test": "node --test --experimental-test-coverage --test-coverage-branches=95 --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-include=dist/*.js test/*.test.mjs"
+  },
+  "devDependencies": {
+    "expect-type": "1.4.0"
   }
 }

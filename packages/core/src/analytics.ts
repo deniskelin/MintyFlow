@@ -1,13 +1,15 @@
-type Line = { kind: string; transfer?: string | null; amount: bigint; date: string };
+import { kopeks, type DateOnly, type Kopeks } from './domain.js';
+
+type Line = { kind: string; transfer?: string | null; amount: Kopeks; date: DateOnly };
 function ratio(value: bigint, base: bigint, scale = 10000n): bigint | null {
   if (!base) return null;
   if (base < 0n) return ratio(-value, -base, scale);
   return (value * scale + (value < 0n ? -base : base) / 2n) / base;
 }
-export function comparePlan(plan: bigint, fact: bigint, income: boolean) {
-  return { diff: income ? fact - plan : plan - fact, percent: ratio(fact, plan) };
+export function comparePlan(plan: Kopeks, fact: Kopeks, income: boolean) {
+  return { diff: kopeks(income ? fact - plan : plan - fact), percent: ratio(fact, plan) };
 }
-export function financialStats(rows: Line[], from: string, to: string, savings: bigint) {
+export function financialStats(rows: Line[], from: DateOnly, to: DateOnly, savings: Kopeks) {
   const first = new Date(from),
     last = new Date(to);
   if (first.getUTCDate() !== 1) first.setUTCMonth(first.getUTCMonth() + 1, 1);
@@ -30,23 +32,25 @@ export function financialStats(rows: Line[], from: string, to: string, savings: 
     if (kind === 'TRANSFER_OUT' && (transfer === 'REPAY' || transfer === 'LOAN_PAYMENT')) principal += amount;
     const charge = kind === 'FEE' || kind === 'INTEREST';
     if (charge && transfer !== 'TRANSFER') cost += amount;
-    const spending = charge || kind === 'EXPENSE' ? amount : kind === 'REFUND' ? -amount : 0n;
+    const raw: bigint = amount;
+    const spending = charge || kind === 'EXPENSE' ? raw : kind === 'REFUND' ? -raw : 0n;
     expense += spending;
     if (date >= begin && date < end) full += spending;
   }
   const service = principal + cost,
     flow = income - expense;
   const average = months > 0 ? ratio(full, BigInt(months), 1n) : null;
+  const runway = months > 0 && full > 0n ? ratio(savings * BigInt(months), full, 100n) : null;
   return {
-    income,
-    expense,
-    cost,
-    service,
-    flow,
-    adjustments,
+    income: kopeks(income),
+    expense: kopeks(expense),
+    cost: kopeks(cost),
+    service: kopeks(service),
+    flow: kopeks(flow),
+    adjustments: kopeks(adjustments),
     rate: ratio(flow, income),
     load: ratio(service, income),
-    average,
-    runway: months > 0 && full > 0n ? ratio(savings * BigInt(months), full, 100n) : null,
+    average: average === null ? null : kopeks(average),
+    runway: runway === null ? null : kopeks(runway),
   };
 }

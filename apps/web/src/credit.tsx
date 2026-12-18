@@ -6,67 +6,18 @@ import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './credit.css';
 import { DatePicker } from './date-picker';
+import {
+  creditReportSchema,
+  groupResponse,
+  type CreditPolicy,
+  type CreditReport as ContractCreditReport,
+} from './contracts';
 type Bill = { due: string; amount: string };
-type Draw = {
-  group: string;
-  destination: string;
-  date?: string;
-  offset: number;
-  kind: keyof typeof ru.drawTypes;
-  condition: keyof typeof ru.drawChecks;
-  applyFee: boolean;
-  threshold: string;
-  value: string;
-};
-export type Policy = {
-  annual: number;
-  interest: string;
-  paymentDue: string;
-  reminders: number[];
-  graceDays: number[];
-  alerts: string[];
-  draws: Draw[];
-  period: keyof typeof ru.drawPeriods;
-  days: number;
-  cap: string;
-  feeRate: number;
-  low: string;
-  high: string;
-  basis: keyof typeof ru.drawBases;
-  applies: string[];
-  reset?: string;
-  used?: string;
-  mode: keyof typeof ru.creditModes;
-  manual: Bill[];
-  start: string;
-  cycle: number;
-  grace: number;
-  eligible: string[];
-  strategy: keyof typeof ru.creditStrategies;
-  minimum: string;
-  rate: number;
-  percent: number;
-  fixed: string;
-  source: string | null;
-  planning: keyof typeof ru.creditPlans;
-  targets: Record<string, string>;
-};
-export type CreditReport = {
-  debt: string;
-  available: string;
-  minimum: string;
-  interest: string;
-  alerts: string[];
-  costs: { date: string; fee: string; interest: string }[];
-  usage: { used: string; free: string; next: string; exceeded: boolean };
-  links: { group: string; date: string; amount: string }[];
-  draws: { date: string; group: string; value: string; fee: string; blocked: boolean; over: boolean }[];
-  id: string;
-  bills: (Bill & { remaining: string; minimum: string; target: string; paid: string; covered: string })[];
-  payments: { group: string; date: string; amount: string }[];
-};
+type Draw = CreditPolicy['draws'][number];
+export type Policy = CreditPolicy;
+export type CreditReport = ContractCreditReport;
 type Props = { item: Portfolio; reload: () => void; date: string };
-type CardProps = Props & { card: Account; report?: CreditReport; close: () => void };
+type CardProps = Props & { card: Account; report?: CreditReport | undefined; close: () => void };
 const label = (v: string) => v.split('-').reverse().join('.');
 const money = (v: bigint) => rubles(String(v));
 const debt = (card: Account) => (BigInt(card.balance) < 0n ? -BigInt(card.balance) : 0n);
@@ -76,7 +27,7 @@ const options = (items: Record<string, string>) =>
       {t}
     </option>
   ));
-function Money({ name, title, value = '0' }: { name: string; title: string; value?: string }) {
+function Money({ name, title, value = '0' }: { name: string; title: string; value?: string | undefined }) {
   return (
     <label>
       {title}
@@ -117,18 +68,18 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         strategy,
         period: v.period,
         days: Number(v.days || 30),
-        cap: kopecks(v.cap),
-        feeRate: Number(kopecks(v.feeRate)),
-        low: kopecks(v.low),
-        high: kopecks(v.high),
+        cap: kopecks(v.cap ?? ''),
+        feeRate: Number(kopecks(v.feeRate ?? '')),
+        low: kopecks(v.low ?? ''),
+        high: kopecks(v.high ?? ''),
         applies: f.getAll('applies'),
         reset: v.reset ?? t?.reset,
         used: v.reset !== t?.reset && v.reset ? '0' : t?.used,
-        annual: Number(kopecks(v.annual)),
+        annual: Number(kopecks(v.annual ?? '')),
         interest: v.interest ? kopecks(v.interest) : '',
         alerts: f.getAll('alerts'),
-        reminders: v.reminders.split(',').filter(Boolean).map(Number),
-        graceDays: v.graceDays.split(',').filter(Boolean).map(Number),
+        reminders: (v.reminders ?? '').split(',').filter(Boolean).map(Number),
+        graceDays: (v.graceDays ?? '').split(',').filter(Boolean).map(Number),
         revision: card.creditRevision,
         manual:
           mode === 'MANUAL'
@@ -144,12 +95,12 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         eligible: mode === 'MANUAL' ? t?.eligible : f.getAll('eligible'),
         cycle: Number(v.cycle || 30),
         grace: Number(v.grace || 50),
-        minimum: kopecks(v.minimum),
-        rate: Number(kopecks(v.rate)),
+        minimum: kopecks(v.minimum ?? ''),
+        rate: Number(kopecks(v.rate ?? '')),
         percent: Number(kopecks(v.percent || '100')),
         fixed: kopecks(v.fixed || '0'),
       };
-      await finance('/' + item.id + '/credit/' + card.id, data);
+      await finance('/' + item.id + '/credit/' + card.id, creditReportSchema, data);
       close();
       reload();
     } catch (err) {
@@ -372,13 +323,17 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
           condition,
           offset: Number(v.offset || 0),
           date: v.date,
-          destination: v.destination,
+          destination: v.destination ?? '',
           value: kopecks(v.value || '0'),
           threshold: kopecks(v.threshold || '0'),
           applyFee: !!v.applyFee,
         });
       }
-      await finance('/' + item.id + '/credit/' + card.id, { ...t, draws, revision: card.creditRevision });
+      await finance('/' + item.id + '/credit/' + card.id, creditReportSchema, {
+        ...t,
+        draws,
+        revision: card.creditRevision,
+      });
       pick('');
       reload();
     } catch (e) {
@@ -409,7 +364,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
         </div>
       ))}
       {!!links.length && !item.archived && item.role !== 'VIEWER' && (
-        <button className="secondary" onClick={() => select(links[0].group)}>
+        <button className="secondary" onClick={() => select(links[0]!.group)}>
           {ru.drawLink}
         </button>
       )}
@@ -519,7 +474,7 @@ export function CreditCards(props: Props) {
   async function offer(card: Account, bill: Bill) {
     try {
       wait(true);
-      await finance('/transfers', {
+      await finance('/transfers', groupResponse, {
         from: card.credit?.source,
         to: card.id,
         amount: bill.amount,

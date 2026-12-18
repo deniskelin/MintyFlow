@@ -9,12 +9,27 @@
   gap: 10px;
   margin-bottom: 12px;
 }
+.report-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
 .report-controls select {
-  grid-column: 1/-1;
+  grid-column: auto;
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
 }
 .report-controls .analytics-period {
-  grid-column: 1/-1;
+  grid-column: auto;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 .report-controls :is(input, label, select) {
   min-width: 0;
@@ -35,28 +50,100 @@
   display: grid;
   text-align: left;
   margin: 0;
-  padding: 14px;
-  gap: 8px;
-  font-size: 13px;
+  padding: 14px 16px;
+  gap: 7px;
+  font-size: 12.5px;
   overflow-wrap: anywhere;
   border: 1px solid var(--border);
+  border-radius: 14px;
   background: var(--surface);
-  color: inherit;
+  color: var(--text-muted);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .report-grid .figure:hover,
 .reports .bar-set:hover {
   background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  box-shadow: 0 3px 12px color-mix(in srgb, #0b3b32 7%, transparent);
 }
 .report-grid .figure strong {
-  font-size: 20px;
+  font-size: 21px;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.report-figures {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.report-figures .figure {
+  align-content: space-between;
+  min-height: 86px;
+}
+.report-figures .figure-income,
+.report-figures .figure-flow {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--accent-soft) 45%, var(--surface)),
+    var(--surface) 72%
+  );
+}
+.report-figures .figure-income strong,
+.report-figures .figure-flow strong {
+  color: var(--accent);
+}
+.report-figures .figure-expense {
+  border-color: color-mix(in srgb, var(--danger) 22%, var(--border));
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--danger-soft) 55%, var(--surface)),
+    var(--surface) 72%
+  );
+}
+.report-figures .figure-expense strong {
+  color: var(--danger);
+}
+.report-figures .figure-rate strong {
+  color: var(--info);
+}
+.reports > small {
+  display: block;
+  margin: 0 2px 12px;
+  line-height: 1.5;
 }
 .reports .bar-set {
   margin-bottom: 10px;
+  color: var(--text);
 }
 .reports .bar-set i {
   height: 8px;
   display: block;
   border-radius: 4px;
+}
+@media (max-width: 1100px) {
+  .report-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .reports .report-controls {
+    align-items: stretch;
+  }
+  .report-controls select {
+    flex-basis: 100%;
+  }
+  .report-figures .figure {
+    min-height: 78px;
+    padding: 12px;
+  }
+  .report-figures .figure strong {
+    font-size: 18px;
+  }
 }
 .comparison {
   border-bottom: 1px solid var(--border);
@@ -67,6 +154,10 @@
   cursor: pointer;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.reports .sheet > h3 {
+  margin: 0 0 8px;
+  letter-spacing: -0.2px;
 }
 .reports .ring {
   width: 160px;

@@ -23,15 +23,18 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
+  const showForm = formOpen || Boolean(editingId);
   const envelopes = [...item.envelopes].sort(
     (a, b) => a.month.localeCompare(b.month) || a.createdAt.localeCompare(b.createdAt),
   );
 
-  function resetForm() {
+  function resetForm(keepOpen = false) {
     setEditingId(undefined);
     setCategoryId(categories[0]?.id ?? '');
     setMonth(today().slice(0, 7));
     setAmount('');
+    setFormOpen(keepOpen);
   }
   function startEdit(envelope: Envelope) {
     setEditingId(envelope.id);
@@ -40,6 +43,7 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
     setAmount(rubles(envelope.amount, false));
     setError('');
     setNotice('');
+    setFormOpen(true);
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,8 +92,27 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
 
   return (
     <section className="sheet envelopes">
-      <h2>{text.title}</h2>
-      <p>{text.hint}</p>
+      <div className="section-head">
+        <h2>{text.title}</h2>
+        {writable && (
+          <button
+            type="button"
+            className="secondary"
+            aria-expanded={showForm}
+            aria-controls="envelope-form"
+            disabled={!categories.length}
+            onClick={() => {
+              setError('');
+              setNotice('');
+              if (showForm) resetForm();
+              else resetForm(true);
+            }}
+          >
+            {showForm ? ru.cancel : text.add}
+          </button>
+        )}
+      </div>
+      <p className="section-hint">{text.hint}</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -101,7 +124,7 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
         </p>
       )}
       {envelopes.length === 0 ? (
-        <p>{text.empty}</p>
+        <p className="section-empty">{text.empty}</p>
       ) : (
         <ul className="envelopes-list">
           {envelopes.map((envelope) => {
@@ -149,8 +172,8 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
           })}
         </ul>
       )}
-      {writable && (
-        <form className="envelopes-form" onSubmit={(event) => void save(event)}>
+      {writable && showForm && (
+        <form id="envelope-form" className="envelopes-form" onSubmit={(event) => void save(event)}>
           <label>
             {text.category}
             <select
@@ -188,11 +211,9 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
             <button type="submit" disabled={busy || !categoryId || !month}>
               {text.save}
             </button>
-            {editingId && (
-              <button className="secondary" type="button" disabled={busy} onClick={resetForm}>
-                {ru.cancel}
-              </button>
-            )}
+            <button className="secondary" type="button" disabled={busy} onClick={() => resetForm()}>
+              {ru.cancel}
+            </button>
           </div>
         </form>
       )}

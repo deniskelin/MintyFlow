@@ -39,6 +39,8 @@ export function Goals({ item }: { item: Portfolio }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editingId, setEditingId] = useState<string>();
+  const [formOpen, setFormOpen] = useState(false);
+  const showForm = formOpen || Boolean(editingId);
   const [name, setName] = useState('');
   const [targetAmount, setTargetAmount] = useState('');
   const [targetDate, setTargetDate] = useState('');
@@ -74,7 +76,7 @@ export function Goals({ item }: { item: Portfolio }) {
     };
   }, [item.id]);
 
-  function resetForm() {
+  function resetForm(keepOpen = false) {
     setEditingId(undefined);
     setName('');
     setTargetAmount('');
@@ -84,6 +86,7 @@ export function Goals({ item }: { item: Portfolio }) {
     setContribAmount('');
     setContribDate(today());
     setRecurring(false);
+    setFormOpen(keepOpen);
   }
   function startEdit(goal: GoalView) {
     setEditingId(goal.id);
@@ -94,6 +97,7 @@ export function Goals({ item }: { item: Portfolio }) {
     setContributions(goal.contributions);
     setError('');
     setNotice('');
+    setFormOpen(true);
   }
   function addContribution() {
     let amount: string;
@@ -168,8 +172,26 @@ export function Goals({ item }: { item: Portfolio }) {
 
   return (
     <section className="sheet goals">
-      <h2>{text.title}</h2>
-      <p>{text.hint}</p>
+      <div className="section-head">
+        <h2>{text.title}</h2>
+        {writable && (
+          <button
+            type="button"
+            className="secondary"
+            aria-expanded={showForm}
+            aria-controls="goal-form"
+            onClick={() => {
+              setError('');
+              setNotice('');
+              if (showForm) resetForm();
+              else resetForm(true);
+            }}
+          >
+            {showForm ? ru.cancel : text.add}
+          </button>
+        )}
+      </div>
+      <p className="section-hint">{text.hint}</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -181,9 +203,9 @@ export function Goals({ item }: { item: Portfolio }) {
         </p>
       )}
       {goals === undefined ? (
-        <p>{text.loadFailed}</p>
+        <p className="section-empty">{text.loadFailed}</p>
       ) : goals.length === 0 ? (
-        <p>{text.empty}</p>
+        <p className="section-empty">{text.empty}</p>
       ) : (
         <div className="goals-list">
           {goals.map((goal) => {
@@ -221,15 +243,18 @@ export function Goals({ item }: { item: Portfolio }) {
                     </div>
                   )}
                 </header>
-                <div
-                  className="goal-progress"
-                  role="progressbar"
-                  aria-label={text.progressLabel + ': ' + goal.name}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                >
-                  <span style={{ width: progress + '%' }} />
+                <div className="goal-progress-row">
+                  <div
+                    className="goal-progress"
+                    role="progressbar"
+                    aria-label={text.progressLabel + ': ' + goal.name}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress}
+                  >
+                    <span style={{ width: progress + '%' }} />
+                  </div>
+                  <strong className="goal-percent">{progress}%</strong>
                 </div>
                 <div className="goal-values">
                   <span>
@@ -241,10 +266,6 @@ export function Goals({ item }: { item: Portfolio }) {
                     <strong className={BigInt(goal.projected) >= target ? 'goal-reached' : ''}>
                       {rubles(goal.projected)}
                     </strong>
-                  </span>
-                  <span>
-                    <small>{text.progressLabel}</small>
-                    <strong>{progress}%</strong>
                   </span>
                 </div>
                 {saved < 0n && (
@@ -273,8 +294,8 @@ export function Goals({ item }: { item: Portfolio }) {
         </div>
       )}
 
-      {writable && (
-        <form className="goals-form" onSubmit={(event) => void save(event)}>
+      {writable && showForm && (
+        <form id="goal-form" className="goals-form" onSubmit={(event) => void save(event)}>
           <h3>{editingId ? name : text.newTitle}</h3>
           <div className="goals-fields">
             <label>
@@ -381,11 +402,9 @@ export function Goals({ item }: { item: Portfolio }) {
             <button type="submit" disabled={busy}>
               {text.save}
             </button>
-            {editingId && (
-              <button className="secondary" type="button" disabled={busy} onClick={resetForm}>
-                {ru.cancel}
-              </button>
-            )}
+            <button className="secondary" type="button" disabled={busy} onClick={() => resetForm()}>
+              {ru.cancel}
+            </button>
           </div>
         </form>
       )}

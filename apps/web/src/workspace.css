@@ -62,7 +62,29 @@ main:has(.workspace) > header {
   padding: 8px 14px;
 }
 button.profile {
-  max-width: 38%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(42%, 340px);
+  padding: 4px 12px 4px 5px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1;
+}
+.profile-label {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -82,6 +104,54 @@ dialog {
   padding: var(--panel-padding);
   min-width: 0;
   color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+.sheet h2,
+.summary h2 {
+  letter-spacing: -0.2px;
+}
+button,
+input,
+select,
+textarea {
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    color 0.15s ease;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.section-head h2 {
+  margin: 0;
+}
+.section-head > button {
+  width: auto;
+  margin: 0;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.section-hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.45;
+}
+.section-empty {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--control-radius);
+  background: color-mix(in srgb, var(--background) 70%, var(--surface));
+  color: var(--text-muted);
+  text-align: center;
+  font-size: var(--text-small);
 }
 .welcome {
   margin: clamp(16px, 10vh, 120px) auto;
@@ -235,8 +305,13 @@ dialog .dismiss {
   }
   .topline button {
     font-size: 12px;
-    padding: 6px;
-    max-width: 32%;
+    padding: 4px 9px 4px 5px;
+    max-width: 42%;
+  }
+  .profile-avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
   }
   .layout,
   .category-list {
@@ -493,8 +568,13 @@ aside button[aria-pressed='true'] {
   }
   .topline button.profile {
     min-width: 0;
-    max-width: 30%;
-    padding: 5px 4px;
+    max-width: 34%;
+    padding: 4px 7px 4px 4px;
+    font-size: 11px;
+  }
+  .profile-avatar {
+    width: 22px;
+    height: 22px;
     font-size: 11px;
   }
   .choices {

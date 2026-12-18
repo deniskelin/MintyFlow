@@ -7,12 +7,15 @@ test('creates, edits and removes a budget envelope and updates free money', asyn
   const section = page.locator('.envelopes');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Бюджетов-конвертов пока нет');
+  await expect(section.getByLabel('Категория')).toHaveCount(0);
+  await section.getByRole('button', { name: 'Добавить конверт', exact: true }).click();
   await section.getByLabel('Категория').selectOption(portfolio.category('Продукты').id);
   await section.getByLabel('Сумма, ₽').fill('3000');
   await button(page, 'Сохранить конверт').click();
   await expect(section).toContainText('Конверт сохранён.');
   await expect(section).toContainText('3 000 ₽');
   await expect(page.locator('.metrics')).toContainText('297 000 ₽');
+  await expect(section.getByLabel('Категория')).toHaveCount(0);
   await section.getByRole('button', { name: /Изменить: Продукты/ }).click();
   await section.getByLabel('Сумма, ₽').fill('4000');
   await button(page, 'Сохранить конверт').click();

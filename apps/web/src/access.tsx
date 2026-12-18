@@ -600,9 +600,13 @@ export function Access({ children }: { children: ReactNode }) {
         <button
           className="profile secondary"
           aria-label={`${accountLabel} — ${ru.account}`}
+          title={accountLabel}
           onClick={() => setProfile(true)}
         >
-          {accountLabel}
+          <span className="profile-avatar" aria-hidden="true">
+            {accountLabel.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="profile-label">{accountLabel}</span>
         </button>
       </div>
       <Workspace viewerId={session.user.id} key={session.user.id + ':' + session.user.timezone} invite={invite} />

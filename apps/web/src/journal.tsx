@@ -329,9 +329,10 @@ function OperationForm({
             ) : (
               <h3>{ru.actualOperation}</h3>
             )}
-            <label>
+            <label className="amount-field">
               {ru.opAmount}
               <input
+                className="amount-input"
                 autoFocus
                 required
                 name="amount"

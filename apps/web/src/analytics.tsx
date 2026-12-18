@@ -464,13 +464,13 @@ export function Analytics({
         <>
           {mode === 'summary' && (
             <>
-              <div className="report-grid">
+              <div className="report-grid report-figures">
                 {(Object.keys(ru.figures) as (keyof typeof ru.figures)[]).map((k) => {
                   const v = stats[k];
                   return (
                     <button
                       key={k}
-                      className="plain figure"
+                      className={'plain figure figure-' + k}
                       onClick={() =>
                         drill(ru.figures[k], k in breakdown ? breakdown[k as keyof typeof breakdown] : facts)
                       }

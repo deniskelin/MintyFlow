@@ -178,6 +178,7 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
       scope.find((p) => p.id === r.portfolioId)!,
     );
   const pending = rows.filter((r) => !r.actual && !r.cancelled);
+  const nextEntries = pending.filter((r) => r.date >= date && r.date <= through('next'));
   const alerts: { id: string; text: string; action: () => void; rank: number }[] = [];
   const notify = (id: string, text: string, action: () => void, rank: number) => {
     if (s.later[id] !== today()) alerts.push({ id, text, action, rank });
@@ -262,76 +263,91 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
       <div className="home-grid metrics">
         {s.order
           .filter((k) => !s.hidden.includes(k))
-          .map((k) => (
-            <div
-              key={k}
-              className={'tile ' + (s.wide.includes(k) ? 'wide ' : '') + 'tile-' + k}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData('application/x-minty', k)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const from = e.dataTransfer.getData('application/x-minty') as Key;
-                if (keys.includes(from)) move(from, k);
-              }}
-            >
-              {k === 'gap' && gap ? (
-                <GapHighlight day={gap} select={(date) => go({ date })} />
-              ) : k === 'chart' ? (
-                days.length > 0 && (
-                  <ClosingChart
-                    days={days}
-                    date={date}
-                    length={horizon('chart')}
-                    onLengthChange={(months) => patch({ period: { ...s.period, chart: months } })}
-                    select={(date) => go({ date })}
-                  />
-                )
-              ) : k === 'attention' ? (
-                <>
-                  <h3>
-                    {ru.attention} · {alerts.length}
-                  </h3>
-                  {!alerts.length && <small>{ru.homeAll}</small>}
-                  {alerts.slice(0, more ? undefined : 4).map((n) => (
-                    <div className="notice" key={n.id}>
-                      <button className="plain" onClick={n.action}>
-                        {n.rank < 2 ? '⚠ ' : ''}
-                        {n.text}
+          .map((k) => {
+            const empty = (k === 'next' && nextEntries.length === 0) || (k === 'attention' && alerts.length === 0);
+            return (
+              <div
+                key={k}
+                className={
+                  'tile ' + (s.wide.includes(k) ? 'wide ' : '') + 'tile-' + k + (empty ? ' tile-empty' : '')
+                }
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData('application/x-minty', k)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const from = e.dataTransfer.getData('application/x-minty') as Key;
+                  if (keys.includes(from)) move(from, k);
+                }}
+              >
+                {k === 'gap' && gap ? (
+                  <GapHighlight day={gap} select={(date) => go({ date })} />
+                ) : k === 'chart' ? (
+                  days.length > 0 && (
+                    <ClosingChart
+                      days={days}
+                      date={date}
+                      length={horizon('chart')}
+                      onLengthChange={(months) => patch({ period: { ...s.period, chart: months } })}
+                      select={(date) => go({ date })}
+                    />
+                  )
+                ) : k === 'attention' ? (
+                  <>
+                    <h3>
+                      <span>{ru.attention}</span>
+                      <span className={'count' + (alerts.length ? ' count-alert' : '')}>{alerts.length}</span>
+                    </h3>
+                    {!alerts.length && (
+                      <div className="tile-empty-state">
+                        <span aria-hidden="true">✓</span>
+                        <small>{ru.homeAll}</small>
+                      </div>
+                    )}
+                    {alerts.slice(0, more ? undefined : 4).map((n) => (
+                      <div className={'notice' + (n.rank < 2 ? ' notice-critical' : '')} key={n.id}>
+                        <button className="plain notice-main" onClick={n.action}>
+                          <span className="notice-mark" aria-hidden="true">
+                            {n.rank < 2 ? '⚠' : '•'}
+                          </span>
+                          <span className="notice-text">{n.text}</span>
+                        </button>
+                        <button
+                          className="plain notice-later"
+                          title={ru.later}
+                          aria-label={ru.later}
+                          onClick={() =>
+                            patch({
+                              later: {
+                                ...Object.fromEntries(Object.entries(s.later).filter(([, d]) => d === today())),
+                                [n.id]: today(),
+                              },
+                            })
+                          }
+                        >
+                          ◷
+                        </button>
+                      </div>
+                    ))}
+                    {!more && alerts.length > 4 && (
+                      <button className="plain home-more" onClick={() => expand(true)}>
+                        {ru.homeMore}
                       </button>
-                      <button
-                        className="plain"
-                        title={ru.later}
-                        aria-label={ru.later}
-                        onClick={() =>
-                          patch({
-                            later: {
-                              ...Object.fromEntries(Object.entries(s.later).filter(([, d]) => d === today())),
-                              [n.id]: today(),
-                            },
-                          })
-                        }
-                      >
-                        ◷
-                      </button>
-                    </div>
-                  ))}
-                  {!more && alerts.length > 4 && (
-                    <button className="plain" onClick={() => expand(true)}>
-                      {ru.homeMore}
-                    </button>
-                  )}
-                </>
-              ) : k === 'next' ? (
-                <>
-                  <h3>{ru.upcoming}</h3>
-                  {!pending.some((r) => r.date >= date && r.date <= through('next')) && (
-                    <small>{ru.noUpcoming}</small>
-                  )}
-                  {pending
-                    .filter((r) => r.date >= date && r.date <= through('next'))
-                    .slice(0, 8)
-                    .map((entry) => (
+                    )}
+                  </>
+                ) : k === 'next' ? (
+                  <>
+                    <h3>
+                      <span>{ru.upcoming}</span>
+                      {nextEntries.length > 0 && <span className="count">{nextEntries.length}</span>}
+                    </h3>
+                    {nextEntries.length === 0 && (
+                      <div className="tile-empty-state">
+                        <span aria-hidden="true">✓</span>
+                        <small>{ru.noUpcoming}</small>
+                      </div>
+                    )}
+                    {nextEntries.slice(0, 8).map((entry) => (
                       <button
                         key={entry.id}
                         className="plain account-row"
@@ -347,20 +363,21 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                         </b>
                       </button>
                     ))}
-                </>
-              ) : (
-                <button className="plain stat" onClick={() => open(k)}>
-                  <span>{names[k]}</span>
-                  <strong>{values[k] ?? '…'}</strong>
-                  <small>
-                    {['room', 'gap', 'end'].includes(k)
-                      ? ru.homeUntil + ' ' + formatDay(through(k))
-                      : formatDay(date)}
-                  </small>
-                </button>
-              )}
-            </div>
-          ))}
+                  </>
+                ) : (
+                  <button className="plain stat" onClick={() => open(k)}>
+                    <span>{names[k]}</span>
+                    <strong>{values[k] ?? '…'}</strong>
+                    <small>
+                      {['room', 'gap', 'end'].includes(k)
+                        ? ru.homeUntil + ' ' + formatDay(through(k))
+                        : formatDay(date)}
+                    </small>
+                  </button>
+                )}
+              </div>
+            );
+          })}
       </div>
       {modal && (
         <Dialog close={() => open(undefined)}>

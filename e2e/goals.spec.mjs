@@ -25,6 +25,8 @@ test('creates and deletes a savings goal with linked account and recurring contr
   const section = page.locator('.goals');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Целей накопления пока нет');
+  await expect(section.getByLabel('Название цели')).toHaveCount(0);
+  await section.getByRole('button', { name: 'Добавить цель', exact: true }).click();
   await section.getByLabel('Название цели').fill('Отпуск');
   await section.getByLabel('Целевая сумма, ₽').fill('200000');
   await section.getByLabel('Срок').fill('2027-06-01');
@@ -37,6 +39,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
   await expect(section.locator('.goal-contributions-edit')).toContainText('ежемесячно');
   await button(page, 'Сохранить цель').click();
   await expect(section).toContainText('Цель сохранена.');
+  await expect(section.getByLabel('Название цели')).toHaveCount(0);
   const card = section.locator('.goal-card');
   await expect(card).toContainText('Отпуск');
   await expect(card).toContainText('150 000 ₽');

@@ -8,6 +8,9 @@
 .envelopes > p {
   margin: 0;
 }
+.envelopes .envelopes-form {
+  border: 1px solid var(--border);
+}
 .envelopes-notice {
   padding: 8px 10px;
   border-radius: var(--control-radius);
@@ -26,8 +29,12 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 9px 0;
-  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.envelopes-list li:last-child {
+  border-bottom: 0;
 }
 .envelopes-list li > span:first-child {
   display: grid;
@@ -75,6 +82,8 @@
 .envelopes-form input {
   margin: 4px 0 0;
   width: 100%;
+  min-width: 0;
+  min-height: 42px;
 }
 .envelopes-form-actions {
   grid-column: 1 / -1;
@@ -84,9 +93,17 @@
 }
 .envelopes-form-actions button {
   margin: 0;
+  flex: 1 1 160px;
 }
 @media (max-width: 720px) {
   .envelopes-form {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .envelopes-actions .plain,
+  .envelopes-actions .plain[title] {
+    display: inline-grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
   }
 }

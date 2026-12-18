@@ -162,7 +162,6 @@ function Details({
     );
   return (
     <section className="detail">
-      <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
           <h1>{item.name}</h1>
@@ -192,6 +191,7 @@ function Details({
           </label>
         </div>
       </div>
+      <CalendarNotice key={item.id} item={item} reload={reload} />
       <CreditCards item={item} reload={reload} date={date} />
       <Accounts item={item} date={date} all={all} reload={reload} />
       {item.cancelledTransfers > 0 && (

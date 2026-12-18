@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1](https://github.com/deniskelin/MintyFlow/compare/v1.8.0...v1.8.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ci:** закрыть пробелы ретроспективы Telegram-релиза ([#173](https://github.com/deniskelin/MintyFlow/issues/173)) ([330c8a6](https://github.com/deniskelin/MintyFlow/commit/330c8a6df114609b4b3957c5745a1c3c9b16b2cb))
+
 ## [1.8.0](https://github.com/deniskelin/MintyFlow/compare/v1.7.1...v1.8.0) (2026-12-18)
 
 

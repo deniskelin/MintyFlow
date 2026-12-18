@@ -1,4 +1,4 @@
-import { button, expect, fill, test } from './fixtures.mjs';
+import { button, expect, test } from './fixtures.mjs';
 
 test('Telegram panel shows link timer, copies the link and shares invitations', async ({
   page,
@@ -10,9 +10,9 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await page.goto('/');
 
   await page.getByRole('button', { name: /Мой аккаунт/ }).click();
-  const timezone = page.locator('.timezone-form input[name=timezone]');
+  const timezone = page.locator('.timezone-form select[name=timezone]');
   await expect(timezone).toHaveValue('Europe/Moscow');
-  await fill(page, 'timezone', 'Asia/Vladivostok');
+  await timezone.selectOption('Asia/Vladivostok');
   await button(page, 'Сохранить часовой пояс').click();
   await expect(page.getByText('Часовой пояс сохранён')).toBeVisible();
   await page.reload();
@@ -23,7 +23,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await expect(page.getByRole('heading', { name: 'Telegram-уведомления' })).toBeVisible();
   await expect(page.getByText('Telegram не привязан')).toBeVisible();
   await expect(page.locator('form.tg-card input[name=enabled]')).toBeDisabled();
-  await expect(page.locator('form.tg-card input[name=timezone]')).toHaveValue('Asia/Vladivostok');
+  await expect(page.locator('form.tg-card select[name=timezone]')).toHaveValue('Asia/Vladivostok');
 
   await button(page, 'Привязать Telegram').click();
   const timer = page.getByRole('timer');

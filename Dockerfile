@@ -46,7 +46,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/core/package.json packages/core/
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/api/package.json apps/api/
-RUN pnpm --filter @mintyflow/api install --offline --prod --frozen-lockfile
+RUN pnpm --filter "@mintyflow/api..." install --offline --prod --frozen-lockfile
 
 FROM ${NODE_IMAGE} AS api
 WORKDIR /app

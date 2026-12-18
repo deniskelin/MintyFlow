@@ -105,7 +105,7 @@ describe('route contracts', () => {
       expect(contract.path.startsWith('/api/')).toBe(true);
       expect(findContract(contract.method, contract.path)).toBe(contract);
     }
-    expect(apiContracts).toHaveLength(83);
+    expect(apiContracts).toHaveLength(88);
   });
 
   test('routes use supported methods', () => {
@@ -121,6 +121,6 @@ describe('route contracts', () => {
     expect(publicRoutes).toContain('POST /api/auth/login');
     expect(publicRoutes).toContain('POST /api/internal/telegram/poll');
     expect(publicRoutes).not.toContain('POST /api/portfolios');
-    expect(publicRoutes).toHaveLength(19);
+    expect(publicRoutes).toHaveLength(20);
   });
 });

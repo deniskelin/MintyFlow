@@ -140,6 +140,7 @@ export class TelegramController {
     await this.db.$transaction([
       this.db.telegramAccount.deleteMany({ where: { userId: session.userId } }),
       this.db.telegramDelivery.deleteMany({ where: { userId: session.userId } }),
+      this.db.telegramSnooze.deleteMany({ where: { userId: session.userId } }),
       this.db.telegramLinkToken.deleteMany({ where: { userId: session.userId } }),
       this.db.telegramSettings.updateMany({ where: { userId: session.userId }, data: { enabled: false } }),
     ]);

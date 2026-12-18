@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { today } from './accounts';
 import { finance, rubles } from './finance';
 import { ru } from './ru';
+import { Snapshots } from './snapshots';
+import { MonthClose } from './month-close';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './forecast.css';
@@ -243,6 +245,8 @@ export function Forecast({
             ))}
           </select>
         )}
+        {single && <Snapshots item={single} />}
+        {single && <MonthClose item={single} openEntry={open} add={add} reload={reload} />}
       </div>
       {view === 'list' && single && !single.archived && <Spending item={single} open={open} title={title} />}
       <div className="cal-period">

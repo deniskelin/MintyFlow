@@ -69,12 +69,53 @@ async function internal<T = unknown>(path: string, body: object = {}): Promise<T
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
-function openButton() {
-  if (!webAppUrl) return undefined;
-  const button = webAppUrl.startsWith('https://')
-    ? { text: 'Открыть MintyFlow', web_app: { url: webAppUrl } }
-    : { text: 'Открыть MintyFlow', url: webAppUrl };
+function openButton(url = webAppUrl, label = 'Открыть MintyFlow') {
+  if (!url) return undefined;
+  const button = url.startsWith('https://') ? { text: label, web_app: { url } } : { text: label, url };
   return { inline_keyboard: [[button]] };
+}
+
+type DeliveryMessage = {
+  id: string;
+  chatId: string;
+  kind: string;
+  text: string;
+  portfolioId: string | null;
+  operationId: string | null;
+  confirmable: boolean;
+};
+
+function operationUrl(message: Pick<DeliveryMessage, 'operationId' | 'portfolioId'>) {
+  if (!webAppUrl) return '';
+  if (!message.operationId) return webAppUrl;
+  try {
+    const url = new URL(webAppUrl);
+    url.searchParams.set('operation', message.operationId);
+    if (message.portfolioId) url.searchParams.set('portfolio', message.portfolioId);
+    return url.toString();
+  } catch {
+    return (
+      webAppUrl +
+      (webAppUrl.includes('?') ? '&' : '?') +
+      'operation=' +
+      encodeURIComponent(message.operationId) +
+      (message.portfolioId ? '&portfolio=' + encodeURIComponent(message.portfolioId) : '')
+    );
+  }
+}
+
+function messageMarkup(message: DeliveryMessage) {
+  const rows: Record<string, unknown>[][] = [];
+  const actions: Record<string, unknown>[] = [];
+  if (message.confirmable) actions.push({ text: 'Подтвердить', callback_data: 'confirm:' + message.id });
+  actions.push({ text: 'Отложить', callback_data: 'snooze:' + message.id });
+  if (actions.length) rows.push(actions);
+  const url = operationUrl(message);
+  if (url) {
+    const label = message.operationId ? 'Открыть операцию' : 'Открыть MintyFlow';
+    rows.push([url.startsWith('https://') ? { text: label, web_app: { url } } : { text: label, url }]);
+  }
+  return rows.length ? { inline_keyboard: rows } : undefined;
 }
 
 async function reply(chatId: string, text: string, withButton = true) {
@@ -100,7 +141,7 @@ type TelegramUpdate = {
   callback_query?: {
     id: string;
     from?: { id: number; username?: string; first_name?: string; is_bot?: boolean };
-    message?: { chat: { id: number }; message_id: number };
+    message?: { chat: { id: number }; message_id: number; text?: string };
     data?: string;
   };
 };
@@ -233,10 +274,47 @@ async function handleCallback(update: TelegramUpdate) {
   const query = update.callback_query;
   if (!query?.message || !query.from || query.from.is_bot || !query.data) return;
   if (query.message.chat.id !== query.from.id) return;
-  const token = callbackLoginToken(query.data);
-  if (token === null) return;
   const chatId = String(query.message.chat.id);
   const telegramId = String(query.from.id);
+  const action = /^(confirm|snooze):([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.exec(query.data);
+  if (action) {
+    let text = 'Не удалось выполнить действие. Попробуйте ещё раз позже.';
+    let toast = 'Ошибка';
+    let ok = false;
+    try {
+      const result = await internal<{ ok: boolean; message: string }>('action', {
+        telegramId,
+        action: action[1] === 'confirm' ? 'CONFIRM' : 'SNOOZE',
+        deliveryId: action[2],
+      });
+      ok = result.ok;
+      text = result.message;
+      toast = result.ok ? 'Готово' : result.message.slice(0, 180);
+    } catch (error) {
+      log('Ошибка действия из уведомления', error);
+    }
+    try {
+      await telegram('answerCallbackQuery', { callback_query_id: query.id, text: toast });
+    } catch (error) {
+      log('Не удалось ответить на нажатие кнопки', error);
+    }
+    if (ok) {
+      try {
+        const original = query.message.text ? query.message.text + '\n\n' : '';
+        await telegram('editMessageText', {
+          chat_id: chatId,
+          message_id: query.message.message_id,
+          text: original + text,
+          reply_markup: { inline_keyboard: [] },
+        });
+      } catch (error) {
+        log('Не удалось обновить уведомление', error);
+      }
+    }
+    return;
+  }
+  const token = callbackLoginToken(query.data);
+  if (token === null) return;
   let text = 'Не удалось подтвердить вход. Попробуйте ещё раз позже.';
   let toast = 'Ошибка';
   if (!validCallbackLoginToken(token)) {
@@ -321,12 +399,12 @@ async function setupBot() {
 
 async function deliverOnce() {
   try {
-    const result = await internal<{ messages: { id: string; chatId: string; text: string }[] }>('poll', {
+    const result = await internal<{ messages: DeliveryMessage[] }>('poll', {
       limit: 25,
     });
     for (const message of result.messages) {
       try {
-        const replyMarkup = openButton();
+        const replyMarkup = messageMarkup(message);
         await telegram('sendMessage', {
           chat_id: message.chatId,
           text: message.text,

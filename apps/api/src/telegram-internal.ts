@@ -1,13 +1,44 @@
-import { BadRequestException, Body, Controller, Headers, HttpCode, NotFoundException, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Headers,
+  HttpCode,
+  HttpException,
+  NotFoundException,
+  Post,
+} from '@nestjs/common';
 import { tokenHash } from './access.js';
 import { Database } from './database.js';
+import { progressOf } from './core-adapters.js';
+import { accountFor } from './operations.js';
+import { writePortfolios } from './plan.js';
+import { writable } from './portfolio-access.js';
 import { validInternalToken, telegramInternalToken } from './telegram-config.js';
 import { claimDeliveries, generateDeliveries, recordDelivery } from './telegram-delivery.js';
+import { todayIn } from './timezone.js';
 
 function digits(value: unknown, signed = false) {
   if (typeof value !== 'string' || !(signed ? /^-?\d{1,20}$/ : /^\d{1,20}$/).test(value))
     throw new BadRequestException();
   return value;
+}
+
+function uuid(value: unknown) {
+  return typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value) ? value : '';
+}
+
+function nextDay(day: string) {
+  return new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+}
+
+function money(value: bigint) {
+  const negative = value < 0n;
+  const digits = (negative ? -value : value).toString().padStart(3, '0');
+  const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const fraction = digits.slice(-2);
+  return (negative ? '−' : '') + whole + (fraction === '00' ? '' : ',' + fraction) + ' ₽';
 }
 
 @Controller('api/internal/telegram')
@@ -134,6 +165,95 @@ export class TelegramInternalController {
       });
       return { ok: true };
     });
+  }
+
+  @Post('action')
+  @HttpCode(200)
+  async action(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+    this.guard(internal);
+    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const telegramId = digits(input.telegramId);
+    const deliveryId = uuid(input.deliveryId);
+    const action = input.action;
+    if (!deliveryId || (action !== 'CONFIRM' && action !== 'SNOOZE')) throw new BadRequestException();
+    const account = await this.db.telegramAccount.findUnique({ where: { telegramId } });
+    if (!account) return { ok: false, message: 'Telegram ещё не привязан к аккаунту MintyFlow.' };
+    const delivery = await this.db.telegramDelivery.findFirst({
+      where: { id: deliveryId, userId: account.userId, chatId: account.chatId },
+    });
+    if (!delivery) return { ok: false, message: 'Уведомление уже обработано или устарело.' };
+    const user = await this.db.user.findUnique({
+      where: { id: account.userId },
+      select: { timezone: true },
+    });
+    const day = todayIn(user?.timezone ?? 'Europe/Moscow', new Date());
+    if (action === 'SNOOZE') {
+      const until = nextDay(day);
+      await this.db.$transaction([
+        this.db.telegramSnooze.upsert({
+          where: { userId_dedupeKey: { userId: account.userId, dedupeKey: delivery.dedupeKey } },
+          create: { userId: account.userId, dedupeKey: delivery.dedupeKey, until },
+          update: { until },
+        }),
+        this.db.telegramDelivery.deleteMany({ where: { id: delivery.id } }),
+      ]);
+      return { ok: true, message: 'Напомним об этом завтра.' };
+    }
+    if (!delivery.confirmable || !delivery.operationId || !delivery.portfolioId)
+      return { ok: false, message: 'Эту операцию нельзя подтвердить из Telegram. Откройте её в приложении.' };
+    const portfolioId = delivery.portfolioId;
+    const operationId = delivery.operationId;
+    try {
+      return await writePortfolios(this.db, async (tx) => {
+        await writable(tx, portfolioId, account.userId);
+        const operation = await tx.operation.findFirst({
+          where: { id: operationId, portfolioId, suspended: false, purgeAt: null },
+          include: { payments: true },
+        });
+        if (!operation) return { ok: false, message: 'Операция не найдена. Откройте приложение.' };
+        if (operation.cancelled) return { ok: false, message: 'Операция отменена. Откройте приложение.' };
+        if (operation.closed) return { ok: false, message: 'Операция уже выполнена.' };
+        if (
+          operation.group ||
+          operation.creditKey ||
+          !operation.accountId ||
+          (operation.kind !== 'INCOME' && operation.kind !== 'EXPENSE')
+        )
+          return {
+            ok: false,
+            message: 'Подтвердите операцию в приложении — для неё нужны дополнительные данные.',
+          };
+        const { outstanding } = progressOf(operation);
+        if (outstanding <= 0n) return { ok: false, message: 'Операция уже выполнена.' };
+        const accountId = await accountFor(
+          tx,
+          portfolioId,
+          { accountId: operation.accountId, date: day, amount: String(outstanding) },
+          operation.kind,
+          true,
+        );
+        if (!accountId) return { ok: false, message: 'Не удалось определить счёт операции.' };
+        await tx.operation.update({
+          where: { id: operation.id },
+          data: {
+            closed: true,
+            payments: {
+              create: { authorId: account.userId, accountId, date: day, amount: outstanding },
+            },
+          },
+        });
+        return {
+          ok: true,
+          message: `Подтверждено: ${operation.name || (operation.kind === 'INCOME' ? 'Доход' : 'Расход')} · ${money(outstanding)}`,
+        };
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenException)
+        return { ok: false, message: 'Недостаточно прав для подтверждения в этом портфеле.' };
+      if (error instanceof HttpException)
+        return { ok: false, message: 'Не удалось подтвердить операцию. Проверьте счёт и остаток в приложении.' };
+      throw error;
+    }
   }
 
   @Post('status')

@@ -306,7 +306,15 @@ export function project(
       else outflow = sub(outflow, change);
       if (free < freeLow) freeLow = free;
       close = value;
-      steps.push({ id: row.id, batch: row.batch, actual: row.actual, balance: close, free, change });
+      steps.push({
+        id: row.id,
+        group: row.group,
+        batch: row.batch,
+        actual: row.actual,
+        balance: close,
+        free,
+        change,
+      });
       if (close < low) low = close;
     }
     days.push({

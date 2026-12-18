@@ -23,6 +23,7 @@ import { CalendarController } from './calendar.js';
 import { SeriesController } from './series.js';
 import { ExchangeController } from './exchange.js';
 import { AnalyticsController } from './analytics.js';
+import { ScenariosController } from './scenarios.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
@@ -69,6 +70,7 @@ class HealthController {
     MovesController,
     AnalyticsController,
     SnapshotsController,
+    ScenariosController,
     ExchangeController,
     TelegramController,
     TelegramInternalController,

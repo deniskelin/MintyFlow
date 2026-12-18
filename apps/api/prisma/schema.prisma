@@ -41,6 +41,7 @@ model User {
   telegramSettings TelegramSettings?
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
+  scenarios PlanScenario[]
 }
 
 model TelegramAccount {
@@ -160,6 +161,7 @@ model Portfolio {
   categories Category[]
   operations Operation[]
   snapshots  PlanSnapshot[]
+  scenarios  PlanScenario[]
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
@@ -396,6 +398,21 @@ model PlanSnapshot {
   plan        Json
   forecast    Json
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([portfolioId, createdAt])
+  @@index([authorId])
+}
+
+model PlanScenario {
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  authorId    String    @db.Uuid
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  name        String
+  changes     Json      @default("[]")
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 
   @@index([portfolioId, createdAt])
   @@index([authorId])

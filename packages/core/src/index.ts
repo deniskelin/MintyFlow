@@ -16,6 +16,7 @@ export * from './domain.js';
 export * from './recurrence.js';
 export * from './calendar.js';
 export * from './credit.js';
+export * from './scenario.js';
 
 export const defaults = {
   CASH: [true, false, true],

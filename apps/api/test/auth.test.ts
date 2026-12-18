@@ -16,6 +16,7 @@ import { seriesTests } from './series';
 import { historyTests } from './history';
 import { planTests } from './plan';
 import { snapshotTests } from './snapshots';
+import { scenarioTests } from './scenarios';
 import { telegramTests } from './telegram';
 import { telegramActionTests } from './telegram-actions';
 
@@ -82,6 +83,7 @@ creditTests(() => sessionCookie(responses.find((r) => r.ok)!));
 exchangeTests(() => sessionCookie(responses.find((r) => r.ok)!));
 planTests(() => sessionCookie(responses.find((r) => r.ok)!));
 snapshotTests(() => sessionCookie(responses.find((r) => r.ok)!));
+scenarioTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramActionTests(() => sessionCookie(responses.find((r) => r.ok)!));
 

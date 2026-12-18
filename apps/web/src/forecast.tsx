@@ -4,6 +4,7 @@ import { finance, rubles } from './finance';
 import { ru } from './ru';
 import { Snapshots } from './snapshots';
 import { MonthClose } from './month-close';
+import { Scenarios } from './scenarios';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './forecast.css';
@@ -247,6 +248,7 @@ export function Forecast({
         )}
         {single && <Snapshots item={single} />}
         {single && <MonthClose item={single} openEntry={open} add={add} reload={reload} />}
+        {single && <Scenarios item={single} />}
       </div>
       {view === 'list' && single && !single.archived && <Spending item={single} open={open} title={title} />}
       <div className="cal-period">

@@ -108,6 +108,13 @@ import {
   snapshotCompareSchema,
   snapshotCreateInputSchema,
 } from './snapshots.js';
+import {
+  planScenarioSchema,
+  scenarioCompareQuerySchema,
+  scenarioCompareSchema,
+  scenarioListSchema,
+  scenarioSaveInputSchema,
+} from './scenarios.js';
 
 export type ApiContract = {
   method: 'GET' | 'POST';
@@ -343,6 +350,34 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     path: '/api/portfolios/analytics',
     query: analyticsQuerySchema,
     response: analyticsReportSchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/scenarios',
+    response: scenarioListSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/scenarios',
+    body: scenarioSaveInputSchema,
+    response: planScenarioSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/scenarios/:id',
+    body: scenarioSaveInputSchema,
+    response: planScenarioSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/scenarios/:id/remove',
+    body: emptyBodySchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/scenarios/:id/compare',
+    query: scenarioCompareQuerySchema,
+    response: scenarioCompareSchema,
   },
 
   {

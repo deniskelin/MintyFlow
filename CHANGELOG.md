@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.11.0](https://github.com/deniskelin/MintyFlow/compare/v1.10.0...v1.11.0) (2026-12-18)
+
+
+### Features
+
+* **envelopes:** бюджеты-конверты категорий ([#191](https://github.com/deniskelin/MintyFlow/issues/191)) ([6b5dc34](https://github.com/deniskelin/MintyFlow/commit/6b5dc344c8319c6fbf2496df7ffd12e21beabc53))
+* **goals:** цели накоплений ([#192](https://github.com/deniskelin/MintyFlow/issues/192)) ([ec3fdbd](https://github.com/deniskelin/MintyFlow/commit/ec3fdbd04187ab8a77230dd2d7fa8a04901bf465))
+
 ## [1.10.0](https://github.com/deniskelin/MintyFlow/compare/v1.9.0...v1.10.0) (2026-12-18)
 
 

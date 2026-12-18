@@ -91,7 +91,8 @@ export class Access {
   limit(key: string) {
     const time = Date.now();
     this.attempts = this.attempts.filter((attempt) => time - attempt.time < 60_000);
-    if (this.attempts.length >= 60 || this.attempts.filter((a) => a.key === key).length >= 10) {
+    const total = Number(process.env.TEST_RATE_LIMIT_TOTAL ?? 60) || 60;
+    if (this.attempts.length >= total || this.attempts.filter((a) => a.key === key).length >= 10) {
       throw new HttpException('Too many requests', 429);
     }
     this.attempts.push({ key, time });

@@ -110,6 +110,19 @@ export async function botUsername(db: Database) {
   return info?.username ?? process.env.TELEGRAM_BOT_USERNAME?.trim() ?? null;
 }
 
+function testTelegramTtlMs() {
+  const value = Number(process.env.TEST_TELEGRAM_TTL_MS);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function linkTokenTtlMs() {
+  return testTelegramTtlMs() ?? 15 * 60_000;
+}
+
+export function loginRequestTtlMs() {
+  return testTelegramTtlMs() ?? 5 * 60_000;
+}
+
 export function botToken(): string | null {
   const file = process.env.TELEGRAM_BOT_TOKEN_FILE;
   if (file && existsSync(file)) {

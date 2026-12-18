@@ -2,6 +2,8 @@ services:
   api:
     environment:
       APP_ORIGIN: ${MINTYFLOW_E2E_ORIGIN:-http://localhost:14173}
+      # В e2e оставляем обычные сроки ссылок, чтобы таймер не истекал во время сценария.
+      TEST_TELEGRAM_TTL_MS: "900000"
   web:
     ports: !override
       - "127.0.0.1:${MINTYFLOW_E2E_PORT:-14173}:8080"

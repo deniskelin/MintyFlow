@@ -788,4 +788,35 @@ export function telegramTests(adminCookie: () => string) {
     const disabled = await poll();
     expect(disabled.mine).toHaveLength(0);
   });
+
+  test('Telegram link and browser login tokens expire with time', async () => {
+    const link = await (await telegramCall(adminCookie(), '/link-token', {})).json();
+    const start = await (
+      await fetch(origin + '/api/auth/telegram/start', {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: '{}',
+      })
+    ).json();
+    expect(Date.parse(link.expiresAt) - Date.now()).toBeLessThanOrEqual(5000);
+    expect(Date.parse(start.expiresAt) - Date.now()).toBeLessThanOrEqual(5000);
+    await new Promise((resolve) => setTimeout(resolve, 4500));
+
+    const telegramId = randomTelegramId(930000000);
+    expect(
+      await (
+        await internal('link', { token: link.token, telegramId, chatId: telegramId, username: 'late_user' })
+      ).json(),
+    ).toEqual({ ok: false, code: 'expired' });
+    expect(await (await internal('login/confirm', { token: start.token, telegramId })).json()).toEqual({
+      ok: false,
+      code: 'expired',
+    });
+    const status = await fetch(origin + '/api/auth/telegram/status', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: start.token }),
+    });
+    expect(await status.json()).toEqual({ status: 'expired' });
+  }, 15000);
 }

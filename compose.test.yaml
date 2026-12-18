@@ -18,6 +18,9 @@ services:
   api:
     environment:
       TEST_PLANNING_DATE: "2026-12-12"
+      TEST_RATE_LIMIT_TOTAL: "1000"
+      # Короткий TTL позволяет интеграционным тестам проверить истечение ссылок.
+      TEST_TELEGRAM_TTL_MS: "4000"
       APP_ORIGIN: http://web:8080
       WEBAUTHN_RP_ID: ""
       TELEGRAM_BOT_TOKEN: "123456:TEST-bot-token"
@@ -33,6 +36,7 @@ services:
         NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     volumes:
+      - ./apps/api/src:/workspace/apps/api/src:ro
       - ./apps/api/test:/workspace/apps/api/test:ro
       - ./version.txt:/workspace/version.txt:ro
     networks: [app]

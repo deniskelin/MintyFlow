@@ -19,7 +19,7 @@ import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import { join } from './portfolio-access.js';
 import { Prisma } from './generated/prisma/client.js';
-import { botToken, botUsername } from './telegram-config.js';
+import { botToken, botUsername, loginRequestTtlMs } from './telegram-config.js';
 
 function telegramUser(initData: unknown) {
   const token = botToken();
@@ -94,7 +94,7 @@ export class TelegramAuthController {
     if (!botToken()) throw new ServiceUnavailableException('Telegram не настроен.');
     this.access.limit('telegram-login');
     const raw = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + 5 * 60_000);
+    const expiresAt = new Date(Date.now() + loginRequestTtlMs());
     await this.db.$transaction([
       this.db.telegramLoginRequest.deleteMany({ where: { expiresAt: { lte: new Date() } } }),
       this.db.telegramLoginRequest.create({

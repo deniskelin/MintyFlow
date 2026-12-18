@@ -1,6 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { botToken, telegramInternalToken } from '../telegram-config.js';
+import {
+  callbackLoginToken,
+  parseBotCommand,
+  validCallbackLoginToken,
+  validMessageLoginToken,
+} from './commands.js';
 
 const apiBase = (process.env.API_INTERNAL_URL ?? 'http://api:3000').replace(/\/$/, '');
 const telegramBase = (process.env.TELEGRAM_API_URL ?? 'https://api.telegram.org').replace(/\/$/, '');
@@ -108,11 +114,9 @@ async function handleMessage(update: TelegramUpdate) {
   const telegramId = String(message.from.id);
   const username = message.from.username;
   const firstName = message.from.first_name;
-  const text = message.text.trim();
-  const match = /^\/([A-Za-z0-9_]+)(?:@[A-Za-z0-9_]+)?(?:\s+(\S+))?/.exec(text);
-  if (!match) return;
-  const command = match[1];
-  const payload = match[2] ?? '';
+  const parsed = parseBotCommand(message.text);
+  if (!parsed) return;
+  const { command, payload } = parsed;
   if (command === 'start' && payload.startsWith('link_')) {
     try {
       const result = await internal<{ ok: boolean; code?: string }>('link', {
@@ -143,7 +147,7 @@ async function handleMessage(update: TelegramUpdate) {
   }
   if (command === 'start' && payload.startsWith('login_')) {
     const token = payload.slice('login_'.length);
-    if (!/^[A-Za-z0-9_-]{20,58}$/.test(token)) {
+    if (!validMessageLoginToken(token)) {
       await reply(chatId, 'Ссылка для входа устарела. Запросите новую в браузере.', false);
       return;
     }
@@ -227,14 +231,15 @@ async function handleMessage(update: TelegramUpdate) {
 
 async function handleCallback(update: TelegramUpdate) {
   const query = update.callback_query;
-  if (!query?.message || !query.from || query.from.is_bot || !query.data?.startsWith('login:')) return;
+  if (!query?.message || !query.from || query.from.is_bot || !query.data) return;
   if (query.message.chat.id !== query.from.id) return;
+  const token = callbackLoginToken(query.data);
+  if (token === null) return;
   const chatId = String(query.message.chat.id);
   const telegramId = String(query.from.id);
-  const token = query.data.slice('login:'.length);
   let text = 'Не удалось подтвердить вход. Попробуйте ещё раз позже.';
   let toast = 'Ошибка';
-  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
+  if (!validCallbackLoginToken(token)) {
     text = 'Ссылка для входа устарела. Запросите новую в браузере.';
     toast = 'Ссылка устарела';
   } else {

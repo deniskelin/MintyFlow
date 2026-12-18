@@ -1,0 +1,92 @@
+.envelopes {
+  display: grid;
+  gap: 10px;
+}
+.envelopes h2 {
+  margin: 0;
+}
+.envelopes > p {
+  margin: 0;
+}
+.envelopes-notice {
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.envelopes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.envelopes-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.envelopes-list li > span:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.envelopes-list small {
+  color: var(--text-muted);
+}
+.envelopes-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.envelopes-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.envelopes-actions .plain {
+  margin: 0;
+  font-size: 13px;
+}
+.envelopes-actions .plain[title] {
+  font-size: 18px;
+  line-height: 1;
+  min-width: 30px;
+}
+.envelopes-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  background: var(--background);
+  border-radius: var(--control-radius);
+}
+.envelopes-form label {
+  margin: 0;
+}
+.envelopes-form select,
+.envelopes-form input {
+  margin: 4px 0 0;
+  width: 100%;
+}
+.envelopes-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.envelopes-form-actions button {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .envelopes-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

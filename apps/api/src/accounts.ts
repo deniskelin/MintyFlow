@@ -11,7 +11,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
-import { effective, flagsAt, totals, ledger, allocate, toDateOnly, kopeks, type DateOnly } from '@mintyflow/core';
+import {
+  effective,
+  flagsAt,
+  totals,
+  ledger,
+  allocate,
+  toDateOnly,
+  kopeks,
+  type DateOnly,
+  type Envelope,
+} from '@mintyflow/core';
 import { coreAccount, coreOperation, coreRules } from './core-adapters.js';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { writable } from './portfolio-access.js';
@@ -32,11 +42,12 @@ export function balances(
   date: DateOnly,
   operations: Prisma.OperationGetPayload<typeof operationQuery>[],
   today: DateOnly,
+  envelopes: readonly Envelope[] = [],
 ) {
   const inputs = types.flatMap((type) =>
     type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
   );
-  const { accounts, rows } = ledger(inputs, operations.map(coreOperation), date, today);
+  const { accounts, rows, reserved } = ledger(inputs, operations.map(coreOperation), date, today, envelopes);
   const sum = totals(accounts, date);
   const byId = new Map(operations.map((o) => [o.id, o]));
   return {
@@ -104,7 +115,7 @@ export function balances(
       rule: effective(rules, date) ?? effective(rules, account.opening),
     })),
     totals: {
-      free: String(sum.free),
+      free: String(sum.free - reserved),
       net: String(sum.net),
       savings: String(sum.savings),
       borrowed: String(sum.borrowed),

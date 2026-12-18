@@ -17,6 +17,8 @@ export * from './recurrence.js';
 export * from './calendar.js';
 export * from './credit.js';
 export * from './scenario.js';
+export * from './envelopes.js';
+import { envelopeState, type Envelope } from './envelopes.js';
 
 export const defaults = {
   CASH: [true, false, true],
@@ -70,6 +72,9 @@ export type Operation = {
   accountId: AccountId | null;
   closed: boolean;
   payments: Payment[];
+  categoryId?: string | null;
+  sourceId?: string | null;
+  splits?: { categoryId: string; amount: Kopeks }[];
 };
 export type Payment = { accountId: AccountId | null; date: DateOnly; amount: Kopeks; batch?: string | null };
 
@@ -130,9 +135,12 @@ export function ledger<T extends LedgerAccount>(
   operations: Operation[],
   asOf: DateOnly,
   today = asOf,
+  envelopes: readonly Envelope[] = [],
 ) {
   const actual = new Map(accounts.map((a) => [a.id, { ...a }]));
   const forecast = new Map(accounts.map((a) => [a.id, { ...a }]));
+  const envelope = envelopeState(envelopes, operations);
+  let reservedAsOf = envelope.reserveAt(asOf);
   const events = operations.flatMap((op) => {
     const { paid, outstanding } = progress(op);
     const payments = op.payments.map((payment) => ({
@@ -200,6 +208,8 @@ export function ledger<T extends LedgerAccount>(
         const available = add(a.balance, a.base === 'CREDIT' ? a.limit : ZERO);
         if (a.base !== 'LOAN' && available < ZERO) shortfalls.push({ accountId: id, amount: neg(available) });
       }
+      envelope.apply({ id: event.id, at, expense, included });
+      if (at <= asOf) reservedAsOf = envelope.reserveAt(asOf);
     }
     return {
       ...event,
@@ -208,10 +218,10 @@ export function ledger<T extends LedgerAccount>(
       included,
       income,
       expense,
-      free: add(totals([...forecast.values()], at).free, unassigned),
+      free: sub(add(totals([...forecast.values()], at).free, unassigned), envelope.reserveAt(at)),
     };
   });
-  return { accounts: [...actual.values()], rows };
+  return { accounts: [...actual.values()], rows, reserved: reservedAsOf };
 }
 export function signed(kind: OperationKind, amount: Kopeks): Kopeks {
   return kind === 'INCOME' || kind === 'TRANSFER_IN' || kind === 'REFUND' || kind === 'ADJUST_UP'
@@ -244,11 +254,13 @@ export function project(
   months: number,
   today: DateOnly,
   metric = 'free',
+  envelopes: readonly Envelope[] = [],
 ) {
   const end = new Date(start + 'T00:00:00Z');
   end.setUTCMonth(end.getUTCMonth() + months);
   const balances = new Map(accounts.map((a) => [a.id, { ...a }]));
   const rows = ledger(accounts, operations, start, today).rows.filter((row) => row.included);
+  const envelope = envelopeState(envelopes, operations);
   const days = [];
   let index = 0,
     unassigned = ZERO;
@@ -260,6 +272,7 @@ export function project(
         target.balance = add(target.balance, part.delta);
       } else unassigned = add(unassigned, part.delta);
     }
+    envelope.apply(row);
   }
   while (index < rows.length && rows[index]!.at < start) apply(rows[index++]!);
   for (let time = Date.parse(start); time < end.getTime(); time += 86400000) {
@@ -269,7 +282,7 @@ export function project(
     );
     function measure() {
       const totalsNow = totals(active, date);
-      const free = add(totalsNow.free, unassigned);
+      const free = sub(add(totalsNow.free, unassigned), envelope.reserveAt(date));
       const value =
         metric === 'free'
           ? free
@@ -343,21 +356,25 @@ export function spendingRoom(
   through: DateOnly,
   minimum: Kopeks,
   beforeIncome?: OperationId,
+  envelopes: readonly Envelope[] = [],
 ) {
   // Остаток на текущий момент уже включает проведённые сегодня платежи.
   const { accounts, rows } = ledger(inputs, operations, today, today);
+  const envelope = envelopeState(envelopes, operations);
+  for (const row of rows) if (row.actual && row.date <= today) envelope.apply(row);
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const future = rows.filter((r) => r.included && r.at <= through && (!r.actual || r.date > today));
   const start = totals(accounts, today);
-  let low = start.free,
+  const reservedStart = envelope.reserveAt(today);
+  let low = sub(start.free, reservedStart),
     lowDate = today,
-    combined = add(start.free, start.borrowed);
+    combined = sub(add(start.free, start.borrowed), reservedStart);
   let credit = false,
     unassigned = ZERO,
     index = 0;
   function observe(date: DateOnly) {
     const total = totals(accounts, date);
-    const free = add(total.free, unassigned);
+    const free = sub(add(total.free, unassigned), envelope.reserveAt(date));
     if (free < low) {
       low = free;
       lowDate = date;
@@ -385,6 +402,7 @@ export function spendingRoom(
           target.balance = add(target.balance, part.delta);
         } else unassigned = add(unassigned, part.delta);
       }
+      envelope.apply(row);
       observe(date);
     }
   }

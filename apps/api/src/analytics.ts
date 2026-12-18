@@ -12,6 +12,7 @@ import {
 } from '@mintyflow/core';
 import type { AnalyticsReport } from '@mintyflow/contracts';
 import { coreAccount, coreOperation, progressOf } from './core-adapters.js';
+import { coreEnvelopes } from './envelopes.js';
 import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { dateOnly, typeQuery, operationQuery } from './accounts.js';
@@ -52,11 +53,16 @@ export class AnalyticsController {
             archived: false,
             ...(id ? { id } : user.selection.length ? { id: { in: user.selection } } : {}),
           },
-          select: { types: typeQuery, operations: operationQuery },
+          select: {
+            types: typeQuery,
+            operations: operationQuery,
+            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+          },
         }),
       { isolationLevel: 'RepeatableRead' },
     );
     if (id && !scope.length) throw new NotFoundException();
+    const envelopes = coreEnvelopes(scope.flatMap((p) => p.envelopes));
     const accounts = scope.flatMap((p) =>
       p.types.flatMap((type) => type.accounts.map((a) => coreAccount(a, type.base, type.rules))),
     );
@@ -78,7 +84,15 @@ export class AnalyticsController {
     const assets = final.map(({ id, name, base, balance, limit }) => ({ id, name, base, balance, limit }));
     const start = toDateOnly(from.slice(0, 7) + '-01');
     const trend = (metric: string) =>
-      project(accounts, metric === 'free' ? coreOperations : actualCore, start, months, todayDate, metric)
+      project(
+        accounts,
+        metric === 'free' ? coreOperations : actualCore,
+        start,
+        months,
+        todayDate,
+        metric,
+        envelopes,
+      )
         .filter((d) => inPeriod(d.date))
         .map((d) => ({ date: d.date, close: d.close }));
     const free = trend('free'),

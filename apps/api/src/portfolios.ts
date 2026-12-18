@@ -29,6 +29,7 @@ import {
   type DateOnly,
 } from '@mintyflow/core';
 import { coreAccount, coreOperation } from './core-adapters.js';
+import { coreEnvelopes, envelopeSelect, presentEnvelope } from './envelopes.js';
 import { creditReports } from './credit.js';
 import { reference } from './operations.js';
 import { writePortfolios } from './plan.js';
@@ -53,7 +54,11 @@ export async function projectFor(
       ...accessible(user.id),
       ...(id ? { id } : { archived: false, ...(user.selection.length ? { id: { in: user.selection } } : {}) }),
     },
-    select: { types: typeQuery, operations: operationQuery },
+    select: {
+      types: typeQuery,
+      operations: operationQuery,
+      envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+    },
   });
   if (id && !portfolios.length) throw new NotFoundException();
   const accounts = portfolios.flatMap((p) =>
@@ -72,6 +77,7 @@ export async function projectFor(
     Number(count),
     todayDate,
     metric,
+    coreEnvelopes(portfolios.flatMap((p) => p.envelopes)),
   ).map(({ date, open, low, close, income, expense, steps, balances, freeLow, freeOpen, inflow, outflow }) => ({
     ...(metric
       ? {
@@ -116,6 +122,10 @@ const selection = () =>
     archived: true,
     types: typeQuery,
     operations: operationQuery,
+    envelopes: {
+      orderBy: [{ month: 'asc' }, { createdAt: 'asc' }],
+      select: envelopeSelect,
+    },
     series: {
       orderBy: { createdAt: 'asc' },
       select: {
@@ -175,6 +185,7 @@ function present(
     _count,
     types,
     operations,
+    envelopes,
     ...portfolio
   } = row;
   const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
@@ -195,7 +206,8 @@ function present(
       ...s,
       operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),
     })),
-    ...balances(types, date, operations, today),
+    ...balances(types, date, operations, today, coreEnvelopes(envelopes)),
+    envelopes: envelopes.map(presentEnvelope),
     minimum: portfolio.minimum.toString(),
     role,
     ...(role === 'OWNER'
@@ -263,6 +275,7 @@ export class PortfoliosController {
       day,
       active.flatMap((p) => p.operations),
       todayDate,
+      coreEnvelopes(active.flatMap((p) => p.envelopes)),
     );
     return {
       onboarded: user.onboarded,
@@ -315,7 +328,12 @@ export class PortfoliosController {
             archived: false,
             ...(user.selection.length ? { id: { in: user.selection } } : {}),
           },
-          select: { minimum: true, types: typeQuery, operations: operationQuery },
+          select: {
+            minimum: true,
+            types: typeQuery,
+            operations: operationQuery,
+            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+          },
         }),
       { isolationLevel: 'RepeatableRead' },
     );
@@ -329,6 +347,8 @@ export class PortfoliosController {
       todayDate,
       throughDate,
       minimum,
+      undefined,
+      coreEnvelopes(items.flatMap((p) => p.envelopes)),
     );
     return { own: String(result.own), low: String(result.low), lowDate: result.lowDate, minimum: String(minimum) };
   }
@@ -352,7 +372,12 @@ export class PortfoliosController {
       (tx) =>
         tx.portfolio.findFirst({
           where: { ...accessible(userId), id, archived: false },
-          select: { minimum: true, types: typeQuery, operations: operationQuery },
+          select: {
+            minimum: true,
+            types: typeQuery,
+            operations: operationQuery,
+            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+          },
         }),
       { isolationLevel: 'RepeatableRead' },
     );
@@ -374,6 +399,7 @@ export class PortfoliosController {
       throughDate,
       kopeks(item.minimum),
       stop ? operationId(stop) : undefined,
+      coreEnvelopes(item.envelopes),
     );
     return {
       own: String(result.own),

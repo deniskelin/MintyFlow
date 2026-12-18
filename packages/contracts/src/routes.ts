@@ -115,6 +115,7 @@ import {
   scenarioListSchema,
   scenarioSaveInputSchema,
 } from './scenarios.js';
+import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
 
 export type ApiContract = {
   method: 'GET' | 'POST';
@@ -400,6 +401,17 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   {
     method: 'POST',
     path: '/api/portfolios/:portfolioId/snapshots/:id/remove',
+    body: emptyBodySchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/envelopes',
+    body: envelopeSaveInputSchema,
+    response: envelopeSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/envelopes/:id/remove',
     body: emptyBodySchema,
   },
 

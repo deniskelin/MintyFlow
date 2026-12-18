@@ -105,7 +105,7 @@ describe('route contracts', () => {
       expect(contract.path.startsWith('/api/')).toBe(true);
       expect(findContract(contract.method, contract.path)).toBe(contract);
     }
-    expect(apiContracts).toHaveLength(95);
+    expect(apiContracts).toHaveLength(99);
   });
 
   test('routes use supported methods', () => {

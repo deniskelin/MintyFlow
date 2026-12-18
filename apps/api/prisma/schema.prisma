@@ -163,6 +163,7 @@ model Portfolio {
   snapshots  PlanSnapshot[]
   scenarios  PlanScenario[]
   envelopes  BudgetEnvelope[]
+  goals      PlanGoal[]
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
@@ -235,9 +236,35 @@ model Account {
   rules       AccountRule[]
   operations  Operation[]
   payments    Payment[]
+  goals       PlanGoalAccount[]
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
 
   @@index([typeId])
+}
+
+model PlanGoal {
+  id            String            @id @default(uuid()) @db.Uuid
+  portfolioId   String            @db.Uuid
+  portfolio     Portfolio         @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  name          String
+  targetAmount  BigInt
+  targetDate    String            @db.Char(10)
+  contributions Json              @default("[]")
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+  accounts      PlanGoalAccount[]
+
+  @@index([portfolioId, createdAt])
+}
+
+model PlanGoalAccount {
+  goalId    String   @db.Uuid
+  accountId String   @db.Uuid
+  goal      PlanGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([goalId, accountId])
+  @@index([accountId])
 }
 
 model AccountRule {

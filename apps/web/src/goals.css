@@ -1,0 +1,175 @@
+.goals {
+  display: grid;
+  gap: 10px;
+}
+.goals h2,
+.goals h3 {
+  margin: 0;
+}
+.goals > p {
+  margin: 0;
+}
+.goals-notice {
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.goals-list {
+  display: grid;
+  gap: 8px;
+}
+.goal-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.goal-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.goal-card header > div:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.goal-card small {
+  color: var(--text-muted);
+}
+.goal-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.goal-actions .plain {
+  margin: 0;
+  font-size: 13px;
+}
+.goal-actions .plain[title] {
+  font-size: 18px;
+  line-height: 1;
+  min-width: 30px;
+}
+.goal-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--background);
+  overflow: hidden;
+}
+.goal-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.goal-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.goal-values span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.goal-values strong {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.goal-reached {
+  color: var(--accent);
+}
+.goal-contributions {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+.goals-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--background);
+  border-radius: var(--control-radius);
+}
+.goals-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.goals-fields label,
+.goals-contrib-form label {
+  margin: 0;
+}
+.goals-fields input,
+.goals-contrib-form input {
+  width: 100%;
+  margin: 4px 0 0;
+}
+.goals-accounts,
+.goals-contrib-fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.goals-accounts legend,
+.goals-contrib-fieldset legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.goals-accounts .toggle {
+  margin: 0;
+}
+.goals-contrib-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: end;
+}
+.goals-contrib-form button {
+  margin: 0;
+}
+.goals-recurring {
+  margin: 0 !important;
+  min-height: 36px;
+}
+.goal-contributions-edit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.goal-contributions-edit li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.goal-contributions-edit button {
+  margin: 0;
+  font-size: 18px;
+  min-width: 28px;
+}
+.goals-form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.goals-form-actions button {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .goals-fields,
+  .goals-values,
+  .goals-contrib-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

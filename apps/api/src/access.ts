@@ -13,7 +13,7 @@ import { Database } from './database.js';
 import { verifyPassword } from './password.js';
 import { checkTotp } from './totp.js';
 
-export const publicFields = { id: true, email: true, isAdmin: true };
+export const publicFields = { id: true, email: true, isAdmin: true, timezone: true };
 export const cookieName = 'mintyflow_session';
 export const deviceCookie = 'mintyflow_device';
 export const cookieOptions = {
@@ -184,7 +184,7 @@ export class Access {
       if (deviceHash) response.clearCookie(deviceCookie, cookieOptions);
     }
     return {
-      user: { id: user.id, email: user.email, isAdmin: user.isAdmin },
+      user: { id: user.id, email: user.email, isAdmin: user.isAdmin, timezone: user.timezone },
       expiresAt: session.data.expiresAt,
       trustedUntil,
       idleMinutes,

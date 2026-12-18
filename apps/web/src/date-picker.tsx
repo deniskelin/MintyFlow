@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ru } from './ru';
+import { today as currentDate } from './timezone';
 import {
   MAX_MONTHS,
   addDays,
@@ -27,10 +28,7 @@ import {
 } from './period';
 import './date-picker.css';
 
-const appToday = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
+const appToday = () => currentDate();
 
 type Align = 'left' | 'right';
 type PickerPos = { top?: number; bottom?: number; left: number; width: number };

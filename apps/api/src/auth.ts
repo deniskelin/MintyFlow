@@ -15,6 +15,7 @@ import type { Response } from 'express';
 import { Database } from './database.js';
 import { join } from './portfolio-access.js';
 import { hashPassword } from './password.js';
+import { validTimezone } from './timezone.js';
 import {
   Access,
   AuthGuard,
@@ -133,6 +134,21 @@ export class AuthController {
     this.access.limit(email);
     const user = await this.db.user.findUnique({ where: { email } });
     return this.access.grant(await this.access.verify(user, body), response, cookie);
+  }
+
+  @Post('timezone')
+  @HttpCode(200)
+  async timezone(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    const { userId } = await this.access.require(cookie);
+    const timezone = validTimezone(
+      body && typeof body === 'object' ? (body as Record<string, unknown>).timezone : undefined,
+    );
+    const user = await this.db.user.update({
+      where: { id: userId },
+      data: { timezone },
+      select: publicFields,
+    });
+    return { user };
   }
 
   @Post('logout')

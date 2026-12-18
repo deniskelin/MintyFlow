@@ -5,6 +5,8 @@ import { canUseKey, keyLogin, request, ResetPassword, Security } from './securit
 import { Devices, Locked } from './devices';
 import { Workspace } from './workspace';
 import { Dialog, clearInvite } from './finance';
+import { CredentialsForm } from './credentials-form';
+import { timezones, setUserTimezone } from './timezone';
 import {
   shouldTelegramAutoAuth,
   suppressTelegramAutoAuth,
@@ -16,10 +18,15 @@ import {
 type Session =
   | { user: null; registrationOpen: boolean; locked?: boolean }
   | {
-      user: { id: string; email: string | null; isAdmin: boolean };
+      user: { id: string; email: string | null; isAdmin: boolean; timezone: string };
       expiresAt: string;
       trustedUntil?: string;
     };
+
+function remember(next: Session): Session {
+  if (next.user) setUserTimezone(next.user.timezone);
+  return next;
+}
 
 function Credentials({
   first,
@@ -278,25 +285,38 @@ function Credentials({
 }
 
 function CredentialsSetup({ back, onSaved }: { back: () => void; onSaved: () => Promise<void> }) {
+  return (
+    <CredentialsForm
+      title={ru.telegramCredentialsTitle}
+      hint={ru.telegramCredentialsHint}
+      onSaved={onSaved}
+      onCancel={back}
+    />
+  );
+}
+
+function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => Promise<void> }) {
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
-    if (values.password !== values.repeat) return setError(ru.mismatch);
     setBusy(true);
     setError('');
+    setMessage('');
     try {
-      const response = await fetch('/api/auth/credentials', {
+      const response = await fetch('/api/auth/timezone', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: values.email, password: values.password }),
+        body: JSON.stringify({ timezone: values.timezone }),
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         throw new Error(typeof body?.message === 'string' ? body.message : ru.connectionError);
       }
+      setMessage(ru.timezoneSaved);
       await onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : ru.connectionError);
@@ -305,30 +325,29 @@ function CredentialsSetup({ back, onSaved }: { back: () => void; onSaved: () => 
     }
   }
   return (
-    <form onSubmit={submit}>
-      <h1>{ru.telegramCredentialsTitle}</h1>
-      <p>{ru.telegramCredentialsHint}</p>
+    <form className="timezone-form" onSubmit={submit}>
       <label>
-        {ru.email}
-        <input name="email" type="email" autoComplete="username" required maxLength={254} />
+        {ru.timezone}
+        <input name="timezone" defaultValue={timezone} list="timezone-options" required autoComplete="off" />
+        <datalist id="timezone-options">
+          {timezones.map((zone) => (
+            <option key={zone} value={zone} />
+          ))}
+        </datalist>
       </label>
-      <label>
-        {ru.password}
-        <input name="password" type="password" autoComplete="new-password" minLength={15} required />
-      </label>
-      <small>{ru.passwordHint}</small>
-      <label>
-        {ru.repeatPassword}
-        <input name="repeat" type="password" autoComplete="new-password" required />
-      </label>
+      <small className="tg-hint">{ru.timezoneHint}</small>
       {error && (
-        <p role="alert" className="error">
+        <p className="error" role="alert">
           {error}
         </p>
       )}
-      <button disabled={busy}>{busy ? ru.wait : ru.save}</button>
-      <button type="button" className="plain" disabled={busy} onClick={back}>
-        {ru.cancel}
+      {message && (
+        <p className="success" role="status">
+          {message}
+        </p>
+      )}
+      <button className="secondary" disabled={busy}>
+        {busy ? ru.wait : ru.timezoneSave}
       </button>
     </form>
   );
@@ -365,7 +384,7 @@ export function Access({ children }: { children: ReactNode }) {
           setScreen('account');
           setProfile(false);
         }
-        setSession(current);
+        setSession(remember(current));
       }
     } catch {
       if (request === revision.current) {
@@ -510,7 +529,14 @@ export function Access({ children }: { children: ReactNode }) {
       </div>
     );
   if (!session.user && session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
-  if (!session.user) return <Credentials first={session.registrationOpen} invite={invite} onSession={setSession} />;
+  if (!session.user)
+    return (
+      <Credentials
+        first={session.registrationOpen}
+        invite={invite}
+        onSession={(next) => setSession(remember(next))}
+      />
+    );
   if (screen === 'security') return <Security key={session.user.id} back={() => setScreen('account')} />;
   if (screen === 'devices')
     return (
@@ -561,12 +587,18 @@ export function Access({ children }: { children: ReactNode }) {
           {accountLabel}
         </button>
       </div>
-      <Workspace viewerId={session.user.id} key={session.user.id} invite={invite} />
+      <Workspace viewerId={session.user.id} key={session.user.id + ':' + session.user.timezone} invite={invite} />
       {profile && (
         <Dialog close={() => setProfile(false)}>
           <div className="account">
             <h1>{ru.account}</h1>
             <p className="email">{accountLabel}</p>
+            <TimezoneForm
+              timezone={session.user.timezone}
+              onSaved={async () => {
+                await refresh(true);
+              }}
+            />
             {error && (
               <p role="alert" className="error">
                 {error}

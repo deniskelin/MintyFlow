@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { CredentialsForm } from './credentials-form';
+import { timezones } from './timezone';
 import './telegram.css';
 
 type TelegramWindow = {
@@ -233,7 +235,7 @@ function PortfolioCard({
 }
 
 export type TelegramAuthSession = {
-  user: { id: string; email: string | null; isAdmin: boolean };
+  user: { id: string; email: string | null; isAdmin: boolean; timezone: string };
   expiresAt: string;
   trustedUntil?: string;
 };
@@ -347,7 +349,9 @@ export function TelegramSettingsPanel({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [link, setLink] = useState<{ token: string; deepLink: string | null }>();
+  const [link, setLink] = useState<{ token: string; deepLink: string | null; expiresAt: string }>();
+  const [now, setNow] = useState(() => Date.now());
+  const [copied, setCopied] = useState('');
   const [credentials, setCredentials] = useState(!user.email);
 
   async function load() {
@@ -368,6 +372,7 @@ export function TelegramSettingsPanel({
     let active = true;
     const timer = window.setInterval(async () => {
       if (!active) return;
+      if (Date.parse(link.expiresAt) <= Date.now()) return;
       try {
         const result = await telegramApi();
         if (!active || !result.account) return;
@@ -385,6 +390,12 @@ export function TelegramSettingsPanel({
       clearInterval(timer);
     };
   }, [link]);
+  useEffect(() => {
+    if (!link) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [link]);
 
   async function save(path: string, body: object) {
     setBusy(true);
@@ -392,6 +403,7 @@ export function TelegramSettingsPanel({
     setMessage('');
     try {
       await telegramApi(path, body);
+      if (path === '/settings') await refreshSession();
       setMessage(ru.telegramSaved);
       await load();
     } catch (e) {
@@ -405,13 +417,25 @@ export function TelegramSettingsPanel({
     setBusy(true);
     setError('');
     setMessage('');
+    setCopied('');
     try {
       const result = await telegramApi('/link-token', {});
       setLink(result);
+      setNow(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : ru.telegramLinkFailed);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.deepLink ?? `/start link_${link.token}`);
+      setCopied(ru.telegramLinkCopied);
+    } catch {
+      setCopied(ru.telegramLinkCopyHint);
     }
   }
 
@@ -432,35 +456,6 @@ export function TelegramSettingsPanel({
     }
   }
 
-  async function saveCredentials(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = Object.fromEntries(new FormData(form));
-    if (values.password !== values.repeat) return setError(ru.mismatch);
-    setBusy(true);
-    setError('');
-    try {
-      const response = await fetch('/api/auth/credentials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: values.email, password: values.password }),
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(typeof body?.message === 'string' ? body.message : ru.connectionError);
-      }
-      setMessage(ru.telegramCredentialsSaved);
-      setCredentials(false);
-      await refreshSession();
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : ru.connectionError);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function submitSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -473,6 +468,11 @@ export function TelegramSettingsPanel({
       events: eventsFromForm(form),
     });
   }
+  const remaining = link ? Math.max(0, Date.parse(link.expiresAt) - now) : 0;
+  const expired = !!link && remaining <= 0;
+  const timer = `${String(Math.floor(remaining / 60000)).padStart(2, '0')}:${String(
+    Math.floor((remaining % 60000) / 1000),
+  ).padStart(2, '0')}`;
 
   return (
     <section className="security telegram-panel">
@@ -536,17 +536,37 @@ export function TelegramSettingsPanel({
                 <p>{ru.telegramNotLinked}</p>
                 {link ? (
                   <div className="tg-link">
-                    <p>{ru.telegramLinkHint}</p>
-                    {link.deepLink && (
-                      <a className="tg-link-button" href={link.deepLink} target="_blank" rel="noreferrer">
-                        {ru.telegramOpenLink}
-                      </a>
+                    {expired ? (
+                      <>
+                        <p className="error" role="alert">
+                          {ru.telegramLinkExpired}
+                        </p>
+                        <button className="secondary" disabled={busy || !data.available} onClick={createLink}>
+                          {ru.telegramNewLink}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p>{ru.telegramLinkHint}</p>
+                        <p className="tg-timer" role="timer">
+                          {ru.telegramLinkTimer}: {timer}
+                        </p>
+                        {link.deepLink && (
+                          <a className="tg-link-button" href={link.deepLink} target="_blank" rel="noreferrer">
+                            {ru.telegramOpenLink}
+                          </a>
+                        )}
+                        <button type="button" className="secondary" onClick={copyLink}>
+                          {ru.telegramCopyLink}
+                        </button>
+                        {copied && <p role="status">{copied}</p>}
+                        <p>{ru.telegramLinkManual}</p>
+                        <code className="secret">/start link_{link.token}</code>
+                        <button className="plain" onClick={() => load()}>
+                          {ru.telegramRefresh}
+                        </button>
+                      </>
                     )}
-                    <p>{ru.telegramLinkManual}</p>
-                    <code className="secret">/start link_{link.token}</code>
-                    <button className="plain" onClick={() => load()}>
-                      {ru.telegramRefresh}
-                    </button>
                   </div>
                 ) : (
                   <button className="secondary" disabled={busy || !data.available} onClick={createLink}>
@@ -563,27 +583,16 @@ export function TelegramSettingsPanel({
               {credentials ? (
                 <>
                   <p className="tg-hint">{ru.telegramCredentialsHint}</p>
-                  <form onSubmit={saveCredentials}>
-                    <label>
-                      {ru.email}
-                      <input name="email" type="email" autoComplete="username" required maxLength={254} />
-                    </label>
-                    <label>
-                      {ru.password}
-                      <input name="password" type="password" autoComplete="new-password" minLength={15} required />
-                    </label>
-                    <small>{ru.passwordHint}</small>
-                    <label>
-                      {ru.repeatPassword}
-                      <input name="repeat" type="password" autoComplete="new-password" required />
-                    </label>
-                    <button className="secondary" disabled={busy}>
-                      {busy ? ru.wait : ru.save}
-                    </button>
-                    <button type="button" className="plain" onClick={() => setCredentials(false)}>
-                      {ru.telegramNotNow}
-                    </button>
-                  </form>
+                  <CredentialsForm
+                    onSaved={async () => {
+                      setMessage(ru.telegramCredentialsSaved);
+                      setCredentials(false);
+                      await refreshSession();
+                      await load();
+                    }}
+                    onCancel={() => setCredentials(false)}
+                    cancelLabel={ru.telegramNotNow}
+                  />
                 </>
               ) : (
                 <button className="secondary" onClick={() => setCredentials(true)}>
@@ -606,19 +615,12 @@ export function TelegramSettingsPanel({
               {ru.telegramEnabled}
             </label>
             <label>
-              {ru.telegramTimezone}
-              <input name="timezone" defaultValue={data.settings.timezone} list="tg-timezones" required />
-              <datalist id="tg-timezones">
-                <option value="Europe/Kaliningrad" />
-                <option value="Europe/Moscow" />
-                <option value="Asia/Yekaterinburg" />
-                <option value="Asia/Omsk" />
-                <option value="Asia/Krasnoyarsk" />
-                <option value="Asia/Novosibirsk" />
-                <option value="Asia/Vladivostok" />
-                <option value="Asia/Magadan" />
-                <option value="Asia/Kamchatka" />
-                <option value="UTC" />
+              {ru.timezone}
+              <input name="timezone" defaultValue={data.settings.timezone} list="timezone-options" required />
+              <datalist id="timezone-options">
+                {timezones.map((zone) => (
+                  <option key={zone} value={zone} />
+                ))}
               </datalist>
             </label>
             <p className="tg-hint">{ru.telegramQuietHint}</p>

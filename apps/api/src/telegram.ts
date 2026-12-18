@@ -18,17 +18,13 @@ import { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
 import {
   botToken,
+  botUsername,
   defaultNotificationEvents,
   mergeEvents,
   parseEventsInput,
   validClock,
-  validTimezone,
 } from './telegram-config.js';
-
-async function botUsername(db: Database) {
-  const info = await db.telegramBotInfo.findUnique({ where: { id: 1 } });
-  return info?.username ?? process.env.TELEGRAM_BOT_USERNAME?.trim() ?? null;
-}
+import { validTimezone } from './timezone.js';
 
 function eventsOverrides(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
@@ -38,9 +34,10 @@ function eventsOverrides(raw: unknown) {
 }
 
 async function settingsView(db: Database, userId: string) {
-  const [account, settings, portfolios, overrides, failed, lastFailed] = await Promise.all([
+  const [account, settings, user, portfolios, overrides, failed, lastFailed] = await Promise.all([
     db.telegramAccount.findUnique({ where: { userId } }),
     db.telegramSettings.findUnique({ where: { userId } }),
+    db.user.findUnique({ where: { id: userId }, select: { timezone: true } }),
     db.portfolio.findMany({
       where: { ...accessible(userId), archived: false },
       select: { id: true, name: true, ownerId: true, members: { where: { userId }, select: { role: true } } },
@@ -75,7 +72,7 @@ async function settingsView(db: Database, userId: string) {
       enabled: settings?.enabled ?? false,
       quietStart: settings?.quietStart ?? null,
       quietEnd: settings?.quietEnd ?? null,
-      timezone: settings?.timezone ?? 'Europe/Moscow',
+      timezone: user?.timezone ?? 'Europe/Moscow',
       events: mergeEvents(settings?.events),
     },
     eventDefaults: defaultNotificationEvents,
@@ -150,7 +147,7 @@ export class TelegramController {
   @Post('settings')
   @HttpCode(204)
   async saveSettings(@Headers('cookie') cookie: string, @Body() body: unknown) {
-    const { userId } = await this.access.require(cookie);
+    const { userId, user } = await this.access.require(cookie);
     const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const current = await this.db.telegramSettings.findUnique({ where: { userId } });
     const enabled = input.enabled === undefined ? (current?.enabled ?? false) : input.enabled;
@@ -159,20 +156,22 @@ export class TelegramController {
     const quietEnd = 'quietEnd' in input ? validClock(input.quietEnd) : (current?.quietEnd ?? null);
     if (!!quietStart !== !!quietEnd)
       throw new BadRequestException('Укажите и начало, и конец тихих часов, либо очистите оба поля.');
-    const timezone = 'timezone' in input ? validTimezone(input.timezone) : (current?.timezone ?? 'Europe/Moscow');
+    const timezone = 'timezone' in input ? validTimezone(input.timezone) : user.timezone;
     const events = input.events === undefined ? (current?.events ?? {}) : parseEventsInput(input.events);
     // Пустой ввод событий очищает сохранённые переопределения.
     const data = {
       enabled,
       quietStart,
       quietEnd,
-      timezone,
       events: Object.keys(events).length ? events : {},
     };
-    await this.db.telegramSettings.upsert({
-      where: { userId },
-      create: { userId, ...data },
-      update: data,
+    await this.db.$transaction(async (tx) => {
+      await tx.telegramSettings.upsert({
+        where: { userId },
+        create: { userId, ...data },
+        update: data,
+      });
+      if (timezone !== user.timezone) await tx.user.update({ where: { id: userId }, data: { timezone } });
     });
     if (!enabled) await this.db.telegramDelivery.deleteMany({ where: { userId, status: { not: 'SENT' } } });
     else await this.db.telegramDelivery.deleteMany({ where: { userId, status: 'PENDING' } });

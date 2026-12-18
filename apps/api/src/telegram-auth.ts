@@ -19,7 +19,7 @@ import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import { join } from './portfolio-access.js';
 import { Prisma } from './generated/prisma/client.js';
-import { botToken } from './telegram-config.js';
+import { botToken, botUsername } from './telegram-config.js';
 
 function telegramUser(initData: unknown) {
   const token = botToken();
@@ -60,11 +60,6 @@ function telegramUser(initData: unknown) {
       typeof data.first_name === 'string' && data.first_name.trim() ? data.first_name.trim().slice(0, 128) : null,
     invite: inviteMatch ? inviteMatch[1] : '',
   };
-}
-
-async function botUsername(db: Database) {
-  const info = await db.telegramBotInfo.findUnique({ where: { id: 1 } });
-  return info?.username ?? process.env.TELEGRAM_BOT_USERNAME?.trim() ?? null;
 }
 
 function cleanCredential(body: unknown) {
@@ -224,7 +219,7 @@ export class TelegramAuthController {
         if (!updated.count) throw new ConflictException('У аккаунта уже есть email и пароль.');
         return tx.user.findUniqueOrThrow({
           where: { id: session.userId },
-          select: { id: true, email: true, isAdmin: true },
+          select: { id: true, email: true, isAdmin: true, timezone: true },
         });
       });
       return { user };

@@ -118,6 +118,17 @@ button:disabled {
 .password {
   position: relative;
 }
+.timezone-form {
+  margin: 14px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.timezone-form label {
+  margin-top: 0;
+}
+.timezone-form button {
+  margin-top: 12px;
+}
 .password input {
   padding-right: 48px;
 }

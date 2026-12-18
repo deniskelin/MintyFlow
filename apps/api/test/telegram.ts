@@ -176,6 +176,40 @@ export function telegramTests(adminCookie: () => string) {
       },
     });
     expect(saved.status).toBe(204);
+    const savedProfile = async () =>
+      (await (await fetch(origin + '/api/auth/session', { headers: { cookie: userCookie } })).json()).user;
+    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
+    const zoneEvents = {
+      upcoming: { enabled: true, daysBefore: 2 },
+      overdue: { enabled: true },
+      cashGap: { enabled: false },
+      credit: { enabled: true },
+    };
+    expect(
+      (
+        await telegramCall(userCookie, '/settings', {
+          enabled: true,
+          timezone: 'Asia/Vladivostok',
+          quietStart: null,
+          quietEnd: null,
+          events: zoneEvents,
+        })
+      ).status,
+    ).toBe(204);
+    expect((await savedProfile()).timezone).toBe('Asia/Vladivostok');
+    expect((await (await telegramCall(userCookie)).json()).settings.timezone).toBe('Asia/Vladivostok');
+    expect(
+      (
+        await telegramCall(userCookie, '/settings', {
+          enabled: true,
+          timezone: 'Europe/Moscow',
+          quietStart: null,
+          quietEnd: null,
+          events: zoneEvents,
+        })
+      ).status,
+    ).toBe(204);
+    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
 
     // Некорректные настройки не сохраняются.
     const invalidSettings: object[] = [
@@ -189,6 +223,7 @@ export function telegramTests(adminCookie: () => string) {
     for (const invalid of invalidSettings) {
       expect((await telegramCall(userCookie, '/settings', invalid)).status).toBe(400);
     }
+    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
 
     const poll = await (await internal('poll', { limit: 100 })).json();
     const mine = poll.messages.filter((message: { chatId: string }) => message.chatId === chatId);
@@ -227,45 +262,36 @@ export function telegramTests(adminCookie: () => string) {
       ),
     ).toBe(false);
 
-    // Тихие часы задерживают доставку.
+    // Тихие часы в часовом поясе пользователя задерживают доставку.
     const now = new Date();
-    const local = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Europe/Moscow',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(now);
-    const quietStart = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Europe/Moscow',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(now.getTime() - 3600_000));
-    const quietEnd = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Europe/Moscow',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(now.getTime() + 3600_000));
-    expect(local).toBeTruthy();
-    expect(
-      (
-        await telegramCall(userCookie, '/settings', {
-          enabled: true,
-          timezone: 'Europe/Moscow',
-          quietStart,
-          quietEnd,
-          events: {
-            upcoming: { enabled: true, daysBefore: 2 },
-            overdue: { enabled: true },
-            cashGap: { enabled: false },
-            credit: { enabled: true },
-          },
-        })
-      ).status,
-    ).toBe(204);
-    const quietPoll = await (await internal('poll', { limit: 100 })).json();
-    expect(quietPoll.messages.filter((message: { chatId: string }) => message.chatId === chatId)).toHaveLength(0);
+    const timeIn = (zone: string, time: Date) =>
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: zone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(time);
+    for (const zone of ['Europe/Moscow', 'Asia/Kamchatka']) {
+      expect(
+        (
+          await telegramCall(userCookie, '/settings', {
+            enabled: true,
+            timezone: zone,
+            quietStart: timeIn(zone, new Date(now.getTime() - 3600_000)),
+            quietEnd: timeIn(zone, new Date(now.getTime() + 3600_000)),
+            events: {
+              upcoming: { enabled: true, daysBefore: 2 },
+              overdue: { enabled: true },
+              cashGap: { enabled: false },
+              credit: { enabled: true },
+            },
+          })
+        ).status,
+      ).toBe(204);
+      expect((await savedProfile()).timezone).toBe(zone);
+      const quietPoll = await (await internal('poll', { limit: 100 })).json();
+      expect(quietPoll.messages.filter((message: { chatId: string }) => message.chatId === chatId)).toHaveLength(0);
+    }
     await telegramCall(userCookie, '/settings', {
       enabled: true,
       timezone: 'Europe/Moscow',
@@ -278,6 +304,7 @@ export function telegramTests(adminCookie: () => string) {
         credit: { enabled: true },
       },
     });
+    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
 
     // Вход через WebApp по подписанному initData.
     const user = { id: Number(telegramId), first_name: 'Minty', username: 'minty_user' };

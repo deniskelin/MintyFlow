@@ -250,7 +250,7 @@ function schedulePaymentWrites(
 function lastStatement(account: Account) {
   return (account.statements as { date: string; at: string }[]).at(-1);
 }
-async function creditContext(tx: Tx, portfolioId: string, account: Account) {
+async function creditContext(tx: Tx, portfolioId: string, account: Account, now = today()) {
   const t = policy(account.credit as Input, (account.credit as Policy).authorId);
   const rows = await tx.operation.findMany({
     where: {
@@ -278,7 +278,6 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account) {
     account.balance,
   );
   const bills = obligations(t, lastStatement(account) ? 0n : -opening, events, !!lastStatement(account));
-  const now = today();
   const balance = await balanceAt(tx, account, now);
   const active = bills.find((b) => b.amount > b.paid);
   const minimum = active && active.minimum > active.paid ? active.minimum - active.paid : 0n;
@@ -369,15 +368,15 @@ function creditResponse(ctx: CreditContext, draws: DrawsReport, account: Account
       .map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
   };
 }
-export async function calculate(tx: Tx, portfolioId: string, account: Account) {
-  const ctx = await creditContext(tx, portfolioId, account);
+export async function calculate(tx: Tx, portfolioId: string, account: Account, now = today()) {
+  const ctx = await creditContext(tx, portfolioId, account, now);
   await ctx.writes.apply(tx);
   const plan = await planDraws(tx, portfolioId, account, ctx.t);
   await plan.writes.apply(tx);
   return creditResponse(ctx, plan.report, account);
 }
-export async function creditReport(tx: Tx, portfolioId: string, account: Account) {
-  const ctx = await creditContext(tx, portfolioId, account);
+export async function creditReport(tx: Tx, portfolioId: string, account: Account, now = today()) {
+  const ctx = await creditContext(tx, portfolioId, account, now);
   const plan = await planDraws(tx, portfolioId, account, ctx.t);
   return creditResponse(ctx, plan.report, account);
 }
@@ -388,7 +387,7 @@ export async function actualizeCredits(tx: Tx, portfolioId: string) {
   });
   for (const account of cards) if (account.credit != null) await calculate(tx, portfolioId, account);
 }
-export async function creditReports(tx: Tx, userId: string) {
+export async function creditReports(tx: Tx, userId: string, now = today()) {
   const cards = await tx.account.findMany({
     where: { archivedOn: null, type: { base: 'CREDIT', portfolio: { ...accessible(userId), archived: false } } },
     include: { type: { select: { portfolioId: true } } },
@@ -398,7 +397,7 @@ export async function creditReports(tx: Tx, userId: string) {
   for (const card of cards) {
     if (card.credit == null) continue;
     const { type, ...account } = card;
-    reports.push(await creditReport(tx, type.portfolioId, account));
+    reports.push(await creditReport(tx, type.portfolioId, account, now));
   }
   return reports;
 }

@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { BadRequestException } from '@nestjs/common';
+import type { Database } from './database.js';
 
 export type NotificationEvents = {
   upcoming: { enabled: boolean; daysBefore: number };
@@ -97,17 +98,6 @@ export function mergeEvents(...overrides: unknown[]): NotificationEvents {
   return result;
 }
 
-export function validTimezone(value: unknown): string {
-  if (typeof value !== 'string' || !value || value.length > 64 || !/^[A-Za-z0-9_+./-]+$/.test(value))
-    throw new BadRequestException('Некорректный часовой пояс.');
-  try {
-    new Intl.DateTimeFormat('en-GB', { timeZone: value }).format(new Date());
-  } catch {
-    throw new BadRequestException('Неизвестный часовой пояс.');
-  }
-  return value;
-}
-
 export function validClock(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value))
@@ -115,24 +105,9 @@ export function validClock(value: unknown): string | null {
   return value;
 }
 
-export function quietNow(now: Date, timezone: string, start: string | null, end: string | null) {
-  if (!start || !end || start === end) return false;
-  const current = new Intl.DateTimeFormat('en-GB', {
-    timeZone: timezone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(now);
-  return start < end ? current >= start && current < end : current >= start || current < end;
-}
-
-export function localDate(now: Date, timezone: string) {
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+export async function botUsername(db: Database) {
+  const info = await db.telegramBotInfo.findUnique({ where: { id: 1 } });
+  return info?.username ?? process.env.TELEGRAM_BOT_USERNAME?.trim() ?? null;
 }
 
 export function botToken(): string | null {

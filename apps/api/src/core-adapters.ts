@@ -51,6 +51,9 @@ type DbOperation = {
   accountId: string | null;
   closed: boolean;
   payments: DbPayment[];
+  categoryId?: string | null;
+  sourceId?: string | null;
+  splits?: { categoryId: string; amount: bigint }[];
 };
 
 function coreRule(rule: DbRule): Rule {
@@ -96,6 +99,12 @@ export function coreOperation<T extends DbOperation>(op: T) {
       accountId: payment.accountId ? accountId(payment.accountId) : null,
       date: toDateOnly(payment.date),
       amount: kopeks(payment.amount),
+    })),
+    categoryId: op.categoryId ?? null,
+    sourceId: op.sourceId ?? null,
+    splits: (op.splits ?? []).map((split) => ({
+      categoryId: split.categoryId,
+      amount: kopeks(split.amount),
     })),
   };
   return result satisfies Operation;

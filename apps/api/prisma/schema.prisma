@@ -162,6 +162,7 @@ model Portfolio {
   operations Operation[]
   snapshots  PlanSnapshot[]
   scenarios  PlanScenario[]
+  envelopes  BudgetEnvelope[]
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
@@ -288,8 +289,25 @@ model Category {
   normalized  String
   archived    Boolean   @default(false)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  envelopes   BudgetEnvelope[]
 
   @@unique([portfolioId, normalized])
+}
+
+model BudgetEnvelope {
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  categoryId  String    @db.Uuid
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  month       String    @db.Char(7)
+  amount      BigInt
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([portfolioId, categoryId, month])
+  @@index([portfolioId, month])
+  @@index([categoryId])
 }
 
 enum OperationKind {

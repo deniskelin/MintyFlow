@@ -13,6 +13,7 @@ import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, today } from './accounts';
 import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards } from './credit';
+import { Envelopes } from './envelopes';
 import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
@@ -216,6 +217,7 @@ function Details({
           </>
         )}
       </div>
+      <Envelopes item={item} reload={reload} />
       {item.role === 'OWNER' && <Lifecycle item={item} reload={reload} />}
     </section>
   );

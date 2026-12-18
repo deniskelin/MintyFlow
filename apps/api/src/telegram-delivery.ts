@@ -4,6 +4,7 @@ import { coreAccount, coreOperation } from './core-adapters.js';
 import type { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
 import { operationQuery, typeQuery } from './accounts.js';
+import { coreEnvelopes } from './envelopes.js';
 import { creditReport } from './credit.js';
 import { mergeEvents, type NotificationEvents } from './telegram-config.js';
 import { quietNow, todayIn } from './timezone.js';
@@ -184,7 +185,11 @@ async function portfolioDeliveries(
   if (events.cashGap.enabled) {
     const data = await tx.portfolio.findFirst({
       where: { id: portfolio.id },
-      select: { types: typeQuery, operations: operationQuery },
+      select: {
+        types: typeQuery,
+        operations: operationQuery,
+        envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+      },
     });
     if (data) {
       const accounts = data.types.flatMap((type) =>
@@ -197,6 +202,7 @@ async function portfolioDeliveries(
         2,
         toDateOnly(day),
         'free',
+        coreEnvelopes(data.envelopes),
       ).slice(0, events.cashGap.daysAhead + 1);
       const gap = days.find((item) => BigInt(item.freeLow) < 0n);
       if (gap) {

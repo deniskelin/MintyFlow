@@ -22,6 +22,7 @@ import {
   type Base,
   type CreditMode,
   type DateOnly,
+  type Envelope,
   type Kopeks,
   type LedgerAccount,
   type Operation,
@@ -31,6 +32,7 @@ import type { PlanSnapshot, SnapshotChange, SnapshotCompare, SnapshotPoint } fro
 import { Access, AuthGuard, field } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
+import { coreEnvelopes, monthRange } from './envelopes.js';
 import { Database } from './database.js';
 import { actualizePlan, writePortfolios } from './plan.js';
 import { accessible, writable } from './portfolio-access.js';
@@ -68,11 +70,16 @@ type StoredOperation = {
   closed: boolean;
   payments: StoredPayment[];
   name?: string;
+  categoryId?: string | null;
+  sourceId?: string | null;
+  splits?: { categoryId: string; amount: string }[];
 };
+type StoredEnvelope = { id: string; categoryId: string; month: string; amount: string };
 type StoredPlan = {
   accounts: StoredAccount[];
   operations: StoredOperation[];
   minimum: string;
+  envelopes?: StoredEnvelope[];
 };
 type StoredDay = {
   date: string;
@@ -131,8 +138,23 @@ function stringify(value: unknown): unknown {
   );
 }
 
-function buildPlan(accounts: LedgerAccount[], operations: Operation[], minimum: Kopeks): StoredPlan {
-  return stringify({ accounts, operations, minimum: minimum.toString() }) as StoredPlan;
+function buildPlan(
+  accounts: LedgerAccount[],
+  operations: Operation[],
+  minimum: Kopeks,
+  envelopeRows: readonly { id: string; categoryId: string; month: string; amount: bigint }[],
+): StoredPlan {
+  return stringify({
+    accounts,
+    operations,
+    minimum: minimum.toString(),
+    envelopes: envelopeRows.map((row) => ({
+      id: row.id,
+      categoryId: row.categoryId,
+      month: row.month,
+      amount: row.amount.toString(),
+    })),
+  }) as StoredPlan;
 }
 
 function revivePlan(input: unknown) {
@@ -163,15 +185,32 @@ function revivePlan(input: unknown) {
       amount: kopeks(BigInt(payment.amount)),
       batch: payment.batch ?? null,
     })),
+    categoryId: operation.categoryId ?? null,
+    sourceId: operation.sourceId ?? null,
+    splits: (operation.splits ?? []).map((split) => ({
+      categoryId: split.categoryId,
+      amount: kopeks(BigInt(split.amount)),
+    })),
   })) as Operation[];
-  return { accounts, operations, minimum: kopeks(BigInt(plan.minimum)), plan };
+  const envelopes: Envelope[] = (plan.envelopes ?? []).map((envelope) => ({
+    id: envelope.id,
+    categoryId: envelope.categoryId,
+    ...monthRange(envelope.month),
+    amount: kopeks(BigInt(envelope.amount)),
+  }));
+  return { accounts, operations, minimum: kopeks(BigInt(plan.minimum)), envelopes, plan };
 }
 
-function buildForecast(accounts: LedgerAccount[], operations: Operation[], asOf: DateOnly): StoredForecast {
-  const free = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'free');
-  const net = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'net');
-  const savings = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'savings');
-  const debt = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'debt');
+function buildForecast(
+  accounts: LedgerAccount[],
+  operations: Operation[],
+  asOf: DateOnly,
+  envelopes: readonly Envelope[],
+): StoredForecast {
+  const free = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'free', envelopes);
+  const net = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'net', envelopes);
+  const savings = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'savings', envelopes);
+  const debt = project(accounts, operations, asOf, HORIZON_MONTHS, asOf, 'debt', envelopes);
   return {
     asOf,
     through: free.at(-1)!.date,
@@ -202,8 +241,9 @@ function futureFlows(
   today: DateOnly,
   planToday: DateOnly,
   through: DateOnly,
+  envelopes: readonly Envelope[] = [],
 ) {
-  const days = project(accounts, operations, tomorrow(today), HORIZON_MONTHS, planToday, 'free');
+  const days = project(accounts, operations, tomorrow(today), HORIZON_MONTHS, planToday, 'free', envelopes);
   const flows = new Map<string, Flow>();
   for (const day of days) {
     if (day.date > through) break;
@@ -296,7 +336,12 @@ export class SnapshotsController {
       await actualizePlan(tx, portfolioId);
       const item = await tx.portfolio.findUnique({
         where: { id: portfolioId },
-        select: { minimum: true, types: typeQuery, operations: operationQuery },
+        select: {
+          minimum: true,
+          types: typeQuery,
+          operations: operationQuery,
+          envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+        },
       });
       if (!item) throw new NotFoundException();
       const accounts = item.types.flatMap((type) =>
@@ -304,8 +349,8 @@ export class SnapshotsController {
       );
       const operations = item.operations.map(coreOperation);
       const minimum = kopeks(item.minimum);
-      const plan = buildPlan(accounts, operations, minimum);
-      const forecast = buildForecast(accounts, operations, today);
+      const plan = buildPlan(accounts, operations, minimum, item.envelopes);
+      const forecast = buildForecast(accounts, operations, today, coreEnvelopes(item.envelopes));
       const row = await tx.planSnapshot.create({
         data: {
           portfolioId,
@@ -349,20 +394,34 @@ export class SnapshotsController {
         if (today < snapshot.asOf || today > snapshot.through) throw new BadRequestException();
         const item = await tx.portfolio.findUnique({
           where: { id: portfolioId },
-          select: { minimum: true, types: typeQuery, operations: operationQuery },
+          select: {
+            minimum: true,
+            types: typeQuery,
+            operations: operationQuery,
+            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+          },
         });
         if (!item) throw new NotFoundException();
         const currentAccounts = item.types.flatMap((type) =>
           type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
         );
         const currentOperations = item.operations.map(coreOperation);
+        const currentEnvelopes = coreEnvelopes(item.envelopes);
         const currentRaw = item.operations;
         const saved = revivePlan(snapshot.plan);
         const forecast = snapshot.forecast as StoredForecast;
         const snapshotDays = new Map(forecast.days.map((day) => [day.date, day]));
         if (!snapshotDays.has(today)) throw new BadRequestException();
 
-        const currentDays = project(currentAccounts, currentOperations, today, HORIZON_MONTHS, today, 'free');
+        const currentDays = project(
+          currentAccounts,
+          currentOperations,
+          today,
+          HORIZON_MONTHS,
+          today,
+          'free',
+          currentEnvelopes,
+        );
         const currentByDate = new Map(currentDays.map((day) => [day.date, day]));
         const monthEnds: DateOnly[] = forecast.days
           .filter((day) => day.date >= today && day.date <= snapshot.through && isMonthEnd(day.date))
@@ -398,8 +457,22 @@ export class SnapshotsController {
             .map((day) => ({ date: day.date, low: day.low })),
         );
 
-        const savedFlows = futureFlows(saved.accounts, saved.operations, today, toDateOnly(snapshot.asOf), through);
-        const currentFlows = futureFlows(currentAccounts, currentOperations, today, today, through);
+        const savedFlows = futureFlows(
+          saved.accounts,
+          saved.operations,
+          today,
+          toDateOnly(snapshot.asOf),
+          through,
+          saved.envelopes,
+        );
+        const currentFlows = futureFlows(
+          currentAccounts,
+          currentOperations,
+          today,
+          today,
+          through,
+          currentEnvelopes,
+        );
         const savedMeta = metadata(saved.plan.operations);
         const currentMeta = metadata(currentRaw);
         const keys = new Set([...savedFlows.keys(), ...currentFlows.keys()]);

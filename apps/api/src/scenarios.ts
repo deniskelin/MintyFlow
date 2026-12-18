@@ -21,6 +21,7 @@ import {
   project,
   toDateOnly,
   type DateOnly,
+  type Envelope,
   type LedgerAccount,
   type Operation,
   type OperationId,
@@ -38,6 +39,7 @@ import {
 import { Access, AuthGuard, nameOf } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
+import { coreEnvelopes } from './envelopes.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
 import { ReadsPlan } from './plan-read.js';
@@ -78,8 +80,14 @@ function isMonthEnd(date: string) {
 
 type Flow = { total: bigint; dates: Map<string, bigint> };
 
-function futureFlows(accounts: LedgerAccount[], operations: Operation[], today: DateOnly, through: DateOnly) {
-  const days = project(accounts, operations, plusDays(today, 1), HORIZON_MONTHS, today, 'free');
+function futureFlows(
+  accounts: LedgerAccount[],
+  operations: Operation[],
+  today: DateOnly,
+  through: DateOnly,
+  envelopes: readonly Envelope[],
+) {
+  const days = project(accounts, operations, plusDays(today, 1), HORIZON_MONTHS, today, 'free', envelopes);
   const flows = new Map<string, Flow>();
   for (const day of days) {
     if (day.date > through) break;
@@ -320,19 +328,24 @@ export class ScenariosController {
         if (!scenario) throw new NotFoundException();
         const item = await tx.portfolio.findUnique({
           where: { id: portfolioId },
-          select: { types: typeQuery, operations: operationQuery },
+          select: {
+            types: typeQuery,
+            operations: operationQuery,
+            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+          },
         });
         if (!item) throw new NotFoundException();
         const accounts = item.types.flatMap((type) =>
           type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
         );
+        const envelopes = coreEnvelopes(item.envelopes);
         const baseOperations = item.operations.map(coreOperation);
         const stored = storedChanges(scenario.changes);
         const overlays = overlaysFrom(stored);
         const scenarioOperations = applyScenario(baseOperations, overlays, today);
 
-        const baseDays = project(accounts, baseOperations, today, HORIZON_MONTHS, today, 'free');
-        const scenarioDays = project(accounts, scenarioOperations, today, HORIZON_MONTHS, today, 'free');
+        const baseDays = project(accounts, baseOperations, today, HORIZON_MONTHS, today, 'free', envelopes);
+        const scenarioDays = project(accounts, scenarioOperations, today, HORIZON_MONTHS, today, 'free', envelopes);
         const baseByDate = new Map(baseDays.map((day) => [day.date, day]));
         const scenarioByDate = new Map(scenarioDays.map((day) => [day.date, day]));
         const monthEnds: DateOnly[] = baseDays
@@ -360,8 +373,8 @@ export class ScenariosController {
         const baseLow = lowest(baseDays.filter(inRange).map((day) => ({ date: day.date, low: day.low })));
         const scenarioLow = lowest(scenarioDays.filter(inRange).map((day) => ({ date: day.date, low: day.low })));
 
-        const baseFlows = futureFlows(accounts, baseOperations, today, through);
-        const scenarioFlows = futureFlows(accounts, scenarioOperations, today, through);
+        const baseFlows = futureFlows(accounts, baseOperations, today, through, envelopes);
+        const scenarioFlows = futureFlows(accounts, scenarioOperations, today, through, envelopes);
         const baseOpsById = new Map(item.operations.map((operation) => [operation.id, operation]));
         const info = new Map<string, { type: 'ADD' | 'EDIT' | 'CANCEL'; name: string }>();
         for (const change of stored) {

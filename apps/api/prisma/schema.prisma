@@ -34,11 +34,13 @@ model User {
   owned        Portfolio[]
   operations   Operation[]
   payments     Payment[]
+  snapshots    PlanSnapshot[]
   memberships  Membership[]
   selection    String[] @default([]) @db.Uuid
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
   telegramPortfolios TelegramPortfolioSettings[]
+  telegramSnoozes TelegramSnooze[]
 }
 
 model TelegramAccount {
@@ -107,10 +109,23 @@ model TelegramBotInfo {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
+model TelegramSnooze {
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dedupeKey String
+  until     String   @db.Char(10)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, dedupeKey])
+  @@index([until])
+}
+
 model TelegramDelivery {
   id            String    @id @default(uuid()) @db.Uuid
   userId        String    @db.Uuid
   portfolioId   String?   @db.Uuid
+  operationId   String?   @db.Uuid
+  confirmable   Boolean   @default(false)
   chatId        String
   kind          String
   dedupeKey     String    @unique
@@ -144,6 +159,7 @@ model Portfolio {
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]
   operations Operation[]
+  snapshots  PlanSnapshot[]
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
@@ -366,6 +382,23 @@ model OperationChange {
   current Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([operationId,id])
+}
+
+model PlanSnapshot {
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  authorId    String    @db.Uuid
+  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  name        String
+  asOf        String    @db.Char(10)
+  through     String    @db.Char(10)
+  plan        Json
+  forecast    Json
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([portfolioId, createdAt])
+  @@index([authorId])
 }
 
 model OperationTemplate {

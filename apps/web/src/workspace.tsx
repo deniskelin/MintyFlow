@@ -221,12 +221,29 @@ function Details({
   );
 }
 
+function readDeepLink() {
+  try {
+    const params = new URLSearchParams(location.search);
+    const operation = params.get('operation');
+    const portfolio = params.get('portfolio');
+    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    if (operation && uuid.test(operation)) {
+      return { operation, portfolio: portfolio && uuid.test(portfolio) ? portfolio : '' };
+    }
+  } catch {
+    /* Некорректный адрес перехода. */
+  }
+  return undefined;
+}
+
 export function Workspace({ invite, viewerId }: { invite: string; viewerId: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
   const home = useHome(viewerId);
   const working = useWorkingPeriod(viewerId);
   const [jump, setJump] = useState<Jump>();
+  const deep = useRef(readDeepLink());
+  const deepHandled = useRef(false);
   const [current, select] = useState<string>(
     home.settings.start === 'accounts' || home.settings.start === 'analytics' ? home.settings.start : 'overview',
   );
@@ -241,6 +258,22 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [section]);
+  useEffect(() => {
+    const target = deep.current;
+    if (!data || !target || deepHandled.current) return;
+    const portfolio = data.portfolios.find((item) => item.id === target.portfolio);
+    const entry = portfolio?.rows.find((row) => row.id === target.operation && row.kind !== 'TRANSFER_IN');
+    if (!portfolio || !entry) return;
+    deepHandled.current = true;
+    select(portfolio.id);
+    setJournal('operations');
+    setJump({ date: entry.date, entry });
+    try {
+      history.replaceState(null, '', location.pathname + location.hash);
+    } catch {
+      /* Адрес нельзя изменить без перезагрузки. */
+    }
+  }, [data]);
   async function reload(id?: string) {
     const next = ++revision.current;
     setError('');

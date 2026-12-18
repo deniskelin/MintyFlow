@@ -52,6 +52,8 @@ function eventEnabled(events: NotificationEvents, kind: string) {
 type DeliveryData = {
   userId: string;
   portfolioId: string;
+  operationId: string | null;
+  confirmable: boolean;
   chatId: string;
   kind: string;
   dedupeKey: string;
@@ -65,11 +67,23 @@ type OpenOperation = {
   due: string;
   group: string | null;
   creditKey: string | null;
+  accountId: string | null;
   amount: bigint;
   closed: boolean;
   cancelled: boolean;
   payments: { amount: bigint }[];
 };
+
+function confirmableOperation(row: OpenOperation, canWrite: boolean) {
+  return (
+    canWrite &&
+    (row.kind === 'INCOME' || row.kind === 'EXPENSE') &&
+    row.accountId !== null &&
+    row.group === null &&
+    row.creditKey === null &&
+    outstanding(row) > 0n
+  );
+}
 
 function outstanding(row: OpenOperation) {
   const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
@@ -83,9 +97,25 @@ async function portfolioDeliveries(
   portfolio: { id: string; name: string },
   events: NotificationEvents,
   day: string,
+  canWrite: boolean,
 ): Promise<DeliveryData[]> {
   const deliveries: DeliveryData[] = [];
   const base = { userId, portfolioId: portfolio.id, chatId };
+
+  function push(
+    data: Pick<DeliveryData, 'kind' | 'dedupeKey' | 'text'> &
+      Partial<Pick<DeliveryData, 'operationId' | 'confirmable'>>,
+  ) {
+    deliveries.push({
+      ...base,
+      operationId: data.operationId ?? null,
+      confirmable: data.confirmable ?? false,
+      kind: data.kind,
+      dedupeKey: data.dedupeKey,
+      text: data.text,
+    });
+  }
+
   const operations = await tx.operation.findMany({
     where: {
       portfolioId: portfolio.id,
@@ -102,6 +132,7 @@ async function portfolioDeliveries(
       due: true,
       group: true,
       creditKey: true,
+      accountId: true,
       amount: true,
       closed: true,
       cancelled: true,
@@ -121,10 +152,11 @@ async function portfolioDeliveries(
   if (events.upcoming.enabled) {
     for (const row of open) {
       if (row.due < day || row.due > upcomingEnd) continue;
-      deliveries.push({
-        ...base,
+      push({
         kind: 'upcoming',
         dedupeKey: `upcoming:${userId}:${portfolio.id}:${row.id}:${row.due}`,
+        operationId: row.id,
+        confirmable: confirmableOperation(row, canWrite),
         text: [
           `Скоро платёж · «${portfolio.name}»`,
           `${row.name || kindNames[row.kind] || 'Платёж'} — ${money(outstanding(row))}`,
@@ -136,10 +168,11 @@ async function portfolioDeliveries(
   if (events.overdue.enabled) {
     for (const row of open) {
       if (row.due >= day) continue;
-      deliveries.push({
-        ...base,
+      push({
         kind: 'overdue',
         dedupeKey: `overdue:${userId}:${portfolio.id}:${row.id}:${row.due}`,
+        operationId: row.id,
+        confirmable: confirmableOperation(row, canWrite),
         text: [
           `Просрочен платёж · «${portfolio.name}»`,
           `${row.name || kindNames[row.kind] || 'Платёж'} — ${money(outstanding(row))}`,
@@ -168,8 +201,7 @@ async function portfolioDeliveries(
       const gap = days.find((item) => BigInt(item.freeLow) < 0n);
       if (gap) {
         const deficit = -BigInt(gap.freeLow);
-        deliveries.push({
-          ...base,
+        push({
           kind: 'cashGap',
           dedupeKey: `cashGap:${userId}:${portfolio.id}:${gap.date}`,
           text: [
@@ -197,8 +229,7 @@ async function portfolioDeliveries(
         const remaining = bill ? BigInt(bill.amount) - BigInt(bill.paid) : 0n;
         const lines = [`Кредитный счёт · «${portfolio.name}»`, `${card.name}: ${label}`];
         if (bill) lines.push(`К ${bill.due}: ${money(remaining)}`);
-        deliveries.push({
-          ...base,
+        push({
           kind: 'credit',
           dedupeKey: `credit:${userId}:${portfolio.id}:${card.id}:${alert}:${alert === 'CHANGE' ? day : due}`,
           text: lines.join('\n'),
@@ -222,7 +253,12 @@ export async function generateDeliveries(db: Database, now = new Date()) {
     const day = todayIn(timezone, now);
     const portfolios = await db.portfolio.findMany({
       where: { ...accessible(link.userId), archived: false },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        ownerId: true,
+        members: { where: { userId: link.userId }, select: { role: true } },
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     if (!portfolios.length) continue;
@@ -230,14 +266,29 @@ export async function generateDeliveries(db: Database, now = new Date()) {
     try {
       await db.$transaction(
         async (tx) => {
+          await tx.telegramSnooze.deleteMany({
+            where: { userId: link.userId, until: { lte: day } },
+          });
+          const snoozed = new Set(
+            (
+              await tx.telegramSnooze.findMany({
+                where: { userId: link.userId },
+                select: { dedupeKey: true },
+              })
+            ).map((item) => item.dedupeKey),
+          );
           const deliveries: DeliveryData[] = [];
           for (const portfolio of portfolios) {
             const override = overrides.find((item) => item.portfolioId === portfolio.id);
             if (override && !override.enabled) continue;
             const events = mergeEvents(settings.events, override?.events);
-            deliveries.push(...(await portfolioDeliveries(tx, link.userId, link.chatId, portfolio, events, day)));
+            const canWrite = portfolio.ownerId === link.userId || portfolio.members[0]?.role === 'MANAGER';
+            deliveries.push(
+              ...(await portfolioDeliveries(tx, link.userId, link.chatId, portfolio, events, day, canWrite)),
+            );
           }
-          if (deliveries.length) await tx.telegramDelivery.createMany({ data: deliveries, skipDuplicates: true });
+          const fresh = deliveries.filter((item) => !snoozed.has(item.dedupeKey));
+          if (fresh.length) await tx.telegramDelivery.createMany({ data: fresh, skipDuplicates: true });
         },
         { timeout: 20000 },
       );
@@ -308,7 +359,15 @@ export async function claimDeliveries(db: Database, limit = 50) {
     }
     return claimed;
   });
-  return rows.map(({ id, chatId, kind, text }) => ({ id, chatId, kind, text }));
+  return rows.map(({ id, chatId, kind, text, portfolioId, operationId, confirmable }) => ({
+    id,
+    chatId,
+    kind,
+    text,
+    portfolioId,
+    operationId,
+    confirmable,
+  }));
 }
 
 export async function recordDelivery(db: Database, id: string, ok: boolean, error?: string, permanent = false) {

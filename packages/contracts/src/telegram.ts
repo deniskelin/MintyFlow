@@ -74,7 +74,27 @@ export const telegramPollInputSchema = z.object({
   limit: z.number().int().min(1).max(100).optional(),
 });
 export const telegramPollResponseSchema = z.object({
-  messages: z.array(z.object({ id: idSchema, chatId: z.string(), kind: z.string(), text: z.string() })),
+  messages: z.array(
+    z.object({
+      id: idSchema,
+      chatId: z.string(),
+      kind: z.string(),
+      text: z.string(),
+      portfolioId: idSchema.nullable(),
+      operationId: idSchema.nullable(),
+      confirmable: z.boolean(),
+    }),
+  ),
+});
+
+export const telegramActionInputSchema = z.object({
+  telegramId: z.string().regex(/^\d{1,20}$/),
+  action: z.enum(['CONFIRM', 'SNOOZE']),
+  deliveryId: idSchema,
+});
+export const telegramActionResponseSchema = z.object({
+  ok: z.boolean(),
+  message: z.string(),
 });
 
 export const telegramResultInputSchema = z.object({

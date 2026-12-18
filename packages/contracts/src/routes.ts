@@ -84,6 +84,8 @@ import {
   creditStatementResponseSchema,
 } from './credit.js';
 import {
+  telegramActionInputSchema,
+  telegramActionResponseSchema,
   telegramConfigSchema,
   telegramIdentityInputSchema,
   telegramInternalLinkInputSchema,
@@ -100,6 +102,12 @@ import {
   telegramSettingsInputSchema,
   telegramSettingsViewSchema,
 } from './telegram.js';
+import {
+  planSnapshotSchema,
+  snapshotCompareQuerySchema,
+  snapshotCompareSchema,
+  snapshotCreateInputSchema,
+} from './snapshots.js';
 
 export type ApiContract = {
   method: 'GET' | 'POST';
@@ -338,6 +346,29 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   },
 
   {
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/snapshots',
+    response: z.array(planSnapshotSchema),
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/snapshots',
+    body: snapshotCreateInputSchema,
+    response: planSnapshotSchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/snapshots/:id/compare',
+    query: snapshotCompareQuerySchema,
+    response: snapshotCompareSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/snapshots/:id/remove',
+    body: emptyBodySchema,
+  },
+
+  {
     method: 'POST',
     path: '/api/portfolios/:portfolioId/accounts/:id/reconcile',
     body: reconcileInputSchema,
@@ -381,6 +412,12 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     path: '/api/internal/telegram/status',
     body: telegramInternalStatusInputSchema,
     response: telegramInternalStatusResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/internal/telegram/action',
+    body: telegramActionInputSchema,
+    response: telegramActionResponseSchema,
   },
 
   {
@@ -429,6 +466,7 @@ const publicRoutes = new Set([
   'POST /api/internal/telegram/link',
   'POST /api/internal/telegram/login/confirm',
   'POST /api/internal/telegram/status',
+  'POST /api/internal/telegram/action',
 ]);
 
 export const apiContracts: readonly ApiContract[] = declaredContracts.map((contract) => ({

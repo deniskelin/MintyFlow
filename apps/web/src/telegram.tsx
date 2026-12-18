@@ -79,6 +79,11 @@ type TelegramSettings = {
     events: Events;
   };
   eventDefaults: Events;
+  delivery?: {
+    failed: number;
+    lastError: string | null;
+    lastFailedAt: string | null;
+  };
   portfolios: {
     id: string;
     name: string;
@@ -299,7 +304,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
     }
   }
 
-  if (!config?.enabled) return null;
+  if (!config?.enabled || telegramWebApp()) return null;
   return (
     <div className="tg-login">
       {flow ? (
@@ -347,7 +352,9 @@ export function TelegramSettingsPanel({
 
   async function load() {
     try {
-      setData(await telegramApi());
+      const result = await telegramApi();
+      if (result.account) setLink(undefined);
+      setData(result);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : ru.connectionError);
@@ -356,6 +363,28 @@ export function TelegramSettingsPanel({
   useEffect(() => {
     void load();
   }, [user.email]);
+  useEffect(() => {
+    if (!link) return;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      if (!active) return;
+      try {
+        const result = await telegramApi();
+        if (!active || !result.account) return;
+        active = false;
+        setData(result);
+        setLink(undefined);
+        setError('');
+        setMessage(ru.telegramLinkedOk);
+      } catch {
+        /* Повторим при следующем тике. */
+      }
+    }, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [link]);
 
   async function save(path: string, body: object) {
     setBusy(true);
@@ -456,6 +485,11 @@ export function TelegramSettingsPanel({
       {message && (
         <p className="success" role="status">
           {message}
+        </p>
+      )}
+      {!!data?.delivery?.failed && (
+        <p className="error" role="alert">
+          {ru.telegramDeliveryFailed}
         </p>
       )}
       {!data ? (
@@ -561,8 +595,14 @@ export function TelegramSettingsPanel({
 
           <form className="tg-card" onSubmit={submitSettings} key={JSON.stringify(data.settings)}>
             <h2>{ru.telegramEnabled}</h2>
+            {!data.account && <p className="tg-hint">{ru.telegramLinkFirst}</p>}
             <label className="tg-check">
-              <input type="checkbox" name="enabled" defaultChecked={data.settings.enabled} />
+              <input
+                type="checkbox"
+                name="enabled"
+                defaultChecked={data.settings.enabled}
+                disabled={!data.account || !data.available}
+              />
               {ru.telegramEnabled}
             </label>
             <label>
@@ -602,7 +642,7 @@ export function TelegramSettingsPanel({
             {data.portfolios.length ? (
               data.portfolios.map((portfolio) => (
                 <PortfolioCard
-                  key={portfolio.id + portfolio.custom + portfolio.enabled}
+                  key={portfolio.id + portfolio.custom + portfolio.enabled + JSON.stringify(portfolio.events)}
                   portfolio={portfolio}
                   save={save}
                 />

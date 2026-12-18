@@ -982,6 +982,10 @@ export const ru = {
     'Нажмите кнопку и подтвердите вход в боте. Если Telegram ещё не привязан, войдите по email и привяжите его в профиле.',
   telegramWaiting: 'Ждём подтверждения в Telegram…',
   telegramExpired: 'Ссылка истекла. Запросите новую.',
+  telegramSessionExpired:
+    'Сессия Telegram устарела. Закройте приложение и откройте его снова из бота или войдите по email и паролю.',
+  telegramDeliveryFailed:
+    'Не удалось доставить последние уведомления в Telegram. Проверьте, что бот не заблокирован, и отправьте ему /start.',
   telegramUnlinkedTitle: 'MintyFlow в Telegram',
   telegramUnlinkedHint: 'Создайте аккаунт через Telegram — email и пароль можно добавить позже в профиле.',
   telegramCreate: 'Создать аккаунт через Telegram',
@@ -1000,7 +1004,8 @@ export const ru = {
   telegramTimezone: 'Часовой пояс',
   telegramQuietStart: 'Тихие часы с',
   telegramQuietEnd: 'по',
-  telegramQuietHint: 'В это время уведомления не отправляются. Оставьте пустым, чтобы отключить.',
+  telegramLinkFirst: 'Сначала привяжите Telegram — после привязки можно включить уведомления.',
+  telegramQuietHint: 'В это время новые уведомления не создаются. Оставьте пустым, чтобы отключить.',
   telegramEvents: 'События',
   telegramUpcoming: 'Скорые платежи',
   telegramUpcomingDays: 'За сколько дней',

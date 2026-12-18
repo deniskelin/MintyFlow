@@ -55,7 +55,10 @@ function Credentials({
         else if (result.response.ok && result.data?.status === 'unlinked') {
           setTgProfile(result.data.telegram ?? {});
           setTgState('unlinked');
-        } else setTgState('form');
+        } else {
+          if (result.response.status === 400 || result.response.status === 401) setError(ru.telegramSessionExpired);
+          setTgState('form');
+        }
       })
       .catch(() => {
         if (active) setTgState('form');

@@ -38,7 +38,7 @@ function eventsOverrides(raw: unknown) {
 }
 
 async function settingsView(db: Database, userId: string) {
-  const [account, settings, portfolios, overrides] = await Promise.all([
+  const [account, settings, portfolios, overrides, failed, lastFailed] = await Promise.all([
     db.telegramAccount.findUnique({ where: { userId } }),
     db.telegramSettings.findUnique({ where: { userId } }),
     db.portfolio.findMany({
@@ -47,6 +47,12 @@ async function settingsView(db: Database, userId: string) {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
     db.telegramPortfolioSettings.findMany({ where: { userId } }),
+    db.telegramDelivery.count({ where: { userId, status: 'FAILED' } }),
+    db.telegramDelivery.findFirst({
+      where: { userId, status: 'FAILED' },
+      orderBy: { createdAt: 'desc' },
+      select: { error: true, createdAt: true },
+    }),
   ]);
   const username = await botUsername(db);
   return {
@@ -60,6 +66,11 @@ async function settingsView(db: Database, userId: string) {
           linkedAt: account.linkedAt,
         }
       : null,
+    delivery: {
+      failed,
+      lastError: lastFailed?.error ?? null,
+      lastFailedAt: lastFailed?.createdAt ?? null,
+    },
     settings: {
       enabled: settings?.enabled ?? false,
       quietStart: settings?.quietStart ?? null,
@@ -108,9 +119,7 @@ export class TelegramController {
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 15 * 60_000);
     await this.db.$transaction([
-      this.db.telegramLinkToken.deleteMany({
-        where: { userId, OR: [{ expiresAt: { lte: new Date() } }, { usedAt: { not: null } }] },
-      }),
+      this.db.telegramLinkToken.deleteMany({ where: { userId } }),
       this.db.telegramLinkToken.create({
         data: { tokenHash: tokenHash(token), userId, kind: 'LINK', expiresAt },
       }),
@@ -133,6 +142,8 @@ export class TelegramController {
     await this.db.$transaction([
       this.db.telegramAccount.deleteMany({ where: { userId: session.userId } }),
       this.db.telegramDelivery.deleteMany({ where: { userId: session.userId } }),
+      this.db.telegramLinkToken.deleteMany({ where: { userId: session.userId } }),
+      this.db.telegramSettings.updateMany({ where: { userId: session.userId }, data: { enabled: false } }),
     ]);
   }
 
@@ -164,6 +175,7 @@ export class TelegramController {
       update: data,
     });
     if (!enabled) await this.db.telegramDelivery.deleteMany({ where: { userId, status: { not: 'SENT' } } });
+    else await this.db.telegramDelivery.deleteMany({ where: { userId, status: 'PENDING' } });
   }
 
   @Post('portfolios/:id')
@@ -197,5 +209,6 @@ export class TelegramController {
       await this.db.telegramDelivery.deleteMany({
         where: { userId, portfolioId, status: { not: 'SENT' } },
       });
+    else await this.db.telegramDelivery.deleteMany({ where: { userId, portfolioId, status: 'PENDING' } });
   }
 }

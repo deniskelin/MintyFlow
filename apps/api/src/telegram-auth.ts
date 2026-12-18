@@ -127,8 +127,7 @@ export class TelegramAuthController {
     const hash = tokenHash(raw);
     const now = new Date();
     const request = await this.db.telegramLoginRequest.findUnique({ where: { tokenHash: hash } });
-    if (!request || request.expiresAt <= now)
-      return { status: request?.status === 'CONSUMED' ? 'expired' : 'pending' };
+    if (!request || request.expiresAt <= now) return { status: 'expired' };
     if (request.status === 'PENDING') return { status: 'pending' };
     if (request.status !== 'APPROVED') return { status: 'expired' };
     const consumed = await this.db.telegramLoginRequest.updateMany({

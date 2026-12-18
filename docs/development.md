@@ -54,6 +54,10 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `node infrastructure/checks/actions.mjs`                                                     | Все `uses:` в workflows закреплены полным существующим 40-символьным SHA коммита                                                                                                |
 | `node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs` | Порядок обновления, идемпотентная публикация образов и обработка ошибок                                                                                                         |
 
+### Бюджет веб-сборки
+
+Сборка `apps/web` (`pnpm --filter @mintyflow/web build`, этап `web-build` в Docker и CI) проверяет суммарный gzip-размер JS и CSS в `dist/assets` по базе `apps/web/scripts/bundle-baseline.json`. Допустимый рост без обновления базы — 20 КБ gzip. При осознанном изменении интерфейса или зависимостей обновите базу после `vite build` командой `pnpm --filter @mintyflow/web run bundle:baseline` и закоммитьте файл. Проверка не даёт незаметно раздуть PWA, например после добавления новых зависимостей вроде Zod.
+
 ### Выпуск версии
 
 После изменений в `main` [Release Please](../release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние.

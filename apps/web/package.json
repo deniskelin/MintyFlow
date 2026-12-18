@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc --noEmit && vite build && node scripts/check-bundle-size.mjs",
+    "typecheck": "tsc --noEmit",
+    "bundle:baseline": "node scripts/check-bundle-size.mjs --update"
   },
   "dependencies": {
     "@mintyflow/contracts": "workspace:*",

@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
 import { exchangeTests } from './exchange';
 import { portfolioTests } from './portfolios';
+import { contractTests } from './contracts';
 import { sharingTests } from './sharing';
 import { accountTests } from './accounts';
 import { archiveTests } from './archive';
@@ -64,6 +65,7 @@ test('only one concurrent registration becomes administrator and closes public s
 });
 
 portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));
+contractTests(() => sessionCookie(responses.find((r) => r.ok)!));
 sharingTests(() => sessionCookie(responses.find((r) => r.ok)!));
 accountTests(() => sessionCookie(responses.find((r) => r.ok)!));
 archiveTests(() => sessionCookie(responses.find((r) => r.ok)!));

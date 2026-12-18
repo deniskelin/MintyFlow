@@ -6,6 +6,7 @@ import {
   type NestInterceptor,
 } from '@nestjs/common';
 import { findContract, type ApiContract } from '@mintyflow/contracts';
+import { Access } from './access.js';
 import type { Request } from 'express';
 import { map, type Observable } from 'rxjs';
 
@@ -15,7 +16,9 @@ type Schema = {
 
 @Injectable()
 export class ContractsInterceptor implements NestInterceptor {
-  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+  constructor(private readonly access: Access) {}
+
+  async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
     const request = context.switchToHttp().getRequest<Request>();
     const route: unknown = (request as { route?: unknown }).route;
     const routePath =
@@ -24,6 +27,8 @@ export class ContractsInterceptor implements NestInterceptor {
         : request.path;
     const contract = findContract(request.method, routePath);
     if (!contract) return next.handle();
+    // Аутентификация важнее синтаксической проверки: без сессии клиент получает 401, а не 400.
+    if (!contract.public) await this.access.require(request.headers.cookie);
     this.validate(contract.query, request.query);
     if (request.body !== undefined) this.validate(contract.body, request.body);
     return next.handle().pipe(

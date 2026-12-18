@@ -111,4 +111,16 @@ describe('route contracts', () => {
   test('routes use supported methods', () => {
     expect(apiContracts.every((contract) => contract.method === 'GET' || contract.method === 'POST')).toBe(true);
   });
+
+  test('public routes are explicitly marked', () => {
+    const publicRoutes = apiContracts
+      .filter((contract) => contract.public)
+      .map((contract) => `${contract.method} ${contract.path}`);
+    expect(publicRoutes).toContain('GET /api/health');
+    expect(publicRoutes).toContain('POST /api/auth/register');
+    expect(publicRoutes).toContain('POST /api/auth/login');
+    expect(publicRoutes).toContain('POST /api/internal/telegram/poll');
+    expect(publicRoutes).not.toContain('POST /api/portfolios');
+    expect(publicRoutes).toHaveLength(19);
+  });
 });

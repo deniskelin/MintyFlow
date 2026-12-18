@@ -18,6 +18,8 @@
 !apps/web/public/
 !apps/web/public/**
 !apps/web/vite.config.mjs
+!apps/web/scripts/
+!apps/web/scripts/**
 !apps/web/sw.js
 !apps/*/src/
 !apps/*/src/**

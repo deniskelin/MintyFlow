@@ -104,6 +104,8 @@ import {
 export type ApiContract = {
   method: 'GET' | 'POST';
   path: string;
+  /** Маршрут не требует сессионной cookie и проверяется без предварительной аутентификации. */
+  public: boolean;
   body?: z.ZodType;
   query?: z.ZodType;
   response?: z.ZodType;
@@ -128,7 +130,7 @@ const archiveLifecycleInput = lifecycleInputSchema.extend({
   code: z.string().optional(),
 });
 
-export const apiContracts: readonly ApiContract[] = [
+const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   { method: 'GET', path: '/api/health', response: healthSchema },
 
   { method: 'GET', path: '/api/auth/session', response: sessionSchema },
@@ -406,6 +408,33 @@ export const apiContracts: readonly ApiContract[] = [
     response: credentialsResponseSchema,
   },
 ];
+
+const publicRoutes = new Set([
+  'GET /api/health',
+  'GET /api/auth/session',
+  'POST /api/auth/register',
+  'POST /api/auth/login',
+  'POST /api/auth/logout',
+  'POST /api/auth/reset-password',
+  'POST /api/auth/passkeys/options',
+  'POST /api/auth/passkeys/login',
+  'POST /api/auth/devices/unlock',
+  'GET /api/telegram/config',
+  'POST /api/auth/telegram/start',
+  'POST /api/auth/telegram/status',
+  'POST /api/auth/telegram/webapp',
+  'POST /api/internal/telegram/identity',
+  'POST /api/internal/telegram/poll',
+  'POST /api/internal/telegram/result',
+  'POST /api/internal/telegram/link',
+  'POST /api/internal/telegram/login/confirm',
+  'POST /api/internal/telegram/status',
+]);
+
+export const apiContracts: readonly ApiContract[] = declaredContracts.map((contract) => ({
+  ...contract,
+  public: publicRoutes.has(`${contract.method} ${contract.path}`),
+}));
 
 export function findContract(method: string, path: string) {
   return apiContracts.find((contract) => contract.method === method && contract.path === path);

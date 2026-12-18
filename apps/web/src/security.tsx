@@ -1,24 +1,36 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ru } from './ru';
+import type { ResponseSchema } from './api';
+import {
+  authenticationOptionsSchema,
+  grantSchema,
+  recoveryCodesResponseSchema,
+  registrationOptionsSchema,
+  securityResponseSchema,
+  totpStartResponseSchema,
+  webAuthnCredentialSchema,
+  type SecuritySettings,
+} from './contracts';
 import { formatDateTime } from './timezone';
 
-interface Settings {
-  keys: { id: string; rpId: string; createdAt: string }[];
-  totp: boolean;
-  backups: number;
-}
 type Action = 'totp/start' | 'totp/disable' | 'recovery-codes' | 'passkeys/enroll' | 'passkeys/remove';
 type Pairing = { secret: string; qr: string };
 
 export const canUseKey =
   window.isSecureContext && !!window.PublicKeyCredential && !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
 
-export async function request(path: string, data?: object) {
+export async function request<T>(path: string, schema: ResponseSchema<T>, data?: object): Promise<T>;
+export async function request(path: string, schema: null, data?: object): Promise<undefined>;
+export async function request<T>(
+  path: string,
+  schema: ResponseSchema<T> | null,
+  data?: object,
+): Promise<T | undefined> {
   const response = await fetch('/api/auth/' + path, {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    ...(data ? { body: JSON.stringify(data) } : {}),
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
@@ -26,13 +38,17 @@ export async function request(path: string, data?: object) {
     if (response.status === 401) throw new Error(ru.confirmError);
     throw new Error(ru.connectionError);
   }
-  return response.status === 204 ? undefined : response.json();
+  if (response.status === 204) return undefined;
+  const payload: unknown = await response.json();
+  return schema ? schema.parse(payload) : undefined;
 }
 
 export async function keyLogin() {
-  const optionsJSON = await request('passkeys/options', {});
-  const assertion = await startAuthentication({ optionsJSON });
-  return request('passkeys/login', assertion);
+  const optionsJSON = await request('passkeys/options', authenticationOptionsSchema, {});
+  const assertion = await startAuthentication({
+    optionsJSON: optionsJSON as Parameters<typeof startAuthentication>[0]['optionsJSON'],
+  });
+  return request('passkeys/login', grantSchema, assertion);
 }
 
 export function ResetPassword({ back }: { back: (done: boolean) => void }) {
@@ -44,7 +60,7 @@ export function ResetPassword({ back }: { back: (done: boolean) => void }) {
     if (newPassword !== repeat) return setError(ru.mismatch);
     setBusy(true);
     try {
-      await request('reset-password', { token, newPassword });
+      await request('reset-password', null, { token, newPassword });
       back(true);
     } catch (e) {
       setError(e instanceof Error && e.message === ru.confirmError ? ru.resetExpired : ru.connectionError);
@@ -83,7 +99,7 @@ export function ResetPassword({ back }: { back: (done: boolean) => void }) {
 }
 
 export function Security({ back }: { back: () => void }) {
-  const [settings, setSettings] = useState<Settings>();
+  const [settings, setSettings] = useState<SecuritySettings>();
   const [action, setAction] = useState<Action>();
   const [keyId, setKeyId] = useState('');
   const [pairing, setPairing] = useState<Pairing>();
@@ -101,7 +117,7 @@ export function Security({ back }: { back: () => void }) {
 
   async function refresh() {
     try {
-      setSettings(await request('security'));
+      setSettings(await request('security', securityResponseSchema));
     } catch {
       setError(ru.connectionError);
     }
@@ -125,20 +141,33 @@ export function Security({ back }: { back: () => void }) {
     setError('');
     setBusy(true);
     try {
-      const result = await request(pairing ? 'totp/enable' : action, { ...values, id: keyId });
-      if (action === 'totp/start' && !pairing) {
+      const body = { ...values, id: keyId };
+      if (pairing) {
+        const result = await request('totp/enable', recoveryCodesResponseSchema, body);
+        setCodes(result.codes);
+      } else if (action === 'totp/start') {
+        const result = await request('totp/start', totpStartResponseSchema, body);
         const { toDataURL } = await import('qrcode');
         const qr = await toDataURL(result.uri, { width: 240 });
         setPairing({ qr, secret: result.secret });
         return;
-      }
-      if (action === 'passkeys/enroll') {
-        const credential = await startRegistration({ optionsJSON: result });
-        await request('passkeys/register', credential);
+      } else if (action === 'passkeys/enroll') {
+        const result = await request('passkeys/enroll', registrationOptionsSchema, body);
+        const credential = await startRegistration({
+          optionsJSON: result as unknown as Parameters<typeof startRegistration>[0]['optionsJSON'],
+        });
+        await request('passkeys/register', null, { ...credential, ...webAuthnCredentialSchema.parse(credential) });
         setMessage(ru.keyAdded);
-      } else if (action === 'passkeys/remove') setMessage(ru.keyRemoved);
-      else if (action === 'totp/disable') setMessage(ru.disabled);
-      else setCodes(result.codes);
+      } else if (action === 'passkeys/remove') {
+        await request('passkeys/remove', null, body);
+        setMessage(ru.keyRemoved);
+      } else if (action === 'totp/disable') {
+        await request('totp/disable', null, body);
+        setMessage(ru.disabled);
+      } else {
+        const result = await request('recovery-codes', recoveryCodesResponseSchema, body);
+        setCodes(result.codes);
+      }
       setPairing(undefined);
       setAction(undefined);
       await refresh();

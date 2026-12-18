@@ -1,0 +1,412 @@
+import { z } from 'zod';
+import {
+  acceptInputSchema,
+  accountInputSchema,
+  analyticsQuerySchema,
+  analyticsReportSchema,
+  archiveAccountInputSchema,
+  batchInputSchema,
+  calendarInputSchema,
+  categoryInputSchema,
+  confirmOperationInputSchema,
+  createOperationInputSchema,
+  exportInputSchema,
+  exportRowSchema,
+  forecastQuerySchema,
+  historyLifecycleInputSchema,
+  historyRowSchema,
+  importInputSchema,
+  invitationInputSchema,
+  lifecycleInputSchema,
+  memberActionInputSchema,
+  moveInputSchema,
+  moveResponseSchema,
+  occurrenceSchema,
+  orderInputSchema,
+  portfolioPresentSchema,
+  portfolioSettingsInputSchema,
+  portfolioSpendingResponseSchema,
+  projectionDaySchema,
+  reconcileInputSchema,
+  refundInputSchema,
+  remainderSchema,
+  selectionInputSchema,
+  seriesChangeInputSchema,
+  seriesCreateInputSchema,
+  seriesPreviewInputSchema,
+  spendingQuerySchema,
+  spendingResponseSchema,
+  transferConfirmInputSchema,
+  transferInputSchema,
+  typeInputSchema,
+  templateInputSchema,
+  workspaceDataSchema,
+  workspaceQuerySchema,
+  healthSchema,
+} from './models.js';
+import {
+  authenticationOptionsSchema,
+  confirmBodySchema,
+  credentialsInputSchema,
+  credentialsResponseSchema,
+  deviceListSchema,
+  emptyBodySchema,
+  grantSchema,
+  loginInputSchema,
+  passkeyRemoveInputSchema,
+  recoveryCodesResponseSchema,
+  registerInputSchema,
+  registerResponseSchema,
+  registrationOptionsSchema,
+  renewResponseSchema,
+  resetPasswordInputSchema,
+  revokeDeviceInputSchema,
+  securityResponseSchema,
+  sessionSchema,
+  telegramStartResponseSchema,
+  telegramStatusInputSchema,
+  telegramStatusResponseSchema,
+  telegramWebAppInputSchema,
+  telegramWebAppResponseSchema,
+  timezoneInputSchema,
+  timezoneResponseSchema,
+  totpEnableInputSchema,
+  totpStartResponseSchema,
+  trustDeviceInputSchema,
+  trustedSessionSchema,
+  unlockInputSchema,
+  webAuthnCredentialSchema,
+} from './auth.js';
+import {
+  creditReportSchema,
+  creditSaveInputSchema,
+  creditStatementInputSchema,
+  creditStatementResponseSchema,
+} from './credit.js';
+import {
+  telegramConfigSchema,
+  telegramIdentityInputSchema,
+  telegramInternalLinkInputSchema,
+  telegramInternalLinkResponseSchema,
+  telegramInternalStatusInputSchema,
+  telegramInternalStatusResponseSchema,
+  telegramLinkTokenSchema,
+  telegramLoginConfirmInputSchema,
+  telegramLoginConfirmResponseSchema,
+  telegramPollInputSchema,
+  telegramPollResponseSchema,
+  telegramPortfolioSettingsInputSchema,
+  telegramResultInputSchema,
+  telegramSettingsInputSchema,
+  telegramSettingsViewSchema,
+} from './telegram.js';
+
+export type ApiContract = {
+  method: 'GET' | 'POST';
+  path: string;
+  body?: z.ZodType;
+  query?: z.ZodType;
+  response?: z.ZodType;
+};
+
+export const idResponse = z.object({ id: z.string() });
+export const groupResponse = z.object({ group: z.string() });
+export const revisionResponse = z.object({ revision: z.number() });
+export const invitationResponse = z.object({ token: z.string(), expiresAt: z.string() });
+export const acceptResponse = z.object({ portfolioId: z.string() });
+export const okResponse = z.object({ ok: z.boolean() });
+export const importPreviewResponseSchema = z.object({ token: z.string(), duplicates: z.array(z.number()) });
+export const importConfirmResponseSchema = z.object({ created: z.number() });
+export const importResponse = z.union([importPreviewResponseSchema, importConfirmResponseSchema]);
+
+const memberInput = memberActionInputSchema.extend({
+  password: z.string().optional(),
+  code: z.string().optional(),
+});
+const archiveLifecycleInput = lifecycleInputSchema.extend({
+  password: z.string().optional(),
+  code: z.string().optional(),
+});
+
+export const apiContracts: readonly ApiContract[] = [
+  { method: 'GET', path: '/api/health', response: healthSchema },
+
+  { method: 'GET', path: '/api/auth/session', response: sessionSchema },
+  { method: 'POST', path: '/api/auth/register', body: registerInputSchema, response: registerResponseSchema },
+  { method: 'POST', path: '/api/auth/login', body: loginInputSchema, response: grantSchema },
+  { method: 'POST', path: '/api/auth/timezone', body: timezoneInputSchema, response: timezoneResponseSchema },
+  { method: 'POST', path: '/api/auth/logout' },
+
+  { method: 'GET', path: '/api/auth/security', response: securityResponseSchema },
+  { method: 'POST', path: '/api/auth/totp/start', body: confirmBodySchema, response: totpStartResponseSchema },
+  {
+    method: 'POST',
+    path: '/api/auth/totp/enable',
+    body: totpEnableInputSchema,
+    response: recoveryCodesResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/auth/recovery-codes',
+    body: confirmBodySchema,
+    response: recoveryCodesResponseSchema,
+  },
+  { method: 'POST', path: '/api/auth/totp/disable', body: confirmBodySchema },
+  { method: 'POST', path: '/api/auth/reset-password', body: resetPasswordInputSchema },
+
+  {
+    method: 'POST',
+    path: '/api/auth/passkeys/enroll',
+    body: confirmBodySchema,
+    response: registrationOptionsSchema,
+  },
+  { method: 'POST', path: '/api/auth/passkeys/register', body: webAuthnCredentialSchema },
+  {
+    method: 'POST',
+    path: '/api/auth/passkeys/options',
+    body: emptyBodySchema,
+    response: authenticationOptionsSchema,
+  },
+  { method: 'POST', path: '/api/auth/passkeys/login', body: webAuthnCredentialSchema, response: grantSchema },
+  { method: 'POST', path: '/api/auth/passkeys/remove', body: passkeyRemoveInputSchema },
+
+  { method: 'GET', path: '/api/auth/devices', response: deviceListSchema },
+  { method: 'POST', path: '/api/auth/devices/trust', body: trustDeviceInputSchema, response: trustedSessionSchema },
+  { method: 'POST', path: '/api/auth/devices/lock', body: emptyBodySchema },
+  { method: 'POST', path: '/api/auth/devices/unlock', body: unlockInputSchema, response: trustedSessionSchema },
+  { method: 'POST', path: '/api/auth/devices/renew', body: emptyBodySchema, response: renewResponseSchema },
+  { method: 'POST', path: '/api/auth/devices/revoke', body: revokeDeviceInputSchema },
+
+  { method: 'GET', path: '/api/portfolios', query: workspaceQuerySchema, response: workspaceDataSchema },
+  {
+    method: 'GET',
+    path: '/api/portfolios/forecast',
+    query: forecastQuerySchema,
+    response: z.array(projectionDaySchema),
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/spending',
+    query: spendingQuerySchema,
+    response: spendingResponseSchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:id/spending',
+    query: spendingQuerySchema,
+    response: portfolioSpendingResponseSchema,
+  },
+  { method: 'POST', path: '/api/portfolios/skip', body: emptyBodySchema },
+  { method: 'POST', path: '/api/portfolios', body: portfolioSettingsInputSchema, response: portfolioPresentSchema },
+  { method: 'POST', path: '/api/portfolios/:id/settings', body: portfolioSettingsInputSchema },
+  { method: 'POST', path: '/api/portfolios/:id/categories', body: categoryInputSchema },
+  { method: 'POST', path: '/api/portfolios/:id/categories/:category', body: categoryInputSchema },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:id/invitations',
+    body: invitationInputSchema,
+    response: invitationResponse,
+  },
+  { method: 'POST', path: '/api/portfolios/:id/revoke-invitations' },
+  { method: 'POST', path: '/api/portfolios/accept', body: acceptInputSchema, response: acceptResponse },
+  { method: 'POST', path: '/api/portfolios/:id/members/:member', body: memberInput },
+  { method: 'POST', path: '/api/portfolios/:id/leave' },
+
+  { method: 'POST', path: '/api/portfolios/:portfolioId/types', body: typeInputSchema },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/types/:id', body: typeInputSchema },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/accounts', body: accountInputSchema },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/accounts/:id', body: accountInputSchema },
+
+  { method: 'POST', path: '/api/portfolios/selection', body: selectionInputSchema },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:id/lifecycle',
+    body: archiveLifecycleInput,
+  },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations',
+    body: createOperationInputSchema,
+    response: idResponse,
+  },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/operations/order', body: orderInputSchema },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/:id/confirm',
+    body: confirmOperationInputSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/:id/cancel',
+    body: remainderSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/:id/refund',
+    body: refundInputSchema,
+    response: idResponse,
+  },
+
+  { method: 'POST', path: '/api/portfolios/transfers', body: transferInputSchema, response: groupResponse },
+  { method: 'POST', path: '/api/portfolios/transfers/:group/confirm', body: transferConfirmInputSchema },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/:id/template',
+    body: templateInputSchema,
+    response: idResponse,
+  },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/operations/templates/:id/remove', body: emptyBodySchema },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/operations/batch', body: batchInputSchema },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/lifecycle',
+    body: historyLifecycleInputSchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/operations/history',
+    response: z.array(historyRowSchema),
+  },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/credit/:id',
+    body: creditSaveInputSchema,
+    response: creditReportSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/credit/:id/statement',
+    body: creditStatementInputSchema,
+    response: creditStatementResponseSchema,
+  },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/calendar',
+    body: calendarInputSchema,
+    response: okResponse,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/calendar/move',
+    body: moveInputSchema,
+    response: moveResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/series',
+    body: seriesCreateInputSchema,
+    response: idResponse,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/series/preview',
+    body: seriesPreviewInputSchema,
+    response: z.array(occurrenceSchema),
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/series/:id/change',
+    body: seriesChangeInputSchema,
+    response: revisionResponse,
+  },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:id/operations/import',
+    body: importInputSchema,
+    response: importResponse,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/exchange/export',
+    body: exportInputSchema,
+    response: z.array(exportRowSchema),
+  },
+
+  {
+    method: 'GET',
+    path: '/api/portfolios/analytics',
+    query: analyticsQuerySchema,
+    response: analyticsReportSchema,
+  },
+
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/accounts/:id/reconcile',
+    body: reconcileInputSchema,
+    response: idResponse,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/accounts/:id/archive',
+    body: archiveAccountInputSchema,
+  },
+
+  { method: 'GET', path: '/api/telegram/config', response: telegramConfigSchema },
+  { method: 'GET', path: '/api/telegram', response: telegramSettingsViewSchema },
+  { method: 'POST', path: '/api/telegram/link-token', body: emptyBodySchema, response: telegramLinkTokenSchema },
+  { method: 'POST', path: '/api/telegram/unlink', body: confirmBodySchema },
+  { method: 'POST', path: '/api/telegram/settings', body: telegramSettingsInputSchema },
+  { method: 'POST', path: '/api/telegram/portfolios/:id', body: telegramPortfolioSettingsInputSchema },
+
+  { method: 'POST', path: '/api/internal/telegram/identity', body: telegramIdentityInputSchema },
+  {
+    method: 'POST',
+    path: '/api/internal/telegram/poll',
+    body: telegramPollInputSchema,
+    response: telegramPollResponseSchema,
+  },
+  { method: 'POST', path: '/api/internal/telegram/result', body: telegramResultInputSchema },
+  {
+    method: 'POST',
+    path: '/api/internal/telegram/link',
+    body: telegramInternalLinkInputSchema,
+    response: telegramInternalLinkResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/internal/telegram/login/confirm',
+    body: telegramLoginConfirmInputSchema,
+    response: telegramLoginConfirmResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/internal/telegram/status',
+    body: telegramInternalStatusInputSchema,
+    response: telegramInternalStatusResponseSchema,
+  },
+
+  {
+    method: 'POST',
+    path: '/api/auth/telegram/start',
+    body: emptyBodySchema,
+    response: telegramStartResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/auth/telegram/status',
+    body: telegramStatusInputSchema,
+    response: telegramStatusResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/auth/telegram/webapp',
+    body: telegramWebAppInputSchema,
+    response: telegramWebAppResponseSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/auth/credentials',
+    body: credentialsInputSchema,
+    response: credentialsResponseSchema,
+  },
+];
+
+export function findContract(method: string, path: string) {
+  return apiContracts.find((contract) => contract.method === method && contract.path === path);
+}

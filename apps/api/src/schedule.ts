@@ -1,15 +1,16 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Schedule } from '@mintyflow/core';
 import { dateOnly } from './accounts.js';
+import { toDateOnly, type DateOnly } from '@mintyflow/core';
 import { field } from './access.js';
 
-export function today() {
-  return process.env.TEST_PLANNING_DATE ?? new Date().toISOString().slice(0, 10);
+export function today(): DateOnly {
+  return toDateOnly(process.env.TEST_PLANNING_DATE ?? new Date().toISOString().slice(0, 10));
 }
-export function horizon(start = today(), months = 36) {
+export function horizon(start: DateOnly = today(), months = 36): DateOnly {
   const date = new Date(start);
   date.setUTCMonth(date.getUTCMonth() + months + 1, 0);
-  return date.toISOString().slice(0, 10);
+  return toDateOnly(date.toISOString().slice(0, 10));
 }
 function choice<T extends string>(value: unknown, choices: readonly T[]): T {
   if (!choices.includes(value as T)) throw new BadRequestException();
@@ -30,12 +31,14 @@ export function scheduleOf(data: unknown): Schedule {
   const start = dateOnly(field(v, 'start'));
   if (start <= horizon(today(), -37) || start > '9900-12-31') throw new BadRequestException();
   const unit = choice(v.unit, ['DAY', 'WEEK', 'MONTH', 'YEAR', 'NTH', 'END', 'DATES'] as const);
-  const dates: string[] = [];
+  const dates: DateOnly[] = [];
   if (unit === 'DATES') {
     if (!Array.isArray(v.dates) || !v.dates.length || v.dates.length > 1000) throw new BadRequestException();
     for (const d of v.dates) {
-      if (typeof d !== 'string' || dateOnly(d) < start || d > '9900-12-31') throw new BadRequestException();
-      if (!dates.includes(d)) dates.push(d);
+      if (typeof d !== 'string') throw new BadRequestException();
+      const date = dateOnly(d);
+      if (date < start || date > '9900-12-31') throw new BadRequestException();
+      if (!dates.includes(date)) dates.push(date);
     }
     dates.sort();
   }

@@ -6,6 +6,8 @@ import type { CreditReport, Policy } from './credit';
 import type { Portfolio } from './workspace';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
+import { creditStatementResponseSchema } from './contracts';
+import { formValues } from './api';
 
 type Key = keyof typeof ru.bankFields;
 type Values = Record<Key, string>;
@@ -70,18 +72,24 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
     try {
       wait(true);
       fail('');
+      const form_ = formValues(form);
       const values = Object.fromEntries(
-        keys.map((k) => [k, k === 'due' ? form.get(k) : kopecks(String(form.get(k)))]),
+        keys.map((k) => [k, k === 'due' ? (form_[k] ?? '') : kopecks(form_[k] ?? '')]),
       );
-      const response = await finance('/' + item.id + '/credit/' + card.id + '/statement', {
-        ...values,
-        charged: form.has('charged'),
-        revision: card.creditRevision,
-        confirm: !!preview,
-        expected: preview?.previous,
-      });
-      if (!preview) set(response);
-      else {
+      const response = await finance(
+        '/' + item.id + '/credit/' + card.id + '/statement',
+        creditStatementResponseSchema,
+        {
+          ...values,
+          charged: form.has('charged'),
+          revision: card.creditRevision,
+          confirm: !!preview,
+          expected: preview?.previous,
+        },
+      );
+      if (!preview) {
+        if ('previous' in response) set(response);
+      } else {
         close();
         reload();
       }
@@ -267,7 +275,7 @@ export function CreditSummary({ items, date }: { items: Portfolio[]; date: strin
           [ru.cardDebt, rubles(String(debt))],
           [ru.cardUsage, limit ? String((debt * 100n) / limit) + '%' : '—'],
           [ru.cardAvailable, rubles(String(limit - debt))],
-          [ru.nearest, bills.length ? label(bills[0].due) : '—'],
+          [ru.nearest, bills.length ? label(bills[0]!.due) : '—'],
           [ru.cardNext, rubles(String(next))],
         ].map(([k, v]) => (
           <span key={k}>

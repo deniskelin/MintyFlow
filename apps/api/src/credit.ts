@@ -21,12 +21,19 @@ import {
   type Draw,
   type Limits,
   obligations,
-  progress,
   signed,
   type CreditEvent,
   type Terms,
+  kopeks,
+  toDateOnly,
+  sub,
+  neg,
+  ZERO,
+  type DateOnly,
+  type Kopeks,
 } from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
+import { progressOf } from './core-adapters.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
@@ -39,7 +46,7 @@ export type Policy = Terms &
   Limits & {
     annual: number;
     interest: string;
-    paymentDue: string;
+    paymentDue: DateOnly | '';
     reminders: number[];
     graceDays: number[];
     alerts: string[];
@@ -50,7 +57,7 @@ export type Policy = Terms &
     targets: Record<string, string>;
   };
 function choice<T extends string>(v: unknown, choices: readonly T[]) {
-  if (v === undefined) return choices[0];
+  if (v === undefined) return choices[0]!;
   if (!choices.includes(v as T)) throw new BadRequestException();
   return v as T;
 }
@@ -65,7 +72,11 @@ function money(v: unknown) {
   return v;
 }
 function strings(v: unknown, allowed: string[]) {
-  if (!Array.isArray(v) || v.length > allowed.length || v.some((x) => !allowed.includes(x)))
+  if (
+    !Array.isArray(v) ||
+    v.length > allowed.length ||
+    v.some((x) => typeof x !== 'string' || !allowed.includes(x))
+  )
     throw new BadRequestException();
   return v as string[];
 }
@@ -156,7 +167,7 @@ function eventsFor(account: Account, t: Policy, rows: Row[]) {
   const events: CreditEvent[] = [];
   for (const o of rows) {
     const kind =
-      signed(o.kind, 1n) > 0n
+      signed(o.kind, kopeks(1n)) > ZERO
         ? 'REPAY'
         : o.kind === 'TRANSFER_OUT'
           ? o.creditTransfer
@@ -172,8 +183,14 @@ function eventsFor(account: Account, t: Policy, rows: Row[]) {
         p.date >= t.start &&
         (!snapshot || p.date > snapshot.date || p.createdAt.toISOString() > snapshot.at)
       )
-        events.push({ date: p.date, amount: p.amount, kind, planned: false, target });
-    const { outstanding } = progress(o);
+        events.push({
+          date: toDateOnly(p.date),
+          amount: kopeks(p.amount),
+          kind,
+          planned: false,
+          ...(target ? { target } : {}),
+        });
+    const { outstanding } = progressOf(o);
     if (
       !o.creditKey &&
       outstanding &&
@@ -181,7 +198,13 @@ function eventsFor(account: Account, t: Policy, rows: Row[]) {
       o.due >= t.start &&
       (!snapshot || o.due >= snapshot.date)
     )
-      events.push({ date: o.due, amount: outstanding, kind, planned: true, target });
+      events.push({
+        date: toDateOnly(o.due),
+        amount: outstanding,
+        kind,
+        planned: true,
+        ...(target ? { target } : {}),
+      });
   }
   return events;
 }
@@ -191,15 +214,15 @@ function schedulePaymentWrites(
   account: Account,
   t: Policy,
   rows: Row[],
-  due: string,
-  value: bigint,
-  paymentDate: string,
+  due: DateOnly,
+  value: Kopeks,
+  paymentDate: DateOnly,
 ) {
   const creditKey = account.id + '/' + due;
   const linked = rows.find((o) => o.creditKey === creditKey && o.kind === 'TRANSFER_IN' && !o.closed);
   if (linked) {
     if (linked.cancelled || linked.purgeAt) return;
-    const total = value + progress(linked).paid;
+    const total = value + progressOf(linked).paid;
     const group = linked.group!;
     if (value && linked.planned !== paymentDate && linked.due === linked.planned)
       writes.add(async (tx) => {
@@ -269,19 +292,27 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account, now 
     t,
     rows.filter((o) => !o.purgeAt && !o.suspended),
   );
-  const opening = rows.reduce(
-    (sum, o) =>
-      sum +
-      o.payments
-        .filter((p) => !o.purgeAt && p.accountId === account.id && p.date < t.start)
-        .reduce((a, p) => a + signed(o.kind, p.amount), 0n),
-    account.balance,
+  const opening = kopeks(
+    rows.reduce(
+      (sum, o) =>
+        sum +
+        o.payments
+          .filter((p) => !o.purgeAt && p.accountId === account.id && p.date < t.start)
+          .reduce((a, p) => a + signed(o.kind, kopeks(p.amount)), 0n),
+      account.balance,
+    ),
   );
-  const bills = obligations(t, lastStatement(account) ? 0n : -opening, events, !!lastStatement(account));
+  const bills = obligations(t, lastStatement(account) ? ZERO : neg(opening), events, !!lastStatement(account));
   const balance = await balanceAt(tx, account, now);
   const active = bills.find((b) => b.amount > b.paid);
-  const minimum = active && active.minimum > active.paid ? active.minimum - active.paid : 0n;
-  const alerts = creditAlerts(bills, now, minimum ? t.paymentDue || active!.due : '', t.reminders, t.graceDays);
+  const minimum = active && active.minimum > active.paid ? sub(active.minimum, active.paid) : ZERO;
+  const alerts = creditAlerts(
+    bills,
+    toDateOnly(now),
+    minimum ? t.paymentDue || active!.due : '',
+    t.reminders,
+    t.graceDays,
+  );
   const costs = rows
     .filter((o) => !o.purgeAt && (o.kind === 'FEE' || o.kind === 'INTEREST'))
     .flatMap((o) =>
@@ -299,7 +330,10 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account, now 
     : null;
   const dues = new Set([
     ...bills.map((b) => b.due),
-    ...rows.filter((o) => o.creditKey?.startsWith(account.id + '/')).map((o) => o.creditKey!.split('/')[1]),
+    ...rows.flatMap((o) => {
+      const due = o.creditKey?.startsWith(account.id + '/') ? o.creditKey.split('/')[1] : undefined;
+      return due ? [toDateOnly(due)] : [];
+    }),
   ]);
   const writes = deferredWrites();
   for (const due of dues) {
@@ -312,7 +346,7 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account, now 
         !o.closed &&
         !o.cancelled,
     );
-    if (previous && bill && progress(previous).outstanding !== bill.remaining) changed = true;
+    if (previous && bill && progressOf(previous).outstanding !== bill.remaining) changed = true;
     const paymentDate = t.strategy === 'MIN' && active?.due === due && t.paymentDue ? t.paymentDue : due;
     schedulePaymentWrites(
       writes,
@@ -321,7 +355,7 @@ async function creditContext(tx: Tx, portfolioId: string, account: Account, now 
       t,
       rows,
       due,
-      t.planning === 'AUTO' && source && source.opening <= paymentDate && bill ? bill.remaining : 0n,
+      t.planning === 'AUTO' && source && source.opening <= paymentDate && bill ? bill.remaining : ZERO,
       paymentDate,
     );
   }
@@ -348,7 +382,7 @@ function creditResponse(ctx: CreditContext, draws: DrawsReport, account: Account
     debt: String(balance < 0n ? -balance : 0n),
     available: String(account.limit + balance),
     minimum: String(minimum),
-    interest: t.interest || String(estimatedInterest(bills, now, t.annual)),
+    interest: t.interest || String(estimatedInterest(bills, toDateOnly(now), t.annual)),
     costs,
     alerts: [...alerts, ...(changed ? ['CHANGE'] : [])].filter((a) => t.alerts.includes(a)),
     id: account.id,
@@ -425,7 +459,7 @@ export class CreditController {
       if (account.creditRevision !== body.revision) throw new ConflictException();
       const report = await calculate(tx, portfolioId, account);
       const t = policy(account.credit as Input, userId);
-      const date = today();
+      const date = dateOnly(today());
       const bill = report.bills.find((b) => BigInt(b.paid) < BigInt(b.amount));
       const previous = {
         debt: report.debt,

@@ -1,7 +1,11 @@
 import type { Calendar } from './recurrence.js';
+import { toDateOnly } from './domain.js';
 // Исключения из пятидневки. Источники и границы применения приведены в docs/recurring-operations.md.
-function year(prefix: string, off: string, working: string[] = []) {
-  return { off: off.split(' ').map((d) => prefix + '-' + d), working: working.map((d) => prefix + '-' + d) };
+function year(prefix: string, off: string, working: string[] = []): Calendar[string] {
+  return {
+    off: off.split(' ').map((d) => toDateOnly(prefix + '-' + d)),
+    working: working.map((d) => toDateOnly(prefix + '-' + d)),
+  };
 }
 export const calendarVersion = 1;
 export function russianCalendar(version: number): Calendar {

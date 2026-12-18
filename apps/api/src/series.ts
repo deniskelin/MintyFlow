@@ -10,7 +10,7 @@ import {
   UseGuards,
   NotFoundException,
 } from '@nestjs/common';
-import { scheduledDate, occurrences, type Schedule, type Pause } from '@mintyflow/core';
+import { scheduledDate, occurrences, toDateOnly, type Schedule, type Pause, type DateOnly } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { Database } from './database.js';
 import { writable, accessible, lock } from './portfolio-access.js';
@@ -57,7 +57,7 @@ async function planOf(tx: Tx, portfolioId: string, body: Record<string, unknown>
 function versionAt(series: RecurringSeries, slot: string) {
   return (series.versions as Version[]).filter((v) => v.from <= slot).at(-1)!;
 }
-async function extend(tx: Tx, series: RecurringSeries, through: string) {
+async function extend(tx: Tx, series: RecurringSeries, through: DateOnly) {
   const { portfolioId, authorId, id: seriesId } = series;
   const issued = new Set(series.issued);
   const existing = await tx.operation.findMany({
@@ -182,8 +182,9 @@ export class SeriesController {
         } else {
           const i = pauses.findIndex((p) => p.from <= from && (!p.until || from <= p.until));
           if (i < 0) throw new BadRequestException();
-          if (pauses[i].from === from) pauses.splice(i, 1);
-          else pauses[i].until = new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10);
+          const pause = pauses[i]!;
+          if (pause.from === from) pauses.splice(i, 1);
+          else pause.until = toDateOnly(new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10));
         }
       } else {
         const scope = field(body, 'scope'),
@@ -220,7 +221,7 @@ export class SeriesController {
           await tx.operation.updateMany({ where, data: { cancelled: true, exception: single } });
         } else {
           const manual = single && action === 'EDIT';
-          const first = selected[0];
+          const first = selected[0]!;
           const date = manual
             ? dateOnly(field(body, 'date') || first.due)
             : (first?.scheduled ?? (series.schedule as Schedule).start);
@@ -253,7 +254,7 @@ export class SeriesController {
             const calendar = await calendarFor(tx, portfolioId);
             for (const o of selected.filter((o) => o.exception)) {
               const { date, provisional } = scheduledDate(
-                o.scheduled!,
+                toDateOnly(o.scheduled!),
                 o.slot!,
                 series.schedule as Schedule,
                 calendar,
@@ -290,7 +291,7 @@ export class SeriesController {
     const through = horizon(rule.start > today() ? rule.start : today());
     const dates = occurrences(rule, through, calendar);
     if (dates.length >= 5) return dates;
-    return occurrences({ ...rule, count: Math.min(5, rule.count ?? 5) }, '9998-12-31', calendar);
+    return occurrences({ ...rule, count: Math.min(5, rule.count ?? 5) }, toDateOnly('9998-12-31'), calendar);
   }
   @Post()
   async create(
@@ -302,7 +303,11 @@ export class SeriesController {
     const schedule = scheduleOf(body.schedule);
     return writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, authorId);
-      const first = occurrences({ ...schedule, count: 1 }, '9998-12-31', await calendarFor(tx, portfolioId))[0];
+      const first = occurrences(
+        { ...schedule, count: 1 },
+        toDateOnly('9998-12-31'),
+        await calendarFor(tx, portfolioId),
+      )[0];
       if (!first) throw new BadRequestException();
       const plan = await planOf(tx, portfolioId, body, first.date);
       const series = await tx.recurringSeries.create({

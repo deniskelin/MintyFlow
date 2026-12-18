@@ -19,7 +19,16 @@ import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
-import { calendarVersion as currentCalendar, project, spendingRoom } from '@mintyflow/core';
+import {
+  calendarVersion as currentCalendar,
+  project,
+  spendingRoom,
+  kopeks,
+  toDateOnly,
+  operationId,
+  type DateOnly,
+} from '@mintyflow/core';
+import { coreAccount, coreOperation } from './core-adapters.js';
 import { creditReports } from './credit.js';
 import { reference } from './operations.js';
 import { writePortfolios } from './plan.js';
@@ -34,23 +43,21 @@ export async function projectFor(
   portfolio?: string,
   metric?: string,
 ) {
-  dateOnly(start);
-  dateOnly(today);
-  if (!start.endsWith('-01') || start > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
+  const startDate = dateOnly(start),
+    todayDate = dateOnly(today);
+  if (!startDate.endsWith('-01') || startDate > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
     throw new BadRequestException();
   const id = reference({ portfolio }, 'portfolio');
   const portfolios = await tx.portfolio.findMany({
     where: {
       ...accessible(user.id),
-      ...(id ? { id } : { archived: false, id: user.selection.length ? { in: user.selection } : undefined }),
+      ...(id ? { id } : { archived: false, ...(user.selection.length ? { id: { in: user.selection } } : {}) }),
     },
     select: { types: typeQuery, operations: operationQuery },
   });
   if (id && !portfolios.length) throw new NotFoundException();
   const accounts = portfolios.flatMap((p) =>
-    p.types.flatMap((type) =>
-      type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
-    ),
+    p.types.flatMap((type) => type.accounts.map((account) => coreAccount(account, type.base, type.rules))),
   );
   if (
     metric &&
@@ -60,10 +67,10 @@ export async function projectFor(
     throw new NotFoundException();
   return project(
     accounts,
-    portfolios.flatMap((p) => p.operations),
-    start,
+    portfolios.flatMap((p) => p.operations).map(coreOperation),
+    startDate,
     Number(count),
-    today,
+    todayDate,
     metric,
   ).map(({ date, open, low, close, income, expense, steps, balances, freeLow, freeOpen, inflow, outflow }) => ({
     ...(metric
@@ -155,8 +162,8 @@ const selection = () =>
 function present(
   row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>,
   userId: string,
-  date = new Date().toISOString().slice(0, 10),
-  today = date,
+  date: DateOnly = toDateOnly(new Date().toISOString().slice(0, 10)),
+  today: DateOnly = date,
 ) {
   const {
     calendarVersion,
@@ -229,8 +236,8 @@ export class PortfoliosController {
     @Query('today') today = new Date().toISOString().slice(0, 10),
   ) {
     const { user } = await this.access.require(cookie);
-    if (date !== undefined) dateOnly(date);
-    dateOnly(today);
+    const todayDate = dateOnly(today);
+    const day = date === undefined ? todayDate : dateOnly(date);
     const { portfolios, trash, reports } = await this.db.$transaction(
       async (tx) => {
         const [portfolios, trash] = await Promise.all([
@@ -253,9 +260,9 @@ export class PortfoliosController {
     const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
     const combined = balances(
       active.flatMap((p) => p.types),
-      date ?? new Date().toISOString().slice(0, 10),
+      day,
       active.flatMap((p) => p.operations),
-      today,
+      todayDate,
     );
     return {
       onboarded: user.onboarded,
@@ -265,7 +272,7 @@ export class PortfoliosController {
       allSelected: !selected.size,
       selection: active.map((p) => p.id),
       portfolios: portfolios.map((row) => ({
-        ...present(row, user.id, date, today),
+        ...present(row, user.id, day, todayDate),
         credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
       })),
     };
@@ -295,32 +302,32 @@ export class PortfoliosController {
     @Query('through') through: string,
   ) {
     const { user } = await this.access.require(cookie);
-    dateOnly(today);
-    dateOnly(through);
-    const end = new Date(today);
+    const todayDate = dateOnly(today),
+      throughDate = dateOnly(through);
+    const end = new Date(todayDate);
     end.setUTCMonth(end.getUTCMonth() + 36, 1);
-    if (through < today || Date.parse(through) >= end.getTime()) throw new BadRequestException();
+    if (throughDate < todayDate || Date.parse(throughDate) >= end.getTime()) throw new BadRequestException();
     const items = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({
           where: {
             ...accessible(user.id),
             archived: false,
-            id: user.selection.length ? { in: user.selection } : undefined,
+            ...(user.selection.length ? { id: { in: user.selection } } : {}),
           },
           select: { minimum: true, types: typeQuery, operations: operationQuery },
         }),
       { isolationLevel: 'RepeatableRead' },
     );
     const accounts = items.flatMap((p) =>
-      p.types.flatMap((type) => type.accounts.map((a) => ({ ...a, base: type.base, typeRules: type.rules }))),
+      p.types.flatMap((type) => type.accounts.map((a) => coreAccount(a, type.base, type.rules))),
     );
-    const minimum = items.reduce((sum, p) => sum + p.minimum, 0n);
+    const minimum = kopeks(items.reduce((sum, p) => sum + p.minimum, 0n));
     const result = spendingRoom(
       accounts,
-      items.flatMap((p) => p.operations),
-      today,
-      through,
+      items.flatMap((p) => p.operations).map(coreOperation),
+      todayDate,
+      throughDate,
       minimum,
     );
     return { own: String(result.own), low: String(result.low), lowDate: result.lowDate, minimum: String(minimum) };
@@ -335,11 +342,11 @@ export class PortfoliosController {
     @Query('before') before?: string,
   ) {
     const { userId } = await this.access.require(cookie);
-    dateOnly(today);
-    dateOnly(through);
-    const end = new Date(today);
+    const todayDate = dateOnly(today),
+      throughDate = dateOnly(through);
+    const end = new Date(todayDate);
     end.setUTCMonth(end.getUTCMonth() + 36, 1);
-    if (through < today || Date.parse(through) >= end.getTime()) throw new BadRequestException();
+    if (throughDate < todayDate || Date.parse(throughDate) >= end.getTime()) throw new BadRequestException();
     const stop = reference({ before }, 'before');
     const item = await this.db.$transaction(
       (tx) =>
@@ -353,14 +360,21 @@ export class PortfoliosController {
     if (
       stop &&
       !item.operations.some(
-        (o) => o.id === stop && o.kind === 'INCOME' && !o.closed && !o.cancelled && o.due === through,
+        (o) => o.id === stop && o.kind === 'INCOME' && !o.closed && !o.cancelled && o.due === throughDate,
       )
     )
       throw new ConflictException();
     const accounts = item.types.flatMap((type) =>
-      type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+      type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
     );
-    const result = spendingRoom(accounts, item.operations, today, through, item.minimum, stop ?? undefined);
+    const result = spendingRoom(
+      accounts,
+      item.operations.map(coreOperation),
+      todayDate,
+      throughDate,
+      kopeks(item.minimum),
+      stop ? operationId(stop) : undefined,
+    );
     return {
       own: String(result.own),
       withCredit: result.withCredit === null ? null : String(result.withCredit),
@@ -423,7 +437,10 @@ export class PortfoliosController {
       await writePortfolios(this.db, async (tx) => {
         await writable(tx, portfolioId, userId);
         if (id) {
-          const result = await tx.category.updateMany({ where: { id, portfolioId }, data: { ...data, archived } });
+          const result = await tx.category.updateMany({
+            where: { id, portfolioId },
+            data: { ...data, ...(archived !== undefined ? { archived } : {}) },
+          });
           if (!result.count) throw new NotFoundException();
         } else await tx.category.create({ data: { ...data, portfolioId } });
       });

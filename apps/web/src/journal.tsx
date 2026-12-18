@@ -25,6 +25,8 @@ import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed }
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
+import { idResponse, occurrenceListSchema, type Entry as ContractEntry } from './contracts';
+import { formValues } from './api';
 
 type Kind = keyof typeof ru.opTypes;
 function Icon({ path }: { path: string }) {
@@ -44,45 +46,7 @@ function Icon({ path }: { path: string }) {
     </svg>
   );
 }
-export interface Entry {
-  follows: string | null;
-  seriesId: string | null;
-  slot: string | null;
-  scheduled: string | null;
-  provisional: boolean;
-  exception: boolean;
-  income: string;
-  expense: string;
-  shortfalls: { accountId: string; amount: string }[];
-  tags: string[];
-  allocations: { categoryId: string; amount: string }[];
-  splits: { categoryId: string; amount: string }[];
-  position: string;
-  id: string;
-  portfolioId: string;
-  kind: Kind | keyof typeof ru.legs | 'REFUND' | 'ADJUST_UP' | 'ADJUST_DOWN';
-  paid: string;
-  outstanding: string;
-  cancelled: boolean;
-  batch: string | null;
-  sourceId: string | null;
-  group: string | null;
-  transfer: keyof typeof ru.transferTypes | null;
-  detached: boolean;
-  parts: { kind: keyof typeof ru.legs; portfolioId: string; accountId: string; delta: string }[];
-  actual: boolean;
-  name: string;
-  categoryId: string | null;
-  accountId: string | null;
-  comment: string;
-  amount: string;
-  planned: string;
-  date: string;
-  delta: string;
-  free: string;
-  included: boolean;
-  at: string;
-}
+export type Entry = ContractEntry;
 function dateLabel(date: string, full = false) {
   return new Date(date + 'T12:00:00')
     .toLocaleDateString('ru-RU', full ? {} : { day: 'numeric', month: 'short' })
@@ -129,7 +93,7 @@ function OperationForm({
   date: string;
   close: () => void;
   saved: (date: string) => void;
-  manageSeries?: (target: SeriesTarget) => void;
+  manageSeries?: ((target: SeriesTarget) => void) | undefined;
 }) {
   const row = draft.entry;
   const seed = draft.seed;
@@ -171,18 +135,22 @@ function OperationForm({
       return;
     }
     let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        const rows: DateRow[] = await finance('/' + portfolioId + '/series/preview', { schedule });
-        if (!active) return;
-        setPreviewRows(rows);
-        setPreviewError(rows.length ? '' : ru.emptyDates);
-        expandPreview(false);
-      } catch (e) {
-        if (!active) return;
-        setPreviewRows(undefined);
-        setPreviewError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
-      }
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const rows: DateRow[] = await finance('/' + portfolioId + '/series/preview', occurrenceListSchema, {
+            schedule,
+          });
+          if (!active) return;
+          setPreviewRows(rows);
+          setPreviewError(rows.length ? '' : ru.emptyDates);
+          expandPreview(false);
+        } catch (e) {
+          if (!active) return;
+          setPreviewRows(undefined);
+          setPreviewError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+        }
+      })();
     }, 120);
     return () => {
       active = false;
@@ -235,7 +203,7 @@ function OperationForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const values = Object.fromEntries(form);
+    const values = formValues(form);
     setBusy(true);
     try {
       const amount = kopecks(String(values.amount));
@@ -245,7 +213,7 @@ function OperationForm({
         if (invalid) throw new Error(invalid);
         if (amount === '0') throw new Error(ru.invalidMoney);
         const recurringSchedule = { ...schedule, start: opDate };
-        const preview: DateRow[] = await finance('/' + portfolioId + '/series/preview', {
+        const preview: DateRow[] = await finance('/' + portfolioId + '/series/preview', occurrenceListSchema, {
           schedule: recurringSchedule,
         });
         if (!preview.length) throw new Error(ru.emptyDates);
@@ -253,7 +221,7 @@ function OperationForm({
         const category = item?.categories.find((c) => c.id === categoryId);
         const fallback = ru.opTypes[kind] + (category ? ' · ' + category.name : '');
         const name = String(values.name ?? '').trim() || fallback;
-        await finance('/' + portfolioId + '/series', {
+        await finance('/' + portfolioId + '/series', idResponse, {
           name,
           kind,
           amount,
@@ -265,7 +233,7 @@ function OperationForm({
           schedule: recurringSchedule,
         });
       } else {
-        await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), {
+        await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), idResponse, {
           ...values,
           tags: tags(String(values.tags ?? '')),
           splits: splitValues(form, amount),
@@ -684,7 +652,7 @@ export function PortfolioNavigation({
   bin,
 }: {
   data: Data;
-  single?: Portfolio;
+  single?: Portfolio | undefined;
   analytics: boolean;
   date: string;
   select: (id: string) => void;
@@ -703,7 +671,7 @@ export function PortfolioNavigation({
       navigate={{
         analytics: () => select('analytics'),
         overview: () => select('overview'),
-        accounts: () => select(single?.id ?? scope[0]?.id ?? data.portfolios[0].id),
+        accounts: () => select(single?.id ?? scope[0]?.id ?? data.portfolios[0]!.id),
         operations: () => open('operations'),
         forecast: () => open('forecast'),
       }}
@@ -750,7 +718,7 @@ export function Journal({
   data: Data;
   viewerId: string;
   initialPage: 'operations' | 'forecast';
-  jump?: { date: string; entry?: Entry };
+  jump?: { date: string; entry?: Entry } | undefined;
   initial: string;
   date: string;
   exit: (id: string) => void;
@@ -816,7 +784,7 @@ export function Journal({
     .sort((a, b) => a.row.at.localeCompare(b.row.at))[0];
   const allDates = allRows.map((row) => row.date).sort();
   const allTime: PeriodRange | null = allDates.length
-    ? { mode: 'dates', from: allDates[0], to: allDates[allDates.length - 1] }
+    ? { mode: 'dates', from: allDates[0]!, to: allDates[allDates.length - 1]! }
     : null;
   const newEntry = () => {
     if (writable) edit({ portfolioId: writable.id });

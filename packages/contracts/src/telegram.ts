@@ -1,0 +1,118 @@
+import { z } from 'zod';
+import { notificationEventsInputSchema, notificationEventsSchema } from './primitives.js';
+import { idSchema, isoDateTimeSchema, roleSchema } from './primitives.js';
+
+export const telegramConfigSchema = z.object({
+  enabled: z.boolean(),
+  botUsername: z.string().nullable(),
+});
+
+export const telegramSettingsAccountSchema = z.object({
+  telegramId: z.string(),
+  username: z.string().nullable(),
+  firstName: z.string().nullable(),
+  linkedAt: isoDateTimeSchema,
+});
+
+export const telegramSettingsViewSchema = z.object({
+  available: z.boolean(),
+  botUsername: z.string().nullable(),
+  account: telegramSettingsAccountSchema.nullable(),
+  delivery: z.object({
+    failed: z.number(),
+    lastError: z.string().nullable(),
+    lastFailedAt: isoDateTimeSchema.nullable(),
+  }),
+  settings: z.object({
+    enabled: z.boolean(),
+    quietStart: z.string().nullable(),
+    quietEnd: z.string().nullable(),
+    timezone: z.string(),
+    events: notificationEventsSchema,
+  }),
+  eventDefaults: notificationEventsSchema,
+  portfolios: z.array(
+    z.object({
+      id: idSchema,
+      name: z.string(),
+      role: roleSchema,
+      enabled: z.boolean(),
+      custom: z.boolean(),
+      events: notificationEventsSchema,
+    }),
+  ),
+});
+export type TelegramSettingsView = z.infer<typeof telegramSettingsViewSchema>;
+
+export const telegramSettingsInputSchema = z.looseObject({
+  enabled: z.boolean().optional(),
+  quietStart: z.string().nullable().optional(),
+  quietEnd: z.string().nullable().optional(),
+  timezone: z.string().nullable().optional(),
+  events: notificationEventsInputSchema,
+});
+
+export const telegramPortfolioSettingsInputSchema = z.looseObject({
+  enabled: z.boolean().optional(),
+  custom: z.boolean().optional(),
+  events: notificationEventsInputSchema,
+});
+
+export const telegramLinkTokenSchema = z.object({
+  token: z.string(),
+  expiresAt: isoDateTimeSchema,
+  botUsername: z.string().nullable(),
+  deepLink: z.string().nullable(),
+});
+
+export const telegramIdentityInputSchema = z.object({
+  username: z.string().regex(/^@?[A-Za-z0-9_]{3,64}$/),
+  botId: z.string().regex(/^\d{1,20}$/),
+});
+
+export const telegramPollInputSchema = z.object({
+  limit: z.number().int().min(1).max(100).optional(),
+});
+export const telegramPollResponseSchema = z.object({
+  messages: z.array(z.object({ id: idSchema, chatId: z.string(), kind: z.string(), text: z.string() })),
+});
+
+export const telegramResultInputSchema = z.object({
+  id: z.string().regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i),
+  ok: z.boolean(),
+  error: z.string().optional(),
+  permanent: z.boolean().optional(),
+});
+
+export const telegramInternalLinkInputSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/),
+  telegramId: z.string().regex(/^\d{1,20}$/),
+  chatId: z.string().regex(/^-?\d{1,20}$/),
+  username: z.string().optional(),
+  firstName: z.string().optional(),
+});
+export const telegramInternalLinkResponseSchema = z.union([
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), code: z.enum(['expired', 'taken']) }),
+]);
+
+export const telegramLoginConfirmInputSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/),
+  telegramId: z.string().regex(/^\d{1,20}$/),
+});
+export const telegramLoginConfirmResponseSchema = z.union([
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), code: z.enum(['expired', 'not_linked']) }),
+]);
+
+export const telegramInternalStatusInputSchema = z.object({
+  telegramId: z.string().regex(/^\d{1,20}$/),
+});
+export const telegramInternalStatusResponseSchema = z.union([
+  z.object({ linked: z.literal(false) }),
+  z.object({
+    linked: z.literal(true),
+    label: z.string(),
+    notificationsEnabled: z.boolean(),
+  }),
+]);

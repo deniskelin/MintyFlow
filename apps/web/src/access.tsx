@@ -5,6 +5,15 @@ import { canUseKey, keyLogin, request, ResetPassword, Security } from './securit
 import { Devices, Locked } from './devices';
 import { Workspace } from './workspace';
 import { Dialog, clearInvite } from './finance';
+import { parseResponse } from './api';
+import {
+  grantSchema,
+  registerResponseSchema,
+  renewResponseSchema,
+  sessionSchema,
+  timezoneResponseSchema,
+  type Session,
+} from './contracts';
 import { CredentialsForm } from './credentials-form';
 import { setUserTimezone } from './timezone';
 import { TimezoneSelect } from './timezone-select';
@@ -15,14 +24,6 @@ import {
   TelegramSettingsPanel,
   telegramWebAppAuth,
 } from './telegram';
-
-type Session =
-  | { user: null; registrationOpen: boolean; locked?: boolean }
-  | {
-      user: { id: string; email: string | null; isAdmin: boolean; timezone: string };
-      expiresAt: string;
-      trustedUntil?: string;
-    };
 
 function remember(next: Session): Session {
   if (next.user) setUserTimezone(next.user.timezone);
@@ -59,9 +60,9 @@ function Credentials({
     telegramWebAppAuth(false, invite)
       .then((result) => {
         if (!active || !result) return;
-        if (result.response.ok && result.data?.user) onSession(result.data);
-        else if (result.response.ok && result.data?.status === 'unlinked') {
-          setTgProfile(result.data.telegram ?? {});
+        if (result.response.ok && result.data && 'user' in result.data) onSession(result.data);
+        else if (result.response.ok && result.data && 'status' in result.data) {
+          setTgProfile(result.data.telegram);
           setTgState('unlinked');
         } else {
           if (result.response.status === 400 || result.response.status === 401) setError(ru.telegramSessionExpired);
@@ -82,7 +83,7 @@ function Credentials({
     try {
       const result = await telegramWebAppAuth(true, invite);
       if (!result) return setTgState('form');
-      if (result.response.ok && result.data?.user) onSession(result.data);
+      if (result.response.ok && result.data && 'user' in result.data) onSession(result.data);
       else if (result.response.status === 409) setError(ru.telegramClosed);
       else if (result.response.status === 410) setError(ru.expiredInvite);
       else setError(ru.connectionError);
@@ -120,13 +121,19 @@ function Credentials({
       });
       if (response.ok) {
         if (register && invite) clearInvite();
-        onSession(await response.json());
+        onSession(
+          register
+            ? await parseResponse(response, registerResponseSchema)
+            : await parseResponse(response, grantSchema),
+        );
       } else if (response.status === 410) setError(ru.expiredInvite);
       else if (response.status === 409 && invite) {
         setError(ru.emailTaken);
         setSignup(false);
       } else if (response.status === 401) {
-        if ((await response.json()).code === 'factor_required') setFactor(true);
+        const payload: unknown = await response.json();
+        if (payload && typeof payload === 'object' && 'code' in payload && payload.code === 'factor_required')
+          setFactor(true);
         else setError(factor ? ru.factorError : ru.invalid);
       } else if (response.status === 429) setError(ru.tooMany);
       else if (response.status === 400) setError(ru.checkInput);
@@ -314,9 +321,14 @@ function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => 
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(typeof body?.message === 'string' ? body.message : ru.connectionError);
+        const body: unknown = await response.json().catch(() => null);
+        throw new Error(
+          body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
+            ? body.message
+            : ru.connectionError,
+        );
       }
+      await parseResponse(response, timezoneResponseSchema);
       setMessage(ru.timezoneSaved);
       await onSaved();
     } catch (e) {
@@ -373,7 +385,7 @@ export function Access({ children }: { children: ReactNode }) {
     try {
       const response = await fetch('/api/auth/session', { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
-      const current = await response.json();
+      const current = await parseResponse(response, sessionSchema);
       if (request === revision.current) {
         setError('');
         if (!current.user) {
@@ -426,7 +438,12 @@ export function Access({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session?.user) return;
     const delay = Math.max(1000, Date.parse(session.expiresAt) - Date.now() + 100);
-    const timer = window.setTimeout(() => refresh(true), Math.min(delay, 30_000));
+    const timer = window.setTimeout(
+      () => {
+        void refresh(true);
+      },
+      Math.min(delay, 30_000),
+    );
     function onVisibility() {
       if (!document.hidden) void refresh();
     }
@@ -447,7 +464,7 @@ export function Access({ children }: { children: ReactNode }) {
       last = Date.now();
       if (document.hidden || signingOut.current) return;
       try {
-        const { expiresAt } = await request('devices/renew', {});
+        const { expiresAt } = await request('devices/renew', renewResponseSchema, {});
         setSession((previous) =>
           previous?.user && previous.trustedUntil === trust ? { ...previous, expiresAt } : previous,
         );
@@ -458,7 +475,12 @@ export function Access({ children }: { children: ReactNode }) {
     function activity(event: Event) {
       if (!event.isTrusted || timer !== undefined) return;
       if (event.target instanceof Element && event.target.closest('[data-end-session]')) return;
-      timer = window.setTimeout(renew, Math.max(0, last + 10000 - Date.now()));
+      timer = window.setTimeout(
+        () => {
+          void renew();
+        },
+        Math.max(0, last + 10000 - Date.now()),
+      );
     }
     const events = ['keydown', 'pointerdown', 'wheel', 'touchmove'];
     events.forEach((event) => window.addEventListener(event, activity, { passive: true }));
@@ -473,7 +495,7 @@ export function Access({ children }: { children: ReactNode }) {
     setBusy(true);
     ++revision.current;
     try {
-      await request('devices/lock', {});
+      await request('devices/lock', null, {});
       setSession({ user: null, registrationOpen: false, locked: true });
     } catch {
       await refresh();

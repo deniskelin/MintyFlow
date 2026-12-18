@@ -3,7 +3,7 @@ export type ParsedCommand = { command: string; payload: string };
 export function parseBotCommand(text: string): ParsedCommand | null {
   const match = /^\/([A-Za-z0-9_]+)(?:@[A-Za-z0-9_]+)?(?=\s|$)(?:\s+(\S+))?/.exec(text.trim());
   if (!match) return null;
-  return { command: match[1], payload: match[2] ?? '' };
+  return { command: match[1]!, payload: match[2] ?? '' };
 }
 
 export function callbackLoginToken(data: string) {

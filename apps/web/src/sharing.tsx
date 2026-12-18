@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ru } from './ru';
 import { Dialog, finance, clearInvite } from './finance';
 import type { Portfolio } from './workspace';
+import { acceptResponse, invitationResponse, type PortfolioMember } from './contracts';
 
 function useSubmission() {
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,7 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
         disabled={busy}
         onClick={() =>
           submit(async () => {
-            const result = await finance('/accept', { token });
+            const result = await finance('/accept', acceptResponse, { token });
             close();
             joined(result.portfolioId);
           })
@@ -54,7 +55,7 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
   );
 }
 
-type Member = NonNullable<Portfolio['members']>[number];
+type Member = PortfolioMember;
 type Change = { member: Member; action: 'REVOKE' | 'TRANSFER' };
 export function Sharing({ item, reload }: { item: Portfolio; reload: () => void }) {
   const [open, setOpen] = useState(false);
@@ -75,7 +76,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
   const title = owner ? ru.sharing : ru.leave;
   function update(suffix: string, params: object) {
     void submit(async () => {
-      await finance(path + suffix, params);
+      await finance(path + suffix, null, params);
       close();
       reload();
     });
@@ -162,7 +163,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                     disabled={busy}
                     onClick={() =>
                       submit(async () => {
-                        const { token } = await finance(path + '/invitations', { role });
+                        const { token } = await finance(path + '/invitations', invitationResponse, { role });
                         setLink(location.origin + '/#invite=' + token);
                         reload();
                       })

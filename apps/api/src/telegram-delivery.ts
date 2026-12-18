@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
-import { project } from '@mintyflow/core';
-import { Database } from './database.js';
+import { project, toDateOnly } from '@mintyflow/core';
+import { coreAccount, coreOperation } from './core-adapters.js';
+import type { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { creditReport } from './credit.js';
@@ -154,9 +155,16 @@ async function portfolioDeliveries(
     });
     if (data) {
       const accounts = data.types.flatMap((type) =>
-        type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+        type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
       );
-      const days = project(accounts, data.operations, day, 2, day, 'free').slice(0, events.cashGap.daysAhead + 1);
+      const days = project(
+        accounts,
+        data.operations.map(coreOperation),
+        toDateOnly(day),
+        2,
+        toDateOnly(day),
+        'free',
+      ).slice(0, events.cashGap.daysAhead + 1);
       const gap = days.find((item) => BigInt(item.freeLow) < 0n);
       if (gap) {
         const deficit = -BigInt(gap.freeLow);
@@ -180,7 +188,7 @@ async function portfolioDeliveries(
     });
     for (const card of cards) {
       if (card.credit == null) continue;
-      const report = await creditReport(tx, portfolio.id, card, day);
+      const report = await creditReport(tx, portfolio.id, card, toDateOnly(day));
       const bill = report.bills.find((item) => BigInt(item.paid) < BigInt(item.amount));
       const due = bill?.due ?? day.slice(0, 7);
       for (const alert of report.alerts) {

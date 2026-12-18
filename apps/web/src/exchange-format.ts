@@ -14,10 +14,10 @@ export function csv(bytes: ArrayBuffer, separator: Separator) {
   } catch {
     s = new TextDecoder('windows-1251').decode(bytes);
   }
-  const head = s.split(/\r?\n/, 1)[0].replace(/"(?:[^"]|"")*"/g, '');
+  const head = (s.split(/\r?\n/, 1)[0] ?? '').replace(/"(?:[^"]|"")*"/g, '');
   const sep =
     separator === 'auto'
-      ? Object.values(separators).sort((a, b) => head.split(b).length - head.split(a).length)[0]
+      ? Object.values(separators).sort((a, b) => head.split(b).length - head.split(a).length)[0]!
       : separators[separator];
   const lines: string[][] = [];
   let row: string[] = [],
@@ -77,7 +77,7 @@ function parseDate(value: string, format: string, old: boolean) {
   } else {
     const m = /^(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})$/.exec(value);
     if (!m) throw Error();
-    const [, a, b, c] = m;
+    const [, a = '', b = '', c = ''] = m;
     const type = format === 'auto' ? (a.length === 4 ? 'YMD' : 'DMY') : format;
     const [y, month, d] = type === 'YMD' ? [a, b, c] : type === 'DMY' ? [c, b, a] : [c, a, b];
     iso = y + '-' + month.padStart(2, '0') + '-' + d.padStart(2, '0');
@@ -91,8 +91,8 @@ function parseValue(raw: string, decimal: string) {
   if (decimal !== 'auto') {
     const group = decimal === ',' ? '.' : ',';
     if (s.includes(group)) {
-      const before = s.split(decimal)[0].replace(/^-/, '');
-      const [first, ...rest] = before.split(group);
+      const before = (s.split(decimal)[0] ?? '').replace(/^-/, '');
+      const [first = '', ...rest] = before.split(group);
       if (
         !rest.length ||
         !/^\d{1,3}$/.test(first) ||
@@ -122,7 +122,7 @@ export function parseRow(
     if (!s) return null;
     const matches = items.filter((o) => normalize(o.name) === normalize(s));
     if (matches.length !== 1) throw Error();
-    return matches[0].id;
+    return matches[0]!.id;
   };
   let key: keyof Mapping = 'date';
   try {
@@ -187,21 +187,8 @@ export function parseRow(
     return { error: ru.fileError + ' «' + ru.fileColumns[key] + '» · ' + get(key).slice(0, 70) };
   }
 }
-type RecordRow = {
-  date: string;
-  amount: string;
-  kind: string;
-  name: string;
-  actual: boolean;
-  account: string;
-  category: string;
-  portfolio: string;
-  tags: string[];
-  comment: string;
-  operationId: string;
-  group: string | null;
-  transfer: keyof typeof ru.transferTypes | null;
-};
+import type { ExportRow } from './contracts';
+type RecordRow = ExportRow;
 function quote(value: string, index: number) {
   const safe = index !== 1 && /^[\s\p{Cc}]*[=+\-@＝＋－＠]/u.test(value) ? "'" + value : value;
   return '"' + safe.replaceAll('"', '""') + '"';

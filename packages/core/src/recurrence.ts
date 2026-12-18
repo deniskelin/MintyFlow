@@ -1,6 +1,8 @@
+import { toDateOnly, type DateOnly } from './domain.js';
+
 export type Schedule = {
   shifts?: { from: string; days: number }[];
-  start: string;
+  start: DateOnly;
   unit: 'DAY' | 'WEEK' | 'MONTH' | 'NTH' | 'END' | 'YEAR' | 'DATES';
   interval: number;
   weekdays: number[];
@@ -9,27 +11,27 @@ export type Schedule = {
   weekday: number;
   offset: number;
   months: number[];
-  dates: string[];
+  dates: DateOnly[];
   count?: number;
-  until?: string;
+  until?: DateOnly;
   missing: 'SKIP' | 'LAST' | 'CARRY';
   weekend: 'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST';
   calendar: 'WEEK' | 'RU';
 };
-export type Calendar = Record<string, { off: string[]; working: string[] }>;
-export type Pause = { from: string; until?: string };
-export type Occurrence = { slot: string; scheduled: string; date: string; provisional: boolean };
+export type Calendar = Record<string, { off: DateOnly[]; working: DateOnly[] }>;
+export type Pause = { from: DateOnly; until?: DateOnly };
+export type Occurrence = { slot: string; scheduled: DateOnly; date: DateOnly; provisional: boolean };
 const day = 86400000;
-const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
+const iso = (time: number): DateOnly => toDateOnly(new Date(time).toISOString().slice(0, 10));
 const weekday = (time: number) => new Date(time).getUTCDay() || 7;
 const pad = (n: number) => String(n).padStart(2, '0');
-export function scheduledDate(scheduled: string, slot: string, rule: Schedule, calendar: Calendar) {
+export function scheduledDate(scheduled: DateOnly, slot: string, rule: Schedule, calendar: Calendar) {
   const result = workingDate(scheduled, rule, calendar);
-  const offset = (rule.shifts ?? []).reduce((sum, s) => (s.from <= slot ? sum + s.days : sum), 0);
+  const offset = (rule.shifts ?? []).reduce((total, s) => (s.from <= slot ? total + s.days : total), 0);
   return { ...result, date: iso(Date.parse(result.date) + offset * day) };
 }
 export function workingDate(
-  scheduled: string,
+  scheduled: DateOnly,
   rule: Pick<Schedule, 'calendar' | 'weekend'>,
   calendar: Calendar = {},
 ) {
@@ -56,7 +58,7 @@ export function workingDate(
 // Ключ определяется исходным правилом. Переносы не изменяют ни ключ, ни базу следующего интервала.
 export function occurrences(
   rule: Schedule,
-  through: string,
+  through: DateOnly,
   calendar: Calendar = {},
   pauses: Pause[] = [],
   preserve: ReadonlySet<string> = new Set(),
@@ -65,7 +67,7 @@ export function occurrences(
   const stop = Date.parse(rule.until && rule.until < through ? rule.until : through);
   const result: Occurrence[] = [];
   const full = () => rule.count !== undefined && result.length >= rule.count;
-  function emit(time: number, slot = iso(time)) {
+  function emit(time: number, slot = String(iso(time))) {
     const scheduled = iso(time);
     if (time < start || time > stop || full()) return;
     if (!preserve.has(slot) && pauses.some((p) => p.from <= scheduled && (!p.until || scheduled <= p.until)))

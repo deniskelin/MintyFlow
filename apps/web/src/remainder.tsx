@@ -5,6 +5,8 @@ import type { Entry } from './journal';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
+import { idResponse } from './contracts';
+import { formValues } from './api';
 
 export function Progress({ row }: { row: Entry }) {
   if (row.paid === '0') return null;
@@ -51,13 +53,16 @@ export function CancelRemainder({
     setBusy(true);
     try {
       if (row.group)
-        await finance('/transfers/' + row.group + '/confirm', {
+        await finance('/transfers/' + row.group + '/confirm', null, {
           expectedPaid: row.paid,
           cancelRemainder: true,
           date: row.date,
           amount: row.outstanding,
         });
-      else await finance('/' + row.portfolioId + '/operations/' + row.id + '/cancel', { expectedPaid: row.paid });
+      else
+        await finance('/' + row.portfolioId + '/operations/' + row.id + '/cancel', null, {
+          expectedPaid: row.paid,
+        });
       saved(row.date);
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
@@ -90,17 +95,22 @@ export function RefundForm({
   accounts,
   close,
   available,
-}: Props & { accounts: Portfolio['accounts']; close: () => void; available: string; duplicate?: Entry }) {
+}: Props & {
+  accounts: Portfolio['accounts'];
+  close: () => void;
+  available: string;
+  duplicate?: Entry | undefined;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const values = formValues(new FormData(event.currentTarget));
     setBusy(true);
     try {
       const amount = kopecks(String(values.amount));
       if (BigInt(amount) > BigInt(available)) throw new Error(ru.refundLimit + ' ' + rubles(available));
-      await finance('/' + row.portfolioId + '/operations/' + row.id + '/refund', {
+      await finance('/' + row.portfolioId + '/operations/' + row.id + '/refund', idResponse, {
         ...values,
         amount,
         expectedPaid: row.paid,

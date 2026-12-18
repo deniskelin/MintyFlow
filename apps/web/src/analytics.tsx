@@ -7,34 +7,19 @@ import { ru } from './ru';
 import './analytics.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
+import {
+  analyticsReportSchema,
+  detailedProjectionDayListSchema,
+  type AnalyticsReport,
+  type AnalyticsPoint,
+  type AnalyticsAsset,
+  type AnalyticsLine,
+} from './contracts';
 type Metric = 'net' | 'debt' | 'savings' | 'free';
-type Point = { date: string } & Record<Metric, string>;
-type Asset = { id: string; name: string; base: string; balance: string; limit: string };
-type Line = {
-  id: string;
-  name: string;
-  kind: string;
-  transfer: keyof typeof ru.transferTypes | null;
-  accountId: string | null;
-  initial: { date: string; amount: string } | null;
-  due: string;
-  remaining: string;
-  plan: string;
-  fact: string;
-  diff: string;
-  percent: string | null;
-  categories: { categoryId: string | null; amount: string }[];
-  tags: string[];
-  cancelled: boolean;
-  overdue: boolean;
-  payments: { accountId: string; date: string; amount: string }[];
-};
-type Report = {
-  timeline: Point[];
-  stats: Record<keyof typeof ru.figures, string | null>;
-  assets: Asset[];
-  lines: Line[];
-};
+type Point = AnalyticsPoint;
+type Asset = AnalyticsAsset;
+type Line = AnalyticsLine;
+type Report = AnalyticsReport;
 type Drill = (name: string, lines: Line[]) => void;
 const palette = ['#059669', '#2563eb', '#d97706', '#8b5cf6', '#e11d48', '#0891b2'];
 const metrics: Metric[] = ['net', 'savings', 'debt'];
@@ -214,7 +199,7 @@ function Trend({ points, forecast, go }: { points: Point[]; forecast: boolean; g
         min={0}
         max={points.length - 1}
         value={points.indexOf(day)}
-        onChange={(e) => choose(points[+e.target.value].date)}
+        onChange={(e) => choose(points[+e.target.value]!.date)}
       />
       <button className="plain" onClick={() => go({ date: day.date })}>
         {formatDay(day.date)} ›
@@ -335,7 +320,10 @@ function Goal({ data }: { data: Data }) {
   const start = today();
   useEffect(() => {
     let active = true;
-    finance('/forecast?metric=net&months=36&start=' + start.slice(0, 7) + '-01&today=' + start)
+    finance(
+      '/forecast?metric=net&months=36&start=' + start.slice(0, 7) + '-01&today=' + start,
+      detailedProjectionDayListSchema,
+    )
       .then((d) => {
         if (active) show(d);
       })
@@ -410,12 +398,12 @@ export function Analytics({
       return;
     }
     fail('');
-    finance('/analytics?from=' + from + '&to=' + to + '&today=' + current)
+    finance('/analytics?from=' + from + '&to=' + to + '&today=' + current, analyticsReportSchema)
       .then((d) => {
         if (active) set(d);
       })
-      .catch((e) => {
-        if (active) fail(e.message === ru.badData ? ru.reportHint : ru.connectionError);
+      .catch((e: unknown) => {
+        if (active) fail(e instanceof Error && e.message === ru.badData ? ru.reportHint : ru.connectionError);
       });
     return () => {
       active = false;
@@ -555,7 +543,7 @@ export function Analytics({
                   {ru.figures.load} · {decimal(stats.load)}
                 </button>
                 <button className="plain" onClick={() => drill(ru.figures.cost, breakdown.cost)}>
-                  {ru.figures.cost} · {rubles(stats.cost!)}
+                  {ru.figures.cost} · {rubles(stats.cost)}
                 </button>
               </section>
             </>

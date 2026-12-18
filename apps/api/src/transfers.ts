@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { checkDraw } from './draws.js';
 import { randomUUID } from 'node:crypto';
-import { feeAmount, signed } from '@mintyflow/core';
+import { feeAmount, signed, kopeks } from '@mintyflow/core';
 import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
 import { Database } from './database.js';
@@ -73,7 +73,7 @@ export async function check(
     if (actual) {
       const delta = legs
         .filter((l) => l.accountId === a.id)
-        .reduce((sum, leg) => sum + signed(leg.kind, leg.amount), 0n);
+        .reduce((sum, leg) => sum + signed(leg.kind, kopeks(leg.amount)), 0n);
       await validateBalance(tx, a, date, delta, allow);
     }
   }
@@ -97,7 +97,7 @@ export class TransfersController {
       to = reference(body, 'to');
     const rate = optional(body, 'rate');
     const interest = optional(body, 'interest');
-    const fee = feeAmount(value, optional(body, 'fee'), rate);
+    const fee = feeAmount(kopeks(value), kopeks(optional(body, 'fee')), kopeks(rate));
     if (
       !from ||
       !to ||
@@ -136,8 +136,8 @@ export class TransfersController {
             name: '',
             comment: '',
             closed,
-            position,
-            payments: closed ? { create: { accountId, amount, date, authorId } } : undefined,
+            ...(position !== undefined ? { position } : {}),
+            ...(closed ? { payments: { create: { accountId, amount, date, authorId } } } : {}),
           },
           select: { position: true },
         });
@@ -204,7 +204,7 @@ export async function settleTransfer(
       accountId: r.kind === 'TRANSFER_OUT' && replacement ? replacement : r.accountId!,
       amount: r.kind === 'FEE' || r.kind === 'INTEREST' ? r.amount : value,
     }));
-  await check(tx, legs, authorId, date, rows[0].transfer!, true, body.allowNegative === true);
+  await check(tx, legs, authorId, date, rows[0]!.transfer!, true, body.allowNegative === true);
   await tx.operation.updateMany({
     where: { group, kind: { in: ['TRANSFER_OUT', 'TRANSFER_IN'] } },
     data: next,

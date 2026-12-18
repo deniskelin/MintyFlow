@@ -11,7 +11,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { allocate, progress, signed } from '@mintyflow/core';
+import { allocate, signed, kopeks, toDateOnly } from '@mintyflow/core';
+import { progressOf } from './core-adapters.js';
 import { Access, AuthGuard, field } from './access.js';
 import { dateOnly, operationQuery } from './accounts.js';
 import { Database } from './database.js';
@@ -52,7 +53,8 @@ export class ExchangeController {
     const { userId } = await this.access.require(cookie);
     const rows = body?.rows;
     if (!Array.isArray(rows) || !rows.length || rows.length > 300) throw new BadRequestException();
-    const keys = rows.map((r: Input) => {
+    const importRows = rows as Input[];
+    const keys = importRows.map((r) => {
       const kind = field(r, 'kind');
       if (!['INCOME', 'EXPENSE'].includes(kind) || r.splits !== undefined) throw new BadRequestException();
       return key(kind, dateOnly(field(r, 'date')), amount(r), reference(r, 'accountId'));
@@ -73,7 +75,7 @@ export class ExchangeController {
       });
       const seen = new Set<string>();
       for (const o of existing) {
-        const { outstanding } = progress(o);
+        const { outstanding } = progressOf(o);
         if (outstanding) seen.add(key(o.kind, o.due, outstanding, o.accountId));
         for (const p of o.payments) seen.add(key(o.kind, p.date, p.amount, p.accountId));
       }
@@ -83,7 +85,7 @@ export class ExchangeController {
         seen.add(v);
       });
       const token = createHash('sha256')
-        .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
+        .update(JSON.stringify([userId, portfolioId, importRows, duplicates, existing.length]))
         .digest('hex');
       if (body.confirm === undefined) return { token, duplicates };
       if (body.confirm !== token) throw new ConflictException();
@@ -91,16 +93,17 @@ export class ExchangeController {
       if (
         !Array.isArray(indices) ||
         !indices.length ||
-        indices.some((i) => !Number.isInteger(i) || i < 0 || i >= rows.length) ||
+        indices.some((i) => !Number.isInteger(i) || i < 0 || i >= importRows.length) ||
         new Set(indices).size !== indices.length
       )
         throw new BadRequestException();
-      for (const i of indices.sort((a, b) => a - b))
+      const selected = (indices as number[]).slice().sort((a, b) => a - b);
+      for (const i of selected)
         await createOperation(tx, portfolioId, userId, {
-          ...rows[i],
+          ...importRows[i]!,
           allowNegative: body.allowNegative === true,
         });
-      return { created: indices.length };
+      return { created: selected.length };
     });
   }
 
@@ -135,14 +138,20 @@ export class ExchangeController {
       const labels = new Map(p.categories.map((c) => [c.id, c.name]));
       const byId = new Map(p.operations.map((o) => [o.id, o]));
       for (const op of p.operations) {
-        const { outstanding } = progress(op);
-        const events = op.payments.map((e) => ({
-          date: e.date,
-          accountId: e.accountId as string | null,
-          amount: e.amount,
+        const { outstanding } = progressOf(op);
+        const events: {
+          date: ReturnType<typeof toDateOnly>;
+          accountId: string | null;
+          amount: ReturnType<typeof kopeks>;
+          actual: boolean;
+        }[] = op.payments.map((e) => ({
+          date: toDateOnly(e.date),
+          accountId: e.accountId,
+          amount: kopeks(e.amount),
           actual: true,
         }));
-        if (outstanding) events.push({ date: op.due, accountId: op.accountId, amount: outstanding, actual: false });
+        if (outstanding)
+          events.push({ date: toDateOnly(op.due), accountId: op.accountId, amount: outstanding, actual: false });
         const source = op.sourceId ? (byId.get(op.sourceId) ?? op) : op;
         for (const e of events) {
           if (
@@ -153,16 +162,17 @@ export class ExchangeController {
             continue;
           const values = allocate(
             e.amount,
-            source.splits.map((s) => s.amount),
+            source.splits.map((s) => kopeks(s.amount)),
           );
           const parts = values.length
             ? source.splits.map((s, i) => ({ id: s.categoryId, value: values[i] }))
             : [{ id: source.categoryId, value: e.amount }];
           for (const part of parts) {
-            if (!part.value || (categories.length && (!part.id || !categories.includes(part.id)))) continue;
+            const partValue = part.value;
+            if (!partValue || (categories.length && (!part.id || !categories.includes(part.id)))) continue;
             rows.push({
               date: e.date,
-              amount: String(signed(op.kind, part.value)),
+              amount: String(signed(op.kind, partValue)),
               kind: op.kind,
               name: op.name,
               actual: e.actual,

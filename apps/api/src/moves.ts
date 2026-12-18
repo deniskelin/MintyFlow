@@ -24,10 +24,12 @@ import { projectFor } from './portfolios.js';
 type Tx = Prisma.TransactionClient;
 const digest = (data: unknown) =>
   createHash('sha256')
-    .update(JSON.stringify(data, (_, v) => (typeof v === 'bigint' ? String(v) : v)))
+    .update(JSON.stringify(data, (_: string, v: unknown) => (typeof v === 'bigint' ? String(v) : v)))
     .digest('hex');
-class Preview {
-  constructor(readonly data: object) {}
+class Preview extends Error {
+  constructor(readonly data: object) {
+    super('preview');
+  }
 }
 const include = {
   account: { select: { opening: true, archivedOn: true } },
@@ -58,7 +60,7 @@ async function sync(tx: Tx, rows: Row[]) {
   for (const card of cards) {
     if (card.credit == null) continue;
     const report = await calculate(tx, card.type.portfolioId, card);
-    draws.push(...report.draws.filter((d) => d.group === rows[0].group));
+    draws.push(...report.draws.filter((d) => d.group === rows[0]!.group));
   }
   return draws;
 }
@@ -117,7 +119,7 @@ export class MovesController {
           const rows = await read({ id: { in: last.states.map((s) => s.id) } });
           if (last.expected !== digest([rows, series?.revision])) throw new ConflictException();
           for (const [i, { id: key, ...data }] of last.states.entries()) {
-            validate(rows[i], data.due);
+            validate(rows[i]!, data.due);
             await tx.operation.update({ where: { id: key }, data });
           }
           if (last.schedule) await saveSchedule(last.schedule);
@@ -153,7 +155,7 @@ export class MovesController {
         if (!rows.some((r) => r.id === id)) throw new ConflictException();
         for (const r of rows) {
           const due = wide
-            ? dateOnly(new Date(Date.parse(r.due) + delta * 86400000).toISOString().split('T')[0])
+            ? dateOnly(new Date(Date.parse(r.due) + delta * 86400000).toISOString().split('T')[0]!)
             : to;
           validate(r, due);
           await tx.operation.update({

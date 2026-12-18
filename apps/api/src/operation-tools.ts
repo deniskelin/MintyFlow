@@ -11,7 +11,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { progress } from '@mintyflow/core';
+import { progressOf as progress } from './core-adapters.js';
 import { Access, AuthGuard, nameOf, field } from './access.js';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
@@ -24,7 +24,7 @@ function shift(date: string, days: unknown) {
   if (typeof days !== 'number' || !Number.isInteger(days) || Math.abs(days) > 3650 || !days)
     throw new BadRequestException();
   const iso = new Date(Date.parse(date) + days * 86400000).toISOString();
-  return dateOnly(iso.split('T')[0]);
+  return dateOnly(iso.split('T')[0]!);
 }
 
 @Controller('api/portfolios/:portfolioId/operations')
@@ -108,11 +108,14 @@ export class ToolsController {
     const action = field(body, 'action');
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100)
       throw new BadRequestException();
+    const items = body.items as unknown[];
     const selected = new Map<string, Record<string, unknown>>();
-    for (const item of body.items) {
-      const id = item && reference(item, 'id');
+    for (const item of items) {
+      if (!item || typeof item !== 'object') throw new BadRequestException();
+      const record = item as Record<string, unknown>;
+      const id = reference(record, 'id');
       if (!id || selected.has(id)) throw new BadRequestException();
-      selected.set(id, item);
+      selected.set(id, record);
     }
     await writePortfolios(this.db, async (tx) => {
       const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [...selected.keys()] } };

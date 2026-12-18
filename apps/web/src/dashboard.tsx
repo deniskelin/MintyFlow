@@ -9,6 +9,7 @@ import type { Data } from './workspace';
 import './dashboard.css';
 import { HorizonPicker } from './date-picker';
 import { clampHorizon } from './period';
+import { detailedProjectionDayListSchema, spendingResponseSchema } from './contracts';
 
 const names = {
   free: ru.flags.free,
@@ -50,7 +51,7 @@ export function useHome(id: string) {
   const key = 'minty-home-1-' + id;
   const [settings, set] = useState<Settings>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
+      const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Settings>;
       if (saved.order?.join() === previousOrder.join()) {
         saved.order = keys;
         if (saved.wide && !saved.wide.includes('gap')) saved.wide.push('gap');
@@ -116,8 +117,11 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
   useEffect(() => {
     let active = true;
     Promise.all([
-      finance('/forecast?metric=free&months=' + neededMonths + '&start=' + month + '&today=' + today()),
-      finance('/spending?today=' + date + '&through=' + end),
+      finance(
+        '/forecast?metric=free&months=' + neededMonths + '&start=' + month + '&today=' + today(),
+        detailedProjectionDayListSchema,
+      ),
+      finance('/spending?today=' + date + '&through=' + end, spendingResponseSchema),
     ])
       .then(([d, r]) => {
         if (active) {
@@ -148,7 +152,7 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
   const value = (k: Key, a: (typeof accounts)[number]) => {
     const b = BigInt(a.balance);
     if (k === 'debt') return (a.base === 'LOAN' || a.base === 'CREDIT') && b < 0n ? -b : 0n;
-    if (k === 'free' && a.base === 'CREDIT' && a.rule.creditMode !== 'BALANCE' && b < 0n) return 0n;
+    if (k === 'free' && a.base === 'CREDIT' && a.rule?.creditMode !== 'BALANCE' && b < 0n) return 0n;
     if (k === 'limit') {
       const left = BigInt(a.limit) + (b < 0n ? b : 0n);
       return a.base === 'CREDIT' && left > 0n ? left : 0n;
@@ -157,7 +161,7 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
   };
   const total = (k: Key) => amount(accounts.reduce((n, a) => n + value(k, a), 0n));
   const closing = days.find((d) => d.date === through('end'));
-  const values: Partial<Record<Key, string>> = {
+  const values: Partial<Record<Key, string | undefined>> = {
     free: rubles(data.summary.free),
     room: room && rubles(room.own),
     net: rubles(data.summary.net),
@@ -395,7 +399,7 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                     className="plain"
                     disabled={!i}
                     aria-label={ru.moveEarlier + ' · ' + names[key]}
-                    onClick={() => move(key, s.order[i - 1])}
+                    onClick={() => move(key, s.order[i - 1]!)}
                   >
                     ↑
                   </button>

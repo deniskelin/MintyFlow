@@ -5,55 +5,38 @@ import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './series.css';
 import { DatePicker } from './date-picker';
+import { okResponse, revisionResponse, type Occurrence, type Series as ContractSeries } from './contracts';
+import { formValues } from './api';
 
 type Unit = keyof typeof ru.units;
-type Plan = {
-  name: string;
-  kind: 'INCOME' | 'EXPENSE';
-  amount: string;
-  categoryId: string | null;
-  accountId: string | null;
-  comment: string;
-};
 export type ScheduleRule = {
   start: string;
   unit: Unit;
-  interval?: number;
-  days?: number[];
-  weekdays?: number[];
-  ordinal?: number;
-  weekday?: number;
-  offset?: number;
-  months?: number[];
-  dates?: string[];
-  count?: number;
-  until?: string;
-  missing?: 'SKIP' | 'LAST' | 'CARRY';
-  weekend?: 'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST';
-  calendar?: 'WEEK' | 'RU';
+  interval?: number | undefined;
+  days?: number[] | undefined;
+  weekdays?: number[] | undefined;
+  ordinal?: number | undefined;
+  weekday?: number | undefined;
+  offset?: number | undefined;
+  months?: number[] | undefined;
+  dates?: string[] | undefined;
+  count?: number | undefined;
+  until?: string | undefined;
+  missing?: 'SKIP' | 'LAST' | 'CARRY' | undefined;
+  weekend?: 'KEEP' | 'NEXT' | 'PREVIOUS' | 'NEAREST' | undefined;
+  calendar?: 'WEEK' | 'RU' | undefined;
 };
-export type DateRow = { slot: string; scheduled: string; date: string; provisional: boolean };
-export type SeriesTarget = { id: string; slot?: string };
-export type Series = {
-  id: string;
-  revision: number;
-  schedule: ScheduleRule;
-  versions: { from: string; plan: Plan; stopped?: boolean }[];
-  pauses: { from: string; until?: string }[];
-  operations: (Omit<Plan, 'kind' | 'name'> & {
-    slot: string;
-    due: string;
-    exception: boolean;
-    cancelled: boolean;
-  })[];
-};
+export type DateRow = Occurrence;
+export type SeriesTarget = { id: string; slot?: string | undefined };
+export type Series = ContractSeries;
+type Plan = ContractSeries['versions'][number]['plan'];
 type Props = {
   item: Portfolio;
   month: string;
   writable: boolean;
   close: () => void;
   reload: () => void;
-  target?: SeriesTarget;
+  target?: SeriesTarget | undefined;
 };
 export const dottedDate = (s: string) => s.split('-').reverse().join('.');
 const label = dottedDate;
@@ -114,7 +97,7 @@ export function describeSchedule(s: ScheduleRule): string {
     const names = weekdays.map((d) => t.weekdaysDative[d - 1] ?? '');
     if (interval === 1) text = `${t.prefix} ${t.byWeekdays} ${list(names)}`;
     else if (weekdays.length === 1)
-      text = `${t.prefix} ${t.everyWeekday} ${ordinalF(interval)} ${t.weekdaysAccusative[weekdays[0] - 1] ?? ''}`;
+      text = `${t.prefix} ${t.everyWeekday} ${ordinalF(interval)} ${t.weekdaysAccusative[weekdays[0]! - 1] ?? ''}`;
     else
       text = `${t.prefix} ${t.byWeekdays} ${list(names)} ${t.everyWeekday} ${ordinalF(interval)} ${t.weekWord[0]}`;
   } else if (s.unit === 'MONTH') {
@@ -184,7 +167,7 @@ export function CalendarNotice({
     wait(true);
     fail('');
     try {
-      await finance('/' + item.id + '/calendar', { action });
+      await finance('/' + item.id + '/calendar', okResponse, { action });
       reload();
     } catch (e) {
       fail((e as Error).message);
@@ -257,7 +240,7 @@ export function Regular(props: Props) {
               const next = item.rows
                 .filter((r) => r.seriesId === s.id && !r.actual && !r.cancelled && r.date >= today())
                 .sort((a, b) => a.date.localeCompare(b.date))[0];
-              const plan = s.versions[0].plan;
+              const plan = s.versions[0]!.plan;
               return (
                 <article key={s.id}>
                   <strong>
@@ -306,12 +289,13 @@ function Manage({ item, series: s, close, reload, target }: Props & { series: Se
   async function apply(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const values = formValues(form);
     try {
       wait(true);
       fail('');
-      await finance('/' + item.id + '/series/' + s.id + '/change', {
-        ...Object.fromEntries(form),
-        amount: action === 'EDIT' ? kopecks(String(form.get('amount'))) : undefined,
+      await finance('/' + item.id + '/series/' + s.id + '/change', revisionResponse, {
+        ...values,
+        amount: action === 'EDIT' ? kopecks(values.amount ?? '') : undefined,
         revision: s.revision,
         action,
         slot,

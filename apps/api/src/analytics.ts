@@ -1,5 +1,17 @@
 import { BadRequestException, Controller, Get, Headers, NotFoundException, Query, UseGuards } from '@nestjs/common';
-import { allocate, comparePlan, financialStats, ledger, progress, project, totals } from '@mintyflow/core';
+import {
+  allocate,
+  comparePlan,
+  financialStats,
+  ledger,
+  project,
+  totals,
+  kopeks,
+  toDateOnly,
+  ZERO,
+} from '@mintyflow/core';
+import type { AnalyticsReport } from '@mintyflow/contracts';
+import { coreAccount, coreOperation, progressOf } from './core-adapters.js';
 import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { dateOnly, typeQuery, operationQuery } from './accounts.js';
@@ -25,11 +37,12 @@ export class AnalyticsController {
     @Query('portfolio') portfolio?: string,
   ) {
     const { user } = await this.access.require(cookie);
-    dateOnly(from);
-    dateOnly(to);
-    dateOnly(today);
-    const months = monthIndex(to) - monthIndex(from) + 1;
-    if (to < from || months > 36 || to > '9998-12-31' || today > '9996-12-31') throw new BadRequestException();
+    const fromDate = dateOnly(from),
+      toDate = dateOnly(to),
+      todayDate = dateOnly(today);
+    const months = monthIndex(toDate) - monthIndex(fromDate) + 1;
+    if (toDate < fromDate || months > 36 || toDate > '9998-12-31' || todayDate > '9996-12-31')
+      throw new BadRequestException();
     const id = reference({ portfolio }, 'portfolio');
     const scope = await this.db.$transaction(
       (tx) =>
@@ -37,7 +50,7 @@ export class AnalyticsController {
           where: {
             ...accessible(user.id),
             archived: false,
-            id: id ?? (user.selection.length ? { in: user.selection } : undefined),
+            ...(id ? { id } : user.selection.length ? { id: { in: user.selection } } : {}),
           },
           select: { types: typeQuery, operations: operationQuery },
         }),
@@ -45,25 +58,27 @@ export class AnalyticsController {
     );
     if (id && !scope.length) throw new NotFoundException();
     const accounts = scope.flatMap((p) =>
-      p.types.flatMap((type) => type.accounts.map((a) => ({ ...a, base: type.base, typeRules: type.rules }))),
+      p.types.flatMap((type) => type.accounts.map((a) => coreAccount(a, type.base, type.rules))),
     );
     const operations = scope.flatMap((p) => p.operations);
+    const coreOperations = operations.map(coreOperation);
     const byId = new Map(operations.map((o) => [o.id, o]));
-    const inPeriod = (date: string) => date >= from && date <= to;
+    const inPeriod = (date: string) => date >= fromDate && date <= toDate;
     const facts = operations.flatMap((o) =>
       o.payments
         .filter((p) => inPeriod(p.date))
-        .map((p) => ({ amount: p.amount, date: p.date, kind: o.kind, transfer: o.transfer })),
+        .map((p) => ({ amount: kopeks(p.amount), date: toDateOnly(p.date), kind: o.kind, transfer: o.transfer })),
     );
     const actual = operations.map((o) => ({ ...o, closed: true }));
-    const final = ledger(accounts, actual, to, today).accounts.filter(
-      (a) => a.opening <= to && (!a.archivedOn || a.archivedOn > to),
+    const actualCore = actual.map(coreOperation);
+    const final = ledger(accounts, actualCore, toDate, todayDate).accounts.filter(
+      (a) => a.opening <= toDate && (!a.archivedOn || a.archivedOn > toDate),
     );
-    const stats = financialStats(facts, from, to, totals(final, to).savings);
+    const stats = financialStats(facts, fromDate, toDate, totals(final, toDate).savings);
     const assets = final.map(({ id, name, base, balance, limit }) => ({ id, name, base, balance, limit }));
-    const start = from.slice(0, 7) + '-01';
+    const start = toDateOnly(from.slice(0, 7) + '-01');
     const trend = (metric: string) =>
-      project(accounts, metric === 'free' ? operations : actual, start, months, today, metric)
+      project(accounts, metric === 'free' ? coreOperations : actualCore, start, months, todayDate, metric)
         .filter((d) => inPeriod(d.date))
         .map((d) => ({ date: d.date, close: d.close }));
     const free = trend('free'),
@@ -73,9 +88,9 @@ export class AnalyticsController {
     const timeline = free.map(({ date, close }, i) => ({
       date,
       free: close,
-      net: net[i].close,
-      debt: debt[i].close,
-      savings: savings[i].close,
+      net: net[i]!.close,
+      debt: debt[i]!.close,
+      savings: savings[i]!.close,
     }));
     const outgoing = new Set(operations.filter((o) => o.kind === 'TRANSFER_OUT').map((o) => o.group));
     const lines = [];
@@ -83,17 +98,17 @@ export class AnalyticsController {
       if (o.group && o.kind === 'TRANSFER_IN' && outgoing.has(o.group)) continue;
       const initial = o.initialPlan as { amount: string; date: string } | null;
       const source = o.sourceId ? (byId.get(o.sourceId) ?? o) : o;
-      const remaining = progress(o).outstanding;
+      const remaining = progressOf(o).outstanding;
       const payments = o.payments
         .filter((p) => inPeriod(p.date))
         .map(({ date, accountId, amount }) => ({ date, accountId, amount }));
       if (!payments.length && !(initial && inPeriod(initial.date)) && !(remaining && inPeriod(o.due))) continue;
-      const fact = payments.reduce((sum, p) => sum + p.amount, 0n);
-      const plan = initial && inPeriod(initial.date) ? BigInt(initial.amount) : 0n;
-      const current = inPeriod(o.due) ? remaining : 0n;
+      const fact = kopeks(payments.reduce((sum, p) => sum + p.amount, 0n));
+      const plan = initial && inPeriod(initial.date) ? kopeks(BigInt(initial.amount)) : ZERO;
+      const current = inPeriod(o.due) ? remaining : ZERO;
       const split = allocate(
         fact,
-        source.splits.map((s) => s.amount),
+        source.splits.map((s) => kopeks(s.amount)),
       );
       const categories = source.splits.length
         ? source.splits.map((s, i) => ({ categoryId: s.categoryId, amount: split[i] }))
@@ -119,11 +134,14 @@ export class AnalyticsController {
         categories,
         tags: source.tags,
         cancelled: o.cancelled,
-        overdue: remaining > 0n && o.due < today,
+        overdue: remaining > ZERO && o.due < todayDate,
       });
     }
-    return JSON.parse(
-      JSON.stringify({ stats, assets, timeline, lines }, (_, v) => (typeof v === 'bigint' ? String(v) : v)),
-    );
+    const report = JSON.parse(
+      JSON.stringify({ stats, assets, timeline, lines }, (_, v: unknown) =>
+        typeof v === 'bigint' ? String(v) : v,
+      ),
+    ) as AnalyticsReport;
+    return report;
   }
 }

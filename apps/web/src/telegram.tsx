@@ -1,7 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import type { ResponseSchema } from './api';
 import { CredentialsForm } from './credentials-form';
 import { TimezoneSelect } from './timezone-select';
+import { parseResponse } from './api';
+import {
+  telegramConfigSchema,
+  telegramLinkTokenSchema,
+  telegramSettingsViewSchema,
+  telegramStartResponseSchema,
+  telegramStatusResponseSchema,
+  telegramWebAppResponseSchema,
+  type GrantResult,
+  type TelegramSettingsView,
+} from './contracts';
 import './telegram.css';
 
 type TelegramWindow = {
@@ -47,7 +59,9 @@ export async function telegramWebAppAuth(create = false, invite = '') {
     body: JSON.stringify({ initData: app.initData, create, ...(invite ? { invite } : {}) }),
     signal: AbortSignal.timeout(10000),
   });
-  return { response, data: await response.json().catch(() => null) };
+  const payload: unknown = await response.json().catch(() => null);
+  const parsed = response.ok ? telegramWebAppResponseSchema.safeParse(payload) : null;
+  return { response, data: parsed?.success ? parsed.data : null };
 }
 
 export function TelegramWebAppBoot() {
@@ -64,57 +78,33 @@ export function TelegramWebAppBoot() {
   return null;
 }
 
-type TelegramSettings = {
-  available: boolean;
-  botUsername: string | null;
-  account: {
-    telegramId: string;
-    username: string | null;
-    firstName: string | null;
-    linkedAt: string;
-  } | null;
-  settings: {
-    enabled: boolean;
-    quietStart: string | null;
-    quietEnd: string | null;
-    timezone: string;
-    events: Events;
-  };
-  eventDefaults: Events;
-  delivery?: {
-    failed: number;
-    lastError: string | null;
-    lastFailedAt: string | null;
-  };
-  portfolios: {
-    id: string;
-    name: string;
-    role: keyof typeof ru.roles;
-    enabled: boolean;
-    custom: boolean;
-    events: Events;
-  }[];
-};
-type Events = {
-  upcoming: { enabled: boolean; daysBefore: number };
-  overdue: { enabled: boolean };
-  cashGap: { enabled: boolean; daysAhead: number };
-  credit: { enabled: boolean };
-};
+type TelegramSettings = TelegramSettingsView;
+type Events = TelegramSettings['settings']['events'];
 
-async function telegramApi(path = '', data?: object) {
+async function telegramApi<T>(path: string, schema: ResponseSchema<T>, data?: object): Promise<T>;
+async function telegramApi(path: string, schema: null, data?: object): Promise<undefined>;
+async function telegramApi<T>(
+  path: string,
+  schema: ResponseSchema<T> | null,
+  data?: object,
+): Promise<T | undefined> {
   const response = await fetch('/api/telegram' + path, {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    ...(data ? { body: JSON.stringify(data) } : {}),
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    const message = typeof body?.message === 'string' ? body.message : ru.connectionError;
+    const body: unknown = await response.json().catch(() => null);
+    const message =
+      body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
+        ? body.message
+        : ru.connectionError;
     throw new Error(response.status === 429 ? ru.tooMany : message);
   }
-  return response.status === 204 ? undefined : response.json();
+  if (response.status === 204) return undefined;
+  const payload: unknown = await response.json();
+  return schema ? schema.parse(payload) : undefined;
 }
 
 function eventsFromForm(form: HTMLFormElement) {
@@ -234,11 +224,7 @@ function PortfolioCard({
   );
 }
 
-export type TelegramAuthSession = {
-  user: { id: string; email: string | null; isAdmin: boolean; timezone: string };
-  expiresAt: string;
-  trustedUntil?: string;
-};
+export type TelegramAuthSession = GrantResult;
 
 export function TelegramLoginButton({ onSession }: { onSession: (session: TelegramAuthSession) => void }) {
   const [config, setConfig] = useState<{ enabled: boolean }>();
@@ -248,7 +234,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
 
   useEffect(() => {
     fetch('/api/telegram/config', { signal: AbortSignal.timeout(5000) })
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => (response.ok ? parseResponse(response, telegramConfigSchema) : null))
       .then((data) => setConfig(data ? { enabled: !!data.enabled } : { enabled: false }))
       .catch(() => setConfig({ enabled: false }));
   }, []);
@@ -256,7 +242,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
   useEffect(() => {
     if (!flow) return;
     let active = true;
-    const timer = window.setInterval(async () => {
+    const poll = async () => {
       try {
         const response = await fetch('/api/auth/telegram/status', {
           method: 'POST',
@@ -265,7 +251,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
           signal: AbortSignal.timeout(5000),
         });
         if (!response.ok || !active) return;
-        const result = await response.json();
+        const result = await parseResponse(response, telegramStatusResponseSchema);
         if (result.status === 'approved') {
           active = false;
           setFlow(undefined);
@@ -278,6 +264,9 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
       } catch {
         /* Повторим опрос при следующем тике. */
       }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
     }, 2000);
     return () => {
       active = false;
@@ -296,7 +285,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error();
-      const data = await response.json();
+      const data = await parseResponse(response, telegramStartResponseSchema);
       setFlow({ token: data.token, deepLink: data.deepLink });
       if (data.deepLink) window.open(data.deepLink, '_blank', 'noopener');
     } catch {
@@ -356,7 +345,7 @@ export function TelegramSettingsPanel({
 
   async function load() {
     try {
-      const result = await telegramApi();
+      const result = await telegramApi('', telegramSettingsViewSchema);
       if (result.account) setLink(undefined);
       setData(result);
       setError('');
@@ -370,11 +359,11 @@ export function TelegramSettingsPanel({
   useEffect(() => {
     if (!link) return;
     let active = true;
-    const timer = window.setInterval(async () => {
+    const poll = async () => {
       if (!active) return;
       if (Date.parse(link.expiresAt) <= Date.now()) return;
       try {
-        const result = await telegramApi();
+        const result = await telegramApi('', telegramSettingsViewSchema);
         if (!active || !result.account) return;
         active = false;
         setData(result);
@@ -384,6 +373,9 @@ export function TelegramSettingsPanel({
       } catch {
         /* Повторим при следующем тике. */
       }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
     }, 3000);
     return () => {
       active = false;
@@ -402,7 +394,7 @@ export function TelegramSettingsPanel({
     setError('');
     setMessage('');
     try {
-      await telegramApi(path, body);
+      await telegramApi(path, null, body);
       if (path === '/settings') await refreshSession();
       setMessage(ru.telegramSaved);
       await load();
@@ -419,7 +411,7 @@ export function TelegramSettingsPanel({
     setMessage('');
     setCopied('');
     try {
-      const result = await telegramApi('/link-token', {});
+      const result = await telegramApi('/link-token', telegramLinkTokenSchema, {});
       setLink(result);
       setNow(Date.now());
     } catch (e) {
@@ -446,7 +438,7 @@ export function TelegramSettingsPanel({
     setMessage('');
     try {
       const values = Object.fromEntries(new FormData(event.currentTarget));
-      await telegramApi('/unlink', values);
+      await telegramApi('/unlink', null, values);
       setMessage(ru.telegramUnlinkedOk);
       await load();
     } catch (e) {

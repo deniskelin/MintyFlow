@@ -11,7 +11,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
-import { effective, flagsAt, totals, ledger, allocate } from '@mintyflow/core';
+import { effective, flagsAt, totals, ledger, allocate, toDateOnly, kopeks, type DateOnly } from '@mintyflow/core';
+import { coreAccount, coreOperation, coreRules } from './core-adapters.js';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
@@ -28,14 +29,14 @@ export const operationQuery = {
 } satisfies Prisma.OperationFindManyArgs;
 export function balances(
   types: Prisma.AccountTypeGetPayload<typeof typeQuery>[],
-  date: string,
+  date: DateOnly,
   operations: Prisma.OperationGetPayload<typeof operationQuery>[],
-  today: string,
+  today: DateOnly,
 ) {
   const inputs = types.flatMap((type) =>
-    type.accounts.map((account) => ({ ...account, base: type.base, typeRules: type.rules })),
+    type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
   );
-  const { accounts, rows } = ledger(inputs, operations, date, today);
+  const { accounts, rows } = ledger(inputs, operations.map(coreOperation), date, today);
   const sum = totals(accounts, date);
   const byId = new Map(operations.map((o) => [o.id, o]));
   return {
@@ -47,8 +48,8 @@ export function balances(
       const op = byId.get(row.id)!;
       const original = op.sourceId ? byId.get(op.sourceId)! : op;
       const amounts = allocate(
-        row.expense + row.income,
-        original.splits.map((s) => s.amount),
+        kopeks(row.expense + row.income),
+        original.splits.map((s) => kopeks(s.amount)),
       );
       return {
         ...row,
@@ -93,7 +94,7 @@ export function balances(
       base: type.base,
       color: type.color,
       icon: type.icon,
-      flags: flagsAt(type.base, type.rules, [], date),
+      flags: flagsAt(type.base, coreRules(type.rules), [], date),
     })),
     accounts: accounts.map(({ rules, typeRules, balance, limit, ...account }) => ({
       ...account,
@@ -111,7 +112,7 @@ export function balances(
   };
 }
 
-export function dateOnly(text: string) {
+export function dateOnly(text: string): DateOnly {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(text) ||
     text < '0001-01-01' ||
@@ -119,7 +120,7 @@ export function dateOnly(text: string) {
     new Date(text).toISOString().slice(0, 10) !== text
   )
     throw new BadRequestException();
-  return text;
+  return toDateOnly(text);
 }
 
 function amount(text: string) {

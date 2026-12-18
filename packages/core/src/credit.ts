@@ -1,39 +1,52 @@
+import {
+  add,
+  daysBetween,
+  kopeks,
+  max,
+  min,
+  percent,
+  plusDays,
+  sub,
+  toDateOnly,
+  ZERO,
+  type DateOnly,
+  type Kopeks,
+} from './domain.js';
+
+export type PaymentMode = 'MANUAL' | 'CYCLE' | 'FIRST';
+export type Strategy = 'GRACE' | 'MIN' | 'FULL' | 'FIXED' | 'PERCENT';
 export type Terms = {
-  mode: 'MANUAL' | 'CYCLE' | 'FIRST';
-  manual: { due: string; amount: string }[];
-  start: string;
+  mode: PaymentMode;
+  manual: { due: DateOnly; amount: string }[];
+  start: DateOnly;
   cycle: number;
   grace: number;
   eligible: string[];
-  strategy: 'GRACE' | 'MIN' | 'FULL' | 'FIXED' | 'PERCENT';
+  strategy: Strategy;
   minimum: string;
   rate: number;
   percent: number;
   fixed: string;
 };
-export type CreditEvent = { date: string; amount: bigint; kind: string; planned: boolean; target?: string };
-const min = (a: bigint, b: bigint) => (a < b ? a : b);
-const max = (a: bigint, b: bigint) => (a > b ? a : b);
-export const plusDays = (date: string, days: number) =>
-  new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
-export const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000;
-export const portion = (amount: bigint, rate: number) => (amount * BigInt(rate) + 5000n) / 10000n;
-export function obligations(t: Terms, opening: bigint, events: CreditEvent[], reconciled = false) {
-  const bills: { due: string; amount: bigint; paid: bigint; covered: bigint }[] = [];
-  const charge = (due: string, value: bigint) => {
+export type CreditEvent = { date: DateOnly; amount: Kopeks; kind: string; planned: boolean; target?: string };
+export const portion = (amount: Kopeks, rate: number): Kopeks => percent(amount, rate);
+
+export function obligations(t: Terms, opening: Kopeks, events: CreditEvent[], reconciled = false) {
+  const bills: { due: DateOnly; amount: Kopeks; paid: Kopeks; covered: Kopeks }[] = [];
+  const charge = (due: DateOnly, value: Kopeks) => {
     const found = bills.find((b) => b.due === due);
-    if (found) found.amount += value;
+    if (found) found.amount = add(found.amount, value);
     else {
-      bills.push({ due, amount: value, paid: 0n, covered: 0n });
+      bills.push({ due, amount: value, paid: ZERO, covered: ZERO });
       bills.sort((a, b) => a.due.localeCompare(b.due));
     }
   };
   const manual = t.mode === 'MANUAL';
-  if (manual || reconciled) for (const m of t.manual) charge(m.due, BigInt(m.amount));
-  let first = '',
-    credit = 0n;
+  if (manual || reconciled) for (const m of t.manual) charge(m.due, kopeks(BigInt(m.amount)));
+  let first: DateOnly | '' = '',
+    credit = ZERO;
   const stream = [...events].sort((a, b) => a.date.localeCompare(b.date));
-  if (!manual && opening > 0n) stream.unshift({ date: t.start, kind: 'OPEN', amount: opening, planned: false });
+  if (!manual && opening > ZERO) stream.unshift({ date: t.start, kind: 'OPEN', amount: opening, planned: false });
   for (const e of stream) {
     if (e.kind === 'REPAY') {
       let left = e.amount;
@@ -42,20 +55,20 @@ export function obligations(t: Terms, opening: bigint, events: CreditEvent[], re
         : bills;
       for (const bill of order) {
         if (e.planned && e.date > bill.due) continue;
-        const take = min(left, bill.amount - bill.paid - (e.planned ? bill.covered : 0n));
-        if (e.planned) bill.covered += take;
+        const take = min(left, sub(sub(bill.amount, bill.paid), e.planned ? bill.covered : ZERO));
+        if (e.planned) bill.covered = add(bill.covered, take);
         else {
-          bill.paid += take;
-          bill.covered = min(bill.covered, bill.amount - bill.paid);
+          bill.paid = add(bill.paid, take);
+          bill.covered = min(bill.covered, sub(bill.amount, bill.paid));
         }
-        left -= take;
+        left = sub(left, take);
       }
-      if (!e.planned) credit += left;
+      if (!e.planned) credit = add(credit, left);
       if (!bills.some((b) => b.amount > b.paid)) first = '';
     } else if (!manual) {
-      const amount = max(0n, e.amount - credit);
-      credit = max(0n, credit - e.amount);
-      if (!amount) continue;
+      const value = max(ZERO, sub(e.amount, credit));
+      credit = max(ZERO, sub(credit, e.amount));
+      if (!value) continue;
       let due = e.date;
       if (e.kind === 'OPEN' || t.eligible.includes(e.kind)) {
         if (t.mode === 'CYCLE') {
@@ -66,32 +79,32 @@ export function obligations(t: Terms, opening: bigint, events: CreditEvent[], re
           due = plusDays(first, t.grace - 1);
         }
       }
-      charge(due, amount);
+      charge(due, value);
     }
   }
-  let debt = bills.reduce((sum, b) => sum + b.amount - b.paid, 0n);
+  let debt = bills.reduce((total, b) => add(total, sub(b.amount, b.paid)), ZERO);
   return bills.map((b) => {
     const minimum = min(
       b.amount,
       reconciled && b.due === t.manual[0]?.due
-        ? BigInt(t.minimum)
-        : max(BigInt(t.minimum), portion(b.amount, t.rate)),
+        ? kopeks(BigInt(t.minimum))
+        : max(kopeks(BigInt(t.minimum)), portion(b.amount, t.rate)),
     );
-    const targets = {
+    const targets: Record<Strategy, Kopeks> = {
       GRACE: b.amount,
       MIN: minimum,
-      FULL: debt + b.paid,
-      FIXED: BigInt(t.fixed),
+      FULL: add(debt, b.paid),
+      FIXED: kopeks(BigInt(t.fixed)),
       PERCENT: portion(b.amount, t.percent),
     };
-    const target = min(debt + b.paid, targets[t.strategy]);
-    const remaining = max(0n, target - b.paid - b.covered);
-    debt = max(0n, debt - b.covered - remaining);
+    const target = min(add(debt, b.paid), targets[t.strategy]);
+    const remaining = max(ZERO, sub(sub(target, b.paid), b.covered));
+    debt = max(ZERO, sub(sub(debt, b.covered), remaining));
     return { ...b, minimum, target, remaining };
   });
 }
 export type Limits = {
-  start: string;
+  start: DateOnly;
   cycle: number;
   period: 'MONTH' | 'CYCLE' | 'DAYS' | 'YEAR' | 'MANUAL' | 'ONCE';
   days: number;
@@ -100,7 +113,7 @@ export type Limits = {
   low: string;
   high: string;
   basis: 'EXCESS' | 'ALL';
-  reset?: string;
+  reset?: DateOnly;
   used?: string;
   applies: string[];
 };
@@ -108,49 +121,51 @@ export type Draw = {
   group: string;
   destination: string;
   offset: number;
-  date?: string;
+  date?: DateOnly;
   kind: 'FIXED' | 'FREE' | 'AVAILABLE' | 'PERCENT' | 'PAYMENT';
   value: string;
   condition: 'FULL' | 'ANY' | 'AMOUNT' | 'NONE';
   threshold: string;
   applyFee: boolean;
 };
-export function allowance(t: Limits, date: string, events: { date: string; amount: bigint }[]) {
+export function allowance(t: Limits, date: DateOnly, events: { date: DateOnly; amount: Kopeks }[]) {
   let start = t.start,
-    next = '';
+    next: DateOnly | '' = '';
   if (t.period === 'MONTH' || t.period === 'YEAR') {
     const month = t.period === 'MONTH';
-    start = month ? date.slice(0, 7) + '-01' : date.slice(0, 4) + '-01-01';
+    start = toDateOnly(month ? date.slice(0, 7) + '-01' : date.slice(0, 4) + '-01-01');
     const d = new Date(start);
     d.setUTCMonth(d.getUTCMonth() + (month ? 1 : 12));
-    next = d.toISOString().slice(0, 10);
+    next = toDateOnly(d.toISOString().slice(0, 10));
   } else if (t.period === 'CYCLE' || t.period === 'DAYS') {
     const period = t.period === 'CYCLE' ? t.cycle : t.days;
     start = plusDays(start, Math.floor(daysBetween(start, date) / period) * period);
     next = plusDays(start, period);
   }
   const reset = t.reset && t.reset >= start && t.reset <= date;
-  const used = events
-    .filter((e) => e.date >= start && e.date <= date && (!reset || e.date > t.reset!))
-    .reduce((s, e) => s + e.amount, reset ? BigInt(t.used ?? '0') : 0n);
-  return { used, free: max(0n, BigInt(t.cap) - used), next };
+  let used = reset ? kopeks(BigInt(t.used ?? '0')) : ZERO;
+  for (const event of events) {
+    if (event.date >= start && event.date <= date && (!reset || event.date > t.reset!))
+      used = add(used, event.amount);
+  }
+  return { used, free: max(ZERO, sub(kopeks(BigInt(t.cap)), used)), next };
 }
 export function drawPlan(
   t: Limits,
   d: Draw,
-  p: { due: string; amount: bigint; paid: bigint; planned: bigint; available: bigint; free: bigint },
+  p: { due: DateOnly; amount: Kopeks; paid: Kopeks; planned: Kopeks; available: Kopeks; free: Kopeks },
 ) {
   const date = d.date || plusDays(p.due, d.offset);
-  const paid = p.paid + (date >= p.due ? p.planned : 0n);
+  const paid = add(p.paid, date >= p.due ? p.planned : ZERO);
   const threshold =
     d.condition === 'FULL'
       ? p.amount
       : d.condition === 'ANY'
-        ? 1n
+        ? kopeks(1n)
         : d.condition === 'AMOUNT'
-          ? BigInt(d.threshold)
-          : 0n;
-  const available = max(0n, p.available);
+          ? kopeks(BigInt(d.threshold))
+          : ZERO;
+  const available = max(ZERO, p.available);
   const value =
     d.kind === 'FREE'
       ? min(available, p.free)
@@ -160,26 +175,26 @@ export function drawPlan(
           ? portion(available, Number(d.value))
           : d.kind === 'PAYMENT'
             ? p.amount
-            : BigInt(d.value);
-  let fee = 0n;
+            : kopeks(BigInt(d.value));
+  let fee = ZERO;
   if (d.applyFee && value > p.free) {
-    fee = max(BigInt(t.low), portion(t.basis === 'ALL' ? value : value - p.free, t.feeRate));
-    if (BigInt(t.high)) fee = min(BigInt(t.high), fee);
+    fee = max(kopeks(BigInt(t.low)), portion(t.basis === 'ALL' ? value : sub(value, p.free), t.feeRate));
+    if (BigInt(t.high)) fee = min(kopeks(BigInt(t.high)), fee);
   }
-  return { date, value, blocked: paid < threshold || !value || value + fee > available, fee };
+  return { date, value, blocked: paid < threshold || !value || add(value, fee) > available, fee };
 }
-type Outstanding = { due: string; amount: bigint; paid: bigint };
-export function estimatedInterest(bills: Outstanding[], date: string, annual: number) {
+type Outstanding = { due: DateOnly; amount: Kopeks; paid: Kopeks };
+export function estimatedInterest(bills: Outstanding[], date: DateOnly, annual: number) {
   const units = bills.reduce(
-    (sum, b) => sum + (b.amount - b.paid) * BigInt(Math.max(0, daysBetween(b.due, date))),
+    (total, b) => total + (b.amount - b.paid) * BigInt(Math.max(0, daysBetween(b.due, date))),
     0n,
   );
-  return (units * BigInt(annual) + 1825000n) / 3650000n;
+  return kopeks((units * BigInt(annual) + 1825000n) / 3650000n);
 }
 export function creditAlerts(
   bills: Outstanding[],
-  date: string,
-  payment: string,
+  date: DateOnly,
+  payment: DateOnly | '',
   reminders: number[],
   grace: number[],
 ) {

@@ -1,6 +1,18 @@
 import { ConflictException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { allowance, drawPlan, plusDays, progress, signed, type Draw } from '@mintyflow/core';
+import {
+  allowance,
+  drawPlan,
+  plusDays,
+  signed,
+  kopeks,
+  toDateOnly,
+  ZERO,
+  type DateOnly,
+  type Draw,
+  type Kopeks,
+} from '@mintyflow/core';
+import { progressOf } from './core-adapters.js';
 import type { Account, Prisma } from './generated/prisma/client.js';
 import type { Policy } from './credit.js';
 import { today } from './schedule.js';
@@ -12,18 +24,18 @@ export type DrawsReport = {
   links: { group: string | null; date: string; amount: string }[];
 };
 type Row = Prisma.OperationGetPayload<{ include: { payments: true } }>;
-const sumPaid = (o: Row, date: string) => o.payments.reduce((s, p) => s + (p.date <= date ? p.amount : 0n), 0n);
-function testRule(t: Policy, d: Draw, p: Row, date: string, available: bigint, free: bigint, actual = false) {
+const sumPaid = (o: Row, date: DateOnly) => o.payments.reduce((s, p) => s + (p.date <= date ? p.amount : 0n), 0n);
+function testRule(t: Policy, d: Draw, p: Row, date: DateOnly, available: bigint, free: bigint, actual = false) {
   return drawPlan(
     t,
     { ...d, date },
     {
-      due: p.due,
-      amount: p.amount,
-      paid: sumPaid(p, date),
-      planned: actual ? 0n : progress(p).outstanding,
-      available,
-      free,
+      due: toDateOnly(p.due),
+      amount: kopeks(p.amount),
+      paid: kopeks(sumPaid(p, date)),
+      planned: actual ? ZERO : progressOf(p).outstanding,
+      available: kopeks(available),
+      free: kopeks(free),
     },
   );
 }
@@ -38,7 +50,7 @@ export async function checkDraw(tx: Tx, row: Row, date: string) {
       where: { group: rule.group, kind: 'TRANSFER_IN', accountId: card.id, purgeAt: null, suspended: false },
       include: { payments: true },
     }));
-  if (!payment || !rule || testRule(t, rule, payment, date, card.limit, BigInt(t.cap), true).blocked)
+  if (!payment || !rule || testRule(t, rule, payment, toDateOnly(date), card.limit, BigInt(t.cap), true).blocked)
     throw new ConflictException();
 }
 export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: Policy) {
@@ -54,22 +66,22 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
   });
   const outgoing = rows.filter((o) => o.kind === 'TRANSFER_OUT' && o.creditKey?.startsWith(prefix));
   const payments = rows.filter((o) => o.accountId === card.id && o.transfer === 'REPAY' && o.group && !o.cancelled);
-  const charges: { date: string; amount: bigint }[] = [],
-    usage: { date: string; amount: bigint }[] = [];
+  const charges: { date: DateOnly; amount: Kopeks }[] = [],
+    usage: { date: DateOnly; amount: Kopeks }[] = [];
   for (const o of rows.filter((r) => !r.suspended && r.accountId === card.id)) {
-    const record = (date: string, amount: bigint) => {
+    const record = (date: DateOnly, amount: Kopeks) => {
       charges.push({ date, amount: signed(o.kind, amount) });
       if (o.kind === 'TRANSFER_OUT' && t.applies.includes(o.creditTransfer ? 'TRANSFER' : 'WITHDRAW'))
         usage.push({ date, amount });
     };
-    for (const p of o.payments) if (p.accountId === card.id) record(p.date, p.amount);
-    if (!o.creditKey?.startsWith(prefix)) record(o.due, progress(o).outstanding);
+    for (const p of o.payments) if (p.accountId === card.id) record(toDateOnly(p.date), kopeks(p.amount));
+    if (!o.creditKey?.startsWith(prefix)) record(toDateOnly(o.due), progressOf(o).outstanding);
   }
   const draws = [];
   const schedule = t.draws
     .map((d) => {
       const payment = payments.find((p) => p.group === d.group);
-      const base = payment?.payments.at(-1)?.date ?? payment?.due ?? t.start;
+      const base = toDateOnly(payment?.payments.at(-1)?.date ?? payment?.due ?? t.start);
       return { d, payment, date: d.date || plusDays(base, d.offset) };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -86,15 +98,19 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
         archivedOn: null,
       },
     });
-    const available = charges.reduce((sum, c) => sum + (c.date <= date ? c.amount : 0n), card.limit + card.balance);
-    const free = t.applies.includes('WITHDRAW') ? allowance(t, date, usage).free : card.limit;
-    const result = payment ? testRule(t, d, payment, date, available, free) : { value: 0n, fee: 0n, blocked: true };
+    const available = kopeks(
+      charges.reduce((sum, c) => sum + (c.date <= date ? c.amount : 0n), card.limit + card.balance),
+    );
+    const free = t.applies.includes('WITHDRAW') ? allowance(t, date, usage).free : kopeks(card.limit);
+    const result = payment
+      ? testRule(t, d, payment, date, available, free)
+      : { value: ZERO, fee: ZERO, blocked: true };
     const { value, fee } = result;
     const blocked = result.blocked || !destination || destination.opening > date || date < card.opening;
     draws.push({ date, blocked, group: d.group, value: String(value), fee: String(fee), over: value > free });
     if (blocked) continue;
     keep.add(creditKey);
-    charges.push({ date, amount: -value - fee });
+    charges.push({ date, amount: kopeks(-(value as bigint) - (fee as bigint)) });
     if (t.applies.includes('WITHDRAW')) usage.push({ date, amount: value });
     const group = old?.group ?? randomUUID();
     const common = {
@@ -133,7 +149,7 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
         // Создания одной группы выполняются по порядку: позиция берётся у первого созданного шага.
         writes.add(async (tx) => {
           const created: { position: bigint } = await tx.operation.create({
-            data: { ...common, ...data, position, kind },
+            data: { ...common, ...data, ...(position !== undefined ? { position } : {}), kind },
             select: { position: true },
           });
           position = created.position;
@@ -146,7 +162,7 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
       writes.add(async (tx) => {
         await tx.operation.updateMany({ where: { group: o.group }, data: { suspended: true } });
       });
-  const { used, free, next } = allowance(t, today(), usage);
+  const { used, free, next } = allowance(t, toDateOnly(today()), usage);
   const report: DrawsReport = {
     draws,
     usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },

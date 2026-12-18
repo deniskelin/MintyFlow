@@ -14,11 +14,13 @@ import {
 } from '@nestjs/common';
 import { Access, AuthGuard, field } from './access.js';
 import { dateOnly } from './accounts.js';
-import { signed, progress } from '@mintyflow/core';
+import { signed, kopeks } from '@mintyflow/core';
+import { progressOf } from './core-adapters.js';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
 import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
+import type { Kopeks } from '@mintyflow/core';
 
 export function amount(body: unknown) {
   const text = field(body, 'amount');
@@ -26,11 +28,17 @@ export function amount(body: unknown) {
   return BigInt(text);
 }
 export function remainder(
-  op: Parameters<typeof progress>[0] & { due: string },
-  value: bigint,
+  op: {
+    amount: bigint;
+    closed: boolean;
+    cancelled?: boolean;
+    due: string;
+    payments: readonly { amount: bigint }[];
+  },
+  value: Kopeks | bigint,
   body: Record<string, unknown>,
 ) {
-  const { paid, outstanding } = progress(op);
+  const { paid, outstanding } = progressOf(op);
   if (!outstanding || (body.expectedPaid ?? '0') !== String(paid)) throw new ConflictException();
   const choice = body.remainder ?? 'FINISH';
   if (choice !== 'FINISH' && choice !== 'KEEP' && choice !== 'MOVE') throw new BadRequestException();
@@ -67,11 +75,13 @@ async function splitsFor(
 ) {
   if (input === undefined || (Array.isArray(input) && !input.length)) return [];
   if (!Array.isArray(input) || input.length < 2 || input.length > 50 || categoryId) throw new BadRequestException();
-  const parts = input.map((part) => {
+  const items = input as unknown[];
+  const parts = items.map((part) => {
     if (!part || typeof part !== 'object') throw new BadRequestException();
-    const id = reference(part, 'categoryId');
+    const record = part as Record<string, unknown>;
+    const id = reference(record, 'categoryId');
     if (!id) throw new BadRequestException();
-    return { categoryId: id, amount: amount(part) };
+    return { categoryId: id, amount: amount(record) };
   });
   const ids = parts.map((p) => p.categoryId);
   if (new Set(ids).size !== ids.length || parts.reduce((s, p) => s + p.amount, 0n) !== total)
@@ -129,7 +139,7 @@ export async function balanceAt(tx: Prisma.TransactionClient, account: Account, 
     where: { accountId, date: { lte: date }, operation: { purgeAt: null } },
     select: { amount: true, operation: { select: { kind: true } } },
   });
-  return payments.reduce((sum, p) => sum + signed(p.operation.kind, p.amount), account.balance);
+  return payments.reduce((sum, p) => sum + signed(p.operation.kind, kopeks(p.amount)), account.balance);
 }
 
 export async function createOperation(
@@ -173,7 +183,9 @@ export async function createOperation(
       name,
       comment,
       accountId,
-      payments: closed && accountId ? { create: { accountId, amount: value, date: planned, authorId } } : undefined,
+      ...(closed && accountId
+        ? { payments: { create: { accountId, amount: value, date: planned, authorId } } }
+        : {}),
     },
     select: { id: true },
   });
@@ -283,7 +295,7 @@ export class OperationsController {
       if (!operation) throw new NotFoundException();
       if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
       const next = remainder(operation, value, body);
-      if (operation.kind === 'REFUND' && value > progress(operation).outstanding) throw new BadRequestException();
+      if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding) throw new BadRequestException();
       const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
       if (!accountId) throw new BadRequestException();
       await tx.operation.update({
@@ -310,7 +322,7 @@ export class OperationsController {
       });
       if (!op) throw new NotFoundException();
       if (op.group) throw new BadRequestException();
-      remainder(op, 0n, body);
+      remainder(op, kopeks(0n), body);
       await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
     });
   }
@@ -333,13 +345,13 @@ export class OperationsController {
       });
       if (!op) throw new NotFoundException();
       const reserved = op.refunds.reduce((sum, r) => {
-        const { paid, outstanding } = progress(r);
+        const { paid, outstanding } = progressOf(r);
         return sum + paid + outstanding;
       }, 0n);
-      if (value + reserved > progress(op).paid) throw new BadRequestException();
+      if (value + reserved > progressOf(op).paid) throw new BadRequestException();
       const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
       if (body.cancelRemainder === true) {
-        remainder(op, 0n, body);
+        remainder(op, kopeks(0n), body);
         await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
       }
       return tx.operation.create({

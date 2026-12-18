@@ -2,19 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { canUseKey, keyLogin, request } from './security';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
-
-interface Device {
-  id: string;
-  deviceName: string | null;
-  trustedUntil: string | null;
-  createdAt: string;
-}
-
-interface DeviceList {
-  current: string;
-  devices: Device[];
-  totp: boolean;
-}
+import { parseResponse } from './api';
+import { deviceListSchema, trustedSessionSchema, unlockErrorSchema, type DeviceList } from './contracts';
 
 export function Devices({ back, onChange }: { back: () => void; onChange: () => void }) {
   const [list, setList] = useState<DeviceList>();
@@ -23,7 +12,7 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
   const [busy, setBusy] = useState(false);
   async function load() {
     try {
-      setList(await request('devices'));
+      setList(await request('devices', deviceListSchema));
     } catch {
       setError(ru.connectionError);
     }
@@ -36,7 +25,7 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
     setBusy(true);
     setError('');
     try {
-      await request('devices/revoke', { id });
+      await request('devices/revoke', null, { id });
       await load();
     } catch {
       setError(ru.connectionError);
@@ -54,7 +43,7 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
     setBusy(true);
     setError('');
     try {
-      await request('devices/trust', {
+      await request('devices/trust', trustedSessionSchema, {
         name,
         pin,
         password,
@@ -196,7 +185,7 @@ export function Locked({ refresh, logout }: { refresh: () => void; logout: () =>
       });
       if (result.ok) refresh();
       else if (result.status === 401) {
-        const { remaining } = await result.json();
+        const { remaining } = await parseResponse(result, unlockErrorSchema);
         if (remaining > 0) setError(ru.failedPin + ' ' + remaining);
         else refresh();
       } else setError(ru.connectionError);

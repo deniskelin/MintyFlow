@@ -16,7 +16,7 @@
 | `docs`                                                                     | Описание продукта, архитектура и решения                                   |
 | `.github/workflows`                                                        | Проверки и выпуск релизов                                                  |
 
-В корне располагаются `compose.yaml`, `compose.dev.yaml`, `mise.toml`, `.env.example`, `pnpm-workspace.yaml`, `AGENTS.md` и `README.md`.
+В корне располагаются `compose.yaml`, `compose.dev.yaml`, `mise.toml`, `.env.example`, `pnpm-workspace.yaml`, `AGENTS.md` и `README.md`. Соглашения о типах, контрактах API и проверках типов описаны в [спецификации типобезопасности](type-safety.md).
 
 ## От требования до релиза
 
@@ -39,7 +39,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run doctor`                                                                            | Git, Docker и Compose, Node.js, mise, gh, свободное место, `.env`, конфигурация Compose и локальный порт                                                                        |
 | `mise run check`                                                                             | Compose-конфигурации, линтеры, проверка SHA GitHub Actions, тесты API и ядра, серверные сценарии, резервные копии и модульные тесты скриптов                                    |
 | `mise run lint`                                                                              | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma, включая скрипты `infrastructure/checks` и `infrastructure/release`                                 |
-| `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, Vitest через Caddy и отсутствие расхождений схемы с Prisma                               |
+| `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, тесты ядра и контрактов, Vitest через Caddy и отсутствие расхождений схемы с Prisma          |
 | `mise run test-e2e`                                                                          | Браузерные сценарии Playwright (требуется `pnpm install` и браузер Chromium)                                                                                                    |
 | `mise run test-local`                                                                        | Проверка запущенной локальной установки: API, БД, версия, интерфейс, PWA и финансовый сценарий в изолированной учётной записи                                                   |
 | `mise run test-production`                                                                   | Проверка продакшена: TLS, перенаправление HTTP, API, БД, версия, интерфейс, PWA и финансовый сценарий изолированного аккаунта                                                   |

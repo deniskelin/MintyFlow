@@ -3,11 +3,19 @@ import { Dialog, finance, kopecks, rubles } from './finance';
 import { ru } from './ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
+import { idResponse } from './contracts';
+import { formStrings } from './api';
 
 export type Seed = Pick<
   Entry,
   'name' | 'kind' | 'accountId' | 'categoryId' | 'comment' | 'amount' | 'tags' | 'splits'
-> & { from?: string; to?: string; fee?: string; interest?: string; feeAccount?: string };
+> & {
+  from?: string | null | undefined;
+  to?: string | null | undefined;
+  fee?: string | null | undefined;
+  interest?: string | null | undefined;
+  feeAccount?: string | null | undefined;
+};
 export type Template = { id: string; name: string; data: Seed };
 export function tags(text: string) {
   return text
@@ -16,9 +24,9 @@ export function tags(text: string) {
     .filter(Boolean);
 }
 export function splitValues(form: FormData, total: string) {
-  const ids = form.getAll('splitCategory');
-  const amounts = form.getAll('splitAmount');
-  const parts = ids.map((categoryId, i) => ({ categoryId, amount: kopecks(String(amounts[i])) }));
+  const ids = formStrings(form, 'splitCategory');
+  const amounts = formStrings(form, 'splitAmount');
+  const parts = ids.map((categoryId, i) => ({ categoryId, amount: kopecks(amounts[i] ?? '') }));
   if (
     ids.length &&
     (new Set(ids).size !== ids.length ||
@@ -34,8 +42,8 @@ export function Classification({
   recurring = false,
 }: {
   item: Portfolio;
-  seed?: Seed;
-  recurring?: boolean;
+  seed?: Seed | undefined;
+  recurring?: boolean | undefined;
 }) {
   const [count, resize] = useState(seed?.splits.length ?? 0);
   const categories = item.categories.filter((c) => !c.archived);
@@ -122,7 +130,7 @@ export function Reuse({
   async function store() {
     working(true);
     try {
-      await finance('/' + row.portfolioId + '/operations/' + row.id + '/template', { name });
+      await finance('/' + row.portfolioId + '/operations/' + row.id + '/template', idResponse, { name });
       saved(row.date);
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
@@ -191,14 +199,14 @@ export function Batch({
     working(true);
     try {
       const days = Number(data.days || 0);
-      await finance('/' + item.id + '/operations/batch', {
+      await finance('/' + item.id + '/operations/batch', null, {
         ...data,
         action,
         days,
         allowNegative: error === ru.negativeWarning,
         items: selected.map(({ id, date, paid, accountId }) => ({ id, date, paid, accountId })),
       });
-      saved(new Date(Date.parse(selected[0].date) + days * 86400000).toISOString().slice(0, 10));
+      saved(new Date(Date.parse(selected[0]!.date) + days * 86400000).toISOString().slice(0, 10));
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
       working(false);
@@ -319,7 +327,7 @@ export function Templates({
   const [error, report] = useState('');
   async function drop(id: string) {
     try {
-      await finance('/' + item.id + '/operations/templates/' + id + '/remove', {});
+      await finance('/' + item.id + '/operations/templates/' + id + '/remove', null, {});
       reload();
       close();
     } catch {

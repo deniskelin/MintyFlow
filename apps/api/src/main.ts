@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
 import { APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import { PlanReadInterceptor } from './plan-read.js';
+import { ContractsInterceptor } from './contracts.js';
 import { Database } from './database.js';
 import { AuthController } from './auth.js';
 import { Access } from './access.js';
@@ -71,7 +72,12 @@ class HealthController {
     TelegramInternalController,
     TelegramAuthController,
   ],
-  providers: [Database, Access, { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor }],
+  providers: [
+    Database,
+    Access,
+    { provide: APP_INTERCEPTOR, useClass: ContractsInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor },
+  ],
 })
 class AppModule {}
 

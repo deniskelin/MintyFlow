@@ -29,8 +29,8 @@ import { validTimezone } from './timezone.js';
 
 function eventsOverrides(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
-  return Object.values(raw).some(
-    (item) => item && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).length > 0,
+  return Object.values(raw as Record<string, unknown>).some(
+    (item) => !!item && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).length > 0,
   );
 }
 

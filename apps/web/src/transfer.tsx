@@ -7,13 +7,15 @@ import type { Portfolio } from './workspace';
 import { Reuse, tags, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RemainderOptions } from './remainder';
 import { DatePicker } from './date-picker';
+import { groupResponse } from './contracts';
+import { formValues } from './api';
 
 type Props = {
-  seed?: Seed;
+  seed?: Seed | undefined;
   copy: (data: Seed) => void;
   portfolios: Portfolio[];
   initial: string;
-  row?: Entry;
+  row?: Entry | undefined;
   date: string;
   close: () => void;
   saved: (date: string) => void;
@@ -66,7 +68,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
     ? !row.actual &&
       parts.some((l) => l.kind === 'TRANSFER_IN') &&
       parts.some((l) => l.kind === 'TRANSFER_OUT') &&
-      parts.every((l) => lookup(l.accountId)?.editable)
+      parts.every((l) => !!l.accountId && lookup(l.accountId)?.editable)
     : candidates.length >= 2;
   const name = row?.detached
     ? row.kind === 'TRANSFER_IN'
@@ -75,11 +77,11 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
     : ru.transferTypes[transfer];
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const values = formValues(new FormData(event.currentTarget));
     setBusy(true);
     try {
       const money = (key: string) => kopecks(String(values[key] || '0'));
-      await finance('/transfers' + (row ? '/' + row.group + '/confirm' : ''), {
+      await finance('/transfers' + (row ? '/' + row.group + '/confirm' : ''), groupResponse, {
         ...values,
         tags: tags(String(values.tags ?? '')),
         expectedPaid: row?.paid,
@@ -116,7 +118,8 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             <Progress row={row} />
             {parts.map((p) => (
               <p key={p.kind}>
-                {ru.legs[p.kind]} · {lookup(p.accountId)?.label} · {rubles(p.delta)}
+                {ru.legs[p.kind as keyof typeof ru.legs]} · {p.accountId ? lookup(p.accountId)?.label : ''} ·{' '}
+                {rubles(p.delta)}
               </p>
             ))}
             {row.actual && (
@@ -272,7 +275,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
         )}
-        {row && original && recipient && parts.every((p) => lookup(p.accountId)?.editable) && (
+        {row && original && recipient && parts.every((p) => !!p.accountId && lookup(p.accountId)?.editable) && (
           <Reuse
             row={row}
             saved={saved}
@@ -282,7 +285,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                 ...row,
                 from: original.id,
                 to: recipient.accountId,
-                feeAccount: fee?.accountId,
+                feeAccount: fee?.accountId ?? null,
                 fee: fee?.delta.replace('-', ''),
                 interest: interest?.delta.replace('-', ''),
               })

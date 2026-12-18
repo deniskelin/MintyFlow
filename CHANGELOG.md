@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.10.0](https://github.com/deniskelin/MintyFlow/compare/v1.9.0...v1.10.0) (2026-12-18)
+
+
+### Features
+
+* **planning:** снимки плана, закрытие месяца и действия из Telegram ([#189](https://github.com/deniskelin/MintyFlow/issues/189)) ([cde2015](https://github.com/deniskelin/MintyFlow/commit/cde2015ab521e59b3a9432018fc68010a960be32))
+* **scenarios:** сценарии изменений будущего плана ([#190](https://github.com/deniskelin/MintyFlow/issues/190)) ([8a08790](https://github.com/deniskelin/MintyFlow/commit/8a08790de1661d4499bc43ea6381a58932fe0d26))
+
+
+### Bug Fixes
+
+* **types:** закрепить приоритет ошибок и бюджет веб-сборки ([#184](https://github.com/deniskelin/MintyFlow/issues/184)) ([a7919d4](https://github.com/deniskelin/MintyFlow/commit/a7919d45e993a983e1966a7102d3967b6a43f21d))
+
 ## [1.9.0](https://github.com/deniskelin/MintyFlow/compare/v1.8.1...v1.9.0) (2026-12-18)
 
 

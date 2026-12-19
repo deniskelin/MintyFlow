@@ -1,8 +1,6 @@
 name: Мониторинг MintyFlow
 
 on:
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +13,7 @@ concurrency:
 
 jobs:
   monitor:
-    if: github.repository == 'deniskelin/MintyFlow' && github.event.repository.private
+    if: github.repository == 'deniskelin/MintyFlow'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

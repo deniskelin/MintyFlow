@@ -1,9 +1,6 @@
 name: Продакшен MintyFlow
 
 on:
-  workflow_run:
-    workflows: ['Выпуск MintyFlow']
-    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -21,12 +18,8 @@ concurrency:
 jobs:
   release:
     if: >-
-      github.repository == 'deniskelin/MintyFlow' && github.event.repository.private &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.path == '.github/workflows/release.yml'))
+      github.repository == 'deniskelin/MintyFlow' &&
+      github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.check.outputs.tag }}
@@ -36,7 +29,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.tag }}
-          REVISION: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           if [[ "$REQUESTED" == preflight ]]; then
@@ -45,15 +37,11 @@ jobs:
           fi
           repo="repos/$GITHUB_REPOSITORY"
           tag=$(gh api "$repo/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | sed -n '1p')
-          if [[ -z "$tag" && -z "$REQUESTED" ]]; then exit 0; fi
+          if [[ -z "$tag" ]]; then exit 0; fi
           [[ "$tag" =~ ^v[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$tag" == "$(gh api "$repo/releases/latest" --jq .tag_name)" ]]
+          [[ "$REQUESTED" == "$tag" ]]
           sha=$(gh api "$repo/commits/$tag" --jq .sha)
-          if [[ -n "$REQUESTED" ]]; then
-            [[ "$REQUESTED" == "$tag" ]]
-          elif [[ "$REVISION" != "$sha" ]]; then
-            exit 0
-          fi
           [[ "$(gh api "$repo/compare/$sha...main" --jq .merge_base_commit.sha)" == "$sha" ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"

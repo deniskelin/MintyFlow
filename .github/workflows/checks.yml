@@ -7,8 +7,11 @@ on:
         type: string
         required: false
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'version.txt'
+      - '.release-please-manifest.json'
 
 permissions:
   contents: read

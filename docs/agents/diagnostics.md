@@ -21,7 +21,7 @@
 
 ## Windows Git и worktree
 
-- Новую задачу ведите в отдельной worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуального `origin/main`: `mise run worktree -- opencode/<задача>` (делает `git fetch origin main` и создаёт worktree) или вручную `git fetch origin main`, затем `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Список копий — `git worktree list`. Не меняйте чужие worktree и основную копию. После слияния PR удалите worktree (`git worktree remove .worktrees/<задача>`) и ветку.
+- Новую задачу ведите в отдельной worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуального `origin/main`: `mise run worktree -- opencode/<задача>` (делает `git fetch origin main` и создаёт worktree) или вручную `git fetch origin main`, затем `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Список копий — `git worktree list`. Не меняйте чужие worktree и основную копию. После слияния PR удалите worktree (`git worktree remove .worktrees/<задача>`) и ветку; записи `prunable`, оставшиеся от уже удалённых каталогов, очистите через `git worktree prune`.
 - Сессию агента открывайте из корня репозитория или worktree: проверьте `git rev-parse --show-toplevel` и наличие `AGENTS.md` в контексте. Если сессия открыта выше репозитория (например, в родительском workspace с вложенным `MintyFlow-2`), перейдите в корень репозитория/worktree или добавьте в родительский workspace короткий указатель на `MintyFlow-2/AGENTS.md`, не дублируя правила.
 - Перед началом работы в уже выданной worktree проверьте базу: `git fetch origin main` и `git log --oneline HEAD..origin/main`. Если ветка отстала от `origin/main`, создайте ветку задачи от актуального `origin/main` или перенесите свои коммиты через `git rebase origin/main`; не начинайте изменения на устаревшей базе.
 - `.env` не входит в Git и отсутствует в новой worktree. Если основная копия использует зеркала, перенесите в `.env` worktree только несекретные `NODE_IMAGE`, `CADDY_IMAGE`, `NPM_REGISTRY`, `PRISMA_ENGINES_MIRROR`; не копируйте секреты, `COMPOSE_PROFILES` и пароли.
@@ -87,6 +87,7 @@
 - После изменений в `main` [Release Please](../../release-please-config.json) обновляет релизный PR по Conventional Commits. Файлы `.release-please-manifest.json` и `version.txt` должны совпадать с тегом `vX.Y.Z`. Заголовок PR проверяется workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml).
 - У релизного PR от release-please workflow проверок может остаться в `action_required` или завершиться без job: PR создан `GITHUB_TOKEN`. Это не ошибка кода; ориентируйтесь на зелёные проверки исходного PR и push в `main`, а workflow выпуска заново запускает `verify` на коммите тега. Если проверки release-please PR нужно всё же запустить, найдите run и одобрите его: `gh api -X POST repos/deniskelin/MintyFlow/actions/runs/<run-id>/approve`, затем `gh pr checks <номер> --watch`.
 - В настройках репозитория разрешён только squash-мерж (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`): один PR даёт один Convention-коммит в `main`, и release-please не дублирует запись в `CHANGELOG.md` из-за заголовка PR в теле merge-коммита. Слияние выполняйте через `gh pr merge --squash --delete-branch`; после релиза проверяйте, что новые записи журнала не продублированы.
+- Статус выпуска и продакшена смотрите штатными командами: `mise run release-status` показывает последний релиз (и наличие `images.txt`), черновики, статусы запусков `release.yml`/`production.yml` и предупреждение о расхождении локальной версии; `mise run production-status` добавляет проверку продакшена. Не собирайте те же сведения вручную через несколько `gh run list`/`gh run view`, а если локальная рабочая копия отстаёт от `origin/main`, сверяйте чек-лист выпуска с `git show origin/main:docs/development.md`.
 - Слияние релизного PR запускает [«Выпуск MintyFlow»](../../.github/workflows/release.yml): создаётся тег и черновик, проверяется точный коммит из `main` и совпадение версии, выполняются проверки, затем публикуются три образа, загружается `images.txt`, и только после этого черновик становится стабильным GitHub Release. После успешного выпуска запускается продакшен.
 - Если релизный PR не появляется, проверьте журнал workflow выпуска и разрешение Actions создавать Pull Request, а также соответствие коммитов Conventional Commits.
 - Если публикация прервалась после создания черновика и тега, устраните причину и запустите «Выпуск MintyFlow» вручную (`workflow_dispatch`) из `main`, указав тег черновика. Повторный запуск проверяет тот же коммит. Не перемещайте тег и не публикуйте черновик вручную.
@@ -97,7 +98,7 @@
 
 - Длинные API/Playwright-команды направляйте в файл и читайте только хвост или ошибки: `pnpm --filter @mintyflow/api test:integration > .local/api-test.log 2>&1`, затем `Get-Content .local/api-test.log -Tail 80` или `Select-String -Path .local/api-test.log -Pattern 'FAIL|Error|AssertionError'`.
 - В PowerShell не оборачивайте многоминутный Playwright в `... | Select-Object -Last N`: вывод буферизуется до конца процесса и создаёт впечатление зависания. Запускайте в файл с построчным выводом: `pnpm exec playwright test e2e/offline.spec.mjs --reporter=line > .local/e2e.log 2>&1`; сначала полезно прогнать точечный сценарий через `-g "..."`, затем полный набор.
-- Для CI используйте `gh run view <run-id> --log-failed` или `gh run view <run-id> --json jobs`; ожидание — `gh run watch <run-id> --exit-status --compact --interval 30`, иначе каждые 20 секунд печатается полный список шагов. Можно перенаправить вывод в `.local/run-watch.log` и читать хвост после завершения.
+- Для CI используйте `gh run view <run-id> --log-failed` или `gh run view <run-id> --json jobs`; ожидание — `gh run watch <run-id> --exit-status --compact --interval 30`, иначе каждые 20 секунд печатается полный список шагов. Можно перенаправить вывод в `.local/run-watch.log` и читать хвост после завершения. Длинный релиз может идти дольше лимита ожидания, а `gh run watch` иногда завершается сетевым `unexpected EOF` с ненулевым кодом даже при успешном workflow — это не вердикт: подтверждайте итог через `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`.
 - Не выводите секреты, токены и содержимое `.env`; временные файлы и контейнеры удаляйте. Быстрый локальный контур без Docker — `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (см. [разработку](../development.md#быстрые-локальные-проверки-без-docker)).
 
 ## Разбор merge-конфликтов
@@ -121,7 +122,8 @@
 | Passkey не предлагается | Нужен HTTPS с доменным именем и корректный `WEBAUTHN_RP_ID`; см. [deployment.md](../deployment.md#ключи-доступа-и-второй-фактор) |
 | Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../deployment.md#резервные-копии) |
 | Preflight продакшена не проходит | Смотрите `gh run view <id> --log-failed`, сверяйте `docs/production.md`; не выводите секреты |
-| `git worktree remove` не удаляет каталог | Закройте процессы, держащие файлы, и повторите; при необходимости удалите каталог после `git worktree prune` |
+| `gh run watch` завершился `unexpected EOF` или по таймауту, хотя workflow идёт/успешен | Не считайте это вердиктом: проверьте `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`; длинный watch перенаправляйте в `.local/run-watch.log` |
+| `git worktree list` показывает `prunable` или `git worktree remove` не удаляет каталог | Если каталог уже удалён — `git worktree prune`; если файлы заняты — закройте процессы, держащие файлы, и повторите |
 | Порт `14173` или проект `mintyflow-e2e` занят другим агентом | Задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` для `pnpm e2e`; адрес и `APP_ORIGIN` подставятся автоматически |
 | Production workflow пропустил деплой после релиза | Проверьте, что во время выпуска в `main` не сливались посторонние PR; после окончания выпуска запустите `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z` |
 | Не удалось запустить workflow через `workflow_dispatch` | Workflow должен существовать на default-ветке (`main`); для генерации Linux-эталонов используйте `visual-baselines.yml` с входом `branch` |
@@ -136,15 +138,22 @@ mise run worktree -- opencode/<задача>
 mise run status
 mise run logs
 mise run doctor
+mise run release-status
+mise run production-status
 pnpm check:fast
 docker compose ls
 docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml logs
+gh pr list --state open --limit 20 --json number,title,headRefName,mergeStateStatus
+gh pr view <pr> --json state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup
+gh issue list --state open --limit 50 --json number,title
 gh run list --limit 10
 gh run view <run-id> --log-failed
 gh run watch <run-id> --exit-status --compact --interval 30
 gh pr checks <pr> --watch
 gh release view <tag>
 ```
+
+Для статуса запрашивайте только нужные поля `--json` (например, `number,title,state,headRefName,mergeStateStatus`), а `body`, `files` и `commits` — только когда они действительно нужны: полные ответы `gh` заметно раздувают контекст.
 
 Для ожидания проверок и релизов используйте `gh run watch --compact` и `gh pr checks --watch`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API. Длинные локальные команды перенаправляйте в `.local/*.log` и читайте только хвост или ошибки (см. [локальные проверки и логи](#локальные-проверки-и-логи)).
 

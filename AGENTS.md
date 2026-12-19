@@ -12,7 +12,7 @@
 
 - Разработка, соглашения, локальные команды и TDD: [docs/development.md](docs/development.md).
 - Тестирование: `mise run lint`, `mise run test`, `pnpm e2e`, `mise run test-backup`; без Docker доступны `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local`. Назначение проверок и команды — в разделе [«Проверки Pull Request»](docs/development.md#проверки-pull-request).
-- Выпуск версии: [docs/development.md#выпуск-версии](docs/development.md#выпуск-версии) и [docs/production.md#политика-выпуска](docs/production.md#политика-выпуска).
+- Выпуск версии: [docs/development.md#выпуск-версии](docs/development.md#выпуск-версии) и [docs/production.md#политика-выпуска](docs/production.md#политика-выпуска); статус и проверка после деплоя — `mise run release-status` и `mise run production-status`.
 - Две среды: локальная установка и разработка — [docs/deployment.md](docs/deployment.md#локальная-сборка) и [README.md](README.md); продакшен — [docs/production.md](docs/production.md).
 - Диагностика и типичные сбои: [docs/agents/diagnostics.md](docs/agents/diagnostics.md).
 - Дорожная карта: [docs/roadmap.md](docs/roadmap.md).

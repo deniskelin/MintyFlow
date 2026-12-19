@@ -370,8 +370,8 @@ model Operation {
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  authorId    String    @db.Uuid
-  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  authorId    String?   @db.Uuid
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
   kind        OperationKind
   group       String?    @db.Uuid
   transfer    String?
@@ -406,8 +406,8 @@ model RecurringSeries {
   id String @id @default(uuid()) @db.Uuid
   portfolioId String @db.Uuid
   portfolio Portfolio @relation(fields:[portfolioId],references:[id],onDelete:Cascade)
-  authorId String @db.Uuid
-  author User @relation(fields:[authorId],references:[id],onDelete:Restrict)
+  authorId String? @db.Uuid
+  author User? @relation(fields:[authorId],references:[id],onDelete:SetNull)
   schedule Json
   versions Json
   pauses Json @default("[]")
@@ -423,8 +423,8 @@ model OperationChange {
   id BigInt @id @default(autoincrement())
   operationId String @db.Uuid
   operation Operation @relation(fields:[operationId],references:[id],onDelete:Cascade)
-  authorId String @db.Uuid
-  author User @relation(fields:[authorId],references:[id],onDelete:Restrict)
+  authorId String? @db.Uuid
+  author User? @relation(fields:[authorId],references:[id],onDelete:SetNull)
   previous Json
   current Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -435,8 +435,8 @@ model PlanSnapshot {
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  authorId    String    @db.Uuid
-  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  authorId    String?   @db.Uuid
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
   name        String
   asOf        String    @db.Char(10)
   through     String    @db.Char(10)
@@ -452,8 +452,8 @@ model PlanScenario {
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  authorId    String    @db.Uuid
-  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  authorId    String?   @db.Uuid
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
   name        String
   changes     Json      @default("[]")
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
@@ -488,8 +488,8 @@ model Payment {
   operation   Operation @relation(fields: [operationId], references: [id], onDelete: Cascade)
   accountId   String    @db.Uuid
   account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  authorId    String    @db.Uuid
-  author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  authorId    String?   @db.Uuid
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
   date        String    @db.Char(10)
   amount      BigInt
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)

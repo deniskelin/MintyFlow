@@ -32,6 +32,7 @@ import { envelopeTests } from './envelopes';
 import { goalTests } from './goals';
 import { telegramTests } from './telegram';
 import { telegramActionTests } from './telegram-actions';
+import { dangerTests } from './danger';
 import { json, jsonObject, post as postJson } from './http';
 
 const origin = 'http://web:8080';
@@ -96,6 +97,7 @@ envelopeTests(() => sessionCookie(responses.find((r) => r.ok)!));
 goalTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramActionTests(() => sessionCookie(responses.find((r) => r.ok)!));
+dangerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

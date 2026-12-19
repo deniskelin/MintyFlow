@@ -1,0 +1,272 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { parseResponse } from './api';
+import { timezoneResponseSchema } from './contracts';
+import { CredentialsForm } from './credentials-form';
+import { AdminSettings } from './admin-settings';
+import { DangerZone } from './danger-zone';
+import { Devices } from './devices';
+import { useInstall } from './install';
+import { ru } from './ru';
+import { Security } from './security';
+import { TelegramSettingsPanel } from './telegram';
+import { TimezoneSelect } from './timezone-select';
+import './settings.css';
+
+type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'admin' | 'danger';
+
+type SettingsUser = {
+  id: string;
+  email: string | null;
+  isAdmin: boolean;
+  timezone: string;
+};
+
+function mobileLayout() {
+  return window.matchMedia('(max-width: 859px)').matches;
+}
+
+function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => Promise<void> }) {
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/auth/timezone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timezone: values.timezone }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => null);
+        throw new Error(
+          body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
+            ? body.message
+            : ru.connectionError,
+        );
+      }
+      await parseResponse(response, timezoneResponseSchema);
+      setMessage(ru.timezoneSaved);
+      await onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="timezone-form" onSubmit={submit}>
+      <label>
+        {ru.timezone}
+        <TimezoneSelect value={timezone} />
+      </label>
+      <small className="tg-hint">{ru.timezoneHint}</small>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="success" role="status">
+          {message}
+        </p>
+      )}
+      <button className="secondary" disabled={busy}>
+        {busy ? ru.wait : ru.timezoneSave}
+      </button>
+    </form>
+  );
+}
+
+function AccountSection({
+  user,
+  trust,
+  busy,
+  error,
+  onCredentials,
+  onLock,
+  onLogout,
+  refresh,
+}: {
+  user: SettingsUser;
+  trust: boolean;
+  busy: boolean;
+  error: string;
+  onCredentials: () => void;
+  onLock: () => void;
+  onLogout: () => void;
+  refresh: () => Promise<void>;
+}) {
+  return (
+    <section className="security settings-account">
+      <h1>{ru.settingsAccount}</h1>
+      <p className="email">{user.email ?? ru.telegramAccount}</p>
+      <TimezoneForm timezone={user.timezone} onSaved={refresh} />
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {!user.email && (
+        <button className="secondary key-login" onClick={onCredentials}>
+          {ru.telegramAddCredentials}
+        </button>
+      )}
+      {trust && (
+        <button data-end-session disabled={busy} onClick={onLock}>
+          {ru.lock}
+        </button>
+      )}
+      <button data-end-session className="plain" disabled={busy} onClick={onLogout}>
+        {ru.logout}
+      </button>
+    </section>
+  );
+}
+
+export function Settings({
+  user,
+  trust,
+  busy,
+  error,
+  refresh,
+  lock,
+  logout,
+  onClose,
+  onDeleted,
+  children,
+}: {
+  user: SettingsUser;
+  trust: boolean;
+  busy: boolean;
+  error: string;
+  refresh: () => Promise<void>;
+  lock: () => Promise<void>;
+  logout: () => Promise<void>;
+  onClose: () => void;
+  onDeleted: () => Promise<void> | void;
+  children: ReactNode;
+}) {
+  const install = useInstall();
+  const [section, setSection] = useState<Section | null>(() => (mobileLayout() ? null : 'account'));
+  const [credentials, setCredentials] = useState(false);
+
+  useEffect(() => {
+    if (!user.isAdmin && section === 'admin') setSection('account');
+  }, [user.isAdmin, section]);
+
+  const sections: { key: Section; label: string }[] = [
+    { key: 'account', label: ru.settingsAccount },
+    { key: 'security', label: ru.security },
+    { key: 'devices', label: ru.devices },
+    { key: 'telegram', label: ru.telegram },
+    { key: 'app', label: ru.settingsApp },
+    ...(user.isAdmin ? [{ key: 'admin' as const, label: ru.settingsAdmin }] : []),
+    { key: 'danger', label: ru.dangerZone },
+  ];
+
+  function back() {
+    setCredentials(false);
+    setSection(mobileLayout() ? null : 'account');
+  }
+
+  let content: ReactNode;
+  if (credentials) {
+    content = (
+      <section className="security">
+        <CredentialsForm
+          title={ru.telegramCredentialsTitle}
+          hint={ru.telegramCredentialsHint}
+          onSaved={async () => {
+            await refresh();
+            setCredentials(false);
+          }}
+          onCancel={() => setCredentials(false)}
+        />
+      </section>
+    );
+  } else if (section === null || section === 'account') {
+    content = (
+      <AccountSection
+        user={user}
+        trust={trust}
+        busy={busy}
+        error={error}
+        onCredentials={() => setCredentials(true)}
+        onLock={() => void lock()}
+        onLogout={() => void logout()}
+        refresh={refresh}
+      />
+    );
+  } else if (section === 'security') {
+    content = <Security back={back} />;
+  } else if (section === 'devices') {
+    content = (
+      <Devices
+        back={back}
+        onChange={() => {
+          setCredentials(false);
+          setSection('account');
+          void refresh();
+        }}
+      />
+    );
+  } else if (section === 'telegram') {
+    content = (
+      <TelegramSettingsPanel user={{ id: user.id, email: user.email }} back={back} refreshSession={refresh} />
+    );
+  } else if (section === 'app') {
+    content = (
+      <section className="security settings-app">
+        <h1>{ru.settingsApp}</h1>
+        {install}
+        {children}
+      </section>
+    );
+  } else if (section === 'admin') {
+    content = <AdminSettings currentUserId={user.id} refreshSession={refresh} />;
+  } else {
+    content = <DangerZone onClose={onClose} onDeleted={onDeleted} />;
+  }
+
+  return (
+    <section className="settings-page">
+      <div className="settings-top">
+        <h1>{ru.settingsTitle}</h1>
+        <button className="secondary settings-close" onClick={onClose}>
+          {ru.settingsBackToWorkspace}
+        </button>
+      </div>
+      <div className="settings-shell" data-section={section ?? 'none'}>
+        <nav className="settings-nav" aria-label={ru.settingsTitle}>
+          {sections.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-current={section === item.key ? 'true' : undefined}
+              onClick={() => {
+                setCredentials(false);
+                setSection(item.key);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-content">
+          {section !== null && !['security', 'devices', 'telegram'].includes(section) && (
+            <button type="button" className="plain settings-back" onClick={back}>
+              {ru.settingsSectionsBack}
+            </button>
+          )}
+          {content}
+        </div>
+      </div>
+    </section>
+  );
+}

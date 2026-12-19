@@ -58,10 +58,10 @@ export type Policy = Terms &
     draws: Draw[];
     source: string | null;
     planning: 'AUTO' | 'OFFER' | 'ONLY';
-    authorId: string;
+    authorId: string | null;
     targets: Record<string, string>;
   };
-function policy(v: CreditPolicyInput, authorId: string): Policy {
+function policy(v: CreditPolicyInput, authorId: string | null): Policy {
   const source = v.source || null;
   const planning = v.planning ?? 'AUTO';
   const mode = v.mode ?? 'MANUAL';
@@ -229,7 +229,7 @@ function lastStatement(account: Account) {
   return (account.statements as { date: string; at: string }[]).at(-1);
 }
 async function creditContext(tx: Tx, portfolioId: string, account: Account, now = today()) {
-  const t = policy(account.credit as unknown as CreditPolicyInput, (account.credit as Policy).authorId);
+  const t = policy(account.credit as unknown as CreditPolicyInput, (account.credit as Policy).authorId ?? null);
   const rows = await tx.operation.findMany({
     where: {
       portfolioId,

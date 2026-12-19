@@ -70,7 +70,8 @@ test('password login, validation errors and password reset through the UI', asyn
     await page.locator('input[name=password]').fill(user.password);
     await button(page, 'Войти').click();
     await expect(page.getByText(user.email)).toBeVisible();
-    await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+    await page.getByRole('button', { name: /Настройки/ }).click();
+    await button(page, 'Аккаунт').click();
     await button(page, 'Выйти').click();
     await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
 
@@ -100,7 +101,7 @@ test('password login, validation errors and password reset through the UI', asyn
 
 test('TOTP enrollment, backup code login and disabling two-factor auth through the UI', async ({ page, user }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+  await page.getByRole('button', { name: /Настройки/ }).click();
   await button(page, 'Безопасность').click();
   await button(page, 'Подключить приложение').click();
   await fill(page, 'password', user.password);
@@ -114,7 +115,7 @@ test('TOTP enrollment, backup code login and disabling two-factor auth through t
   await button(page, 'Я сохранил коды').click();
   await expect(page.locator('.security')).toContainText('Осталось резервных кодов · 10');
   await button(page, 'Назад').click();
-  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+  await button(page, 'Аккаунт').click();
   await button(page, 'Выйти').click();
 
   await page.locator('input[name=email]').fill(user.email);
@@ -128,7 +129,7 @@ test('TOTP enrollment, backup code login and disabling two-factor auth through t
   await button(page, 'Войти').click();
   await expect(page.getByText(user.email)).toBeVisible();
 
-  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+  await page.getByRole('button', { name: /Настройки/ }).click();
   await button(page, 'Безопасность').click();
   await button(page, 'Отключить второй фактор').click();
   await fill(page, 'password', user.password);
@@ -151,7 +152,7 @@ test('passkey can be added and removed through security settings', async ({ page
     },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+  await page.getByRole('button', { name: /Настройки/ }).click();
   await button(page, 'Безопасность').click();
   await button(page, 'Добавить ключ').click();
   await fill(page, 'password', user.password);

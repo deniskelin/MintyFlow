@@ -1,0 +1,176 @@
+.settings-page {
+  margin-bottom: 24px;
+}
+.settings-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.settings-top h1 {
+  margin: 0;
+}
+.settings-close {
+  width: auto;
+  margin: 0;
+  min-height: 38px;
+  padding: 8px 14px;
+}
+.settings-shell {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  position: sticky;
+  top: 12px;
+}
+.settings-nav button {
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 550;
+  color: var(--text);
+  background: transparent;
+}
+.settings-nav button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.settings-nav button[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.settings-content {
+  min-width: 0;
+  padding: 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+}
+.settings-back {
+  display: none;
+}
+.settings-account .email {
+  margin-bottom: 12px;
+}
+.settings-app .services {
+  margin-top: 18px;
+}
+.danger-card {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.danger-card h2 {
+  font-size: var(--section-heading);
+}
+.danger-card button,
+.danger-confirm .danger-button {
+  margin-top: 16px;
+}
+.danger-button {
+  background: var(--danger);
+  color: #fff;
+}
+.danger-button:hover {
+  background: color-mix(in srgb, var(--danger) 82%, black);
+}
+.danger-button:disabled {
+  cursor: not-allowed;
+}
+.danger-note {
+  color: var(--text-muted);
+}
+.danger-summary {
+  margin-top: 16px;
+}
+.danger-summary ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+}
+.danger-shared {
+  margin-top: 18px;
+}
+.danger-shared-item {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.danger-shared-item .badge {
+  justify-self: start;
+}
+.danger-shared-item select {
+  margin-top: 6px;
+}
+.danger-confirm label code {
+  background: var(--background);
+  border-radius: 5px;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+}
+.admin-list {
+  margin-top: 16px;
+}
+.admin-user {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.admin-user-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.admin-user button {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 10px;
+}
+.admin-user small {
+  display: block;
+  margin-top: 6px;
+}
+.admin-confirm {
+  min-width: 0;
+}
+@media (max-width: 859px) {
+  .settings-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-shell[data-section='none'] .settings-content {
+    display: none;
+  }
+  .settings-shell:not([data-section='none']) .settings-nav {
+    display: none;
+  }
+  .settings-nav {
+    position: static;
+  }
+  .settings-back {
+    display: inline-block;
+    width: auto;
+    margin: 0 0 8px;
+    text-align: left;
+  }
+  .settings-content {
+    padding: 16px;
+  }
+}

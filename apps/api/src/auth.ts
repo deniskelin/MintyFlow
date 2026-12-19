@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   GoneException,
+  Header,
   Headers,
   HttpCode,
   Post,
@@ -14,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type { LoginInput, RegisterInput, TimezoneInput } from '@mintyflow/contracts';
+import type { PreferencesInput, LoginInput, RegisterInput, TimezoneInput } from '@mintyflow/contracts';
 import { audit, clientOf } from './audit.js';
 import { Database } from './database.js';
 import { join } from './portfolio-access.js';
@@ -195,6 +196,27 @@ export class AuthController {
       metadata: { method: 'password' },
       client,
     });
+  }
+
+  @Get('preferences')
+  @Header('Cache-Control', 'no-store')
+  async preferences(@Headers('cookie') cookie: string) {
+    const { userId, user } = await this.access.require(cookie);
+    return { userId, revision: user.preferencesRevision, preferences: user.preferences };
+  }
+
+  @Post('preferences')
+  @HttpCode(200)
+  async updatePreferences(@Headers('cookie') cookie: string, @Body() body: PreferencesInput) {
+    const { userId } = await this.access.require(cookie);
+    if (!body) throw new BadRequestException();
+    if (body.userId !== userId) throw new ForbiddenException();
+    const { count } = await this.db.user.updateMany({
+      where: { id: userId, preferencesRevision: body.revision },
+      data: { preferences: body.preferences, preferencesRevision: { increment: 1 } },
+    });
+    if (!count) throw new ConflictException();
+    return { ...body, revision: body.revision + 1 };
   }
 
   @Post('timezone')

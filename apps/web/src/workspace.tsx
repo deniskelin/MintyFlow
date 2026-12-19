@@ -233,10 +233,16 @@ function readDeepLink() {
   return undefined;
 }
 
-export function Workspace({ invite, viewerId }: { invite: string; viewerId: string }) {
+type WorkspaceProps = { invite: string; viewerId: string; offline?: boolean };
+export function Workspace(props: WorkspaceProps) {
+  const home = useHome(props.viewerId, props.offline);
+  if (!home.ready) return null;
+  return <WorkspaceContent {...props} home={home} />;
+}
+function WorkspaceContent({ invite, viewerId, home }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
-  const home = useHome(viewerId);
+
   const working = useWorkingPeriod(viewerId);
   const [jump, setJump] = useState<Jump>();
   const deep = useRef(readDeepLink());

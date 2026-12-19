@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
+import { request } from './security';
+import { accountPreferences, asAccountSettings } from './preferences';
+import { useEffect, useState, useRef } from 'react';
 import { today } from './accounts';
 import { GapHighlight, type Day } from './calendar';
 import { ClosingChart } from './closing-chart';
@@ -47,38 +50,118 @@ const defaults: Settings = {
   period: { gap: 12 },
   later: {},
 };
-export function useHome(id: string) {
-  const key = 'minty-home-1-' + id;
-  const [settings, set] = useState<Settings>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Settings>;
-      if (saved.order?.join() === previousOrder.join()) {
-        saved.order = keys;
-        if (saved.wide && !saved.wide.includes('gap')) saved.wide.push('gap');
-      }
-      return { ...defaults, ...saved };
-    } catch {
-      return defaults;
+function legacySettings(id: string) {
+  try {
+    return JSON.parse(localStorage.getItem('minty-home-1-' + id) ?? '{}') as Partial<Settings>;
+  } catch {
+    return {};
+  }
+}
+
+export function useHome(id: string, offline = false) {
+  const [media] = useState(() => matchMedia('(max-width: 720px)'));
+  const [screen, setScreen] = useState(media.matches ? ('mobile' as const) : ('desktop' as const));
+  const [saved] = useState(() => legacySettings(id));
+  const [store] = useState(() => {
+    const legacy = { ...saved };
+    delete legacy.later;
+    if (Array.isArray(legacy.order) && legacy.order.join() === previousOrder.join()) {
+      legacy.order = keys;
+      if (Array.isArray(legacy.wide) && !legacy.wide.includes('gap')) legacy.wide = [...legacy.wide, 'gap'];
     }
+    const seed = preferencesSchema.safeParse(asAccountSettings(legacy, screen, defaults));
+    return accountPreferences(
+      id,
+      { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
+      seed.success ? seed.data : {},
+    );
   });
+  const [shared, show] = useState(store.get);
+  const [later, defer] = useState(saved?.later ?? {});
+  const [ready, start] = useState(offline || !navigator.onLine);
+  const trigger = useRef(() => {});
+  useEffect(() => {
+    const resize = () => setScreen(media.matches ? 'mobile' : 'desktop');
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, [media]);
+  useEffect(() => {
+    if (offline) return;
+    let active = true,
+      busy = false;
+    const run = async () => {
+      if (!active || busy || !navigator.onLine) return;
+      busy = true;
+      try {
+        await store.sync((body) => request('preferences', preferencesResponseSchema, body));
+        if (active) {
+          show(store.get());
+          if (store.dirty()) queueMicrotask(sync);
+        }
+      } catch {
+        /* Retry pending edits after reconnection. */
+      } finally {
+        busy = false;
+        if (active) start(true);
+      }
+    };
+    const sync = () => void run();
+    trigger.current = sync;
+    sync();
+    const fallback = setTimeout(() => start(true), 1500);
+    const timer = setInterval(() => {
+      if (!document.hidden || store.dirty()) sync();
+    }, 30000);
+    window.addEventListener('online', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      active = false;
+      clearTimeout(fallback);
+      clearInterval(timer);
+      window.removeEventListener('online', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [offline, store]);
+  const settings: Settings = {
+    ...defaults,
+    ...shared[screen],
+    later,
+    theme: shared.theme ?? defaults.theme,
+    density: shared.density ?? defaults.density,
+    hidden: shared.hidden ?? defaults.hidden,
+    period: shared.period ?? defaults.period,
+    start: shared.start ?? defaults.start,
+  };
+  const patchPreferences = (change: Preferences) => {
+    store.patch(change);
+    show(store.get());
+    trigger.current();
+  };
+  const patch = (change: Partial<Settings>) => {
+    const { later: next, ...rest } = change;
+    if (next) {
+      defer(next);
+      try {
+        localStorage.setItem('minty-home-1-' + id, JSON.stringify({ ...saved, later: next }));
+      } catch {
+        /* Storage disabled. */
+      }
+    }
+    if (Object.keys(rest).length) patchPreferences(asAccountSettings(rest, screen, settings));
+  };
   useEffect(() => {
     const root = document.documentElement.dataset;
     root.mode = settings.theme;
     root.density = settings.density;
     const system = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     root.theme = settings.theme === 'system' ? system() : settings.theme;
-    try {
-      localStorage.setItem(key, JSON.stringify(settings));
-    } catch {
-      /* Хранилище отключено. */
-    }
     return () => {
       delete root.mode;
       delete root.density;
       root.theme = system();
     };
-  }, [settings, key]);
-  return { settings, patch: (change: Partial<Settings>) => set((s) => ({ ...s, ...change })) };
+  }, [settings.theme, settings.density]);
+  return { settings, patch, ready, preferences: shared, patchPreferences };
 }
 export type Jump = { date: string; entry?: Entry };
 export type HomeProps = {

@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
 import {
   deviceListSchema,
+  preferencesResponseSchema,
   grantSchema,
   recoveryCodesResponseSchema,
   registerResponseSchema,
@@ -77,6 +78,20 @@ test('only one concurrent registration becomes administrator and closes public s
     registrationOpen: false,
   });
   expect((await post('register', { email: 'third@example.test', password })).status).toBe(409);
+});
+
+test('preferences are scoped to the current account and protected against stale imports', async () => {
+  const cookie = sessionCookie(responses.find((r) => r.ok)!);
+  const get = () => fetch(origin + '/api/auth/preferences', { headers: { cookie } });
+  const initial = await json(await get(), preferencesResponseSchema);
+  expect(initial).toMatchObject({ revision: 0, preferences: null });
+  const update = { ...initial, preferences: { favorites: ['cards'], hidden: ['debt'] } };
+  expect((await post('preferences', update)).status).toBe(401);
+  expect((await post('preferences', { ...update, userId: crypto.randomUUID() }, cookie)).status).toBe(403);
+  expect((await post('preferences', { ...update, preferences: { pin: '1234' } }, cookie)).status).toBe(400);
+  expect((await post('preferences', update, cookie)).status).toBe(200);
+  expect((await post('preferences', { ...update, preferences: {} }, cookie)).status).toBe(409);
+  expect(await json(await get(), preferencesResponseSchema)).toEqual({ ...update, revision: 1 });
 });
 
 portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));

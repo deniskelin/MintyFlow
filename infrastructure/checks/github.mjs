@@ -35,6 +35,15 @@ export function releaseDrafts() {
   }
 }
 
+export function openPullRequests() {
+  try {
+    const pulls = ghJson(`repos/${repository}/pulls?state=open&per_page=100`);
+    return Array.isArray(pulls) ? pulls : [];
+  } catch {
+    return [];
+  }
+}
+
 export function workflowRuns(workflow, limit = 3) {
   try {
     const result = ghJson(`repos/${repository}/actions/workflows/${workflow}/runs?per_page=${limit}`);

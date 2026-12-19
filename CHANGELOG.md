@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/deniskelin/MintyFlow/compare/v1.11.0...v1.11.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **api:** завершить типизацию запросов и интеграционных тестов ([#194](https://github.com/deniskelin/MintyFlow/issues/194)) ([8b7743e](https://github.com/deniskelin/MintyFlow/commit/8b7743e64c9db961b01b0587820b0a94ab4294d5))
+
 ## [1.11.0](https://github.com/deniskelin/MintyFlow/compare/v1.10.0...v1.11.0) (2026-12-18)
 
 

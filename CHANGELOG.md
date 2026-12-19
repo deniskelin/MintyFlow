@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.4](https://github.com/deniskelin/MintyFlow/compare/v1.15.3...v1.15.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* закрыть находки ретроспективы 1.15.3 ([#239](https://github.com/deniskelin/MintyFlow/issues/239)) ([684aece](https://github.com/deniskelin/MintyFlow/commit/684aece3b452607de16e130509b6af8bc16e63c4))
+
 ## [1.15.3](https://github.com/deniskelin/MintyFlow/compare/v1.15.2...v1.15.3) (2026-12-19)
 
 

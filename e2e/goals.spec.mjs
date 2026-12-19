@@ -29,6 +29,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
   await section.getByLabel('Целевая сумма, ₽').fill('200000');
   await section.getByLabel('Срок').fill('2027-06-01');
   await section.getByLabel('Накопительный').check();
+  await section.locator('summary').filter({ hasText: 'Плановые пополнения' }).click();
   await section.getByLabel('Сумма, ₽', { exact: true }).fill('10000');
   await section.locator('.goals-contrib-form input[type="date"]').fill('2027-01-10');
   await section.getByLabel('Ежемесячно').check();
@@ -45,6 +46,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
   await expect(card).toContainText('Накопительный');
   await expect(card).toContainText('ежемесячно');
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/goals.png', fullPage: true });
+  await card.getByText('Действия', { exact: true }).click();
   await card.getByRole('button', { name: 'Удалить цель' }).click();
   await expect(section).toContainText('Целей накопления пока нет');
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);

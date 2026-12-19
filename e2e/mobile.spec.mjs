@@ -153,6 +153,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
     await expect(save).toBeInViewport();
     const box = await save.boundingBox();
     expect(box.y + box.height).toBeLessThanOrEqual(height);
+    await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
     await dialog.getByLabel('Повторять', { exact: true }).check();
     await expect(save).toBeInViewport();
     await page.keyboard.press('Escape');
@@ -162,6 +163,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.locator('nav.workspace-nav').getByRole('button', { name: 'Операции', exact: true }).click();
   await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Очень длинное название операции для проверки переноса суммы');
   await fill(page, 'amount', '123456.78');
   await fillDate(page, 'date', '2026-12-10');

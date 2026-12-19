@@ -1,3 +1,4 @@
+import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
 import { today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
@@ -578,8 +579,7 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
           />
         </label>
       )}
-      <details key={unit}>
-        <summary>{ru.moreSeries}</summary>
+      <FormSection key={unit} title={ru.moreSeries}>
         {unit !== 'DATES' && (
           <label>
             {ru.interval}
@@ -640,7 +640,7 @@ export function ScheduleFields({ start, onChange }: { start: string; onChange: (
             {options(ru.workRules)}
           </select>
         </label>
-      </details>
+      </FormSection>
       <label>
         {ru.endRule}
         <select value={end} onChange={(e) => stop(e.target.value as 'NEVER' | 'COUNT' | 'UNTIL')}>

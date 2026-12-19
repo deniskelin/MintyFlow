@@ -4,6 +4,7 @@ test('plans a credit card draw and reconciles the statement', async ({ page, por
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
   await button(page, 'Счета').click();
+  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
   await fillDate(page, 'start', '2027-01-01');
   await fillDate(page, 'due0', '2027-01-11');

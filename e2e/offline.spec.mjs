@@ -157,6 +157,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await button(page, 'Счета').click();
   await button(page, 'Операции').click();
   await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Офлайн расход');
   await fill(page, 'amount', '50000');
   await fillDate(page, 'date', '2026-12-12');
@@ -250,6 +251,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await button(page, 'Операции').click();
   await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Face ID офлайн');
   await fill(page, 'amount', '25000');
   await fillDate(page, 'date', '2026-12-12');

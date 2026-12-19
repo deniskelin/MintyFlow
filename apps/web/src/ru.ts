@@ -1,4 +1,6 @@
 export const ru = {
+  formOptions: 'Дополнительные параметры',
+  entityActions: 'Действия',
   fileImport: 'Импорт',
   fileExport: 'Экспорт',
   fileLabel: 'Файл Excel или CSV',

@@ -1,3 +1,4 @@
+import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
@@ -102,14 +103,16 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
       <form onSubmit={save}>
         <h2>{title}</h2>
         {account && (
-          <div className="account-actions">
-            <button type="button" className="secondary" onClick={() => choose('balance')}>
-              {ru.reconcile}
-            </button>
-            <button type="button" className="plain" onClick={() => choose('archive')}>
-              {ru.archiveAccount}
-            </button>
-          </div>
+          <FormSection actions>
+            <div className="account-actions">
+              <button type="button" className="secondary" onClick={() => choose('balance')}>
+                {ru.reconcile}
+              </button>
+              <button type="button" className="plain" onClick={() => choose('archive')}>
+                {ru.archiveAccount}
+              </button>
+            </div>
+          </FormSection>
         )}
         {!isAccount && !type && sources.length > 0 && (
           <label>
@@ -189,47 +192,51 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
               ariaLabel={isAccount && !account ? ru.opening : ru.since}
             />
           </label>
-          <fieldset className="flags" key={typeId}>
-            <legend>{ru.rules}</legend>
-            {flags.map((flag) => (
-              <label key={flag}>
-                {ru.flags[flag]}
-                <select
-                  name={flag}
-                  defaultValue={
-                    isAccount ? String(account?.rule?.[flag] ?? 'inherit') : String((copy ?? selected).flags[flag])
-                  }
-                >
-                  {isAccount && (
-                    <option value="inherit">
-                      {ru.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
+          <FormSection title={ru.rules}>
+            <fieldset className="flags" key={typeId}>
+              <legend>{ru.rules}</legend>
+              {flags.map((flag) => (
+                <label key={flag}>
+                  {ru.flags[flag]}
+                  <select
+                    name={flag}
+                    defaultValue={
+                      isAccount
+                        ? String(account?.rule?.[flag] ?? 'inherit')
+                        : String((copy ?? selected).flags[flag])
+                    }
+                  >
+                    {isAccount && (
+                      <option value="inherit">
+                        {ru.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
+                      </option>
+                    )}
+                    <option value="true">{ru.enabled}</option>
+                    <option value="false">{ru.flagOff}</option>
+                  </select>
+                </label>
+              ))}
+            </fieldset>
+            {isAccount && selected.base === 'CREDIT' && (
+              <label>
+                {ru.creditMode}
+                <select name="creditMode" defaultValue={account?.rule?.creditMode ?? 'OWN'}>
+                  {Object.entries(ru.modes).map(([key, title]) => (
+                    <option key={key} value={key}>
+                      {title}
                     </option>
-                  )}
-                  <option value="true">{ru.enabled}</option>
-                  <option value="false">{ru.flagOff}</option>
+                  ))}
                 </select>
               </label>
-            ))}
-          </fieldset>
-          {isAccount && selected.base === 'CREDIT' && (
-            <label>
-              {ru.creditMode}
-              <select name="creditMode" defaultValue={account?.rule?.creditMode ?? 'OWN'}>
-                {Object.entries(ru.modes).map(([key, title]) => (
-                  <option key={key} value={key}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {isAccount &&
-            (['overdueIncome', 'overdueExpense', 'forbidNegative'] as const).map((key) => (
-              <label className="toggle" key={key}>
-                <input name={key} type="checkbox" defaultChecked={account?.[key] ?? key === 'overdueExpense'} />
-                {ru[key]}
-              </label>
-            ))}
+            )}
+            {isAccount &&
+              (['overdueIncome', 'overdueExpense', 'forbidNegative'] as const).map((key) => (
+                <label className="toggle" key={key}>
+                  <input name={key} type="checkbox" defaultChecked={account?.[key] ?? key === 'overdueExpense'} />
+                  {ru[key]}
+                </label>
+              ))}
+          </FormSection>
         </div>
         {error && (
           <p role="alert" className="error">

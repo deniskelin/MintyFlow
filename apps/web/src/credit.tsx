@@ -1,3 +1,4 @@
+import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
@@ -229,8 +230,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         <small>{ru.interestHint}</small>
         <AlertFields policy={t} />
         <Money name="minimum" title={ru.cardMinimum} value={t?.minimum} />
-        <details>
-          <summary>{ru.drawLimits}</summary>
+        <FormSection title={ru.drawLimits}>
           <Money title={ru.drawCap} name="cap" value={t?.cap} />
           {['WITHDRAW', 'TRANSFER'].map((k) => (
             <label key={k} className="credit-check">
@@ -266,10 +266,9 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           <Money title={ru.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
           <Money name="low" title={ru.drawLow} value={t?.low} />
           <Money name="high" title={ru.drawHigh} value={t?.high} />
-        </details>
+        </FormSection>
         {!!report?.payments.length && (
-          <details>
-            <summary>{ru.distribution}</summary>
+          <FormSection title={ru.distribution}>
             {report.payments.map((p) => (
               <label key={p.group}>
                 {label(p.date)} · {rubles(p.amount)}
@@ -283,7 +282,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 </select>
               </label>
             ))}
-          </details>
+          </FormSection>
         )}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>{ru.save}</button>
@@ -511,9 +510,11 @@ export function CreditCards(props: Props) {
                 {card.name} · {money(debt(card))}
               </strong>
               {editable && (
-                <button className="secondary" onClick={() => select(card.id)}>
-                  {ru.creditSettings}
-                </button>
+                <FormSection actions>
+                  <button className="secondary" onClick={() => select(card.id)}>
+                    {ru.creditSettings}
+                  </button>
+                </FormSection>
               )}
             </div>
             <small>

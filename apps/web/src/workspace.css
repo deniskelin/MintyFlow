@@ -506,3 +506,58 @@ aside button[aria-pressed='true'] {
     max-width: 100%;
   }
 }
+
+.offline-banner {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-small);
+}
+.offline-badge {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.offline-workspace .topline {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.offline-workspace .topline button {
+  margin: 0;
+  width: auto;
+  min-height: 38px;
+  padding: 8px 14px;
+}
+.offline-screen {
+  width: min(460px, 100%);
+  margin: 24px auto;
+}
+.offline-screen p {
+  margin: 10px 0;
+}
+
+.sync-indicator {
+  margin: 0;
+  width: auto;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: var(--text-small);
+}
+.offline-command {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.offline-command .line {
+  flex-wrap: wrap;
+}
+.offline-command .line button {
+  margin: 0;
+  width: auto;
+}
+.offline-status-conflict,
+.offline-status-error,
+.offline-status-blocked {
+  color: var(--danger, #b91c1c);
+}

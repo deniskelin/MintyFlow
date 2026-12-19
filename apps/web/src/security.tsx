@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ru } from './ru';
+import { removeOfflineBiometric } from './offline';
 import type { ResponseSchema } from './api';
 import {
   authenticationOptionsSchema,
@@ -160,6 +161,7 @@ export function Security({ back }: { back: () => void }) {
         setMessage(ru.keyAdded);
       } else if (action === 'passkeys/remove') {
         await request('passkeys/remove', null, body);
+        await removeOfflineBiometric(keyId);
         setMessage(ru.keyRemoved);
       } else if (action === 'totp/disable') {
         await request('totp/disable', null, body);

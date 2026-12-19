@@ -60,9 +60,7 @@ COPY version.txt ./version.txt
 USER node
 CMD ["node", "apps/api/dist/main.js"]
 
-FROM dependencies AS web-build
-COPY packages/contracts packages/contracts
-RUN pnpm --filter @mintyflow/contracts build
+FROM domain AS web-build
 COPY apps/web apps/web
 COPY docs/design/theme.css docs/design/theme.css
 RUN pnpm --filter @mintyflow/web build

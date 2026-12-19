@@ -15,6 +15,10 @@
 - Диагностика и типичные сбои: [docs/agents/diagnostics.md](docs/agents/diagnostics.md).
 - Дорожная карта: [docs/roadmap.md](docs/roadmap.md).
 
+### Сеть и прокси
+
+Если не удаётся что-то обновить или подгрузить (пакеты npm/pnpm, образы Docker, движки Prisma, зависимости Playwright и другие загрузки), повторите попытку через HTTP-прокси `18.11.11.2:7890`. В shell задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY`), а для Docker используйте прокси в настройках Docker Desktop/daemon или параметры сборки. Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
+
 ### Issue tracker
 
 Issues and specs are tracked in GitHub Issues.

@@ -19,6 +19,7 @@ import { progressOf } from './core-adapters.js';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
+import { commandContext } from './sync-command.js';
 import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
 import type { Kopeks } from '@mintyflow/core';
 
@@ -168,8 +169,10 @@ export async function createOperation(
     throw new NotFoundException();
   const accountId = await accountFor(tx, portfolioId, body, kind, closed);
   const splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
+  const id = reference(body, 'id') ?? undefined;
   return tx.operation.create({
     data: {
+      ...(id ? { id } : {}),
       tags: tagsOf(body.tags),
       splits: { create: splits },
       portfolioId,
@@ -201,14 +204,20 @@ export class OperationsController {
   @Post()
   async create(
     @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Body() body: Record<string, unknown>,
   ) {
     const { userId: authorId } = await this.access.require(cookie);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      return createOperation(tx, portfolioId, authorId, body);
-    });
+    const command = commandContext(authorId, idempotencyKey, `/portfolios/${portfolioId}/operations`, body);
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, authorId);
+        return createOperation(tx, portfolioId, authorId, body);
+      },
+      command,
+    );
   }
 
   @Post('order')
@@ -279,6 +288,7 @@ export class OperationsController {
   @HttpCode(204)
   async confirm(
     @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Record<string, unknown>,
@@ -286,50 +296,73 @@ export class OperationsController {
     const { userId: authorId } = await this.access.require(cookie);
     const date = dateOnly(field(body, 'date'));
     const value = amount(body);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      const operation = await tx.operation.findFirst({
-        where: { id, portfolioId, suspended: false, purgeAt: null },
-        include: { payments: true },
-      });
-      if (!operation) throw new NotFoundException();
-      if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
-      const next = remainder(operation, value, body);
-      if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding) throw new BadRequestException();
-      const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
-      if (!accountId) throw new BadRequestException();
-      await tx.operation.update({
-        where: { id },
-        data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
-      });
-    });
+    const command = commandContext(
+      authorId,
+      idempotencyKey,
+      `/portfolios/${portfolioId}/operations/${id}/confirm`,
+      body,
+    );
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, authorId);
+        const operation = await tx.operation.findFirst({
+          where: { id, portfolioId, suspended: false, purgeAt: null },
+          include: { payments: true },
+        });
+        if (!operation) throw new NotFoundException();
+        if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
+        const next = remainder(operation, value, body);
+        if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding)
+          throw new BadRequestException();
+        const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
+        if (!accountId) throw new BadRequestException();
+        await tx.operation.update({
+          where: { id },
+          data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
+        });
+      },
+      command,
+    );
   }
 
   @Post(':id/cancel')
   @HttpCode(204)
   async cancel(
     @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Record<string, unknown>,
   ) {
     const { userId } = await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const op = await tx.operation.findFirst({
-        where: { id, portfolioId, suspended: false, purgeAt: null },
-        include: { payments: true },
-      });
-      if (!op) throw new NotFoundException();
-      if (op.group) throw new BadRequestException();
-      remainder(op, kopeks(0n), body);
-      await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
-    });
+    const command = commandContext(
+      userId,
+      idempotencyKey,
+      `/portfolios/${portfolioId}/operations/${id}/cancel`,
+      body,
+    );
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        const op = await tx.operation.findFirst({
+          where: { id, portfolioId, suspended: false, purgeAt: null },
+          include: { payments: true },
+        });
+        if (!op) throw new NotFoundException();
+        if (op.group) throw new BadRequestException();
+        remainder(op, kopeks(0n), body);
+        await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+      },
+      command,
+    );
   }
 
   @Post(':id/refund')
   async refund(
     @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Record<string, unknown>,
@@ -337,40 +370,52 @@ export class OperationsController {
     const { userId: authorId } = await this.access.require(cookie);
     const value = amount(body);
     const date = dateOnly(field(body, 'date'));
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      const op = await tx.operation.findFirst({
-        where: { id, portfolioId, suspended: false, purgeAt: null, kind: 'EXPENSE' },
-        include: { payments: true, refunds: { where: { purgeAt: null }, include: { payments: true } } },
-      });
-      if (!op) throw new NotFoundException();
-      const reserved = op.refunds.reduce((sum, r) => {
-        const { paid, outstanding } = progressOf(r);
-        return sum + paid + outstanding;
-      }, 0n);
-      if (value + reserved > progressOf(op).paid) throw new BadRequestException();
-      const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
-      if (body.cancelRemainder === true) {
-        remainder(op, kopeks(0n), body);
-        await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
-      }
-      return tx.operation.create({
-        data: {
-          name: op.name,
-          sourceId: id,
-          tags: op.tags,
-          kind: 'REFUND',
-          categoryId: op.categoryId,
-          planned: date,
-          due: date,
-          amount: value,
-          comment: '',
-          accountId,
-          authorId,
-          portfolioId,
-        },
-        select: { id: true },
-      });
-    });
+    const command = commandContext(
+      authorId,
+      idempotencyKey,
+      `/portfolios/${portfolioId}/operations/${id}/refund`,
+      body,
+    );
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, authorId);
+        const op = await tx.operation.findFirst({
+          where: { id, portfolioId, suspended: false, purgeAt: null, kind: 'EXPENSE' },
+          include: { payments: true, refunds: { where: { purgeAt: null }, include: { payments: true } } },
+        });
+        if (!op) throw new NotFoundException();
+        const reserved = op.refunds.reduce((sum, r) => {
+          const { paid, outstanding } = progressOf(r);
+          return sum + paid + outstanding;
+        }, 0n);
+        if (value + reserved > progressOf(op).paid) throw new BadRequestException();
+        const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
+        if (body.cancelRemainder === true) {
+          remainder(op, kopeks(0n), body);
+          await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+        }
+        const refundId = reference(body, 'id') ?? undefined;
+        return tx.operation.create({
+          data: {
+            ...(refundId ? { id: refundId } : {}),
+            name: op.name,
+            sourceId: id,
+            tags: op.tags,
+            kind: 'REFUND',
+            categoryId: op.categoryId,
+            planned: date,
+            due: date,
+            amount: value,
+            comment: '',
+            accountId,
+            authorId,
+            portfolioId,
+          },
+          select: { id: true },
+        });
+      },
+      command,
+    );
   }
 }

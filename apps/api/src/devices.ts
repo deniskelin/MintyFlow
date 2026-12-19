@@ -100,6 +100,21 @@ export class DevicesController {
     return result;
   }
 
+  @Post('offline')
+  @HttpCode(200)
+  async offline(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    const current = await this.access.requireTrusted(cookie);
+    this.access.limitOffline('offline:' + current.id);
+    if (current.user.passwordHash) await this.access.verify(current.user, body);
+    if (!current.pinHash) throw new UnauthorizedException();
+    if (!(await verifyPassword(pinInput(body, current.id), current.pinHash)))
+      throw new UnauthorizedException({ code: 'pin' });
+    return {
+      trustedUntil: current.trustedUntil!.toISOString(),
+      idleMinutes: current.idleMinutes,
+    };
+  }
+
   @Post('lock')
   @HttpCode(204)
   async lock(@Headers('cookie') cookie: string, @Res({ passthrough: true }) res: Response) {

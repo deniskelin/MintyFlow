@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ru } from './ru';
+import { offlineFinance, offlineRuntimeSnapshot, syncOfflineCache } from './offline';
+import { enqueueOfflineCommand, syncOfflineOutbox } from './offline-queue';
 import type { ResponseSchema } from './api';
 import type { Data } from './workspace';
 
@@ -77,6 +79,11 @@ export async function finance<T>(
   schema: ResponseSchema<T> | null,
   data?: object,
 ): Promise<T | undefined> {
+  if (offlineRuntimeSnapshot()) {
+    const result = data !== undefined ? await enqueueOfflineCommand(path, data) : await offlineFinance(path, data);
+    if (result === undefined) return undefined;
+    return schema ? schema.parse(result) : undefined;
+  }
   const response = await fetch('/api/portfolios' + path, {
     method: data ? 'POST' : 'GET',
     headers: data ? { 'Content-Type': 'application/json' } : {},
@@ -122,6 +129,8 @@ export async function finance<T>(
   if (response.status === 400) throw new Error(ru.badData);
   if ([401, 403, 404].includes(response.status)) throw new Error(ru.denied);
   if (!response.ok) throw new Error(ru.connectionError);
+  void syncOfflineCache();
+  void syncOfflineOutbox();
   if (response.status === 204) return undefined;
   const payload: unknown = await response.json();
   return schema ? schema.parse(payload) : undefined;

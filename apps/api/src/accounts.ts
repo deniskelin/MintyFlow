@@ -11,18 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
-import {
-  effective,
-  flagsAt,
-  totals,
-  ledger,
-  allocate,
-  toDateOnly,
-  kopeks,
-  type DateOnly,
-  type Envelope,
-} from '@mintyflow/core';
-import { coreAccount, coreOperation, coreRules } from './core-adapters.js';
+import { balanceView, toDateOnly, type DateOnly, type Envelope } from '@mintyflow/core';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
@@ -44,83 +33,7 @@ export function balances(
   today: DateOnly,
   envelopes: readonly Envelope[] = [],
 ) {
-  const inputs = types.flatMap((type) =>
-    type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
-  );
-  const { accounts, rows, reserved } = ledger(inputs, operations.map(coreOperation), date, today, envelopes);
-  const sum = totals(accounts, date);
-  const byId = new Map(operations.map((o) => [o.id, o]));
-  return {
-    cancelledTransfers: new Set(operations.filter((o) => o.group && o.cancelled).map((o) => o.group)).size,
-    rows: rows.map((row) => {
-      const { amount, portfolioId, planned, name, categoryId, comment, transfer, detached } = byId.get(row.id)!;
-      const direction = transfer === 'WITHDRAW' || transfer === 'LOAN_RECEIPT' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
-      const display = row.parts.find((part) => part.kind === direction) ?? row;
-      const op = byId.get(row.id)!;
-      const original = op.sourceId ? byId.get(op.sourceId)! : op;
-      const amounts = allocate(
-        kopeks(row.expense + row.income),
-        original.splits.map((s) => kopeks(s.amount)),
-      );
-      return {
-        ...row,
-        shortfalls: row.shortfalls.map((s) => ({ accountId: s.accountId, amount: String(s.amount) })),
-        follows: op.creditKey?.split(':draw/')[1] ?? null,
-        seriesId: op.seriesId,
-        slot: op.slot,
-        scheduled: op.scheduled,
-        provisional: !row.actual && op.provisional,
-        exception: op.exception,
-        tags: op.tags,
-        allocations: original.splits.map((s, i) => ({ categoryId: s.categoryId, amount: String(amounts[i]) })),
-        splits: original.splits.map((s) => ({ categoryId: s.categoryId, amount: String(s.amount) })),
-        paid: String(row.paid),
-        outstanding: String(row.outstanding),
-        income: String(row.income),
-        expense: String(row.expense),
-        sourceId: byId.get(row.id)!.sourceId,
-        cancelled: byId.get(row.id)!.cancelled,
-        transfer,
-        detached,
-        parts: row.parts.map((part) => ({
-          kind: part.kind,
-          accountId: part.accountId,
-          portfolioId: byId.get(part.id)!.portfolioId,
-          delta: String(part.delta),
-        })),
-        portfolioId,
-        planned,
-        name,
-        categoryId,
-        comment,
-        amount: String(amount),
-        position: String(row.position),
-        free: String(row.free),
-        delta: String(display.delta),
-      };
-    }),
-    types: types.map((type) => ({
-      id: type.id,
-      name: type.name,
-      base: type.base,
-      color: type.color,
-      icon: type.icon,
-      flags: flagsAt(type.base, coreRules(type.rules), [], date),
-    })),
-    accounts: accounts.map(({ rules, typeRules, balance, limit, ...account }) => ({
-      ...account,
-      balance: String(balance),
-      limit: String(limit),
-      flags: flagsAt(account.base, typeRules, rules, date),
-      rule: effective(rules, date) ?? effective(rules, account.opening),
-    })),
-    totals: {
-      free: String(sum.free - reserved),
-      net: String(sum.net),
-      savings: String(sum.savings),
-      borrowed: String(sum.borrowed),
-    },
-  };
+  return balanceView(types, date, operations, today, envelopes);
 }
 
 export function dateOnly(text: string): DateOnly {

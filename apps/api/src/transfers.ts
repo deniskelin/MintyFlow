@@ -66,7 +66,7 @@ export async function check(
     if (
       a.opening > date ||
       a.type.base === 'BROKERAGE' ||
-      (a.type.base === 'LOAN' && legs.some((l) => l.kind === 'FEE' && l.accountId === a.id))
+      (['LOAN', 'RECEIVABLE'].includes(a.type.base) && legs.some((l) => l.kind === 'FEE' && l.accountId === a.id))
     )
       throw new BadRequestException();
     if (actual) {
@@ -128,7 +128,10 @@ export class TransfersController {
           amount,
           planned: date,
           due: date,
-          name: '',
+          name:
+            accounts.get(from)!.type.base === 'RECEIVABLE' && leg.kind === 'TRANSFER_OUT'
+              ? 'Возврат займа · ' + accounts.get(from)!.name
+              : '',
           comment: '',
           closed,
           ...(position !== undefined ? { position } : {}),

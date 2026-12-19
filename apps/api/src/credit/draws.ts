@@ -95,7 +95,7 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
     const destination = await tx.account.findFirst({
       where: {
         id: d.destination,
-        type: { portfolioId, base: { notIn: ['CREDIT', 'LOAN', 'BROKERAGE'] } },
+        type: { portfolioId, base: { notIn: ['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'] } },
         archivedOn: null,
       },
     });
@@ -179,7 +179,10 @@ export async function validateDraws(tx: Tx, portfolioId: string, id: string, t: 
         where: { portfolioId, group: d.group, accountId: id, transfer: 'REPAY', kind: 'TRANSFER_IN' },
       })) ||
       !(await tx.account.findFirst({
-        where: { id: d.destination, type: { portfolioId, base: { notIn: ['LOAN', 'CREDIT', 'BROKERAGE'] } } },
+        where: {
+          id: d.destination,
+          type: { portfolioId, base: { notIn: ['LOAN', 'CREDIT', 'BROKERAGE', 'RECEIVABLE'] } },
+        },
       }))
     )
       throw new BadRequestException();

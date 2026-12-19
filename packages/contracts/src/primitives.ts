@@ -37,6 +37,7 @@ export const accountBases = [
   'DEPOSIT',
   'OTHER',
   'LOAN',
+  'RECEIVABLE',
 ] as const;
 export const accountBaseSchema = z.enum(accountBases);
 export type AccountBase = z.infer<typeof accountBaseSchema>;

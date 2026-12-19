@@ -6,7 +6,7 @@ export function accountTests(cookie: () => string) {
   test('accounts stay in one portfolio and retain dated rules and exact initial balances', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
     const { id, types } = await json(await call('', { name: 'Бюджет' }), portfolioPresentSchema);
-    expect(types).toHaveLength(8);
+    expect(types).toHaveLength(9);
     const { id: other } = await json(await call('', { name: 'Другой' }), portfolioPresentSchema);
     const path = '/' + id;
     const at = async (date: string) =>

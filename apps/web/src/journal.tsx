@@ -180,7 +180,9 @@ function OperationForm({
   const readOnly = row && (row.actual || !canWrite(item));
   const info = row && details(row, item);
   const accounts = item.accounts.filter(
-    (a) => !a.archivedOn && !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
+    (a) =>
+      !a.archivedOn &&
+      !['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
   const purchase = row?.sourceId ? item.rows.find((r) => r.id === row.sourceId && r.actual) : row;
   const available =

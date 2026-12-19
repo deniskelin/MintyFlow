@@ -187,7 +187,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                         a.portfolio === original.portfolio &&
                         a.id !== parts.find((p) => p.kind === 'TRANSFER_IN')?.accountId &&
                         (a.base === original.base ||
-                          ![original.base, a.base].some((b) => ['CREDIT', 'LOAN'].includes(b))),
+                          ![original.base, a.base].some((b) => ['CREDIT', 'LOAN', 'RECEIVABLE'].includes(b))),
                     )
                     .map((a) => (
                       <option key={a.id} value={a.id}>
@@ -241,11 +241,14 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                 <label>
                   {ru.feeSource}
                   <select name="feeAccount" key={from + to} defaultValue={seed?.feeAccount ?? ''}>
-                    {debit?.base !== 'LOAN' && <option value="">{ru.sourceDefault}</option>}
+                    {debit?.base !== 'LOAN' && debit?.base !== 'RECEIVABLE' && (
+                      <option value="">{ru.sourceDefault}</option>
+                    )}
                     {candidates
                       .filter(
                         (a) =>
                           a.base !== 'LOAN' &&
+                          a.base !== 'RECEIVABLE' &&
                           (a.portfolio === debit?.portfolio || a.portfolio === credit?.portfolio),
                       )
                       .map((a) => (

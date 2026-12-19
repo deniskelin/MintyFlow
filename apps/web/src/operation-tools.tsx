@@ -201,7 +201,9 @@ export function Batch({
   const [error, report] = useState('');
   const pending = rows.filter((r) => !r.actual);
   const accounts = item.accounts.filter(
-    (a) => !a.archivedOn && !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
+    (a) =>
+      !a.archivedOn &&
+      !['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

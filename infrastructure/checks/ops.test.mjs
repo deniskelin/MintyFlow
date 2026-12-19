@@ -53,6 +53,7 @@ describe('ops helpers', () => {
       repository: 'deniskelin/MintyFlow',
       release: { tag_name: 'v1.3.0', published_at: '2026-12-17T05:59:27Z', assets: [{ name: 'images.txt' }] },
       drafts: [],
+      releasePullRequest: { number: 42, title: 'chore(main): release 1.4.0', draft: false },
       releaseRuns: [{ conclusion: 'success', head_sha: 'abcdef123456', created_at: '2026-12-17T05:51:04Z' }],
       productionRuns: [{ conclusion: 'failure', head_sha: 'abcdef123456', created_at: '2026-12-17T05:59:33Z' }],
       local: { head: '1111111', describe: 'v1.2.0', version: '1.2.0' },
@@ -60,7 +61,9 @@ describe('ops helpers', () => {
     const text = lines.join('\n');
     assert.match(text, /v1\.3\.0/);
     assert.match(text, /images\.txt есть/);
+    assert.match(text, /Релизный PR: #42 chore\(main\): release 1\.4\.0/);
     assert.match(text, /отличается от релиза 1\.3\.0/);
+    assert.match(text, /git pull --ff-only origin main/);
     assert.match(text, /статусом failure/);
   });
 });

@@ -10,6 +10,9 @@ Use GitHub Issues in deniskelin/MintyFlow via the gh CLI.
 - Comment before closing an issue.
 - Publish specifications as GitHub issues.
 - Verify the target repository before creating issues.
+- Before starting an issue, read its comments and linked PRs/commits and verify the acceptance criteria against the current code: the body and checkboxes may lag behind what already shipped.
+- If only manual verification remains after the feature shipped, do not re-implement it: cover what can be automated, document the manual step explicitly, and note it in the PR.
+- When a PR closes an issue, update or tick the acceptance checkboxes and leave a short comment about what shipped.
 
 ## Pull requests as a triage surface
 

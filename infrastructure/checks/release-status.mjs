@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { latestRelease, releaseDrafts, repository, runSummary, workflowRuns } from './github.mjs';
+import { latestRelease, openPullRequests, releaseDrafts, repository, runSummary, workflowRuns } from './github.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -31,10 +31,19 @@ export function collectReleaseStatus() {
   const drafts = releaseDrafts();
   const releaseRuns = workflowRuns('release.yml');
   const productionRuns = workflowRuns('production.yml');
+  const releasePullRequest =
+    openPullRequests().find((pull) => pull.head?.ref === 'release-please--branches--main') || null;
   return {
     repository,
     release,
     drafts,
+    releasePullRequest: releasePullRequest
+      ? {
+          number: releasePullRequest.number,
+          title: releasePullRequest.title,
+          draft: releasePullRequest.draft === true,
+        }
+      : null,
     releaseRuns,
     productionRuns,
     local: {
@@ -64,6 +73,13 @@ export function renderReleaseStatus(status) {
       ? `Черновики: ${status.drafts.map((draft) => draft.tag_name).join(', ')}`
       : 'Черновики: нет',
   );
+  lines.push(
+    status.releasePullRequest
+      ? `Релизный PR: #${status.releasePullRequest.number} ${status.releasePullRequest.title}${
+          status.releasePullRequest.draft ? ' (черновик)' : ''
+        }`
+      : 'Релизный PR: нет',
+  );
   lines.push(`Выпуск: ${runSummary(status.releaseRuns[0])}`);
   lines.push(`Продакшен: ${runSummary(status.productionRuns[0])}`);
   lines.push(
@@ -72,7 +88,9 @@ export function renderReleaseStatus(status) {
   if (status.release?.tag_name && status.local.version) {
     const latest = status.release.tag_name.replace(/^v/, '');
     if (latest !== status.local.version) {
-      lines.push(`Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}`);
+      lines.push(
+        `Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}; обновите рабочую копию: git pull --ff-only origin main`,
+      );
     }
   }
   const production = status.productionRuns[0];

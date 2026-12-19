@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { invitationResponse, portfolioPresentSchema } from '@mintyflow/contracts';
+import {
+  idResponse,
+  importPreviewResponseSchema,
+  invitationResponse,
+  portfolioPresentSchema,
+  workspaceDataSchema,
+} from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
 import { json } from './http';
 
@@ -70,10 +76,10 @@ export function contractTests(cookie: () => string) {
 
     const created = await post('', { name: 'Полные схемы' });
     expect(created.status).toBe(201);
-    const portfolio = await created.json();
+    const portfolio = await json(created, portfolioPresentSchema);
     const id = portfolio.id;
     const root = '/' + id;
-    const typeId = (base: string) => portfolio.types.find((type: { base: string }) => type.base === base).id;
+    const typeId = (base: string) => portfolio.types.find((type) => type.base === base)!.id;
     for (const account of [
       { name: 'Дебет', typeId: typeId('DEBIT'), opening: '2026-12-01', balance: '30000000', limit: '0' },
       { name: 'Кредит', typeId: typeId('CREDIT'), opening: '2026-12-01', balance: '-1000000', limit: '5000000' },
@@ -85,14 +91,14 @@ export function contractTests(cookie: () => string) {
         headers: { cookie: cookie() },
       });
       expect(response.status).toBe(200);
-      return (await response.json()).portfolios.find((item: { id: string }) => item.id === id);
+      return (await json(response, workspaceDataSchema)).portfolios.find((item) => item.id === id)!;
     };
     const accounts = (await state()).accounts;
-    const accountId = (name: string) => accounts.find((item: { name: string }) => item.name === name).id;
+    const accountId = (name: string) => accounts.find((item) => item.name === name)!.id;
     const debit = accountId('Дебет');
     const credit = accountId('Кредит');
 
-    const { token } = await (await post(root + '/invitations', { role: 'VIEWER' })).json();
+    const { token } = await json(await post(root + '/invitations', { role: 'VIEWER' }), invitationResponse);
     const registered = await fetch(origin + '/api/auth/register', {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
@@ -200,7 +206,7 @@ export function contractTests(cookie: () => string) {
     expect((await post(seriesPath, seriesBody, viewer)).status).toBe(403);
     const createdSeries = await post(seriesPath, seriesBody);
     expect(createdSeries.status).toBe(201);
-    const { id: seriesId } = await createdSeries.json();
+    const { id: seriesId } = await json(createdSeries, idResponse);
 
     const changePath = seriesPath + '/' + seriesId + '/change';
     for (const invalid of [
@@ -243,7 +249,7 @@ export function contractTests(cookie: () => string) {
     expect((await post(importPath, { rows: [row] }, viewer)).status).toBe(403);
     const preview = await post(importPath, { rows: [row] });
     expect(preview.ok).toBe(true);
-    expect((await preview.json()).token).toMatch(/^[a-f0-9]{64}$/);
+    expect((await json(preview, importPreviewResponseSchema)).token).toMatch(/^[a-f0-9]{64}$/);
     expect((await post(importPath, { rows: [row], confirm: 'wrong', selected: [0] })).status).toBe(409);
 
     const exportPath = '/exchange/export';

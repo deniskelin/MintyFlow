@@ -113,7 +113,7 @@ export const telegramInternalLinkInputSchema = z.object({
 });
 export const telegramInternalLinkResponseSchema = z.union([
   z.object({ ok: z.literal(true) }),
-  z.object({ ok: z.literal(false), code: z.enum(['expired', 'taken']) }),
+  z.object({ ok: z.literal(false), code: z.enum(['expired', 'taken', 'blocked']), reason: z.string().optional() }),
 ]);
 
 export const telegramLoginConfirmInputSchema = z.object({
@@ -122,7 +122,11 @@ export const telegramLoginConfirmInputSchema = z.object({
 });
 export const telegramLoginConfirmResponseSchema = z.union([
   z.object({ ok: z.literal(true) }),
-  z.object({ ok: z.literal(false), code: z.enum(['expired', 'not_linked']) }),
+  z.object({
+    ok: z.literal(false),
+    code: z.enum(['expired', 'not_linked', 'blocked']),
+    reason: z.string().optional(),
+  }),
 ]);
 
 export const telegramInternalStatusInputSchema = z.object({
@@ -134,6 +138,8 @@ export const telegramInternalStatusResponseSchema = z.union([
     linked: z.literal(true),
     label: z.string(),
     notificationsEnabled: z.boolean(),
+    blocked: z.boolean(),
+    blockReason: z.string().optional(),
   }),
 ]);
 

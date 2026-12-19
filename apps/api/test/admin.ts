@@ -1,0 +1,335 @@
+import { test, expect } from 'vitest';
+import { createHmac, randomUUID } from 'node:crypto';
+import {
+  adminResetPasswordResponseSchema,
+  adminTestTelegramResponseSchema,
+  adminUserDetailResponseSchema,
+  adminUsersPageSchema,
+  auditOwnResponseSchema,
+  auditPageSchema,
+  idResponse,
+  invitationResponse,
+  portfolioPresentSchema,
+  registerResponseSchema,
+  sessionSchema,
+  telegramLinkTokenSchema,
+} from '@mintyflow/contracts';
+import { origin, api, json, jsonObject, post } from './http.js';
+
+const internalOrigin = 'http://api:3000';
+const adminPassword = 'MintyFlow test fixture 2026';
+
+function internalToken() {
+  return createHmac('sha256', 'test-telegram-internal-secret').update('mintyflow:telegram-internal').digest('hex');
+}
+
+function internal(path: string, body: object = {}) {
+  return fetch(internalOrigin + '/api/internal/telegram/' + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-mintyflow-internal': internalToken() },
+    body: JSON.stringify(body),
+  });
+}
+
+function cookieFrom(response: Response) {
+  const raw = response.headers.get('set-cookie') ?? '';
+  const match = /(mintyflow_session=[^;]+)/.exec(raw);
+  expect(match, 'сессионная cookie').toBeTruthy();
+  return match![1];
+}
+
+function adminCall(cookie: string, path: string, data?: object) {
+  return fetch(origin + '/api/admin' + path, {
+    method: data ? 'POST' : 'GET',
+    headers: {
+      origin,
+      cookie,
+      ...(data ? { 'content-type': 'application/json' } : {}),
+    },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+}
+
+export function adminTests(adminCookie: () => string) {
+  test('admin sees users and portfolios, blocks, resets, audits and manages registration', async () => {
+    const admin = adminCookie();
+    const sessionResponse = await fetch(origin + '/api/auth/session', { headers: { cookie: admin } });
+    const adminSession = await json(sessionResponse, sessionSchema);
+    expect(adminSession.user).toBeTruthy();
+    const adminId = adminSession.user!.id;
+
+    const shared = await json(await api(admin, '', { name: 'Admin Support' }), portfolioPresentSchema);
+    const invite = await json(
+      await api(admin, '/' + shared.id + '/invitations', { role: 'MANAGER' }),
+      invitationResponse,
+    );
+    const targetEmail = `target-${randomUUID().slice(0, 8)}@example.test`;
+    const targetPassword = 'MintyFlow admin target password';
+    const registered = await post('/api/auth/register', {
+      email: targetEmail,
+      password: targetPassword,
+      invite: invite.token,
+    });
+    expect(registered.status).toBe(201);
+    const registeredUser = await json(registered.clone(), registerResponseSchema);
+    expect(registeredUser.user.isAdmin).toBe(false);
+    let targetCookie = cookieFrom(registered);
+    const targetSelf = await json(await api(targetCookie, '', { name: 'Target Home' }), portfolioPresentSchema);
+    expect(
+      (
+        await api(targetCookie, '/' + targetSelf.id + '/operations', {
+          name: 'Secret Coffee',
+          kind: 'EXPENSE',
+          amount: '12345',
+          date: '2026-12-15',
+        })
+      ).status,
+    ).toBe(201);
+
+    expect((await adminCall(targetCookie, '/users')).status).toBe(403);
+    expect((await fetch(origin + '/api/admin/users', { headers: { origin } })).status).toBe(401);
+
+    const list = await json(
+      await adminCall(admin, '/users?query=' + encodeURIComponent(targetEmail)),
+      adminUsersPageSchema,
+    );
+    expect(list.registrationOpen).toBe(false);
+    expect(list.users).toHaveLength(1);
+    const row = list.users[0]!;
+    expect(row).toMatchObject({ id: registeredUser.user.id, email: targetEmail, status: 'ACTIVE', isAdmin: false });
+    expect(row.portfolios).toBe(2);
+    expect(row.telegram).toBeNull();
+    expect(list.users.some((item) => item.email === targetEmail)).toBe(true);
+
+    const detail = await json(await adminCall(admin, '/users/' + row.id), adminUserDetailResponseSchema);
+    expect(detail.user).toMatchObject({
+      id: row.id,
+      email: targetEmail,
+      status: 'ACTIVE',
+      hasPassword: true,
+      isAdmin: false,
+    });
+    expect(detail.portfolios).toHaveLength(2);
+    expect(detail.portfolios.find((item) => item.id === targetSelf.id)).toMatchObject({
+      id: targetSelf.id,
+      role: 'OWNER',
+      status: 'ACTIVE',
+      owner: { id: row.id },
+    });
+    expect(detail.portfolios.find((item) => item.id === shared.id)).toMatchObject({
+      role: 'MANAGER',
+      status: 'ACTIVE',
+      owner: { id: adminId },
+    });
+
+    // Секретные финансовые поля не попадают в журнал.
+    const ownAudit = await json(
+      await fetch(origin + '/api/audit?category=operations', { headers: { cookie: targetCookie } }),
+      auditOwnResponseSchema,
+    );
+    const opEvent = ownAudit.events.find((event) => event.action === 'operation.create');
+    expect(opEvent).toBeTruthy();
+    expect(opEvent!.portfolioIds).toContain(targetSelf.id);
+    expect(JSON.stringify(opEvent!.metadata)).not.toContain('Secret Coffee');
+    expect(JSON.stringify(opEvent!.metadata)).not.toContain('12345');
+
+    // Повтор офлайн-команды с тем же ключом возвращает сохранённый ответ и не дублирует журнал.
+    const offlineId = randomUUID();
+    const offlineKey = randomUUID();
+    const offlineOp = {
+      id: offlineId,
+      name: 'Повтор офлайн-команды',
+      kind: 'EXPENSE',
+      amount: '100',
+      date: '2026-12-16',
+    };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await fetch(origin + '/api/portfolios/' + targetSelf.id + '/operations', {
+        method: 'POST',
+        headers: {
+          origin,
+          cookie: targetCookie,
+          'content-type': 'application/json',
+          'idempotency-key': offlineKey,
+        },
+        body: JSON.stringify(offlineOp),
+      });
+      expect(response.status).toBe(201);
+      expect(await json(response, idResponse)).toEqual({ id: offlineId });
+    }
+    const afterReplay = await json(
+      await fetch(origin + '/api/audit?category=operations', { headers: { cookie: targetCookie } }),
+      auditOwnResponseSchema,
+    );
+    expect(afterReplay.events.filter((event) => event.action === 'operation.create')).toHaveLength(2);
+
+    // Ошибка входа попадает в журнал.
+    expect((await post('/api/auth/login', { email: targetEmail, password: 'wrong-password-value' })).status).toBe(
+      401,
+    );
+    const failed = await json(
+      await fetch(origin + '/api/audit?category=auth', { headers: { cookie: targetCookie } }),
+      auditOwnResponseSchema,
+    );
+    expect(
+      failed.events.some(
+        (event) => event.action === 'auth.login' && event.result === 'FAILED' && event.actorId === null,
+      ),
+    ).toBe(true);
+
+    // Защита от самоблокировки и пустой причины.
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/block', { reason: '  ', password: adminPassword })).status,
+    ).toBe(400);
+    expect(
+      (await adminCall(admin, '/users/' + adminId + '/block', { reason: 'self', password: adminPassword })).status,
+    ).toBe(409);
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/block', { reason: 'Проверка безопасности' })).status,
+    ).toBe(401);
+
+    expect(
+      (
+        await adminCall(admin, '/users/' + row.id + '/block', {
+          reason: 'Проверка безопасности',
+          password: adminPassword,
+        })
+      ).status,
+    ).toBe(204);
+    expect((await fetch(origin + '/api/audit', { headers: { cookie: targetCookie } })).status).toBe(401);
+    const blockedLogin = await post('/api/auth/login', { email: targetEmail, password: targetPassword });
+    expect(blockedLogin.status).toBe(403);
+    expect(await jsonObject(blockedLogin)).toMatchObject({ code: 'blocked', reason: 'Проверка безопасности' });
+    const blockedDetail = await json(await adminCall(admin, '/users/' + row.id), adminUserDetailResponseSchema);
+    expect(blockedDetail.user).toMatchObject({
+      status: 'BLOCKED',
+      blockReason: 'Проверка безопасности',
+      blockedBy: adminId,
+      sessions: 0,
+    });
+    const blockedAudit = await json(
+      await adminCall(admin, '/users/' + row.id + '/audit?category=admin'),
+      auditPageSchema,
+    );
+    const blockEvent = blockedAudit.events.find((event) => event.action === 'admin.user.block');
+    expect(blockEvent).toMatchObject({
+      actorId: adminId,
+      targetUserId: row.id,
+      result: 'SUCCESS',
+      metadata: { reason: 'Проверка безопасности' },
+    });
+    expect(blockEvent!.ip).toBeTruthy();
+    expect(blockEvent!.userAgent).toBeTruthy();
+
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/reset-password', { password: adminPassword })).status,
+    ).toBe(409);
+    expect((await adminCall(admin, '/users/' + row.id + '/unblock', { password: adminPassword })).status).toBe(204);
+    const loggedIn = await post('/api/auth/login', { email: targetEmail, password: targetPassword });
+    expect(loggedIn.status).toBe(200);
+    targetCookie = cookieFrom(loggedIn);
+
+    // Одноразовый код сброса пароля и завершение сессий.
+    const reset = await json(
+      await adminCall(admin, '/users/' + row.id + '/reset-password', { password: adminPassword }),
+      adminResetPasswordResponseSchema,
+    );
+    expect(reset.token).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    const newPassword = 'MintyFlow admin new password';
+    expect(
+      (
+        await post('/api/auth/reset-password', {
+          token: reset.token,
+          newPassword,
+        })
+      ).status,
+    ).toBe(204);
+    expect((await fetch(origin + '/api/audit', { headers: { cookie: targetCookie } })).status).toBe(401);
+    expect((await post('/api/auth/login', { email: targetEmail, password: targetPassword })).status).toBe(401);
+    const relogin = await post('/api/auth/login', { email: targetEmail, password: newPassword });
+    expect(relogin.status).toBe(200);
+    targetCookie = cookieFrom(relogin);
+
+    // Telegram: привязка, тестовое сообщение, отвязка администратором.
+    const link = await json(await post('/api/telegram/link-token', {}, targetCookie), telegramLinkTokenSchema);
+    const telegramId = String(700000000 + Math.floor(Math.random() * 99999999));
+    expect(
+      (
+        await internal('link', {
+          token: link.token,
+          telegramId,
+          chatId: telegramId,
+          username: 'admin_target',
+        })
+      ).status,
+    ).toBe(200);
+    const linked = await json(await adminCall(admin, '/users/' + row.id), adminUserDetailResponseSchema);
+    expect(linked.telegram).toMatchObject({
+      telegramId,
+      username: 'admin_target',
+      botState: 'OK',
+    });
+    expect(
+      (
+        await json(
+          await adminCall(admin, '/users/' + row.id + '/test-telegram', { password: adminPassword }),
+          adminTestTelegramResponseSchema,
+        )
+      ).queued,
+    ).toBe(true);
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/unlink-telegram', { password: adminPassword })).status,
+    ).toBe(204);
+    expect(
+      (await json(await adminCall(admin, '/users/' + row.id), adminUserDetailResponseSchema)).telegram,
+    ).toBeNull();
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/unlink-telegram', { password: adminPassword })).status,
+    ).toBe(409);
+
+    // Роли администраторов и защита последнего/себя.
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/admin', { admin: true, password: adminPassword })).status,
+    ).toBe(204);
+    expect((await adminCall(targetCookie, '/users')).status).toBe(200);
+    expect(
+      (await adminCall(admin, '/users/' + row.id + '/admin', { admin: false, password: adminPassword })).status,
+    ).toBe(204);
+    expect((await adminCall(targetCookie, '/users')).status).toBe(403);
+    expect(
+      (await adminCall(admin, '/users/' + adminId + '/admin', { admin: false, password: adminPassword })).status,
+    ).toBe(409);
+
+    // Свободная регистрация.
+    const openEmail = `open-${randomUUID().slice(0, 8)}@example.test`;
+    expect((await adminCall(admin, '/registration', { open: true })).status).toBe(401);
+    expect((await adminCall(admin, '/registration', { open: true, password: adminPassword })).status).toBe(204);
+    const openRegister = await post('/api/auth/register', {
+      email: openEmail,
+      password: 'MintyFlow open registration pass',
+    });
+    expect(openRegister.status).toBe(201);
+    expect((await adminCall(admin, '/registration', { open: false, password: adminPassword })).status).toBe(204);
+    expect((await json(await adminCall(admin, '/users?limit=1'), adminUsersPageSchema)).registrationOpen).toBe(
+      false,
+    );
+
+    const adminAudit = await json(
+      await fetch(origin + '/api/audit?category=admin', { headers: { cookie: admin } }),
+      auditOwnResponseSchema,
+    );
+    expect(
+      adminAudit.events.some((event) => event.action === 'admin.registration' && event.metadata?.open === false),
+    ).toBe(true);
+    const filtered = await json(
+      await adminCall(admin, `/users/${row.id}/audit?portfolio=${targetSelf.id}&category=operations`),
+      auditPageSchema,
+    );
+    expect(
+      filtered.events.every(
+        (event) => event.portfolioIds.includes(targetSelf.id) && event.category === 'operations',
+      ),
+    ).toBe(true);
+    expect(filtered.events.some((event) => event.action === 'operation.create')).toBe(true);
+  });
+}

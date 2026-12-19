@@ -137,7 +137,7 @@ function assertPhrase(value: string, expected: string) {
 
 async function lockAdmins(tx: Prisma.TransactionClient) {
   return tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "User" WHERE "isAdmin" = true ORDER BY id FOR UPDATE
+    SELECT id FROM "User" WHERE "isAdmin" = true AND "status" = 'ACTIVE' ORDER BY id FOR UPDATE
   `;
 }
 
@@ -171,7 +171,7 @@ export class DangerController {
         }),
         this.db.account.count({ where: { type: { portfolio: { ownerId: user.id } } } }),
         this.db.operation.count({ where: { portfolio: { ownerId: user.id } } }),
-        this.db.user.count({ where: { isAdmin: true } }),
+        this.db.user.count({ where: { isAdmin: true, status: 'ACTIVE' } }),
       ],
       { isolationLevel: 'RepeatableRead' },
     );
@@ -202,10 +202,20 @@ export class DangerController {
     assertPhrase(body.phrase, RESET_PHRASE);
     const { userId } = await this.access.confirm(cookie, body);
     if (initial.userId !== userId) throw new UnauthorizedException();
-    await writePortfolios(this.db, async (tx) => {
-      await disposeOwnedPortfolios(tx, userId, body.transfers);
-      await tx.user.update({ where: { id: userId }, data: { selection: [], onboarded: false } });
-    });
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        await disposeOwnedPortfolios(tx, userId, body.transfers);
+        await tx.user.update({ where: { id: userId }, data: { selection: [], onboarded: false } });
+      },
+      {
+        actorId: userId,
+        targetUserId: userId,
+        category: 'profile',
+        action: 'account.reset',
+        metadata: { transfers: body.transfers.length },
+      },
+    );
   }
 
   @Post('delete-account')
@@ -219,32 +229,34 @@ export class DangerController {
     assertPhrase(body.phrase, initial.user.email ?? DELETE_PHRASE);
     const { userId } = await this.access.confirm(cookie, body);
     if (initial.userId !== userId) throw new UnauthorizedException();
-    await writePortfolios(this.db, async (tx) => {
-      const admins = await lockAdmins(tx);
-      const [current] = await tx.$queryRaw<{ id: string; email: string | null; isAdmin: boolean }[]>`
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        const admins = await lockAdmins(tx);
+        const [current] = await tx.$queryRaw<{ id: string; email: string | null; isAdmin: boolean }[]>`
         SELECT id, email, "isAdmin" FROM "User" WHERE id = ${userId}::uuid FOR UPDATE
       `;
-      if (!current) throw new UnauthorizedException();
-      if (!matchesPhrase(body.phrase, current.email ?? DELETE_PHRASE))
-        throw new BadRequestException('Контрольная фраза не совпадает.');
-      if (current.isAdmin && admins.length <= 1) throw new ConflictException(LAST_ADMIN_MESSAGE);
-      await disposeOwnedPortfolios(tx, userId, body.transfers);
-      // Удаляем идентификаторы пользователя из чужих портфелей, сохраняя их финансовые данные.
-      await tx.$executeRaw`
+        if (!current) throw new UnauthorizedException();
+        if (!matchesPhrase(body.phrase, current.email ?? DELETE_PHRASE))
+          throw new BadRequestException('Контрольная фраза не совпадает.');
+        if (current.isAdmin && admins.length <= 1) throw new ConflictException(LAST_ADMIN_MESSAGE);
+        await disposeOwnedPortfolios(tx, userId, body.transfers);
+        // Удаляем идентификаторы пользователя из чужих портфелей, сохраняя их финансовые данные.
+        await tx.$executeRaw`
         UPDATE "Portfolio" SET "lastMove" = NULL WHERE "lastMove"->>'userId' = ${userId}
       `;
-      await tx.$executeRaw`
+        await tx.$executeRaw`
         UPDATE "Portfolio"
         SET "calendarDismissed" = array_remove("calendarDismissed", ${userId}),
             "calendarSeen" = array_remove("calendarSeen", ${userId})
         WHERE ${userId} = ANY("calendarDismissed") OR ${userId} = ANY("calendarSeen")
       `;
-      await tx.$executeRaw`
+        await tx.$executeRaw`
         UPDATE "Account"
         SET "credit" = jsonb_set("credit", '{authorId}', 'null'::jsonb)
         WHERE "credit" IS NOT NULL AND "credit"->>'authorId' = ${userId}
       `;
-      await tx.$executeRaw`
+        await tx.$executeRaw`
         UPDATE "Account"
         SET "statements" = COALESCE((
           SELECT jsonb_agg(CASE WHEN entry->>'userId' = ${userId} THEN entry - 'userId' ELSE entry END)
@@ -254,13 +266,22 @@ export class DangerController {
           SELECT 1 FROM jsonb_array_elements("statements") AS entry WHERE entry->>'userId' = ${userId}
         )
       `;
-      await tx.telegramDelivery.deleteMany({ where: { userId } });
-      await tx.telegramLinkToken.deleteMany({ where: { userId } });
-      await tx.telegramLoginRequest.deleteMany({ where: { userId } });
-      // После удаления аккаунта триггеры журнала не должны ссылаться на удалённого автора.
-      await tx.$queryRaw`SELECT set_config('mintyflow.actor', '', true)`;
-      await tx.user.delete({ where: { id: userId } });
-    });
+        await tx.telegramDelivery.deleteMany({ where: { userId } });
+        await tx.telegramLinkToken.deleteMany({ where: { userId } });
+        await tx.telegramLoginRequest.deleteMany({ where: { userId } });
+        await tx.syncCommand.deleteMany({ where: { userId } });
+        // После удаления аккаунта триггеры журнала не должны ссылаться на удалённого автора.
+        await tx.$queryRaw`SELECT set_config('mintyflow.actor', '', true)`;
+        await tx.user.delete({ where: { id: userId } });
+      },
+      {
+        actorId: userId,
+        targetUserId: userId,
+        category: 'profile',
+        action: 'account.delete',
+        metadata: { transfers: body.transfers.length },
+      },
+    );
     response.clearCookie(cookieName, cookieOptions);
     response.clearCookie(deviceCookie, cookieOptions);
   }

@@ -1,0 +1,212 @@
+import { z } from 'zod';
+import { confirmBodySchema } from './auth.js';
+import { dateSchema, idSchema, isoDateTimeSchema, roleSchema } from './primitives.js';
+
+export const adminAuditCategories = [
+  'auth',
+  'security',
+  'admin',
+  'profile',
+  'portfolio',
+  'accounts',
+  'sharing',
+  'operations',
+  'series',
+  'credit',
+  'calendar',
+  'exchange',
+  'telegram',
+] as const;
+export const adminAuditCategorySchema = z.enum(adminAuditCategories);
+export type AdminAuditCategory = z.infer<typeof adminAuditCategorySchema>;
+
+export const userStatusSchema = z.enum(['ACTIVE', 'BLOCKED']);
+export type UserStatus = z.infer<typeof userStatusSchema>;
+
+export const botStates = ['UNKNOWN', 'OK', 'BLOCKED', 'FAILED'] as const;
+export const botStateSchema = z.enum(botStates);
+export type BotState = z.infer<typeof botStateSchema>;
+
+export const auditResultSchema = z.enum(['SUCCESS', 'FAILED', 'DENIED']);
+export type AuditResult = z.infer<typeof auditResultSchema>;
+
+export const adminPortfolioStatusSchema = z.enum(['ACTIVE', 'ARCHIVED', 'TRASHED']);
+export type AdminPortfolioStatus = z.infer<typeof adminPortfolioStatusSchema>;
+
+export const adminStatusFilterSchema = z.enum(['ALL', 'ACTIVE', 'BLOCKED']);
+export const adminRoleFilterSchema = z.enum(['ALL', 'ADMIN', 'USER']);
+export const adminTelegramFilterSchema = z.enum(['ALL', 'LINKED', 'UNLINKED']);
+export const adminBotFilterSchema = z.enum(['ALL', ...botStates]);
+
+export const auditQuerySchema = z.object({
+  page: z.string().regex(/^\d+$/).optional(),
+  limit: z.string().regex(/^\d+$/).optional(),
+  category: z.union([adminAuditCategorySchema, z.literal('')]).optional(),
+  portfolio: z.union([idSchema, z.literal('')]).optional(),
+  from: z.union([dateSchema, z.literal('')]).optional(),
+  to: z.union([dateSchema, z.literal('')]).optional(),
+});
+export type AuditQuery = z.infer<typeof auditQuerySchema>;
+
+export const adminUsersQuerySchema = z.object({
+  query: z.string().max(100).optional(),
+  status: adminStatusFilterSchema.optional(),
+  role: adminRoleFilterSchema.optional(),
+  telegram: adminTelegramFilterSchema.optional(),
+  botState: adminBotFilterSchema.optional(),
+  page: z.string().regex(/^\d+$/).optional(),
+  limit: z.string().regex(/^\d+$/).optional(),
+});
+export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
+
+export const adminTelegramAccountSchema = z.object({
+  linked: z.literal(true),
+  telegramId: z.string(),
+  chatId: z.string(),
+  username: z.string().nullable(),
+  firstName: z.string().nullable(),
+  linkedAt: isoDateTimeSchema,
+  lastSeenAt: isoDateTimeSchema.nullable(),
+  botState: botStateSchema,
+  lastBotError: z.string().nullable(),
+  lastBotCheckAt: isoDateTimeSchema.nullable(),
+  notificationsEnabled: z.boolean(),
+});
+export type AdminTelegramAccount = z.infer<typeof adminTelegramAccountSchema>;
+
+export const adminUserRowSchema = z.object({
+  id: idSchema,
+  email: z.string().nullable(),
+  status: userStatusSchema,
+  isAdmin: z.boolean(),
+  createdAt: isoDateTimeSchema,
+  blockedAt: isoDateTimeSchema.nullable(),
+  blockReason: z.string().nullable(),
+  hasPassword: z.boolean(),
+  totpEnabled: z.boolean(),
+  passkeys: z.number(),
+  recoveryCodes: z.number(),
+  portfolios: z.number(),
+  notificationsEnabled: z.boolean(),
+  lastActivityAt: isoDateTimeSchema,
+  telegram: adminTelegramAccountSchema.nullable(),
+});
+export type AdminUserRow = z.infer<typeof adminUserRowSchema>;
+
+export const adminUsersPageSchema = z.object({
+  registrationOpen: z.boolean(),
+  requiresPassword: z.boolean(),
+  totp: z.boolean(),
+  users: z.array(adminUserRowSchema),
+  page: z.number().int().min(1),
+  limit: z.number().int().min(1),
+  total: z.number().int().min(0),
+  totalPages: z.number().int().min(1),
+});
+export type AdminUsersPage = z.infer<typeof adminUsersPageSchema>;
+
+export const adminUserDetailSchema = z.object({
+  id: idSchema,
+  email: z.string().nullable(),
+  status: userStatusSchema,
+  isAdmin: z.boolean(),
+  createdAt: isoDateTimeSchema,
+  timezone: z.string(),
+  onboarded: z.boolean(),
+  blockedAt: isoDateTimeSchema.nullable(),
+  blockedBy: idSchema.nullable(),
+  blockReason: z.string().nullable(),
+  hasPassword: z.boolean(),
+  totpEnabled: z.boolean(),
+  passkeys: z.number(),
+  recoveryCodes: z.number(),
+  sessions: z.number(),
+  trustedDevices: z.number(),
+  passwordResetExpiresAt: isoDateTimeSchema.nullable(),
+  notificationsEnabled: z.boolean(),
+  telegramNotificationsEnabled: z.boolean(),
+});
+export type AdminUserDetailUser = z.infer<typeof adminUserDetailSchema>;
+
+export const adminUserPortfolioSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  ownerId: idSchema,
+  owner: z.object({ id: idSchema, email: z.string().nullable() }),
+  role: roleSchema,
+  status: adminPortfolioStatusSchema,
+  purgeAt: isoDateTimeSchema.nullable(),
+  createdAt: isoDateTimeSchema,
+  members: z.number(),
+});
+export type AdminUserPortfolio = z.infer<typeof adminUserPortfolioSchema>;
+
+export const adminUserDetailResponseSchema = z.object({
+  user: adminUserDetailSchema,
+  telegram: adminTelegramAccountSchema.nullable(),
+  portfolios: z.array(adminUserPortfolioSchema),
+});
+export type AdminUserDetailResponse = z.infer<typeof adminUserDetailResponseSchema>;
+
+export const auditEventSchema = z.object({
+  id: z.string(),
+  createdAt: isoDateTimeSchema,
+  actorId: idSchema.nullable(),
+  category: z.string(),
+  action: z.string(),
+  targetUserId: idSchema.nullable(),
+  portfolioIds: z.array(idSchema),
+  entityId: z.string().nullable(),
+  result: auditResultSchema,
+  metadata: z.record(z.string(), z.unknown()).nullable(),
+  ip: z.string().nullable(),
+  userAgent: z.string().nullable(),
+});
+export type AuditEvent = z.infer<typeof auditEventSchema>;
+
+export const auditPageSchema = z.object({
+  events: z.array(auditEventSchema),
+  page: z.number().int().min(1),
+  limit: z.number().int().min(1),
+  total: z.number().int().min(0),
+  totalPages: z.number().int().min(1),
+});
+export type AuditPage = z.infer<typeof auditPageSchema>;
+
+export const auditPortfolioSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  archived: z.boolean(),
+});
+export type AuditPortfolio = z.infer<typeof auditPortfolioSchema>;
+
+export const auditOwnResponseSchema = auditPageSchema.extend({
+  portfolios: z.array(auditPortfolioSchema),
+});
+export type AuditOwnResponse = z.infer<typeof auditOwnResponseSchema>;
+
+export const adminBlockInputSchema = confirmBodySchema.extend({
+  reason: z.string().min(1).max(500),
+});
+export type AdminBlockInput = z.infer<typeof adminBlockInputSchema>;
+
+export const adminRoleChangeInputSchema = confirmBodySchema.extend({
+  admin: z.boolean(),
+});
+export type AdminRoleChangeInput = z.infer<typeof adminRoleChangeInputSchema>;
+
+export const adminRegistrationInputSchema = confirmBodySchema.extend({
+  open: z.boolean(),
+});
+export type AdminRegistrationInput = z.infer<typeof adminRegistrationInputSchema>;
+
+export const adminResetPasswordResponseSchema = z.object({
+  token: z.string(),
+  expiresAt: isoDateTimeSchema,
+});
+export type AdminResetPasswordResponse = z.infer<typeof adminResetPasswordResponseSchema>;
+
+export const adminTestTelegramResponseSchema = z.object({
+  queued: z.boolean(),
+});
+export type AdminTestTelegramResponse = z.infer<typeof adminTestTelegramResponseSchema>;

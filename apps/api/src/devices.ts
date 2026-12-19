@@ -6,12 +6,14 @@ import {
   Headers,
   HttpCode,
   Post,
+  Req,
   Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { createHmac, randomBytes } from 'node:crypto';
+import { audit, clientOf } from './audit.js';
 import { readFileSync } from 'node:fs';
 import {
   Access,
@@ -68,6 +70,7 @@ export class DevicesController {
   async trust(
     @Headers('cookie') cookie: string,
     @Body() body: TrustDeviceInput,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const name = (body.name ?? '').trim();
@@ -79,18 +82,30 @@ export class DevicesController {
     const trustedUntil = new Date(Date.now() + days * 86400000);
     const session = newSession(idleMinutes, trustedUntil);
     const device = randomBytes(32).toString('base64url');
-    const result = await this.db.session.update({
-      where: { tokenHash: current.tokenHash, expiresAt: { gt: new Date() } },
-      data: {
-        ...session.data,
-        deviceHash: tokenHash(device),
-        deviceName: name,
-        pinHash,
-        pinFailures: 0,
-        trustedUntil,
-        idleMinutes,
-      },
-      select: state,
+    const result = await this.db.$transaction(async (tx) => {
+      const updated = await tx.session.update({
+        where: { tokenHash: current.tokenHash, expiresAt: { gt: new Date() } },
+        data: {
+          ...session.data,
+          deviceHash: tokenHash(device),
+          deviceName: name,
+          pinHash,
+          pinFailures: 0,
+          trustedUntil,
+          idleMinutes,
+        },
+        select: state,
+      });
+      await audit(tx, {
+        actorId: current.userId,
+        targetUserId: current.userId,
+        category: 'security',
+        action: 'security.device.trust',
+        entityId: current.id,
+        metadata: { deviceName: name, days, idleMinutes },
+        client: clientOf(req),
+      });
+      return updated;
     });
     issueDevice(res, session, device, trustedUntil);
     return result;
@@ -113,12 +128,21 @@ export class DevicesController {
 
   @Post('lock')
   @HttpCode(204)
-  async lock(@Headers('cookie') cookie: string, @Res({ passthrough: true }) res: Response) {
+  async lock(@Headers('cookie') cookie: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const current = await this.access.require(cookie);
     if (!current.trustedUntil) throw new BadRequestException();
-    await this.db.session.updateMany({
-      where: { tokenHash: current.tokenHash },
-      data: { expiresAt: new Date(), tokenHash: newSession().data.tokenHash },
+    await this.db.$transaction(async (tx) => {
+      await tx.session.updateMany({
+        where: { tokenHash: current.tokenHash },
+        data: { expiresAt: new Date(), tokenHash: newSession().data.tokenHash },
+      });
+      await audit(tx, {
+        actorId: current.userId,
+        targetUserId: current.userId,
+        category: 'security',
+        action: 'security.device.lock',
+        client: clientOf(req),
+      });
     });
     res.clearCookie(cookieName, cookieOptions);
   }
@@ -128,6 +152,7 @@ export class DevicesController {
   async unlock(
     @Headers('cookie') cookie: string,
     @Body() body: UnlockInput,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const hash = sessionHash(cookie, deviceCookie);
@@ -152,6 +177,13 @@ export class DevicesController {
         where: { id: row.id },
         data: { ...session.data, deviceHash: tokenHash(device), pinFailures: 0 },
         select: state,
+      });
+      await audit(tx, {
+        actorId: status.user.id,
+        targetUserId: status.user.id,
+        category: 'security',
+        action: 'security.device.unlock',
+        client: clientOf(req),
       });
       return { session, device, status, until: current.trustedUntil };
     });
@@ -186,12 +218,22 @@ export class DevicesController {
 
   @Post('revoke')
   @HttpCode(204)
-  async revoke(@Headers('cookie') cookie: string, @Body() body: RevokeDeviceInput) {
+  async revoke(@Headers('cookie') cookie: string, @Body() body: RevokeDeviceInput, @Req() req: Request) {
     const current = await this.access.require(cookie);
     const id = body.id;
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === current.id) {
       throw new BadRequestException();
     }
-    await this.db.session.deleteMany({ where: { id, userId: current.userId } });
+    await this.db.$transaction(async (tx) => {
+      await tx.session.deleteMany({ where: { id, userId: current.userId } });
+      await audit(tx, {
+        actorId: current.userId,
+        targetUserId: current.userId,
+        category: 'security',
+        action: 'security.device.revoke',
+        entityId: id,
+        client: clientOf(req),
+      });
+    });
   }
 }

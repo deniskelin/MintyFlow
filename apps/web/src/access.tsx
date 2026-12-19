@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ru } from './ru';
-import { canUseKey, keyLogin, request, ResetPassword } from './security';
+import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
 import { Locked } from './devices';
 import { Workspace } from './workspace';
 import { clearInvite } from './finance';
 import { parseResponse } from './api';
 import { grantSchema, registerResponseSchema, renewResponseSchema, sessionSchema, type Session } from './contracts';
-import { Settings } from './settings';
+import { Settings, type Section } from './settings';
 import { setUserTimezone } from './timezone';
 import {
   clearOfflineLogoutPending,
@@ -74,7 +74,11 @@ function Credentials({
           setTgProfile(result.data.telegram);
           setTgState('unlinked');
         } else {
-          if (result.response.status === 400 || result.response.status === 401) setError(ru.telegramSessionExpired);
+          if (result.response.status === 403 && result.blockedReason !== null) {
+            setError(blockedMessage(result.blockedReason));
+          } else if (result.response.status === 400 || result.response.status === 401) {
+            setError(ru.telegramSessionExpired);
+          }
           setTgState('form');
         }
       })
@@ -93,6 +97,8 @@ function Credentials({
       const result = await telegramWebAppAuth(true, invite);
       if (!result) return setTgState('form');
       if (result.response.ok && result.data && 'user' in result.data) onSession(result.data);
+      else if (result.response.status === 403 && result.blockedReason !== null)
+        setError(blockedMessage(result.blockedReason));
       else if (result.response.status === 409) setError(ru.telegramClosed);
       else if (result.response.status === 410) setError(ru.expiredInvite);
       else setError(ru.connectionError);
@@ -108,8 +114,8 @@ function Credentials({
     setError('');
     try {
       onSession(await keyLogin());
-    } catch {
-      setError(ru.passkeyError);
+    } catch (e) {
+      setError(e instanceof Error && e.message.startsWith(ru.blockedLogin) ? e.message : ru.passkeyError);
     } finally {
       setBusy(false);
     }
@@ -144,6 +150,15 @@ function Credentials({
         if (payload && typeof payload === 'object' && 'code' in payload && payload.code === 'factor_required')
           setFactor(true);
         else setError(factor ? ru.factorError : ru.invalid);
+      } else if (response.status === 403) {
+        const payload: unknown = await response.json().catch(() => null);
+        const reason =
+          payload && typeof payload === 'object' && 'code' in payload && payload.code === 'blocked'
+            ? 'reason' in payload && typeof payload.reason === 'string'
+              ? payload.reason
+              : ''
+            : null;
+        setError(reason === null ? ru.denied : blockedMessage(reason));
       } else if (response.status === 429) setError(ru.tooMany);
       else if (response.status === 400) setError(ru.checkInput);
       else if (response.status === 409) {
@@ -310,6 +325,7 @@ export function Access({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<Section | undefined>();
   const [session, setSession] = useState<Session | null>(null);
   const [offline, setOffline] = useState<OfflineSnapshot | null>(null);
   const [offlineLocked, setOfflineLocked] = useState(false);
@@ -377,7 +393,7 @@ export function Access({ children }: { children: ReactNode }) {
           notifyOfflineQueue();
         } else {
           clearOfflineRuntime();
-          if (!current.locked) void wipeOffline();
+          if (!('locked' in current && current.locked)) void wipeOffline();
         }
         if (!current.user) setSettingsOpen(false);
         setSession(remember(current));
@@ -612,8 +628,20 @@ export function Access({ children }: { children: ReactNode }) {
         <button onClick={() => refresh()}>{ru.retry}</button>
       </div>
     );
-  if (!session.user && session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
-  if (!session.user)
+  if (!session.user) {
+    if ('blocked' in session)
+      return (
+        <div className="disconnected">
+          <h1 role="alert">{ru.blockedLogin}</h1>
+          {session.reason && (
+            <p>
+              {ru.blockedReason}: {session.reason}
+            </p>
+          )}
+          <button onClick={() => void logout()}>{ru.logout}</button>
+        </div>
+      );
+    if (session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
     return (
       <Credentials
         first={session.registrationOpen}
@@ -621,6 +649,7 @@ export function Access({ children }: { children: ReactNode }) {
         onSession={(next) => setSession(remember(next))}
       />
     );
+  }
   const accountLabel = session.user.email ?? ru.telegramAccount;
   async function refreshSettings() {
     await refresh(true);
@@ -646,12 +675,25 @@ export function Access({ children }: { children: ReactNode }) {
           <img width="30" height="30" alt="" src="/icon-192.png" />
           MintyFlow
         </span>
-        {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
+        {session.user.isAdmin && (
+          <button
+            className="badge admin-open"
+            onClick={() => {
+              setSettingsSection('admin');
+              setSettingsOpen(true);
+            }}
+          >
+            {ru.admin}
+          </button>
+        )}
         <SyncIndicator />
         <button
           className="profile secondary"
           aria-label={`${accountLabel} — ${ru.settingsTitle}`}
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => {
+            setSettingsSection(undefined);
+            setSettingsOpen(true);
+          }}
         >
           {accountLabel}
         </button>
@@ -659,13 +701,17 @@ export function Access({ children }: { children: ReactNode }) {
       {settingsOpen ? (
         <Settings
           user={session.user}
+          initialSection={settingsSection}
           trust={!!trust}
           busy={busy}
           error={error}
           refresh={refreshSettings}
           lock={lock}
           logout={logout}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsSection(undefined);
+          }}
           onDeleted={accountDeleted}
         >
           {children}

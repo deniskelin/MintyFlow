@@ -39,6 +39,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run doctor`                                                                            | Git, Docker и Compose, Node.js, mise, gh, свободное место, `.env`, конфигурация Compose и локальный порт                                                                        |
 | `mise run check`                                                                             | Compose-конфигурации, линтеры, проверка SHA GitHub Actions, тесты API и ядра, серверные сценарии, резервные копии и модульные тесты скриптов                                    |
 | `mise run lint`                                                                              | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma, включая скрипты `infrastructure/checks` и `infrastructure/release`                                 |
+| `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, тесты ядра и контрактов, Vitest через Caddy и отсутствие расхождений схемы с Prisma      |
 | `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, тесты ядра и контрактов, тесты веб-клиента, Vitest через Caddy и отсутствие расхождений схемы с Prisma |
 | `mise run test-e2e`                                                                          | Браузерные сценарии Playwright (требуется `pnpm install` и браузер Chromium)                                                                                                    |
 | `mise run test-local`                                                                        | Проверка запущенной локальной установки: API, БД, версия, интерфейс, PWA и финансовый сценарий в изолированной учётной записи                                                   |
@@ -47,7 +48,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run production-status`                                                                 | Последний релиз и запуск продакшена, затем публичные проверки и проверки изолированного аккаунта на продакшене                                                                  |
 | `mise run backup-verify`                                                                     | Выбор последней или указанной резервной копии, расшифровка и восстановление во временной базе                                                                                   |
 | `mise run monitor`                                                                           | Проверка доступности, TLS, API, PostgreSQL и выпуска с оповещением в webhook                                                                                                    |
-| `pnpm e2e`                                                                                   | Независимые браузерные сценарии: вход, портфели, счета, операции, календарь, кредиты, аналитика, обмен, декабрьский пример, Telegram-панель и PWA                                             |
+| `pnpm e2e`                                                                                   | Независимые браузерные сценарии: вход, портфели, счета, операции, календарь, кредиты, аналитика, обмен, декабрьский пример, Telegram-панель и PWA                               |
 | `pnpm run visual`                                                                            | Визуальные эталоны главной, операций, счетов, календаря, аналитики и формы операции в двух темах, контраст, доступность и переполнение на 375×812, 390×844, 768×1024 и 1440×900 |
 | `mise run test-backup`                                                                       | Ротация, шифрование, восстановление и отказ при повреждении архива                                                                                                              |
 | `actionlint`                                                                                 | Синтаксис, выражения и оболочка сценариев GitHub Actions                                                                                                                        |
@@ -100,6 +101,7 @@ pnpm exec playwright test e2e/pwa.spec.mjs
 pnpm exec playwright test e2e/mobile.spec.mjs
 pnpm exec playwright test e2e/picker.spec.mjs
 pnpm exec playwright test e2e/security.spec.mjs
+pnpm exec playwright test e2e/admin.spec.mjs
 pnpm exec playwright test e2e/telegram.spec.mjs
 ```
 

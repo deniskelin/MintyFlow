@@ -167,7 +167,7 @@ async function handleMessage(update: TelegramUpdate) {
   const { command, payload } = parsed;
   if (command === 'start' && payload.startsWith('link_')) {
     try {
-      const result = await internal<{ ok: boolean; code?: string }>('link', {
+      const result = await internal<{ ok: boolean; code?: string; reason?: string }>('link', {
         token: payload.slice('link_'.length),
         telegramId,
         chatId,
@@ -181,6 +181,12 @@ async function handleMessage(update: TelegramUpdate) {
         );
       else if (result.code === 'taken')
         await reply(chatId, 'Этот Telegram уже привязан к другому аккаунту MintyFlow.', false);
+      else if (result.code === 'blocked')
+        await reply(
+          chatId,
+          `Аккаунт MintyFlow заблокирован администратором.${result.reason ? ` Причина: ${result.reason}` : ''}`,
+          false,
+        );
       else
         await reply(
           chatId,
@@ -200,7 +206,20 @@ async function handleMessage(update: TelegramUpdate) {
       return;
     }
     try {
-      const status = await internal<{ linked: boolean; label?: string | null }>('status', { telegramId });
+      const status = await internal<{
+        linked: boolean;
+        blocked?: boolean;
+        blockReason?: string;
+        label?: string | null;
+      }>('status', { telegramId });
+      if (status.linked && status.blocked) {
+        await reply(
+          chatId,
+          `Аккаунт MintyFlow заблокирован администратором.${status.blockReason ? ` Причина: ${status.blockReason}` : ''}`,
+          false,
+        );
+        return;
+      }
       if (!status.linked) {
         await reply(
           chatId,
@@ -251,8 +270,19 @@ async function handleMessage(update: TelegramUpdate) {
   }
   if (command === 'start') {
     try {
-      const status = await internal<{ linked: boolean; notificationsEnabled?: boolean }>('status', { telegramId });
-      if (status.linked) {
+      const status = await internal<{
+        linked: boolean;
+        blocked?: boolean;
+        blockReason?: string;
+        notificationsEnabled?: boolean;
+      }>('status', { telegramId });
+      if (status.linked && status.blocked) {
+        await reply(
+          chatId,
+          `Аккаунт MintyFlow заблокирован администратором.${status.blockReason ? ` Причина: ${status.blockReason}` : ''}`,
+          false,
+        );
+      } else if (status.linked) {
         await reply(
           chatId,
           `MintyFlow привязан к этому Telegram. Уведомления ${status.notificationsEnabled ? 'включены' : 'выключены'}. Настроить события и портфели можно в приложении: профиль → «Telegram-уведомления».`,
@@ -329,10 +359,16 @@ async function handleCallback(update: TelegramUpdate) {
     toast = 'Ссылка устарела';
   } else {
     try {
-      const result = await internal<{ ok: boolean; code?: string }>('login/confirm', { token, telegramId });
+      const result = await internal<{ ok: boolean; code?: string; reason?: string }>('login/confirm', {
+        token,
+        telegramId,
+      });
       if (result.ok) {
         text = 'Вход подтверждён. Вернитесь в браузер.';
         toast = 'Готово';
+      } else if (result.code === 'blocked') {
+        text = `Аккаунт MintyFlow заблокирован администратором.${result.reason ? ` Причина: ${result.reason}` : ''}`;
+        toast = 'Аккаунт заблокирован';
       } else if (result.code === 'not_linked') {
         text = 'Этот Telegram ещё не привязан к аккаунту MintyFlow.';
         toast = 'Не привязан';

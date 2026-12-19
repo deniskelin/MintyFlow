@@ -15,6 +15,24 @@ model Installation {
   initialized      Boolean @default(false)
 }
 
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum BotState {
+  UNKNOWN
+  OK
+  BLOCKED
+  FAILED
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILED
+  DENIED
+}
+
 model User {
   series RecurringSeries[]
   changes OperationChange[]
@@ -22,6 +40,10 @@ model User {
   email        String?   @unique
   passwordHash String?
   timezone     String    @default("Europe/Moscow")
+  status       UserStatus @default(ACTIVE)
+  blockedAt    DateTime? @db.Timestamptz(3)
+  blockedBy    String?   @db.Uuid
+  blockReason  String?
   isAdmin      Boolean   @default(false)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   sessions     Session[]
@@ -52,8 +74,31 @@ model TelegramAccount {
   chatId     String
   username   String?
   firstName  String?
-  linkedAt   DateTime  @default(now()) @db.Timestamptz(3)
-  lastSeenAt DateTime? @db.Timestamptz(3)
+  linkedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt     DateTime? @db.Timestamptz(3)
+  botState       BotState  @default(UNKNOWN)
+  lastBotError   String?
+  lastBotCheckAt DateTime? @db.Timestamptz(3)
+}
+
+model AuditEvent {
+  id           BigInt      @id @default(autoincrement())
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  actorId      String?     @db.Uuid
+  category     String
+  action       String
+  targetUserId String?     @db.Uuid
+  portfolioIds String[]    @default([]) @db.Uuid
+  entityId     String?
+  result       AuditResult @default(SUCCESS)
+  metadata     Json        @default("{}")
+  ip           String?
+  userAgent    String?
+
+  @@index([actorId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([category, createdAt])
+  @@index([createdAt])
 }
 
 model TelegramSettings {

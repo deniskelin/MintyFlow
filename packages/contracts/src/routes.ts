@@ -123,6 +123,19 @@ import {
   dangerActionInputSchema,
   dangerOverviewSchema,
 } from './settings.js';
+import {
+  adminBlockInputSchema,
+  adminRegistrationInputSchema,
+  adminResetPasswordResponseSchema,
+  adminRoleChangeInputSchema,
+  adminTestTelegramResponseSchema,
+  adminUserDetailResponseSchema,
+  adminUsersPageSchema,
+  adminUsersQuerySchema,
+  auditOwnResponseSchema,
+  auditPageSchema,
+  auditQuerySchema,
+} from './admin.js';
 
 export type ApiContract = {
   method: 'GET' | 'POST';
@@ -207,6 +220,33 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   { method: 'POST', path: '/api/auth/danger/delete-account', body: dangerActionInputSchema },
   { method: 'GET', path: '/api/auth/admin/users', response: adminUsersSchema },
   { method: 'POST', path: '/api/auth/admin/users/:id/role', body: adminRoleInputSchema },
+
+  { method: 'GET', path: '/api/audit', query: auditQuerySchema, response: auditOwnResponseSchema },
+  { method: 'GET', path: '/api/admin/users', query: adminUsersQuerySchema, response: adminUsersPageSchema },
+  {
+    method: 'GET',
+    path: '/api/admin/users/:id',
+    response: adminUserDetailResponseSchema,
+  },
+  { method: 'GET', path: '/api/admin/users/:id/audit', query: auditQuerySchema, response: auditPageSchema },
+  { method: 'POST', path: '/api/admin/users/:id/block', body: adminBlockInputSchema },
+  { method: 'POST', path: '/api/admin/users/:id/unblock', body: confirmBodySchema },
+  { method: 'POST', path: '/api/admin/users/:id/revoke-sessions', body: confirmBodySchema },
+  {
+    method: 'POST',
+    path: '/api/admin/users/:id/reset-password',
+    body: confirmBodySchema,
+    response: adminResetPasswordResponseSchema,
+  },
+  { method: 'POST', path: '/api/admin/users/:id/unlink-telegram', body: confirmBodySchema },
+  {
+    method: 'POST',
+    path: '/api/admin/users/:id/test-telegram',
+    body: confirmBodySchema,
+    response: adminTestTelegramResponseSchema,
+  },
+  { method: 'POST', path: '/api/admin/users/:id/admin', body: adminRoleChangeInputSchema },
+  { method: 'POST', path: '/api/admin/registration', body: adminRegistrationInputSchema },
 
   { method: 'GET', path: '/api/portfolios', query: workspaceQuerySchema, response: workspaceDataSchema },
   {

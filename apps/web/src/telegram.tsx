@@ -61,7 +61,13 @@ export async function telegramWebAppAuth(create = false, invite = '') {
   });
   const payload: unknown = await response.json().catch(() => null);
   const parsed = response.ok ? telegramWebAppResponseSchema.safeParse(payload) : null;
-  return { response, data: parsed?.success ? parsed.data : null };
+  const blockedReason =
+    !response.ok && payload && typeof payload === 'object' && 'code' in payload && payload.code === 'blocked'
+      ? 'reason' in payload && typeof payload.reason === 'string'
+        ? payload.reason
+        : ''
+      : null;
+  return { response, data: parsed?.success ? parsed.data : null, blockedReason };
 }
 
 export function TelegramWebAppBoot() {
@@ -260,6 +266,10 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
           active = false;
           setFlow(undefined);
           setError(ru.telegramExpired);
+        } else if (result.status === 'blocked') {
+          active = false;
+          setFlow(undefined);
+          setError(ru.blockedLogin + (result.reason ? ` ${ru.blockedReason}: ${result.reason}` : ''));
         }
       } catch {
         /* Повторим опрос при следующем тике. */

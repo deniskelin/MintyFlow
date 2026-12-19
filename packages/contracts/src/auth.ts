@@ -18,6 +18,7 @@ export const sessionSchema = z.union([
     idleMinutes: z.number().optional(),
     registrationOpen: z.boolean().optional(),
   }),
+  z.object({ user: z.null(), blocked: z.literal(true), reason: z.string() }),
   z.object({ user: z.null(), locked: z.literal(true), registrationOpen: z.boolean() }),
   z.object({ user: z.null(), locked: z.literal(true).optional(), registrationOpen: z.boolean() }),
 ]);
@@ -142,6 +143,7 @@ export const telegramStatusInputSchema = z.object({ token: z.string().regex(/^[A
 export const telegramStatusResponseSchema = z.union([
   z.object({ status: z.literal('expired') }),
   z.object({ status: z.literal('pending') }),
+  z.object({ status: z.literal('blocked'), reason: z.string() }),
   grantSchema.extend({ status: z.literal('approved') }),
 ]);
 export type TelegramStatusResponse = z.infer<typeof telegramStatusResponseSchema>;

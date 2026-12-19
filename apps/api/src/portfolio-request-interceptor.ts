@@ -11,8 +11,10 @@ import { Reflector } from '@nestjs/core';
 import { from, lastValueFrom, type Observable } from 'rxjs';
 import { idSchema } from '@mintyflow/contracts';
 import { Access, rememberSession, rememberedSession } from './access.js';
+import { audit } from './audit.js';
 import { Database } from './database.js';
 import { accessible, lock, permission, recordActor, touchedPortfolios } from './portfolio-access.js';
+import { portfolioAudit } from './portfolio-audit.js';
 import { actualizePlan } from './plan.js';
 import {
   PORTFOLIO_REQUEST,
@@ -60,6 +62,7 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
             request.portfolioRequest = { user: session.user, userId, tx };
           },
           command,
+          userId,
         ),
       );
     }
@@ -143,6 +146,7 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
           request.portfolioRequest = portfolioRequest;
         },
         command,
+        userId,
       ),
     );
   }
@@ -158,7 +162,8 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
     request: PortfolioHttpRequest,
     next: CallHandler,
     prepare: (tx: Prisma.TransactionClient) => Promise<void> | void,
-    command?: SyncCommandContext,
+    command: SyncCommandContext | undefined,
+    userId: string,
   ) {
     let rollback: { result: unknown } | undefined;
     try {
@@ -171,7 +176,23 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
           await prepare(tx);
           try {
             const result = await lastValueFrom(next.handle() as Observable<unknown>);
-            for (const id of touchedPortfolios(tx)) await actualizePlan(tx, id);
+            const portfolioIds = touchedPortfolios(tx);
+            for (const id of portfolioIds) await actualizePlan(tx, id);
+            const hint =
+              request.portfolioRequest && 'audit' in request.portfolioRequest
+                ? request.portfolioRequest.audit
+                : undefined;
+            const event = portfolioAudit(request, result, hint);
+            if (event) {
+              await audit(tx, {
+                actorId: userId,
+                category: event.category,
+                action: event.action,
+                portfolioIds,
+                entityId: event.entityId ?? null,
+                ...(event.metadata === undefined ? {} : { metadata: event.metadata }),
+              });
+            }
             if (command) await completeSyncCommand(tx, command, result);
             return result;
           } catch (error) {

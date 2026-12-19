@@ -7,6 +7,12 @@ const PORTFOLIO_REQUEST = 'mintyflow:portfolio-request';
 
 export type PortfolioRole = 'OWNER' | 'MANAGER' | 'VIEWER';
 
+export type PortfolioAuditHint = {
+  action?: string;
+  entityId?: string | null;
+  metadata?: Record<string, unknown>;
+};
+
 type PortfolioContextBase = {
   user: User;
   userId: string;
@@ -19,6 +25,7 @@ export type ReadPortfolioRequest = PortfolioContextBase & { tx: null; archived: 
 export type WritePortfolioRequest = PortfolioContextBase & {
   tx: Tx;
   requireWrite(): Promise<void>;
+  audit?: PortfolioAuditHint;
 };
 
 export type TransactionRequest = {

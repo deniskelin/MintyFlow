@@ -75,6 +75,7 @@ export class EnvelopesController {
       where: { portfolioId_categoryId_month: { portfolioId, categoryId, month } },
       select: { id: true },
     });
+    ctx.audit = { action: existing ? 'envelope.update' : 'envelope.create' };
     const row = existing
       ? await tx.budgetEnvelope.update({
           where: { id: existing.id },

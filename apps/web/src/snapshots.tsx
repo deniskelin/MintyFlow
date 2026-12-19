@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { PlanSnapshot, Portfolio, SnapshotChange, SnapshotCompare } from './contracts';
-import { planSnapshotSchema, snapshotCompareSchema, snapshotListSchema } from './contracts';
-import { Dialog, finance, rubles } from './finance';
+import { Dialog, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { formatDateTime, today } from './timezone';
 import './snapshots.css';
@@ -170,7 +170,7 @@ export function Snapshots({ item }: { item: Portfolio }) {
     setBusy(true);
     setError('');
     try {
-      setItems(await finance('/' + item.id + '/snapshots', snapshotListSchema));
+      setItems(await portfolioClient.listSnapshots(item.id));
     } catch (e) {
       setError(errorMessage(e, text.loading));
     } finally {
@@ -197,7 +197,7 @@ export function Snapshots({ item }: { item: Portfolio }) {
     try {
       const trimmed = name.trim();
       const body = trimmed ? { name: trimmed, today: today() } : { today: today() };
-      const created = await finance('/' + item.id + '/snapshots', planSnapshotSchema, body);
+      const created = await portfolioClient.createSnapshot(item.id, body);
       setName('');
       setItems((current) => [created, ...(current ?? [])]);
     } catch (e) {
@@ -210,7 +210,7 @@ export function Snapshots({ item }: { item: Portfolio }) {
     setBusy(true);
     setError('');
     try {
-      await finance('/' + item.id + '/snapshots/' + snapshot.id + '/remove', null, {});
+      await portfolioClient.removeSnapshot(item.id, snapshot.id);
       setItems((current) => current?.filter((entry) => entry.id !== snapshot.id));
     } catch (e) {
       setError(errorMessage(e, text.removeFailed));
@@ -225,10 +225,7 @@ export function Snapshots({ item }: { item: Portfolio }) {
     setBusy(true);
     setError('');
     try {
-      const result = await finance(
-        '/' + item.id + '/snapshots/' + snapshot.id + '/compare?today=' + today() + '&horizon=' + months,
-        snapshotCompareSchema,
-      );
+      const result = await portfolioClient.compareSnapshot(item.id, snapshot.id, today(), months);
       setCompare(result);
     } catch (e) {
       setError(errorMessage(e, text.compareFailed));

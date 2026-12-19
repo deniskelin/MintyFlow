@@ -10,7 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { Access, AuthGuard, field, tokenHash, validatePassword } from './access.js';
+import { Access, AuthGuard, tokenHash, validatePassword } from './access.js';
+import type { ConfirmBody, ResetPasswordInput, TotpEnableInput } from '@mintyflow/contracts';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import { checkTotp, provision } from './totp.js';
@@ -42,7 +43,7 @@ export class SecurityController {
   }
 
   @Post('totp/start')
-  async start(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async start(@Headers('cookie') cookie: string, @Body() body: ConfirmBody) {
     const { user, tokenHash } = await this.access.confirm(cookie, body);
     if (user.totpSecret) throw new ConflictException();
     const { sealed, uri, secret } = provision(user.id, user.email);
@@ -54,12 +55,12 @@ export class SecurityController {
   }
 
   @Post('totp/enable')
-  async enable(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async enable(@Headers('cookie') cookie: string, @Body() body: TotpEnableInput) {
     const session = await this.access.require(cookie);
     const item = this.pending.get(session.tokenHash);
     if (!item || item.until <= Date.now()) throw new UnauthorizedException();
     this.access.limit('enable:' + session.userId);
-    const step = checkTotp(session.userId, item.sealed, field(body, 'code'));
+    const step = checkTotp(session.userId, item.sealed, body.code);
     this.pending.delete(session.tokenHash);
     const codes = generateCodes();
     await this.db.$transaction(async (tx) => {
@@ -77,7 +78,7 @@ export class SecurityController {
   }
 
   @Post('recovery-codes')
-  async rotate(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async rotate(@Headers('cookie') cookie: string, @Body() body: ConfirmBody) {
     const { user } = await this.access.confirm(cookie, body);
     if (!user.totpSecret) throw new ConflictException();
     const codes = generateCodes();
@@ -90,7 +91,7 @@ export class SecurityController {
 
   @Post('totp/disable')
   @HttpCode(204)
-  async disable(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async disable(@Headers('cookie') cookie: string, @Body() body: ConfirmBody) {
     const { user } = await this.access.confirm(cookie, body);
     if (!user.totpSecret) throw new ConflictException();
     await this.db.user.update({
@@ -101,11 +102,11 @@ export class SecurityController {
 
   @Post('reset-password')
   @HttpCode(204)
-  async reset(@Body() body: unknown) {
+  async reset(@Body() body: ResetPasswordInput) {
     this.access.limit('reset');
-    const password = field(body, 'newPassword');
+    const password = body.newPassword;
     validatePassword(password);
-    const hash = tokenHash(field(body, 'token').trim());
+    const hash = tokenHash(body.token.trim());
     const record = await this.db.passwordReset.findUnique({ where: { tokenHash: hash } });
     if (!record || record.expiresAt <= new Date()) throw new UnauthorizedException();
     const passwordHash = await hashPassword(password);

@@ -20,7 +20,8 @@ import {
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { Response } from 'express';
-import { Access, AuthGuard, cookieOptions, field, sessionHash, tokenHash } from './access.js';
+import { Access, AuthGuard, cookieOptions, sessionHash, tokenHash } from './access.js';
+import type { ConfirmBody, PasskeyRemoveInput } from '@mintyflow/contracts';
 import { Database } from './database.js';
 
 const origin = process.env.APP_ORIGIN!;
@@ -68,11 +69,11 @@ export class PasskeysController {
   @Post('enroll')
   async enroll(
     @Headers('cookie') cookie: string,
-    @Body() body: unknown,
+    @Body() body: ConfirmBody,
     @Res({ passthrough: true }) res: Response,
   ) {
     const session = await this.access.confirm(cookie, body);
-    const additional = field(body, 'mode') === 'additional';
+    const additional = body.mode === 'additional';
     const keys = additional
       ? []
       : await this.db.passkey.findMany({
@@ -129,7 +130,7 @@ export class PasskeysController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const expectedChallenge = this.take(cookie, null);
-    const key = await this.db.passkey.findUnique({ where: { id: field(body, 'id') }, include: { user: true } });
+    const key = await this.db.passkey.findUnique({ where: { id: body.id }, include: { user: true } });
     if (!key || key.rpId !== rpID || body.response?.userHandle !== Buffer.from(key.userId).toString('base64url')) {
       throw new UnauthorizedException();
     }
@@ -154,8 +155,8 @@ export class PasskeysController {
 
   @Post('remove')
   @HttpCode(204)
-  async remove(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async remove(@Headers('cookie') cookie: string, @Body() body: PasskeyRemoveInput) {
     const { userId } = await this.access.confirm(cookie, body);
-    await this.db.passkey.deleteMany({ where: { id: field(body, 'id'), userId } });
+    await this.db.passkey.deleteMany({ where: { id: body.id ?? '', userId } });
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
-import { finance, rubles } from './finance';
+import { rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { Snapshots } from './snapshots';
 import { MonthClose } from './month-close';
@@ -13,7 +14,7 @@ import { Spending, Warning } from './spending';
 import { Calendar, type Day, type View, shift, monday } from './calendar';
 import { PeriodPicker } from './date-picker';
 import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
-import { detailedProjectionDayListSchema, restoredResponseSchema } from './contracts';
+import type { MoveUndo } from './calendar';
 
 function money(value: string) {
   return <strong className={BigInt(value) < 0n ? 'error' : ''}>{rubles(value)}</strong>;
@@ -87,7 +88,7 @@ export function Forecast({
   const [focus, focusDay] = useState(() => initialFocus(jump, period, (jump ?? date).slice(0, 7)));
   const [days, show] = useState<Day[]>([]);
   const [expanded, expand] = useState((jump ?? date).slice(0, 7));
-  const [undo, setUndo] = useState<{ path: string; id: string; undo: string }>();
+  const [undo, setUndo] = useState<MoveUndo>();
   const [busy, working] = useState(false);
   const [error, report] = useState('');
   const [failed, fail] = useState('');
@@ -139,19 +140,14 @@ export function Forecast({
   useEffect(() => {
     let active = true;
     fail('');
-    finance(
-      '/forecast?portfolio=' +
-        id +
-        '&start=' +
-        fetchStartMonth +
-        '-01&today=' +
-        current +
-        '&months=' +
-        MAX_MONTHS +
-        '&metric=' +
+    portfolioClient
+      .forecast({
+        portfolio: id,
+        start: fetchStartMonth + '-01',
+        today: current,
+        months: MAX_MONTHS,
         metric,
-      detailedProjectionDayListSchema,
-    )
+      })
       .then((result) => {
         if (active) show(result);
       })
@@ -167,7 +163,7 @@ export function Forecast({
     working(true);
     report('');
     try {
-      await finance('/' + id + '/operations/order', null, {
+      await portfolioClient.orderOperations(id, {
         first: first.id,
         second: second.id,
         firstPosition: first.position,
@@ -327,7 +323,7 @@ export function Forecast({
             working(true);
             report('');
             try {
-              await finance(undo.path, restoredResponseSchema, { id: undo.id, undo: undo.undo });
+              await portfolioClient.undoMove(undo.portfolioId, undo.id, undo.undo);
               setUndo(undefined);
               reload();
             } catch (e) {

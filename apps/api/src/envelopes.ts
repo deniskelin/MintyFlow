@@ -1,8 +1,6 @@
 import {
-  BadRequestException,
   Body,
   Controller,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -11,10 +9,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { kopeks, toDateOnly, type Envelope as CoreEnvelope } from '@mintyflow/core';
-import { envelopeSaveInputSchema, type Envelope } from '@mintyflow/contracts';
-import { Access, AuthGuard } from './access.js';
-import { Database } from './database.js';
-import { writable } from './portfolio-access.js';
+import type { Envelope, EnvelopeSaveInput } from '@mintyflow/contracts';
+import { AuthGuard } from './access.js';
+import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 export const envelopeSelect = {
@@ -63,59 +60,40 @@ export function coreEnvelopes(
 @Controller('api/portfolios/:portfolioId/envelopes')
 @UseGuards(AuthGuard)
 export class EnvelopesController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
-
   @Post()
-  async save(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: unknown,
-  ): Promise<Envelope> {
-    const { userId } = await this.access.require(cookie);
-    const parsed = envelopeSaveInputSchema.safeParse(body);
-    if (!parsed.success) throw new BadRequestException();
-    const { categoryId, month } = parsed.data;
-    const amount = BigInt(parsed.data.amount);
-    return this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const category = await tx.category.findFirst({
-        where: { id: categoryId, portfolioId, archived: false },
-        select: { id: true },
-      });
-      if (!category) throw new NotFoundException();
-      const existing = await tx.budgetEnvelope.findUnique({
-        where: { portfolioId_categoryId_month: { portfolioId, categoryId, month } },
-        select: { id: true },
-      });
-      const row = existing
-        ? await tx.budgetEnvelope.update({
-            where: { id: existing.id },
-            data: { amount },
-            select: envelopeSelect,
-          })
-        : await tx.budgetEnvelope.create({
-            data: { portfolioId, categoryId, month, amount },
-            select: envelopeSelect,
-          });
-      return presentEnvelope(row);
+  @PortfolioWrite()
+  async save(@Portfolio() ctx: WritePortfolioRequest, @Body() body: EnvelopeSaveInput): Promise<Envelope> {
+    const { tx, portfolioId } = ctx;
+    const { categoryId, month } = body;
+    const amount = BigInt(body.amount);
+    const category = await tx.category.findFirst({
+      where: { id: categoryId, portfolioId, archived: false },
+      select: { id: true },
     });
+    if (!category) throw new NotFoundException();
+    const existing = await tx.budgetEnvelope.findUnique({
+      where: { portfolioId_categoryId_month: { portfolioId, categoryId, month } },
+      select: { id: true },
+    });
+    const row = existing
+      ? await tx.budgetEnvelope.update({
+          where: { id: existing.id },
+          data: { amount },
+          select: envelopeSelect,
+        })
+      : await tx.budgetEnvelope.create({
+          data: { portfolioId, categoryId, month, amount },
+          select: envelopeSelect,
+        });
+    return presentEnvelope(row);
   }
 
   @Post(':id/remove')
   @HttpCode(204)
-  async remove(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const result = await tx.budgetEnvelope.deleteMany({ where: { id, portfolioId } });
-      if (!result.count) throw new NotFoundException();
-    });
+  @PortfolioWrite()
+  async remove(@Portfolio() ctx: WritePortfolioRequest, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    const { tx, portfolioId } = ctx;
+    const result = await tx.budgetEnvelope.deleteMany({ where: { id, portfolioId } });
+    if (!result.count) throw new NotFoundException();
   }
 }

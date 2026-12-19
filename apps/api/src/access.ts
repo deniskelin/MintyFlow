@@ -13,6 +13,18 @@ import { Database } from './database.js';
 import { verifyPassword } from './password.js';
 import { checkTotp } from './totp.js';
 
+export type AuthSession = Awaited<ReturnType<Access['require']>>;
+const requestSessions = new WeakMap<Request, AuthSession>();
+
+// Сессия, уже проверенная на HTTP-шве, переиспользуется следующими интерцепторами без второго запроса.
+export function rememberSession(request: Request, session: AuthSession) {
+  requestSessions.set(request, session);
+}
+
+export function rememberedSession(request: Request) {
+  return requestSessions.get(request);
+}
+
 export const publicFields = { id: true, email: true, isAdmin: true, timezone: true };
 export const cookieName = 'mintyflow_session';
 export const deviceCookie = 'mintyflow_device';
@@ -67,8 +79,8 @@ export function issueDevice(
 }
 
 export function field(body: unknown, key: string) {
-  if (!body || typeof body !== 'object') return '';
-  const value = (body as Record<string, unknown>)[key];
+  if (!body || typeof body !== 'object' || !(key in body)) return '';
+  const value = (body as { [key: string]: unknown })[key];
   return typeof value === 'string' ? value : '';
 }
 

@@ -577,6 +577,7 @@ export const archiveAccountInputSchema = z.object({
 });
 
 export const createOperationInputSchema = z.object({
+  id: idSchema.optional(),
   kind: z.string(),
   date: z.string(),
   amount: z.string(),
@@ -588,6 +589,7 @@ export const createOperationInputSchema = z.object({
   allowNegative: z.boolean().optional(),
   splits: z.array(z.object({ categoryId: z.string(), amount: z.string() })).optional(),
   tags: z.array(z.string()).optional(),
+  baseRevisions: z.record(idSchema, z.number().int().nonnegative()).optional(),
 });
 
 function optionalNullable() {
@@ -605,6 +607,7 @@ export const remainderSchema = z.object({
   expectedPaid: z.string().optional(),
   remainder: z.enum(['FINISH', 'KEEP', 'MOVE']).optional(),
   nextDate: z.string().optional(),
+  baseRevisions: z.record(idSchema, z.number().int().nonnegative()).optional(),
 });
 
 export const confirmOperationInputSchema = remainderSchema.extend({
@@ -615,6 +618,7 @@ export const confirmOperationInputSchema = remainderSchema.extend({
 });
 
 export const refundInputSchema = remainderSchema.extend({
+  id: idSchema.optional(),
   date: z.string(),
   amount: z.string(),
   accountId: optionalNullable().optional(),
@@ -622,6 +626,7 @@ export const refundInputSchema = remainderSchema.extend({
 });
 
 export const transferInputSchema = z.object({
+  group: idSchema.optional(),
   date: z.string(),
   amount: z.string(),
   transfer: z.string(),
@@ -1007,3 +1012,31 @@ export const workspaceQuerySchema = z.object({
 });
 
 export const telemetry = { transferKindSchema, memberRoleSchema };
+
+export type CategoryInput = z.infer<typeof categoryInputSchema>;
+export type PortfolioSettingsInput = z.infer<typeof portfolioSettingsInputSchema>;
+export type SelectionInput = z.infer<typeof selectionInputSchema>;
+export type LifecycleInput = z.infer<typeof lifecycleInputSchema>;
+export type InvitationInput = z.infer<typeof invitationInputSchema>;
+export type AcceptInput = z.infer<typeof acceptInputSchema>;
+export type MemberActionInput = z.infer<typeof memberActionInputSchema>;
+export type MemberInput = MemberActionInput & { password?: string; code?: string };
+export type ArchiveLifecycleInput = LifecycleInput & { password?: string; code?: string };
+export type TypeFlagsInput = z.infer<typeof typeFlagsInputSchema>;
+export type AccountInput = z.infer<typeof accountInputSchema>;
+export type TypeInput = z.infer<typeof typeInputSchema>;
+export type ReconcileInput = z.infer<typeof reconcileInputSchema>;
+export type ArchivePlanDecision = z.infer<typeof archivePlanDecisionSchema>;
+export type ArchiveAccountInput = z.infer<typeof archiveAccountInputSchema>;
+export type CreateOperationInput = z.infer<typeof createOperationInputSchema>;
+export type OrderInput = z.infer<typeof orderInputSchema>;
+export type RemainderInput = z.infer<typeof remainderSchema>;
+export type ConfirmOperationInput = z.infer<typeof confirmOperationInputSchema>;
+export type RefundInput = z.infer<typeof refundInputSchema>;
+export type TransferInput = z.infer<typeof transferInputSchema>;
+export type TransferConfirmInput = z.infer<typeof transferConfirmInputSchema>;
+export type TemplateInput = z.infer<typeof templateInputSchema>;
+export type BatchInput = z.infer<typeof batchInputSchema>;
+export type HistoryLifecycleInput = z.infer<typeof historyLifecycleInputSchema>;
+export type CalendarInput = z.infer<typeof calendarInputSchema>;
+export type MoveInput = z.infer<typeof moveInputSchema>;

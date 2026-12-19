@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { today, type Account } from './accounts';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { CreditReport, Policy } from './credit';
 import type { Portfolio } from './workspace';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
-import { creditStatementResponseSchema } from './contracts';
 import { formValues } from './api';
 
 type Key = keyof typeof ru.bankFields;
@@ -76,17 +76,13 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
       const values = Object.fromEntries(
         keys.map((k) => [k, k === 'due' ? (form_[k] ?? '') : kopecks(form_[k] ?? '')]),
       );
-      const response = await finance(
-        '/' + item.id + '/credit/' + card.id + '/statement',
-        creditStatementResponseSchema,
-        {
-          ...values,
-          charged: form.has('charged'),
-          revision: card.creditRevision,
-          confirm: !!preview,
-          expected: preview?.previous,
-        },
-      );
+      const response = await portfolioClient.reconcileCredit(item.id, card.id, {
+        ...values,
+        charged: form.has('charged'),
+        revision: card.creditRevision,
+        confirm: !!preview,
+        expected: preview?.previous,
+      });
       if (!preview) {
         if ('previous' in response) set(response);
       } else {

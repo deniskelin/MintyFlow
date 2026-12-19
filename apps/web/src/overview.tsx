@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
-import { Dialog, finance, rubles, selectionLabel } from './finance';
+import { Dialog, rubles, selectionLabel } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
 import { Dashboard, type HomeProps } from './dashboard';
@@ -42,7 +43,7 @@ export function Overview({
   async function save() {
     setBusy(true);
     try {
-      await finance('/selection', null, { ids: selection?.length === active.length ? [] : selection });
+      await portfolioClient.selectPortfolios(selection?.length === active.length ? [] : selection);
       setSelection(undefined);
       reload();
     } catch {
@@ -178,7 +179,7 @@ export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string
     event.preventDefault();
     setBusy(true);
     try {
-      await finance('/' + item.id + '/lifecycle', null, {
+      await portfolioClient.changeLifecycle(item.id, {
         action,
         ...Object.fromEntries(new FormData(event.currentTarget)),
         confirm: action === 'PURGE',

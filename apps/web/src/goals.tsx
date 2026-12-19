@@ -1,12 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  goalViewListSchema,
-  planGoalSchema,
-  type GoalContribution,
-  type GoalView,
-  type Portfolio,
-} from './contracts';
-import { finance, kopecks, rubles } from './finance';
+import type { GoalContribution, GoalView, Portfolio } from './contracts';
+import { kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { today } from './timezone';
 import './goals.css';
@@ -54,7 +49,7 @@ export function Goals({ item }: { item: Portfolio }) {
 
   async function loadGoals() {
     try {
-      const list = await finance('/' + item.id + '/goals?today=' + today(), goalViewListSchema);
+      const list = await portfolioClient.listGoals(item.id, today());
       setGoals(list);
     } catch (e) {
       setError(errorMessage(e, text.loadFailed));
@@ -62,7 +57,8 @@ export function Goals({ item }: { item: Portfolio }) {
   }
   useEffect(() => {
     let active = true;
-    finance('/' + item.id + '/goals?today=' + today(), goalViewListSchema)
+    portfolioClient
+      .listGoals(item.id, today())
       .then((list) => {
         if (active) setGoals(list);
       })
@@ -135,7 +131,7 @@ export function Goals({ item }: { item: Portfolio }) {
     setError('');
     setNotice('');
     try {
-      await finance('/' + item.id + '/goals' + (editingId ? '/' + editingId : ''), planGoalSchema, {
+      await portfolioClient.saveGoal(item.id, editingId || undefined, {
         name: title,
         targetAmount: target,
         targetDate,
@@ -156,7 +152,7 @@ export function Goals({ item }: { item: Portfolio }) {
     setError('');
     setNotice('');
     try {
-      await finance('/' + item.id + '/goals/' + goal.id + '/remove', null, {});
+      await portfolioClient.removeGoal(item.id, goal.id);
       if (editingId === goal.id) resetForm();
       await loadGoals();
     } catch (e) {

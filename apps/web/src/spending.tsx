@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
-import { finance, rubles } from './finance';
+import { rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './spending.css';
 import { SpendingHorizonPicker, type SpendingMode } from './date-picker';
-import { portfolioSpendingResponseSchema, type PortfolioSpendingResult } from './contracts';
+import type { PortfolioSpendingResult } from './contracts';
 
 type Result = PortfolioSpendingResult;
 const label = (date: string) => date.split('-').reverse().join('.');
@@ -86,10 +87,8 @@ export function Spending({
       display(undefined);
       return;
     }
-    finance(
-      '/' + item.id + '/spending?today=' + day + '&through=' + through + (before ? '&before=' + before : ''),
-      portfolioSpendingResponseSchema,
-    )
+    portfolioClient
+      .portfolioSpending(item.id, day, through, before)
       .then((data) => {
         if (active) display(data);
       })

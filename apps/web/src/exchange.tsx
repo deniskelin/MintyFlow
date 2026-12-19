@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Dialog, finance, rubles } from './finance';
+import { Dialog, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { readWorkbook } from './workbook';
 import { csv, fields, guess, parseRow, saveFile, type Mapping, type Separator } from './exchange-format';
@@ -7,7 +8,6 @@ import type { Portfolio } from './workspace';
 import './exchange.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
-import { exportRowListSchema, importConfirmResponseSchema, importPreviewResponseSchema } from './contracts';
 type Props = { portfolios: Portfolio[]; scope: Portfolio[]; month: string; reload: () => void };
 type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
 type Review = { rows: Row[]; numbers: number[]; errors: string[]; token: string; duplicates: number[] };
@@ -58,7 +58,6 @@ function ImportPanel({
     [selected, select] = useState<number[]>([]),
     [error, fail] = useState(''),
     [negative, allow] = useState(false);
-  const path = '/' + p.id + '/operations/import';
   function populate(rows: string[][]) {
     if (rows.length > 301) throw Error(ru.fileSize);
     if (rows.length < 2 || rows[0]!.length < 2) throw Error();
@@ -122,7 +121,7 @@ function ImportPanel({
     try {
       if (new TextEncoder().encode(JSON.stringify(rows)).length > 90000) throw Error(ru.fileSize);
       const { token, duplicates } = rows.length
-        ? await finance(path, importPreviewResponseSchema, { rows })
+        ? await portfolioClient.importPreview(p.id, { rows })
         : { token: '', duplicates: [] };
       check({ rows, numbers, errors, token, duplicates });
       select(rows.map((_, i) => i).filter((i) => !duplicates.includes(i)));
@@ -136,7 +135,7 @@ function ImportPanel({
     wait(true);
     fail('');
     try {
-      const result = await finance(path, importConfirmResponseSchema, {
+      const result = await portfolioClient.importConfirm(p.id, {
         rows: r.rows,
         selected,
         confirm: r.token,
@@ -389,7 +388,7 @@ function ExportPanel({
     fail('');
     show(0);
     try {
-      const rows = await finance('/exchange/export', exportRowListSchema, {
+      const rows = await portfolioClient.exportOperations({
         portfolios: selected.map((p) => p.id),
         accounts,
         categories,

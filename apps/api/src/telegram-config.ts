@@ -24,8 +24,8 @@ export const defaultNotificationEvents: NotificationEvents = {
   credit: { enabled: true },
 };
 
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+function object(value: unknown): { [key: string]: unknown } {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as { [key: string]: unknown }) : {};
 }
 
 function flag(value: unknown, fallback?: boolean): boolean | undefined {

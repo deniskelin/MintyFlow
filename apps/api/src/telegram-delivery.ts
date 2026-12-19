@@ -5,7 +5,7 @@ import type { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { coreEnvelopes } from './envelopes.js';
-import { creditReport } from './credit.js';
+import { CreditReport } from './credit/index.js';
 import { mergeEvents, type NotificationEvents } from './telegram-config.js';
 import { quietNow, todayIn } from './timezone.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -226,7 +226,7 @@ async function portfolioDeliveries(
     });
     for (const card of cards) {
       if (card.credit == null) continue;
-      const report = await creditReport(tx, portfolio.id, card, toDateOnly(day));
+      const report = await CreditReport.report(tx, portfolio.id, card, toDateOnly(day));
       const bill = report.bills.find((item) => BigInt(item.paid) < BigInt(item.amount));
       const due = bill?.due ?? day.slice(0, 7);
       for (const alert of report.alerts) {

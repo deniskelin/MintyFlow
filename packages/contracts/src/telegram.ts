@@ -136,3 +136,13 @@ export const telegramInternalStatusResponseSchema = z.union([
     notificationsEnabled: z.boolean(),
   }),
 ]);
+
+export type TelegramSettingsInput = z.infer<typeof telegramSettingsInputSchema>;
+export type TelegramPortfolioSettingsInput = z.infer<typeof telegramPortfolioSettingsInputSchema>;
+export type TelegramIdentityInput = z.infer<typeof telegramIdentityInputSchema>;
+export type TelegramPollInput = z.infer<typeof telegramPollInputSchema>;
+export type TelegramActionInput = z.infer<typeof telegramActionInputSchema>;
+export type TelegramResultInput = z.infer<typeof telegramResultInputSchema>;
+export type TelegramInternalLinkInput = z.infer<typeof telegramInternalLinkInputSchema>;
+export type TelegramLoginConfirmInput = z.infer<typeof telegramLoginConfirmInputSchema>;
+export type TelegramInternalStatusInput = z.infer<typeof telegramInternalStatusInputSchema>;

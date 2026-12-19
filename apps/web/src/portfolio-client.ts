@@ -1,0 +1,668 @@
+import {
+  acceptResponse,
+  analyticsReportSchema,
+  creditReportSchema,
+  creditStatementResponseSchema,
+  detailedProjectionDayListSchema,
+  envelopeSchema,
+  exportRowListSchema,
+  goalViewListSchema,
+  groupResponse,
+  historyRowListSchema,
+  idResponse,
+  importConfirmResponseSchema,
+  importPreviewResponseSchema,
+  invitationResponse,
+  movePreviewSchema,
+  occurrenceListSchema,
+  okResponse,
+  planGoalSchema,
+  planScenarioSchema,
+  planSnapshotSchema,
+  portfolioPresentSchema,
+  portfolioSpendingResponseSchema,
+  restoredResponseSchema,
+  revisionResponse,
+  scenarioCompareSchema,
+  scenarioListSchema,
+  snapshotCompareSchema,
+  snapshotListSchema,
+  spendingResponseSchema,
+  undoResponseSchema,
+  workspaceDataSchema,
+  type AnalyticsReport,
+  type CreditReport,
+  type Envelope,
+  type ExportRow,
+  type GoalView,
+  type HistoryRow,
+  type MovePreview,
+  type Occurrence,
+  type PlanGoal,
+  type PlanScenario,
+  type PlanSnapshot,
+  type Portfolio,
+  type PortfolioSpendingResult,
+  type ProjectionDay,
+  type ScenarioCompare,
+  type SnapshotCompare,
+  type SpendingResult,
+  type StatementComparison,
+  type WorkspaceData,
+} from '@mintyflow/contracts';
+import type { ResponseSchema } from './api';
+import { offlineFinance, offlineRuntimeSnapshot, syncOfflineCache } from './offline';
+import { enqueueOfflineCommand, syncOfflineOutbox } from './offline-queue';
+import { ru } from './ru';
+
+export type PortfolioErrorKind =
+  | 'file-stale'
+  | 'file-size'
+  | 'negative-warning'
+  | 'negative-blocked'
+  | 'calendar-conflict'
+  | 'card-conflict'
+  | 'series-conflict'
+  | 'duplicate-template'
+  | 'history-conflict'
+  | 'reconcile-conflict'
+  | 'archive-conflict'
+  | 'operation-conflict'
+  | 'already-joined'
+  | 'expired-invite'
+  | 'confirm-error'
+  | 'too-many'
+  | 'bad-data'
+  | 'denied'
+  | 'connection'
+  | 'conflict';
+
+export class PortfolioClientError extends Error {
+  constructor(
+    readonly kind: PortfolioErrorKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PortfolioClientError';
+  }
+}
+
+export type PortfolioTransportRequest = {
+  method: 'GET' | 'POST';
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+  timeoutMs: number;
+};
+
+export type PortfolioTransportResponse = {
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+};
+
+export type PortfolioTransport = (request: PortfolioTransportRequest) => Promise<PortfolioTransportResponse>;
+
+export const fetchTransport: PortfolioTransport = (request) =>
+  fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    ...(request.body !== undefined ? { body: request.body } : {}),
+    signal: AbortSignal.timeout(request.timeoutMs),
+  });
+
+export function createMemoryTransport(
+  handler: (request: PortfolioTransportRequest) => { status?: number; body?: unknown } | undefined,
+): PortfolioTransport {
+  return (request) => {
+    const reply = handler(request) ?? { status: 404, body: undefined };
+    const status = reply.status ?? 200;
+    return Promise.resolve({
+      ok: status >= 200 && status < 300,
+      status,
+      json: () => Promise.resolve(reply.body),
+    });
+  };
+}
+
+type ConflictKind =
+  | 'duplicate'
+  | 'operation'
+  | 'card'
+  | 'series'
+  | 'calendar'
+  | 'template'
+  | 'history'
+  | 'reconcile'
+  | 'archive'
+  | 'file-stale'
+  | 'accept';
+
+const conflicts: Record<ConflictKind, { kind: PortfolioErrorKind; message: string }> = {
+  duplicate: { kind: 'conflict', message: ru.duplicate },
+  operation: { kind: 'operation-conflict', message: ru.opConflict },
+  card: { kind: 'card-conflict', message: ru.cardConflict },
+  series: { kind: 'series-conflict', message: ru.seriesConflict },
+  calendar: { kind: 'calendar-conflict', message: ru.calConflict },
+  template: { kind: 'duplicate-template', message: ru.duplicateTemplate },
+  history: { kind: 'history-conflict', message: ru.historyConflict },
+  reconcile: { kind: 'reconcile-conflict', message: ru.reconcileConflict },
+  archive: { kind: 'archive-conflict', message: ru.archiveConflict },
+  'file-stale': { kind: 'file-stale', message: ru.fileStale },
+  accept: { kind: 'already-joined', message: ru.alreadyJoined },
+};
+
+type RequestOptions<T> = {
+  method?: 'GET' | 'POST';
+  path: string;
+  schema: ResponseSchema<T> | null;
+  body?: object;
+  timeoutMs?: number;
+  conflict?: ConflictKind;
+  fileSize?: boolean;
+  confirmUnauthorized?: boolean;
+};
+
+const encode = (value: string | number) => encodeURIComponent(String(value));
+
+function query(params: Record<string, string | number | undefined>) {
+  const entries = Object.entries(params)
+    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
+    .map(([key, value]) => key + '=' + encode(value));
+  return entries.length ? '?' + entries.join('&') : '';
+}
+
+export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
+
+export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
+  async function request<T>(options: RequestOptions<T>): Promise<T> {
+    if (offlineRuntimeSnapshot()) {
+      const result =
+        options.body !== undefined
+          ? await enqueueOfflineCommand(options.path, options.body)
+          : offlineFinance(options.path);
+      if (result === undefined) return undefined as T;
+      return options.schema ? options.schema.parse(result) : (undefined as T);
+    }
+    const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
+    const response = await transport({
+      method,
+      url: '/api/portfolios' + options.path,
+      headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      timeoutMs: options.timeoutMs ?? 10000,
+    });
+    if (response.status === 422) {
+      const error: unknown = await response.json();
+      const negative = !!error && typeof error === 'object' && 'code' in error && error.code === 'negative';
+      throw negative
+        ? new PortfolioClientError('negative-warning', ru.negativeWarning)
+        : new PortfolioClientError('negative-blocked', ru.negativeBlocked);
+    }
+    if (response.status === 413 && options.fileSize) {
+      throw new PortfolioClientError('file-size', ru.fileSize);
+    }
+    if (response.status === 409) {
+      const conflict = conflicts[options.conflict ?? 'duplicate'];
+      throw new PortfolioClientError(conflict.kind, conflict.message);
+    }
+    if (response.status === 410) {
+      throw new PortfolioClientError('expired-invite', ru.expiredInvite);
+    }
+    if (response.status === 401 && options.confirmUnauthorized) {
+      throw new PortfolioClientError('confirm-error', ru.confirmError);
+    }
+    if (response.status === 429) {
+      throw new PortfolioClientError('too-many', ru.tooMany);
+    }
+    if (response.status === 400) {
+      throw new PortfolioClientError('bad-data', ru.badData);
+    }
+    if (response.status === 401 || response.status === 403 || response.status === 404) {
+      throw new PortfolioClientError('denied', ru.denied);
+    }
+    if (!response.ok) {
+      throw new PortfolioClientError('connection', ru.connectionError);
+    }
+    void syncOfflineCache();
+    void syncOfflineOutbox();
+    if (response.status === 204) return undefined as T;
+    if (!options.schema) return undefined as T;
+    const payload: unknown = await response.json();
+    return options.schema.parse(payload);
+  }
+
+  return {
+    workspace: (date: string, today: string) =>
+      request<WorkspaceData>({
+        path: query({ date, today }),
+        schema: workspaceDataSchema,
+      }),
+
+    projection: (portfolioId: string, date: string, today: string) =>
+      request<Portfolio>({
+        path: '/' + encode(portfolioId) + '/projection' + query({ date, today }),
+        schema: portfolioPresentSchema,
+      }),
+
+    createPortfolio: (input: object) =>
+      request<Portfolio>({ path: '', body: input, schema: portfolioPresentSchema }),
+
+    updatePortfolio: (portfolioId: string, input: object) =>
+      request<Portfolio>({
+        path: '/' + encode(portfolioId) + '/settings',
+        body: input,
+        schema: portfolioPresentSchema,
+      }),
+
+    saveCategory: (portfolioId: string, categoryId: string | undefined, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/categories' + (categoryId ? '/' + encode(categoryId) : ''),
+        body: input,
+        schema: null,
+      }),
+
+    saveAccount: (portfolioId: string, accountId: string | undefined, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/accounts' + (accountId ? '/' + encode(accountId) : ''),
+        body: input,
+        schema: null,
+      }),
+
+    saveAccountType: (portfolioId: string, typeId: string | undefined, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/types' + (typeId ? '/' + encode(typeId) : ''),
+        body: input,
+        schema: null,
+      }),
+
+    reconcileAccount: (portfolioId: string, accountId: string, input: object) =>
+      request<{ id: string }>({
+        path: '/' + encode(portfolioId) + '/accounts/' + encode(accountId) + '/reconcile',
+        body: input,
+        schema: idResponse,
+        conflict: 'reconcile',
+      }),
+
+    archiveAccount: (portfolioId: string, accountId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/accounts/' + encode(accountId) + '/archive',
+        body: input,
+        schema: null,
+        conflict: 'archive',
+      }),
+
+    skipOnboarding: () => request<void>({ path: '/skip', body: {}, schema: null }),
+
+    selectPortfolios: (ids: string[] | undefined) =>
+      request<void>({ path: '/selection', body: { ids }, schema: null }),
+
+    changeLifecycle: (portfolioId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/lifecycle',
+        body: input,
+        schema: null,
+        confirmUnauthorized: true,
+      }),
+
+    createTransfer: (input: object) =>
+      request<{ group: string }>({
+        path: '/transfers',
+        body: input,
+        schema: groupResponse,
+        conflict: 'operation',
+      }),
+
+    confirmTransfer: (groupId: string, input: object) =>
+      request<void>({
+        path: '/transfers/' + encode(groupId) + '/confirm',
+        body: input,
+        schema: null,
+        conflict: 'operation',
+      }),
+
+    createOperation: (portfolioId: string, input: object) =>
+      request<{ id: string }>({
+        path: '/' + encode(portfolioId) + '/operations',
+        body: input,
+        schema: idResponse,
+        conflict: 'operation',
+      }),
+
+    confirmOperation: (portfolioId: string, operationId: string, input: object) =>
+      request<{ id: string }>({
+        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/confirm',
+        body: input,
+        schema: idResponse,
+        conflict: 'operation',
+      }),
+
+    cancelOperation: (portfolioId: string, operationId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/cancel',
+        body: input,
+        schema: null,
+        conflict: 'operation',
+      }),
+
+    refundOperation: (portfolioId: string, operationId: string, input: object) =>
+      request<{ id: string }>({
+        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/refund',
+        body: input,
+        schema: idResponse,
+        conflict: 'operation',
+      }),
+
+    orderOperations: (portfolioId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/operations/order',
+        body: input,
+        schema: null,
+        conflict: 'operation',
+      }),
+
+    batchOperations: (portfolioId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/operations/batch',
+        body: input,
+        schema: null,
+        timeoutMs: 25000,
+        conflict: 'operation',
+      }),
+
+    saveTemplate: (portfolioId: string, operationId: string, input: object) =>
+      request<{ id: string }>({
+        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/template',
+        body: input,
+        schema: idResponse,
+        conflict: 'template',
+      }),
+
+    removeTemplate: (portfolioId: string, templateId: string) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/operations/templates/' + encode(templateId) + '/remove',
+        body: {},
+        schema: null,
+        conflict: 'operation',
+      }),
+
+    saveCredit: (portfolioId: string, cardId: string, input: object) =>
+      request<CreditReport>({
+        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId),
+        body: input,
+        schema: creditReportSchema,
+        conflict: 'card',
+      }),
+
+    reconcileCredit: (portfolioId: string, cardId: string, input: object) =>
+      request<CreditReport | StatementComparison>({
+        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/statement',
+        body: input,
+        schema: creditStatementResponseSchema,
+        conflict: 'card',
+      }),
+
+    previewSeries: (portfolioId: string, schedule: object) =>
+      request<Occurrence[]>({
+        path: '/' + encode(portfolioId) + '/series/preview',
+        body: { schedule },
+        schema: occurrenceListSchema,
+      }),
+
+    createSeries: (portfolioId: string, input: object) =>
+      request<{ id: string }>({
+        path: '/' + encode(portfolioId) + '/series',
+        body: input,
+        schema: idResponse,
+        conflict: 'series',
+      }),
+
+    changeSeries: (portfolioId: string, seriesId: string, input: object) =>
+      request<{ revision: number }>({
+        path: '/' + encode(portfolioId) + '/series/' + encode(seriesId) + '/change',
+        body: input,
+        schema: revisionResponse,
+        conflict: 'series',
+      }),
+
+    applyCalendar: (portfolioId: string, action: string) =>
+      request<{ ok: boolean }>({
+        path: '/' + encode(portfolioId) + '/calendar',
+        body: { action },
+        schema: okResponse,
+      }),
+
+    previewMove: (portfolioId: string, input: object) =>
+      request<MovePreview>({
+        path: '/' + encode(portfolioId) + '/calendar/move',
+        body: input,
+        schema: movePreviewSchema,
+        timeoutMs: 25000,
+        conflict: 'calendar',
+      }),
+
+    confirmMove: (portfolioId: string, input: object) =>
+      request<{ undo: string }>({
+        path: '/' + encode(portfolioId) + '/calendar/move',
+        body: input,
+        schema: undoResponseSchema,
+        timeoutMs: 25000,
+        conflict: 'calendar',
+      }),
+
+    undoMove: (portfolioId: string, operationId: string, undo: string) =>
+      request<{ restored: boolean }>({
+        path: '/' + encode(portfolioId) + '/calendar/move',
+        body: { id: operationId, undo },
+        schema: restoredResponseSchema,
+        timeoutMs: 25000,
+        conflict: 'calendar',
+      }),
+
+    history: (portfolioId: string) =>
+      request<HistoryRow[]>({
+        path: '/' + encode(portfolioId) + '/operations/history',
+        schema: historyRowListSchema,
+      }),
+
+    operationsLifecycle: (portfolioId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/operations/lifecycle',
+        body: input,
+        schema: null,
+        conflict: 'history',
+        confirmUnauthorized: true,
+      }),
+
+    importPreview: (portfolioId: string, input: object) =>
+      request<{ token: string; duplicates: number[] }>({
+        path: '/' + encode(portfolioId) + '/operations/import',
+        body: input,
+        schema: importPreviewResponseSchema,
+        timeoutMs: 25000,
+        conflict: 'file-stale',
+        fileSize: true,
+      }),
+
+    importConfirm: (portfolioId: string, input: object) =>
+      request<{ created: number }>({
+        path: '/' + encode(portfolioId) + '/operations/import',
+        body: input,
+        schema: importConfirmResponseSchema,
+        timeoutMs: 25000,
+        conflict: 'file-stale',
+        fileSize: true,
+      }),
+
+    exportOperations: (input: object) =>
+      request<ExportRow[]>({
+        path: '/exchange/export',
+        body: input,
+        schema: exportRowListSchema,
+        timeoutMs: 25000,
+      }),
+
+    listGoals: (portfolioId: string, today: string) =>
+      request<GoalView[]>({
+        path: '/' + encode(portfolioId) + '/goals' + query({ today }),
+        schema: goalViewListSchema,
+      }),
+
+    saveGoal: (portfolioId: string, goalId: string | undefined, input: object) =>
+      request<PlanGoal>({
+        path: '/' + encode(portfolioId) + '/goals' + (goalId ? '/' + encode(goalId) : ''),
+        body: input,
+        schema: planGoalSchema,
+      }),
+
+    removeGoal: (portfolioId: string, goalId: string) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/goals/' + encode(goalId) + '/remove',
+        body: {},
+        schema: null,
+      }),
+
+    saveEnvelope: (portfolioId: string, input: object) =>
+      request<Envelope>({
+        path: '/' + encode(portfolioId) + '/envelopes',
+        body: input,
+        schema: envelopeSchema,
+      }),
+
+    removeEnvelope: (portfolioId: string, envelopeId: string) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/envelopes/' + encode(envelopeId) + '/remove',
+        body: {},
+        schema: null,
+      }),
+
+    listSnapshots: (portfolioId: string) =>
+      request<PlanSnapshot[]>({
+        path: '/' + encode(portfolioId) + '/snapshots',
+        schema: snapshotListSchema,
+      }),
+
+    createSnapshot: (portfolioId: string, input: object) =>
+      request<PlanSnapshot>({
+        path: '/' + encode(portfolioId) + '/snapshots',
+        body: input,
+        schema: planSnapshotSchema,
+      }),
+
+    removeSnapshot: (portfolioId: string, snapshotId: string) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/snapshots/' + encode(snapshotId) + '/remove',
+        body: {},
+        schema: null,
+      }),
+
+    compareSnapshot: (portfolioId: string, snapshotId: string, today: string, horizon: string) =>
+      request<SnapshotCompare>({
+        path:
+          '/' + encode(portfolioId) + '/snapshots/' + encode(snapshotId) + '/compare' + query({ today, horizon }),
+        schema: snapshotCompareSchema,
+      }),
+
+    listScenarios: (portfolioId: string) =>
+      request<PlanScenario[]>({
+        path: '/' + encode(portfolioId) + '/scenarios',
+        schema: scenarioListSchema,
+      }),
+
+    saveScenario: (portfolioId: string, scenarioId: string | undefined, input: object) =>
+      request<PlanScenario>({
+        path: '/' + encode(portfolioId) + '/scenarios' + (scenarioId ? '/' + encode(scenarioId) : ''),
+        body: input,
+        schema: planScenarioSchema,
+      }),
+
+    removeScenario: (portfolioId: string, scenarioId: string) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/scenarios/' + encode(scenarioId) + '/remove',
+        body: {},
+        schema: null,
+      }),
+
+    compareScenario: (portfolioId: string, scenarioId: string, today: string, horizon: string) =>
+      request<ScenarioCompare>({
+        path:
+          '/' + encode(portfolioId) + '/scenarios/' + encode(scenarioId) + '/compare' + query({ today, horizon }),
+        schema: scenarioCompareSchema,
+      }),
+
+    acceptInvitation: (token: string) =>
+      request<{ portfolioId: string }>({
+        path: '/accept',
+        body: { token },
+        schema: acceptResponse,
+        conflict: 'accept',
+      }),
+
+    createInvitation: (portfolioId: string, input: object) =>
+      request<{ token: string; expiresAt: string }>({
+        path: '/' + encode(portfolioId) + '/invitations',
+        body: input,
+        schema: invitationResponse,
+      }),
+
+    revokeInvitations: (portfolioId: string) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/revoke-invitations',
+        body: {},
+        schema: null,
+      }),
+
+    leavePortfolio: (portfolioId: string) =>
+      request<void>({ path: '/' + encode(portfolioId) + '/leave', body: {}, schema: null }),
+
+    changeMember: (portfolioId: string, memberId: string, input: object) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/members/' + encode(memberId),
+        body: input,
+        schema: null,
+        confirmUnauthorized: true,
+      }),
+
+    forecast: (input: { metric: string; months?: number; start: string; today: string; portfolio?: string }) =>
+      request<ProjectionDay[]>({
+        path:
+          '/forecast' +
+          query({
+            metric: input.metric,
+            months: input.months,
+            start: input.start,
+            today: input.today,
+            portfolio: input.portfolio,
+          }),
+        schema: detailedProjectionDayListSchema,
+      }),
+
+    analytics: (input: { from: string; to: string; today: string; portfolio?: string }) =>
+      request<AnalyticsReport>({
+        path:
+          '/analytics' +
+          query({
+            from: input.from,
+            to: input.to,
+            today: input.today,
+            portfolio: input.portfolio,
+          }),
+        schema: analyticsReportSchema,
+      }),
+
+    spending: (today: string, through: string) =>
+      request<SpendingResult>({
+        path: '/spending' + query({ today, through }),
+        schema: spendingResponseSchema,
+      }),
+
+    portfolioSpending: (portfolioId: string, today: string, through: string, before?: string) =>
+      request<PortfolioSpendingResult>({
+        path: '/' + encode(portfolioId) + '/spending' + query({ today, through, before }),
+        schema: portfolioSpendingResponseSchema,
+      }),
+  };
+}
+
+export const portfolioClient = createPortfolioClient();
+export const portfolio = portfolioClient;

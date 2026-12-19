@@ -16,6 +16,7 @@ export const snapshotCreateInputSchema = z.object({
   name: z.string().optional(),
   today: dateSchema,
 });
+export type SnapshotCreateInput = z.infer<typeof snapshotCreateInputSchema>;
 
 export const snapshotCompareQuerySchema = z.object({
   today: dateSchema,

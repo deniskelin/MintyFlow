@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { today } from './accounts';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import type { Entry } from './journal';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
-import { idResponse } from './contracts';
 import { formValues } from './api';
 
 export function Progress({ row }: { row: Entry }) {
@@ -53,14 +53,14 @@ export function CancelRemainder({
     setBusy(true);
     try {
       if (row.group)
-        await finance('/transfers/' + row.group + '/confirm', null, {
+        await portfolioClient.confirmTransfer(row.group, {
           expectedPaid: row.paid,
           cancelRemainder: true,
           date: row.date,
           amount: row.outstanding,
         });
       else
-        await finance('/' + row.portfolioId + '/operations/' + row.id + '/cancel', null, {
+        await portfolioClient.cancelOperation(row.portfolioId, row.id, {
           expectedPaid: row.paid,
         });
       saved(row.date);
@@ -110,7 +110,7 @@ export function RefundForm({
     try {
       const amount = kopecks(String(values.amount));
       if (BigInt(amount) > BigInt(available)) throw new Error(ru.refundLimit + ' ' + rubles(available));
-      await finance('/' + row.portfolioId + '/operations/' + row.id + '/refund', idResponse, {
+      await portfolioClient.refundOperation(row.portfolioId, row.id, {
         ...values,
         amount,
         expectedPaid: row.paid,

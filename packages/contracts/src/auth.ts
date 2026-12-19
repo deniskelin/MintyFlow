@@ -61,6 +61,7 @@ export const securityResponseSchema = z.object({
 export const confirmBodySchema = z.object({
   password: z.string().optional(),
   code: z.string().optional(),
+  mode: z.literal('additional').optional(),
 });
 export const emptyBodySchema = z.object({});
 export const totpEnableInputSchema = z.object({ code: z.string() });
@@ -163,3 +164,18 @@ export const credentialsInputSchema = z.object({
   password: z.string().refine((value) => [...value].length >= 15 && [...value].length <= 128),
 });
 export const credentialsResponseSchema = z.object({ user: publicUserSchema.extend({ email: z.string() }) });
+
+export type RegisterInput = z.infer<typeof registerInputSchema>;
+export type LoginInput = z.infer<typeof loginInputSchema>;
+export type TimezoneInput = z.infer<typeof timezoneInputSchema>;
+export type ConfirmBody = z.infer<typeof confirmBodySchema>;
+export type TotpEnableInput = z.infer<typeof totpEnableInputSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
+export type WebAuthnCredential = z.infer<typeof webAuthnCredentialSchema>;
+export type PasskeyRemoveInput = z.infer<typeof passkeyRemoveInputSchema>;
+export type TrustDeviceInput = z.infer<typeof trustDeviceInputSchema>;
+export type UnlockInput = z.infer<typeof unlockInputSchema>;
+export type RevokeDeviceInput = z.infer<typeof revokeDeviceInputSchema>;
+export type TelegramStatusInput = z.infer<typeof telegramStatusInputSchema>;
+export type TelegramWebAppInput = z.infer<typeof telegramWebAppInputSchema>;
+export type CredentialsInput = z.infer<typeof credentialsInputSchema>;

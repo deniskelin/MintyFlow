@@ -1,30 +1,45 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { E2E_PROJECT } from './config.mjs';
 import { button, expect, fill, test } from './fixtures.mjs';
 
 function resetToken(email) {
-  const output = execFileSync(
-    'docker',
-    [
-      'compose',
-      '-p',
-      E2E_PROJECT,
-      '-f',
-      'compose.yaml',
-      '-f',
-      'compose.test.yaml',
-      '-f',
-      'compose.e2e.yaml',
-      'exec',
-      '-T',
-      'api',
-      'node',
-      'apps/api/dist/reset-password.js',
-      email,
-    ],
-    { encoding: 'utf8' },
-  );
+  let output;
+  const custom = process.env.MINTYFLOW_RESET_TOKEN_COMMAND;
+  if (custom) {
+    if (!/^[A-Za-z0-9@._+-]+$/.test(email)) throw new Error('Unexpected e2e email');
+    const result = spawnSync(custom.replaceAll('{email}', email), {
+      shell: true,
+      encoding: 'utf8',
+      env: process.env,
+    });
+    if (result.error || result.status !== 0) {
+      throw new Error('Reset token command failed: ' + (result.error?.message || result.stderr || result.status));
+    }
+    output = result.stdout;
+  } else {
+    output = execFileSync(
+      'docker',
+      [
+        'compose',
+        '-p',
+        E2E_PROJECT,
+        '-f',
+        'compose.yaml',
+        '-f',
+        'compose.test.yaml',
+        '-f',
+        'compose.e2e.yaml',
+        'exec',
+        '-T',
+        'api',
+        'node',
+        'apps/api/dist/reset-password.js',
+        email,
+      ],
+      { encoding: 'utf8' },
+    );
+  }
   const token = output.match(/[A-Za-z0-9_-]{43}/)?.[0];
   if (!token) throw new Error('Reset token not found in CLI output');
   return token;

@@ -1,20 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
   adminUsersSchema,
   dangerOverviewSchema,
   historyRowListSchema,
   idResponse,
   invitationResponse,
+  movePreviewSchema,
   portfolioPresentSchema,
   scenarioListSchema,
   registerResponseSchema,
   snapshotListSchema,
+  statementComparisonSchema,
   workspaceDataSchema,
 } from '@mintyflow/contracts';
+import { Pool } from 'pg';
 import { expect, test } from 'vitest';
-import { api, json, post } from './http';
+import { api, json, origin, post } from './http';
 
-const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
 
 function sessionCookie(response: Response) {
@@ -64,6 +67,72 @@ const workspace = async (cookie: string) =>
 
 function operate(cookie: string, portfolioId: string) {
   return (path = '', body?: object) => api(cookie, '/' + portfolioId + path, body);
+}
+
+type ForeignAccountState = {
+  creditAuthorId: string | null;
+  statementUserIds: (string | null)[];
+};
+
+type ForeignPortfolioState = {
+  lastMove: { userId?: string } | null;
+  calendarDismissed: string[];
+  calendarSeen: string[];
+  account: ForeignAccountState;
+};
+
+async function foreignPortfolioState(portfolioId: string, accountName: string): Promise<ForeignPortfolioState> {
+  const secretFile = process.env.PGPASSWORD_FILE;
+  const password = secretFile ? readFileSync(secretFile, 'utf8').trim() : (process.env.PGPASSWORD ?? '');
+  const pool = new Pool({
+    host: process.env.PGHOST ?? 'localhost',
+    port: Number(process.env.PGPORT ?? 5432),
+    user: process.env.PGUSER ?? 'mintyflow',
+    database: process.env.PGDATABASE ?? 'mintyflow',
+    password,
+    connectionTimeoutMillis: 1500,
+  });
+  try {
+    const portfolio = await pool.query<{
+      lastMove: unknown;
+      calendarDismissed: string[];
+      calendarSeen: string[];
+    }>('SELECT "lastMove", "calendarDismissed", "calendarSeen" FROM "Portfolio" WHERE id = $1', [portfolioId]);
+    const account = await pool.query<{ credit: unknown; statements: unknown }>(
+      `SELECT a."credit", a."statements"
+       FROM "Account" a
+       JOIN "AccountType" t ON t.id = a."typeId"
+       WHERE t."portfolioId" = $1 AND a."name" = $2`,
+      [portfolioId, accountName],
+    );
+    const p = portfolio.rows[0];
+    const a = account.rows[0];
+    if (!p || !a) throw new Error('Foreign portfolio or account is missing');
+    const credit =
+      a.credit && typeof a.credit === 'object' && !Array.isArray(a.credit)
+        ? (a.credit as { authorId?: unknown })
+        : null;
+    const statements = Array.isArray(a.statements) ? (a.statements as unknown[]) : [];
+    const lastMove =
+      p.lastMove && typeof p.lastMove === 'object' && !Array.isArray(p.lastMove)
+        ? (p.lastMove as { userId?: string })
+        : null;
+    return {
+      lastMove,
+      calendarDismissed: p.calendarDismissed,
+      calendarSeen: p.calendarSeen,
+      account: {
+        creditAuthorId: typeof credit?.authorId === 'string' ? credit.authorId : null,
+        statementUserIds: statements.map((entry) => {
+          if (!entry || typeof entry !== 'object' || !('userId' in entry)) return null;
+          const userId = (entry as { userId?: unknown }).userId;
+          return typeof userId === 'string' ? userId : null;
+        }),
+      },
+    };
+  } finally {
+    await pool.end();
+  }
 }
 
 export function dangerTests(cookie: () => string) {
@@ -355,6 +424,163 @@ export function dangerTests(cookie: () => string) {
     expect((await post('/api/auth/login', { email, password })).status).toBe(401);
     const again = await invite(admin, inviter.id, email);
     expect(again.user.email).toBe(email);
+  });
+
+  test('account deletion cleans calendar, last move and credit JSON references in foreign portfolios', async () => {
+    const admin = cookie();
+    const inviter = await hub(admin);
+    const suffix = randomUUID().slice(0, 8);
+    const leaving = await invite(admin, inviter.id, `cleanup-leaving-${suffix}@family.test`);
+    const successor = await invite(admin, inviter.id, `cleanup-owner-${suffix}@family.test`);
+    const foreign = await json(
+      await api(successor.cookie, '', { name: 'Портфель с общими данными' }),
+      portfolioPresentSchema,
+    );
+    await join(leaving.cookie, successor.cookie, foreign.id, 'MANAGER');
+    const call = operate(leaving.cookie, foreign.id);
+    const debitType = foreign.types.find((type) => type.base === 'DEBIT')!.id;
+    const creditType = foreign.types.find((type) => type.base === 'CREDIT')!.id;
+    expect(
+      (
+        await call('/accounts', {
+          name: 'Дебет',
+          typeId: debitType,
+          opening: '2026-12-01',
+          balance: '100000',
+          limit: '0',
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await call('/accounts', {
+          name: 'Кредит',
+          typeId: creditType,
+          opening: '2026-12-01',
+          balance: '-100000',
+          limit: '500000',
+        })
+      ).ok,
+    ).toBe(true);
+    const initial = await workspace(successor.cookie);
+    const initialForeign = initial.portfolios.find((item) => item.id === foreign.id)!;
+    const debit = initialForeign.accounts.find((account) => account.name === 'Дебет')!;
+    const credit = initialForeign.accounts.find((account) => account.name === 'Кредит')!;
+
+    for (const member of [successor.cookie, leaving.cookie]) {
+      expect((await api(member, '/' + foreign.id + '/calendar', { action: 'SEEN' })).status).toBe(201);
+      expect((await api(member, '/' + foreign.id + '/calendar', { action: 'DISMISS' })).status).toBe(201);
+    }
+
+    const planned = await json(
+      await call('/operations', {
+        kind: 'EXPENSE',
+        name: 'Перенос для проверки',
+        date: '2026-12-13',
+        amount: '1000',
+        accountId: debit.id,
+      }),
+      idResponse,
+    );
+    const move = {
+      id: planned.id,
+      from: '2026-12-13',
+      to: '2026-12-14',
+      scope: 'ONE',
+      start: '2026-12-01',
+      today: '2026-12-12',
+      months: 1,
+    };
+    const movePath = '/' + foreign.id + '/calendar/move';
+    const preview = await json(await api(leaving.cookie, movePath, move), movePreviewSchema);
+    expect((await api(leaving.cookie, movePath, { ...move, confirm: preview.token })).ok).toBe(true);
+
+    const creditPath = '/' + foreign.id + '/credit/' + credit.id;
+    expect(
+      (
+        await api(leaving.cookie, creditPath, {
+          revision: 0,
+          source: debit.id,
+          start: '2026-12-01',
+          cap: '500000',
+          manual: [{ due: '2026-12-25', amount: '100000' }],
+        })
+      ).status,
+    ).toBe(201);
+    const beforeStatement = await workspace(successor.cookie);
+    const creditAccount = beforeStatement.portfolios
+      .find((item) => item.id === foreign.id)!
+      .accounts.find((account) => account.id === credit.id)!;
+    const statement = {
+      revision: creditAccount.creditRevision,
+      debt: '100000',
+      available: '400000',
+      minimum: '0',
+      interest: '0',
+      free: '400000',
+      due: '2026-12-25',
+      grace: '0',
+      charged: false,
+    };
+    const comparison = await json(
+      await api(leaving.cookie, creditPath + '/statement', statement),
+      statementComparisonSchema,
+    );
+    expect(
+      (
+        await api(leaving.cookie, creditPath + '/statement', {
+          ...statement,
+          confirm: true,
+          expected: comparison.previous,
+        })
+      ).status,
+    ).toBe(201);
+
+    const beforeDb = await foreignPortfolioState(foreign.id, 'Кредит');
+    expect(beforeDb.calendarSeen.sort()).toEqual([leaving.user.id, successor.user.id].sort());
+    expect(beforeDb.calendarDismissed.sort()).toEqual([leaving.user.id, successor.user.id].sort());
+    expect(beforeDb.lastMove?.userId).toBe(leaving.user.id);
+    expect(beforeDb.account.creditAuthorId).toBe(leaving.user.id);
+    expect(beforeDb.account.statementUserIds).toContain(leaving.user.id);
+
+    const beforeDelete = await workspace(successor.cookie);
+    const foreignBefore = beforeDelete.portfolios.find((item) => item.id === foreign.id)!;
+    const balancesBefore = foreignBefore.accounts.map((account) => ({
+      id: account.id,
+      balance: account.balance,
+      limit: account.limit,
+      statements: account.statements.length,
+    }));
+    const creditsBefore = foreignBefore.credits;
+
+    const deleted = await danger(leaving.cookie, 'delete-account', {
+      phrase: leaving.user.email,
+      password,
+      transfers: [],
+    });
+    expect(deleted.status).toBe(204);
+
+    const afterDb = await foreignPortfolioState(foreign.id, 'Кредит');
+    expect(afterDb.lastMove).toBeNull();
+    expect(afterDb.calendarSeen).toEqual([successor.user.id]);
+    expect(afterDb.calendarDismissed).toEqual([successor.user.id]);
+    expect(afterDb.account.creditAuthorId).toBeNull();
+    expect(afterDb.account.statementUserIds).toEqual([null]);
+    expect(JSON.stringify(afterDb)).not.toContain(leaving.user.id);
+
+    // Портфель и кредитный отчёт другого участника читаются по контракту после очистки ссылок.
+    const after = await workspace(successor.cookie);
+    const foreignAfter = after.portfolios.find((item) => item.id === foreign.id)!;
+    expect(
+      foreignAfter.accounts.map((account) => ({
+        id: account.id,
+        balance: account.balance,
+        limit: account.limit,
+        statements: account.statements.length,
+      })),
+    ).toEqual(balancesBefore);
+    expect(foreignAfter.credits).toEqual(creditsBefore);
+    expect(foreignAfter.accounts.find((account) => account.id === credit.id)!.statements).toHaveLength(1);
   });
 
   test('admins list users, assign or revoke roles with confirmation and guard the last administrator', async () => {

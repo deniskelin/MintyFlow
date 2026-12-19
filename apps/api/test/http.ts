@@ -1,4 +1,9 @@
-export const origin = 'http://web:8080';
+function baseUrl(name: string, fallback: string) {
+  return (process.env[name] || fallback).replace(/\/+$/, '');
+}
+
+export const origin = baseUrl('MINTYFLOW_TEST_ORIGIN', 'http://web:8080');
+export const internalOrigin = baseUrl('MINTYFLOW_INTERNAL_ORIGIN', 'http://api:3000');
 
 export type JsonSchema<T> = {
   parse(value: unknown): T;

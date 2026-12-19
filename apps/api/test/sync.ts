@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { api } from './http.js';
+import { api, origin } from './http.js';
 
 type TestAccount = { id: string; name: string };
 type TestRow = { id: string; revision: number; actual: boolean; paid: string };
@@ -15,11 +15,11 @@ type TestWorkspace = { portfolios: TestPortfolio[] };
 export function syncTests(cookie: () => string) {
   test('idempotency keys, client UUIDs and base revisions protect offline commands', async () => {
     const call = (path: string, data?: object, key?: string) =>
-      fetch('http://web:8080/api/portfolios' + path, {
+      fetch(origin + '/api/portfolios' + path, {
         method: data ? 'POST' : 'GET',
         headers: {
           cookie: cookie(),
-          origin: 'http://web:8080',
+          origin,
           ...(data ? { 'content-type': 'application/json' } : {}),
           ...(key ? { 'idempotency-key': key } : {}),
         },

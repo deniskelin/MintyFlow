@@ -34,6 +34,12 @@ function capture(command, args, options = {}) {
   };
 }
 
+function commandPath(command) {
+  const finder = process.platform === 'win32' ? 'where' : 'which';
+  const found = capture(finder, [command]);
+  return found.ok ? found.stdout.split(/\r?\n/)[0] : '';
+}
+
 function portOpen(port) {
   return new Promise((resolvePort) => {
     const socket = connect({ host: '127.0.0.1', port });
@@ -64,6 +70,21 @@ export async function collectDiagnostics() {
       'Рабочая копия',
       status.stdout ? 'есть незакоммиченные изменения' : 'чистая',
     );
+    const remoteMain = capture('git', ['rev-parse', '--verify', '--quiet', 'origin/main']);
+    if (!remoteMain.ok) {
+      add('warn', 'База ветки', 'origin/main не найден; выполните git fetch origin main');
+    } else {
+      const behind = capture('git', ['rev-list', '--count', 'HEAD..origin/main']);
+      if (behind.ok && Number(behind.stdout) > 0) {
+        add(
+          'warn',
+          'База ветки',
+          `${Number(behind.stdout)} коммит(ов) позади origin/main; обновите базу через git fetch origin main и git rebase origin/main`,
+        );
+      } else {
+        add('ok', 'База ветки', 'ветка не отстаёт от origin/main');
+      }
+    }
   } else {
     add('error', 'Репозиторий', 'команда должна выполняться внутри git worktree');
   }
@@ -81,9 +102,42 @@ export async function collectDiagnostics() {
   if (atLeastVersion(process.versions.node, '22.0.0')) add('ok', 'Node.js', process.version);
   else add('error', 'Node.js', `${process.version}: требуется 22 или новее`);
 
+  const node = capture('node', ['--version']);
+  if (node.ok) add('ok', 'node в PATH', `${node.stdout} (${commandPath('node')})`);
+  else
+    add(
+      'warn',
+      'node в PATH',
+      'не найден; добавьте mise shims или каталог активной версии Node.js; fallback: mise exec node@24 -- node --version',
+    );
+
+  const pnpm =
+    process.platform === 'win32' ? capture('pnpm --version', [], { shell: true }) : capture('pnpm', ['--version']);
+  if (pnpm.ok) add('ok', 'pnpm в PATH', `${pnpm.stdout.split(/\r?\n/).at(-1)} (${commandPath('pnpm')})`);
+  else
+    add(
+      'warn',
+      'pnpm в PATH',
+      'не найден; установите pnpm@11.25.0 или включите Corepack; fallback: mise exec node@24 -- pnpm --version',
+    );
+
   const mise = capture('mise', ['--version']);
   if (mise.ok) add('ok', 'mise', mise.stdout);
   else add('warn', 'mise', 'команда недоступна; задачи запускаются напрямую');
+
+  if (docker.ok) {
+    const proxy = capture('docker', ['info', '--format', '{{.HTTPProxy}}|{{.HTTPSProxy}}']);
+    const [dockerHttp = '', dockerHttps = ''] = proxy.stdout.split('|');
+    const envProxy =
+      process.env.HTTP_PROXY || process.env.HTTPS_PROXY || process.env.http_proxy || process.env.https_proxy;
+    if (dockerHttp || dockerHttps || envProxy) add('ok', 'Docker proxy', 'прокси настроен');
+    else
+      add(
+        'warn',
+        'Docker proxy',
+        'прокси не настроен; при ECONNRESET при сборке задайте HTTP_PROXY/HTTPS_PROXY=http://18.11.11.2:7890 или настройте Docker Desktop',
+      );
+  }
 
   const gh = capture('gh', ['--version']);
   if (!gh.ok) add('warn', 'gh', 'не найден; release-status и production-status ограничены');

@@ -36,9 +36,8 @@ import { telegramTests } from './telegram';
 import { telegramActionTests } from './telegram-actions';
 import { dangerTests } from './danger';
 import { adminTests } from './admin';
-import { json, jsonObject, post as postJson } from './http';
+import { json, jsonObject, origin, post as postJson } from './http';
 
-const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
 
 function post(path: string, data: object, cookie = '', requestOrigin = origin) {

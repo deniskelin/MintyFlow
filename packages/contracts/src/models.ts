@@ -298,7 +298,7 @@ export const statementSchema = z.object({
   date: dateSchema,
   charged: z.boolean(),
   at: isoDateTimeSchema,
-  userId: idSchema,
+  userId: idSchema.optional(),
 });
 export type Statement = z.infer<typeof statementSchema>;
 

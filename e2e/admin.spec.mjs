@@ -1,5 +1,5 @@
 import { ADMIN, ADMIN_STATE } from './config.mjs';
-import { button, expect, test } from './fixtures.mjs';
+import { button, expect, openSettingsSection, test } from './fixtures.mjs';
 
 async function confirmAdmin(page, buttonName = 'Подтвердить') {
   const dialog = page.getByRole('dialog');
@@ -107,5 +107,33 @@ test('admin manages users, journal, role, reset code and registration in the bro
   } finally {
     await blockedContext.close();
     await adminContext.close();
+  }
+});
+
+test('last administrator sees disabled self-demotion and account deletion with reasons', async ({ browser }) => {
+  const context = await browser.newContext({ storageState: ADMIN_STATE });
+  const page = await context.newPage();
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Администратор', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Администрирование', exact: true })).toBeVisible();
+    await page.locator('input[name=query]').fill(ADMIN.email);
+    await button(page, 'Найти').click();
+    const selfCard = page.locator('.admin-cards .admin-user-card').filter({ hasText: ADMIN.email });
+    await expect(selfCard).toContainText('Администратор');
+    await selfCard.getByRole('button', { name: 'Открыть', exact: true }).click();
+    await expect(page.getByRole('heading', { name: ADMIN.email, exact: true })).toBeVisible();
+    await expect(button(page, 'Снять роль администратора')).toBeDisabled();
+    await expect(page.getByRole('note')).toContainText(
+      'Нельзя заблокировать себя или снять роль администратора с себя',
+    );
+
+    await page.goto('/');
+    await openSettingsSection(page, 'Опасная зона');
+    await expect(page.getByRole('heading', { name: 'Опасная зона' })).toBeVisible();
+    await expect(page.getByRole('note')).toContainText('Нельзя удалить аккаунт единственного администратора');
+    await expect(button(page, 'Удалить аккаунт')).toBeDisabled();
+  } finally {
+    await context.close();
   }
 });

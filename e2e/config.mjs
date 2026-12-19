@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export const E2E_PROJECT = process.env.MINTYFLOW_E2E_PROJECT || 'mintyflow-e2e';
 export const E2E_PORT = process.env.MINTYFLOW_E2E_PORT || '14173';
 export const BASE_URL = process.env.MINTYFLOW_E2E_ORIGIN || `http://localhost:${E2E_PORT}`;
+export const E2E_EXTERNAL = process.env.MINTYFLOW_E2E_EXTERNAL === '1';
 
 export const ADMIN = {
   email: 'first@example.test',

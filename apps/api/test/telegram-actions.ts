@@ -11,9 +11,8 @@ import {
   workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
-import { api, json, origin, post } from './http';
+import { api, internalOrigin, json, origin, post } from './http';
 
-const internalOrigin = 'http://api:3000';
 const internalSecret = 'test-telegram-internal-secret';
 
 function token() {

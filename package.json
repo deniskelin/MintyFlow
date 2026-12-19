@@ -5,6 +5,10 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
+    "prepare:api": "node infrastructure/checks/prepare-api.mjs",
+    "prelint": "node infrastructure/checks/prepare-api.mjs",
+    "pretypecheck": "node infrastructure/checks/prepare-api.mjs",
+    "check:fast": "node infrastructure/checks/check-fast.mjs",
     "format": "prettier --write apps packages e2e infrastructure/checks infrastructure/release *.mjs",
     "lint": "prettier --check apps packages e2e infrastructure/checks infrastructure/release *.mjs && eslint apps packages e2e infrastructure/checks infrastructure/release *.mjs --max-warnings 0",
     "e2e": "playwright test",

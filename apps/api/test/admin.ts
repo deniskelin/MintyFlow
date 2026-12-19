@@ -14,9 +14,8 @@ import {
   sessionSchema,
   telegramLinkTokenSchema,
 } from '@mintyflow/contracts';
-import { origin, api, json, jsonObject, post } from './http.js';
+import { api, internalOrigin, json, jsonObject, origin, post } from './http.js';
 
-const internalOrigin = 'http://api:3000';
 const adminPassword = 'MintyFlow test fixture 2026';
 
 function internalToken() {

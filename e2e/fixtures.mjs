@@ -1,8 +1,22 @@
+import { createHmac } from 'node:crypto';
+import { URLSearchParams } from 'node:url';
 import { expect, request, test as base } from '@playwright/test';
 import { ADMIN_STATE, BASE_URL, money, uniqueEmail, uniquePassword } from './config.mjs';
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const fill = (page, name, value) => page.locator('input[name="' + name + '"]').fill(value);
+
+export async function openSettingsSection(page, name) {
+  await page.getByRole('button', { name: /Настройки/ }).click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  const back = page.getByRole('button', { name: 'К разделам', exact: true });
+  if (await back.isVisible()) await back.click();
+  await button(page, name).click();
+  const heading = name === 'Мои действия' ? 'Журнал действий' : name;
+  await expect(
+    page.locator('.settings-content').getByRole('heading', { name: heading, exact: true }).first(),
+  ).toBeVisible();
+}
 
 export const visibleTrigger = (page, name) =>
   page
@@ -313,6 +327,58 @@ async function createInvitedUser(prefix) {
     });
     const state = await user.storageState();
     return { email, password, id: registered.user.id, api: user, cookies: state.cookies };
+  } catch (error) {
+    await user.dispose();
+    throw error;
+  } finally {
+    await admin.dispose();
+  }
+}
+
+function telegramInitData(user, token = '123456:TEST-bot-token') {
+  const params = new URLSearchParams({
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    query_id: 'AAEAAQ',
+    user: JSON.stringify(user),
+  });
+  const check = [...params.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update(token).digest();
+  params.set('hash', createHmac('sha256', secret).update(check).digest('hex'));
+  return params.toString();
+}
+
+export async function createTelegramUser(prefix = 'tg') {
+  if (!ADMIN_STATE) throw new Error('Admin state is not configured');
+  const admin = await apiContext({ storageState: ADMIN_STATE });
+  const user = await apiContext();
+  try {
+    const portfolios = await getPortfolios(admin);
+    const invitePortfolio = portfolios.find((item) => item.name === 'Семья') ?? portfolios[0];
+    if (!invitePortfolio) throw new Error('Admin portfolio is missing; run first-admin.spec.mjs first');
+    const invitation = await apiPost(admin, `/api/portfolios/${invitePortfolio.id}/invitations`, {
+      role: 'VIEWER',
+    });
+    const telegramId = String(800000000 + Math.floor(Math.random() * 99999999));
+    const initData = telegramInitData({
+      id: Number(telegramId),
+      first_name: 'Telegram',
+      username: `${prefix}_${telegramId.slice(-6)}`,
+    });
+    const response = await user.post('/api/auth/telegram/webapp', {
+      data: { initData, create: true, invite: invitation.token },
+    });
+    if (!response.ok()) {
+      throw new Error(`Telegram webapp registration failed: ${response.status()} ${await response.text()}`);
+    }
+    const registered = await response.json();
+    await apiPost(admin, `/api/portfolios/${invitePortfolio.id}/members/${registered.user.id}`, {
+      action: 'REVOKE',
+    });
+    const state = await user.storageState();
+    return { telegramId, id: registered.user.id, api: user, cookies: state.cookies };
   } catch (error) {
     await user.dispose();
     throw error;

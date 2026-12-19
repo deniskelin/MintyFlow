@@ -21,7 +21,8 @@
 
 ## Windows Git и worktree
 
-- Новую задачу ведите в отдельной worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуального `origin/main`: `git fetch origin`, затем `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Список копий — `git worktree list`. Не меняйте чужие worktree и основную копию. После слияния PR удалите worktree (`git worktree remove .worktrees/<задача>`) и ветку.
+- Новую задачу ведите в отдельной worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуального `origin/main`: `mise run worktree -- opencode/<задача>` (делает `git fetch origin main` и создаёт worktree) или вручную `git fetch origin main`, затем `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Список копий — `git worktree list`. Не меняйте чужие worktree и основную копию. После слияния PR удалите worktree (`git worktree remove .worktrees/<задача>`) и ветку.
+- Сессию агента открывайте из корня репозитория или worktree: проверьте `git rev-parse --show-toplevel` и наличие `AGENTS.md` в контексте. Если сессия открыта выше репозитория (например, в родительском workspace с вложенным `MintyFlow-2`), перейдите в корень репозитория/worktree или добавьте в родительский workspace короткий указатель на `MintyFlow-2/AGENTS.md`, не дублируя правила.
 - Перед началом работы в уже выданной worktree проверьте базу: `git fetch origin main` и `git log --oneline HEAD..origin/main`. Если ветка отстала от `origin/main`, создайте ветку задачи от актуального `origin/main` или перенесите свои коммиты через `git rebase origin/main`; не начинайте изменения на устаревшей базе.
 - `.env` не входит в Git и отсутствует в новой worktree. Если основная копия использует зеркала, перенесите в `.env` worktree только несекретные `NODE_IMAGE`, `CADDY_IMAGE`, `NPM_REGISTRY`, `PRISMA_ENGINES_MIRROR`; не копируйте секреты, `COMPOSE_PROFILES` и пароли.
 - В репозитории действует `.gitattributes`: `* text=auto eol=lf` и `*.cmd text eol=crlf`. Скрипты `*.sh`, `Dockerfile`, YAML и документация должны оставаться с LF. Не включайте глобальный `core.autocrlf=true` ради обхода проблемы. Если Git показывает изменёнными файлы из-за переводов строк, проверьте `git diff --check` и при необходимости переиндексируйте конкретные файлы через `git add --renormalize <файл>`; не переформатируйте весь репозиторий.
@@ -40,15 +41,22 @@
 
 - В корне зафиксирован `packageManager: pnpm@11.25.0`. CI ставит его через `npm install --global pnpm@11.25.0` и запускает `pnpm install --frozen-lockfile --ignore-scripts`. Не смешивайте npm и pnpm в рабочем пространстве и не коммитьте `package-lock.json`.
 - Для локального браузерного теста нужны Node.js 24 и pnpm из `package.json`: `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec playwright install chromium`, `pnpm e2e`. Вместо загрузки Chromium можно задать `PLAYWRIGHT_CHANNEL=chrome`.
-- Если `pnpm` не найден, установите его командой выше или включите Corepack и перезапустите терминал. Проверьте версии: `node --version` (ожидается 24 для e2e и проверок) и `pnpm --version` (11.25.0).
-- Если Node.js уже установлен через mise, но команда `node` не найдена в PATH, запускайте её через `mise exec node@24 -- node --version`; для локального Playwright используйте `mise exec node@24 -- node node_modules/@playwright/test/cli.js test ...` после установки зависимостей. Для штатных проверок предпочитайте контейнерные `mise run lint` и `mise run test`.
+- Если `pnpm` не найден, установите его командой выше, включите Corepack или добавьте `%LOCALAPPDATA%\mise\shims` в PATH после `mise use -g node@24.24.0` и `mise reshim`. Проверьте версии: `node --version` (ожидается 24 для e2e и проверок) и `pnpm --version` (11.25.0); `mise run doctor` показывает фактические пути `node`/`pnpm` и подсказку при их отсутствии.
+- Если Node.js уже установлен через mise, но команда `node` не найдена в PATH, запускайте её через `mise exec node@24 -- node --version`; для локального Playwright используйте `mise exec node@24 -- node node_modules/@playwright/test/cli.js test ...` после установки зависимостей. Для штатных проверок предпочитайте контейнерные `mise run lint` и `mise run test`, а без Docker — `pnpm check:fast` / `mise run check-local`.
 - Ошибка `ERR_PNPM_OUTDATED_LOCKFILE` означает, что `pnpm-lock.yaml` не соответствует `package.json`. Если зависимости не менялись намеренно, не обновляйте lockfile вслепую. Если менялись — обновите его штатно и закоммитьте вместе с изменениями.
 - При проблемах с загрузкой пакетов и образов в Docker задайте зеркала в `.env`: `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` (см. [локальную сборку](../deployment.md#локальная-сборка)). Учётные данные в параметры сборки не передавайте.
 - Если обновление или загрузка не проходит из-за сети, повторите попытку через HTTP-прокси `18.11.11.2:7890`: задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY=http://18.11.11.2:7890`). Для Docker настройте прокси в Docker Desktop/daemon или передайте его параметрами сборки. Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
 
+## Сеть, прокси и Docker
+
+- Прокси для загрузок: `http://18.11.11.2:7890`. В PowerShell задайте `$env:HTTP_PROXY = 'http://18.11.11.2:7890'` и `$env:HTTPS_PROXY = 'http://18.11.11.2:7890'` (в Bash — `export HTTP_PROXY=... HTTPS_PROXY=...`), при необходимости `ALL_PROXY`; локальные адреса `localhost,127.0.0.1,::1,host.docker.internal` добавьте в `NO_PROXY`.
+- Для Docker настройте прокси в Docker Desktop/daemon или `proxies.default` в `~/.docker/config.json` (`httpProxy`, `httpsProxy`, `noProxy`). Не коммитьте конфиг и не печатайте секреты. Если задаёте `proxies.default`, контейнеры получат `HTTP_PROXY`/`HTTPS_PROXY`; после настройки проверьте `mise run test` — healthcheck `web` с `wget` может игнорировать `no_proxy` и ходить в прокси на `127.0.0.1`. Проверьте `docker info --format '{{.HTTPProxy}} {{.HTTPSProxy}}'` и строку `Docker proxy` в `mise run doctor`.
+- Если `docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml build` падает с `ECONNRESET` или `fetch failed` на `registry.npmjs.org`, повторите сборку с прокси: задайте `HTTP_PROXY`/`HTTPS_PROXY` в shell и при необходимости передайте `--build-arg HTTP_PROXY=http://18.11.11.2:7890 --build-arg HTTPS_PROXY=http://18.11.11.2:7890` (или настройте прокси Docker Desktop). Не заменяйте проверку Dockerfile временными образами и локальными обходами.
+
 ## Prisma
 
 - Схема: `apps/api/prisma/schema.prisma`, миграции: `apps/api/prisma/migrations/`, конфигурация: `apps/api/prisma.config.ts`. Клиент генерируется в `apps/api/src/generated/prisma` и игнорируется Git.
+- Корневые `prelint`/`pretypecheck` автоматически вызывают `prisma generate`, если `apps/api/src/generated/prisma/client.ts` ещё нет, поэтому после чистого checkout `pnpm lint` и `pnpm typecheck` не дают тысяч вторичных ошибок `Cannot find module './generated/prisma/client.js'`. Если генерация не удалась, выполните вручную: `pnpm --filter @mintyflow/api exec prisma generate`.
 - После изменения схемы локально пересоберите ядро и сгенерируйте клиент: `pnpm --filter @mintyflow/core build`, затем `pnpm --filter @mintyflow/api exec prisma generate`. Это нужно для локальной проверки типов API. В Docker генерация выполняется при сборке образа migrate.
 - `mise run test` применяет миграции на чистой PostgreSQL и проверяет отсутствие расхождений схемы с миграциями (`migrate diff`). Новые миграции добавляйте только против одноразовой локальной или тестовой базы; на продакшене миграции применяет контейнер migrate в рамках workflow.
 - На Windows ошибка `EPERM` при перезаписи `query_engine-windows.dll.node` обычно означает, что файл занят запущенным Node.js, API, тестами или редактором. Остановите эти процессы и повторите генерацию.
@@ -77,13 +85,26 @@
 ## Release Please и выпуск
 
 - После изменений в `main` [Release Please](../../release-please-config.json) обновляет релизный PR по Conventional Commits. Файлы `.release-please-manifest.json` и `version.txt` должны совпадать с тегом `vX.Y.Z`. Заголовок PR проверяется workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml).
-- У релизного PR от release-please workflow проверок может остаться в `action_required` или завершиться без job: PR создан `GITHUB_TOKEN`. Это не ошибка кода; ориентируйтесь на зелёные проверки исходного PR и push в `main`, а workflow выпуска заново запускает `verify` на коммите тега.
+- У релизного PR от release-please workflow проверок может остаться в `action_required` или завершиться без job: PR создан `GITHUB_TOKEN`. Это не ошибка кода; ориентируйтесь на зелёные проверки исходного PR и push в `main`, а workflow выпуска заново запускает `verify` на коммите тега. Если проверки release-please PR нужно всё же запустить, найдите run и одобрите его: `gh api -X POST repos/deniskelin/MintyFlow/actions/runs/<run-id>/approve`, затем `gh pr checks <номер> --watch`.
 - В настройках репозитория разрешён только squash-мерж (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`): один PR даёт один Convention-коммит в `main`, и release-please не дублирует запись в `CHANGELOG.md` из-за заголовка PR в теле merge-коммита. Слияние выполняйте через `gh pr merge --squash --delete-branch`; после релиза проверяйте, что новые записи журнала не продублированы.
 - Слияние релизного PR запускает [«Выпуск MintyFlow»](../../.github/workflows/release.yml): создаётся тег и черновик, проверяется точный коммит из `main` и совпадение версии, выполняются проверки, затем публикуются три образа, загружается `images.txt`, и только после этого черновик становится стабильным GitHub Release. После успешного выпуска запускается продакшен.
 - Если релизный PR не появляется, проверьте журнал workflow выпуска и разрешение Actions создавать Pull Request, а также соответствие коммитов Conventional Commits.
 - Если публикация прервалась после создания черновика и тега, устраните причину и запустите «Выпуск MintyFlow» вручную (`workflow_dispatch`) из `main`, указав тег черновика. Повторный запуск проверяет тот же коммит. Не перемещайте тег и не публикуйте черновик вручную.
 - Ручной запуск продакшена из `main` с последним опубликованным тегом допустим для повтора установки; теги и дайджесты установленного релиза менять нельзя.
 - Черновик, предварительная версия и одинокий тег не обновляют продакшен.
+
+## Локальные проверки и логи
+
+- Длинные API/Playwright-команды направляйте в файл и читайте только хвост или ошибки: `pnpm --filter @mintyflow/api test:integration > .local/api-test.log 2>&1`, затем `Get-Content .local/api-test.log -Tail 80` или `Select-String -Path .local/api-test.log -Pattern 'FAIL|Error|AssertionError'`.
+- В PowerShell не оборачивайте многоминутный Playwright в `... | Select-Object -Last N`: вывод буферизуется до конца процесса и создаёт впечатление зависания. Запускайте в файл с построчным выводом: `pnpm exec playwright test e2e/offline.spec.mjs --reporter=line > .local/e2e.log 2>&1`; сначала полезно прогнать точечный сценарий через `-g "..."`, затем полный набор.
+- Для CI используйте `gh run view <run-id> --log-failed` или `gh run view <run-id> --json jobs`; ожидание — `gh run watch <run-id> --exit-status --compact --interval 30`, иначе каждые 20 секунд печатается полный список шагов. Можно перенаправить вывод в `.local/run-watch.log` и читать хвост после завершения.
+- Не выводите секреты, токены и содержимое `.env`; временные файлы и контейнеры удаляйте. Быстрый локальный контур без Docker — `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (см. [разработку](../development.md#быстрые-локальные-проверки-без-docker)).
+
+## Разбор merge-конфликтов
+
+- Сначала `git status --short` и список маркеров: `git grep -n -e '^<<<<<<<' -e '^=======$' -e '^>>>>>>>' -- <пути>`.
+- Сравнивайте версии точечно: `git diff --cc -- <file>`, `git diff <base>..HEAD -- <file>`, `git diff <base>..origin/main -- <file>`; читайте только нужные диапазоны строк. Не выгружайте большие файлы целиком через `git show origin/main:<file>`, если достаточно diff или ограниченного чтения.
+- После разрешения проверьте отсутствие маркеров, `git diff --check` и пробный `git merge-tree --write-tree HEAD origin/main` перед пушем.
 
 ## Частые сбои
 
@@ -93,6 +114,9 @@
 | `mise run test` упал | Журналы: `docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml logs`; следующий запуск начнётся с чистой базы |
 | Порт `4173` занят | Укажите другой `MINTYFLOW_PORT` в `.env` для локальной установки или остановите конфликтующий контейнер; порт `4174` у `mise run dev` фиксирован |
 | Ошибка типов API после изменения схемы | Выполните `pnpm --filter @mintyflow/core build` и `pnpm --filter @mintyflow/api exec prisma generate` |
+| 400 на `/api/auth/passkeys/enroll` при локальном запуске | `APP_ORIGIN` и адрес браузера должны быть `http://localhost:<порт>` или доменом, а не IP-адресом |
+| 429 в `apps/api/test/auth.test.ts` без Docker | Задайте env из `compose.test.yaml`: `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `CONTRACT_VALIDATION=1`; иначе 41 подтверждение превышает дефолтный общий лимит 60/мин |
+| Проверки релизного PR Release Please в `action_required` | Это PR от `GITHUB_TOKEN`; при необходимости одобрите run командой `gh api -X POST repos/deniskelin/MintyFlow/actions/runs/<run-id>/approve` и дождитесь `gh pr checks <номер> --watch` |
 | Ошибка скачивания зависимостей или движков Prisma в Docker | Задайте `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` в `.env`; если сеть всё равно недоступна, повторите через прокси `18.11.11.2:7890` (`HTTP_PROXY`/`HTTPS_PROXY` или настройки Docker) |
 | Passkey не предлагается | Нужен HTTPS с доменным именем и корректный `WEBAUTHN_RP_ID`; см. [deployment.md](../deployment.md#ключи-доступа-и-второй-фактор) |
 | Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../deployment.md#резервные-копии) |
@@ -101,25 +125,28 @@
 | Порт `14173` или проект `mintyflow-e2e` занят другим агентом | Задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` для `pnpm e2e`; адрес и `APP_ORIGIN` подставятся автоматически |
 | Production workflow пропустил деплой после релиза | Проверьте, что во время выпуска в `main` не сливались посторонние PR; после окончания выпуска запустите `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z` |
 | Не удалось запустить workflow через `workflow_dispatch` | Workflow должен существовать на default-ветке (`main`); для генерации Linux-эталонов используйте `visual-baselines.yml` с входом `branch` |
-| Нужно дождаться CI без ручного опроса | Используйте `gh run watch <id> --exit-status` или `gh pr checks <pr> --watch` вместо повторяющихся запросов |
+| Нужно дождаться CI без ручного опроса | Используйте `gh run watch <id> --exit-status --compact --interval 30` или `gh pr checks <pr> --watch` вместо повторяющихся запросов; полный вывод без `--compact` раздувает контекст |
 
 ## Полезные безопасные команды
 
 ```sh
 git status --short
 git worktree list
+mise run worktree -- opencode/<задача>
 mise run status
 mise run logs
+mise run doctor
+pnpm check:fast
 docker compose ls
 docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml logs
 gh run list --limit 10
 gh run view <run-id> --log-failed
-gh run watch <run-id> --exit-status
+gh run watch <run-id> --exit-status --compact --interval 30
 gh pr checks <pr> --watch
 gh release view <tag>
 ```
 
-Для ожидания проверок и релизов используйте `gh run watch` и `gh pr checks --watch`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API.
+Для ожидания проверок и релизов используйте `gh run watch --compact` и `gh pr checks --watch`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API. Длинные локальные команды перенаправляйте в `.local/*.log` и читайте только хвост или ошибки (см. [локальные проверки и логи](#локальные-проверки-и-логи)).
 
 Для проверки конфигурации Compose без вывода секретов используйте `docker compose config --quiet` (для HTTPS-режима предварительно задайте `MINTYFLOW_HOST=localhost`). Перед запуском `gh run view` убедитесь, что в журнале нет чувствительных данных, которые нельзя цитировать.
 

@@ -1084,6 +1084,11 @@ function AdminUser({
             </button>
           )}
         </div>
+        {self && (
+          <p className="tg-hint" role="note">
+            {ru.adminPanel.selfAdminHint}
+          </p>
+        )}
       </div>
 
       <div className="tg-card">

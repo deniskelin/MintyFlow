@@ -34,6 +34,7 @@ import { envelopeTests } from './envelopes';
 import { goalTests } from './goals';
 import { telegramTests } from './telegram';
 import { telegramActionTests } from './telegram-actions';
+import { portfolioNotificationTests } from './portfolio-notifications';
 import { dangerTests } from './danger';
 import { adminTests } from './admin';
 import { json, jsonObject, origin, post as postJson } from './http';
@@ -101,6 +102,7 @@ envelopeTests(() => sessionCookie(responses.find((r) => r.ok)!));
 goalTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramActionTests(() => sessionCookie(responses.find((r) => r.ok)!));
+portfolioNotificationTests(() => sessionCookie(responses.find((r) => r.ok)!));
 dangerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 adminTests(() => sessionCookie(responses.find((r) => r.ok)!));
 

@@ -18,6 +18,7 @@ import { authorLabel, authorSelect } from './authors.js';
 import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { lock, recordActor } from './portfolio-access.js';
+import { notifyOwnershipTransfer, notifyPortfolioDeletion } from './portfolio-notifications.js';
 import { writePortfolios } from './plan.js';
 
 export const RESET_PHRASE = 'СБРОСИТЬ';
@@ -72,6 +73,12 @@ async function transferOwnedPortfolio(
     update: { role: 'MANAGER' },
   });
   await tx.invitation.deleteMany({ where: { portfolioId: portfolio.id } });
+  await notifyOwnershipTransfer(tx, {
+    portfolioId: portfolio.id,
+    portfolioName: portfolio.name,
+    actorId: userId,
+    recipientId,
+  });
 }
 
 // Удаляет собственные портфели безвозвратно, предварительно передавая выбранные владения.
@@ -125,6 +132,13 @@ async function disposeOwnedPortfolios(tx: Prisma.TransactionClient, userId: stri
         data: { detached: true },
       });
     }
+  }
+  for (const id of removed) {
+    await notifyPortfolioDeletion(tx, {
+      portfolioId: id,
+      portfolioName: ownedById.get(id)!.name,
+      actorId: userId,
+    });
   }
   await tx.portfolio.deleteMany({ where: { id: { in: removed } } });
   await tx.telegramDelivery.deleteMany({ where: { portfolioId: { in: removed } } });

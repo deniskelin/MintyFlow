@@ -25,6 +25,8 @@ describe('Telegram notification config', () => {
         overdue: { enabled: true },
         cashGap: { enabled: false, daysAhead: 30 },
         credit: { enabled: false },
+        ownership: { enabled: false },
+        portfolioDeleted: { enabled: true },
         unknown: { enabled: true },
       }),
     ).toEqual({
@@ -32,11 +34,14 @@ describe('Telegram notification config', () => {
       overdue: { enabled: true },
       cashGap: { enabled: false, daysAhead: 30 },
       credit: { enabled: false },
+      ownership: { enabled: false },
+      portfolioDeleted: { enabled: true },
     });
     expect(() => parseEventsInput({ upcoming: { enabled: 'yes' } })).toThrow();
     expect(() => parseEventsInput({ upcoming: { daysBefore: 15 } })).toThrow();
     expect(() => parseEventsInput({ cashGap: { daysAhead: 0 } })).toThrow();
     expect(() => parseEventsInput({ overdue: { enabled: 1 } })).toThrow();
+    expect(() => parseEventsInput({ ownership: { enabled: 1 } })).toThrow();
   });
 
   test('merges defaults, user settings and portfolio overrides in order', () => {
@@ -45,11 +50,13 @@ describe('Telegram notification config', () => {
         upcoming: { enabled: false, daysBefore: 5 },
         overdue: { enabled: false },
         cashGap: { enabled: false, daysAhead: 10 },
+        ownership: { enabled: false },
       },
       {
         upcoming: { enabled: true },
         overdue: { enabled: true },
         credit: { enabled: false },
+        portfolioDeleted: { enabled: false },
       },
     );
     expect(merged).toEqual({
@@ -57,12 +64,16 @@ describe('Telegram notification config', () => {
       overdue: { enabled: true },
       cashGap: { enabled: false, daysAhead: 10 },
       credit: { enabled: false },
+      ownership: { enabled: false },
+      portfolioDeleted: { enabled: false },
     });
     expect(defaultNotificationEvents).toEqual({
       upcoming: { enabled: true, daysBefore: 2 },
       overdue: { enabled: true },
       cashGap: { enabled: true, daysAhead: 7 },
       credit: { enabled: true },
+      ownership: { enabled: true },
+      portfolioDeleted: { enabled: true },
     });
     expect(mergeEvents('broken', { upcoming: { daysBefore: 999 } })).toEqual(defaultNotificationEvents);
   });

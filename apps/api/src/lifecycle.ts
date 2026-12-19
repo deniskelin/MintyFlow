@@ -15,6 +15,7 @@ import { Access, AuthGuard } from './access.js';
 import type { ArchiveLifecycleInput, SelectionInput } from '@mintyflow/contracts';
 import { accessible, lock } from './portfolio-access.js';
 import { Database } from './database.js';
+import { notifyPortfolioDeletion } from './portfolio-notifications.js';
 import { Portfolio, PortfolioWrite, type LifecyclePortfolioRequest } from './portfolio-request.js';
 
 @Controller('api/portfolios')
@@ -28,10 +29,31 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     const clean = () =>
       this.db
-        .$transaction([
-          this.db.operation.deleteMany({ where: { purgeAt: { lte: new Date() } } }),
-          this.db.portfolio.deleteMany({ where: { purgeAt: { lte: new Date() } } }),
-        ])
+        .$transaction(
+          async (tx) => {
+            const now = new Date();
+            const expired = await tx.portfolio.findMany({
+              where: { purgeAt: { lte: now } },
+              select: { id: true },
+              orderBy: { id: 'asc' },
+            });
+            const removed: string[] = [];
+            for (const item of expired) {
+              const locked = await lock(tx, item.id);
+              if (!locked?.purgeAt || locked.purgeAt.getTime() > now.getTime()) continue;
+              await notifyPortfolioDeletion(tx, {
+                portfolioId: item.id,
+                portfolioName: locked.name,
+                actorId: locked.ownerId,
+                at: now,
+              });
+              removed.push(item.id);
+            }
+            await tx.operation.deleteMany({ where: { purgeAt: { lte: now } } });
+            if (removed.length) await tx.portfolio.deleteMany({ where: { id: { in: removed } } });
+          },
+          { timeout: 20000 },
+        )
         .catch(() => Logger.error('Не удалось очистить корзину портфелей.'));
     this.timer = setInterval(() => {
       void clean();
@@ -122,6 +144,11 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       return;
     }
     if (action === 'PURGE' && item.purgeAt) {
+      await notifyPortfolioDeletion(tx, {
+        portfolioId: id,
+        portfolioName: item.name,
+        actorId: ctx.userId,
+      });
       await tx.portfolio.delete({ where: { id } });
       return;
     }

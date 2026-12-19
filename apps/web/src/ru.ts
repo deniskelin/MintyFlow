@@ -1052,6 +1052,8 @@ export const ru = {
   telegramCashGap: 'Кассовый разрыв',
   telegramCashGapDays: 'Горизонт, дней',
   telegramCredit: 'Кредитные счета',
+  telegramOwnership: 'Передача владения портфелем',
+  telegramPortfolioDeleted: 'Удаление портфеля с участниками',
   telegramPortfolios: 'Портфели',
   telegramPortfolioHint: 'Для каждого портфеля можно отключить уведомления или задать свои события.',
   telegramPortfolioCustom: 'Свои события для портфеля',

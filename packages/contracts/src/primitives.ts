@@ -76,6 +76,8 @@ export const notificationEventsSchema = z.object({
   overdue: z.object({ enabled: z.boolean() }),
   cashGap: z.object({ enabled: z.boolean(), daysAhead: z.number() }),
   credit: z.object({ enabled: z.boolean() }),
+  ownership: z.object({ enabled: z.boolean() }),
+  portfolioDeleted: z.object({ enabled: z.boolean() }),
 });
 export type NotificationEvents = z.infer<typeof notificationEventsSchema>;
 
@@ -89,5 +91,7 @@ export const notificationEventsInputSchema = z
       .object({ enabled: z.boolean().optional(), daysAhead: z.number().int().min(1).max(30).optional() })
       .optional(),
     credit: z.object({ enabled: z.boolean().optional() }).optional(),
+    ownership: z.object({ enabled: z.boolean().optional() }).optional(),
+    portfolioDeleted: z.object({ enabled: z.boolean().optional() }).optional(),
   })
   .optional();

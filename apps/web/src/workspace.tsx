@@ -222,9 +222,11 @@ function readDeepLink() {
     const operation = params.get('operation');
     const portfolio = params.get('portfolio');
     const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-    if (operation && uuid.test(operation)) {
-      return { operation, portfolio: portfolio && uuid.test(portfolio) ? portfolio : '' };
+    if (portfolio && uuid.test(portfolio)) {
+      if (operation && uuid.test(operation)) return { operation, portfolio };
+      return { operation: '', portfolio };
     }
+    if (operation && uuid.test(operation)) return { operation, portfolio: '' };
   } catch {
     /* Некорректный адрес перехода. */
   }
@@ -257,12 +259,19 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
     const target = deep.current;
     if (!data || !target || deepHandled.current) return;
     const portfolio = data.portfolios.find((item) => item.id === target.portfolio);
-    const entry = portfolio?.rows.find((row) => row.id === target.operation && row.kind !== 'TRANSFER_IN');
-    if (!portfolio || !entry) return;
+    if (!portfolio) return;
+    const entry = target.operation
+      ? portfolio.rows.find((row) => row.id === target.operation && row.kind !== 'TRANSFER_IN')
+      : undefined;
+    if (target.operation && !entry) return;
     deepHandled.current = true;
     select(portfolio.id);
-    setJournal('operations');
-    setJump({ date: entry.date, entry });
+    if (entry) {
+      setJournal('operations');
+      setJump({ date: entry.date, entry });
+    } else {
+      setJournal(undefined);
+    }
     try {
       history.replaceState(null, '', location.pathname + location.hash);
     } catch {

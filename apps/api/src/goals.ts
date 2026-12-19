@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -13,13 +12,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ledger, type Kopeks } from '@mintyflow/core';
-import { goalContributionsSchema, goalSaveInputSchema, type GoalView, type PlanGoal } from '@mintyflow/contracts';
-import { Access, AuthGuard, nameOf } from './access.js';
-import { audit } from './audit.js';
+import type { GoalSaveInput, GoalView, PlanGoal } from '@mintyflow/contracts';
+import { AuthGuard, nameOf } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { Database } from './database.js';
-import { accessible, writable } from './portfolio-access.js';
+import {
+  Portfolio,
+  PortfolioRead,
+  PortfolioWrite,
+  type ReadPortfolioRequest,
+  type WritePortfolioRequest,
+} from './portfolio-request.js';
+import { GoalStore } from './storage/collections.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 const goalSelect = {
@@ -36,11 +41,6 @@ const goalSelect = {
 
 type GoalRow = Prisma.PlanGoalGetPayload<{ select: typeof goalSelect }>;
 
-function storedContributions(raw: unknown) {
-  const parsed = goalContributionsSchema.safeParse(raw);
-  return parsed.success ? parsed.data : [];
-}
-
 function present(row: GoalRow): PlanGoal {
   return {
     id: row.id,
@@ -49,7 +49,7 @@ function present(row: GoalRow): PlanGoal {
     targetAmount: row.targetAmount.toString(),
     targetDate: row.targetDate,
     accountIds: row.accounts.map((item) => item.accountId),
-    contributions: storedContributions(row.contributions),
+    contributions: GoalStore.decodeContributions(row.contributions),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -94,15 +94,12 @@ function contributionSum(contributions: PlanGoal['contributions'], today: string
   return total;
 }
 
-async function validateGoal(tx: Prisma.TransactionClient, portfolioId: string, body: unknown) {
-  const parsed = goalSaveInputSchema.safeParse(body);
-  if (!parsed.success) throw new BadRequestException();
-  const name = nameOf(parsed.data);
-  const contributions = parsed.data.contributions;
+async function validateGoal(tx: Prisma.TransactionClient, portfolioId: string, body: GoalSaveInput) {
+  const name = nameOf(body);
+  const contributions = body.contributions;
   if (contributions.length > 100) throw new BadRequestException();
-  const accountIds = [...new Set(parsed.data.accountIds)];
-  if (accountIds.length !== parsed.data.accountIds.length || accountIds.length > 50)
-    throw new BadRequestException();
+  const accountIds = [...new Set(body.accountIds)];
+  if (accountIds.length !== body.accountIds.length || accountIds.length > 50) throw new BadRequestException();
   if (accountIds.length) {
     const accounts = await tx.account.findMany({
       where: { id: { in: accountIds }, archivedOn: null, type: { portfolioId } },
@@ -112,8 +109,8 @@ async function validateGoal(tx: Prisma.TransactionClient, portfolioId: string, b
   }
   return {
     name,
-    targetAmount: BigInt(parsed.data.targetAmount),
-    targetDate: parsed.data.targetDate,
+    targetAmount: BigInt(body.targetAmount),
+    targetDate: body.targetDate,
     accountIds,
     contributions,
   };
@@ -122,26 +119,15 @@ async function validateGoal(tx: Prisma.TransactionClient, portfolioId: string, b
 @Controller('api/portfolios/:portfolioId/goals')
 @UseGuards(AuthGuard)
 export class GoalsController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   @Get()
-  async list(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Query('today') rawToday: string,
-  ): Promise<GoalView[]> {
-    const { userId } = await this.access.require(cookie);
+  @PortfolioRead()
+  async list(@Portfolio() ctx: ReadPortfolioRequest, @Query('today') rawToday: string): Promise<GoalView[]> {
+    const { portfolioId } = ctx;
     const today = dateOnly(rawToday);
     return this.db.$transaction(
       async (tx) => {
-        const portfolio = await tx.portfolio.findFirst({
-          where: { id: portfolioId, ...accessible(userId) },
-          select: { id: true },
-        });
-        if (!portfolio) throw new NotFoundException();
         const goals = await tx.planGoal.findMany({
           where: { portfolioId },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -178,94 +164,58 @@ export class GoalsController {
   }
 
   @Post()
-  async create(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: unknown,
-  ): Promise<PlanGoal> {
-    const { userId } = await this.access.require(cookie);
-    return this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const data = await validateGoal(tx, portfolioId, body);
-      const row = await tx.planGoal.create({
-        data: {
-          portfolioId,
-          name: data.name,
-          targetAmount: data.targetAmount,
-          targetDate: data.targetDate,
-          contributions: data.contributions,
-          accounts: { create: data.accountIds.map((accountId) => ({ accountId })) },
-        },
-        select: goalSelect,
-      });
-      await audit(tx, {
-        actorId: userId,
-        category: 'portfolio',
-        action: 'goal.create',
-        portfolioIds: [portfolioId],
-        entityId: row.id,
-      });
-      return present(row);
+  @PortfolioWrite()
+  async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: GoalSaveInput): Promise<PlanGoal> {
+    const { tx, portfolioId } = ctx;
+    const data = await validateGoal(tx, portfolioId, body);
+    const row = await tx.planGoal.create({
+      data: {
+        portfolioId,
+        name: data.name,
+        targetAmount: data.targetAmount,
+        targetDate: data.targetDate,
+        contributions: GoalStore.encodeContributions(data.contributions),
+        accounts: { create: data.accountIds.map((accountId) => ({ accountId })) },
+      },
+      select: goalSelect,
     });
+    return present(row);
   }
 
   @Post(':id')
+  @PortfolioWrite()
   async save(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: unknown,
+    @Body() body: GoalSaveInput,
   ): Promise<PlanGoal> {
-    const { userId } = await this.access.require(cookie);
-    return this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const existing = await tx.planGoal.findFirst({ where: { id, portfolioId }, select: { id: true } });
-      if (!existing) throw new NotFoundException();
-      const data = await validateGoal(tx, portfolioId, body);
-      const row = await tx.planGoal.update({
-        where: { id },
-        data: {
-          name: data.name,
-          targetAmount: data.targetAmount,
-          targetDate: data.targetDate,
-          contributions: data.contributions,
-          accounts: {
-            deleteMany: {},
-            create: data.accountIds.map((accountId) => ({ accountId })),
-          },
+    const { tx, portfolioId } = ctx;
+    const existing = await tx.planGoal.findFirst({ where: { id, portfolioId }, select: { id: true } });
+    if (!existing) throw new NotFoundException();
+    const data = await validateGoal(tx, portfolioId, body);
+    const row = await tx.planGoal.update({
+      where: { id },
+      data: {
+        name: data.name,
+        targetAmount: data.targetAmount,
+        targetDate: data.targetDate,
+        contributions: GoalStore.encodeContributions(data.contributions),
+        accounts: {
+          deleteMany: {},
+          create: data.accountIds.map((accountId) => ({ accountId })),
         },
-        select: goalSelect,
-      });
-      await audit(tx, {
-        actorId: userId,
-        category: 'portfolio',
-        action: 'goal.update',
-        portfolioIds: [portfolioId],
-        entityId: id,
-      });
-      return present(row);
+      },
+      select: goalSelect,
     });
+    return present(row);
   }
 
   @Post(':id/remove')
   @HttpCode(204)
-  async remove(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const result = await tx.planGoal.deleteMany({ where: { id, portfolioId } });
-      if (!result.count) throw new NotFoundException();
-      await audit(tx, {
-        actorId: userId,
-        category: 'portfolio',
-        action: 'goal.remove',
-        portfolioIds: [portfolioId],
-        entityId: id,
-      });
-    });
+  @PortfolioWrite()
+  async remove(@Portfolio() ctx: WritePortfolioRequest, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    const { tx, portfolioId } = ctx;
+    const result = await tx.planGoal.deleteMany({ where: { id, portfolioId } });
+    if (!result.count) throw new NotFoundException();
   }
 }

@@ -7,8 +7,6 @@ import {
   Headers,
   HttpCode,
   NotFoundException,
-  Param,
-  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +15,7 @@ import { audit } from './audit.js';
 import { Access, AuthGuard, tokenHash } from './access.js';
 import { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
+import { Portfolio, PortfolioRead, type ReadPortfolioRequest } from './portfolio-request.js';
 import {
   botToken,
   botUsername,
@@ -27,12 +26,14 @@ import {
   validClock,
 } from './telegram-config.js';
 import { validTimezone } from './timezone.js';
+import type { ConfirmBody, TelegramPortfolioSettingsInput, TelegramSettingsInput } from '@mintyflow/contracts';
 
 function eventsOverrides(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
-  return Object.values(raw as Record<string, unknown>).some(
-    (item) => !!item && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).length > 0,
-  );
+  return Object.keys(raw).some((key) => {
+    const item = (raw as { [key: string]: unknown })[key];
+    return !!item && typeof item === 'object' && !Array.isArray(item) && Object.keys(item).length > 0;
+  });
 }
 
 async function settingsView(db: Database, userId: string) {
@@ -140,7 +141,7 @@ export class TelegramController {
 
   @Post('unlink')
   @HttpCode(204)
-  async unlink(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async unlink(@Headers('cookie') cookie: string, @Body() body: ConfirmBody) {
     const session = await this.access.confirm(cookie, body);
     if (!session.user.passwordHash)
       throw new ConflictException('Сначала задайте email и пароль, чтобы не потерять доступ к аккаунту.');
@@ -161,9 +162,8 @@ export class TelegramController {
 
   @Post('settings')
   @HttpCode(204)
-  async saveSettings(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async saveSettings(@Headers('cookie') cookie: string, @Body() input: TelegramSettingsInput) {
     const { userId, user } = await this.access.require(cookie);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const current = await this.db.telegramSettings.findUnique({ where: { userId } });
     const enabled = input.enabled === undefined ? (current?.enabled ?? false) : input.enabled;
     if (typeof enabled !== 'boolean') throw new BadRequestException('Некорректный переключатель уведомлений.');
@@ -201,18 +201,10 @@ export class TelegramController {
 
   @Post('portfolios/:id')
   @HttpCode(204)
-  async savePortfolio(
-    @Headers('cookie') cookie: string,
-    @Param('id', ParseUUIDPipe) portfolioId: string,
-    @Body() body: unknown,
-  ) {
-    const { userId } = await this.access.require(cookie);
-    const portfolio = await this.db.portfolio.findFirst({
-      where: { id: portfolioId, ...accessible(userId), archived: false },
-      select: { id: true },
-    });
-    if (!portfolio) throw new NotFoundException();
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  @PortfolioRead()
+  async savePortfolio(@Portfolio() ctx: ReadPortfolioRequest, @Body() input: TelegramPortfolioSettingsInput) {
+    const { userId, portfolioId } = ctx;
+    if (ctx.archived) throw new NotFoundException();
     const current = await this.db.telegramPortfolioSettings.findUnique({
       where: { userId_portfolioId: { userId, portfolioId } },
     });

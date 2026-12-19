@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { Prisma } from './generated/prisma/client.js';
+import { Prisma } from './generated/prisma/client.js';
+import type { Database } from './database.js';
 
 export type SyncCommandContext = {
   userId: string;
@@ -93,4 +94,48 @@ export async function checkBaseRevisions(tx: Prisma.TransactionClient, revisions
     code: 'conflict',
     current: rows.map((row) => ({ ...row, amount: String(row.amount) })),
   });
+}
+
+// Начало идемпотентной команды внутри транзакции: повтор с тем же ключом возвращает кэш,
+// а изменённое тело запроса с тем же ключом отклоняется.
+export async function beginSyncCommand(tx: Prisma.TransactionClient, command: SyncCommandContext) {
+  const existing = await tx.syncCommand.findUnique({
+    where: { userId_key: { userId: command.userId, key: command.key } },
+  });
+  if (existing) {
+    if (existing.bodyHash !== command.bodyHash) throw new ConflictException();
+    return { cached: true as const, value: existing.response === null ? undefined : existing.response };
+  }
+  await tx.syncCommand.create({
+    data: {
+      userId: command.userId,
+      key: command.key,
+      endpoint: command.endpoint,
+      bodyHash: command.bodyHash,
+      response: Prisma.DbNull,
+    },
+  });
+  await checkBaseRevisions(tx, command.baseRevisions);
+  return { cached: false as const };
+}
+
+export async function completeSyncCommand(
+  tx: Prisma.TransactionClient,
+  command: SyncCommandContext,
+  result: unknown,
+) {
+  await tx.syncCommand.update({
+    where: { userId_key: { userId: command.userId, key: command.key } },
+    data: { response: result === undefined ? Prisma.DbNull : (result as Prisma.InputJsonValue) },
+  });
+}
+
+// После ошибки транзакции команда могла успеть зафиксироваться раньше: перечитываем её результат.
+export async function cachedSyncCommand(db: Database, command: SyncCommandContext) {
+  const prior = await db.syncCommand
+    .findUnique({ where: { userId_key: { userId: command.userId, key: command.key } } })
+    .catch(() => null);
+  if (!prior) return { found: false as const };
+  if (prior.bodyHash !== command.bodyHash) throw new ConflictException();
+  return { found: true as const, value: prior.response === null ? undefined : prior.response };
 }

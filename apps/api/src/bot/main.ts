@@ -104,9 +104,16 @@ function operationUrl(message: Pick<DeliveryMessage, 'operationId' | 'portfolioI
   }
 }
 
+type TelegramButton = {
+  text: string;
+  callback_data?: string;
+  web_app?: { url: string };
+  url?: string;
+};
+
 function messageMarkup(message: DeliveryMessage) {
-  const rows: Record<string, unknown>[][] = [];
-  const actions: Record<string, unknown>[] = [];
+  const rows: TelegramButton[][] = [];
+  const actions: TelegramButton[] = [];
   if (message.confirmable) actions.push({ text: 'Подтвердить', callback_data: 'confirm:' + message.id });
   actions.push({ text: 'Отложить', callback_data: 'snooze:' + message.id });
   if (actions.length) rows.push(actions);

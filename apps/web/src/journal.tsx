@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { finance, Dialog, rubles, kopecks, selectionLabel } from './finance';
+import { Dialog, rubles, kopecks, selectionLabel } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
@@ -25,7 +26,7 @@ import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed }
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
-import { idResponse, occurrenceListSchema, type Entry as ContractEntry } from './contracts';
+import type { Entry as ContractEntry } from './contracts';
 import { formValues } from './api';
 
 type Kind = keyof typeof ru.opTypes;
@@ -138,9 +139,7 @@ function OperationForm({
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const rows: DateRow[] = await finance('/' + portfolioId + '/series/preview', occurrenceListSchema, {
-            schedule,
-          });
+          const rows: DateRow[] = await portfolioClient.previewSeries(portfolioId, schedule);
           if (!active) return;
           setPreviewRows(rows);
           setPreviewError(rows.length ? '' : ru.emptyDates);
@@ -213,15 +212,13 @@ function OperationForm({
         if (invalid) throw new Error(invalid);
         if (amount === '0') throw new Error(ru.invalidMoney);
         const recurringSchedule = { ...schedule, start: opDate };
-        const preview: DateRow[] = await finance('/' + portfolioId + '/series/preview', occurrenceListSchema, {
-          schedule: recurringSchedule,
-        });
+        const preview: DateRow[] = await portfolioClient.previewSeries(portfolioId, recurringSchedule);
         if (!preview.length) throw new Error(ru.emptyDates);
         const categoryId = String(values.categoryId ?? '');
         const category = item?.categories.find((c) => c.id === categoryId);
         const fallback = ru.opTypes[kind] + (category ? ' · ' + category.name : '');
         const name = String(values.name ?? '').trim() || fallback;
-        await finance('/' + portfolioId + '/series', idResponse, {
+        await portfolioClient.createSeries(portfolioId, {
           name,
           kind,
           amount,
@@ -233,7 +230,7 @@ function OperationForm({
           schedule: recurringSchedule,
         });
       } else {
-        await finance('/' + portfolioId + '/operations' + (row ? '/' + row.id + '/confirm' : ''), idResponse, {
+        const body = {
           ...values,
           tags: tags(String(values.tags ?? '')),
           splits: splitValues(form, amount),
@@ -242,7 +239,9 @@ function OperationForm({
           done,
           amount,
           allowNegative: error === ru.negativeWarning,
-        });
+        };
+        if (row) await portfolioClient.confirmOperation(portfolioId, row.id, body);
+        else await portfolioClient.createOperation(portfolioId, body);
       }
       saved(opDate);
     } catch (e) {

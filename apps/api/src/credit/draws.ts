@@ -12,11 +12,12 @@ import {
   type Draw,
   type Kopeks,
 } from '@mintyflow/core';
-import { progressOf } from './core-adapters.js';
-import type { Account, Prisma } from './generated/prisma/client.js';
-import type { Policy } from './credit.js';
-import { today } from './schedule.js';
-import { deferredWrites } from './writes.js';
+import { progressOf } from '../core-adapters.js';
+import type { Account, Prisma } from '../generated/prisma/client.js';
+import type { Policy } from './policy.js';
+import { CreditPolicyStore } from '../storage/credit.js';
+import { today } from '../schedule.js';
+import { deferredWrites } from '../writes.js';
 type Tx = Prisma.TransactionClient;
 export type DrawsReport = {
   draws: { date: string; blocked: boolean; group: string; value: string; fee: string; over: boolean }[];
@@ -42,7 +43,7 @@ function testRule(t: Policy, d: Draw, p: Row, date: DateOnly, available: bigint,
 export async function checkDraw(tx: Tx, row: Row, date: string) {
   if (!row.creditKey?.includes(':draw/')) return;
   const card = await tx.account.findUniqueOrThrow({ where: { id: row.accountId! } });
-  const t = card.credit as Policy;
+  const t = CreditPolicyStore.decode(card.credit);
   const rule = t.draws.find((d) => d.group === row.creditKey!.split('/')[1]);
   const payment =
     rule &&

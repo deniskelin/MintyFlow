@@ -17,7 +17,8 @@ import {
 import type { Request, Response } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { audit, clientOf } from './audit.js';
-import { Access, AuthGuard, field, tokenHash, validatePassword } from './access.js';
+import { Access, AuthGuard, tokenHash, validatePassword } from './access.js';
+import type { CredentialsInput, TelegramStatusInput, TelegramWebAppInput } from '@mintyflow/contracts';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import { join } from './portfolio-access.js';
@@ -45,9 +46,9 @@ function telegramUser(initData: unknown) {
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(authDate) || authDate > now + 300 || authDate < now - 86400)
     throw new UnauthorizedException();
-  let data: Record<string, unknown>;
+  let data: { id?: unknown; username?: unknown; first_name?: unknown; is_bot?: unknown };
   try {
-    data = JSON.parse(params.get('user') ?? '') as Record<string, unknown>;
+    data = JSON.parse(params.get('user') ?? '') as typeof data;
   } catch {
     throw new UnauthorizedException();
   }
@@ -63,24 +64,6 @@ function telegramUser(initData: unknown) {
       typeof data.first_name === 'string' && data.first_name.trim() ? data.first_name.trim().slice(0, 128) : null,
     invite: inviteMatch ? inviteMatch[1] : '',
   };
-}
-
-function cleanCredential(body: unknown) {
-  if (!body || typeof body !== 'object') throw new BadRequestException();
-  const input = body as Record<string, unknown>;
-  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-  const password = typeof input.password === 'string' ? input.password : '';
-  if (
-    !email ||
-    email.length > 254 ||
-    email.includes('\0') ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    !password ||
-    [...password].length > 128
-  )
-    throw new BadRequestException();
-  validatePassword(password);
-  return { email, password };
 }
 
 @Controller('api/auth')
@@ -116,12 +99,12 @@ export class TelegramAuthController {
   @Post('telegram/status')
   @HttpCode(200)
   async status(
-    @Body() body: unknown,
+    @Body() body: TelegramStatusInput,
     @Headers('cookie') cookie: string | undefined,
     @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const raw = field(body, 'token');
+    const raw = body.token;
     if (!/^[A-Za-z0-9_-]{20,100}$/.test(raw)) throw new BadRequestException();
     const hash = tokenHash(raw);
     const now = new Date();
@@ -166,15 +149,13 @@ export class TelegramAuthController {
   @Post('telegram/webapp')
   @HttpCode(200)
   async webapp(
-    @Body() body: unknown,
+    @Body() body: TelegramWebAppInput,
     @Headers('cookie') cookie: string | undefined,
     @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const who = telegramUser(
-      body && typeof body === 'object' ? (body as Record<string, unknown>).initData : undefined,
-    );
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const who = telegramUser(body.initData);
+    const input = body;
     const account = await this.db.telegramAccount.findUnique({ where: { telegramId: who.telegramId } });
     const client = clientOf(req);
     if (account) {
@@ -225,7 +206,7 @@ export class TelegramAuthController {
       )
         throw new GoneException();
       const created = await tx.user.create({
-        data: { email: null, passwordHash: null, isAdmin: !installation?.initialized },
+        data: { email: null, passwordHash: null, isAdmin: !installation.initialized },
       });
       if (created.isAdmin) {
         await tx.installation.update({
@@ -264,11 +245,13 @@ export class TelegramAuthController {
 
   @Post('credentials')
   @HttpCode(200)
-  async credentials(@Headers('cookie') cookie: string, @Body() body: unknown, @Req() req: Request) {
+  async credentials(@Headers('cookie') cookie: string, @Body() body: CredentialsInput, @Req() req: Request) {
     const session = await this.access.require(cookie);
     if (session.user.email || session.user.passwordHash)
       throw new ConflictException('У аккаунта уже есть email и пароль.');
-    const { email, password } = cleanCredential(body);
+    const email = body.email.trim().toLowerCase();
+    const password = body.password;
+    validatePassword(password);
     this.access.limit('credentials:' + session.userId);
     const passwordHash = await hashPassword(password);
     try {

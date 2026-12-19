@@ -5,6 +5,8 @@ import { Controller, Get, Header, Module, ServiceUnavailableException } from '@n
 import { APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import { PlanReadInterceptor } from './plan-read.js';
 import { ContractsInterceptor } from './contracts.js';
+import { PortfolioProjectionController } from './portfolio-projection.js';
+import { PortfolioRequestInterceptor } from './portfolio-request-interceptor.js';
 import { Database } from './database.js';
 import { AuthController } from './auth.js';
 import { Access } from './access.js';
@@ -18,9 +20,9 @@ import { LifecycleController } from './lifecycle.js';
 import { OperationsController } from './operations.js';
 import { TransfersController } from './transfers.js';
 import { ToolsController } from './operation-tools.js';
-import { CreditController } from './credit.js';
+import { CreditController } from './credit/index.js';
 import { CalendarController } from './calendar.js';
-import { SeriesController } from './series.js';
+import { SeriesController } from './series/index.js';
 import { ExchangeController } from './exchange.js';
 import { AnalyticsController } from './analytics.js';
 import { ScenariosController } from './scenarios.js';
@@ -62,6 +64,7 @@ class HealthController {
     PasskeysController,
     DevicesController,
     PortfoliosController,
+    PortfolioProjectionController,
     SharingController,
     AccountsController,
     LifecycleController,
@@ -92,6 +95,7 @@ class HealthController {
     Access,
     { provide: APP_INTERCEPTOR, useClass: ContractsInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: PortfolioRequestInterceptor },
   ],
 })
 class AppModule {}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { envelopeSchema, type Envelope, type Portfolio } from './contracts';
-import { finance, kopecks, rubles } from './finance';
+import type { Envelope, Portfolio } from './contracts';
+import { kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { formatMonthTitle } from './period';
 import { ru } from './ru';
 import { today } from './timezone';
@@ -55,7 +56,7 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
     setError('');
     setNotice('');
     try {
-      await finance('/' + item.id + '/envelopes', envelopeSchema, {
+      await portfolioClient.saveEnvelope(item.id, {
         categoryId: editingId
           ? (item.envelopes.find((envelope) => envelope.id === editingId)?.categoryId ?? categoryId)
           : categoryId,
@@ -76,7 +77,7 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
     setError('');
     setNotice('');
     try {
-      await finance('/' + item.id + '/envelopes/' + envelope.id + '/remove', null, {});
+      await portfolioClient.removeEnvelope(item.id, envelope.id);
       if (editingId === envelope.id) resetForm();
       reload();
     } catch (e) {

@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
-import { finance, kopecks, rubles, Dialog } from './finance';
+import { kopecks, rubles, Dialog } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
 import { ru } from './ru';
 import './analytics.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
-import {
-  analyticsReportSchema,
-  detailedProjectionDayListSchema,
-  type AnalyticsReport,
-  type AnalyticsPoint,
-  type AnalyticsAsset,
-  type AnalyticsLine,
-} from './contracts';
+import type { AnalyticsReport, AnalyticsPoint, AnalyticsAsset, AnalyticsLine } from './contracts';
 type Metric = 'net' | 'debt' | 'savings' | 'free';
 type Point = AnalyticsPoint;
 type Asset = AnalyticsAsset;
@@ -320,10 +314,13 @@ function Goal({ data }: { data: Data }) {
   const start = today();
   useEffect(() => {
     let active = true;
-    finance(
-      '/forecast?metric=net&months=36&start=' + start.slice(0, 7) + '-01&today=' + start,
-      detailedProjectionDayListSchema,
-    )
+    portfolioClient
+      .forecast({
+        metric: 'net',
+        months: 36,
+        start: start.slice(0, 7) + '-01',
+        today: start,
+      })
       .then((d) => {
         if (active) show(d);
       })
@@ -398,7 +395,8 @@ export function Analytics({
       return;
     }
     fail('');
-    finance('/analytics?from=' + from + '&to=' + to + '&today=' + current, analyticsReportSchema)
+    portfolioClient
+      .analytics({ from, to, today: current })
       .then((d) => {
         if (active) set(d);
       })

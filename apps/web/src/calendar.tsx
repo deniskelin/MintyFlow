@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { today, type Account } from './accounts';
-import { rubles, finance, Dialog } from './finance';
+import { rubles, Dialog } from './finance';
+import { portfolioClient } from './portfolio-client';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { ru } from './ru';
 import './calendar.css';
 import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
-import { movePreviewSchema, undoResponseSchema, type MovePreview, type ProjectionDay } from './contracts';
+import type { MovePreview, ProjectionDay } from './contracts';
 
 export type View = keyof typeof ru.calViews;
+export type MoveUndo = { portfolioId: string; id: string; undo: string };
 type Step = { id: string; actual: boolean; batch: string | null; balance: string; free: string; change: string };
 export type Day = ProjectionDay;
 type Props = {
@@ -27,7 +29,7 @@ type Props = {
   add?: ((date: string) => void) | undefined;
   single?: Portfolio | undefined;
   scope: Portfolio[];
-  moved: (undo: { path: string; id: string; undo: string }) => void;
+  moved: (undo: MoveUndo) => void;
   months: number;
   canOrder: boolean;
   swap: (a: Entry, b: Entry) => Promise<void>;
@@ -199,8 +201,7 @@ function MoveDialog({
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
   const [preview, setPreview] = useState<MoveResult>();
-  const path = '/' + row.portfolioId + '/calendar/move';
-  const { id, date: from } = row;
+  const { id, date: from, portfolioId } = row;
   const { metric, single } = calendar;
   const start = (to < from ? to : from).slice(0, 7) + '-01';
   const current = today();
@@ -214,7 +215,8 @@ function MoveDialog({
   useEffect(() => {
     let active = true;
     if (valid)
-      finance(path, movePreviewSchema, { id, from, to, scope, start, today: current, metric, months, combined })
+      portfolioClient
+        .previewMove(portfolioId, { id, from, to, scope, start, today: current, metric, months, combined })
         .then((p) => {
           if (active) setPreview(p);
         })
@@ -224,7 +226,7 @@ function MoveDialog({
     return () => {
       active = false;
     };
-  }, [valid, path, id, from, to, scope, start, current, metric, months, combined]);
+  }, [valid, portfolioId, id, from, to, scope, start, current, metric, months, combined]);
   const [month, select] = useState('');
   const selected = month || to.slice(0, 7);
   const days = preview?.days.filter((d) => d.date.startsWith(selected)) ?? [];
@@ -330,8 +332,11 @@ function MoveDialog({
             if (!preview) return;
             wait(true);
             try {
-              const result = await finance(path, undoResponseSchema, { ...request, confirm: preview.token });
-              calendar.moved({ id, path, undo: result.undo });
+              const result = await portfolioClient.confirmMove(portfolioId, {
+                ...request,
+                confirm: preview.token,
+              });
+              calendar.moved({ portfolioId, id, undo: result.undo });
               close();
             } catch (e) {
               fail((e as Error).message);

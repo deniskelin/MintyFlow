@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ru } from './ru';
-import { Dialog, finance, clearInvite } from './finance';
+import { Dialog, clearInvite } from './finance';
+import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
-import { acceptResponse, invitationResponse, type PortfolioMember } from './contracts';
+import type { PortfolioMember } from './contracts';
 
 function useSubmission() {
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
         disabled={busy}
         onClick={() =>
           submit(async () => {
-            const result = await finance('/accept', acceptResponse, { token });
+            const result = await portfolioClient.acceptInvitation(token);
             close();
             joined(result.portfolioId);
           })
@@ -64,7 +65,6 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
   const [copied, setCopied] = useState('');
   const [change, setChange] = useState<Change>();
   const { submit, busy, notice } = useSubmission();
-  const path = '/' + item.id;
   const close = () => {
     setLink('');
     setCopied('');
@@ -74,9 +74,9 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
   const owner = item.role === 'OWNER';
   const transfer = change?.action === 'TRANSFER';
   const title = owner ? ru.sharing : ru.leave;
-  function update(suffix: string, params: object) {
+  function update(action: () => Promise<void>) {
     void submit(async () => {
-      await finance(path + suffix, null, params);
+      await action();
       close();
       reload();
     });
@@ -96,7 +96,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
           {!owner ? (
             <>
               <p>{ru.leaveHint}</p>
-              <button disabled={busy} onClick={() => update('/leave', {})}>
+              <button disabled={busy} onClick={() => update(() => portfolioClient.leavePortfolio(item.id))}>
                 {ru.leave}
               </button>
             </>
@@ -104,10 +104,12 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                update('/members/' + change.member.id, {
-                  action: change.action,
-                  ...Object.fromEntries(new FormData(e.currentTarget)),
-                });
+                update(() =>
+                  portfolioClient.changeMember(item.id, change.member.id, {
+                    action: change.action,
+                    ...Object.fromEntries(new FormData(e.currentTarget)),
+                  }),
+                );
               }}
             >
               <p>{change.member.email}</p>
@@ -136,7 +138,9 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                     aria-label={ru.inviteRole + ' ' + member.email}
                     disabled={busy}
                     value={member.role}
-                    onChange={(event) => update('/members/' + member.id, { action: event.target.value })}
+                    onChange={(event) =>
+                      update(() => portfolioClient.changeMember(item.id, member.id, { action: event.target.value }))
+                    }
                   >
                     <option value="VIEWER">{ru.roles.VIEWER}</option>
                     <option value="MANAGER">{ru.roles.MANAGER}</option>
@@ -163,7 +167,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                     disabled={busy}
                     onClick={() =>
                       submit(async () => {
-                        const { token } = await finance(path + '/invitations', invitationResponse, { role });
+                        const { token } = await portfolioClient.createInvitation(item.id, { role });
                         setLink(location.origin + '/#invite=' + token);
                         reload();
                       })
@@ -209,7 +213,11 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                 </>
               )}
               {!!item.invites && (
-                <button className="plain" disabled={busy} onClick={() => update('/revoke-invitations', {})}>
+                <button
+                  className="plain"
+                  disabled={busy}
+                  onClick={() => update(() => portfolioClient.revokeInvitations(item.id))}
+                >
                   {ru.revokeLinks} ({item.invites})
                 </button>
               )}

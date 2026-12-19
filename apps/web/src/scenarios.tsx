@@ -1,16 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import {
-  planScenarioSchema,
-  scenarioCompareSchema,
-  scenarioListSchema,
-  workspaceDataSchema,
-  type Entry,
-  type PlanScenario,
-  type Portfolio,
-  type ScenarioChange,
-  type ScenarioCompare,
-} from './contracts';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import type { Entry, PlanScenario, Portfolio, ScenarioChange, ScenarioCompare } from './contracts';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { formatDateTime, today } from './timezone';
 import './scenarios.css';
@@ -209,12 +200,10 @@ export function Scenarios({ item }: { item: Portfolio }) {
 
   async function loadAll() {
     const day = today();
-    const [data, scenarios] = await Promise.all([
-      finance('?date=' + day + '&today=' + day, workspaceDataSchema),
-      finance('/' + item.id + '/scenarios', scenarioListSchema),
+    const [current, scenarios] = await Promise.all([
+      portfolioClient.projection(item.id, day, day),
+      portfolioClient.listScenarios(item.id),
     ]);
-    const current = data.portfolios.find((portfolio) => portfolio.id === item.id);
-    if (!current) throw new Error(ru.denied);
     setFresh(current);
     setList(scenarios);
   }
@@ -360,18 +349,11 @@ export function Scenarios({ item }: { item: Portfolio }) {
     setBusy(true);
     setError('');
     try {
-      const saved = await finance(
-        '/' + item.id + '/scenarios' + (editingId ? '/' + editingId : ''),
-        planScenarioSchema,
-        { name: title, changes },
-      );
+      const saved = await portfolioClient.saveScenario(item.id, editingId, { name: title, changes });
       setEditingId(saved.id);
       setDraftName(saved.name);
       setList((current) => [saved, ...(current ?? []).filter((entry) => entry.id !== saved.id)]);
-      const result = await finance(
-        '/' + item.id + '/scenarios/' + saved.id + '/compare?today=' + today() + '&horizon=' + horizon,
-        scenarioCompareSchema,
-      );
+      const result = await portfolioClient.compareScenario(item.id, saved.id, today(), horizon);
       setCompare(result);
       setView('compare');
     } catch (e) {
@@ -388,10 +370,7 @@ export function Scenarios({ item }: { item: Portfolio }) {
     setEditingId(scenario.id);
     setView('compare');
     try {
-      const result = await finance(
-        '/' + item.id + '/scenarios/' + scenario.id + '/compare?today=' + today() + '&horizon=' + months,
-        scenarioCompareSchema,
-      );
+      const result = await portfolioClient.compareScenario(item.id, scenario.id, today(), months);
       setCompare(result);
     } catch (e) {
       setError(errorMessage(e, text.compareFailed));
@@ -403,7 +382,7 @@ export function Scenarios({ item }: { item: Portfolio }) {
     setBusy(true);
     setError('');
     try {
-      await finance('/' + item.id + '/scenarios/' + scenario.id + '/remove', null, {});
+      await portfolioClient.removeScenario(item.id, scenario.id);
       setList((current) => current?.filter((entry) => entry.id !== scenario.id) ?? []);
     } catch (e) {
       setError(errorMessage(e, text.removeFailed));

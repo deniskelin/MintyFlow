@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { today } from './accounts';
 import { GapHighlight, type Day } from './calendar';
 import { ClosingChart } from './closing-chart';
-import { Dialog, finance, rubles } from './finance';
+import { Dialog, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { details, type Entry } from './journal';
 import { ru } from './ru';
 import type { Data } from './workspace';
 import './dashboard.css';
 import { HorizonPicker } from './date-picker';
 import { clampHorizon } from './period';
-import { detailedProjectionDayListSchema, spendingResponseSchema } from './contracts';
 
 const names = {
   free: ru.flags.free,
@@ -117,11 +117,13 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
   useEffect(() => {
     let active = true;
     Promise.all([
-      finance(
-        '/forecast?metric=free&months=' + neededMonths + '&start=' + month + '&today=' + today(),
-        detailedProjectionDayListSchema,
-      ),
-      finance('/spending?today=' + date + '&through=' + end, spendingResponseSchema),
+      portfolioClient.forecast({
+        metric: 'free',
+        months: neededMonths,
+        start: month,
+        today: today(),
+      }),
+      portfolioClient.spending(date, end),
     ])
       .then(([d, r]) => {
         if (active) {

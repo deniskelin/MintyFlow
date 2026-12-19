@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import type { LoginInput, RegisterInput, TimezoneInput } from '@mintyflow/contracts';
 import { audit, clientOf } from './audit.js';
 import { Database } from './database.js';
 import { join } from './portfolio-access.js';
@@ -25,7 +26,6 @@ import {
   cookieName,
   cookieOptions,
   deviceCookie,
-  field,
   newSession,
   publicFields,
   sessionHash,
@@ -105,9 +105,9 @@ export class AuthController {
   }
 
   @Post('register')
-  async register(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) response: Response) {
+  async register(@Body() body: RegisterInput, @Req() req: Request, @Res({ passthrough: true }) response: Response) {
     const { email, password } = credentials(body);
-    const invite = field(body, 'invite');
+    const invite = body.invite ?? '';
     validatePassword(password);
     this.access.limit(email);
     const passwordHash = await hashPassword(password);
@@ -127,7 +127,7 @@ export class AuthController {
         throw new GoneException();
       if (invite && (await tx.user.findUnique({ where: { email } }))) throw new ConflictException();
       const user = await tx.user.create({
-        data: { email, passwordHash, isAdmin: !installation?.initialized, sessions: { create: session.data } },
+        data: { email, passwordHash, isAdmin: !installation.initialized, sessions: { create: session.data } },
         select: publicFields,
       });
       if (user.isAdmin) {
@@ -154,7 +154,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(
-    @Body() body: unknown,
+    @Body() body: LoginInput,
     @Headers('cookie') cookie: string,
     @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
@@ -199,11 +199,9 @@ export class AuthController {
 
   @Post('timezone')
   @HttpCode(200)
-  async timezone(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async timezone(@Headers('cookie') cookie: string, @Body() body: TimezoneInput) {
     const { userId } = await this.access.require(cookie);
-    const timezone = validTimezone(
-      body && typeof body === 'object' ? (body as Record<string, unknown>).timezone : undefined,
-    );
+    const timezone = validTimezone(body.timezone);
     const user = await this.db.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: userId },

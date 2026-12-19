@@ -267,6 +267,12 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     query: spendingQuerySchema,
     response: portfolioSpendingResponseSchema,
   },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:id/projection',
+    query: workspaceQuerySchema,
+    response: portfolioPresentSchema,
+  },
   { method: 'POST', path: '/api/portfolios/skip', body: emptyBodySchema },
   { method: 'POST', path: '/api/portfolios', body: portfolioSettingsInputSchema, response: portfolioPresentSchema },
   { method: 'POST', path: '/api/portfolios/:id/settings', body: portfolioSettingsInputSchema },

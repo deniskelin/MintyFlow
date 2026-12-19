@@ -1,3 +1,6 @@
+[tools]
+actionlint = "1.7.10"
+
 [tasks.update]
 description = "Обновить установочную копию до последнего стабильного релиза"
 tools = { node = "22" }

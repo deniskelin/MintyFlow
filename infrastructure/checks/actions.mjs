@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -61,6 +61,75 @@ export async function verifyActions(references, options = {}) {
   return unique.size;
 }
 
+function workflowTriggers(source) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^on:\s*$/.test(line));
+  if (start === -1) return [];
+  const triggers = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^\S/.test(line)) break;
+    const match = /^ {2}([A-Za-z_][A-Za-z0-9_-]*):(?:\s|$)/.exec(line);
+    if (match) triggers.push(match[1]);
+  }
+  return triggers;
+}
+
+function workflowPath(file) {
+  return file.startsWith(root) ? file.slice(root.length + 1).replaceAll('\\', '/') : file;
+}
+
+export function validateWorkflowInvariants(workflows) {
+  const failures = [];
+  const byName = new Map();
+  for (const { file, source } of workflows) {
+    const path = workflowPath(file);
+    byName.set(basename(file), { path, source });
+    if (source.includes('github.event.repository.private')) {
+      failures.push(`${path}: условие github.event.repository.private отключит workflow в публичном репозитории.`);
+    }
+  }
+
+  function requireWorkflow(name) {
+    const workflow = byName.get(name);
+    if (!workflow) failures.push(`${name}: workflow не найден.`);
+    return workflow;
+  }
+
+  const checks = requireWorkflow('checks.yml');
+  if (checks) {
+    const triggers = workflowTriggers(checks.source);
+    if (triggers.includes('push')) {
+      failures.push(`${checks.path}: push в main дублирует проверки Pull Request.`);
+    }
+    if (!triggers.includes('workflow_call')) {
+      failures.push(`${checks.path}: нет workflow_call для проверки коммита релиза.`);
+    }
+  }
+
+  const production = requireWorkflow('production.yml');
+  if (production) {
+    const triggers = workflowTriggers(production.source);
+    if (triggers.length !== 1 || triggers[0] !== 'workflow_dispatch') {
+      failures.push(
+        `${production.path}: ожидается только триггер workflow_dispatch, найдено: ${triggers.join(', ') || 'нет'}.`,
+      );
+    }
+  }
+
+  const monitor = requireWorkflow('monitor.yml');
+  if (monitor && workflowTriggers(monitor.source).includes('schedule')) {
+    failures.push(`${monitor.path}: расписание запускает лишние job-ы; постоянный мониторинг работает на сервере.`);
+  }
+
+  const release = requireWorkflow('release.yml');
+  if (release && !release.source.includes('gh workflow run production.yml')) {
+    failures.push(`${release.path}: после публикации не запускает production.yml.`);
+  }
+
+  return failures;
+}
+
 export function workflowFiles(dir = workflowDir) {
   return readdirSync(dir)
     .filter((name) => /\.ya?ml$/.test(name))
@@ -69,11 +138,16 @@ export function workflowFiles(dir = workflowDir) {
 }
 
 async function main() {
-  const references = workflowFiles().flatMap((file) =>
-    extractActions(readFileSync(file, 'utf8'), file.slice(root.length + 1)),
-  );
+  const workflows = workflowFiles().map((file) => ({ file, source: readFileSync(file, 'utf8') }));
+  const invariantFailures = validateWorkflowInvariants(workflows);
+  if (invariantFailures.length) {
+    throw new Error(`Нарушены инварианты workflow:\n${invariantFailures.join('\n')}`);
+  }
+  const references = workflows.flatMap(({ file, source }) => extractActions(source, file.slice(root.length + 1)));
   const count = await verifyActions(references);
-  console.log(`Проверено уникальных закреплённых действий GitHub Actions: ${count}.`);
+  console.log(
+    `Проверено уникальных закреплённых действий GitHub Actions: ${count}. Инварианты workflow соблюдены.`,
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

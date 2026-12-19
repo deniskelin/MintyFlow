@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { extractActions, verifyActions } from './actions.mjs';
+import { extractActions, validateWorkflowInvariants, verifyActions, workflowFiles } from './actions.mjs';
 
 const sha = '0123456789abcdef0123456789abcdef01234567';
 
@@ -48,5 +49,29 @@ describe('GitHub Actions references', () => {
       verifyActions([{ action: 'owner/missing', revision: sha, file: 'c.yml' }], { fetchImpl }),
       /HTTP 404/,
     );
+  });
+});
+
+describe('workflow invariants', () => {
+  test('accepts repository workflows', () => {
+    const workflows = workflowFiles().map((file) => ({ file, source: readFileSync(file, 'utf8') }));
+    assert.deepEqual(validateWorkflowInvariants(workflows), []);
+  });
+
+  test('rejects visibility guards and accidental triggers', () => {
+    const failures = validateWorkflowInvariants([
+      { file: '.github/workflows/checks.yml', source: 'on:\n  workflow_call:\n  push:\n' },
+      { file: '.github/workflows/production.yml', source: 'on:\n  push:\n    branches: [main]\n' },
+      { file: '.github/workflows/monitor.yml', source: 'on:\n  schedule:\n    - cron: "*/30 * * * *"\n' },
+      { file: '.github/workflows/release.yml', source: 'on:\n  push:\n    branches: [main]\n' },
+      { file: '.github/workflows/visual-baselines.yml', source: '    if: github.event.repository.private\n' },
+    ]);
+    const messages = failures.join('\n');
+    assert.equal(failures.length, 5);
+    assert.match(messages, /checks\.yml: push в main дублирует/);
+    assert.match(messages, /production\.yml: ожидается только триггер workflow_dispatch/);
+    assert.match(messages, /monitor\.yml: расписание запускает лишние job-ы/);
+    assert.match(messages, /release\.yml: после публикации не запускает production\.yml/);
+    assert.match(messages, /visual-baselines\.yml: условие github\.event\.repository\.private/);
   });
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.6](https://github.com/deniskelin/MintyFlow/compare/v1.15.5...v1.15.6) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** закрыть находки ретроспективы 1.15.5 ([#266](https://github.com/deniskelin/MintyFlow/issues/266)) ([adb2426](https://github.com/deniskelin/MintyFlow/commit/adb242672622e853d945d52afec17cfa81758cc0))
+
 ## [1.15.5](https://github.com/deniskelin/MintyFlow/compare/v1.15.4...v1.15.5) (2026-12-19)
 
 

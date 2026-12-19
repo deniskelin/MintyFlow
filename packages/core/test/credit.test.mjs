@@ -163,3 +163,83 @@ test('the bank minimum replaces the formula for the reconciled deadline only', (
     [50n, 500n],
   );
 });
+test('each eligible purchase has its own grace deadline', () => {
+  const bills = obligations({ ...config, mode: 'EACH' }, 0n, [
+    spend('2026-12-01', 100),
+    spend('2026-12-05', 75),
+    spend('2026-12-06', 30, 'TRANSFER'),
+  ]);
+  assert.deepEqual(
+    bills.map((b) => [b.due, b.amount]),
+    [
+      ['2026-12-06', 30n],
+      ['2026-12-20', 100n],
+      ['2026-12-24', 75n],
+    ],
+  );
+});
+import { withdrawalUsage } from '../dist/index.js';
+const policy = {
+  ...config,
+  period: 'MONTH',
+  cap: '100000',
+  applies: ['WITHDRAW'],
+  eligible: ['WITHDRAW', 'PURCHASE'],
+};
+const draw = (date, amount, planned = false) => ({ ...spend(date, amount, 'WITHDRAW'), planned });
+test('cash limits separate paid from open plans, exclude other periods and preserve unknown vs zero', () => {
+  const events = [
+    draw('2026-12-01', 50000),
+    draw('2026-12-12', 30000, true),
+    pay(5000, '2026-12-02'),
+    draw('2027-01-01', 40000, true),
+  ];
+  const usage = withdrawalUsage(policy, '2026-12-03', events);
+  assert.equal(usage.interest, null);
+  assert.deepEqual(usage.fee, { used: 50000n, free: 50000n, next: '2027-01-01', planned: 30000n, after: 20000n });
+  assert.equal(
+    withdrawalUsage({ ...policy, interestLimit: { ...policy, cap: '0' } }, '2026-12-03', events).interest.free,
+    0n,
+  );
+});
+test('interest allowance only defers eligible share and repayments never renew it', () => {
+  const p = { ...policy, mode: 'EACH', interestLimit: { ...policy, cap: '100' } };
+  const bills = obligations(p, 0n, [
+    draw('2026-12-01', 90),
+    pay(50, '2026-12-02'),
+    draw('2026-12-03', 30),
+    draw('2027-01-01', 40),
+  ]);
+  assert.deepEqual(
+    bills.map((b) => [b.due, b.amount]),
+    [
+      ['2026-12-03', 20n],
+      ['2026-12-20', 90n],
+      ['2026-12-22', 10n],
+      ['2027-01-20', 40n],
+    ],
+  );
+});
+test('linked limit uses a bank checkpoint once even when next operation is later', () => {
+  const p = { ...policy, mode: 'EACH', interestLimit: 'LINKED', cap: '100', reset: '2026-12-10', used: '80' };
+  const events = [draw('2026-12-03', 30), draw('2026-12-11', 25)];
+  assert.equal(withdrawalUsage(p, '2026-12-11', events).interest.used, 105n);
+  assert.equal(obligations(p, 0n, events).find((b) => b.due === '2026-12-11')?.amount, 5n);
+});
+test('interest limit starts on the configured date and follows the plan when moved across a boundary', () => {
+  const p = {
+    ...policy,
+    mode: 'EACH',
+    interestLimit: { ...policy, period: 'DAYS', days: 10, start: '2026-12-10', cap: '100' },
+  };
+  const events = [draw('2026-12-09', 100), draw('2026-12-11', 60), draw('2026-12-19', 30, true)];
+  const usage = withdrawalUsage(p, '2026-12-12', events);
+  assert.equal(usage.interest.used, 60n);
+  assert.equal(usage.interest.after, 10n);
+  assert.equal(usage.fee.used, 160n);
+  const moved = [...events.slice(0, 2), draw('2026-12-20', 30, true)];
+  assert.equal(withdrawalUsage(p, '2026-12-12', moved).interest.after, 40n);
+  assert.equal(withdrawalUsage(p, '2026-12-20', moved).interest.after, 70n);
+  const monthly = { ...p, interestLimit: { ...p.interestLimit, period: 'MONTH' } };
+  assert.equal(withdrawalUsage(monthly, '2026-12-12', events).interest.used, 60n);
+});

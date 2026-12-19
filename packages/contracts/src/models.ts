@@ -16,6 +16,7 @@ import {
   roleSchema,
   transferKindSchema,
   unsignedMoneySchema,
+  unsignedAmountInputSchema,
 } from './primitives.js';
 
 export const publicUserSchema = z.object({
@@ -199,6 +200,23 @@ export type Draw = z.infer<typeof drawSchema>;
 export const drawTypeSchema = z.enum(['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'PAYMENT']);
 export const drawCheckSchema = z.enum(['FULL', 'ANY', 'AMOUNT', 'NONE']);
 
+export const interestLimitSchema = z.union([
+  z.literal('LINKED'),
+  z.object({
+    start: dateSchema,
+    period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE']),
+    days: z.number().int().min(1).max(3660),
+    cycle: z.number().int().min(1).max(366),
+    cap: unsignedAmountInputSchema,
+    applies: z
+      .array(z.enum(['WITHDRAW', 'TRANSFER']))
+      .min(1)
+      .max(2),
+    reset: dateSchema.optional(),
+    used: unsignedAmountInputSchema.optional(),
+  }),
+]);
+
 export const creditPolicySchema = z.object({
   annual: z.number(),
   interest: unsignedMoneySchema.or(z.literal('')),
@@ -217,7 +235,8 @@ export const creditPolicySchema = z.object({
   reset: dateSchema.optional(),
   used: unsignedMoneySchema.optional(),
   applies: z.array(z.string()),
-  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST']),
+  interestLimit: interestLimitSchema.optional(),
+  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST', 'EACH']),
   manual: z.array(z.object({ due: dateSchema, amount: unsignedMoneySchema })),
   start: dateSchema,
   cycle: z.number(),
@@ -244,7 +263,15 @@ export const creditReportBillSchema = z.object({
   remaining: moneySchema,
 });
 
+const withdrawalUsageSchema = z.object({
+  used: moneySchema,
+  free: moneySchema,
+  next: z.string(),
+  planned: moneySchema,
+  after: moneySchema,
+});
 export const creditReportSchema = z.object({
+  withdrawalUsage: z.object({ fee: withdrawalUsageSchema, interest: withdrawalUsageSchema.nullable() }).optional(),
   draws: z.array(
     z.object({
       date: dateSchema,

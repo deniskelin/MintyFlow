@@ -38,6 +38,10 @@ function Settings({ card, report, item, close, reload }: CardProps) {
   const [mode, set] = useState(t?.mode ?? 'MANUAL'),
     [planning, plan] = useState(t?.planning ?? 'AUTO'),
     [strategy, choose] = useState(t?.strategy ?? 'GRACE');
+  const independent = t?.interestLimit === 'LINKED' ? undefined : t?.interestLimit;
+  const [interestMode, chooseLimit] = useState(
+    independent ? 'CUSTOM' : t?.interestLimit === 'LINKED' ? 'LINKED' : 'NONE',
+  );
   const [manual, edit] = useState(
     (t?.manual ?? [{ amount: String(debt(card)), due: today() }]).map((b) => ({
       ...b,
@@ -64,6 +68,25 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         ...t,
         ...v,
         mode,
+        interestLimit:
+          interestMode === 'NONE'
+            ? undefined
+            : interestMode === 'LINKED'
+              ? 'LINKED'
+              : {
+                  start: v.interestStart,
+                  period: v.interestPeriod,
+                  days: Number(v.interestDays || 30),
+                  cycle: Number(v.interestCycle || 30),
+                  cap: kopecks(v.interestCap ?? ''),
+                  applies: f.getAll('interestApplies'),
+                  ...(v.interestReset
+                    ? {
+                        reset: v.interestReset,
+                        used: v.interestReset === independent?.reset ? independent.used : '0',
+                      }
+                    : {}),
+                },
         planning,
         strategy,
         period: v.period,
@@ -269,6 +292,76 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           <Money title={ru.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
           <Money name="low" title={ru.drawLow} value={t?.low} />
           <Money name="high" title={ru.drawHigh} value={t?.high} />
+        </FormSection>
+        <FormSection title={ru.interestLimit}>
+          <label>
+            {ru.interestLimitMode}
+            <select value={interestMode} onChange={(e) => chooseLimit(e.target.value)}>
+              {options(ru.interestLimits)}
+            </select>
+          </label>
+          <small>{ru.interestLimitHint}</small>
+          {interestMode === 'CUSTOM' && (
+            <>
+              <Money name="interestCap" title={ru.interestCap} value={independent?.cap} />
+              {(['WITHDRAW', 'TRANSFER'] as const).map((k) => (
+                <label key={k} className="credit-check">
+                  <input
+                    type="checkbox"
+                    name="interestApplies"
+                    value={k}
+                    defaultChecked={(independent?.applies ?? ['WITHDRAW']).includes(k)}
+                  />
+                  {ru.creditKinds[k]}
+                </label>
+              ))}
+              <label>
+                {ru.drawPeriod}
+                <select name="interestPeriod" defaultValue={independent?.period}>
+                  {options(ru.drawPeriods)}
+                </select>
+              </label>
+              <label>
+                {ru.creditStart}
+                <DatePicker
+                  name="interestStart"
+                  required
+                  min={card.opening}
+                  defaultValue={independent?.start ?? t?.start ?? card.opening}
+                  ariaLabel={ru.creditStart}
+                />
+              </label>
+              <label>
+                {ru.drawDays}
+                <input
+                  name="interestDays"
+                  type="number"
+                  min="1"
+                  max="3660"
+                  defaultValue={independent?.days ?? 30}
+                />
+              </label>
+              <label>
+                {ru.creditPeriod}
+                <input
+                  name="interestCycle"
+                  type="number"
+                  min="1"
+                  max="366"
+                  defaultValue={independent?.cycle ?? t?.cycle ?? 30}
+                />
+              </label>
+              <label>
+                {ru.drawReset}
+                <DatePicker
+                  name="interestReset"
+                  defaultValue={independent?.reset}
+                  clearable
+                  ariaLabel={ru.drawReset}
+                />
+              </label>
+            </>
+          )}
         </FormSection>
         {!!report?.payments.length && (
           <FormSection title={ru.distribution}>

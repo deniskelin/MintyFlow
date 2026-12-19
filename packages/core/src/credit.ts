@@ -13,7 +13,7 @@ import {
   type Kopeks,
 } from './domain.js';
 
-export type PaymentMode = 'MANUAL' | 'CYCLE' | 'FIRST';
+export type PaymentMode = 'MANUAL' | 'CYCLE' | 'FIRST' | 'EACH';
 export type Strategy = 'GRACE' | 'MIN' | 'FULL' | 'FIXED' | 'PERCENT';
 export type Terms = {
   mode: PaymentMode;
@@ -31,7 +31,12 @@ export type Terms = {
 export type CreditEvent = { date: DateOnly; amount: Kopeks; kind: string; planned: boolean; target?: string };
 export const portion = (amount: Kopeks, rate: number): Kopeks => percent(amount, rate);
 
-export function obligations(t: Terms, opening: Kopeks, events: CreditEvent[], reconciled = false) {
+export function obligations(
+  t: Terms | (Terms & Limits),
+  opening: Kopeks,
+  events: CreditEvent[],
+  reconciled = false,
+) {
   const bills: { due: DateOnly; amount: Kopeks; paid: Kopeks; covered: Kopeks }[] = [];
   const charge = (due: DateOnly, value: Kopeks) => {
     const found = bills.find((b) => b.due === due);
@@ -47,6 +52,10 @@ export function obligations(t: Terms, opening: Kopeks, events: CreditEvent[], re
     credit = ZERO;
   const stream = [...events].sort((a, b) => a.date.localeCompare(b.date));
   if (!manual && opening > ZERO) stream.unshift({ date: t.start, kind: 'OPEN', amount: opening, planned: false });
+  const limit = 'interestLimit' in t ? (t.interestLimit === 'LINKED' ? t : t.interestLimit) : undefined;
+  let resetApplied = false;
+  let end: DateOnly | '' | undefined,
+    free = ZERO;
   for (const e of stream) {
     if (e.kind === 'REPAY') {
       let left = e.amount;
@@ -66,15 +75,32 @@ export function obligations(t: Terms, opening: Kopeks, events: CreditEvent[], re
       if (!e.planned) credit = add(credit, left);
       if (!bills.some((b) => b.amount > b.paid)) first = '';
     } else if (!manual) {
-      const value = max(ZERO, sub(e.amount, credit));
+      let value = max(ZERO, sub(e.amount, credit));
       credit = max(ZERO, sub(credit, e.amount));
+      if (limit && e.date >= limit.start && limit.applies.includes(e.kind)) {
+        if (
+          end === undefined ||
+          (end && e.date >= end) ||
+          (!resetApplied && limit.reset && e.date >= limit.reset)
+        ) {
+          resetApplied = !!limit.reset && e.date >= limit.reset;
+          const state = allowance(limit, e.date, []);
+          end = state.next;
+          free = state.free;
+        }
+
+        if (value > free) charge(e.date, sub(value, free));
+        value = min(value, free);
+        free = max(ZERO, sub(free, e.amount));
+      }
       if (!value) continue;
       let due = e.date;
       if (e.kind === 'OPEN' || t.eligible.includes(e.kind)) {
         if (t.mode === 'CYCLE') {
           const n = Math.floor(daysBetween(t.start, e.date) / t.cycle);
           due = plusDays(t.start, (n + 1) * t.cycle - 1 + t.grace);
-        } else {
+        } else if (t.mode === 'EACH') due = plusDays(e.date, t.grace - 1);
+        else {
           first ||= e.date;
           due = plusDays(first, t.grace - 1);
         }
@@ -103,7 +129,12 @@ export function obligations(t: Terms, opening: Kopeks, events: CreditEvent[], re
     return { ...b, minimum, target, remaining };
   });
 }
+export type WithdrawalLimit = Pick<
+  Limits,
+  'start' | 'cycle' | 'period' | 'days' | 'cap' | 'reset' | 'used' | 'applies'
+>;
 export type Limits = {
+  interestLimit?: WithdrawalLimit | 'LINKED';
   start: DateOnly;
   cycle: number;
   period: 'MONTH' | 'CYCLE' | 'DAYS' | 'YEAR' | 'MANUAL' | 'ONCE';
@@ -128,7 +159,7 @@ export type Draw = {
   threshold: string;
   applyFee: boolean;
 };
-export function allowance(t: Limits, date: DateOnly, events: { date: DateOnly; amount: Kopeks }[]) {
+function windowFor(t: WithdrawalLimit, date: DateOnly) {
   let start = t.start,
     next: DateOnly | '' = '';
   if (t.period === 'MONTH' || t.period === 'YEAR') {
@@ -142,6 +173,10 @@ export function allowance(t: Limits, date: DateOnly, events: { date: DateOnly; a
     start = plusDays(start, Math.floor(daysBetween(start, date) / period) * period);
     next = plusDays(start, period);
   }
+  return { start, next };
+}
+export function allowance(t: WithdrawalLimit, date: DateOnly, events: { date: DateOnly; amount: Kopeks }[]) {
+  const { start, next } = windowFor(t, date);
   const reset = t.reset && t.reset >= start && t.reset <= date;
   let used = reset ? kopeks(BigInt(t.used ?? '0')) : ZERO;
   for (const event of events) {
@@ -149,6 +184,26 @@ export function allowance(t: Limits, date: DateOnly, events: { date: DateOnly; a
       used = add(used, event.amount);
   }
   return { used, free: max(ZERO, sub(kopeks(BigInt(t.cap)), used)), next };
+}
+export function withdrawalUsage(policy: Limits, date: DateOnly, events: CreditEvent[]) {
+  function usage(t: WithdrawalLimit) {
+    const matching = events.filter((e) => e.date >= t.start && t.applies.includes(e.kind));
+    const actual = allowance(
+      t,
+      date,
+      matching.filter((e) => !e.planned),
+    );
+    const { start, next } = windowFor(t, date);
+    const planned = matching
+      .filter((e) => e.planned && e.date >= start && (!next || e.date < next))
+      .reduce((sum, e) => add(sum, e.amount), ZERO);
+    return { ...actual, planned, after: max(ZERO, sub(actual.free, planned)) };
+  }
+  const fee = usage(policy);
+  return {
+    fee,
+    interest: policy.interestLimit === 'LINKED' ? fee : policy.interestLimit ? usage(policy.interestLimit) : null,
+  };
 }
 export function drawPlan(
   t: Limits,

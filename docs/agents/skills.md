@@ -14,26 +14,27 @@
 | `codebase-design` | Словарь глубоких модулей; используется `tdd` и `improve-codebase-architecture` | Проектирование интерфейсов и границ модулей |
 | `code-review` | Использует настройки трекера из `issue-tracker.md`; находит спецификацию по ссылкам в коммитах | Ревью изменений по стандартам репозитория и исходной задаче |
 | `diagnosing-bugs` | Читает `GLOSSARY.md` и ADR; требует команду, воспроизводящую сбой | Разбор сложных ошибок и регрессий, см. [диагностику](diagnostics.md) |
-| `retro` | **Жёстко зависит от `writing-for-agents`**: первым шагом вызывает его через Skill tool | Ретроспектива сессии и улучшение среды агента |
+| `retro` | Зависит от `writing-for-agents`: первым шагом вызывает его через Skill tool | Ретроспектива сессии и улучшение среды агента |
 | `ask-matt` | Маршрутизатор по набору; ссылается на `writing-for-agents` и другие скиллы набора | Выбор подходящего скилла или процесса |
-| `writing-for-agents` | Внешний скилл из набора Matt Pocock skills. В репозитории отсутствует, своими файлами не дублируется | Стиль руководств для агентов: `AGENTS.md`, `docs/agents/*.md`, описания скиллов |
+| `writing-for-agents` | Внешний скилл из набора [mattpocock/skills](https://github.com/mattpocock/skills), каталог `skills/productivity/writing-for-agents`. В репозитории не хранится | Стиль руководств для агентов: `AGENTS.md`, `docs/agents/*.md`, описания скиллов |
 | `graphify` | Необязательный глобальный скилл пользователя (в `CLAUDE.md`); требует установленный Python-пакет graphify и создаёт `graphify-out/` | Вопросы по устройству кодовой базы, если скилл установлен. Документация репозитория на него не опирается; каталога `graphify-out/` в репозитории нет |
 | `pr` | Опирается на настройки трекера; для GitHub использует `gh` | Описание Pull Request; заголовок проверяется в CI |
 
 ## Проверка окружения
 
-Проверено при подготовке документа:
+Проверено 19.12.2026:
 
 - В репозитории нет каталогов со скиллами (`.claude/skills`, `.codex/skills`, `.opencode/skills`, `.agents/skills`) и файлов скиллов.
-- В `~/.codex/skills` установлены `ask-matt`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `grill-with-docs`, `implement`, `implement-spec`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `retro`, `setup-matt-pocock-skills`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `wizard` и другие скиллы набора.
+- Общий каталог скиллов — `~/.codex/skills`. В нём установлены `ask-matt`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `grill-with-docs`, `implement`, `implement-spec`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `retro`, `setup-matt-pocock-skills`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `wizard`, `writing-for-agents` и другие скиллы набора.
+- `writing-for-agents` установлен в `~/.codex/skills/writing-for-agents` из `mattpocock/skills` (commit `6634aff`, файлы `SKILL.md`, `SKILL-MECHANICS.md`, `agents/openai.yaml`) и не копируется в репозиторий.
+- В `~/.config/opencode/opencode.json` тот же каталог подключён как `"skills": ["~/.codex/skills"]`; команда `/retro` вызывает скилл `retro`. В скилле `retro` снят флаг `disable-model-invocation`, иначе OpenCode скрывает его от Skill tool и шаг вызова `writing-for-agents` невозможен.
 - В `~/.claude/skills` установлен только `graphify`; правил `docs/agents/*.md` он не заменяет.
-- **`writing-for-agents` не установлен** ни в репозитории, ни в проверенных каталогах `~/.codex/skills` и `~/.claude/skills`, и отсутствует среди доступных скиллов OpenCode.
 
 ## Требование для `writing-for-agents`
 
-`writing-for-agents` нужен для `retro` и как справочник по стилю при изменении `AGENTS.md`, `docs/agents/*.md` и описаний скиллов. Его текст не копируется в репозиторий: установите скилл из источника набора Matt Pocock skills в каталог скиллов вашего харнесса.
+`writing-for-agents` нужен для `retro` и как справочник по стилю при изменении `AGENTS.md`, `docs/agents/*.md` и описаний скиллов. Его текст не копируется в репозиторий: установите скилл из источника набора Matt Pocock skills в каталог скиллов вашего харнесса (`~/.codex/skills/writing-for-agents` для общей конфигурации с OpenCode).
 
-Пока скилл не установлен:
+Если скилл не установлен в новом окружении:
 
 - не запускайте `retro` в расчёте на его первый шаг — вызовите `writing-for-agents` не получится, и шаг придётся пропустить с явной оговоркой;
 - при правке руководств для агентов следуйте уже зафиксированным в репозитории правилам: `AGENTS.md` остаётся краткой навигацией, подробности живут в документах, на которые он ссылается, а проверяемые команды и факты важнее пересказа.

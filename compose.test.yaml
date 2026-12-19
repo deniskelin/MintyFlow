@@ -37,11 +37,17 @@ services:
       args:
         NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    environment:
+      PGHOST: db
+      PGDATABASE: mintyflow
+      PGUSER: mintyflow
+      PGPASSWORD_FILE: /run/mintyflow/pg-password
     volumes:
       - ./apps/api/src:/workspace/apps/api/src:ro
       - ./apps/api/test:/workspace/apps/api/test:ro
       - ./version.txt:/workspace/version.txt:ro
-    networks: [app]
+      - credentials:/run/mintyflow:ro
+    networks: [app, data]
     depends_on:
       web:
         condition: service_healthy

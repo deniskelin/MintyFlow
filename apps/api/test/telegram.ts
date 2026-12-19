@@ -19,10 +19,8 @@ import {
   telegramWebAppResponseSchema,
   workspaceDataSchema,
 } from '@mintyflow/contracts';
-import { api, json } from './http';
+import { api, internalOrigin, json, origin } from './http';
 
-const origin = 'http://web:8080';
-const internalOrigin = 'http://api:3000';
 const botToken = '123456:TEST-bot-token';
 const internalSecret = 'test-telegram-internal-secret';
 

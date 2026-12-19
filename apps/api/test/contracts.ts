@@ -7,9 +7,8 @@ import {
   workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
-import { json } from './http';
+import { json, origin } from './http';
 
-const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
 
 export function contractTests(cookie: () => string) {

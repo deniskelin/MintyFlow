@@ -54,13 +54,32 @@ run = [
 
 [tasks.doctor]
 description = "Проверить Git, Docker, Compose, Node.js, gh, диск и конфигурацию"
-tools = { node = "22" }
+tools = { node = "24" }
 run = "node infrastructure/checks/doctor.mjs"
 
 [tasks.check]
 description = "Выполнить локальные проверки без браузерных сценариев"
-tools = { node = "22" }
+tools = { node = "24" }
 run = "node infrastructure/checks/check.mjs"
+
+[tasks.check-local]
+description = "Выполнить быстрые локальные проверки без Docker и сети"
+tools = { node = "24" }
+run = "node infrastructure/checks/check-fast.mjs"
+
+[tasks.worktree]
+description = "Создать worktree и ветку от актуального origin/main"
+run = "node infrastructure/checks/worktree.mjs"
+
+[tasks.api-test-local]
+description = "Запустить интеграционные API-тесты без Docker"
+tools = { node = "24" }
+run = "node infrastructure/checks/local-tests.mjs --api"
+
+[tasks.e2e-local]
+description = "Запустить браузерные E2E-тесты без Docker"
+tools = { node = "24" }
+run = "node infrastructure/checks/local-tests.mjs --e2e"
 
 [tasks.test-e2e]
 description = "Запустить браузерные сценарии Playwright"

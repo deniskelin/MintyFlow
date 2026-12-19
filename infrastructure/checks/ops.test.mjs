@@ -1,11 +1,12 @@
 import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { atLeastVersion, parseVersion } from './doctor.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
 import { renderReleaseStatus } from './release-status.mjs';
+import { worktreePlan } from './worktree.mjs';
 
 const directories = [];
 afterEach(() => {
@@ -19,6 +20,15 @@ describe('ops helpers', () => {
     assert.equal(atLeastVersion('2.25.0', '2.24.4'), true);
     assert.equal(atLeastVersion('2.23.9', '2.24.4'), false);
     assert.equal(atLeastVersion('bad', '2.24.4'), false);
+  });
+
+  test('builds worktree path only for a harness-prefixed branch', () => {
+    const repoRoot = resolve('repo-root');
+    const target = worktreePlan('opencode/offline-mode', repoRoot);
+    assert.equal(target.branch, 'opencode/offline-mode');
+    assert.equal(target.path, join(repoRoot, '.worktrees', 'offline-mode'));
+    assert.throws(() => worktreePlan('lionfish', repoRoot), /префиксом харнесса/);
+    assert.throws(() => worktreePlan('opencode/bad name', repoRoot), /префиксом харнесса/);
   });
 
   test('selects the newest valid backup and rejects an empty directory', () => {

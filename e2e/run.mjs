@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { ADMIN_STATE, BASE_URL, E2E_PORT, E2E_PROJECT } from './config.mjs';
+import { ADMIN_STATE, BASE_URL, E2E_EXTERNAL, E2E_PORT, E2E_PROJECT } from './config.mjs';
 
 const stack = [
   'compose',
@@ -20,6 +20,11 @@ const compose = (...args) =>
   });
 export default async function setup() {
   rmSync(ADMIN_STATE, { force: true });
+  if (E2E_EXTERNAL) {
+    return async () => {
+      rmSync(ADMIN_STATE, { force: true });
+    };
+  }
   compose('down');
   try {
     compose('up', '--build', '--detach', '--wait', '--wait-timeout', '120', 'web');

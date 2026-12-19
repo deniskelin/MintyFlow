@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { healthSchema } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
-import { json } from './http';
-
-const origin = 'http://web:8080';
+import { json, origin } from './http';
 
 interface Manifest {
   name?: string;

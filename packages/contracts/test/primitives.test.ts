@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { routeBaseline } from './routes.baseline';
 import { operationKinds as coreOperationKinds } from '@mintyflow/core';
 import {
   apiContracts,
@@ -169,7 +170,19 @@ describe('route contracts', () => {
       expect(contract.path.startsWith('/api/')).toBe(true);
       expect(findContract(contract.method, contract.path)).toBe(contract);
     }
-    expect(apiContracts).toHaveLength(117);
+    const routes = [...seen].sort();
+    const added = routes.filter((route) => !routeBaseline.includes(route));
+    const removed = routeBaseline.filter((route) => !routes.includes(route));
+    expect(
+      { added, removed, count: routes.length },
+      [
+        'Маршруты контрактов изменились.',
+        added.length ? `Добавлены: ${added.join(', ')}.` : 'Добавленных маршрутов нет.',
+        removed.length ? `Удалены: ${removed.join(', ')}.` : 'Удалённых маршрутов нет.',
+        `Ожидалось ${routeBaseline.length}, получено ${routes.length}.`,
+        'Осознанно обновите packages/contracts/test/routes.baseline.ts.',
+      ].join(' '),
+    ).toEqual({ added: [], removed: [], count: routeBaseline.length });
   });
 
   test('routes use supported methods', () => {

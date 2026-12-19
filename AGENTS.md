@@ -4,12 +4,14 @@
 
 Каждая отдельная фича или задача выполняется в собственной git worktree с отдельной веткой `<харнесс>/<название-задачи>`, созданной от актуального `main`. Префикс соответствует харнессу или агенту, который ведёт работу: например, `opencode/`, `codex/` или `claude/`. Если харнесс не определён, используйте `feature/`. Существующие ветки `codex/*` сохраняют своё имя. Несколько агентов могут работать параллельно, не затрагивая основную рабочую копию и worktree друг друга. Не вносите изменения в чужую worktree и не переключайте ветки в основной копии репозитория.
 
-Размещайте worktree в `.worktrees/<название-задачи>` (каталог игнорируется Git) или вне репозитория, например в соседнем каталоге. После слияния Pull Request удалите временную worktree и ветку. Особенности Windows Git и разбор сбоев — в [диагностике](docs/agents/diagnostics.md#windows-git-и-worktree).
+Перед началом работы обновите базу: `git fetch origin main`. Удобный способ создать worktree от свежего `origin/main` — `mise run worktree -- opencode/<задача>` (скрипт делает fetch и создаёт `.worktrees/<задача>` с веткой `<харнесс>/<задача>`). Вручную: `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Не используйте произвольные имена веток без префикса харнесса. Если ваша ветка уже отстала от `origin/main`, перенесите изменения через `git rebase origin/main` и повторно запустите `pnpm lint` и `pnpm typecheck`.
+
+Запускайте сессию агента из корня репозитория или worktree, чтобы `AGENTS.md` и `docs/agents/*` читались автоматически; проверьте `git rev-parse --show-toplevel`. Размещайте worktree в `.worktrees/<название-задачи>` (каталог игнорируется Git) или вне репозитория, например в соседнем каталоге. После слияния Pull Request удалите временную worktree и ветку. Особенности Windows Git и разбор сбоев — в [диагностике](docs/agents/diagnostics.md#windows-git-и-worktree).
 
 ### Навигация
 
 - Разработка, соглашения, локальные команды и TDD: [docs/development.md](docs/development.md).
-- Тестирование: `mise run lint`, `mise run test`, `pnpm e2e`, `mise run test-backup`; назначение проверок и команды — в разделе [«Проверки Pull Request»](docs/development.md#проверки-pull-request).
+- Тестирование: `mise run lint`, `mise run test`, `pnpm e2e`, `mise run test-backup`; без Docker доступны `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local`. Назначение проверок и команды — в разделе [«Проверки Pull Request»](docs/development.md#проверки-pull-request).
 - Выпуск версии: [docs/development.md#выпуск-версии](docs/development.md#выпуск-версии) и [docs/production.md#политика-выпуска](docs/production.md#политика-выпуска).
 - Две среды: локальная установка и разработка — [docs/deployment.md](docs/deployment.md#локальная-сборка) и [README.md](README.md); продакшен — [docs/production.md](docs/production.md).
 - Диагностика и типичные сбои: [docs/agents/diagnostics.md](docs/agents/diagnostics.md).
@@ -17,7 +19,7 @@
 
 ### Сеть и прокси
 
-Если не удаётся что-то обновить или подгрузить (пакеты npm/pnpm, образы Docker, движки Prisma, зависимости Playwright и другие загрузки), повторите попытку через HTTP-прокси `18.11.11.2:7890`. В shell задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY`), а для Docker используйте прокси в настройках Docker Desktop/daemon или параметры сборки. Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
+Если не удаётся что-то обновить или подгрузить (пакеты npm/pnpm, образы Docker, движки Prisma, зависимости Playwright и другие загрузки), повторите попытку через HTTP-прокси `18.11.11.2:7890`. В shell задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY`), а для Docker используйте прокси в настройках Docker Desktop/daemon, `~/.docker/config.json` (`proxies.default`) или параметры сборки. При `ECONNRESET` на `registry.npmjs.org` во время `docker compose build` проверьте прокси командой `mise run doctor`; подробности — в [диагностике](docs/agents/diagnostics.md#сеть-прокси-и-docker). Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
 
 ### Issue tracker
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.0](https://github.com/deniskelin/MintyFlow/compare/v1.14.0...v1.15.0) (2026-12-19)
+
+
+### Features
+
+* **admin:** add user administration panel and audit journal ([#222](https://github.com/deniskelin/MintyFlow/issues/222)) ([d5c463b](https://github.com/deniskelin/MintyFlow/commit/d5c463bc52613433ce6a3fc12a14ab8347b96a51))
+
 ## [1.14.0](https://github.com/deniskelin/MintyFlow/compare/v1.13.0...v1.14.0) (2026-12-19)
 
 

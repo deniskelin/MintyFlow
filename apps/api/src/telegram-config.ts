@@ -8,6 +8,8 @@ export type NotificationEvents = {
   overdue: { enabled: boolean };
   cashGap: { enabled: boolean; daysAhead: number };
   credit: { enabled: boolean };
+  ownership: { enabled: boolean };
+  portfolioDeleted: { enabled: boolean };
 };
 
 export type NotificationEventsInput = {
@@ -15,6 +17,8 @@ export type NotificationEventsInput = {
   overdue?: { enabled?: boolean };
   cashGap?: { enabled?: boolean; daysAhead?: number };
   credit?: { enabled?: boolean };
+  ownership?: { enabled?: boolean };
+  portfolioDeleted?: { enabled?: boolean };
 };
 
 export const defaultNotificationEvents: NotificationEvents = {
@@ -22,6 +26,8 @@ export const defaultNotificationEvents: NotificationEvents = {
   overdue: { enabled: true },
   cashGap: { enabled: true, daysAhead: 7 },
   credit: { enabled: true },
+  ownership: { enabled: true },
+  portfolioDeleted: { enabled: true },
 };
 
 function object(value: unknown): { [key: string]: unknown } {
@@ -73,6 +79,14 @@ export function parseEventsInput(value: unknown): NotificationEventsInput {
     const enabled = flag(item.enabled);
     if (enabled !== undefined) result.credit.enabled = enabled;
   }
+  for (const key of ['ownership', 'portfolioDeleted'] as const) {
+    if (key in root) {
+      const item = object(root[key]);
+      result[key] = {};
+      const enabled = flag(item.enabled);
+      if (enabled !== undefined) result[key].enabled = enabled;
+    }
+  }
   return result;
 }
 
@@ -82,6 +96,8 @@ export function mergeEvents(...overrides: unknown[]): NotificationEvents {
     overdue: { ...defaultNotificationEvents.overdue },
     cashGap: { ...defaultNotificationEvents.cashGap },
     credit: { ...defaultNotificationEvents.credit },
+    ownership: { ...defaultNotificationEvents.ownership },
+    portfolioDeleted: { ...defaultNotificationEvents.portfolioDeleted },
   };
   for (const raw of overrides) {
     let parsed: NotificationEventsInput;
@@ -94,6 +110,8 @@ export function mergeEvents(...overrides: unknown[]): NotificationEvents {
     if (parsed.overdue) Object.assign(result.overdue, parsed.overdue);
     if (parsed.cashGap) Object.assign(result.cashGap, parsed.cashGap);
     if (parsed.credit) Object.assign(result.credit, parsed.credit);
+    if (parsed.ownership) Object.assign(result.ownership, parsed.ownership);
+    if (parsed.portfolioDeleted) Object.assign(result.portfolioDeleted, parsed.portfolioDeleted);
   }
   return result;
 }

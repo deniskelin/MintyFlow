@@ -14,6 +14,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { Access, AuthGuard, tokenHash } from './access.js';
 import { join } from './portfolio-access.js';
+import { notifyOwnershipTransfer } from './portfolio-notifications.js';
 import {
   Portfolio,
   PortfolioTransaction,
@@ -74,9 +75,19 @@ export class SharingController {
     if (action !== 'TRANSFER' && action !== 'REVOKE') throw new BadRequestException();
     if (!(await tx.membership.deleteMany({ where })).count) throw new NotFoundException();
     if (action === 'TRANSFER') {
+      const portfolio = await tx.portfolio.findUniqueOrThrow({
+        where: { id: portfolioId },
+        select: { name: true },
+      });
       await tx.portfolio.update({ where: { id: portfolioId }, data: { ownerId: member } });
       await tx.membership.create({ data: { portfolioId, userId, role: 'MANAGER' } });
       await tx.invitation.deleteMany({ where: { portfolioId } });
+      await notifyOwnershipTransfer(tx, {
+        portfolioId,
+        portfolioName: portfolio.name,
+        actorId: userId,
+        recipientId: member,
+      });
     }
   }
 

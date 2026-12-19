@@ -126,6 +126,8 @@ function eventsFromForm(form: HTMLFormElement) {
       daysAhead: Number(values.get('daysAhead') ?? 7),
     },
     credit: { enabled: values.get('credit') === 'on' },
+    ownership: { enabled: values.get('ownership') === 'on' },
+    portfolioDeleted: { enabled: values.get('portfolioDeleted') === 'on' },
   };
 }
 
@@ -170,6 +172,14 @@ function EventsFields({ events, prefix }: { events: Events; prefix: string }) {
       <label className="tg-check">
         <input type="checkbox" name="credit" defaultChecked={events.credit.enabled} />
         {ru.telegramCredit}
+      </label>
+      <label className="tg-check">
+        <input type="checkbox" name="ownership" defaultChecked={events.ownership.enabled} />
+        {ru.telegramOwnership}
+      </label>
+      <label className="tg-check">
+        <input type="checkbox" name="portfolioDeleted" defaultChecked={events.portfolioDeleted.enabled} />
+        {ru.telegramPortfolioDeleted}
       </label>
     </fieldset>
   );

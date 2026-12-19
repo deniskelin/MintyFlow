@@ -337,7 +337,11 @@ export async function claimDeliveries(db: Database, limit = 50) {
       const portfolioAllowed =
         !item.portfolioId ||
         !!(await tx.portfolio.findFirst({
-          where: { id: item.portfolioId, ...accessible(item.userId), archived: false },
+          where: {
+            id: item.portfolioId,
+            ...accessible(item.userId),
+            ...(item.kind === 'ownership' ? { ownerId: item.userId } : { archived: false }),
+          },
           select: { id: true },
         }));
       if (!link || link.chatId !== item.chatId || link.user.status !== 'ACTIVE' || !portfolioAllowed) {

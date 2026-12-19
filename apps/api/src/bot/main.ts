@@ -85,22 +85,19 @@ type DeliveryMessage = {
   confirmable: boolean;
 };
 
-function operationUrl(message: Pick<DeliveryMessage, 'operationId' | 'portfolioId'>) {
+function operationUrl(message: Pick<DeliveryMessage, 'operationId' | 'portfolioId' | 'kind'>) {
   if (!webAppUrl) return '';
-  if (!message.operationId) return webAppUrl;
+  if (!message.operationId && !(message.kind === 'ownership' && message.portfolioId)) return webAppUrl;
   try {
     const url = new URL(webAppUrl);
-    url.searchParams.set('operation', message.operationId);
+    if (message.operationId) url.searchParams.set('operation', message.operationId);
     if (message.portfolioId) url.searchParams.set('portfolio', message.portfolioId);
     return url.toString();
   } catch {
-    return (
-      webAppUrl +
-      (webAppUrl.includes('?') ? '&' : '?') +
-      'operation=' +
-      encodeURIComponent(message.operationId) +
-      (message.portfolioId ? '&portfolio=' + encodeURIComponent(message.portfolioId) : '')
-    );
+    const params: string[] = [];
+    if (message.operationId) params.push('operation=' + encodeURIComponent(message.operationId));
+    if (message.portfolioId) params.push('portfolio=' + encodeURIComponent(message.portfolioId));
+    return webAppUrl + (webAppUrl.includes('?') ? '&' : '?') + params.join('&');
   }
 }
 
@@ -119,7 +116,11 @@ function messageMarkup(message: DeliveryMessage) {
   if (actions.length) rows.push(actions);
   const url = operationUrl(message);
   if (url) {
-    const label = message.operationId ? 'Открыть операцию' : 'Открыть MintyFlow';
+    const label = message.operationId
+      ? 'Открыть операцию'
+      : message.kind === 'ownership'
+        ? 'Открыть портфель'
+        : 'Открыть MintyFlow';
     rows.push([url.startsWith('https://') ? { text: label, web_app: { url } } : { text: label, url }]);
   }
   return rows.length ? { inline_keyboard: rows } : undefined;

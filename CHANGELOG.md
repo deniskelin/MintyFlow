@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.2](https://github.com/deniskelin/MintyFlow/compare/v1.15.1...v1.15.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **docs:** уточнить выпуск и диагностику по ретроспективе ([#234](https://github.com/deniskelin/MintyFlow/issues/234)) ([7231496](https://github.com/deniskelin/MintyFlow/commit/7231496cf5723b573ffe0c30befc11d49cee3d46))
+
 ## [1.15.1](https://github.com/deniskelin/MintyFlow/compare/v1.15.0...v1.15.1) (2026-12-19)
 
 

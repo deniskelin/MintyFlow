@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { creditReportSchema, statementComparisonSchema, statementSchema, statementValuesSchema } from './models.js';
+import {
+  interestLimitSchema,
+  creditReportSchema,
+  statementComparisonSchema,
+  statementSchema,
+  statementValuesSchema,
+} from './models.js';
 import { amountInputSchema, dateSchema, idSchema, unsignedAmountInputSchema } from './primitives.js';
 
 export const creditAlertValues = [
@@ -36,7 +42,8 @@ export const drawInputSchema = z
 const creditPolicyObject = z.object({
   source: optionalNullable().optional(),
   planning: z.enum(['AUTO', 'OFFER', 'ONLY']).optional(),
-  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST']).optional(),
+  interestLimit: interestLimitSchema.optional(),
+  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST', 'EACH']).optional(),
   manual: z
     .array(
       z.object({

@@ -58,7 +58,7 @@ export function creditTests(cookie: () => string) {
       condition: 'FULL',
       applyFee: true,
     };
-    const rules = { ...terms, revision: 1, cap: '4000000', feeRate: 300, draws: [draw] };
+    const rules = { ...terms, revision: 1, interestLimit: 'LINKED', cap: '4000000', feeRate: 300, draws: [draw] };
     expect((await call(path, { ...rules, draws: [{ ...draw, date: first.date }] })).status).toBe(201);
     const sameDay = (await state()).rows;
     const linked = sameDay.find((r) => r.transfer === 'WITHDRAW')!;
@@ -75,6 +75,12 @@ export function creditTests(cookie: () => string) {
     expect((await call(path, { ...rules, revision: 2 })).status).toBe(201);
     const ready = await state();
     expect(ready.credits[0]!.draws[0]).toMatchObject({ blocked: false, fee: '480000', date: draw.date });
+    expect(ready.credits[0]).toMatchObject({
+      withdrawalUsage: {
+        fee: { used: '0', planned: draw.value, after: '0' },
+        interest: { used: '0', planned: draw.value, after: '0' },
+      },
+    });
     const withdrawal = ready.rows.find((r) => r.transfer === 'WITHDRAW')!;
     expect(
       (await call('/transfers/' + withdrawal.group + '/confirm', { date: draw.date, amount: draw.value })).status,
@@ -118,6 +124,7 @@ export function creditTests(cookie: () => string) {
       debt: '15100000',
       minimum: '250000',
       usage: { free: '3000000' },
+      withdrawalUsage: { fee: { used: '1000000' }, interest: { used: '1000000' } },
       interest: '100000',
     });
     expect(reconciled.credits[0]!.bills[0]).toMatchObject({ due: '2026-12-27', amount: '15000000', paid: '0' });

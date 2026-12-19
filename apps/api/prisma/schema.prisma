@@ -52,6 +52,8 @@ model User {
   passkeys     Passkey[]
   backups      BackupCode[]
   reset        PasswordReset?
+  preferences Json?
+  preferencesRevision Int @default(0)
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
   operations   Operation[]

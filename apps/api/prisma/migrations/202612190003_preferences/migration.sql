@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "preferences" JSONB, ADD COLUMN "preferencesRevision" INTEGER NOT NULL DEFAULT 0;

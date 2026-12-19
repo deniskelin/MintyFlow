@@ -199,7 +199,7 @@ export function OfflineWorkspace({
         {ru.offlineBanner} · {ru.offlineBannerHint}
         {pending > 0 && ' · ' + ru.offlineSyncPreliminary}
       </p>
-      <Workspace viewerId={snapshot.userId} invite="" />
+      <Workspace offline viewerId={snapshot.userId} invite="" />
       {confirmExit && (
         <Dialog close={() => setConfirmExit(false)}>
           <h2>{ru.offlineExit}</h2>

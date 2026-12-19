@@ -67,3 +67,49 @@ export const adminRoleInputSchema = confirmBodySchema.extend({
   isAdmin: z.boolean(),
 });
 export type AdminRoleInput = z.infer<typeof adminRoleInputSchema>;
+
+const widget = z.enum([
+  'gap',
+  'free',
+  'end',
+  'next',
+  'chart',
+  'room',
+  'net',
+  'savings',
+  'debt',
+  'limit',
+  'attention',
+]);
+const widgets = z
+  .array(widget)
+  .max(widget.options.length)
+  .refine((v) => new Set(v).size === v.length);
+const layout = z.strictObject({
+  order: widgets.refine((v) => v.length === widget.options.length),
+  wide: widgets,
+});
+const name = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
+export const preferencesSchema = z.strictObject({
+  theme: z.enum(['system', 'light', 'dark']).optional(),
+  density: z.enum(['normal', 'compact', 'roomy']).optional(),
+  start: z.enum(['overview', 'analytics', 'operations', 'forecast', 'accounts']).optional(),
+  hidden: widgets.optional(),
+  period: z.partialRecord(widget, z.number().int().min(1).max(36)).optional(),
+  mobile: layout.optional(),
+  desktop: layout.optional(),
+  favorites: z.array(name).max(64).optional(),
+  visibility: z.record(name, z.enum(['auto', 'show', 'hide'])).optional(),
+  dismissedHints: z.array(name).max(256).optional(),
+});
+export const preferencesInputSchema = z.strictObject({
+  userId: idSchema,
+  revision: z.number().int().nonnegative(),
+  preferences: preferencesSchema,
+});
+export const preferencesResponseSchema = preferencesInputSchema.extend({
+  preferences: preferencesSchema.nullable(),
+});
+export type Preferences = z.infer<typeof preferencesSchema>;
+export type PreferencesInput = z.infer<typeof preferencesInputSchema>;
+export type PreferencesResponse = z.infer<typeof preferencesResponseSchema>;

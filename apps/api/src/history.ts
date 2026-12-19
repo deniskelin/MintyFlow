@@ -20,14 +20,12 @@ import { accessible, writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
 import { balanceAt, reference } from './operations.js';
 import { dateOnly } from './accounts.js';
+import { authorLabel, authorSelect } from './authors.js';
 import { check } from './transfers.js';
 import type { Prisma } from './generated/prisma/client.js';
 
-const author = { select: { email: true, telegramAccount: { select: { username: true } } } };
+const author = authorSelect;
 const byAccount = { select: { archivedOn: true } };
-function authorLabel(user: { email: string | null; telegramAccount: { username: string | null } | null }) {
-  return user.email ?? (user.telegramAccount?.username ? '@' + user.telegramAccount.username : 'Telegram');
-}
 type Tx = Prisma.TransactionClient;
 
 export async function lockGroups(tx: Tx, portfolioId: string, groups: string[], userId: string) {

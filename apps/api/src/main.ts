@@ -32,6 +32,8 @@ import { SnapshotsController } from './snapshots.js';
 import { TelegramController } from './telegram.js';
 import { TelegramInternalController } from './telegram-internal.js';
 import { TelegramAuthController } from './telegram-auth.js';
+import { DangerController } from './danger.js';
+import { AdminController } from './admin.js';
 
 const version = readFileSync(resolve(__dirname, '../../../version.txt'), 'utf8').trim();
 
@@ -79,6 +81,8 @@ class HealthController {
     TelegramController,
     TelegramInternalController,
     TelegramAuthController,
+    DangerController,
+    AdminController,
   ],
   providers: [
     Database,

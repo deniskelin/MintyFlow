@@ -7,4 +7,5 @@ export * from './snapshots.js';
 export * from './scenarios.js';
 export * from './envelopes.js';
 export * from './goals.js';
+export * from './settings.js';
 export * from './routes.js';

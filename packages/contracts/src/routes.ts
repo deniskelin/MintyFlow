@@ -117,6 +117,12 @@ import {
 } from './scenarios.js';
 import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
 import { goalListQuerySchema, goalSaveInputSchema, goalViewListSchema, planGoalSchema } from './goals.js';
+import {
+  adminRoleInputSchema,
+  adminUsersSchema,
+  dangerActionInputSchema,
+  dangerOverviewSchema,
+} from './settings.js';
 
 export type ApiContract = {
   method: 'GET' | 'POST';
@@ -195,6 +201,12 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   { method: 'POST', path: '/api/auth/devices/unlock', body: unlockInputSchema, response: trustedSessionSchema },
   { method: 'POST', path: '/api/auth/devices/renew', body: emptyBodySchema, response: renewResponseSchema },
   { method: 'POST', path: '/api/auth/devices/revoke', body: revokeDeviceInputSchema },
+
+  { method: 'GET', path: '/api/auth/danger', response: dangerOverviewSchema },
+  { method: 'POST', path: '/api/auth/danger/reset', body: dangerActionInputSchema },
+  { method: 'POST', path: '/api/auth/danger/delete-account', body: dangerActionInputSchema },
+  { method: 'GET', path: '/api/auth/admin/users', response: adminUsersSchema },
+  { method: 'POST', path: '/api/auth/admin/users/:id/role', body: adminRoleInputSchema },
 
   { method: 'GET', path: '/api/portfolios', query: workspaceQuerySchema, response: workspaceDataSchema },
   {

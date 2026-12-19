@@ -9,16 +9,19 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
 
-  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+  await page.getByRole('button', { name: /Настройки/ }).click();
+  await button(page, 'Аккаунт').click();
   const timezone = page.locator('.timezone-form select[name=timezone]');
   await expect(timezone).toHaveValue('Europe/Moscow');
   await timezone.selectOption('Asia/Vladivostok');
   await button(page, 'Сохранить часовой пояс').click();
   await expect(page.getByText('Часовой пояс сохранён')).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /Мой аккаунт/ }).click();
+  await page.getByRole('button', { name: /Настройки/ }).click();
+  await button(page, 'Аккаунт').click();
   await expect(timezone).toHaveValue('Asia/Vladivostok');
 
+  await button(page, 'К разделам').click();
   await button(page, 'Telegram-уведомления').click();
   await expect(page.getByRole('heading', { name: 'Telegram-уведомления' })).toBeVisible();
   await expect(page.getByText('Telegram не привязан')).toBeVisible();
@@ -35,6 +38,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await expect(page.getByText('Ссылка скопирована')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(botLink);
   await button(page, 'Назад').click();
+  await button(page, 'К портфелям').click();
 
   await button(page, 'Счета').click();
   await button(page, 'Участники').click();

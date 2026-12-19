@@ -1,27 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ru } from './ru';
-import { useInstall } from './install';
-import { canUseKey, keyLogin, request, ResetPassword, Security } from './security';
-import { Devices, Locked } from './devices';
+import { canUseKey, keyLogin, request, ResetPassword } from './security';
+import { Locked } from './devices';
 import { Workspace } from './workspace';
-import { Dialog, clearInvite } from './finance';
+import { clearInvite } from './finance';
 import { parseResponse } from './api';
-import {
-  grantSchema,
-  registerResponseSchema,
-  renewResponseSchema,
-  sessionSchema,
-  timezoneResponseSchema,
-  type Session,
-} from './contracts';
-import { CredentialsForm } from './credentials-form';
+import { grantSchema, registerResponseSchema, renewResponseSchema, sessionSchema, type Session } from './contracts';
+import { Settings } from './settings';
 import { setUserTimezone } from './timezone';
-import { TimezoneSelect } from './timezone-select';
 import {
   shouldTelegramAutoAuth,
   suppressTelegramAutoAuth,
   TelegramLoginButton,
-  TelegramSettingsPanel,
   telegramWebAppAuth,
 } from './telegram';
 
@@ -292,75 +282,6 @@ function Credentials({
   );
 }
 
-function CredentialsSetup({ back, onSaved }: { back: () => void; onSaved: () => Promise<void> }) {
-  return (
-    <CredentialsForm
-      title={ru.telegramCredentialsTitle}
-      hint={ru.telegramCredentialsHint}
-      onSaved={onSaved}
-      onCancel={back}
-    />
-  );
-}
-
-function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => Promise<void> }) {
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const response = await fetch('/api/auth/timezone', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timezone: values.timezone }),
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) {
-        const body: unknown = await response.json().catch(() => null);
-        throw new Error(
-          body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
-            ? body.message
-            : ru.connectionError,
-        );
-      }
-      await parseResponse(response, timezoneResponseSchema);
-      setMessage(ru.timezoneSaved);
-      await onSaved();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : ru.connectionError);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form className="timezone-form" onSubmit={submit}>
-      <label>
-        {ru.timezone}
-        <TimezoneSelect value={timezone} />
-      </label>
-      <small className="tg-hint">{ru.timezoneHint}</small>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className="success" role="status">
-          {message}
-        </p>
-      )}
-      <button className="secondary" disabled={busy}>
-        {busy ? ru.wait : ru.timezoneSave}
-      </button>
-    </form>
-  );
-}
-
 export function Access({ children }: { children: ReactNode }) {
   const readInvite = () => /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] ?? '';
   const [invite, setInvite] = useState(readInvite);
@@ -369,9 +290,7 @@ export function Access({ children }: { children: ReactNode }) {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
-  const install = useInstall();
-  const [profile, setProfile] = useState(false);
-  const [screen, setScreen] = useState<'account' | 'security' | 'devices' | 'telegram' | 'credentials'>('account');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -388,10 +307,7 @@ export function Access({ children }: { children: ReactNode }) {
       const current = await parseResponse(response, sessionSchema);
       if (request === revision.current) {
         setError('');
-        if (!current.user) {
-          setScreen('account');
-          setProfile(false);
-        }
+        if (!current.user) setSettingsOpen(false);
         setSession(remember(current));
       }
     } catch {
@@ -491,7 +407,7 @@ export function Access({ children }: { children: ReactNode }) {
   }, [trust]);
 
   async function lock() {
-    setProfile(false);
+    setSettingsOpen(false);
     setBusy(true);
     ++revision.current;
     try {
@@ -513,7 +429,7 @@ export function Access({ children }: { children: ReactNode }) {
       const response = await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
       setError('');
-      setProfile(false);
+      setSettingsOpen(false);
       setSession({ user: null, registrationOpen: false });
     } catch {
       setError(ru.logoutError);
@@ -555,40 +471,18 @@ export function Access({ children }: { children: ReactNode }) {
         onSession={(next) => setSession(remember(next))}
       />
     );
-  if (screen === 'security') return <Security key={session.user.id} back={() => setScreen('account')} />;
-  if (screen === 'devices')
-    return (
-      <Devices
-        key={session.user.id}
-        back={() => setScreen('account')}
-        onChange={() => {
-          setScreen('account');
-          void refresh();
-        }}
-      />
-    );
-  if (screen === 'telegram')
-    return (
-      <TelegramSettingsPanel
-        key={session.user.id}
-        user={session.user}
-        back={() => setScreen('account')}
-        refreshSession={async () => {
-          await refresh(true);
-        }}
-      />
-    );
-  if (screen === 'credentials')
-    return (
-      <CredentialsSetup
-        back={() => setScreen('account')}
-        onSaved={async () => {
-          await refresh(true);
-          setScreen('account');
-        }}
-      />
-    );
   const accountLabel = session.user.email ?? ru.telegramAccount;
+  async function refreshSettings() {
+    await refresh(true);
+  }
+  function accountDeleted() {
+    suppressTelegramAutoAuth();
+    ++revision.current;
+    signingOut.current = false;
+    setError('');
+    setSettingsOpen(false);
+    setSession({ user: null, registrationOpen: false });
+  }
   return (
     <div className="workspace">
       <div className="topline">
@@ -599,79 +493,28 @@ export function Access({ children }: { children: ReactNode }) {
         {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
         <button
           className="profile secondary"
-          aria-label={`${accountLabel} — ${ru.account}`}
-          onClick={() => setProfile(true)}
+          aria-label={`${accountLabel} — ${ru.settingsTitle}`}
+          onClick={() => setSettingsOpen(true)}
         >
           {accountLabel}
         </button>
       </div>
-      <Workspace viewerId={session.user.id} key={session.user.id + ':' + session.user.timezone} invite={invite} />
-      {profile && (
-        <Dialog close={() => setProfile(false)}>
-          <div className="account">
-            <h1>{ru.account}</h1>
-            <p className="email">{accountLabel}</p>
-            <TimezoneForm
-              timezone={session.user.timezone}
-              onSaved={async () => {
-                await refresh(true);
-              }}
-            />
-            {error && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-            {trust && (
-              <button data-end-session disabled={busy} onClick={lock}>
-                {ru.lock}
-              </button>
-            )}
-            <button
-              className={trust ? 'secondary key-login' : ''}
-              onClick={() => {
-                setProfile(false);
-                setScreen('security');
-              }}
-            >
-              {ru.security}
-            </button>
-            <button
-              className="secondary key-login"
-              onClick={() => {
-                setProfile(false);
-                setScreen('devices');
-              }}
-            >
-              {ru.devices}
-            </button>
-            {!session.user.email && (
-              <button
-                className="secondary key-login"
-                onClick={() => {
-                  setProfile(false);
-                  setScreen('credentials');
-                }}
-              >
-                {ru.telegramAddCredentials}
-              </button>
-            )}
-            <button
-              className="secondary key-login"
-              onClick={() => {
-                setProfile(false);
-                setScreen('telegram');
-              }}
-            >
-              {ru.telegram}
-            </button>
-            {install}
-            <button data-end-session className="plain" disabled={busy} onClick={logout}>
-              {ru.logout}
-            </button>
-            {children}
-          </div>
-        </Dialog>
+      {settingsOpen ? (
+        <Settings
+          user={session.user}
+          trust={!!trust}
+          busy={busy}
+          error={error}
+          refresh={refreshSettings}
+          lock={lock}
+          logout={logout}
+          onClose={() => setSettingsOpen(false)}
+          onDeleted={accountDeleted}
+        >
+          {children}
+        </Settings>
+      ) : (
+        <Workspace viewerId={session.user.id} key={session.user.id + ':' + session.user.timezone} invite={invite} />
       )}
     </div>
   );

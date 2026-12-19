@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { invitationResponse, portfolioPresentSchema } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
+import { json } from './http';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
@@ -29,8 +31,8 @@ export function contractTests(cookie: () => string) {
     expect((await post('', { name: 123 })).status).toBe(400);
     const portfolio = await post('', { name: 'Права и контракты' });
     expect(portfolio.status).toBe(201);
-    const { id } = await portfolio.json();
-    const { token } = await (await post('/' + id + '/invitations', { role: 'VIEWER' })).json();
+    const { id } = await json(portfolio, portfolioPresentSchema);
+    const { token } = await json(await post('/' + id + '/invitations', { role: 'VIEWER' }), invitationResponse);
     const registered = await fetch(origin + '/api/auth/register', {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },

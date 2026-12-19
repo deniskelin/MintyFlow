@@ -377,6 +377,8 @@ export const projectionDaySchema = z.object({
   outflow: moneySchema.optional(),
 });
 
+export const projectionDayListSchema = z.array(projectionDaySchema);
+
 export const detailedProjectionDaySchema = z.object({
   date: dateSchema,
   open: moneySchema,

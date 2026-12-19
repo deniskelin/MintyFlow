@@ -1,5 +1,16 @@
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
+import {
+  deviceListSchema,
+  grantSchema,
+  recoveryCodesResponseSchema,
+  registerResponseSchema,
+  securityResponseSchema,
+  sessionSchema,
+  timezoneResponseSchema,
+  totpStartResponseSchema,
+  trustedSessionSchema,
+} from '@mintyflow/contracts';
 import { exchangeTests } from './exchange';
 import { portfolioTests } from './portfolios';
 import { contractTests } from './contracts';
@@ -21,30 +32,27 @@ import { envelopeTests } from './envelopes';
 import { goalTests } from './goals';
 import { telegramTests } from './telegram';
 import { telegramActionTests } from './telegram-actions';
+import { json, jsonObject, post as postJson } from './http';
 
 const origin = 'http://web:8080';
 const password = 'MintyFlow test fixture 2026';
 
 function post(path: string, data: object, cookie = '', requestOrigin = origin) {
-  return fetch(origin + '/api/auth/' + path, {
-    method: 'POST',
-    headers: { origin: requestOrigin, 'content-type': 'application/json', cookie },
-    body: JSON.stringify(data),
-  });
+  return postJson('/api/auth/' + path, data, cookie, requestOrigin);
 }
 
 async function session(cookie = '') {
   const result = await fetch(origin + '/api/auth/session', { headers: { cookie } });
   expect(result.status).toBe(200);
   expect(result.headers.get('cache-control')).toBe('no-store');
-  return result.json();
+  return await json(result, sessionSchema);
 }
 
 function sessionCookie(response: Response) {
   const cookie = response.headers.get('set-cookie')!;
   expect(cookie).toContain('HttpOnly');
   expect(cookie).toContain('SameSite=Strict');
-  return cookie.split(';')[0];
+  return cookie.split(';')[0]!;
 }
 
 let responses: Response[];
@@ -54,18 +62,16 @@ beforeAll(async () => {
   responses = await Promise.all(
     ['one@example.test', 'two@example.test'].map((email) => post('register', { email, password })),
   );
-  admin = (
-    await responses
-      .find((r) => r.ok)!
-      .clone()
-      .json()
-  ).user;
+  admin = (await json(responses.find((r) => r.ok)!.clone(), registerResponseSchema)).user;
 });
 
 test('only one concurrent registration becomes administrator and closes public signup', async () => {
   expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
   const winner = responses.find((r) => r.ok)!;
-  expect(await winner.json()).toMatchObject({ user: { isAdmin: true }, registrationOpen: false });
+  expect(await json(winner, registerResponseSchema)).toMatchObject({
+    user: { isAdmin: true },
+    registrationOpen: false,
+  });
   expect((await post('register', { email: 'third@example.test', password })).status).toBe(409);
 });
 
@@ -102,7 +108,7 @@ test('login creates a separate session and logout revokes only its token', async
   expect(admin).not.toHaveProperty('passwordHash');
   const result = await post('login', { email: ' ' + admin.email.toUpperCase() + ' ', password });
   expect(result.status).toBe(200);
-  expect((await result.json()).user).toEqual(admin);
+  expect((await json(result, grantSchema)).user).toEqual(admin);
   const second = sessionCookie(result);
   expect(second).not.toBe(first);
   expect((await session(second)).user).toEqual(admin);
@@ -123,17 +129,17 @@ test('user timezone is stored on the user and returned by every session', async 
       headers: { origin: requestOrigin, 'content-type': 'application/json', cookie },
       body: JSON.stringify({ timezone }),
     });
-  expect((await session(first)).user.timezone).toBe('Europe/Moscow');
+  expect((await session(first)).user?.timezone).toBe('Europe/Moscow');
   const saved = await change('Asia/Vladivostok');
   expect(saved.status).toBe(200);
-  expect((await saved.json()).user).toMatchObject({ timezone: 'Asia/Vladivostok' });
-  expect((await session(first)).user.timezone).toBe('Asia/Vladivostok');
+  expect((await json(saved, timezoneResponseSchema)).user).toMatchObject({ timezone: 'Asia/Vladivostok' });
+  expect((await session(first)).user?.timezone).toBe('Asia/Vladivostok');
   expect((await change('Mars/Olympus')).status).toBe(400);
-  expect((await session(first)).user.timezone).toBe('Asia/Vladivostok');
+  expect((await session(first)).user?.timezone).toBe('Asia/Vladivostok');
   expect((await change('UTC', '', origin)).status).toBe(401);
   expect((await change('UTC', first, 'https://other.example')).status).toBe(403);
   expect((await change('Europe/Moscow')).status).toBe(200);
-  expect((await session(first)).user.timezone).toBe('Europe/Moscow');
+  expect((await session(first)).user?.timezone).toBe('Europe/Moscow');
 });
 
 test('invalid input and foreign origins are rejected', async () => {
@@ -168,15 +174,15 @@ test('TOTP and backup codes are single-use, including concurrent submissions', a
   const other = sessionCookie(await post('login', account));
   const start = await post('totp/start', { password }, first);
   expect(start.status).toBe(201);
-  const otp = new TOTP({ secret: (await start.json()).secret });
+  const otp = new TOTP({ secret: (await json(start, totpStartResponseSchema)).secret });
   const enabled = await post('totp/enable', { code: otp.generate() }, first);
   expect(enabled.status).toBe(201);
-  const { codes } = await enabled.json();
+  const { codes } = await json(enabled, recoveryCodesResponseSchema);
   expect(new Set(codes).size).toBe(10);
   expect((await session(other)).user).toBeNull();
   const missing = await post('login', account);
   expect(missing.status).toBe(401);
-  expect(await missing.json()).toMatchObject({ code: 'factor_required' });
+  expect(await jsonObject(missing)).toMatchObject({ code: 'factor_required' });
   expect(missing.headers.has('set-cookie')).toBe(false);
   const next = otp.generate({ timestamp: Date.now() + 30000 });
   for (const code of [next, codes[0]]) {
@@ -184,11 +190,11 @@ test('TOTP and backup codes are single-use, including concurrent submissions', a
     expect(pair.map((r) => r.status).sort()).toEqual([200, 401]);
   }
   const status = await fetch(origin + '/api/auth/security', { headers: { cookie: first } });
-  expect(await status.json()).toEqual({ keys: [], backups: 9, totp: true });
+  expect(await json(status, securityResponseSchema)).toEqual({ keys: [], backups: 9, totp: true });
   const rotated = await post('recovery-codes', { password, code: codes[1] }, first);
   expect(rotated.status).toBe(201);
   expect((await post('totp/disable', { password, code: codes[2] }, first)).status).toBe(401);
-  const fresh = (await rotated.json()).codes;
+  const fresh = (await json(rotated, recoveryCodesResponseSchema)).codes;
   expect((await post('totp/disable', { password, code: fresh[0] }, first)).status).toBe(204);
 });
 
@@ -205,14 +211,14 @@ test('revoking a different device prevents access, renewal and PIN unlock', asyn
   const settings = { password, name: 'Laptop', pin: '012345', days: 7, idleMinutes: 5 };
   const trusted = await post('devices/trust', settings, second);
   expect(trusted.status).toBe(200);
-  expect((await trusted.json()).idleMinutes).toBe(5);
+  expect((await json(trusted, trustedSessionSchema)).idleMinutes).toBe(5);
   const device = cookies(trusted);
   const renewed = await post('devices/renew', {}, device);
   expect(renewed.status).toBe(200);
   expect(sessionCookie(renewed)).toBe(sessionCookie(trusted));
   const result = await fetch(origin + '/api/auth/devices', { headers: { cookie: first } });
-  const { devices } = await result.json();
-  const laptop = devices.find((d: { deviceName: string }) => d.deviceName === settings.name);
+  const { devices } = await json(result, deviceListSchema);
+  const laptop = devices.find((d) => d.deviceName === settings.name)!;
   expect(laptop).not.toHaveProperty('pinHash');
   expect(laptop).not.toHaveProperty('deviceHash');
   expect((await post('devices/revoke', { id: laptop.id }, first)).status).toBe(204);
@@ -229,7 +235,7 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   expect((await post('devices/trust', { ...settings, pin: '12345' }, first)).status).toBe(400);
   const result = await post('devices/trust', settings, first);
   expect(result.status).toBe(200);
-  const state = await result.json();
+  const state = await json(result, trustedSessionSchema);
   expect(state.idleMinutes).toBe(15);
   expect(Math.round((Date.parse(state.trustedUntil) - Date.now()) / 86400000)).toBe(90);
   const cookie = cookies(result);
@@ -240,7 +246,7 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   expect((await post('devices/unlock', { pin }, first)).status).toBe(401);
   const opened = await post('devices/unlock', { pin }, cookie);
   expect(opened.status).toBe(200);
-  expect((await opened.json()).trustedUntil).toBe(state.trustedUntil);
+  expect((await json(opened, trustedSessionSchema)).trustedUntil).toBe(state.trustedUntil);
   const active = cookies(opened);
   expect((await session(active)).user).toEqual(admin);
   expect((await post('devices/lock', {}, active)).status).toBe(204);
@@ -249,5 +255,5 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   );
   expect(tries.every((r) => r.status === 401)).toBe(true);
   expect((await post('devices/unlock', { pin }, active)).status).toBe(401);
-  expect((await session(active)).locked).not.toBe(true);
+  expect(await session(active)).not.toMatchObject({ locked: true });
 });

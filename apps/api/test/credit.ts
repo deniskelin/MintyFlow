@@ -1,24 +1,26 @@
+import { portfolioPresentSchema, statementComparisonSchema, workspaceDataSchema } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api } from './portfolios';
+import { api, json } from './http';
+
 export function creditTests(cookie: () => string) {
   test('an automatic repayment covers only the missing amount across refresh and confirmation', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const p = await (await call('', { name: 'Кредитные счета' })).json();
+    const p = await json(await call('', { name: 'Кредитные счета' }), portfolioPresentSchema);
     const root = '/' + p.id;
     const state = async () =>
-      (await (await call('?date=2026-12-01&today=2026-12-01')).json()).portfolios.find(
-        (x: { id: string }) => x.id === p.id,
-      );
+      (await json(await call('?date=2026-12-01&today=2026-12-01'), workspaceDataSchema)).portfolios.find(
+        (x) => x.id === p.id,
+      )!;
     for (const base of ['DEBIT', 'CREDIT'])
       await call(root + '/accounts', {
         name: base,
-        typeId: p.types.find((t: { base: string }) => t.base === base).id,
+        typeId: p.types.find((t) => t.base === base)!.id,
         opening: '2026-12-01',
         balance: base === 'DEBIT' ? '30000000' : '-26000000',
         limit: base === 'CREDIT' ? '30000000' : '0',
       });
     const accounts = (await state()).accounts;
-    const id = (name: string) => accounts.find((a: { name: string }) => a.name === name).id;
+    const id = (name: string) => accounts.find((a) => a.name === name)!.id;
     const from = id('DEBIT'),
       to = id('CREDIT');
     const path = root + '/credit/' + to;
@@ -31,7 +33,7 @@ export function creditTests(cookie: () => string) {
     expect((await call(path, { ...terms, source: to })).status).toBe(400);
     expect((await call(path, terms)).status).toBe(201);
     expect((await call(path, terms)).status).toBe(409);
-    const first = (await state()).rows[0];
+    const first = (await state()).rows[0]!;
     expect(first.amount).toBe('26000000');
     for (const date of ['2026-12-05', '2026-12-10'])
       expect((await call('/transfers', { from, to, amount: '10000000', date, transfer: 'REPAY' })).status).toBe(
@@ -39,14 +41,14 @@ export function creditTests(cookie: () => string) {
       );
     const after = (await state()).rows;
     expect(after).toHaveLength(3);
-    expect(after.find((r: { id: string }) => r.id === first.id).amount).toBe('6000000');
-    const manual = after.find((r: { date: string }) => r.date === '2026-12-05');
+    expect(after.find((r) => r.id === first.id)!.amount).toBe('6000000');
+    const manual = after.find((r) => r.date === '2026-12-05')!;
     expect(
       (await call('/transfers/' + manual.group + '/confirm', { date: manual.date, amount: manual.amount })).status,
     ).toBe(204);
     const final = (await state()).rows;
     expect(final).toHaveLength(3);
-    expect(final.find((r: { id: string }) => r.id === first.id).amount).toBe('6000000');
+    expect(final.find((r) => r.id === first.id)!.amount).toBe('6000000');
     const draw = {
       group: first.group,
       destination: from,
@@ -59,7 +61,7 @@ export function creditTests(cookie: () => string) {
     const rules = { ...terms, revision: 1, cap: '4000000', feeRate: 300, draws: [draw] };
     expect((await call(path, { ...rules, draws: [{ ...draw, date: first.date }] })).status).toBe(201);
     const sameDay = (await state()).rows;
-    const linked = sameDay.find((r: { transfer: string }) => r.transfer === 'WITHDRAW');
+    const linked = sameDay.find((r) => r.transfer === 'WITHDRAW')!;
     expect(
       (
         await call(root + '/operations/order', {
@@ -72,8 +74,8 @@ export function creditTests(cookie: () => string) {
     ).toBe(409);
     expect((await call(path, { ...rules, revision: 2 })).status).toBe(201);
     const ready = await state();
-    expect(ready.credits[0].draws[0]).toMatchObject({ blocked: false, fee: '480000', date: draw.date });
-    const withdrawal = ready.rows.find((r: { transfer: string }) => r.transfer === 'WITHDRAW');
+    expect(ready.credits[0]!.draws[0]).toMatchObject({ blocked: false, fee: '480000', date: draw.date });
+    const withdrawal = ready.rows.find((r) => r.transfer === 'WITHDRAW')!;
     expect(
       (await call('/transfers/' + withdrawal.group + '/confirm', { date: draw.date, amount: draw.value })).status,
     ).toBe(409);
@@ -88,8 +90,8 @@ export function creditTests(cookie: () => string) {
       ).status,
     ).toBe(204);
     const blocked = await state();
-    expect(blocked.credits[0].draws[0].blocked).toBe(true);
-    expect(blocked.rows.some((r: { transfer: string }) => r.transfer === 'WITHDRAW')).toBe(false);
+    expect(blocked.credits[0]!.draws[0]!.blocked).toBe(true);
+    expect(blocked.rows.some((r) => r.transfer === 'WITHDRAW')).toBe(false);
     const bank = path + '/statement';
     const values = {
       revision: 3,
@@ -102,15 +104,15 @@ export function creditTests(cookie: () => string) {
       interest: '100000',
       charged: true,
     };
-    const before = await (await call(bank, values)).json();
+    const before = await json(await call(bank, values), statementComparisonSchema);
     expect(before.previous.debt).toBe('15000000');
-    expect((await state()).accounts.find((a: { id: string }) => a.id === to).statements).toEqual([]);
+    expect((await state()).accounts.find((a) => a.id === to)!.statements).toEqual([]);
     const save = { ...values, confirm: true, expected: before.previous };
     expect((await call(bank, { ...save, expected: {} })).status).toBe(409);
     expect((await call(bank, save)).status).toBe(201);
     expect((await call(bank, save)).status).toBe(409);
     const reconciled = await state();
-    const card = reconciled.accounts.find((a: { id: string }) => a.id === to);
+    const card = reconciled.accounts.find((a) => a.id === to)!;
     expect(card.statements).toHaveLength(1);
     expect(reconciled.credits[0]).toMatchObject({
       debt: '15100000',
@@ -118,7 +120,7 @@ export function creditTests(cookie: () => string) {
       usage: { free: '3000000' },
       interest: '100000',
     });
-    expect(reconciled.credits[0].bills[0]).toMatchObject({ due: '2026-12-27', amount: '15000000', paid: '0' });
-    expect(reconciled.credits[0].costs.some((c: { interest: string }) => c.interest === '100000')).toBe(true);
+    expect(reconciled.credits[0]!.bills[0]).toMatchObject({ due: '2026-12-27', amount: '15000000', paid: '0' });
+    expect(reconciled.credits[0]!.costs.some((c) => c.interest === '100000')).toBe(true);
   });
 }

@@ -1,6 +1,25 @@
 import { test, expect } from 'vitest';
 import { createHmac, randomUUID } from 'node:crypto';
-import { api } from './portfolios';
+import {
+  credentialsResponseSchema,
+  grantSchema,
+  invitationResponse,
+  portfolioPresentSchema,
+  sessionSchema,
+  telegramConfigSchema,
+  telegramInternalLinkResponseSchema,
+  telegramInternalStatusResponseSchema,
+  telegramLinkTokenSchema,
+  telegramLoginConfirmResponseSchema,
+  telegramPollResponseSchema,
+  telegramSettingsViewSchema,
+  telegramStartResponseSchema,
+  telegramStatusResponseSchema,
+  telegramUnlinkedSchema,
+  telegramWebAppResponseSchema,
+  workspaceDataSchema,
+} from '@mintyflow/contracts';
+import { api, json } from './http';
 
 const origin = 'http://web:8080';
 const internalOrigin = 'http://api:3000';
@@ -71,8 +90,11 @@ function telegramCall(cookie: string, path = '', data?: object) {
 export function telegramTests(adminCookie: () => string) {
   test('Telegram links a user, sends configured notifications and authenticates via WebApp', async () => {
     const admin = (path = '', data?: object) => api(adminCookie(), path, data);
-    const portfolio = await (await admin('', { name: 'Telegram Family' })).json();
-    const invite = await (await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' })).json();
+    const portfolio = await json(await admin('', { name: 'Telegram Family' }), portfolioPresentSchema);
+    const invite = await json(
+      await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' }),
+      invitationResponse,
+    );
     const registered = await fetch(origin + '/api/auth/register', {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
@@ -87,45 +109,52 @@ export function telegramTests(adminCookie: () => string) {
     const userCall = (path: string, data?: object) => api(userCookie, path, data);
     const root = '/' + portfolio.id;
 
-    const config = await (await fetch(origin + '/api/telegram/config')).json();
+    const config = await json(await fetch(origin + '/api/telegram/config'), telegramConfigSchema);
     expect(config).toMatchObject({ enabled: true, botUsername: 'mintyflow_test_bot' });
 
-    const settings = await (await telegramCall(userCookie)).json();
+    const settings = await json(await telegramCall(userCookie), telegramSettingsViewSchema);
     expect(settings.account).toBeNull();
     expect(settings.settings.enabled).toBe(false);
 
-    const link = await (await telegramCall(userCookie, '/link-token', {})).json();
+    const link = await json(await telegramCall(userCookie, '/link-token', {}), telegramLinkTokenSchema);
     expect(link.deepLink).toContain('https://t.me/mintyflow_test_bot?start=link_');
     const telegramId = String(900000000 + Math.floor(Math.random() * 99999999));
     const chatId = telegramId;
-    const linkResult = await (
+    const linkResult = await json(
       await internal('link', {
         token: link.token,
         telegramId,
         chatId,
         username: 'minty_user',
         firstName: 'Minty',
-      })
-    ).json();
+      }),
+      telegramInternalLinkResponseSchema,
+    );
     expect(linkResult).toMatchObject({ ok: true });
     expect(
       (
-        await (
-          await internal('link', { token: link.token, telegramId: randomTelegramId(910000000), chatId })
-        ).json()
+        await json(
+          await internal('link', { token: link.token, telegramId: randomTelegramId(910000000), chatId }),
+          telegramInternalLinkResponseSchema,
+        )
       ).ok,
     ).toBe(false);
 
-    const linked = await (await telegramCall(userCookie)).json();
+    const linked = await json(await telegramCall(userCookie), telegramSettingsViewSchema);
     expect(linked.account).toMatchObject({ telegramId, username: 'minty_user' });
     expect(linked.delivery).toMatchObject({ failed: 0, lastError: null });
-    expect(await (await internal('status', { telegramId })).json()).toMatchObject({
+    expect(
+      await json(await internal('status', { telegramId }), telegramInternalStatusResponseSchema),
+    ).toMatchObject({
       linked: true,
       label: 'telegram-user@example.test',
     });
 
     // Второй аккаунт не может привязать тот же Telegram.
-    const otherInvite = await (await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' })).json();
+    const otherInvite = await json(
+      await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' }),
+      invitationResponse,
+    );
     const otherUser = await fetch(origin + '/api/auth/register', {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
@@ -136,8 +165,11 @@ export function telegramTests(adminCookie: () => string) {
       }),
     });
     const otherCookie = cookieFrom(otherUser);
-    const otherLink = await (await telegramCall(otherCookie, '/link-token', {})).json();
-    const taken = await (await internal('link', { token: otherLink.token, telegramId, chatId })).json();
+    const otherLink = await json(await telegramCall(otherCookie, '/link-token', {}), telegramLinkTokenSchema);
+    const taken = await json(
+      await internal('link', { token: otherLink.token, telegramId, chatId }),
+      telegramInternalLinkResponseSchema,
+    );
     expect(taken).toMatchObject({ ok: false, code: 'taken' });
 
     // Внутренние маршруты не публикуются через Caddy.
@@ -177,8 +209,9 @@ export function telegramTests(adminCookie: () => string) {
     });
     expect(saved.status).toBe(204);
     const savedProfile = async () =>
-      (await (await fetch(origin + '/api/auth/session', { headers: { cookie: userCookie } })).json()).user;
-    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
+      (await json(await fetch(origin + '/api/auth/session', { headers: { cookie: userCookie } }), sessionSchema))
+        .user;
+    expect((await savedProfile())?.timezone).toBe('Europe/Moscow');
     const zoneEvents = {
       upcoming: { enabled: true, daysBefore: 2 },
       overdue: { enabled: true },
@@ -196,8 +229,10 @@ export function telegramTests(adminCookie: () => string) {
         })
       ).status,
     ).toBe(204);
-    expect((await savedProfile()).timezone).toBe('Asia/Vladivostok');
-    expect((await (await telegramCall(userCookie)).json()).settings.timezone).toBe('Asia/Vladivostok');
+    expect((await savedProfile())?.timezone).toBe('Asia/Vladivostok');
+    expect((await json(await telegramCall(userCookie), telegramSettingsViewSchema)).settings.timezone).toBe(
+      'Asia/Vladivostok',
+    );
     expect(
       (
         await telegramCall(userCookie, '/settings', {
@@ -209,7 +244,7 @@ export function telegramTests(adminCookie: () => string) {
         })
       ).status,
     ).toBe(204);
-    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
+    expect((await savedProfile())?.timezone).toBe('Europe/Moscow');
 
     // Некорректные настройки не сохраняются.
     const invalidSettings: object[] = [
@@ -225,25 +260,20 @@ export function telegramTests(adminCookie: () => string) {
     }
     expect((await savedProfile()).timezone).toBe('Europe/Moscow');
 
-    const poll = await (await internal('poll', { limit: 100 })).json();
-    const mine = poll.messages.filter((message: { chatId: string }) => message.chatId === chatId);
-    expect(mine.map((message: { kind: string }) => message.kind)).toEqual(
-      expect.arrayContaining(['upcoming', 'overdue']),
-    );
-    expect(mine.find((message: { kind: string }) => message.kind === 'upcoming').text).toContain('Скорый платёж');
+    const poll = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
+    const mine = poll.messages.filter((message) => message.chatId === chatId);
+    expect(mine.map((message) => message.kind)).toEqual(expect.arrayContaining(['upcoming', 'overdue']));
+    expect(mine.find((message) => message.kind === 'upcoming')!.text).toContain('Скорый платёж');
     for (const message of poll.messages) {
       expect((await internal('result', { id: message.id, ok: true })).status).toBe(204);
     }
-    const secondPoll = await (await internal('poll', { limit: 100 })).json();
+    const secondPoll = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
     expect(
-      secondPoll.messages.filter(
-        (message: { chatId: string; text: string }) =>
-          message.chatId === chatId && message.text.includes('Скорый платёж'),
-      ),
+      secondPoll.messages.filter((message) => message.chatId === chatId && message.text.includes('Скорый платёж')),
     ).toHaveLength(0);
 
     // Выключенный портфель не присылает уведомления.
-    const secondPortfolio = await (await userCall('', { name: 'Тихий портфель' })).json();
+    const secondPortfolio = await json(await userCall('', { name: 'Тихий портфель' }), portfolioPresentSchema);
     await userCall('/' + secondPortfolio.id + '/operations', {
       name: 'Тихая оплата',
       kind: 'EXPENSE',
@@ -254,12 +284,9 @@ export function telegramTests(adminCookie: () => string) {
       (await telegramCall(userCookie, '/portfolios/' + secondPortfolio.id, { enabled: false, custom: false }))
         .status,
     ).toBe(204);
-    const mutedPoll = await (await internal('poll', { limit: 100 })).json();
+    const mutedPoll = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
     expect(
-      mutedPoll.messages.some(
-        (message: { chatId: string; text: string }) =>
-          message.chatId === chatId && message.text.includes('Тихая оплата'),
-      ),
+      mutedPoll.messages.some((message) => message.chatId === chatId && message.text.includes('Тихая оплата')),
     ).toBe(false);
 
     // Тихие часы в часовом поясе пользователя задерживают доставку.
@@ -288,9 +315,9 @@ export function telegramTests(adminCookie: () => string) {
           })
         ).status,
       ).toBe(204);
-      expect((await savedProfile()).timezone).toBe(zone);
-      const quietPoll = await (await internal('poll', { limit: 100 })).json();
-      expect(quietPoll.messages.filter((message: { chatId: string }) => message.chatId === chatId)).toHaveLength(0);
+      expect((await savedProfile())?.timezone).toBe(zone);
+      const quietPoll = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
+      expect(quietPoll.messages.filter((message) => message.chatId === chatId)).toHaveLength(0);
     }
     await telegramCall(userCookie, '/settings', {
       enabled: true,
@@ -310,7 +337,7 @@ export function telegramTests(adminCookie: () => string) {
     const user = { id: Number(telegramId), first_name: 'Minty', username: 'minty_user' };
     const appLogin = await webapp(initData(user));
     expect(appLogin.status).toBe(200);
-    expect((await appLogin.json()).user.email).toBe('telegram-user@example.test');
+    expect((await json(appLogin, grantSchema)).user.email).toBe('telegram-user@example.test');
     expect(cookieFrom(appLogin).length).toBeGreaterThan(10);
     const broken = await webapp('auth_date=1&user=%7B%7D&hash=' + '0'.repeat(64));
     expect(broken.status).toBe(401);
@@ -328,13 +355,14 @@ export function telegramTests(adminCookie: () => string) {
     expect((await webapp('x'.repeat(9000))).status).toBe(400);
 
     // Вход через бота: заявка подтверждается из привязанного Telegram и тратится один раз.
-    const start = await (
+    const start = await json(
       await fetch(origin + '/api/auth/telegram/start', {
         method: 'POST',
         headers: { origin, 'content-type': 'application/json' },
         body: '{}',
-      })
-    ).json();
+      }),
+      telegramStartResponseSchema,
+    );
     const loginStatus = (token: string) =>
       fetch(origin + '/api/auth/telegram/status', {
         method: 'POST',
@@ -343,35 +371,43 @@ export function telegramTests(adminCookie: () => string) {
       });
     expect(
       (
-        await (
+        await json(
           await fetch(origin + '/api/auth/telegram/status', {
             method: 'POST',
             headers: { origin, 'content-type': 'application/json' },
             body: JSON.stringify({ token: start.token }),
-          })
-        ).json()
+          }),
+          telegramStatusResponseSchema,
+        )
       ).status,
     ).toBe('pending');
-    const unknownLogin = await (await loginStatus('A'.repeat(43))).json();
+    const unknownLogin = await json(await loginStatus('A'.repeat(43)), telegramStatusResponseSchema);
     expect(unknownLogin).toEqual({ status: 'expired' });
-    const notLinked = await (
-      await internal('login/confirm', { token: start.token, telegramId: randomTelegramId(920000000) })
-    ).json();
+    const notLinked = await json(
+      await internal('login/confirm', { token: start.token, telegramId: randomTelegramId(920000000) }),
+      telegramLoginConfirmResponseSchema,
+    );
     expect(notLinked).toMatchObject({ ok: false, code: 'not_linked' });
-    expect(await (await loginStatus(start.token)).json()).toEqual({ status: 'pending' });
-    const confirmed = await (await internal('login/confirm', { token: start.token, telegramId })).json();
+    expect(await json(await loginStatus(start.token), telegramStatusResponseSchema)).toEqual({ status: 'pending' });
+    const confirmed = await json(
+      await internal('login/confirm', { token: start.token, telegramId }),
+      telegramLoginConfirmResponseSchema,
+    );
     expect(confirmed).toMatchObject({ ok: true });
     const statusResponse = await loginStatus(start.token);
-    const status = await statusResponse.json();
+    const status = await json(statusResponse, telegramStatusResponseSchema);
     expect(status).toMatchObject({ status: 'approved', user: { email: 'telegram-user@example.test' } });
     expect(cookieFrom(statusResponse).length).toBeGreaterThan(10);
-    expect(await (await loginStatus(start.token)).json()).toEqual({ status: 'expired' });
+    expect(await json(await loginStatus(start.token), telegramStatusResponseSchema)).toEqual({ status: 'expired' });
 
     // Новый Telegram-пользователь создаёт аккаунт в WebApp по приглашению и позже задаёт email и пароль.
     const newTelegramId = String(800000000 + Math.floor(Math.random() * 99999999));
-    const newInvite = await (await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' })).json();
+    const newInvite = await json(
+      await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' }),
+      invitationResponse,
+    );
     const unlinkedResponse = await webapp(initData({ id: Number(newTelegramId), first_name: 'Новый' }));
-    expect(await unlinkedResponse.json()).toMatchObject({ status: 'unlinked' });
+    expect(await json(unlinkedResponse, telegramUnlinkedSchema)).toMatchObject({ status: 'unlinked' });
     const closedCreate = await webapp(initData({ id: Number(newTelegramId) }), { create: true });
     expect(closedCreate.status).toBe(409);
     const createdResponse = await webapp(initData({ id: Number(newTelegramId), first_name: 'Новый' }), {
@@ -379,7 +415,7 @@ export function telegramTests(adminCookie: () => string) {
       invite: newInvite.token,
     });
     expect(createdResponse.status).toBe(200);
-    const created = await createdResponse.json();
+    const created = await json(createdResponse, grantSchema);
     expect(created.user).toMatchObject({ email: null });
     const newCookie = cookieFrom(createdResponse);
     expect((await telegramCall(newCookie, '/unlink', {})).status).toBe(409);
@@ -402,7 +438,7 @@ export function telegramTests(adminCookie: () => string) {
       body: JSON.stringify({ email: newEmail, password: 'MintyFlow telegram new password' }),
     });
     expect(credentials.status).toBe(200);
-    expect((await credentials.json()).user.email).toBe(newEmail);
+    expect((await json(credentials, credentialsResponseSchema)).user.email).toBe(newEmail);
     expect(
       (
         await fetch(origin + '/api/auth/credentials', {
@@ -440,36 +476,43 @@ export function telegramTests(adminCookie: () => string) {
     expect((await telegramCall(newCookie, '/unlink', { password: 'MintyFlow telegram new password' })).status).toBe(
       204,
     );
-    const afterUnlink = await (await telegramCall(newCookie)).json();
+    const afterUnlink = await json(await telegramCall(newCookie), telegramSettingsViewSchema);
     expect(afterUnlink.account).toBeNull();
     expect(afterUnlink.settings.enabled).toBe(false);
-    expect(await (await webapp(initData({ id: Number(newTelegramId), first_name: 'Новый' }))).json()).toMatchObject(
-      {
-        status: 'unlinked',
-      },
-    );
-    const relink = await (await telegramCall(newCookie, '/link-token', {})).json();
+    expect(
+      await json(
+        await webapp(initData({ id: Number(newTelegramId), first_name: 'Новый' })),
+        telegramWebAppResponseSchema,
+      ),
+    ).toMatchObject({
+      status: 'unlinked',
+    });
+    const relink = await json(await telegramCall(newCookie, '/link-token', {}), telegramLinkTokenSchema);
     expect(
       (
-        await (
+        await json(
           await internal('link', {
             token: relink.token,
             telegramId: newTelegramId,
             chatId: newTelegramId,
             username: 'new_tg',
-          })
-        ).json()
+          }),
+          telegramInternalLinkResponseSchema,
+        )
       ).ok,
     ).toBe(true);
-    const afterRelink = await (await telegramCall(newCookie)).json();
+    const afterRelink = await json(await telegramCall(newCookie), telegramSettingsViewSchema);
     expect(afterRelink.account).toMatchObject({ telegramId: newTelegramId });
     expect(afterRelink.settings.enabled).toBe(false);
   });
 
   test('Telegram notifications follow events, portfolio overrides, credit alerts and retry cleanup', async () => {
     const admin = (path = '', data?: object) => api(adminCookie(), path, data);
-    const adminPortfolio = await (await admin('', { name: 'Notify Admin' })).json();
-    const invite = await (await admin('/' + adminPortfolio.id + '/invitations', { role: 'VIEWER' })).json();
+    const adminPortfolio = await json(await admin('', { name: 'Notify Admin' }), portfolioPresentSchema);
+    const invite = await json(
+      await admin('/' + adminPortfolio.id + '/invitations', { role: 'VIEWER' }),
+      invitationResponse,
+    );
     const telegramId = randomTelegramId(700000000);
     const chatId = telegramId;
     // Приглашение передаётся подписанным start_param, а не body запроса.
@@ -480,20 +523,18 @@ export function telegramTests(adminCookie: () => string) {
       { create: true },
     );
     expect(creation.status).toBe(200);
-    const created = await creation.json();
+    const created = await json(creation, grantSchema);
     expect(created.user).toMatchObject({ email: null });
     const cookie = cookieFrom(creation);
     const call = (path = '', data?: object) => api(cookie, path, data);
-    const portfolio = await (await call('', { name: 'Уведомления' })).json();
+    const portfolio = await json(await call('', { name: 'Уведомления' }), portfolioPresentSchema);
     const root = '/' + portfolio.id;
-    const typeId = (base: string) =>
-      portfolio.types.find((type: { base: string }) => type.base === base).id as string;
+    const typeId = (base: string) => portfolio.types.find((type) => type.base === base)!.id;
     const state = async () => {
-      const data = await (await call('?date=2026-12-12')).json();
-      return data.portfolios.find((item: { id: string }) => item.id === portfolio.id);
+      const data = await json(await call('?date=2026-12-12'), workspaceDataSchema);
+      return data.portfolios.find((item) => item.id === portfolio.id)!;
     };
-    const accountId = async (name: string) =>
-      (await state()).accounts.find((item: { name: string }) => item.name === name).id as string;
+    const accountId = async (name: string) => (await state()).accounts.find((item) => item.name === name)!.id;
     expect(
       (
         await call(root + '/accounts', {
@@ -523,8 +564,8 @@ export function telegramTests(adminCookie: () => string) {
         ...extra,
       });
     const poll = async (ack = true) => {
-      const data = await (await internal('poll', { limit: 100 })).json();
-      const all = data.messages as { id: string; chatId: string; kind: string; text: string }[];
+      const data = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
+      const all = data.messages;
       const mine = all.filter((message) => message.chatId === chatId);
       if (ack)
         for (const message of all)
@@ -659,7 +700,7 @@ export function telegramTests(adminCookie: () => string) {
         ).status,
       ).toBe(204);
     }
-    const failedView = await (await telegramCall(cookie)).json();
+    const failedView = await json(await telegramCall(cookie), telegramSettingsViewSchema);
     expect(failedView.delivery.failed).toBeGreaterThan(0);
     expect(failedView.delivery.lastError).toContain('bot was blocked');
     expect(
@@ -674,7 +715,7 @@ export function telegramTests(adminCookie: () => string) {
     ).toBe(201);
     const recovered = await poll();
     expect(recovered.mine.some((message) => message.text.includes('После блокировки'))).toBe(true);
-    const recoveredView = await (await telegramCall(cookie)).json();
+    const recoveredView = await json(await telegramCall(cookie), telegramSettingsViewSchema);
     expect(recoveredView.delivery).toMatchObject({ failed: 0, lastError: null });
 
     // Уведомление по кредитному счёту.
@@ -716,7 +757,7 @@ export function telegramTests(adminCookie: () => string) {
     );
 
     // Свои события портфеля переопределяют события профиля.
-    const secondPortfolio = await (await call('', { name: 'Второй портфель' })).json();
+    const secondPortfolio = await json(await call('', { name: 'Второй портфель' }), portfolioPresentSchema);
     const secondRoot = '/' + secondPortfolio.id;
     expect(
       (
@@ -790,25 +831,32 @@ export function telegramTests(adminCookie: () => string) {
   });
 
   test('Telegram link and browser login tokens expire with time', async () => {
-    const link = await (await telegramCall(adminCookie(), '/link-token', {})).json();
-    const start = await (
+    const link = await json(await telegramCall(adminCookie(), '/link-token', {}), telegramLinkTokenSchema);
+    const start = await json(
       await fetch(origin + '/api/auth/telegram/start', {
         method: 'POST',
         headers: { origin, 'content-type': 'application/json' },
         body: '{}',
-      })
-    ).json();
+      }),
+      telegramStartResponseSchema,
+    );
     expect(Date.parse(link.expiresAt) - Date.now()).toBeLessThanOrEqual(5000);
     expect(Date.parse(start.expiresAt) - Date.now()).toBeLessThanOrEqual(5000);
     await new Promise((resolve) => setTimeout(resolve, 4500));
 
     const telegramId = randomTelegramId(930000000);
     expect(
-      await (
-        await internal('link', { token: link.token, telegramId, chatId: telegramId, username: 'late_user' })
-      ).json(),
+      await json(
+        await internal('link', { token: link.token, telegramId, chatId: telegramId, username: 'late_user' }),
+        telegramInternalLinkResponseSchema,
+      ),
     ).toEqual({ ok: false, code: 'expired' });
-    expect(await (await internal('login/confirm', { token: start.token, telegramId })).json()).toEqual({
+    expect(
+      await json(
+        await internal('login/confirm', { token: start.token, telegramId }),
+        telegramLoginConfirmResponseSchema,
+      ),
+    ).toEqual({
       ok: false,
       code: 'expired',
     });
@@ -817,6 +865,6 @@ export function telegramTests(adminCookie: () => string) {
       headers: { origin, 'content-type': 'application/json' },
       body: JSON.stringify({ token: start.token }),
     });
-    expect(await status.json()).toEqual({ status: 'expired' });
+    expect(await json(status, telegramStatusResponseSchema)).toEqual({ status: 'expired' });
   }, 15000);
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.5](https://github.com/deniskelin/MintyFlow/compare/v1.15.4...v1.15.5) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** сократить лишние запуски GitHub Actions ([#264](https://github.com/deniskelin/MintyFlow/issues/264)) ([bc17584](https://github.com/deniskelin/MintyFlow/commit/bc17584ca86e1e00d847b5d262ebca217d9e8b70))
+
 ## [1.15.4](https://github.com/deniskelin/MintyFlow/compare/v1.15.3...v1.15.4) (2026-12-19)
 
 

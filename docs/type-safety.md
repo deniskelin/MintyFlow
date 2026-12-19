@@ -12,7 +12,7 @@
 - `verbatimModuleSyntax` включён только в `apps/web`: `apps/api` и `packages/core` компилируются в CommonJS через `NodeNext`, где этот флаг несовместим с текущей сборкой. В них порядок импортов типов обеспечивает `@typescript-eslint/consistent-type-imports`.
 - В `apps/web` типизированы все существующие обёртки (`finance`, `request`, `telegramApi`) и прямые `fetch`; ответы разбираются схемами контрактов, а ручные типы ответов заменены выведенными типами. Для валидации форм добавлены `formValues` и `formStrings` в `apps/web/src/api.ts`.
 - В `packages/core` брендированные типы и помощники находятся в `domain.ts`; внешние сигнатуры ядра используют `Kopeks`, `DateOnly` и типизированные идентификаторы, а слой API преобразует значения Prisma через адаптеры `apps/api/src/core-adapters.ts`.
-- ESLint с `recommendedTypeChecked` и `projectService` включён для всех TS-файлов; `no-misused-promises` не проверяет JSX-атрибуты (`checksVoidReturn.attributes: false`), а существующие интеграционные тесты API (`apps/api/test`) ослабляют правила `no-unsafe-*` только для тестового кода.
+- ESLint с `recommendedTypeChecked` и `projectService` включён для всех TS-файлов; `no-misused-promises` не проверяет JSX-атрибуты (`checksVoidReturn.attributes: false`). Интеграционные тесты API (`apps/api/test`) получают JSON через типизированный помощник `json(response, schema)` из `http.ts` и разбирают ответы Zod-схемами контрактов; общее отключение `no-unsafe-*` для тестов не используется.
 
 Направления можно вести параллельно, но порядок этапов ниже учитывает зависимости между ними.
 
@@ -138,7 +138,7 @@ packages/contracts/
 
 ### ESLint с информацией о типах
 
-Перевести конфигурацию `eslint.config.mjs` на `recommendedTypeChecked` с `projectService` для `**/*.{ts,tsx}` (сгенерированный Prisma-клиент и `dist` остаются в ignore; для тестовых файлов и корневых `tsconfig` добавлены отдельные конфигурации). Проверки выполняются теми же командами `pnpm lint` и `mise run lint`; в контейнере `checks` клиент Prisma уже сгенерирован. `no-misused-promises` настроен с `checksVoidReturn.attributes: false` для React-обработчиков, а существующие интеграционные тесты API ослабляют `no-unsafe-*` отдельным блоком конфигурации.
+Перевести конфигурацию `eslint.config.mjs` на `recommendedTypeChecked` с `projectService` для `**/*.{ts,tsx}` (сгенерированный Prisma-клиент и `dist` остаются в ignore; для тестовых файлов и корневых `tsconfig` добавлены отдельные конфигурации). Проверки выполняются теми же командами `pnpm lint` и `mise run lint`; в контейнере `checks` клиент Prisma уже сгенерирован. `no-misused-promises` настроен с `checksVoidReturn.attributes: false` для React-обработчиков. Интеграционные тесты API используют `json(response, schema)` и не отключают `no-unsafe-*` глобально.
 
 Правила включаются как ошибки; предупреждения не используются, так как `--max-warnings 0` всё равно валит сборку. Временные исключения допустимы только на уровне файла в конфиге с пояснением.
 

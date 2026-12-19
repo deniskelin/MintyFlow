@@ -1,14 +1,23 @@
+import {
+  idResponse,
+  movePreviewSchema,
+  occurrenceListSchema,
+  portfolioPresentSchema,
+  undoResponseSchema,
+  workspaceDataSchema,
+} from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api } from './portfolios';
+import { api, json } from './http';
+
 export function seriesTests(cookie: () => string) {
   test('calendar decline is inert, import adjusts only automatic dates and reports changes once', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const p = await (await call('', { name: 'Праздники' })).json();
+    const p = await json(await call('', { name: 'Праздники' }), portfolioPresentSchema);
     const root = '/' + p.id;
     const state = async () =>
-      (await (await call('?date=2027-03-01&today=2026-12-01')).json()).portfolios.find(
-        (x: { id: string }) => x.id === p.id,
-      );
+      (await json(await call('?date=2027-03-01&today=2026-12-01'), workspaceDataSchema)).portfolios.find(
+        (x) => x.id === p.id,
+      )!;
     const schedule = {
       unit: 'DATES',
       start: '2027-01-01',
@@ -16,14 +25,12 @@ export function seriesTests(cookie: () => string) {
       weekend: 'NEXT',
       calendar: 'RU',
     };
-    const { id } = await (
-      await call(root + '/series', { name: 'Зарплата', kind: 'INCOME', amount: '10000', schedule })
-    ).json();
+    const { id } = await json(
+      await call(root + '/series', { name: 'Зарплата', kind: 'INCOME', amount: '10000', schedule }),
+      idResponse,
+    );
     const action = (action: string) => call(root + '/calendar', { action });
-    const dates = async () =>
-      (await state()).rows
-        .map((r: { date: string; provisional: boolean }) => r.date + (r.provisional ? '?' : ''))
-        .sort();
+    const dates = async () => (await state()).rows.map((r) => r.date + (r.provisional ? '?' : '')).sort();
     expect(await dates()).toEqual(['2027-01-01?', '2027-01-04?', '2027-02-22?', '2027-02-22?', '2028-01-03?']);
     expect((await state()).calendar.offer).toBe(true);
     expect((await action('DISMISS')).status).toBe(201);
@@ -36,18 +43,24 @@ export function seriesTests(cookie: () => string) {
       slot: '2027-01-02',
       date: '2027-01-05',
     });
-    await call(root + '/accounts', { name: 'Кошелёк', typeId: p.types[0].id, opening: '2026-01-01', balance: '0' });
-    const accountId = (await state()).accounts[0].id;
-    const paid = await (
+    await call(root + '/accounts', {
+      name: 'Кошелёк',
+      typeId: p.types[0]!.id,
+      opening: '2026-01-01',
+      balance: '0',
+    });
+    const accountId = (await state()).accounts[0]!.id;
+    const paid = await json(
       await call(root + '/series', {
         name: 'Выполнено',
         kind: 'INCOME',
         accountId,
         amount: '900',
         schedule: { ...schedule, dates: ['2027-01-06'] },
-      })
-    ).json();
-    const op = (await state()).rows.find((r: { seriesId: string }) => r.seriesId === paid.id);
+      }),
+      idResponse,
+    );
+    const op = (await state()).rows.find((r) => r.seriesId === paid.id)!;
     expect(
       (await call(root + '/operations/' + op.id + '/confirm', { accountId, date: '2027-01-06', amount: '900' }))
         .status,
@@ -70,31 +83,31 @@ export function seriesTests(cookie: () => string) {
   });
   test('versions preserve exceptions and payments, paused months do not consume the count', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const p = await (await call('', { name: 'Абонемент' })).json();
+    const p = await json(await call('', { name: 'Абонемент' }), portfolioPresentSchema);
     const root = '/' + p.id;
     const state = async () =>
-      (await (await call('?date=2027-12-01&today=2027-01-01')).json()).portfolios.find(
-        (x: { id: string }) => x.id === p.id,
-      );
+      (await json(await call('?date=2027-12-01&today=2027-01-01'), workspaceDataSchema)).portfolios.find(
+        (x) => x.id === p.id,
+      )!;
     await call(root + '/accounts', {
       name: 'Кошелёк',
-      typeId: p.types[0].id,
+      typeId: p.types[0]!.id,
       opening: '2026-01-01',
       balance: '500000',
     });
-    const accountId = (await state()).accounts[0].id;
-    const { id } = await (
+    const accountId = (await state()).accounts[0]!.id;
+    const { id } = await json(
       await call(root + '/series', {
         name: 'Бассейн',
         amount: '5000',
         accountId,
         kind: 'EXPENSE',
         schedule: { unit: 'MONTH', start: '2027-01-01', count: 4 },
-      })
-    ).json();
-    const dates = async () =>
-      (await state()).rows.map((r: { date: string; amount: string }) => r.date + ' ' + r.amount).sort();
-    const row = (await state()).rows.find((r: { date: string }) => r.date === '2027-01-01');
+      }),
+      idResponse,
+    );
+    const dates = async () => (await state()).rows.map((r) => r.date + ' ' + r.amount).sort();
+    const row = (await state()).rows.find((r) => r.date === '2027-01-01')!;
     expect(
       (await call(root + '/operations/' + row.id + '/confirm', { accountId, date: row.date, amount: '5000' }))
         .status,
@@ -123,26 +136,26 @@ export function seriesTests(cookie: () => string) {
   });
   test('preview is read-only and three coincident plans remain independent', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const p = await (await call('', { name: 'Повторения' })).json();
+    const p = await json(await call('', { name: 'Повторения' }), portfolioPresentSchema);
     const path = '/' + p.id + '/series';
     const state = async () =>
-      (await (await call('?date=2027-01-04&today=2027-01-01')).json()).portfolios.find(
-        (x: { id: string }) => x.id === p.id,
-      );
+      (await json(await call('?date=2027-01-04&today=2027-01-01'), workspaceDataSchema)).portfolios.find(
+        (x) => x.id === p.id,
+      )!;
     const schedule = { start: '2027-01-02', unit: 'DAY', weekend: 'NEXT', count: 3 };
     const body = { name: 'Обед', kind: 'EXPENSE', amount: '100000', tags: ['Еда', 'Работа'], schedule };
     for (const invalid of [{ interval: 0 }, { until: '2027-01-03' }, { unit: 'WEEK', weekdays: [8] }])
       expect((await call(path, { ...body, schedule: { ...schedule, ...invalid } })).status).toBe(400);
-    const rows = await (await call(path + '/preview', body)).json();
-    expect(rows.map((r: { date: string }) => r.date)).toEqual(Array(3).fill('2027-01-04'));
+    const rows = await json(await call(path + '/preview', body), occurrenceListSchema);
+    expect(rows.map((r) => r.date)).toEqual(Array(3).fill('2027-01-04'));
     expect((await state()).rows).toHaveLength(0);
-    const { id } = await (await call(path, body)).json();
+    const { id } = await json(await call(path, body), idResponse);
     const result = await state();
-    expect(result.series[0].id).toBe(id);
+    expect(result.series[0]!.id).toBe(id);
     expect(result.rows).toHaveLength(3);
     const endpoint = '/' + p.id + '/calendar/move';
     const move = {
-      id: result.rows.find((r: { slot: string }) => r.slot === '2027-01-03').id,
+      id: result.rows.find((r) => r.slot === '2027-01-03')!.id,
       from: '2027-01-04',
       to: '2027-01-05',
       scope: 'FUTURE',
@@ -150,17 +163,15 @@ export function seriesTests(cookie: () => string) {
       today: '2027-01-01',
       months: 1,
     };
-    const preview = await (await call(endpoint, move)).json();
+    const preview = await json(await call(endpoint, move), movePreviewSchema);
     expect(preview.count).toBe(2);
-    const { undo } = await (await call(endpoint, { ...move, confirm: preview.token })).json();
-    const dates = async () => (await state()).rows.map((r: { date: string }) => r.date).sort();
+    const { undo } = await json(await call(endpoint, { ...move, confirm: preview.token }), undoResponseSchema);
+    const dates = async () => (await state()).rows.map((r) => r.date).sort();
     expect(await dates()).toEqual(['2027-01-04', '2027-01-05', '2027-01-05']);
     expect((await call(endpoint, { id: move.id, undo })).ok).toBe(true);
     expect(await dates()).toEqual(Array(3).fill('2027-01-04'));
-    expect(new Set(result.rows.map((r: { slot: string }) => r.slot)).size).toBe(3);
-    expect(
-      result.rows.every((r: { seriesId: string; expense: string }) => r.seriesId === id && r.expense === '100000'),
-    ).toBe(true);
-    expect(result.rows.every((r: { tags: string[] }) => r.tags.join(',') === 'Еда,Работа')).toBe(true);
+    expect(new Set(result.rows.map((r) => r.slot)).size).toBe(3);
+    expect(result.rows.every((r) => r.seriesId === id && r.expense === '100000')).toBe(true);
+    expect(result.rows.every((r) => r.tags.join(',') === 'Еда,Работа')).toBe(true);
   });
 }

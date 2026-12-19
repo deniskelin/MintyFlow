@@ -1,12 +1,19 @@
+import {
+  goalViewListSchema,
+  invitationResponse,
+  planGoalSchema,
+  portfolioPresentSchema,
+  workspaceDataSchema,
+} from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
-import { api } from './portfolios';
+import { api, json, post } from './http';
 
 export function goalTests(cookie: () => string) {
   test('savings goals track linked account balances and planned contributions', async () => {
     const call = (path = '', data?: object) => api(cookie(), path, data);
-    const portfolio = await (await call('', { name: 'Цели' })).json();
+    const portfolio = await json(await call('', { name: 'Цели' }), portfolioPresentSchema);
     const root = '/' + portfolio.id;
-    const savingsType = portfolio.types.find((type: { base: string }) => type.base === 'SAVINGS').id;
+    const savingsType = portfolio.types.find((type) => type.base === 'SAVINGS')!.id;
     expect(
       (
         await call(root + '/accounts', {
@@ -18,8 +25,8 @@ export function goalTests(cookie: () => string) {
         })
       ).ok,
     ).toBe(true);
-    const state = await (await call('?date=2026-12-12&today=2026-12-12')).json();
-    const savings = state.portfolios.find((p: { id: string }) => p.id === portfolio.id).accounts[0].id;
+    const state = await json(await call('?date=2026-12-12&today=2026-12-12'), workspaceDataSchema);
+    const savings = state.portfolios.find((p) => p.id === portfolio.id)!.accounts[0]!.id;
     expect(
       (
         await call(root + '/operations', {
@@ -45,7 +52,7 @@ export function goalTests(cookie: () => string) {
       ],
     });
     expect(createdResponse.status).toBe(201);
-    const created = await createdResponse.json();
+    const created = await json(createdResponse, planGoalSchema);
     expect(created).toMatchObject({
       portfolioId: portfolio.id,
       name: 'Отпуск',
@@ -55,7 +62,8 @@ export function goalTests(cookie: () => string) {
     });
     expect(created.contributions).toHaveLength(3);
 
-    const list = async (today = '2026-12-12') => await (await call(goals + '?today=' + today)).json();
+    const list = async (today = '2026-12-12') =>
+      await json(await call(goals + '?today=' + today), goalViewListSchema);
     const views = await list();
     expect(views).toEqual([
       {
@@ -115,15 +123,16 @@ export function goalTests(cookie: () => string) {
     ).toBe(400);
 
     // Обновление заменяет счёт и пополнения; при сроке в прошлом будущих пополнений нет.
-    const updated = await (
+    const updated = await json(
       await call(goals + '/' + created.id, {
         name: 'На автомобиль',
         targetAmount: '30000000',
         targetDate: '2026-12-01',
         accountIds: [],
         contributions: [{ amount: '1000000', date: '2027-01-10', recurring: true }],
-      })
-    ).json();
+      }),
+      planGoalSchema,
+    );
     expect(updated).toMatchObject({ id: created.id, name: 'На автомобиль', accountIds: [] });
     expect((await list())[0]).toMatchObject({ saved: '0', projected: '0' });
     expect(
@@ -139,20 +148,19 @@ export function goalTests(cookie: () => string) {
     ).toBe(201);
 
     // Наблюдатель видит цели, но не может их менять.
-    const invite = await (await call('/' + portfolio.id + '/invitations', { role: 'VIEWER' })).json();
-    const registered = await fetch('http://web:8080/api/auth/register', {
-      method: 'POST',
-      headers: { origin: 'http://web:8080', 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: `goal-viewer-${Date.now()}@example.test`,
-        password: 'MintyFlow goal viewer password',
-        invite: invite.token,
-      }),
+    const invite = await json(
+      await call('/' + portfolio.id + '/invitations', { role: 'VIEWER' }),
+      invitationResponse,
+    );
+    const registered = await post('/api/auth/register', {
+      email: `goal-viewer-${Date.now()}@example.test`,
+      password: 'MintyFlow goal viewer password',
+      invite: invite.token,
     });
     expect(registered.status).toBe(201);
     const viewerCookie = registered.headers.get('set-cookie')!.split(';')[0]!;
     const viewer = (path = '', data?: object) => api(viewerCookie, path, data);
-    expect(await (await viewer(goals + '?today=2026-12-12')).json()).toHaveLength(1);
+    expect(await json(await viewer(goals + '?today=2026-12-12'), goalViewListSchema)).toHaveLength(1);
     expect(
       (
         await viewer(goals, {

@@ -1,0 +1,34 @@
+export const origin = 'http://web:8080';
+
+export type JsonSchema<T> = {
+  parse(value: unknown): T;
+};
+
+export function api(cookie: string, path = '', body?: object) {
+  return fetch(origin + '/api/portfolios' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { cookie, origin, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function post(path: string, body: object, cookie = '', requestOrigin = origin) {
+  return fetch(origin + path, {
+    method: 'POST',
+    headers: { origin: requestOrigin, 'content-type': 'application/json', cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function json<T>(response: Response, schema: JsonSchema<T>): Promise<T> {
+  const value = (await response.json()) as unknown;
+  return schema.parse(value);
+}
+
+export async function jsonObject(response: Response): Promise<Record<string, unknown>> {
+  const value = (await response.json()) as unknown;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError('Expected a JSON object');
+  }
+  return { ...value };
+}

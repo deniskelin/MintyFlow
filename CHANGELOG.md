@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/deniskelin/MintyFlow/compare/v1.15.6...v1.16.0) (2026-12-19)
+
+
+### Features
+
+* упростить формы, синхронизировать настройки и расширить учёт займов и кредитных карт ([#263](https://github.com/deniskelin/MintyFlow/issues/263)) ([13ee048](https://github.com/deniskelin/MintyFlow/commit/13ee048b961efc39bc8855d84877637a5634beea))
+
 ## [1.15.6](https://github.com/deniskelin/MintyFlow/compare/v1.15.5...v1.15.6) (2026-12-19)
 
 

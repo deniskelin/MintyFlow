@@ -586,11 +586,11 @@ export function CreditCards(props: Props) {
   }
   return (
     <section className="sheet cards">
-      <h2>{ru.debtsTitle}</h2>
+      <h2>{loans.length ? ru.debtsTitle : ru.cardsTitle}</h2>
       <ManualLoans item={item} date={date} loans={loans} reload={reload} />
       {cards.length > 0 && (
         <>
-          <h3>{ru.cardsTitle}</h3>
+          {loans.length > 0 && <h3>{ru.cardsTitle}</h3>}
           <div className="card-stats">
             <span>
               {ru.cardDebt}

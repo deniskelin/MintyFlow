@@ -208,6 +208,7 @@ export function Settings({
   } else if (section === 'devices') {
     content = (
       <Devices
+        userId={user.id}
         back={back}
         onChange={() => {
           setCredentials(false);

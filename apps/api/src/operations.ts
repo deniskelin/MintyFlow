@@ -178,8 +178,10 @@ export async function createOperation(
     throw new NotFoundException();
   const accountId = await accountFor(tx, portfolioId, body, kind, closed);
   const splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
+  const id = reference(body, 'id') ?? undefined;
   return tx.operation.create({
     data: {
+      ...(id ? { id } : {}),
       tags: tagsOf(body.tags),
       splits: { create: splits },
       portfolioId,
@@ -339,8 +341,10 @@ export class OperationsController {
       remainder(op, kopeks(0n), body);
       await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
     }
+    const refundId = reference(body, 'id') ?? undefined;
     return tx.operation.create({
       data: {
+        ...(refundId ? { id: refundId } : {}),
         name: op.name,
         sourceId: id,
         tags: op.tags,

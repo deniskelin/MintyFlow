@@ -61,6 +61,7 @@ export const securityResponseSchema = z.object({
 export const confirmBodySchema = z.object({
   password: z.string().optional(),
   code: z.string().optional(),
+  mode: z.literal('additional').optional(),
 });
 export const emptyBodySchema = z.object({});
 export const totpEnableInputSchema = z.object({ code: z.string() });

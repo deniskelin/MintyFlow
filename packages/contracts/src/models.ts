@@ -577,6 +577,7 @@ export const archiveAccountInputSchema = z.object({
 });
 
 export const createOperationInputSchema = z.object({
+  id: idSchema.optional(),
   kind: z.string(),
   date: z.string(),
   amount: z.string(),
@@ -588,6 +589,7 @@ export const createOperationInputSchema = z.object({
   allowNegative: z.boolean().optional(),
   splits: z.array(z.object({ categoryId: z.string(), amount: z.string() })).optional(),
   tags: z.array(z.string()).optional(),
+  baseRevisions: z.record(idSchema, z.number().int().nonnegative()).optional(),
 });
 
 function optionalNullable() {
@@ -605,6 +607,7 @@ export const remainderSchema = z.object({
   expectedPaid: z.string().optional(),
   remainder: z.enum(['FINISH', 'KEEP', 'MOVE']).optional(),
   nextDate: z.string().optional(),
+  baseRevisions: z.record(idSchema, z.number().int().nonnegative()).optional(),
 });
 
 export const confirmOperationInputSchema = remainderSchema.extend({
@@ -615,6 +618,7 @@ export const confirmOperationInputSchema = remainderSchema.extend({
 });
 
 export const refundInputSchema = remainderSchema.extend({
+  id: idSchema.optional(),
   date: z.string(),
   amount: z.string(),
   accountId: optionalNullable().optional(),
@@ -622,6 +626,7 @@ export const refundInputSchema = remainderSchema.extend({
 });
 
 export const transferInputSchema = z.object({
+  group: idSchema.optional(),
   date: z.string(),
   amount: z.string(),
   transfer: z.string(),

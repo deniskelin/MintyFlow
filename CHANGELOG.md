@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/deniskelin/MintyFlow/compare/v1.12.0...v1.13.0) (2026-12-19)
+
+
+### Features
+
+* **offline:** add offline mode with sync queue and PRF biometric unlock ([#208](https://github.com/deniskelin/MintyFlow/issues/208)) ([c51de50](https://github.com/deniskelin/MintyFlow/commit/c51de50f835d4662bd4fc9b93ae11af7f072824e))
+
 ## [1.12.0](https://github.com/deniskelin/MintyFlow/compare/v1.11.1...v1.12.0) (2026-12-19)
 
 

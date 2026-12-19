@@ -10,6 +10,7 @@ export default defineConfig(
       globals: {
         navigator: 'readonly',
         caches: 'readonly',
+        indexedDB: 'readonly',
         document: 'readonly',
         getComputedStyle: 'readonly',
         innerWidth: 'readonly',

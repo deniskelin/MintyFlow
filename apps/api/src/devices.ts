@@ -28,7 +28,7 @@ import {
 } from './access.js';
 import { Database } from './database.js';
 import { hashPassword, verifyPassword } from './password.js';
-import type { RevokeDeviceInput, TrustDeviceInput, UnlockInput } from '@mintyflow/contracts';
+import type { ConfirmBody, RevokeDeviceInput, TrustDeviceInput, UnlockInput } from '@mintyflow/contracts';
 
 const key = readFileSync(process.env.PIN_KEY_FILE!);
 if (key.length !== 32) throw new Error('Invalid PIN key');
@@ -94,6 +94,21 @@ export class DevicesController {
     });
     issueDevice(res, session, device, trustedUntil);
     return result;
+  }
+
+  @Post('offline')
+  @HttpCode(200)
+  async offline(@Headers('cookie') cookie: string, @Body() body: UnlockInput & ConfirmBody) {
+    const current = await this.access.requireTrusted(cookie);
+    this.access.limitOffline('offline:' + current.id);
+    if (current.user.passwordHash) await this.access.verify(current.user, body);
+    if (!current.pinHash) throw new UnauthorizedException();
+    if (!(await verifyPassword(pinInput(body, current.id), current.pinHash)))
+      throw new UnauthorizedException({ code: 'pin' });
+    return {
+      trustedUntil: current.trustedUntil!.toISOString(),
+      idleMinutes: current.idleMinutes,
+    };
   }
 
   @Post('lock')

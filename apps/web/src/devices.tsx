@@ -2,24 +2,149 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { canUseKey, keyLogin, request } from './security';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
-import { parseResponse } from './api';
+import { formValues, parseResponse } from './api';
 import { deviceListSchema, trustedSessionSchema, unlockErrorSchema, type DeviceList } from './contracts';
+import {
+  enableOffline,
+  offlineClientSupported,
+  offlineCryptoSupported,
+  offlinePrivateKeyAvailable,
+  readOfflineStatus,
+  removeOfflineBiometric,
+  syncOfflineCache,
+  unlockOfflineBiometric,
+  updateOfflinePin,
+  wipeOffline,
+  type OfflineStatus,
+} from './offline';
+import { biometricSupported, enrollOfflineBiometric } from './offline-biometric';
 
-export function Devices({ back, onChange }: { back: () => void; onChange: () => void }) {
+const offlineSchema = {
+  parse(value: unknown) {
+    return value as { trustedUntil: string; idleMinutes: number };
+  },
+};
+
+export function Devices({ userId, back, onChange }: { userId: string; back: () => void; onChange: () => void }) {
   const [list, setList] = useState<DeviceList>();
   const [edit, setEdit] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState<OfflineStatus>();
+  const [offlineForm, setOfflineForm] = useState(false);
+  const [offlineBusy, setOfflineBusy] = useState(false);
+  const [offlineError, setOfflineError] = useState('');
+  const [offlineMessage, setOfflineMessage] = useState('');
+  const [offlineConfirm, setOfflineConfirm] = useState(false);
+  const [bioForm, setBioForm] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioError, setBioError] = useState('');
+  const [bioMessage, setBioMessage] = useState('');
   async function load() {
     try {
       setList(await request('devices', deviceListSchema));
     } catch {
       setError(ru.connectionError);
     }
+    setOffline(await readOfflineStatus());
   }
   useEffect(() => {
     void load();
   }, []);
+
+  async function enable(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = formValues(new FormData(form));
+    if (values.pin !== values.repeat) return setOfflineError(ru.pinMismatch);
+    if (!/^\d{6}$/.test(values.pin ?? '')) return setOfflineError(ru.pinHint);
+    setOfflineBusy(true);
+    setOfflineError('');
+    setOfflineMessage('');
+    try {
+      const result = await request('devices/offline', offlineSchema, values);
+      await enableOffline(userId, values.pin ?? '', result.trustedUntil, result.idleMinutes);
+      const synced = await syncOfflineCache(true);
+      setOffline(await readOfflineStatus());
+      setOfflineForm(false);
+      form.reset();
+      setOfflineMessage(synced ? ru.offlineEnabled : ru.offlineSyncError);
+      if (!synced) setOfflineError(ru.offlineSyncError);
+    } catch {
+      setOfflineError(ru.offlineEnableError);
+    } finally {
+      setOfflineBusy(false);
+    }
+  }
+
+  async function refreshOffline() {
+    setOfflineBusy(true);
+    setOfflineError('');
+    setOfflineMessage('');
+    try {
+      const synced = await syncOfflineCache(true);
+      await load();
+      if (synced) setOfflineMessage(ru.offlineSynced);
+      else setOfflineError(ru.offlineSyncError);
+    } catch {
+      setOfflineError(ru.offlineSyncError);
+    } finally {
+      setOfflineBusy(false);
+    }
+  }
+
+  async function removeOffline() {
+    setOfflineBusy(true);
+    setOfflineError('');
+    setOfflineMessage('');
+    try {
+      await wipeOffline();
+      setOfflineConfirm(false);
+      setOffline(await readOfflineStatus());
+      setOfflineMessage(ru.offlineDisabled);
+    } finally {
+      setOfflineBusy(false);
+    }
+  }
+
+  async function enableBiometric(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = formValues(new FormData(event.currentTarget));
+    setBioBusy(true);
+    setBioError('');
+    setBioMessage('');
+    try {
+      const result = await enrollOfflineBiometric(values.password ?? '', values.code ?? '', values.pin ?? '');
+      if (result.ok) {
+        setOffline(await readOfflineStatus());
+        setBioForm(false);
+        setBioMessage(ru.offlineBiometricEnabledOk);
+      } else if (result.error === 'prf') {
+        setBioError(ru.offlineBiometricPrfUnsupported);
+      } else if (result.error === 'enroll' || result.error === 'device' || result.error === 'register')
+        setBioError(ru.offlineBiometricWebauthnError);
+      else if (result.error === 'blocked') setBioError(ru.offlineBlocked);
+      else if (result.error === 'expired') setBioError(ru.offlineExpired);
+      else setBioError(ru.offlineBiometricEnableError);
+    } catch {
+      setBioError(ru.offlineBiometricEnableError);
+    } finally {
+      setBioBusy(false);
+    }
+  }
+
+  async function disableBiometric() {
+    setBioBusy(true);
+    setBioError('');
+    setBioMessage('');
+    try {
+      await removeOfflineBiometric();
+      setOffline(await readOfflineStatus());
+      setBioMessage(ru.offlineBiometricDisabled);
+    } finally {
+      setBioBusy(false);
+    }
+  }
 
   async function revoke(id: string) {
     setBusy(true);
@@ -36,14 +161,12 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
 
   async function trust(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { name, pin, repeat, password, code, days, idleMinutes } = Object.fromEntries(
-      new FormData(event.currentTarget),
-    );
+    const { name, pin, repeat, password, code, days, idleMinutes } = formValues(new FormData(event.currentTarget));
     if (pin !== repeat) return setError(ru.pinMismatch);
     setBusy(true);
     setError('');
     try {
-      await request('devices/trust', trustedSessionSchema, {
+      const trusted = await request('devices/trust', trustedSessionSchema, {
         name,
         pin,
         password,
@@ -51,6 +174,13 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
         days: Number(days),
         idleMinutes: Number(idleMinutes),
       });
+      const currentOffline = await readOfflineStatus();
+      let preserved = false;
+      if (currentOffline.enabled && currentOffline.userId === userId) {
+        if (!offlinePrivateKeyAvailable() && currentOffline.biometric) await unlockOfflineBiometric(false, true);
+        preserved = await updateOfflinePin(pin ?? '', trusted?.trustedUntil, trusted?.idleMinutes);
+      }
+      if (!preserved) await wipeOffline();
       onChange();
     } catch (e) {
       setError(e instanceof Error && e.message === ru.tooMany ? ru.tooMany : ru.confirmError);
@@ -60,11 +190,120 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
   }
 
   const current = list?.devices.find((d) => d.id === list.current);
+  if (bioForm)
+    return (
+      <form onSubmit={enableBiometric}>
+        <h1>{ru.offlineBiometricEnable}</h1>
+        <p>{ru.offlineBiometricHint}</p>
+        <label>
+          {ru.pin}
+          <input
+            type="password"
+            inputMode="numeric"
+            name="pin"
+            autoComplete="off"
+            required
+            pattern="[0-9]{6}"
+            maxLength={6}
+          />
+        </label>
+        <label>
+          {ru.password}
+          <input type="password" autoComplete="current-password" required name="password" />
+        </label>
+        {list?.totp && (
+          <label>
+            {ru.factor}
+            <input name="code" autoComplete="one-time-code" required />
+          </label>
+        )}
+        {bioError && (
+          <p role="alert" className="error">
+            {bioError}
+          </p>
+        )}
+        <button disabled={bioBusy}>{bioBusy ? ru.wait : ru.offlineBiometricEnable}</button>
+        <button
+          type="button"
+          className="plain"
+          disabled={bioBusy}
+          onClick={() => {
+            setBioError('');
+            setBioForm(false);
+          }}
+        >
+          {ru.cancel}
+        </button>
+      </form>
+    );
+  if (offlineForm)
+    return (
+      <form onSubmit={enable}>
+        <h1>{ru.offlineEnable}</h1>
+        <p>{ru.offlineEnableHint}</p>
+        <p>{ru.offlinePinHint}</p>
+        <p className="error">{ru.offlineDataWarning}</p>
+        <div className="pin-row">
+          <label>
+            {ru.pin}
+            <input
+              type="password"
+              inputMode="numeric"
+              name="pin"
+              autoComplete="off"
+              required
+              pattern="[0-9]{6}"
+              maxLength={6}
+            />
+          </label>
+          <label>
+            {ru.repeatPin}
+            <input
+              type="password"
+              inputMode="numeric"
+              name="repeat"
+              autoComplete="off"
+              required
+              pattern="[0-9]{6}"
+              maxLength={6}
+            />
+          </label>
+        </div>
+        <label>
+          {ru.password}
+          <input type="password" autoComplete="current-password" required name="password" />
+        </label>
+        {list?.totp && (
+          <label>
+            {ru.factor}
+            <input name="code" autoComplete="one-time-code" required />
+          </label>
+        )}
+        {offlineError && (
+          <p role="alert" className="error">
+            {offlineError}
+          </p>
+        )}
+        <button disabled={offlineBusy}>{offlineBusy ? ru.wait : ru.save}</button>
+        <button
+          type="button"
+          className="plain"
+          disabled={offlineBusy}
+          onClick={() => {
+            setOfflineError('');
+            setOfflineForm(false);
+          }}
+        >
+          {ru.cancel}
+        </button>
+      </form>
+    );
   if (edit)
     return (
       <form onSubmit={trust}>
         <h1>{ru.trust}</h1>
         <p>{ru.deviceHint}</p>
+        {offline?.enabled && <p className="error">{ru.offlineRewrapWarning}</p>}
         <label>
           {ru.deviceName}
           <input required name="name" maxLength={64} defaultValue={current?.deviceName ?? ''} />
@@ -161,6 +400,98 @@ export function Devices({ back, onChange }: { back: () => void; onChange: () => 
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+      <h2>{ru.offlineMode}</h2>
+      {offlineMessage && (
+        <p className="success" role="status">
+          {offlineMessage}
+        </p>
+      )}
+      {offlineError && (
+        <p className="error" role="alert">
+          {offlineError}
+        </p>
+      )}
+      {offlineClientSupported() ? (
+        offline?.enabled ? (
+          <>
+            <p>{ru.offlineEnabled}</p>
+            {offline.lastSyncAt ? (
+              <small>
+                {ru.offlineLastSync} · {new Date(offline.lastSyncAt).toLocaleString('ru-RU')}
+              </small>
+            ) : (
+              <small>{ru.offlineSyncError}</small>
+            )}
+            {offline.blocked && (
+              <p className="error" role="alert">
+                {ru.offlineBlocked}
+              </p>
+            )}
+            <button className="secondary" disabled={offlineBusy} onClick={() => void refreshOffline()}>
+              {offlineBusy ? ru.wait : ru.offlineSync}
+            </button>
+            {bioMessage && (
+              <p className="success" role="status">
+                {bioMessage}
+              </p>
+            )}
+            {bioError && (
+              <p className="error" role="alert">
+                {bioError}
+              </p>
+            )}
+            {offline.biometric ? (
+              <>
+                <p>{ru.offlineBiometricEnabled}</p>
+                <button className="plain error" disabled={bioBusy} onClick={() => void disableBiometric()}>
+                  {ru.offlineBiometricDisable}
+                </button>
+              </>
+            ) : biometricSupported() ? (
+              <>
+                <p>{ru.offlineBiometricHint}</p>
+                <button className="secondary" onClick={() => setBioForm(true)}>
+                  {ru.offlineBiometricEnable}
+                </button>
+              </>
+            ) : (
+              <p>{ru.offlineBiometricUnsupported}</p>
+            )}
+            {offlineConfirm ? (
+              <>
+                <p className="error" role="alert">
+                  {ru.offlineExitWarning}
+                </p>
+                <button className="error" disabled={offlineBusy} onClick={() => void removeOffline()}>
+                  {ru.offlineDisable}
+                </button>
+                <button className="plain" disabled={offlineBusy} onClick={() => setOfflineConfirm(false)}>
+                  {ru.cancel}
+                </button>
+              </>
+            ) : (
+              <button className="plain error" onClick={() => setOfflineConfirm(true)}>
+                {ru.offlineDisable}
+              </button>
+            )}
+          </>
+        ) : current?.trustedUntil ? (
+          offlineCryptoSupported() ? (
+            <>
+              <p>{ru.offlineEnableHint}</p>
+              <button className="secondary" onClick={() => setOfflineForm(true)}>
+                {ru.offlineEnable}
+              </button>
+            </>
+          ) : (
+            <p className="error">{ru.offlineCryptoUnavailable}</p>
+          )
+        ) : (
+          <p>{ru.offlineNeedTrust}</p>
+        )
+      ) : (
+        <p>{ru.offlineTelegramUnavailable}</p>
       )}
       <button onClick={back}>{ru.back}</button>
     </section>

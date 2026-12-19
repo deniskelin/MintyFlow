@@ -51,6 +51,8 @@ import {
   type WorkspaceData,
 } from '@mintyflow/contracts';
 import type { ResponseSchema } from './api';
+import { offlineFinance, offlineRuntimeSnapshot, syncOfflineCache } from './offline';
+import { enqueueOfflineCommand, syncOfflineOutbox } from './offline-queue';
 import { ru } from './ru';
 
 export type PortfolioErrorKind =
@@ -174,6 +176,14 @@ export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
 
 export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
   async function request<T>(options: RequestOptions<T>): Promise<T> {
+    if (offlineRuntimeSnapshot()) {
+      const result =
+        options.body !== undefined
+          ? await enqueueOfflineCommand(options.path, options.body)
+          : offlineFinance(options.path);
+      if (result === undefined) return undefined as T;
+      return options.schema ? options.schema.parse(result) : (undefined as T);
+    }
     const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
     const response = await transport({
       method,
@@ -214,6 +224,8 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     if (!response.ok) {
       throw new PortfolioClientError('connection', ru.connectionError);
     }
+    void syncOfflineCache();
+    void syncOfflineOutbox();
     if (response.status === 204) return undefined as T;
     if (!options.schema) return undefined as T;
     const payload: unknown = await response.json();

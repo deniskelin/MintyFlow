@@ -110,7 +110,7 @@ export class TransfersController {
     if (interest) legs.push({ kind: 'INTEREST', accountId: from, amount: interest });
     const closed = body.done === true;
     const accounts = await check(tx, legs, authorId, date, transfer, closed, body.allowNegative === true);
-    const group = randomUUID();
+    const group = body.group ?? randomUUID();
     let position: bigint | undefined;
     for (const leg of legs) {
       const { kind, amount, accountId } = leg;

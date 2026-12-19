@@ -350,6 +350,7 @@ enum OperationKind {
 }
 
 model Operation {
+  revision Int @default(0)
   initialPlan Json?
   creditKey String?
   creditTransfer Boolean @default(false)
@@ -461,6 +462,17 @@ model PlanScenario {
 
   @@index([portfolioId, createdAt])
   @@index([authorId])
+}
+
+model SyncCommand {
+  userId    String   @db.Uuid
+  key       String
+  endpoint  String
+  bodyHash  String
+  response  Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, key])
 }
 
 model OperationTemplate {

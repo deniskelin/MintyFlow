@@ -44,6 +44,7 @@
 - Если Node.js уже установлен через mise, но команда `node` не найдена в PATH, запускайте её через `mise exec node@24 -- node --version`; для локального Playwright используйте `mise exec node@24 -- node node_modules/@playwright/test/cli.js test ...` после установки зависимостей. Для штатных проверок предпочитайте контейнерные `mise run lint` и `mise run test`.
 - Ошибка `ERR_PNPM_OUTDATED_LOCKFILE` означает, что `pnpm-lock.yaml` не соответствует `package.json`. Если зависимости не менялись намеренно, не обновляйте lockfile вслепую. Если менялись — обновите его штатно и закоммитьте вместе с изменениями.
 - При проблемах с загрузкой пакетов и образов в Docker задайте зеркала в `.env`: `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` (см. [локальную сборку](../deployment.md#локальная-сборка)). Учётные данные в параметры сборки не передавайте.
+- Если обновление или загрузка не проходит из-за сети, повторите попытку через HTTP-прокси `18.11.11.2:7890`: задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY=http://18.11.11.2:7890`). Для Docker настройте прокси в Docker Desktop/daemon или передайте его параметрами сборки. Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
 
 ## Prisma
 
@@ -92,7 +93,7 @@
 | `mise run test` упал | Журналы: `docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml logs`; следующий запуск начнётся с чистой базы |
 | Порт `4173` занят | Укажите другой `MINTYFLOW_PORT` в `.env` для локальной установки или остановите конфликтующий контейнер; порт `4174` у `mise run dev` фиксирован |
 | Ошибка типов API после изменения схемы | Выполните `pnpm --filter @mintyflow/core build` и `pnpm --filter @mintyflow/api exec prisma generate` |
-| Ошибка скачивания зависимостей или движков Prisma в Docker | Задайте `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` в `.env` |
+| Ошибка скачивания зависимостей или движков Prisma в Docker | Задайте `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` в `.env`; если сеть всё равно недоступна, повторите через прокси `18.11.11.2:7890` (`HTTP_PROXY`/`HTTPS_PROXY` или настройки Docker) |
 | Passkey не предлагается | Нужен HTTPS с доменным именем и корректный `WEBAUTHN_RP_ID`; см. [deployment.md](../deployment.md#ключи-доступа-и-второй-фактор) |
 | Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../deployment.md#резервные-копии) |
 | Preflight продакшена не проходит | Смотрите `gh run view <id> --log-failed`, сверяйте `docs/production.md`; не выводите секреты |

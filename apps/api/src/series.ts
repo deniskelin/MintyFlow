@@ -36,6 +36,10 @@ type Plan = {
   tags: string[];
 };
 type Version = { from: string; plan: Plan; stopped?: boolean };
+type PauseChangeInput = Extract<SeriesChangeInput, { action: 'PAUSE' | 'RESUME' }>;
+function isPauseChange(body: SeriesChangeInput): body is PauseChangeInput {
+  return body.action === 'PAUSE' || body.action === 'RESUME';
+}
 // Сброс через помечает серию устаревшей, чтобы шов записи пересчитал её повторения.
 const STALE_THROUGH = '0001-01-01';
 
@@ -171,7 +175,7 @@ export class SeriesController {
       if (body.revision !== series.revision) throw new ConflictException();
       const pauses = series.pauses as Pause[];
       let versions = series.versions as Version[];
-      if (!('scope' in body)) {
+      if (isPauseChange(body)) {
         const action = body.action;
         const from = toDateOnly(body.from);
         if (action === 'PAUSE') {

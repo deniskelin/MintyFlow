@@ -120,7 +120,7 @@ export function seriesTests(cookie: () => string) {
     await change({ action: 'EDIT', scope: 'ONE', slot, date: '2027-02-03', amount: '7500' });
     expect((await call(path, { revision: 1, action: 'SKIP', scope: 'ONE', slot })).status).toBe(409);
     await change({ action: 'EDIT', scope: 'ALL', amount: '6000' });
-    await change({ action: 'PAUSE', from: '2027-03-01', until: '2027-04-30' });
+    await change({ action: 'PAUSE', from: '2027-03-01', until: '2027-04-30', scope: 'ONE', slot: '2027-03-01' });
     expect(await dates()).toEqual(['2027-01-01 5000', '2027-02-03 7500', '2027-05-01 6000', '2027-06-01 6000']);
     await change({ action: 'SKIP', scope: 'ONE', slot });
     expect(await dates()).toHaveLength(3);

@@ -43,13 +43,13 @@ function creditResponse(ctx: CreditContext, draws: DrawsReport, account: Account
 async function calculate(tx: Tx, portfolioId: string, account: Account, now = today()) {
   const ctx = await creditContext(tx, portfolioId, account, now);
   await ctx.writes.apply(tx);
-  const plan = await planDraws(tx, portfolioId, account, ctx.t);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t, now);
   await plan.writes.apply(tx);
   return creditResponse(ctx, plan.report, account);
 }
 async function creditReport(tx: Tx, portfolioId: string, account: Account, now = today()) {
   const ctx = await creditContext(tx, portfolioId, account, now);
-  const plan = await planDraws(tx, portfolioId, account, ctx.t);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t, now);
   return creditResponse(ctx, plan.report, account);
 }
 async function actualizeCredits(tx: Tx, portfolioId: string) {
@@ -89,7 +89,7 @@ async function saveCredit(tx: Tx, portfolioId: string, id: string, body: CreditS
         id: credit.source,
         archivedOn: null,
         opening: { lte: credit.start },
-        type: { portfolioId, base: { notIn: ['CREDIT', 'BROKERAGE', 'LOAN'] } },
+        type: { portfolioId, base: { notIn: ['CREDIT', 'BROKERAGE', 'RECEIVABLE', 'LOAN'] } },
       },
     }))
   )
@@ -179,6 +179,14 @@ async function reconcileStatement(
     authorId: userId,
     minimum: current.minimum,
     interest: current.interest,
+    // After reconciliation obligations only see events newer than the bank statement.
+    // Carry forward the independent counter separately from the bank's fee allowance.
+    ...(t.interestLimit &&
+    t.interestLimit !== 'LINKED' &&
+    report.withdrawalUsage.interest &&
+    (!t.interestLimit.reset || t.interestLimit.reset <= date)
+      ? { interestLimit: { ...t.interestLimit, reset: date, used: report.withdrawalUsage.interest.used } }
+      : {}),
     reset: date,
     used: String(BigInt(t.cap) - BigInt(current.free)),
     manual: [

@@ -118,7 +118,8 @@ export async function accountFor(
   });
   if (!account) throw new NotFoundException();
   const date = dateOnly(body.date ?? '');
-  if (account.opening > date || ['BROKERAGE', 'LOAN'].includes(account.type.base)) throw new BadRequestException();
+  if (account.opening > date || ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(account.type.base))
+    throw new BadRequestException();
   if (actual && kind === 'EXPENSE') {
     await validateBalance(tx, account, date, -amount(body), body.allowNegative === true);
   }
@@ -133,6 +134,7 @@ export async function validateBalance(
   allowNegative: boolean,
 ) {
   const current = await balanceAt(tx, account, date);
+  if (account.type.base === 'RECEIVABLE' && current + delta < 0n) throw new BadRequestException();
   if (account.type.base === 'LOAN') {
     if (current + delta > 0n) throw new BadRequestException();
     return;

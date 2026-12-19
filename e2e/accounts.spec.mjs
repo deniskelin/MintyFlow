@@ -21,6 +21,7 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await page.locator('select[name=typeId]').selectOption({ label: 'Кредитный' });
   await fill(page, 'balance', '-260000');
   await fill(page, 'limit', '500000');
+  await page.locator('dialog[open]').locator('summary').filter({ hasText: 'Правила учёта' }).click();
   await page.locator('select[name=free]').selectOption('true');
   await page.locator('select[name=creditMode]').selectOption('LIMIT');
   await button(page, 'Сохранить').click();
@@ -35,6 +36,7 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await expect(page.getByRole('button', { name: /Резерв/ })).toBeVisible();
   await button(page, 'Дебетовый').click();
   await fillDate(page, 'since', '2026-07-01');
+  await page.locator('dialog[open]').locator('summary').filter({ hasText: 'Правила учёта' }).click();
   await page.locator('select[name=savings]').selectOption('true');
   await button(page, 'Сохранить').click();
   const savings = page.locator('.metrics strong').nth(1);
@@ -86,6 +88,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Сохранить').click();
   const account = page.locator('button.account-row').filter({ hasText: 'Сверка' });
   await account.click();
+  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить остаток').click();
   await fill(page, 'actualBalance', '100000');
   await fill(page, 'comment', 'Выписка');
@@ -116,11 +119,13 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await expect(adjustment).toHaveCount(1);
   await button(page, 'Счета').click();
   await account.click();
+  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить остаток').click();
   await fill(page, 'actualBalance', '0');
   await button(page, 'Внести корректировку').click();
   await expect(account.locator('strong')).toHaveText('0 ₽');
   await account.click();
+  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Архивировать счёт').click();
   await button(page, 'Подтвердить').click();
   await expect(account).toContainText('В архиве');

@@ -1,7 +1,9 @@
+import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
+import { ManualLoans } from './manual-loans';
 import { Bank, Costs, Warnings, AlertFields } from './bank';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
@@ -36,6 +38,10 @@ function Settings({ card, report, item, close, reload }: CardProps) {
   const [mode, set] = useState(t?.mode ?? 'MANUAL'),
     [planning, plan] = useState(t?.planning ?? 'AUTO'),
     [strategy, choose] = useState(t?.strategy ?? 'GRACE');
+  const independent = t?.interestLimit === 'LINKED' ? undefined : t?.interestLimit;
+  const [interestMode, chooseLimit] = useState(
+    independent ? 'CUSTOM' : t?.interestLimit === 'LINKED' ? 'LINKED' : 'NONE',
+  );
   const [manual, edit] = useState(
     (t?.manual ?? [{ amount: String(debt(card)), due: today() }]).map((b) => ({
       ...b,
@@ -47,7 +53,9 @@ function Settings({ card, report, item, close, reload }: CardProps) {
   const sources = item.accounts.filter(
     (a) =>
       !a.archivedOn &&
-      item.types.some((type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE'].includes(type.base)),
+      item.types.some(
+        (type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'].includes(type.base),
+      ),
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -60,6 +68,25 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         ...t,
         ...v,
         mode,
+        interestLimit:
+          interestMode === 'NONE'
+            ? undefined
+            : interestMode === 'LINKED'
+              ? 'LINKED'
+              : {
+                  start: v.interestStart,
+                  period: v.interestPeriod,
+                  days: Number(v.interestDays || 30),
+                  cycle: Number(v.interestCycle || 30),
+                  cap: kopecks(v.interestCap ?? ''),
+                  applies: f.getAll('interestApplies'),
+                  ...(v.interestReset
+                    ? {
+                        reset: v.interestReset,
+                        used: v.interestReset === independent?.reset ? independent.used : '0',
+                      }
+                    : {}),
+                },
         planning,
         strategy,
         period: v.period,
@@ -229,8 +256,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         <small>{ru.interestHint}</small>
         <AlertFields policy={t} />
         <Money name="minimum" title={ru.cardMinimum} value={t?.minimum} />
-        <details>
-          <summary>{ru.drawLimits}</summary>
+        <FormSection title={ru.drawLimits}>
           <Money title={ru.drawCap} name="cap" value={t?.cap} />
           {['WITHDRAW', 'TRANSFER'].map((k) => (
             <label key={k} className="credit-check">
@@ -266,10 +292,79 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           <Money title={ru.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
           <Money name="low" title={ru.drawLow} value={t?.low} />
           <Money name="high" title={ru.drawHigh} value={t?.high} />
-        </details>
+        </FormSection>
+        <FormSection title={ru.interestLimit}>
+          <label>
+            {ru.interestLimitMode}
+            <select value={interestMode} onChange={(e) => chooseLimit(e.target.value)}>
+              {options(ru.interestLimits)}
+            </select>
+          </label>
+          <small>{ru.interestLimitHint}</small>
+          {interestMode === 'CUSTOM' && (
+            <>
+              <Money name="interestCap" title={ru.interestCap} value={independent?.cap} />
+              {(['WITHDRAW', 'TRANSFER'] as const).map((k) => (
+                <label key={k} className="credit-check">
+                  <input
+                    type="checkbox"
+                    name="interestApplies"
+                    value={k}
+                    defaultChecked={(independent?.applies ?? ['WITHDRAW']).includes(k)}
+                  />
+                  {ru.creditKinds[k]}
+                </label>
+              ))}
+              <label>
+                {ru.drawPeriod}
+                <select name="interestPeriod" defaultValue={independent?.period}>
+                  {options(ru.drawPeriods)}
+                </select>
+              </label>
+              <label>
+                {ru.creditStart}
+                <DatePicker
+                  name="interestStart"
+                  required
+                  min={card.opening}
+                  defaultValue={independent?.start ?? t?.start ?? card.opening}
+                  ariaLabel={ru.creditStart}
+                />
+              </label>
+              <label>
+                {ru.drawDays}
+                <input
+                  name="interestDays"
+                  type="number"
+                  min="1"
+                  max="3660"
+                  defaultValue={independent?.days ?? 30}
+                />
+              </label>
+              <label>
+                {ru.creditPeriod}
+                <input
+                  name="interestCycle"
+                  type="number"
+                  min="1"
+                  max="366"
+                  defaultValue={independent?.cycle ?? t?.cycle ?? 30}
+                />
+              </label>
+              <label>
+                {ru.drawReset}
+                <DatePicker
+                  name="interestReset"
+                  defaultValue={independent?.reset}
+                  clearable
+                  ariaLabel={ru.drawReset}
+                />
+              </label>
+            </>
+          )}
+        </FormSection>
         {!!report?.payments.length && (
-          <details>
-            <summary>{ru.distribution}</summary>
+          <FormSection title={ru.distribution}>
             {report.payments.map((p) => (
               <label key={p.group}>
                 {label(p.date)} · {rubles(p.amount)}
@@ -283,7 +378,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 </select>
               </label>
             ))}
-          </details>
+          </FormSection>
         )}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>{ru.save}</button>
@@ -393,7 +488,9 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
                     (a) =>
                       !a.archivedOn &&
                       item.types.some(
-                        (type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE'].includes(type.base),
+                        (type) =>
+                          type.id === a.typeId &&
+                          !['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'].includes(type.base),
                       ),
                   )
                   .map((a) => (
@@ -458,7 +555,10 @@ export function CreditCards(props: Props) {
   const [id, select] = useState(''),
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
-  if (!cards.length) return null;
+  const loans = item.accounts.filter(
+    (a) => !a.archivedOn && item.types.some((t) => t.id === a.typeId && ['LOAN', 'RECEIVABLE'].includes(t.base)),
+  );
+  if (!cards.length && !loans.length) return null;
   const current = cards.find((a) => a.id === id);
   const editable = !item.archived && item.role !== 'VIEWER';
   const total = cards.reduce((sum, c) => sum + debt(c), 0n),
@@ -486,71 +586,80 @@ export function CreditCards(props: Props) {
   }
   return (
     <section className="sheet cards">
-      <h2>{ru.cardsTitle}</h2>
-      <div className="card-stats">
-        <span>
-          {ru.cardDebt}
-          <strong>{money(total)}</strong>
-        </span>
-        <span>
-          {ru.cardAvailable}
-          <strong>{money(limit - total)}</strong>
-        </span>
-        <span>
-          {ru.cardNext}
-          <strong>{money(next)}</strong>
-        </span>
-      </div>
-      {cards.map((card) => {
-        const report = item.credits.find((r) => r.id === card.id),
-          open = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
-        return (
-          <article key={card.id}>
-            <div className="line">
-              <strong>
-                {card.name} · {money(debt(card))}
-              </strong>
-              {editable && (
-                <button className="secondary" onClick={() => select(card.id)}>
-                  {ru.creditSettings}
-                </button>
-              )}
-            </div>
-            <small>
-              {ru.cardUsage} · {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
-              {rubles(card.limit)}
-            </small>
-            {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
-            {report && (
-              <>
-                <Warnings card={card} item={item} report={report} />
-                <Bank card={card} report={report} item={item} reload={reload} />
-                <Costs reports={[report]} date={date} />
-              </>
-            )}
-            {report && !open?.length && <p>{ru.cardNoBills}</p>}
-            {open?.map((b) => (
-              <details key={b.due}>
-                <summary>
-                  {label(b.due)} · {money(BigInt(b.amount) - BigInt(b.paid))}
-                </summary>
-                <p>
-                  {ru.cardPaid} · {rubles(b.paid)}
-                  <br />
-                  {ru.cardCovered} · {rubles(b.covered)}
-                  <br />
-                  {card.credit?.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(b.remaining)}
-                </p>
-                {editable && card.credit?.planning === 'OFFER' && b.remaining !== '0' && (
-                  <button disabled={busy} onClick={() => offer(card, { ...b, amount: b.remaining })}>
-                    {ru.cardOffer}
-                  </button>
+      <h2>{loans.length ? ru.debtsTitle : ru.cardsTitle}</h2>
+      <ManualLoans item={item} date={date} loans={loans} reload={reload} />
+      {cards.length > 0 && (
+        <>
+          {loans.length > 0 && <h3>{ru.cardsTitle}</h3>}
+          <div className="card-stats">
+            <span>
+              {ru.cardDebt}
+              <strong>{money(total)}</strong>
+            </span>
+            <span>
+              {ru.cardAvailable}
+              <strong>{money(limit - total)}</strong>
+            </span>
+            <span>
+              {ru.cardNext}
+              <strong>{money(next)}</strong>
+            </span>
+          </div>
+          {cards.map((card) => {
+            const report = item.credits.find((r) => r.id === card.id),
+              open = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
+            return (
+              <article key={card.id}>
+                <div className="line">
+                  <strong>
+                    {card.name} · {money(debt(card))}
+                  </strong>
+                  {editable && (
+                    <FormSection actions>
+                      <button className="secondary" onClick={() => select(card.id)}>
+                        {ru.creditSettings}
+                      </button>
+                    </FormSection>
+                  )}
+                </div>
+                <small>
+                  {ru.cardUsage} ·{' '}
+                  {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
+                  {rubles(card.limit)}
+                </small>
+                {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
+                {report && (
+                  <>
+                    <Warnings card={card} item={item} report={report} />
+                    <Bank card={card} report={report} item={item} reload={reload} />
+                    <Costs reports={[report]} date={date} />
+                  </>
                 )}
-              </details>
-            ))}
-          </article>
-        );
-      })}
+                {report && !open?.length && <p>{ru.cardNoBills}</p>}
+                {open?.map((b) => (
+                  <details key={b.due}>
+                    <summary>
+                      {label(b.due)} · {money(BigInt(b.amount) - BigInt(b.paid))}
+                    </summary>
+                    <p>
+                      {ru.cardPaid} · {rubles(b.paid)}
+                      <br />
+                      {ru.cardCovered} · {rubles(b.covered)}
+                      <br />
+                      {card.credit?.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(b.remaining)}
+                    </p>
+                    {editable && card.credit?.planning === 'OFFER' && b.remaining !== '0' && (
+                      <button disabled={busy} onClick={() => offer(card, { ...b, amount: b.remaining })}>
+                        {ru.cardOffer}
+                      </button>
+                    )}
+                  </details>
+                ))}
+              </article>
+            );
+          })}
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {current && (
         <Settings

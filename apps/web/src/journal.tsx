@@ -1,3 +1,4 @@
+import { FormSection } from './form-section';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, rubles, kopecks, selectionLabel } from './finance';
@@ -179,7 +180,9 @@ function OperationForm({
   const readOnly = row && (row.actual || !canWrite(item));
   const info = row && details(row, item);
   const accounts = item.accounts.filter(
-    (a) => !a.archivedOn && !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
+    (a) =>
+      !a.archivedOn &&
+      !['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
   const purchase = row?.sourceId ? item.rows.find((r) => r.id === row.sourceId && r.actual) : row;
   const available =
@@ -314,16 +317,18 @@ function OperationForm({
                     {ru.transfer}
                   </button>
                 </div>
-                <label>
-                  {ru.opPortfolio}
-                  <select value={portfolioId} onChange={(event) => select(event.target.value)}>
-                    {portfolios.filter(canWrite).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {portfolios.filter(canWrite).length > 1 && (
+                  <label>
+                    {ru.opPortfolio}
+                    <select value={portfolioId} onChange={(event) => select(event.target.value)}>
+                      {portfolios.filter(canWrite).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </>
             ) : (
               <h3>{ru.actualOperation}</h3>
@@ -339,12 +344,6 @@ function OperationForm({
                 onChange={(e) => setAmountText(e.target.value)}
               />
             </label>
-            {!row && (
-              <label>
-                {ru.opTitle}
-                <input name="name" maxLength={120} value={nameText} onChange={(e) => setNameText(e.target.value)} />
-              </label>
-            )}
             <label>
               {repeat ? ru.startSeries : ru.opDate}
               <DatePicker
@@ -368,12 +367,21 @@ function OperationForm({
                 </select>
               </label>
               {!row && (
-                <>
-                  <Classification
-                    item={item}
-                    seed={portfolioId === draft.portfolioId ? seed : undefined}
-                    recurring={repeat}
-                  />
+                <Classification
+                  done={done}
+                  item={item}
+                  seed={portfolioId === draft.portfolioId ? seed : undefined}
+                  recurring={repeat}
+                >
+                  <label>
+                    {ru.opTitle}
+                    <input
+                      name="name"
+                      maxLength={120}
+                      value={nameText}
+                      onChange={(e) => setNameText(e.target.value)}
+                    />
+                  </label>
                   <label>
                     {ru.opComment}
                     <input name="comment" maxLength={2000} defaultValue={seed?.comment} />
@@ -446,7 +454,7 @@ function OperationForm({
                       )}
                     </div>
                   )}
-                </>
+                </Classification>
               )}
             </div>
             {row && <RemainderOptions row={row} />}
@@ -464,17 +472,19 @@ function OperationForm({
             </div>
           </>
         )}
-        {row?.seriesId && manageSeries && canWrite(item) && (
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => manageSeries({ id: row.seriesId!, slot: row.slot ?? undefined })}
-          >
-            {ru.manageSeries}
-          </button>
-        )}
         {row && canWrite(item) && !row.sourceId && !row.kind.startsWith('ADJUST_') && (
-          <Reuse row={row} saved={saved} copy={() => copy(row)} />
+          <FormSection actions>
+            {row.seriesId && manageSeries && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => manageSeries({ id: row.seriesId!, slot: row.slot ?? undefined })}
+              >
+                {ru.manageSeries}
+              </button>
+            )}
+            <Reuse row={row} saved={saved} copy={() => copy(row)} />
+          </FormSection>
         )}
       </form>
     </Dialog>

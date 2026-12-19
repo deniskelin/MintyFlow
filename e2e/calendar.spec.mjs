@@ -22,6 +22,7 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
   ]) {
     await page.locator('.ledger .add-op').click();
     if (name === 'Аванс') await button(page, 'Доход').click();
+    await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
     await fill(page, 'name', name);
     await fill(page, 'amount', amount);
     await fillDate(page, 'date', '2027-01-15');

@@ -36,7 +36,23 @@ export function buildPolicy(v: CreditPolicyInput, authorId: string | null): Poli
     threshold: draw.threshold ?? '0',
     applyFee: draw.applyFee ?? true,
   }));
+  const limit = v.interestLimit;
+  const interestLimit =
+    limit === 'LINKED'
+      ? limit
+      : limit
+        ? {
+            start: toDateOnly(limit.start),
+            period: limit.period,
+            cap: limit.cap,
+            cycle: limit.cycle,
+            days: limit.days,
+            applies: limit.applies,
+            ...(limit.reset ? { reset: toDateOnly(limit.reset), used: limit.used ?? '0' } : {}),
+          }
+        : undefined;
   return {
+    ...(interestLimit ? { interestLimit } : {}),
     annual: v.annual ?? 0,
     interest: v.interest || '',
     paymentDue: v.paymentDue ? toDateOnly(v.paymentDue) : '',

@@ -11,6 +11,7 @@ test('plans without an account, confirms a different amount and filters operatio
   const add = page.locator('.ledger .add-op');
   await add.click();
   await button(page, 'Доход').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Зарплата');
   await fill(page, 'amount', '160000');
   await fillDate(page, 'date', '2026-12-10');
@@ -26,6 +27,7 @@ test('plans without an account, confirms a different amount and filters operatio
   await expect(page.getByRole('dialog')).toContainText('160 000 ₽');
   await button(page, 'Закрыть').click();
   await add.click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Еда на декабрь');
   await fill(page, 'amount', '50000');
   await fillDate(page, 'date', '2026-12-12');
@@ -129,6 +131,7 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
   await button(page, 'Счета').click();
   await button(page, 'Операции').click();
   await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Корзина покупок');
   await fill(page, 'amount', '8500');
   await fillDate(page, 'date', '2026-12-15');
@@ -143,6 +146,7 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
   await button(page, 'Сохранить').click();
   const purchase = page.locator('button.ledger-row').filter({ hasText: 'Корзина покупок' });
   await purchase.click();
+  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Сохранить как шаблон').click();
   await fill(page, 'templateName', 'Пример покупки');
   await button(page, 'Сохранить шаблон').click();
@@ -155,6 +159,7 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
   await page.getByLabel('Тег', { exact: true }).selectOption('Отпуск');
   await expect(page.locator('button.ledger-row')).toHaveCount(2);
   await purchase.first().click();
+  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Дублировать').click();
   await expect(page.locator('input[name=amount]')).toHaveValue('8500');
   await button(page, 'Закрыть').click();
@@ -175,6 +180,7 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   await button(page, 'Счета').click();
   await button(page, 'Операции').click();
   await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Подписка');
   await fill(page, 'amount', '5000');
   await fillDate(page, 'date', '2027-01-31');
@@ -191,6 +197,7 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   const subscription = page.locator('button.ledger-row').filter({ hasText: 'Подписка' });
   await expect(subscription).toBeVisible();
   await subscription.click();
+  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Управлять серией').click();
   await expect(pane).toContainText('Повторяется 31-го числа каждого месяца');
   await expect(pane.locator('[name=slot]')).toHaveValue('2027-01-31');
@@ -216,6 +223,7 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   await button(page, 'Отклонить').click();
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Аванс');
   await fill(page, 'amount', '25000');
   await fillDate(page, 'date', '2027-01-01');
@@ -239,4 +247,60 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/calendar-notice.png' });
   await button(page, 'Понятно').click();
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
+});
+
+for (const width of [320, 390, 1440]) {
+  test('compact expense and keyboard disclosure at ' + width, async ({ page, portfolio }) => {
+    expect(portfolio.category('Продукты')).toBeTruthy();
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: width === 320 ? 'dark' : 'light' });
+    await page.goto('/');
+    await button(page, 'Счета').click();
+    await button(page, 'Операции').click();
+    await page.locator('nav').getByRole('button', { name: 'Операция', exact: true }).click();
+    const form = page.locator('dialog[open] .operation-form');
+    const summary = form.locator('summary').first();
+    const comment = form.locator('[name=comment]');
+    await expect(comment).toBeHidden();
+    await fill(page, 'amount', '250');
+    await form.locator('[name=accountId]').selectOption({ label: 'Зарплатный' });
+    await form.locator('[name=categoryId]').selectOption({ label: 'Продукты' });
+    await fillDate(page, 'date', '2026-12-10');
+    if (width !== 390) {
+      await summary.press('Enter');
+      await comment.fill('К чаю');
+      await summary.press('Space');
+      await expect(comment).toBeHidden();
+      await summary.press('Enter');
+      await expect(comment).toHaveValue('К чаю');
+      await summary.press('Enter');
+    }
+    expect(await page.locator('dialog[open]').evaluate((f) => f.scrollWidth - f.clientWidth)).toBeLessThanOrEqual(
+      1,
+    );
+    await button(page, 'Сохранить').click();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator('button.ledger-row').filter({ hasText: 'Продукты' })).toContainText('250');
+  });
+}
+
+test('opens nested settings and focuses invalid recurrence interval', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await button(page, 'Счета').click();
+  await button(page, 'Операции').click();
+  await page.locator('.ledger .add-op').click();
+  const form = page.locator('dialog[open] .operation-form');
+  await fill(page, 'amount', '250');
+  const outer = form.locator('summary').first();
+  await outer.click();
+  await form.locator('[name=repeat]').check();
+  const inner = form.locator('.series summary');
+  await inner.click();
+  const interval = form.locator('[name=interval]');
+  await interval.fill('0');
+  await inner.click();
+  await outer.click();
+  await button(page, 'Сохранить').click();
+  await expect(interval).toBeFocused();
 });

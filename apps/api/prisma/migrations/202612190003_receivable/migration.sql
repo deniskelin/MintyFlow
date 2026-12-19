@@ -1,0 +1,1 @@
+ALTER TYPE "AccountBase" ADD VALUE 'RECEIVABLE';

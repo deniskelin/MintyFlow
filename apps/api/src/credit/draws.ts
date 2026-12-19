@@ -2,6 +2,8 @@ import { ConflictException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   allowance,
+  withdrawalUsage,
+  type CreditEvent,
   drawPlan,
   plusDays,
   signed,
@@ -16,10 +18,13 @@ import { progressOf } from '../core-adapters.js';
 import type { Account, Prisma } from '../generated/prisma/client.js';
 import type { Policy } from './policy.js';
 import { CreditPolicyStore } from '../storage/credit.js';
-import { today } from '../schedule.js';
 import { deferredWrites } from '../writes.js';
 type Tx = Prisma.TransactionClient;
+function amounts({ used, free, next, planned, after }: ReturnType<typeof withdrawalUsage>['fee']) {
+  return { used: String(used), free: String(free), next, planned: String(planned), after: String(after) };
+}
 export type DrawsReport = {
+  withdrawalUsage: { fee: ReturnType<typeof amounts>; interest: ReturnType<typeof amounts> | null };
   draws: { date: string; blocked: boolean; group: string; value: string; fee: string; over: boolean }[];
   usage: { used: string; free: string; next: string; exceeded: boolean };
   links: { group: string | null; date: string; amount: string }[];
@@ -54,7 +59,7 @@ export async function checkDraw(tx: Tx, row: Row, date: string) {
   if (!payment || !rule || testRule(t, rule, payment, toDateOnly(date), card.limit, BigInt(t.cap), true).blocked)
     throw new ConflictException();
 }
-export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: Policy) {
+export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: Policy, now: string) {
   const prefix = card.id + ':draw/';
   const rows = await tx.operation.findMany({
     where: {
@@ -67,16 +72,20 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
   });
   const outgoing = rows.filter((o) => o.kind === 'TRANSFER_OUT' && o.creditKey?.startsWith(prefix));
   const payments = rows.filter((o) => o.accountId === card.id && o.transfer === 'REPAY' && o.group && !o.cancelled);
+  const withdrawals: CreditEvent[] = [];
   const charges: { date: DateOnly; amount: Kopeks }[] = [],
     usage: { date: DateOnly; amount: Kopeks }[] = [];
   for (const o of rows.filter((r) => !r.suspended && r.accountId === card.id)) {
-    const record = (date: DateOnly, amount: Kopeks) => {
+    const record = (date: DateOnly, amount: Kopeks, planned = false) => {
       charges.push({ date, amount: signed(o.kind, amount) });
+      if (o.kind === 'TRANSFER_OUT' && amount)
+        withdrawals.push({ date, amount, planned, kind: o.creditTransfer ? 'TRANSFER' : 'WITHDRAW' });
       if (o.kind === 'TRANSFER_OUT' && t.applies.includes(o.creditTransfer ? 'TRANSFER' : 'WITHDRAW'))
         usage.push({ date, amount });
     };
     for (const p of o.payments) if (p.accountId === card.id) record(toDateOnly(p.date), kopeks(p.amount));
-    if (!o.creditKey?.startsWith(prefix)) record(toDateOnly(o.due), progressOf(o).outstanding);
+    if (!o.creditKey?.startsWith(prefix) || o.payments.length)
+      record(toDateOnly(o.due), progressOf(o).outstanding, true);
   }
   const draws = [];
   const schedule = t.draws
@@ -95,7 +104,7 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
     const destination = await tx.account.findFirst({
       where: {
         id: d.destination,
-        type: { portfolioId, base: { notIn: ['CREDIT', 'LOAN', 'BROKERAGE'] } },
+        type: { portfolioId, base: { notIn: ['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'] } },
         archivedOn: null,
       },
     });
@@ -112,6 +121,7 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
     if (blocked) continue;
     keep.add(creditKey);
     charges.push({ date, amount: kopeks(-(value as bigint) - (fee as bigint)) });
+    withdrawals.push({ date, amount: value, planned: true, kind: 'WITHDRAW' });
     if (t.applies.includes('WITHDRAW')) usage.push({ date, amount: value });
     const group = old?.group ?? randomUUID();
     const common = {
@@ -163,8 +173,10 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
       writes.add(async (tx) => {
         await tx.operation.updateMany({ where: { group: o.group }, data: { suspended: true } });
       });
-  const { used, free, next } = allowance(t, toDateOnly(today()), usage);
+  const { fee, interest } = withdrawalUsage(t, toDateOnly(now), withdrawals);
+  const { used, free, next } = fee;
   const report: DrawsReport = {
+    withdrawalUsage: { fee: amounts(fee), interest: interest ? amounts(interest) : null },
     draws,
     usage: { used: String(used), free: String(free), next, exceeded: used > BigInt(t.cap) },
     links: payments.map((o) => ({ group: o.group, date: o.due, amount: String(o.amount) })),
@@ -179,7 +191,10 @@ export async function validateDraws(tx: Tx, portfolioId: string, id: string, t: 
         where: { portfolioId, group: d.group, accountId: id, transfer: 'REPAY', kind: 'TRANSFER_IN' },
       })) ||
       !(await tx.account.findFirst({
-        where: { id: d.destination, type: { portfolioId, base: { notIn: ['LOAN', 'CREDIT', 'BROKERAGE'] } } },
+        where: {
+          id: d.destination,
+          type: { portfolioId, base: { notIn: ['LOAN', 'CREDIT', 'BROKERAGE', 'RECEIVABLE'] } },
+        },
       }))
     )
       throw new BadRequestException();

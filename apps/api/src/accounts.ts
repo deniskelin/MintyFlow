@@ -136,7 +136,12 @@ export class AccountsController {
     const opening = dateOnly(body.opening ?? '');
     const balance = amount(body.balance ?? '');
     const limit = body.limit === undefined ? 0n : amount(body.limit);
-    if (limit < 0n || (type.base !== 'CREDIT' && limit !== 0n) || (type.base === 'LOAN' && balance > 0n))
+    if (
+      limit < 0n ||
+      (type.base !== 'CREDIT' && limit !== 0n) ||
+      (type.base === 'LOAN' && balance > 0n) ||
+      (type.base === 'RECEIVABLE' && balance < 0n)
+    )
       throw new BadRequestException();
     await tx.account.create({
       data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },

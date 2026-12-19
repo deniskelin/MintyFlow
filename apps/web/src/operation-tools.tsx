@@ -1,3 +1,4 @@
+import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
@@ -39,11 +40,15 @@ export function splitValues(form: FormData, total: string) {
 export function Classification({
   item,
   seed,
+  done,
   recurring = false,
+  children,
 }: {
   item: Portfolio;
   seed?: Seed | undefined;
+  done: boolean;
   recurring?: boolean | undefined;
+  children: React.ReactNode;
 }) {
   const [count, resize] = useState(seed?.splits.length ?? 0);
   const categories = item.categories.filter((c) => !c.archived);
@@ -100,15 +105,20 @@ export function Classification({
           </button>
         </div>
       )}
-      {!recurring && categories.length > Math.max(1, count) && count < 50 && (
-        <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>
-          {count ? ru.addSplit : ru.split}
-        </button>
-      )}
-      <label>
-        {ru.tags}
-        <input name="tags" defaultValue={seed?.tags.join(', ')} />
-      </label>
+      <FormSection
+        title={[ru.formOptions, recurring ? ru.repeat : done ? ru.performed : null].filter(Boolean).join(' · ')}
+      >
+        {!recurring && categories.length > Math.max(1, count) && count < 50 && (
+          <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>
+            {count ? ru.addSplit : ru.split}
+          </button>
+        )}
+        <label>
+          {ru.tags}
+          <input name="tags" defaultValue={seed?.tags.join(', ')} />
+        </label>
+        {children}
+      </FormSection>
     </>
   );
 }
@@ -191,7 +201,9 @@ export function Batch({
   const [error, report] = useState('');
   const pending = rows.filter((r) => !r.actual);
   const accounts = item.accounts.filter(
-    (a) => !a.archivedOn && !['BROKERAGE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
+    (a) =>
+      !a.archivedOn &&
+      !['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

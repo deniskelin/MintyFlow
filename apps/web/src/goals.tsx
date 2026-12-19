@@ -1,3 +1,4 @@
+import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { GoalContribution, GoalView, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
@@ -200,21 +201,23 @@ export function Goals({ item }: { item: Portfolio }) {
                     </small>
                   </div>
                   {writable && (
-                    <div className="goal-actions">
-                      <button className="plain" type="button" disabled={busy} onClick={() => startEdit(goal)}>
-                        {text.edit}
-                      </button>
-                      <button
-                        className="plain"
-                        type="button"
-                        disabled={busy}
-                        aria-label={text.remove}
-                        title={text.remove}
-                        onClick={() => void remove(goal)}
-                      >
-                        ×
-                      </button>
-                    </div>
+                    <FormSection actions>
+                      <div className="goal-actions">
+                        <button className="plain" type="button" disabled={busy} onClick={() => startEdit(goal)}>
+                          {text.edit}
+                        </button>
+                        <button
+                          className="plain"
+                          type="button"
+                          disabled={busy}
+                          aria-label={text.remove}
+                          title={text.remove}
+                          onClick={() => void remove(goal)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </FormSection>
                   )}
                 </header>
                 <div
@@ -323,56 +326,59 @@ export function Goals({ item }: { item: Portfolio }) {
               ))
             )}
           </fieldset>
-          <fieldset className="goals-contrib-fieldset">
-            <legend>{text.contributions}</legend>
-            {contributions.length === 0 ? (
-              <small>{text.noContributions}</small>
-            ) : (
-              <ul className="goal-contributions-edit">
-                {contributions.map((entry, index) => (
-                  <li key={index}>
-                    <span>
-                      {rubles(entry.amount)} · {dayLabel(entry.date)} · {entry.recurring ? text.monthly : text.once}
-                    </span>
-                    <button
-                      className="plain"
-                      type="button"
-                      aria-label={text.removeContribution}
-                      title={text.removeContribution}
-                      onClick={() => setContributions((current) => current.filter((_, item) => item !== index))}
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="goals-contrib-form">
-              <label>
-                {text.contributionAmount}
-                <input
-                  inputMode="decimal"
-                  value={contribAmount}
-                  onChange={(event) => setContribAmount(event.target.value)}
-                />
-              </label>
-              <label>
-                {text.contributionDate}
-                <input type="date" value={contribDate} onChange={(event) => setContribDate(event.target.value)} />
-              </label>
-              <label className="toggle goals-recurring">
-                <input
-                  type="checkbox"
-                  checked={recurring}
-                  onChange={(event) => setRecurring(event.target.checked)}
-                />
-                {text.recurring}
-              </label>
-              <button className="secondary" type="button" disabled={busy} onClick={addContribution}>
-                {text.addContribution}
-              </button>
-            </div>
-          </fieldset>
+          <FormSection title={text.contributions}>
+            <fieldset className="goals-contrib-fieldset">
+              <legend>{text.contributions}</legend>
+              {contributions.length === 0 ? (
+                <small>{text.noContributions}</small>
+              ) : (
+                <ul className="goal-contributions-edit">
+                  {contributions.map((entry, index) => (
+                    <li key={index}>
+                      <span>
+                        {rubles(entry.amount)} · {dayLabel(entry.date)} ·{' '}
+                        {entry.recurring ? text.monthly : text.once}
+                      </span>
+                      <button
+                        className="plain"
+                        type="button"
+                        aria-label={text.removeContribution}
+                        title={text.removeContribution}
+                        onClick={() => setContributions((current) => current.filter((_, item) => item !== index))}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="goals-contrib-form">
+                <label>
+                  {text.contributionAmount}
+                  <input
+                    inputMode="decimal"
+                    value={contribAmount}
+                    onChange={(event) => setContribAmount(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {text.contributionDate}
+                  <input type="date" value={contribDate} onChange={(event) => setContribDate(event.target.value)} />
+                </label>
+                <label className="toggle goals-recurring">
+                  <input
+                    type="checkbox"
+                    checked={recurring}
+                    onChange={(event) => setRecurring(event.target.checked)}
+                  />
+                  {text.recurring}
+                </label>
+                <button className="secondary" type="button" disabled={busy} onClick={addContribution}>
+                  {text.addContribution}
+                </button>
+              </div>
+            </fieldset>
+          </FormSection>
           <div className="goals-form-actions">
             <button type="submit" disabled={busy}>
               {text.save}

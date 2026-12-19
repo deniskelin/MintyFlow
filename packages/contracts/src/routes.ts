@@ -118,6 +118,8 @@ import {
 import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
 import { goalListQuerySchema, goalSaveInputSchema, goalViewListSchema, planGoalSchema } from './goals.js';
 import {
+  preferencesInputSchema,
+  preferencesResponseSchema,
   adminRoleInputSchema,
   adminUsersSchema,
   dangerActionInputSchema,
@@ -169,6 +171,13 @@ const archiveLifecycleInput = lifecycleInputSchema.extend({
 const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
   { method: 'GET', path: '/api/health', response: healthSchema },
 
+  { method: 'GET', path: '/api/auth/preferences', response: preferencesResponseSchema },
+  {
+    method: 'POST',
+    path: '/api/auth/preferences',
+    body: preferencesInputSchema,
+    response: preferencesResponseSchema,
+  },
   { method: 'GET', path: '/api/auth/session', response: sessionSchema },
   { method: 'POST', path: '/api/auth/register', body: registerInputSchema, response: registerResponseSchema },
   { method: 'POST', path: '/api/auth/login', body: loginInputSchema, response: grantSchema },

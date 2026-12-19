@@ -13,6 +13,7 @@ import {
 import { kopeks, toDateOnly, type Envelope as CoreEnvelope } from '@mintyflow/core';
 import { envelopeSaveInputSchema, type Envelope } from '@mintyflow/contracts';
 import { Access, AuthGuard } from './access.js';
+import { audit } from './audit.js';
 import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -100,6 +101,14 @@ export class EnvelopesController {
             data: { portfolioId, categoryId, month, amount },
             select: envelopeSelect,
           });
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: existing ? 'envelope.update' : 'envelope.create',
+        portfolioIds: [portfolioId],
+        entityId: row.id,
+        metadata: { month },
+      });
       return presentEnvelope(row);
     });
   }
@@ -116,6 +125,13 @@ export class EnvelopesController {
       await writable(tx, portfolioId, userId);
       const result = await tx.budgetEnvelope.deleteMany({ where: { id, portfolioId } });
       if (!result.count) throw new NotFoundException();
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'envelope.remove',
+        portfolioIds: [portfolioId],
+        entityId: id,
+      });
     });
   }
 }

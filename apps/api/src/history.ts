@@ -123,52 +123,64 @@ export class HistoryController {
       return uuid;
     });
     if (new Set(ids).size !== ids.length) throw new BadRequestException();
-    await writePortfolios(this.db, async (tx) => {
-      const where = { portfolioId, suspended: false, id: { in: ids } };
-      const links = await tx.operation.findMany({ where, select: { group: true } });
-      const groups = links.flatMap((o) => (o.group ? [o.group] : []));
-      await lockGroups(tx, portfolioId, groups, userId);
-      const now = new Date();
-      const selected = await tx.operation.findMany({ where });
-      if (selected.length !== ids.length) throw new NotFoundException();
-      if (selected.some((o) => (restore ? !o.purgeAt || o.purgeAt <= now : !!o.purgeAt)))
-        throw new ConflictException();
-      const affected = await tx.operation.findMany({
-        where: restore
-          ? { trashId: { in: selected.map((o) => o.trashId!) }, purgeAt: { gt: now } }
-          : { purgeAt: null, OR: [where, { group: { in: groups } }, { portfolioId, sourceId: { in: ids } }] },
-        include: { account: byAccount, payments: { select: { account: byAccount } } },
-      });
-      if (
-        !affected.length ||
-        affected.some(
-          (o) =>
-            o.payments.some((p) => p.account.archivedOn) ||
-            (restore && o.account?.archivedOn && !o.closed && !o.cancelled),
-        )
-      )
-        throw new ConflictException();
-      const purgeAt = new Date(now.getTime() + 30 * 86400000);
-      // Каждый перевод и каждая покупка с возвратами восстанавливаются как единое целое.
-      const units = new Map<string, string[]>();
-      for (const op of affected) {
-        const key = op.group ?? (op.sourceId && ids.includes(op.sourceId) ? op.sourceId : op.id);
-        const unit = units.get(key) ?? [];
-        unit.push(op.id);
-        units.set(key, unit);
-      }
-      if (restore) {
-        await tx.operation.updateMany({
-          where: { id: { in: affected.map((o) => o.id) } },
-          data: { trashId: null, purgeAt: null },
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        const where = { portfolioId, suspended: false, id: { in: ids } };
+        const links = await tx.operation.findMany({ where, select: { group: true } });
+        const groups = links.flatMap((o) => (o.group ? [o.group] : []));
+        await lockGroups(tx, portfolioId, groups, userId);
+        const now = new Date();
+        const selected = await tx.operation.findMany({ where });
+        if (selected.length !== ids.length) throw new NotFoundException();
+        if (selected.some((o) => (restore ? !o.purgeAt || o.purgeAt <= now : !!o.purgeAt)))
+          throw new ConflictException();
+        const affected = await tx.operation.findMany({
+          where: restore
+            ? { trashId: { in: selected.map((o) => o.trashId!) }, purgeAt: { gt: now } }
+            : { purgeAt: null, OR: [where, { group: { in: groups } }, { portfolioId, sourceId: { in: ids } }] },
+          include: { account: byAccount, payments: { select: { account: byAccount } } },
         });
-        for (const source of new Set(affected.flatMap((o) => (o.sourceId ? [o.sourceId] : []))))
-          await verifyRefunds(tx, source);
-      } else {
-        for (const unit of units.values())
-          await tx.operation.updateMany({ where: { id: { in: unit } }, data: { trashId: randomUUID(), purgeAt } });
-      }
-    });
+        if (
+          !affected.length ||
+          affected.some(
+            (o) =>
+              o.payments.some((p) => p.account.archivedOn) ||
+              (restore && o.account?.archivedOn && !o.closed && !o.cancelled),
+          )
+        )
+          throw new ConflictException();
+        const purgeAt = new Date(now.getTime() + 30 * 86400000);
+        // Каждый перевод и каждая покупка с возвратами восстанавливаются как единое целое.
+        const units = new Map<string, string[]>();
+        for (const op of affected) {
+          const key = op.group ?? (op.sourceId && ids.includes(op.sourceId) ? op.sourceId : op.id);
+          const unit = units.get(key) ?? [];
+          unit.push(op.id);
+          units.set(key, unit);
+        }
+        if (restore) {
+          await tx.operation.updateMany({
+            where: { id: { in: affected.map((o) => o.id) } },
+            data: { trashId: null, purgeAt: null },
+          });
+          for (const source of new Set(affected.flatMap((o) => (o.sourceId ? [o.sourceId] : []))))
+            await verifyRefunds(tx, source);
+        } else {
+          for (const unit of units.values())
+            await tx.operation.updateMany({
+              where: { id: { in: unit } },
+              data: { trashId: randomUUID(), purgeAt },
+            });
+        }
+      },
+      {
+        actorId: userId,
+        category: 'operations',
+        action: restore ? 'operation.restore' : 'operation.trash',
+        metadata: { count: ids.length },
+      },
+    );
   }
 
   @Post('accounts/:id/reconcile')
@@ -185,36 +197,47 @@ export class HistoryController {
     if (!/^-?\d{1,18}$/.test(text) || comment.length > 2000 || comment.includes('\0'))
       throw new BadRequestException();
     const balance = BigInt(text);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      const account = await tx.account.findFirst({
-        where: { id, archivedOn: null, type: { portfolioId } },
-        include: { type: true },
-      });
-      if (!account) throw new NotFoundException();
-      if (account.opening > date || (account.type.base === 'LOAN' && balance > 0n)) throw new BadRequestException();
-      const current = await balanceAt(tx, account, date);
-      if (String(current) !== body.expected) throw new ConflictException();
-      const delta = balance - current;
-      if (!delta) throw new BadRequestException();
-      const amount = delta > 0n ? delta : -delta;
-      return tx.operation.create({
-        data: {
-          portfolioId,
-          authorId,
-          kind: delta > 0n ? 'ADJUST_UP' : 'ADJUST_DOWN',
-          name: '',
-          comment,
-          amount,
-          planned: date,
-          due: date,
-          closed: true,
-          accountId: id,
-          payments: { create: { authorId, date, amount, accountId: id } },
-        },
-        select: { id: true },
-      });
-    });
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, authorId);
+        const account = await tx.account.findFirst({
+          where: { id, archivedOn: null, type: { portfolioId } },
+          include: { type: true },
+        });
+        if (!account) throw new NotFoundException();
+        if (account.opening > date || (account.type.base === 'LOAN' && balance > 0n))
+          throw new BadRequestException();
+        const current = await balanceAt(tx, account, date);
+        if (String(current) !== body.expected) throw new ConflictException();
+        const delta = balance - current;
+        if (!delta) throw new BadRequestException();
+        const amount = delta > 0n ? delta : -delta;
+        return tx.operation.create({
+          data: {
+            portfolioId,
+            authorId,
+            kind: delta > 0n ? 'ADJUST_UP' : 'ADJUST_DOWN',
+            name: '',
+            comment,
+            amount,
+            planned: date,
+            due: date,
+            closed: true,
+            accountId: id,
+            payments: { create: { authorId, date, amount, accountId: id } },
+          },
+          select: { id: true },
+        });
+      },
+      {
+        actorId: authorId,
+        category: 'accounts',
+        action: 'account.reconcile',
+        entityId: id,
+        metadata: (result) => ({ operationId: result.id }),
+      },
+    );
   }
 
   @Post('accounts/:id/archive')
@@ -228,84 +251,94 @@ export class HistoryController {
     const { userId } = await this.access.require(cookie);
     const restore = body.action === 'RESTORE';
     if (!restore && body.action !== 'ARCHIVE') throw new BadRequestException();
-    await writePortfolios(this.db, async (tx) => {
-      const where = {
-        portfolioId,
-        accountId: id,
-        suspended: false,
-        closed: false,
-        cancelled: false,
-        purgeAt: null,
-      };
-      const links = await tx.operation.findMany({ where, select: { group: true } });
-      const groups = links.flatMap((o) => (o.group ? [o.group] : []));
-      await lockGroups(tx, portfolioId, groups, userId);
-      const account = await tx.account.findFirst({ where: { id, type: { portfolioId } } });
-      if (!account) throw new NotFoundException();
-      if (!!account.archivedOn !== restore) throw new ConflictException();
-      if (restore) {
-        await tx.account.update({ where: { id }, data: { archivedOn: null } });
-        return;
-      }
-      const date = dateOnly(field(body, 'date'));
-      if (
-        date < account.opening ||
-        (await balanceAt(tx, account, date)) !== 0n ||
-        (await tx.payment.findFirst({
-          where: { accountId: id, operation: { purgeAt: null }, date: { gt: date } },
-        }))
-      )
-        throw new ConflictException();
-      const plans = await tx.operation.findMany({ where });
-      const decisions: unknown[] = Array.isArray(body.plans) ? (body.plans as unknown[]) : [];
-      const keys = new Set(plans.map((o) => o.group ?? o.id));
-      if (keys.size !== decisions.length || plans.some((o) => o.group && !groups.includes(o.group)))
-        throw new ConflictException();
-      for (const key of keys) {
-        const choice = decisions.find((d) => !!d && typeof d === 'object' && (d as { id?: unknown }).id === key) as
-          Record<string, unknown> | undefined;
-        if (!choice) throw new ConflictException();
-        const plan = plans.find((o) => (o.group ?? o.id) === key)!;
-        const target = plan.group ? { group: plan.group } : { id: plan.id };
-        if (choice.action === 'CANCEL') {
-          await tx.operation.updateMany({ where: { ...target, closed: false }, data: { cancelled: true } });
-          continue;
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        const where = {
+          portfolioId,
+          accountId: id,
+          suspended: false,
+          closed: false,
+          cancelled: false,
+          purgeAt: null,
+        };
+        const links = await tx.operation.findMany({ where, select: { group: true } });
+        const groups = links.flatMap((o) => (o.group ? [o.group] : []));
+        await lockGroups(tx, portfolioId, groups, userId);
+        const account = await tx.account.findFirst({ where: { id, type: { portfolioId } } });
+        if (!account) throw new NotFoundException();
+        if (!!account.archivedOn !== restore) throw new ConflictException();
+        if (restore) {
+          await tx.account.update({ where: { id }, data: { archivedOn: null } });
+          return;
         }
-        let accountId: string | null = null;
-        if (choice.action === 'MOVE') {
-          accountId = reference(choice, 'accountId');
-          if (!accountId || accountId === id) throw new BadRequestException();
-          const dest = await tx.account.findFirst({
-            where: { id: accountId, type: { portfolioId }, archivedOn: null },
-            include: { type: true },
-          });
-          if (
-            !dest ||
-            dest.opening > plan.due ||
-            dest.type.base === 'BROKERAGE' ||
-            (!plan.group && dest.type.base === 'LOAN')
-          )
-            throw new BadRequestException();
-          if (plan.group) {
-            const legs = await tx.operation.findMany({
-              where: { group: plan.group, closed: false, purgeAt: null },
-            });
-            if (!legs.some((l) => l.kind === 'TRANSFER_IN') || !legs.some((l) => l.kind === 'TRANSFER_OUT'))
-              throw new ConflictException();
-            await check(
-              tx,
-              legs.map((l) => ({ ...l, accountId: l.accountId === id ? accountId! : l.accountId! })),
-              userId,
-              plan.due,
-              plan.transfer!,
-              false,
-              false,
-            );
+        const date = dateOnly(field(body, 'date'));
+        if (
+          date < account.opening ||
+          (await balanceAt(tx, account, date)) !== 0n ||
+          (await tx.payment.findFirst({
+            where: { accountId: id, operation: { purgeAt: null }, date: { gt: date } },
+          }))
+        )
+          throw new ConflictException();
+        const plans = await tx.operation.findMany({ where });
+        const decisions: unknown[] = Array.isArray(body.plans) ? (body.plans as unknown[]) : [];
+        const keys = new Set(plans.map((o) => o.group ?? o.id));
+        if (keys.size !== decisions.length || plans.some((o) => o.group && !groups.includes(o.group)))
+          throw new ConflictException();
+        for (const key of keys) {
+          const choice = decisions.find(
+            (d) => !!d && typeof d === 'object' && (d as { id?: unknown }).id === key,
+          ) as Record<string, unknown> | undefined;
+          if (!choice) throw new ConflictException();
+          const plan = plans.find((o) => (o.group ?? o.id) === key)!;
+          const target = plan.group ? { group: plan.group } : { id: plan.id };
+          if (choice.action === 'CANCEL') {
+            await tx.operation.updateMany({ where: { ...target, closed: false }, data: { cancelled: true } });
+            continue;
           }
-        } else if (choice.action !== 'UNASSIGN' || plan.group) throw new BadRequestException();
-        await tx.operation.updateMany({ where: { ...where, ...target }, data: { accountId } });
-      }
-      await tx.account.update({ where: { id }, data: { archivedOn: date } });
-    });
+          let accountId: string | null = null;
+          if (choice.action === 'MOVE') {
+            accountId = reference(choice, 'accountId');
+            if (!accountId || accountId === id) throw new BadRequestException();
+            const dest = await tx.account.findFirst({
+              where: { id: accountId, type: { portfolioId }, archivedOn: null },
+              include: { type: true },
+            });
+            if (
+              !dest ||
+              dest.opening > plan.due ||
+              dest.type.base === 'BROKERAGE' ||
+              (!plan.group && dest.type.base === 'LOAN')
+            )
+              throw new BadRequestException();
+            if (plan.group) {
+              const legs = await tx.operation.findMany({
+                where: { group: plan.group, closed: false, purgeAt: null },
+              });
+              if (!legs.some((l) => l.kind === 'TRANSFER_IN') || !legs.some((l) => l.kind === 'TRANSFER_OUT'))
+                throw new ConflictException();
+              await check(
+                tx,
+                legs.map((l) => ({ ...l, accountId: l.accountId === id ? accountId! : l.accountId! })),
+                userId,
+                plan.due,
+                plan.transfer!,
+                false,
+                false,
+              );
+            }
+          } else if (choice.action !== 'UNASSIGN' || plan.group) throw new BadRequestException();
+          await tx.operation.updateMany({ where: { ...where, ...target }, data: { accountId } });
+        }
+        await tx.account.update({ where: { id }, data: { archivedOn: date } });
+      },
+      {
+        actorId: userId,
+        category: 'accounts',
+        action: restore ? 'account.restore' : 'account.archive',
+        entityId: id,
+      },
+    );
   }
 }

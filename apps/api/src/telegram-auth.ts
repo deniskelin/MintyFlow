@@ -3,17 +3,20 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   GoneException,
   Headers,
   HttpCode,
   Post,
+  Req,
   Res,
   ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { audit, clientOf } from './audit.js';
 import { Access, AuthGuard, field, tokenHash, validatePassword } from './access.js';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
@@ -115,6 +118,7 @@ export class TelegramAuthController {
   async status(
     @Body() body: unknown,
     @Headers('cookie') cookie: string | undefined,
+    @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     const raw = field(body, 'token');
@@ -124,6 +128,12 @@ export class TelegramAuthController {
     const request = await this.db.telegramLoginRequest.findUnique({ where: { tokenHash: hash } });
     if (!request || request.expiresAt <= now) return { status: 'expired' };
     if (request.status === 'PENDING') return { status: 'pending' };
+    if (request.status === 'BLOCKED') {
+      const owner = request.userId
+        ? await this.db.user.findUnique({ where: { id: request.userId }, select: { blockReason: true } })
+        : null;
+      return { status: 'blocked', reason: owner?.blockReason ?? '' };
+    }
     if (request.status !== 'APPROVED') return { status: 'expired' };
     const consumed = await this.db.telegramLoginRequest.updateMany({
       where: { tokenHash: hash, status: 'APPROVED', consumedAt: null, expiresAt: { gt: now } },
@@ -132,7 +142,25 @@ export class TelegramAuthController {
     if (!consumed.count) return { status: 'expired' };
     const user = request.userId ? await this.db.user.findUnique({ where: { id: request.userId } }) : null;
     if (!user) throw new UnauthorizedException();
-    return { status: 'approved', ...(await this.access.grant(user, response, cookie)) };
+    const client = clientOf(req);
+    if (user.status === 'BLOCKED') {
+      await audit(this.db, {
+        targetUserId: user.id,
+        category: 'auth',
+        action: 'auth.login',
+        result: 'DENIED',
+        metadata: { method: 'telegram_bot', blocked: true },
+        client,
+      });
+      throw new ForbiddenException({ code: 'blocked', reason: user.blockReason ?? '' });
+    }
+    const granted = await this.access.grant(user, response, cookie, {
+      category: 'auth',
+      action: 'auth.login',
+      metadata: { method: 'telegram_bot' },
+      client,
+    });
+    return { status: 'approved', ...granted };
   }
 
   @Post('telegram/webapp')
@@ -140,6 +168,7 @@ export class TelegramAuthController {
   async webapp(
     @Body() body: unknown,
     @Headers('cookie') cookie: string | undefined,
+    @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     const who = telegramUser(
@@ -147,14 +176,32 @@ export class TelegramAuthController {
     );
     const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const account = await this.db.telegramAccount.findUnique({ where: { telegramId: who.telegramId } });
+    const client = clientOf(req);
     if (account) {
       const user = await this.db.user.findUnique({ where: { id: account.userId } });
       if (!user) throw new UnauthorizedException();
+      const now = new Date();
       await this.db.telegramAccount.update({
         where: { telegramId: who.telegramId },
-        data: { lastSeenAt: new Date() },
+        data: { lastSeenAt: now, botState: 'OK', lastBotError: null, lastBotCheckAt: now },
       });
-      return await this.access.grant(user, response, cookie);
+      if (user.status === 'BLOCKED') {
+        await audit(this.db, {
+          targetUserId: user.id,
+          category: 'auth',
+          action: 'auth.login',
+          result: 'DENIED',
+          metadata: { method: 'telegram_webapp', blocked: true },
+          client,
+        });
+        throw new ForbiddenException({ code: 'blocked', reason: user.blockReason ?? '' });
+      }
+      return this.access.grant(user, response, cookie, {
+        category: 'auth',
+        action: 'auth.login',
+        metadata: { method: 'telegram_webapp' },
+        client,
+      });
     }
     if (input.create !== true) {
       const installation = await this.db.installation.findUnique({ where: { id: 1 } });
@@ -170,7 +217,8 @@ export class TelegramAuthController {
       const [installation] = await tx.$queryRaw<{ initialized: boolean; registrationOpen: boolean }[]>`
         SELECT "initialized", "registrationOpen" FROM "Installation" WHERE id = 1 FOR UPDATE
       `;
-      if (!installation?.registrationOpen && !invite) throw new ConflictException();
+      if (!installation) throw new ConflictException();
+      if (!installation.registrationOpen && !invite) throw new ConflictException();
       if (
         invite &&
         !(await tx.invitation.count({ where: { tokenHash: tokenHash(invite), expiresAt: { gt: new Date() } } }))
@@ -196,14 +244,27 @@ export class TelegramAuthController {
       });
       await tx.telegramSettings.create({ data: { userId: created.id, enabled: false } });
       if (invite) await join(tx, created.id, invite);
+      await audit(tx, {
+        actorId: created.id,
+        targetUserId: created.id,
+        category: 'auth',
+        action: 'auth.register',
+        metadata: { method: 'telegram', invited: !!invite, admin: created.isAdmin },
+        client,
+      });
       return created;
     });
-    return await this.access.grant(user, response, cookie);
+    return this.access.grant(user, response, cookie, {
+      category: 'auth',
+      action: 'auth.login',
+      metadata: { method: 'telegram_webapp' },
+      client,
+    });
   }
 
   @Post('credentials')
   @HttpCode(200)
-  async credentials(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async credentials(@Headers('cookie') cookie: string, @Body() body: unknown, @Req() req: Request) {
     const session = await this.access.require(cookie);
     if (session.user.email || session.user.passwordHash)
       throw new ConflictException('У аккаунта уже есть email и пароль.');
@@ -211,18 +272,25 @@ export class TelegramAuthController {
     this.access.limit('credentials:' + session.userId);
     const passwordHash = await hashPassword(password);
     try {
-      const user = await this.db.$transaction(async (tx) => {
+      return await this.db.$transaction(async (tx) => {
         const updated = await tx.user.updateMany({
           where: { id: session.userId, email: null, passwordHash: null },
           data: { email, passwordHash },
         });
         if (!updated.count) throw new ConflictException('У аккаунта уже есть email и пароль.');
-        return tx.user.findUniqueOrThrow({
+        await audit(tx, {
+          actorId: session.userId,
+          targetUserId: session.userId,
+          category: 'security',
+          action: 'account.credentials',
+          client: clientOf(req),
+        });
+        const user = await tx.user.findUniqueOrThrow({
           where: { id: session.userId },
           select: { id: true, email: true, isAdmin: true, timezone: true },
         });
+        return { user };
       });
-      return { user };
     } catch (error) {
       if (error instanceof ConflictException) throw error;
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')

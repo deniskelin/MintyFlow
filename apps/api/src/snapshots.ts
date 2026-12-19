@@ -331,40 +331,49 @@ export class SnapshotsController {
     const { userId } = await this.access.require(cookie);
     const today = dateOnly(field(body, 'today'));
     const name = snapshotName(body, today);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      await actualizePlan(tx, portfolioId);
-      const item = await tx.portfolio.findUnique({
-        where: { id: portfolioId },
-        select: {
-          minimum: true,
-          types: typeQuery,
-          operations: operationQuery,
-          envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
-        },
-      });
-      if (!item) throw new NotFoundException();
-      const accounts = item.types.flatMap((type) =>
-        type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
-      );
-      const operations = item.operations.map(coreOperation);
-      const minimum = kopeks(item.minimum);
-      const plan = buildPlan(accounts, operations, minimum, item.envelopes);
-      const forecast = buildForecast(accounts, operations, today, coreEnvelopes(item.envelopes));
-      const row = await tx.planSnapshot.create({
-        data: {
-          portfolioId,
-          authorId: userId,
-          name,
-          asOf: today,
-          through: forecast.through,
-          plan,
-          forecast,
-        },
-        select: summarySelect,
-      });
-      return present(row);
-    });
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        await actualizePlan(tx, portfolioId);
+        const item = await tx.portfolio.findUnique({
+          where: { id: portfolioId },
+          select: {
+            minimum: true,
+            types: typeQuery,
+            operations: operationQuery,
+            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+          },
+        });
+        if (!item) throw new NotFoundException();
+        const accounts = item.types.flatMap((type) =>
+          type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
+        );
+        const operations = item.operations.map(coreOperation);
+        const minimum = kopeks(item.minimum);
+        const plan = buildPlan(accounts, operations, minimum, item.envelopes);
+        const forecast = buildForecast(accounts, operations, today, coreEnvelopes(item.envelopes));
+        const row = await tx.planSnapshot.create({
+          data: {
+            portfolioId,
+            authorId: userId,
+            name,
+            asOf: today,
+            through: forecast.through,
+            plan,
+            forecast,
+          },
+          select: summarySelect,
+        });
+        return present(row);
+      },
+      {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'snapshot.create',
+        entityId: (result) => result.id,
+      },
+    );
   }
 
   @Get(':id/compare')
@@ -536,10 +545,19 @@ export class SnapshotsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     const { userId } = await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const result = await tx.planSnapshot.deleteMany({ where: { id, portfolioId } });
-      if (!result.count) throw new NotFoundException();
-    });
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        const result = await tx.planSnapshot.deleteMany({ where: { id, portfolioId } });
+        if (!result.count) throw new NotFoundException();
+      },
+      {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'snapshot.remove',
+        entityId: id,
+      },
+    );
   }
 }

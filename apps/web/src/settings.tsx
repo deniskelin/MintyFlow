@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
 import { CredentialsForm } from './credentials-form';
-import { AdminSettings } from './admin-settings';
+import { ActivityLog, AdminPanel } from './admin';
 import { DangerZone } from './danger-zone';
 import { Devices } from './devices';
 import { useInstall } from './install';
@@ -12,7 +12,7 @@ import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
 import './settings.css';
 
-type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'admin' | 'danger';
+export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'activity' | 'app' | 'admin' | 'danger';
 
 type SettingsUser = {
   id: string;
@@ -131,6 +131,7 @@ function AccountSection({
 
 export function Settings({
   user,
+  initialSection,
   trust,
   busy,
   error,
@@ -142,6 +143,7 @@ export function Settings({
   children,
 }: {
   user: SettingsUser;
+  initialSection?: Section | undefined;
   trust: boolean;
   busy: boolean;
   error: string;
@@ -153,7 +155,9 @@ export function Settings({
   children: ReactNode;
 }) {
   const install = useInstall();
-  const [section, setSection] = useState<Section | null>(() => (mobileLayout() ? null : 'account'));
+  const [section, setSection] = useState<Section | null>(
+    () => initialSection ?? (mobileLayout() ? null : 'account'),
+  );
   const [credentials, setCredentials] = useState(false);
 
   useEffect(() => {
@@ -165,6 +169,7 @@ export function Settings({
     { key: 'security', label: ru.security },
     { key: 'devices', label: ru.devices },
     { key: 'telegram', label: ru.telegram },
+    { key: 'activity', label: ru.adminPanel.myActions },
     { key: 'app', label: ru.settingsApp },
     ...(user.isAdmin ? [{ key: 'admin' as const, label: ru.settingsAdmin }] : []),
     { key: 'danger', label: ru.dangerZone },
@@ -229,8 +234,10 @@ export function Settings({
         {children}
       </section>
     );
+  } else if (section === 'activity') {
+    content = <ActivityLog userId={user.id} />;
   } else if (section === 'admin') {
-    content = <AdminSettings currentUserId={user.id} refreshSession={refresh} />;
+    content = <AdminPanel currentUserId={user.id} />;
   } else {
     content = <DangerZone onClose={onClose} onDeleted={onDeleted} />;
   }

@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { tokenHash } from './access.js';
+import { audit } from './audit.js';
 import { Database } from './database.js';
 import { progressOf } from './core-adapters.js';
 import { accountFor } from './operations.js';
@@ -112,17 +113,24 @@ export class TelegramInternalController {
         FOR UPDATE
       `;
       if (!record) return { ok: false, code: 'expired' };
+      const owner = await tx.user.findUnique({
+        where: { id: record.userId },
+        select: { status: true, blockReason: true },
+      });
+      if (!owner) return { ok: false, code: 'expired' };
+      if (owner.status === 'BLOCKED') return { ok: false, code: 'blocked', reason: owner.blockReason ?? '' };
       const byTelegram = await tx.telegramAccount.findUnique({ where: { telegramId } });
       if (byTelegram && byTelegram.userId !== record.userId) return { ok: false, code: 'taken' };
       const byUser = await tx.telegramAccount.findUnique({ where: { userId: record.userId } });
+      const bot = { botState: 'OK' as const, lastBotError: null, lastBotCheckAt: now };
       if (byUser) {
         await tx.telegramAccount.update({
           where: { userId: record.userId },
-          data: { telegramId, chatId, username, firstName, lastSeenAt: now },
+          data: { telegramId, chatId, username, firstName, lastSeenAt: now, ...bot },
         });
       } else {
         await tx.telegramAccount.create({
-          data: { userId: record.userId, telegramId, chatId, username, firstName, lastSeenAt: now },
+          data: { userId: record.userId, telegramId, chatId, username, firstName, lastSeenAt: now, ...bot },
         });
       }
       await tx.telegramLinkToken.update({
@@ -133,6 +141,13 @@ export class TelegramInternalController {
       await tx.telegramLinkToken.deleteMany({ where: { userId: record.userId } });
       // Сообщения старому чату больше не отправляем.
       await tx.telegramDelivery.deleteMany({ where: { userId: record.userId, status: { not: 'SENT' } } });
+      await audit(tx, {
+        actorId: record.userId,
+        targetUserId: record.userId,
+        category: 'telegram',
+        action: 'telegram.link',
+        metadata: { telegramId },
+      });
       return { ok: true };
     });
   }
@@ -158,7 +173,22 @@ export class TelegramInternalController {
         return { ok: false, code: 'expired' };
       const account = await tx.telegramAccount.findUnique({ where: { telegramId } });
       if (!account) return { ok: false, code: 'not_linked' };
-      await tx.telegramAccount.update({ where: { telegramId }, data: { lastSeenAt: now } });
+      const owner = await tx.user.findUnique({
+        where: { id: account.userId },
+        select: { status: true, blockReason: true },
+      });
+      if (!owner) return { ok: false, code: 'expired' };
+      if (owner.status === 'BLOCKED') {
+        await tx.telegramLoginRequest.update({
+          where: { tokenHash: hash },
+          data: { status: 'BLOCKED', userId: account.userId, approvedAt: now },
+        });
+        return { ok: false, code: 'blocked', reason: owner.blockReason ?? '' };
+      }
+      await tx.telegramAccount.update({
+        where: { telegramId },
+        data: { lastSeenAt: now, botState: 'OK', lastBotError: null, lastBotCheckAt: now },
+      });
       await tx.telegramLoginRequest.update({
         where: { tokenHash: hash },
         data: { status: 'APPROVED', userId: account.userId, approvedAt: now },
@@ -184,8 +214,14 @@ export class TelegramInternalController {
     if (!delivery) return { ok: false, message: 'Уведомление уже обработано или устарело.' };
     const user = await this.db.user.findUnique({
       where: { id: account.userId },
-      select: { timezone: true },
+      select: { timezone: true, status: true, blockReason: true },
     });
+    if (user?.status === 'BLOCKED') {
+      return {
+        ok: false,
+        message: `Аккаунт заблокирован администратором.${user.blockReason ? ` Причина: ${user.blockReason}` : ''}`,
+      };
+    }
     const day = todayIn(user?.timezone ?? 'Europe/Moscow', new Date());
     if (action === 'SNOOZE') {
       const until = nextDay(day);
@@ -264,15 +300,20 @@ export class TelegramInternalController {
     const telegramId = digits(input.telegramId);
     const account = await this.db.telegramAccount.findUnique({
       where: { telegramId },
-      include: { user: { select: { email: true, telegramSettings: true } } },
+      include: {
+        user: { select: { email: true, status: true, blockReason: true, telegramSettings: true } },
+      },
     });
     if (!account) return { linked: false };
+    const now = new Date();
     await this.db.telegramAccount.update({
       where: { telegramId },
-      data: { lastSeenAt: new Date() },
+      data: { lastSeenAt: now, botState: 'OK', lastBotError: null, lastBotCheckAt: now },
     });
     return {
       linked: true,
+      blocked: account.user.status === 'BLOCKED',
+      ...(account.user.status === 'BLOCKED' ? { blockReason: account.user.blockReason ?? '' } : {}),
       label: account.user.email ?? (account.username ? `@${account.username}` : 'Telegram'),
       notificationsEnabled: account.user.telegramSettings?.enabled ?? false,
     };

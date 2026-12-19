@@ -217,6 +217,12 @@ export class OperationsController {
         return createOperation(tx, portfolioId, authorId, body);
       },
       command,
+      {
+        actorId: authorId,
+        category: 'operations',
+        action: 'operation.create',
+        entityId: (result) => result.id,
+      },
     );
   }
 
@@ -231,57 +237,66 @@ export class OperationsController {
     const first = reference(body, 'first'),
       second = reference(body, 'second');
     if (!first || !second || first === second) throw new BadRequestException();
-    await writePortfolios(this.db, async (tx) => {
-      const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [first, second] } };
-      const links = await tx.operation.findMany({ where, select: { group: true } });
-      const groups = links.flatMap((link) => (link.group ? [link.group] : []));
-      const peers = await tx.operation.findMany({
-        where: { group: { in: groups } },
-        select: { portfolioId: true },
-      });
-      for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
-        await writable(tx, id, userId);
-      const rows = await tx.operation.findMany({
-        where: { ...where, closed: false, cancelled: false, payments: { none: {} } },
-      });
-      const a = rows.find((r) => r.id === first),
-        b = rows.find((r) => r.id === second);
-      if (
-        !a ||
-        !b ||
-        a.due !== b.due ||
-        a.position === b.position ||
-        String(a.position) !== body.firstPosition ||
-        String(b.position) !== body.secondPosition
-      )
-        throw new ConflictException();
-      for (const [row, position] of [
-        [a, b.position],
-        [b, a.position],
-      ] as const) {
-        if (row.group) {
-          const parent = row.creditKey?.split(':draw/')[1];
-          const conflict = await tx.operation.findFirst({
-            where: {
-              portfolioId,
-              due: row.due,
-              purgeAt: null,
-              suspended: false,
-              cancelled: false,
-              OR: [
-                ...(parent ? [{ group: parent, position: { gte: position } }] : []),
-                { creditKey: { endsWith: ':draw/' + row.group }, position: { lte: position } },
-              ],
-            },
-          });
-          if (conflict) throw new ConflictException();
-        }
-        await tx.operation.updateMany({
-          where: row.group ? { group: row.group } : { id: row.id },
-          data: { position },
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [first, second] } };
+        const links = await tx.operation.findMany({ where, select: { group: true } });
+        const groups = links.flatMap((link) => (link.group ? [link.group] : []));
+        const peers = await tx.operation.findMany({
+          where: { group: { in: groups } },
+          select: { portfolioId: true },
         });
-      }
-    });
+        for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
+          await writable(tx, id, userId);
+        const rows = await tx.operation.findMany({
+          where: { ...where, closed: false, cancelled: false, payments: { none: {} } },
+        });
+        const a = rows.find((r) => r.id === first),
+          b = rows.find((r) => r.id === second);
+        if (
+          !a ||
+          !b ||
+          a.due !== b.due ||
+          a.position === b.position ||
+          String(a.position) !== body.firstPosition ||
+          String(b.position) !== body.secondPosition
+        )
+          throw new ConflictException();
+        for (const [row, position] of [
+          [a, b.position],
+          [b, a.position],
+        ] as const) {
+          if (row.group) {
+            const parent = row.creditKey?.split(':draw/')[1];
+            const conflict = await tx.operation.findFirst({
+              where: {
+                portfolioId,
+                due: row.due,
+                purgeAt: null,
+                suspended: false,
+                cancelled: false,
+                OR: [
+                  ...(parent ? [{ group: parent, position: { gte: position } }] : []),
+                  { creditKey: { endsWith: ':draw/' + row.group }, position: { lte: position } },
+                ],
+              },
+            });
+            if (conflict) throw new ConflictException();
+          }
+          await tx.operation.updateMany({
+            where: row.group ? { group: row.group } : { id: row.id },
+            data: { position },
+          });
+        }
+      },
+      {
+        actorId: userId,
+        category: 'operations',
+        action: 'operation.order',
+        metadata: { first, second },
+      },
+    );
   }
 
   @Post(':id/confirm')
@@ -323,6 +338,12 @@ export class OperationsController {
         });
       },
       command,
+      {
+        actorId: authorId,
+        category: 'operations',
+        action: 'operation.confirm',
+        entityId: id,
+      },
     );
   }
 
@@ -356,6 +377,7 @@ export class OperationsController {
         await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
       },
       command,
+      { actorId: userId, category: 'operations', action: 'operation.cancel', entityId: id },
     );
   }
 
@@ -416,6 +438,13 @@ export class OperationsController {
         });
       },
       command,
+      {
+        actorId: authorId,
+        category: 'operations',
+        action: 'operation.refund',
+        entityId: id,
+        metadata: (result) => ({ refundId: result.id }),
+      },
     );
   }
 }

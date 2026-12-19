@@ -168,124 +168,138 @@ export class SeriesController {
     @Body() body: SeriesChangeInput,
   ) {
     const { userId } = await this.access.require(cookie);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const series = await tx.recurringSeries.findFirst({ where: { id, portfolioId } });
-      if (!series) throw new NotFoundException();
-      if (body.revision !== series.revision) throw new ConflictException();
-      const pauses = series.pauses as Pause[];
-      let versions = series.versions as Version[];
-      if (isPauseChange(body)) {
-        const action = body.action;
-        const from = toDateOnly(body.from);
-        if (action === 'PAUSE') {
-          const until = body.until ? toDateOnly(body.until) : undefined;
-          if (pauses.some((p) => (!p.until || p.until >= from) && (!until || until >= p.from)))
-            throw new BadRequestException();
-          pauses.push(until ? { from, until } : { from });
-        } else {
-          const i = pauses.findIndex((p) => p.from <= from && (!p.until || from <= p.until));
-          if (i < 0) throw new BadRequestException();
-          const pause = pauses[i]!;
-          if (pause.from === from) pauses.splice(i, 1);
-          else pause.until = toDateOnly(new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10));
-        }
-      } else {
-        const action = body.action;
-        const scope = body.scope;
-        const slot = body.slot ?? '';
-        const single = scope === 'ONE';
-        const from = scope === 'ALL' ? '' : slot;
-        const targets = await tx.operation.findMany({
-          where: {
-            seriesId: id,
-            purgeAt: null,
-            closed: false,
-            payments: { none: {} },
-            slot: single ? slot : { gte: from },
-          },
-          orderBy: { slot: 'asc' },
-        });
-        if (scope !== 'ALL' && !targets.some((o) => o.slot === slot && !o.suspended)) throw new ConflictException();
-        const selected = targets.filter((o) => single || !o.exception || body.replace === true);
-        const where = { id: { in: selected.map((o) => o.id) } };
-        const base = versionAt(series, from).plan;
-        let plan = base;
-        if (action === 'TRASH') {
-          const purgeAt = new Date(Date.now() + 30 * 86400000);
-          // У каждого платежа собственная корзина, восстановление не затронет соседние даты.
-          if (selected.length)
-            await tx.$executeRaw`UPDATE "Operation" SET "trashId"=id,"purgeAt"=${purgeAt} WHERE id IN (${Prisma.join(selected.map((o) => Prisma.sql`${o.id}::uuid`))})`;
-        } else if (action === 'SKIP') {
-          await tx.operation.updateMany({ where, data: { cancelled: true, exception: single } });
-        } else {
-          const manual = single && action === 'EDIT';
-          const first = selected[0]!;
-          const date = manual
-            ? body.date
-              ? toDateOnly(body.date)
-              : toDateOnly(first.due)
-            : toDateOnly(first?.scheduled ?? (series.schedule as Schedule).start);
-          const source = manual
-            ? {
-                ...base,
-                accountId: first.accountId,
-                categoryId: first.categoryId,
-                comment: first.comment,
-                amount: String(first.amount),
-                tags: first.tags,
-              }
-            : base;
-          const input: SeriesPlanInput =
-            action === 'RESET'
-              ? base
-              : {
-                  name: base.name,
-                  kind: base.kind,
-                  amount: body.amount ?? source.amount,
-                  categoryId: body.categoryId === undefined ? source.categoryId : body.categoryId || null,
-                  accountId: body.accountId === undefined ? source.accountId : body.accountId || null,
-                  comment: body.comment === undefined ? source.comment : body.comment,
-                  tags: source.tags,
-                };
-          plan = await planOf(tx, portfolioId, input, date);
-          const values = { ...plan, amount: BigInt(plan.amount), cancelled: false, exception: manual };
-          if (manual) {
-            await tx.operation.updateMany({
-              where,
-              data: {
-                ...values,
-                due: date,
-                planned: date,
-                ...(date !== first.due ? { provisional: false, manualDate: true } : {}),
-              },
-            });
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        const series = await tx.recurringSeries.findFirst({ where: { id, portfolioId } });
+        if (!series) throw new NotFoundException();
+        if (body.revision !== series.revision) throw new ConflictException();
+        const pauses = series.pauses as Pause[];
+        let versions = series.versions as Version[];
+        if (isPauseChange(body)) {
+          const action = body.action;
+          const from = toDateOnly(body.from);
+          if (action === 'PAUSE') {
+            const until = body.until ? toDateOnly(body.until) : undefined;
+            if (pauses.some((p) => (!p.until || p.until >= from) && (!until || until >= p.from)))
+              throw new BadRequestException();
+            pauses.push(until ? { from, until } : { from });
           } else {
-            await tx.operation.updateMany({ where, data: values });
-            const calendar = await calendarFor(tx, portfolioId);
-            for (const o of selected.filter((o) => o.exception)) {
-              const { date, provisional } = scheduledDate(
-                toDateOnly(o.scheduled!),
-                o.slot!,
-                series.schedule as Schedule,
-                calendar,
-              );
-              await tx.operation.update({
-                where: { id: o.id },
-                data: { planned: date, due: date, provisional, manualDate: false },
+            const i = pauses.findIndex((p) => p.from <= from && (!p.until || from <= p.until));
+            if (i < 0) throw new BadRequestException();
+            const pause = pauses[i]!;
+            if (pause.from === from) pauses.splice(i, 1);
+            else pause.until = toDateOnly(new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10));
+          }
+        } else {
+          const action = body.action;
+          const scope = body.scope;
+          const slot = body.slot ?? '';
+          const single = scope === 'ONE';
+          const from = scope === 'ALL' ? '' : slot;
+          const targets = await tx.operation.findMany({
+            where: {
+              seriesId: id,
+              purgeAt: null,
+              closed: false,
+              payments: { none: {} },
+              slot: single ? slot : { gte: from },
+            },
+            orderBy: { slot: 'asc' },
+          });
+          if (scope !== 'ALL' && !targets.some((o) => o.slot === slot && !o.suspended))
+            throw new ConflictException();
+          const selected = targets.filter((o) => single || !o.exception || body.replace === true);
+          const where = { id: { in: selected.map((o) => o.id) } };
+          const base = versionAt(series, from).plan;
+          let plan = base;
+          if (action === 'TRASH') {
+            const purgeAt = new Date(Date.now() + 30 * 86400000);
+            // У каждого платежа собственная корзина, восстановление не затронет соседние даты.
+            if (selected.length)
+              await tx.$executeRaw`UPDATE "Operation" SET "trashId"=id,"purgeAt"=${purgeAt} WHERE id IN (${Prisma.join(selected.map((o) => Prisma.sql`${o.id}::uuid`))})`;
+          } else if (action === 'SKIP') {
+            await tx.operation.updateMany({ where, data: { cancelled: true, exception: single } });
+          } else {
+            const manual = single && action === 'EDIT';
+            const first = selected[0]!;
+            const date = manual
+              ? body.date
+                ? toDateOnly(body.date)
+                : toDateOnly(first.due)
+              : toDateOnly(first?.scheduled ?? (series.schedule as Schedule).start);
+            const source = manual
+              ? {
+                  ...base,
+                  accountId: first.accountId,
+                  categoryId: first.categoryId,
+                  comment: first.comment,
+                  amount: String(first.amount),
+                  tags: first.tags,
+                }
+              : base;
+            const input: SeriesPlanInput =
+              action === 'RESET'
+                ? base
+                : {
+                    name: base.name,
+                    kind: base.kind,
+                    amount: body.amount ?? source.amount,
+                    categoryId: body.categoryId === undefined ? source.categoryId : body.categoryId || null,
+                    accountId: body.accountId === undefined ? source.accountId : body.accountId || null,
+                    comment: body.comment === undefined ? source.comment : body.comment,
+                    tags: source.tags,
+                  };
+            plan = await planOf(tx, portfolioId, input, date);
+            const values = { ...plan, amount: BigInt(plan.amount), cancelled: false, exception: manual };
+            if (manual) {
+              await tx.operation.updateMany({
+                where,
+                data: {
+                  ...values,
+                  due: date,
+                  planned: date,
+                  ...(date !== first.due ? { provisional: false, manualDate: true } : {}),
+                },
               });
+            } else {
+              await tx.operation.updateMany({ where, data: values });
+              const calendar = await calendarFor(tx, portfolioId);
+              for (const o of selected.filter((o) => o.exception)) {
+                const { date, provisional } = scheduledDate(
+                  toDateOnly(o.scheduled!),
+                  o.slot!,
+                  series.schedule as Schedule,
+                  calendar,
+                );
+                await tx.operation.update({
+                  where: { id: o.id },
+                  data: { planned: date, due: date, provisional, manualDate: false },
+                });
+              }
             }
           }
+          if (!single)
+            versions = [...versions.filter((v) => v.from < from), { from, plan, stopped: action !== 'EDIT' }];
         }
-        if (!single)
-          versions = [...versions.filter((v) => v.from < from), { from, plan, stopped: action !== 'EDIT' }];
-      }
-      const updated = await tx.recurringSeries.update({
-        where: { id },
-        data: { versions, pauses, revision: { increment: 1 }, through: STALE_THROUGH },
-      });
-      return { revision: updated.revision };
-    });
+        const updated = await tx.recurringSeries.update({
+          where: { id },
+          data: { versions, pauses, revision: { increment: 1 }, through: STALE_THROUGH },
+        });
+        return { revision: updated.revision };
+      },
+      {
+        actorId: userId,
+        category: 'series',
+        action: 'series.change',
+        entityId: id,
+        metadata: {
+          action: typeof body.action === 'string' ? body.action : '',
+          scope: 'scope' in body && typeof body.scope === 'string' ? body.scope : 'ONE',
+        },
+      },
+    );
   }
   @Post('preview')
   async preview(
@@ -312,19 +326,28 @@ export class SeriesController {
   ) {
     const { userId: authorId } = await this.access.require(cookie);
     const schedule = scheduleOf(body.schedule);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      const first = occurrences(
-        { ...schedule, count: 1 },
-        toDateOnly('9998-12-31'),
-        await calendarFor(tx, portfolioId),
-      )[0];
-      if (!first) throw new BadRequestException();
-      const plan = await planOf(tx, portfolioId, body, first.date);
-      const series = await tx.recurringSeries.create({
-        data: { portfolioId, authorId, schedule, through: STALE_THROUGH, versions: [{ from: '', plan }] },
-      });
-      return { id: series.id };
-    });
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, authorId);
+        const first = occurrences(
+          { ...schedule, count: 1 },
+          toDateOnly('9998-12-31'),
+          await calendarFor(tx, portfolioId),
+        )[0];
+        if (!first) throw new BadRequestException();
+        const plan = await planOf(tx, portfolioId, body, first.date);
+        const series = await tx.recurringSeries.create({
+          data: { portfolioId, authorId, schedule, through: STALE_THROUGH, versions: [{ from: '', plan }] },
+        });
+        return { id: series.id };
+      },
+      {
+        actorId: authorId,
+        category: 'series',
+        action: 'series.create',
+        entityId: (result) => result.id,
+      },
+    );
   }
 }

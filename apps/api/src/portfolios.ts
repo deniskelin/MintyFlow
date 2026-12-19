@@ -572,10 +572,14 @@ export class PortfoliosController {
   @HttpCode(204)
   async change(@Headers('cookie') cookie: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { userId } = await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, id, userId);
-      await tx.portfolio.update({ where: { id }, data: settings(body) });
-    });
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, id, userId);
+        await tx.portfolio.update({ where: { id }, data: settings(body) });
+      },
+      { actorId: userId, category: 'portfolio', action: 'portfolio.settings', entityId: id },
+    );
   }
 
   @Post([':id/categories', ':id/categories/:category'])
@@ -592,16 +596,31 @@ export class PortfoliosController {
     const archived = body && typeof body === 'object' && 'archived' in body ? body.archived : undefined;
     if (archived !== undefined && typeof archived !== 'boolean') throw new BadRequestException();
     try {
-      await writePortfolios(this.db, async (tx) => {
-        await writable(tx, portfolioId, userId);
-        if (id) {
-          const result = await tx.category.updateMany({
-            where: { id, portfolioId },
-            data: { ...data, ...(archived !== undefined ? { archived } : {}) },
-          });
-          if (!result.count) throw new NotFoundException();
-        } else await tx.category.create({ data: { ...data, portfolioId } });
-      });
+      await writePortfolios(
+        this.db,
+        async (tx) => {
+          await writable(tx, portfolioId, userId);
+          if (id) {
+            const result = await tx.category.updateMany({
+              where: { id, portfolioId },
+              data: { ...data, ...(archived !== undefined ? { archived } : {}) },
+            });
+            if (!result.count) throw new NotFoundException();
+          } else await tx.category.create({ data: { ...data, portfolioId } });
+        },
+        {
+          actorId: userId,
+          category: 'portfolio',
+          action: id
+            ? archived === true
+              ? 'category.archive'
+              : archived === false
+                ? 'category.restore'
+                : 'category.update'
+            : 'category.create',
+          ...(id ? { entityId: id } : {}),
+        },
+      );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
         throw new ConflictException();

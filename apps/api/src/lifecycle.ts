@@ -72,63 +72,75 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException();
     const { userId } =
       action === 'PURGE' ? await this.access.confirm(cookie, body) : await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      const item = await lock(tx, id);
-      const now = Date.now();
-      if (!item || (item.purgeAt && item.purgeAt.getTime() <= now)) throw new NotFoundException();
-      if (item.ownerId !== userId) throw new ForbiddenException();
-      await recordActor(tx, userId);
-      if (action === 'RESTORE' && (item.archived || item.purgeAt)) {
-        await tx.portfolio.update({ where: { id }, data: { archived: false, purgeAt: null } });
-        if (item.purgeAt) {
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        const item = await lock(tx, id);
+        const now = Date.now();
+        if (!item || (item.purgeAt && item.purgeAt.getTime() <= now)) throw new NotFoundException();
+        if (item.ownerId !== userId) throw new ForbiddenException();
+        await recordActor(tx, userId);
+        if (action === 'RESTORE' && (item.archived || item.purgeAt)) {
+          await tx.portfolio.update({ where: { id }, data: { archived: false, purgeAt: null } });
+          if (item.purgeAt) {
+            const own = await tx.operation.findMany({
+              where: { portfolioId: id, group: { not: null } },
+              select: { group: true },
+            });
+            const peers = await tx.operation.findMany({
+              where: {
+                group: { in: own.map((r) => r.group!) },
+                portfolioId: { not: id },
+                portfolio: { purgeAt: null },
+              },
+              select: { group: true, portfolioId: true },
+            });
+            for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
+            await tx.operation.updateMany({
+              where: { group: { in: peers.map((r) => r.group!) } },
+              data: { detached: false },
+            });
+          }
+          return;
+        }
+        if (action === 'ARCHIVE' && !item.purgeAt) {
+          await tx.invitation.deleteMany({ where: { portfolioId: id } });
+          await tx.portfolio.update({ where: { id }, data: { archived: true } });
+          return;
+        }
+        if (field(body, 'name') !== item.name) throw new BadRequestException();
+        if (action === 'TRASH' && !item.purgeAt) {
           const own = await tx.operation.findMany({
             where: { portfolioId: id, group: { not: null } },
             select: { group: true },
           });
           const peers = await tx.operation.findMany({
-            where: {
-              group: { in: own.map((r) => r.group!) },
-              portfolioId: { not: id },
-              portfolio: { purgeAt: null },
-            },
+            where: { group: { in: own.map((r) => r.group!) }, portfolioId: { not: id } },
             select: { group: true, portfolioId: true },
           });
           for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
-          await tx.operation.updateMany({
-            where: { group: { in: peers.map((r) => r.group!) } },
-            data: { detached: false },
-          });
+          const group = { in: peers.map((r) => r.group!) };
+          await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
+          await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });
+          await tx.invitation.deleteMany({ where: { portfolioId: id } });
+          await tx.portfolio.update({ where: { id }, data: { purgeAt: new Date(now + 30 * 86400000) } });
+          return;
         }
-        return;
-      }
-      if (action === 'ARCHIVE' && !item.purgeAt) {
-        await tx.invitation.deleteMany({ where: { portfolioId: id } });
-        await tx.portfolio.update({ where: { id }, data: { archived: true } });
-        return;
-      }
-      if (field(body, 'name') !== item.name) throw new BadRequestException();
-      if (action === 'TRASH' && !item.purgeAt) {
-        const own = await tx.operation.findMany({
-          where: { portfolioId: id, group: { not: null } },
-          select: { group: true },
-        });
-        const peers = await tx.operation.findMany({
-          where: { group: { in: own.map((r) => r.group!) }, portfolioId: { not: id } },
-          select: { group: true, portfolioId: true },
-        });
-        for (const peer of [...new Set(peers.map((p) => p.portfolioId))].sort()) await lock(tx, peer);
-        const group = { in: peers.map((r) => r.group!) };
-        await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
-        await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });
-        await tx.invitation.deleteMany({ where: { portfolioId: id } });
-        await tx.portfolio.update({ where: { id }, data: { purgeAt: new Date(now + 30 * 86400000) } });
-        return;
-      }
-      if (action === 'PURGE' && item.purgeAt) {
-        await tx.portfolio.delete({ where: { id } });
-        return;
-      }
-      throw new BadRequestException();
-    });
+        if (action === 'PURGE' && item.purgeAt) {
+          await tx.portfolio.delete({ where: { id } });
+          return;
+        }
+        throw new BadRequestException();
+      },
+      {
+        actorId: userId,
+        category: 'portfolio',
+        action:
+          'portfolio.' +
+          (['RESTORE', 'ARCHIVE', 'TRASH', 'PURGE'].includes(action) ? action.toLowerCase() : 'lifecycle'),
+        entityId: id,
+        metadata: { action },
+      },
+    );
   }
 }

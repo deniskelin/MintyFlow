@@ -15,6 +15,7 @@ import {
 import { ledger, type Kopeks } from '@mintyflow/core';
 import { goalContributionsSchema, goalSaveInputSchema, type GoalView, type PlanGoal } from '@mintyflow/contracts';
 import { Access, AuthGuard, nameOf } from './access.js';
+import { audit } from './audit.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { Database } from './database.js';
@@ -197,6 +198,13 @@ export class GoalsController {
         },
         select: goalSelect,
       });
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'goal.create',
+        portfolioIds: [portfolioId],
+        entityId: row.id,
+      });
       return present(row);
     });
   }
@@ -228,6 +236,13 @@ export class GoalsController {
         },
         select: goalSelect,
       });
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'goal.update',
+        portfolioIds: [portfolioId],
+        entityId: id,
+      });
       return present(row);
     });
   }
@@ -244,6 +259,13 @@ export class GoalsController {
       await writable(tx, portfolioId, userId);
       const result = await tx.planGoal.deleteMany({ where: { id, portfolioId } });
       if (!result.count) throw new NotFoundException();
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'goal.remove',
+        portfolioIds: [portfolioId],
+        entityId: id,
+      });
     });
   }
 }

@@ -20,6 +20,7 @@ services:
       TEST_PLANNING_DATE: "2026-12-12"
       CONTRACT_VALIDATION: "1"
       TEST_RATE_LIMIT_TOTAL: "1000"
+      TEST_CONFIRM_LIMIT: "1000"
       # Короткий TTL позволяет интеграционным тестам проверить истечение ссылок.
       TEST_TELEGRAM_TTL_MS: "4000"
       APP_ORIGIN: http://web:8080

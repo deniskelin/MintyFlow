@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Headers,
   HttpCode,
   Post,
+  Req,
   Res,
   UnauthorizedException,
   UseGuards,
@@ -19,7 +21,8 @@ import {
 } from '@simplewebauthn/server';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { audit, clientOf } from './audit.js';
 import { Access, AuthGuard, cookieOptions, field, sessionHash, tokenHash } from './access.js';
 import { Database } from './database.js';
 
@@ -94,7 +97,7 @@ export class PasskeysController {
 
   @Post('register')
   @HttpCode(204)
-  async register(@Headers('cookie') cookie: string, @Body() body: RegistrationResponseJSON) {
+  async register(@Headers('cookie') cookie: string, @Body() body: RegistrationResponseJSON, @Req() req: Request) {
     const session = await this.access.require(cookie);
     const expectedChallenge = this.take(cookie, session.tokenHash);
     const result = await verifyRegistrationResponse({ ...verification, response: body, expectedChallenge }).catch(
@@ -102,14 +105,27 @@ export class PasskeysController {
     );
     if (!result?.verified) throw new UnauthorizedException();
     const { id, publicKey, counter } = result.registrationInfo.credential;
-    await this.db.user.update({
-      where: {
-        id: session.userId,
-        sessions: { some: { tokenHash: session.tokenHash, expiresAt: { gt: new Date() } } },
-      },
-      data: {
-        passkeys: { create: { id, rpId: rpID, publicKey: Buffer.from(publicKey).toString('base64url'), counter } },
-      },
+    const client = clientOf(req);
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: {
+          id: session.userId,
+          sessions: { some: { tokenHash: session.tokenHash, expiresAt: { gt: new Date() } } },
+        },
+        data: {
+          passkeys: {
+            create: { id, rpId: rpID, publicKey: Buffer.from(publicKey).toString('base64url'), counter },
+          },
+        },
+      });
+      await audit(tx, {
+        actorId: session.userId,
+        targetUserId: session.userId,
+        category: 'security',
+        action: 'security.passkey.add',
+        entityId: id,
+        client,
+      });
     });
   }
 
@@ -126,10 +142,12 @@ export class PasskeysController {
   async login(
     @Headers('cookie') cookie: string,
     @Body() body: AuthenticationResponseJSON,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const expectedChallenge = this.take(cookie, null);
     const key = await this.db.passkey.findUnique({ where: { id: field(body, 'id') }, include: { user: true } });
+    const client = clientOf(req);
     if (!key || key.rpId !== rpID || body.response?.userHandle !== Buffer.from(key.userId).toString('base64url')) {
       throw new UnauthorizedException();
     }
@@ -143,19 +161,56 @@ export class PasskeysController {
         counter: Number(key.counter),
       },
     }).catch(() => null);
-    if (!result?.verified) throw new UnauthorizedException();
+    if (!result?.verified) {
+      await audit(this.db, {
+        targetUserId: key.userId,
+        category: 'auth',
+        action: 'auth.login',
+        result: 'FAILED',
+        metadata: { method: 'passkey' },
+        client,
+      });
+      throw new UnauthorizedException();
+    }
+    if (key.user.status === 'BLOCKED') {
+      await audit(this.db, {
+        targetUserId: key.userId,
+        category: 'auth',
+        action: 'auth.login',
+        result: 'DENIED',
+        metadata: { method: 'passkey', blocked: true },
+        client,
+      });
+      throw new ForbiddenException({ code: 'blocked', reason: key.user.blockReason ?? '' });
+    }
     const changed = await this.db.passkey.updateMany({
       where: { id: key.id, counter: key.counter },
       data: { counter: result.authenticationInfo.newCounter },
     });
     if (!changed.count) throw new UnauthorizedException();
-    return this.access.grant(key.user, res, cookie);
+    return this.access.grant(key.user, res, cookie, {
+      category: 'auth',
+      action: 'auth.login',
+      metadata: { method: 'passkey' },
+      client,
+    });
   }
 
   @Post('remove')
   @HttpCode(204)
-  async remove(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async remove(@Headers('cookie') cookie: string, @Body() body: unknown, @Req() req: Request) {
     const { userId } = await this.access.confirm(cookie, body);
-    await this.db.passkey.deleteMany({ where: { id: field(body, 'id'), userId } });
+    const id = field(body, 'id');
+    await this.db.$transaction(async (tx) => {
+      await tx.passkey.deleteMany({ where: { id, userId } });
+      await audit(tx, {
+        actorId: userId,
+        targetUserId: userId,
+        category: 'security',
+        action: 'security.passkey.remove',
+        entityId: id,
+        client: clientOf(req),
+      });
+    });
   }
 }

@@ -43,44 +43,53 @@ export class ExchangeController {
     const { userId } = await this.access.require(cookie);
     const rows = body.rows;
     const keys = rows.map((row) => key(row.kind, row.date, BigInt(row.amount), row.accountId || null));
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const existing = await tx.operation.findMany({
-        where: { ...operationQuery.where, portfolioId, kind: { in: ['INCOME', 'EXPENSE'] } },
-        select: {
-          kind: true,
-          due: true,
-          amount: true,
-          accountId: true,
-          closed: true,
-          cancelled: true,
-          payments: { select: { date: true, amount: true, accountId: true } },
-        },
-      });
-      const seen = new Set<string>();
-      for (const o of existing) {
-        const { outstanding } = progressOf(o);
-        if (outstanding) seen.add(key(o.kind, o.due, outstanding, o.accountId));
-        for (const p of o.payments) seen.add(key(o.kind, p.date, p.amount, p.accountId));
-      }
-      const duplicates: number[] = [];
-      keys.forEach((v, i) => {
-        if (seen.has(v)) duplicates.push(i);
-        seen.add(v);
-      });
-      const token = createHash('sha256')
-        .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
-        .digest('hex');
-      if (body.confirm === undefined) return { token, duplicates };
-      if (body.confirm !== token) throw new ConflictException();
-      const selected = [...(body.selected ?? [])].sort((a, b) => a - b);
-      for (const i of selected)
-        await createOperation(tx, portfolioId, userId, {
-          ...rows[i]!,
-          allowNegative: body.allowNegative === true,
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        await writable(tx, portfolioId, userId);
+        const existing = await tx.operation.findMany({
+          where: { ...operationQuery.where, portfolioId, kind: { in: ['INCOME', 'EXPENSE'] } },
+          select: {
+            kind: true,
+            due: true,
+            amount: true,
+            accountId: true,
+            closed: true,
+            cancelled: true,
+            payments: { select: { date: true, amount: true, accountId: true } },
+          },
         });
-      return { created: selected.length };
-    });
+        const seen = new Set<string>();
+        for (const o of existing) {
+          const { outstanding } = progressOf(o);
+          if (outstanding) seen.add(key(o.kind, o.due, outstanding, o.accountId));
+          for (const p of o.payments) seen.add(key(o.kind, p.date, p.amount, p.accountId));
+        }
+        const duplicates: number[] = [];
+        keys.forEach((v, i) => {
+          if (seen.has(v)) duplicates.push(i);
+          seen.add(v);
+        });
+        const token = createHash('sha256')
+          .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
+          .digest('hex');
+        if (body.confirm === undefined) return { token, duplicates };
+        if (body.confirm !== token) throw new ConflictException();
+        const selected = [...(body.selected ?? [])].sort((a, b) => a - b);
+        for (const i of selected)
+          await createOperation(tx, portfolioId, userId, {
+            ...rows[i]!,
+            allowNegative: body.allowNegative === true,
+          });
+        return { created: selected.length };
+      },
+      {
+        actorId: userId,
+        category: 'exchange',
+        action: 'operations.import',
+        metadata: (result) => ({ count: result.created }),
+      },
+    );
   }
 
   @Post('exchange/export')

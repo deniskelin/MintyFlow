@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { audit } from './audit.js';
 import { Access, AuthGuard, tokenHash } from './access.js';
 import { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
@@ -116,12 +117,18 @@ export class TelegramController {
     this.access.limit('telegram-link:' + userId);
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + linkTokenTtlMs());
-    await this.db.$transaction([
-      this.db.telegramLinkToken.deleteMany({ where: { userId } }),
-      this.db.telegramLinkToken.create({
+    await this.db.$transaction(async (tx) => {
+      await tx.telegramLinkToken.deleteMany({ where: { userId } });
+      await tx.telegramLinkToken.create({
         data: { tokenHash: tokenHash(token), userId, kind: 'LINK', expiresAt },
-      }),
-    ]);
+      });
+      await audit(tx, {
+        actorId: userId,
+        targetUserId: userId,
+        category: 'telegram',
+        action: 'telegram.link.request',
+      });
+    });
     const username = await botUsername(this.db);
     return {
       token,
@@ -137,13 +144,19 @@ export class TelegramController {
     const session = await this.access.confirm(cookie, body);
     if (!session.user.passwordHash)
       throw new ConflictException('Сначала задайте email и пароль, чтобы не потерять доступ к аккаунту.');
-    await this.db.$transaction([
-      this.db.telegramAccount.deleteMany({ where: { userId: session.userId } }),
-      this.db.telegramDelivery.deleteMany({ where: { userId: session.userId } }),
-      this.db.telegramSnooze.deleteMany({ where: { userId: session.userId } }),
-      this.db.telegramLinkToken.deleteMany({ where: { userId: session.userId } }),
-      this.db.telegramSettings.updateMany({ where: { userId: session.userId }, data: { enabled: false } }),
-    ]);
+    await this.db.$transaction(async (tx) => {
+      await tx.telegramAccount.deleteMany({ where: { userId: session.userId } });
+      await tx.telegramDelivery.deleteMany({ where: { userId: session.userId } });
+      await tx.telegramSnooze.deleteMany({ where: { userId: session.userId } });
+      await tx.telegramLinkToken.deleteMany({ where: { userId: session.userId } });
+      await tx.telegramSettings.updateMany({ where: { userId: session.userId }, data: { enabled: false } });
+      await audit(tx, {
+        actorId: session.userId,
+        targetUserId: session.userId,
+        category: 'telegram',
+        action: 'telegram.unlink',
+      });
+    });
   }
 
   @Post('settings')
@@ -174,9 +187,16 @@ export class TelegramController {
         update: data,
       });
       if (timezone !== user.timezone) await tx.user.update({ where: { id: userId }, data: { timezone } });
+      if (!enabled) await tx.telegramDelivery.deleteMany({ where: { userId, status: { not: 'SENT' } } });
+      else await tx.telegramDelivery.deleteMany({ where: { userId, status: 'PENDING' } });
+      await audit(tx, {
+        actorId: userId,
+        targetUserId: userId,
+        category: 'telegram',
+        action: 'telegram.settings',
+        metadata: { enabled },
+      });
     });
-    if (!enabled) await this.db.telegramDelivery.deleteMany({ where: { userId, status: { not: 'SENT' } } });
-    else await this.db.telegramDelivery.deleteMany({ where: { userId, status: 'PENDING' } });
   }
 
   @Post('portfolios/:id')
@@ -201,15 +221,26 @@ export class TelegramController {
     let events = current?.events ?? {};
     if (input.custom === false) events = {};
     else if (input.events !== undefined) events = parseEventsInput(input.events);
-    await this.db.telegramPortfolioSettings.upsert({
-      where: { userId_portfolioId: { userId, portfolioId } },
-      create: { userId, portfolioId, enabled, events },
-      update: { enabled, events },
-    });
-    if (!enabled)
-      await this.db.telegramDelivery.deleteMany({
-        where: { userId, portfolioId, status: { not: 'SENT' } },
+    await this.db.$transaction(async (tx) => {
+      await tx.telegramPortfolioSettings.upsert({
+        where: { userId_portfolioId: { userId, portfolioId } },
+        create: { userId, portfolioId, enabled, events },
+        update: { enabled, events },
       });
-    else await this.db.telegramDelivery.deleteMany({ where: { userId, portfolioId, status: 'PENDING' } });
+      if (!enabled)
+        await tx.telegramDelivery.deleteMany({
+          where: { userId, portfolioId, status: { not: 'SENT' } },
+        });
+      else await tx.telegramDelivery.deleteMany({ where: { userId, portfolioId, status: 'PENDING' } });
+      await audit(tx, {
+        actorId: userId,
+        targetUserId: userId,
+        category: 'telegram',
+        action: 'telegram.portfolio_settings',
+        portfolioIds: [portfolioId],
+        entityId: portfolioId,
+        metadata: { enabled, custom: input.custom === true },
+      });
+    });
   }
 }

@@ -21,6 +21,15 @@ type Pairing = { secret: string; qr: string };
 export const canUseKey =
   window.isSecureContext && !!window.PublicKeyCredential && !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
 
+export function blockedMessage(reason?: string) {
+  return ru.blockedLogin + (reason ? ` ${ru.blockedReason}: ${reason}` : '');
+}
+
+function blockedReasonOf(payload: unknown) {
+  if (!payload || typeof payload !== 'object' || !('code' in payload) || payload.code !== 'blocked') return null;
+  return 'reason' in payload && typeof payload.reason === 'string' ? payload.reason : '';
+}
+
 export async function request<T>(path: string, schema: ResponseSchema<T>, data?: object): Promise<T>;
 export async function request(path: string, schema: null, data?: object): Promise<undefined>;
 export async function request<T>(
@@ -30,12 +39,16 @@ export async function request<T>(
 ): Promise<T | undefined> {
   const response = await fetch('/api/auth/' + path, {
     method: data ? 'POST' : 'GET',
-    headers: data ? { 'Content-Type': 'application/json' } : {},
-    ...(data ? { body: JSON.stringify(data) } : {}),
+    ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     if (response.status === 429) throw new Error(ru.tooMany);
+    if (response.status === 403) {
+      const payload: unknown = await response.json().catch(() => null);
+      const reason = blockedReasonOf(payload);
+      if (reason !== null) throw new Error(blockedMessage(reason));
+    }
     if (response.status === 401) throw new Error(ru.confirmError);
     throw new Error(ru.connectionError);
   }
@@ -64,7 +77,13 @@ export function ResetPassword({ back }: { back: (done: boolean) => void }) {
       await request('reset-password', null, { token, newPassword });
       back(true);
     } catch (e) {
-      setError(e instanceof Error && e.message === ru.confirmError ? ru.resetExpired : ru.connectionError);
+      setError(
+        e instanceof Error && e.message === ru.confirmError
+          ? ru.resetExpired
+          : e instanceof Error && e.message.startsWith(ru.blockedLogin)
+            ? e.message
+            : ru.connectionError,
+      );
     } finally {
       setBusy(false);
     }

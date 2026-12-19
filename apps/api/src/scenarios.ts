@@ -37,6 +37,7 @@ import {
   type ScenarioPoint,
 } from '@mintyflow/contracts';
 import { Access, AuthGuard, nameOf } from './access.js';
+import { audit } from './audit.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { coreEnvelopes } from './envelopes.js';
@@ -260,6 +261,13 @@ export class ScenariosController {
         data: { portfolioId, authorId: userId, name: data.name, changes: data.changes },
         select: scenarioSelect,
       });
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'scenario.create',
+        portfolioIds: [portfolioId],
+        entityId: row.id,
+      });
       return present(row);
     });
   }
@@ -282,6 +290,13 @@ export class ScenariosController {
         data: { name: data.name, changes: data.changes },
         select: scenarioSelect,
       });
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'scenario.update',
+        portfolioIds: [portfolioId],
+        entityId: id,
+      });
       return present(row);
     });
   }
@@ -298,6 +313,13 @@ export class ScenariosController {
       await writable(tx, portfolioId, userId);
       const result = await tx.planScenario.deleteMany({ where: { id, portfolioId } });
       if (!result.count) throw new NotFoundException();
+      await audit(tx, {
+        actorId: userId,
+        category: 'portfolio',
+        action: 'scenario.remove',
+        portfolioIds: [portfolioId],
+        entityId: id,
+      });
     });
   }
 

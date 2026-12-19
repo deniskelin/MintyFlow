@@ -2,6 +2,7 @@ import {
   BadRequestException,
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   HttpException,
   Injectable,
   UnauthorizedException,
@@ -9,6 +10,7 @@ import {
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import type { User } from './generated/prisma/client.js';
+import { audit, type AuditInput } from './audit.js';
 import { Database } from './database.js';
 import { verifyPassword } from './password.js';
 import { checkTotp } from './totp.js';
@@ -89,11 +91,11 @@ export class Access {
 
   private attempts: { key: string; time: number }[] = [];
   private offlineAttempts: { key: string; time: number }[] = [];
-  limit(key: string) {
+  limit(key: string, perKey = 10) {
     const time = Date.now();
     this.attempts = this.attempts.filter((attempt) => time - attempt.time < 60_000);
     const total = Number(process.env.TEST_RATE_LIMIT_TOTAL ?? 60) || 60;
-    if (this.attempts.length >= total || this.attempts.filter((a) => a.key === key).length >= 10) {
+    if (this.attempts.length >= total || this.attempts.filter((a) => a.key === key).length >= perKey) {
       throw new HttpException('Too many requests', 429);
     }
     this.attempts.push({ key, time });
@@ -116,6 +118,8 @@ export class Access {
         include: { user: true },
       }));
     if (!session) throw new UnauthorizedException();
+    if (session.user.status === 'BLOCKED')
+      throw new ForbiddenException({ code: 'blocked', reason: session.user.blockReason ?? '' });
     return session;
   }
 
@@ -134,7 +138,8 @@ export class Access {
 
   async confirm(cookie: string, body: unknown) {
     const session = await this.require(cookie);
-    this.limit('confirm:' + session.user.id);
+    const confirmLimit = Number(process.env.TEST_CONFIRM_LIMIT ?? 10) || 10;
+    this.limit('confirm:' + session.user.id, confirmLimit);
     // Аккаунт без пароля подтверждает действие активной сессией Telegram.
     if (session.user.passwordHash) await this.verify(session.user, body);
     return session;
@@ -145,6 +150,8 @@ export class Access {
     if (!password || [...password].length > 128) throw new UnauthorizedException();
     const valid = await verifyPassword(password, user?.passwordHash);
     if (!valid || !user) throw new UnauthorizedException();
+    // Заблокированный аккаунт отклоняется до расходования кода второго фактора.
+    if (user.status === 'BLOCKED') return user;
     if (!user.totpSecret) return user;
     const code = field(body, 'code').trim();
     if (!code) throw new UnauthorizedException({ code: 'factor_required' });
@@ -169,7 +176,14 @@ export class Access {
     return user;
   }
 
-  async grant(user: User, response: Response, cookie?: string) {
+  async grant(
+    user: User,
+    response: Response,
+    cookie?: string,
+    event?: Omit<AuditInput, 'actorId' | 'targetUserId'>,
+  ) {
+    if (user.status === 'BLOCKED')
+      throw new ForbiddenException({ code: 'blocked', reason: user.blockReason ?? '' });
     const now = new Date();
     const deviceHash = sessionHash(cookie, deviceCookie);
     await this.db.session.deleteMany({
@@ -179,9 +193,17 @@ export class Access {
       // Сброс пароля мог произойти, пока проверялись учётные данные.
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "User" WHERE id = ${user.id}::uuid AND "passwordHash" IS NOT DISTINCT FROM ${user.passwordHash}::text
-        AND "totpSecret" IS NOT DISTINCT FROM ${user.totpSecret} FOR UPDATE
+        AND "totpSecret" IS NOT DISTINCT FROM ${user.totpSecret} AND "status" = 'ACTIVE' FOR UPDATE
       `;
-      if (!locked.length) throw new UnauthorizedException();
+      if (!locked.length) {
+        const fresh = await tx.user.findUnique({
+          where: { id: user.id },
+          select: { status: true, blockReason: true },
+        });
+        if (fresh?.status === 'BLOCKED')
+          throw new ForbiddenException({ code: 'blocked', reason: fresh.blockReason ?? '' });
+        throw new UnauthorizedException();
+      }
       const current =
         deviceHash &&
         (await tx.session.findFirst({
@@ -194,10 +216,12 @@ export class Access {
           where: { id: current.id, deviceHash },
           data: { ...session.data, deviceHash: tokenHash(device), pinFailures: 0 },
         });
+        if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
         return { session, device, trustedUntil: current.trustedUntil, idleMinutes: current.idleMinutes };
       }
       const session = newSession();
       await tx.session.create({ data: { userId: user.id, ...session.data } });
+      if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
       return { session };
     });
     const { session, device, trustedUntil, idleMinutes } = result;

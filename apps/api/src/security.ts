@@ -2,14 +2,18 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
   Post,
+  Req,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
+import { audit, clientOf } from './audit.js';
 import { Access, AuthGuard, field, tokenHash, validatePassword } from './access.js';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
@@ -54,7 +58,7 @@ export class SecurityController {
   }
 
   @Post('totp/enable')
-  async enable(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async enable(@Headers('cookie') cookie: string, @Body() body: unknown, @Req() req: Request) {
     const session = await this.access.require(cookie);
     const item = this.pending.get(session.tokenHash);
     if (!item || item.until <= Date.now()) throw new UnauthorizedException();
@@ -72,36 +76,61 @@ export class SecurityController {
         data: codes.map((code) => ({ userId: session.userId, tokenHash: tokenHash(code) })),
       });
       await tx.session.deleteMany({ where: { userId: session.userId, tokenHash: { not: session.tokenHash } } });
+      await audit(tx, {
+        actorId: session.userId,
+        targetUserId: session.userId,
+        category: 'security',
+        action: 'security.totp.enable',
+        client: clientOf(req),
+      });
     });
     return { codes };
   }
 
   @Post('recovery-codes')
-  async rotate(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async rotate(@Headers('cookie') cookie: string, @Body() body: unknown, @Req() req: Request) {
     const { user } = await this.access.confirm(cookie, body);
     if (!user.totpSecret) throw new ConflictException();
     const codes = generateCodes();
-    await this.db.user.update({
-      where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
-      data: { backups: { deleteMany: {}, create: codes.map((code) => ({ tokenHash: tokenHash(code) })) } },
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
+        data: { backups: { deleteMany: {}, create: codes.map((code) => ({ tokenHash: tokenHash(code) })) } },
+      });
+      await audit(tx, {
+        actorId: user.id,
+        targetUserId: user.id,
+        category: 'security',
+        action: 'security.recovery_codes',
+        client: clientOf(req),
+      });
     });
     return { codes };
   }
 
   @Post('totp/disable')
   @HttpCode(204)
-  async disable(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async disable(@Headers('cookie') cookie: string, @Body() body: unknown, @Req() req: Request) {
     const { user } = await this.access.confirm(cookie, body);
     if (!user.totpSecret) throw new ConflictException();
-    await this.db.user.update({
-      where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
-      data: { totpSecret: null, lastTotpStep: null, backups: { deleteMany: {} } },
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
+        data: { totpSecret: null, lastTotpStep: null, backups: { deleteMany: {} } },
+      });
+      await audit(tx, {
+        actorId: user.id,
+        targetUserId: user.id,
+        category: 'security',
+        action: 'security.totp.disable',
+        client: clientOf(req),
+      });
     });
   }
 
   @Post('reset-password')
   @HttpCode(204)
-  async reset(@Body() body: unknown) {
+  async reset(@Body() body: unknown, @Req() req: Request) {
     this.access.limit('reset');
     const password = field(body, 'newPassword');
     validatePassword(password);
@@ -114,8 +143,21 @@ export class SecurityController {
         where: { tokenHash: hash, expiresAt: { gt: new Date() } },
       });
       if (!used.count) throw new UnauthorizedException();
+      const owner = await tx.user.findUnique({
+        where: { id: record.userId },
+        select: { status: true, blockReason: true },
+      });
+      if (owner?.status === 'BLOCKED')
+        throw new ForbiddenException({ code: 'blocked', reason: owner.blockReason ?? '' });
       await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
       await tx.session.deleteMany({ where: { userId: record.userId } });
+      await audit(tx, {
+        actorId: record.userId,
+        targetUserId: record.userId,
+        category: 'auth',
+        action: 'auth.password_reset',
+        client: clientOf(req),
+      });
     });
   }
 }

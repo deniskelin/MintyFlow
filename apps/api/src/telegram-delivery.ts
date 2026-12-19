@@ -247,7 +247,10 @@ async function portfolioDeliveries(
 }
 
 export async function generateDeliveries(db: Database, now = new Date()) {
-  const accounts = await db.telegramAccount.findMany({ select: { userId: true, chatId: true } });
+  const accounts = await db.telegramAccount.findMany({
+    where: { user: { status: 'ACTIVE' } },
+    select: { userId: true, chatId: true },
+  });
   for (const link of accounts) {
     const settings = await db.telegramSettings.findUnique({
       where: { userId: link.userId },
@@ -327,14 +330,17 @@ export async function claimDeliveries(db: Database, limit = 50) {
     const claimed = [];
     const lockedUntil = new Date(now.getTime() + 120_000);
     for (const item of pending) {
-      const link = await tx.telegramAccount.findUnique({ where: { userId: item.userId } });
+      const link = await tx.telegramAccount.findUnique({
+        where: { userId: item.userId },
+        include: { user: { select: { status: true } } },
+      });
       const portfolioAllowed =
         !item.portfolioId ||
         !!(await tx.portfolio.findFirst({
           where: { id: item.portfolioId, ...accessible(item.userId), archived: false },
           select: { id: true },
         }));
-      if (!link || link.chatId !== item.chatId || !portfolioAllowed) {
+      if (!link || link.chatId !== item.chatId || link.user.status !== 'ACTIVE' || !portfolioAllowed) {
         await tx.telegramDelivery.updateMany({
           where: { id: item.id, status: 'PENDING' },
           data: { status: 'FAILED', error: 'Доступ или привязка изменились', lockedUntil: null },
@@ -351,12 +357,14 @@ export async function claimDeliveries(db: Database, limit = 50) {
             where: { userId_portfolioId: { userId: item.userId, portfolioId: item.portfolioId } },
           })
         : null;
+      const isTest = item.kind === 'test';
       const events = mergeEvents(settings?.events, override?.events);
-      if (!settings?.enabled || (override && !override.enabled) || !eventEnabled(events, item.kind)) {
+      if (!isTest && (!settings?.enabled || (override && !override.enabled) || !eventEnabled(events, item.kind))) {
         await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
         continue;
       }
-      if (quietNow(now, settings.user.timezone, settings.quietStart, settings.quietEnd)) continue;
+      if (!isTest && settings && quietNow(now, settings.user.timezone, settings.quietStart, settings.quietEnd))
+        continue;
       const updated = await tx.telegramDelivery.updateMany({
         where: { id: item.id, status: 'PENDING' },
         data: { status: 'SENDING', lockedUntil },
@@ -379,27 +387,41 @@ export async function claimDeliveries(db: Database, limit = 50) {
 export async function recordDelivery(db: Database, id: string, ok: boolean, error?: string, permanent = false) {
   const delivery = await db.telegramDelivery.findUnique({ where: { id } });
   if (!delivery || delivery.status === 'SENT' || delivery.status === 'FAILED') return { updated: false };
+  const account = { userId: delivery.userId, chatId: delivery.chatId };
   if (ok) {
+    const now = new Date();
     await db.$transaction([
       db.telegramDelivery.update({
         where: { id },
-        data: { status: 'SENT', sentAt: new Date(), lockedUntil: null, error: null },
+        data: { status: 'SENT', sentAt: now, lockedUntil: null, error: null },
       }),
       db.telegramDelivery.deleteMany({ where: { userId: delivery.userId, status: 'FAILED' } }),
+      db.telegramAccount.updateMany({
+        where: account,
+        data: { botState: 'OK', lastBotError: null, lastBotCheckAt: now },
+      }),
     ]);
     return { updated: true };
   }
   const attempts = delivery.attempts + 1;
   const failed = permanent || attempts >= 5;
-  await db.telegramDelivery.update({
-    where: { id },
-    data: {
-      status: failed ? 'FAILED' : 'PENDING',
-      attempts,
-      error: (error || 'Telegram API error').replace(/\s+/g, ' ').slice(0, 300),
-      lockedUntil: null,
-      nextAttemptAt: failed ? null : new Date(Date.now() + Math.min(3600, 60 * attempts) * 1000),
-    },
-  });
+  const detail = (error || 'Telegram API error').replace(/\s+/g, ' ').slice(0, 300);
+  const blocked = /blocked|deactivated|chat not found|chat_write_forbidden|forbidden/i.test(detail);
+  await db.$transaction([
+    db.telegramDelivery.update({
+      where: { id },
+      data: {
+        status: failed ? 'FAILED' : 'PENDING',
+        attempts,
+        error: detail,
+        lockedUntil: null,
+        nextAttemptAt: failed ? null : new Date(Date.now() + Math.min(3600, 60 * attempts) * 1000),
+      },
+    }),
+    db.telegramAccount.updateMany({
+      where: account,
+      data: { botState: blocked ? 'BLOCKED' : 'FAILED', lastBotError: detail, lastBotCheckAt: new Date() },
+    }),
+  ]);
   return { updated: true };
 }

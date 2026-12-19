@@ -154,6 +154,13 @@ export class TransfersController {
         return { group };
       },
       command,
+      {
+        actorId: authorId,
+        category: 'operations',
+        action: 'transfer.create',
+        metadata: { from, to },
+        entityId: (result) => result.group,
+      },
     );
   }
 
@@ -175,6 +182,7 @@ export class TransfersController {
         await settleTransfer(tx, group, authorId, body, date, value);
       },
       command,
+      { actorId: authorId, category: 'operations', action: 'transfer.confirm', entityId: group },
     );
   }
 }

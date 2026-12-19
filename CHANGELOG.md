@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/deniskelin/MintyFlow/compare/v1.13.0...v1.14.0) (2026-12-19)
+
+
+### Features
+
+* завершить архитектурные швы, проекцию и типизацию запросов ([#221](https://github.com/deniskelin/MintyFlow/issues/221)) ([0fe6d17](https://github.com/deniskelin/MintyFlow/commit/0fe6d1705931434b6a5d05546940839b39abc148))
+
 ## [1.13.0](https://github.com/deniskelin/MintyFlow/compare/v1.12.0...v1.13.0) (2026-12-19)
 
 

@@ -283,6 +283,16 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await fill(page, 'pin', newPin);
   await fill(page, 'repeat', newPin);
   await fill(page, 'password', user.password);
+  await page.evaluate(() => {
+    globalThis.__offlineSyncDone = false;
+    globalThis.addEventListener(
+      'mintyflow-sync',
+      () => {
+        globalThis.__offlineSyncDone = true;
+      },
+      { once: true },
+    );
+  });
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
   await expect
@@ -298,6 +308,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
       { timeout: 15000 },
     )
     .toBe(true);
+  await page.waitForFunction(() => globalThis.__offlineSyncDone === true, undefined, { timeout: 15000 });
 
   await context.setOffline(true);
   await page.reload();

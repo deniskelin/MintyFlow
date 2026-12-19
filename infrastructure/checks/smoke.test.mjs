@@ -74,7 +74,10 @@ describe('smoke helpers', () => {
         response.end(
           JSON.stringify({
             name: 'MintyFlow',
+            start_url: '/',
+            scope: '/',
             display: 'standalone',
+            lang: 'ru',
             icons: [
               { src: '/icon-192.png', sizes: '192x192', purpose: '' },
               { src: '/icon-maskable.png', sizes: '512x512', purpose: 'maskable' },

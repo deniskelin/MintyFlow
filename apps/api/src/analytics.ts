@@ -19,6 +19,7 @@ import { dateOnly, typeQuery, operationQuery } from './accounts.js';
 import { reference } from './operations.js';
 import { accessible } from './portfolio-access.js';
 import { ReadsPlan } from './plan-read.js';
+import { PortfolioStorage } from './storage/portfolio.js';
 
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
 @Controller('api/portfolios')
@@ -110,7 +111,7 @@ export class AnalyticsController {
     const lines = [];
     for (const o of operations) {
       if (o.group && o.kind === 'TRANSFER_IN' && outgoing.has(o.group)) continue;
-      const initial = o.initialPlan as { amount: string; date: string } | null;
+      const initial = PortfolioStorage.decodeInitialPlan(o.initialPlan);
       const source = o.sourceId ? (byId.get(o.sourceId) ?? o) : o;
       const remaining = progressOf(o).outstanding;
       const payments = o.payments

@@ -1,7 +1,7 @@
 import type { Database } from './database.js';
 import { touchedPortfolios } from './portfolio-access.js';
-import { actualizeSeries } from './series.js';
-import { actualizeCredits } from './credit.js';
+import { SeriesPlan } from './series/index.js';
+import { CreditReport } from './credit/index.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
@@ -14,8 +14,8 @@ export async function actualizePlan(tx: Tx, portfolioId: string) {
     select: { archived: true, purgeAt: true },
   });
   if (!portfolio || portfolio.archived || portfolio.purgeAt) return;
-  await actualizeSeries(tx, portfolioId);
-  await actualizeCredits(tx, portfolioId);
+  await SeriesPlan.actualize(tx, portfolioId);
+  await CreditReport.actualize(tx, portfolioId);
 }
 
 // Шов записи: обработчик мутирует данные, а шов актуализирует план затронутых портфелей до коммита.

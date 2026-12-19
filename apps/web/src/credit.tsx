@@ -1,17 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { Bank, Costs, Warnings, AlertFields } from './bank';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './credit.css';
 import { DatePicker } from './date-picker';
-import {
-  creditReportSchema,
-  groupResponse,
-  type CreditPolicy,
-  type CreditReport as ContractCreditReport,
-} from './contracts';
+import type { CreditPolicy, CreditReport as ContractCreditReport } from './contracts';
 type Bill = { due: string; amount: string };
 type Draw = CreditPolicy['draws'][number];
 export type Policy = CreditPolicy;
@@ -100,7 +96,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         percent: Number(kopecks(v.percent || '100')),
         fixed: kopecks(v.fixed || '0'),
       };
-      await finance('/' + item.id + '/credit/' + card.id, creditReportSchema, data);
+      await portfolioClient.saveCredit(item.id, card.id, data);
       close();
       reload();
     } catch (err) {
@@ -329,7 +325,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
           applyFee: !!v.applyFee,
         });
       }
-      await finance('/' + item.id + '/credit/' + card.id, creditReportSchema, {
+      await portfolioClient.saveCredit(item.id, card.id, {
         ...t,
         draws,
         revision: card.creditRevision,
@@ -474,7 +470,7 @@ export function CreditCards(props: Props) {
   async function offer(card: Account, bill: Bill) {
     try {
       wait(true);
-      await finance('/transfers', groupResponse, {
+      await portfolioClient.createTransfer({
         from: card.credit?.source,
         to: card.id,
         amount: bill.amount,

@@ -13,6 +13,7 @@ import {
 } from '@mintyflow/contracts';
 import { exchangeTests } from './exchange';
 import { portfolioTests } from './portfolios';
+import { projectionTests } from './projection';
 import { contractTests } from './contracts';
 import { sharingTests } from './sharing';
 import { accountTests } from './accounts';
@@ -77,6 +78,7 @@ test('only one concurrent registration becomes administrator and closes public s
 });
 
 portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));
+projectionTests(() => sessionCookie(responses.find((r) => r.ok)!));
 contractTests(() => sessionCookie(responses.find((r) => r.ok)!));
 sharingTests(() => sessionCookie(responses.find((r) => r.ok)!));
 accountTests(() => sessionCookie(responses.find((r) => r.ok)!));

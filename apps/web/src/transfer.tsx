@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { today } from './accounts';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { Reuse, tags, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RemainderOptions } from './remainder';
 import { DatePicker } from './date-picker';
-import { groupResponse } from './contracts';
 import { formValues } from './api';
 
 type Props = {
@@ -81,7 +81,7 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
     setBusy(true);
     try {
       const money = (key: string) => kopecks(String(values[key] || '0'));
-      await finance('/transfers' + (row ? '/' + row.group + '/confirm' : ''), groupResponse, {
+      const body = {
         ...values,
         tags: tags(String(values.tags ?? '')),
         expectedPaid: row?.paid,
@@ -95,7 +95,9 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
         interest: money('interest'),
         done: !!values.done,
         allowNegative: error === ru.negativeWarning,
-      });
+      };
+      if (row) await portfolioClient.confirmTransfer(row.group ?? '', body);
+      else await portfolioClient.createTransfer(body);
       saved(String(values.date));
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);

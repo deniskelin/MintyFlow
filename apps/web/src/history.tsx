@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Dialog, finance, rubles } from './finance';
+import { Dialog, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
 import type { Portfolio } from './workspace';
-import { historyRowListSchema, type HistoryRow, type HistoryValue } from './contracts';
+import type { HistoryRow, HistoryValue } from './contracts';
 import './history.css';
 
 type Author = { author: string; createdAt: string };
@@ -32,11 +33,11 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
   const [ask, confirm] = useState(false);
   const [busy, working] = useState(false);
   const [error, report] = useState('');
-  const path = '/' + item.id + '/operations';
   const canEdit = !item.archived && item.role !== 'VIEWER';
   useEffect(() => {
     let active = true;
-    finance(path + '/history', historyRowListSchema)
+    portfolioClient
+      .history(item.id)
       .then((data) => {
         if (active) load(data);
       })
@@ -46,7 +47,7 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
     return () => {
       active = false;
     };
-  }, [path]);
+  }, [item.id]);
   const account = (id: string | null) => item.accounts.find((a) => a.id === id)?.name ?? ru.noAccount;
   function format(key: string, value: Values[string]) {
     if (key === 'purgeAt') return value ? ru.trash : ru.inJournal;
@@ -69,7 +70,10 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
   async function apply() {
     working(true);
     try {
-      await finance(path + '/lifecycle', null, { action: trash ? 'RESTORE' : 'TRASH', ids: selected });
+      await portfolioClient.operationsLifecycle(item.id, {
+        action: trash ? 'RESTORE' : 'TRASH',
+        ids: selected,
+      });
       close();
       reload();
     } catch (e) {

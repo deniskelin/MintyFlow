@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { today } from './accounts';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 import './series.css';
 import { DatePicker } from './date-picker';
-import { okResponse, revisionResponse, type Occurrence, type Series as ContractSeries } from './contracts';
+import type { Occurrence, Series as ContractSeries } from './contracts';
 import { formValues } from './api';
 
 type Unit = keyof typeof ru.units;
@@ -167,7 +168,7 @@ export function CalendarNotice({
     wait(true);
     fail('');
     try {
-      await finance('/' + item.id + '/calendar', okResponse, { action });
+      await portfolioClient.applyCalendar(item.id, action);
       reload();
     } catch (e) {
       fail((e as Error).message);
@@ -293,7 +294,7 @@ function Manage({ item, series: s, close, reload, target }: Props & { series: Se
     try {
       wait(true);
       fail('');
-      await finance('/' + item.id + '/series/' + s.id + '/change', revisionResponse, {
+      await portfolioClient.changeSeries(item.id, s.id, {
         ...values,
         amount: action === 'EDIT' ? kopecks(values.amount ?? '') : undefined,
         revision: s.revision,

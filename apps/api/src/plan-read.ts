@@ -1,9 +1,9 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { Access } from './access.js';
+import { Access, rememberSession, rememberedSession } from './access.js';
 import { Database } from './database.js';
-import { extendHorizon } from './series.js';
+import { SeriesPlan } from './series/index.js';
 
 const READS_PLAN = 'mintyflow:reads-plan';
 export const ReadsPlan = () => SetMetadata(READS_PLAN, true);
@@ -23,8 +23,9 @@ export class PlanReadInterceptor implements NestInterceptor {
     ]);
     if (readsPlan) {
       const req = context.switchToHttp().getRequest<Request>();
-      const { user } = await this.access.require(req.headers.cookie);
-      await extendHorizon(this.db, user.id);
+      const session = rememberedSession(req) ?? (await this.access.require(req.headers.cookie));
+      rememberSession(req, session);
+      await SeriesPlan.extendHorizon(this.db, session.user.id);
     }
     return next.handle();
   }

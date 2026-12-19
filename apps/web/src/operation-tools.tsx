@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
-import { idResponse } from './contracts';
 import { formStrings } from './api';
 
 export type Seed = Pick<
@@ -130,7 +130,7 @@ export function Reuse({
   async function store() {
     working(true);
     try {
-      await finance('/' + row.portfolioId + '/operations/' + row.id + '/template', idResponse, { name });
+      await portfolioClient.saveTemplate(row.portfolioId, row.id, { name });
       saved(row.date);
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
@@ -199,7 +199,7 @@ export function Batch({
     working(true);
     try {
       const days = Number(data.days || 0);
-      await finance('/' + item.id + '/operations/batch', null, {
+      await portfolioClient.batchOperations(item.id, {
         ...data,
         action,
         days,
@@ -327,7 +327,7 @@ export function Templates({
   const [error, report] = useState('');
   async function drop(id: string) {
     try {
-      await finance('/' + item.id + '/operations/templates/' + id + '/remove', null, {});
+      await portfolioClient.removeTemplate(item.id, id);
       reload();
       close();
     } catch {

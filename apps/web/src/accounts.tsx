@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
 import { ArchiveAccount, Reconcile } from './reconcile';
 import { formValues } from './api';
@@ -82,11 +83,9 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
               : {}),
           }
         : { base: selected.base };
-      await finance(
-        '/' + item.id + (isAccount ? '/accounts' : '/types') + (editor.existing ? '/' + editor.existing.id : ''),
-        null,
-        { ...values, ...settings, ...rules },
-      );
+      const input = { ...values, ...settings, ...rules };
+      if (isAccount) await portfolioClient.saveAccount(item.id, editor.existing?.id, input);
+      else await portfolioClient.saveAccountType(item.id, editor.existing?.id, input);
       close();
       reload();
     } catch (e) {

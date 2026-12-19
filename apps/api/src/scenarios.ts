@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -27,22 +26,28 @@ import {
   type OperationId,
   type ScenarioOverlay,
 } from '@mintyflow/core';
-import {
-  scenarioChangesSchema,
-  scenarioSaveInputSchema,
-  type PlanScenario,
-  type ScenarioChange,
-  type ScenarioCompare,
-  type ScenarioImpact,
-  type ScenarioPoint,
+import type {
+  PlanScenario,
+  ScenarioChange,
+  ScenarioCompare,
+  ScenarioImpact,
+  ScenarioPoint,
+  ScenarioSaveInput,
 } from '@mintyflow/contracts';
-import { Access, AuthGuard, nameOf } from './access.js';
+import { AuthGuard, nameOf } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { coreEnvelopes } from './envelopes.js';
 import { Database } from './database.js';
-import { accessible, writable } from './portfolio-access.js';
+import {
+  Portfolio,
+  PortfolioRead,
+  PortfolioWrite,
+  type ReadPortfolioRequest,
+  type WritePortfolioRequest,
+} from './portfolio-request.js';
 import { ReadsPlan } from './plan-read.js';
+import { ScenarioStore } from './storage/collections.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 const HORIZON_MONTHS = 36;
@@ -56,17 +61,12 @@ const scenarioSelect = {
 } satisfies Prisma.PlanScenarioSelect;
 type ScenarioRow = Prisma.PlanScenarioGetPayload<{ select: typeof scenarioSelect }>;
 
-function storedChanges(raw: unknown): ScenarioChange[] {
-  const parsed = scenarioChangesSchema.safeParse(raw);
-  return parsed.success ? parsed.data : [];
-}
-
 function present(row: ScenarioRow): PlanScenario {
   return {
     id: row.id,
     portfolioId: row.portfolioId,
     name: row.name,
-    changes: storedChanges(row.changes),
+    changes: ScenarioStore.decodeChanges(row.changes),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -128,11 +128,9 @@ function lowest(days: readonly LowDay[]) {
   return { value, date };
 }
 
-async function validateScenario(tx: Prisma.TransactionClient, portfolioId: string, body: unknown) {
-  const parsed = scenarioSaveInputSchema.safeParse(body);
-  if (!parsed.success) throw new BadRequestException();
-  const name = nameOf(parsed.data);
-  const changes = parsed.data.changes;
+async function validateScenario(tx: Prisma.TransactionClient, portfolioId: string, body: ScenarioSaveInput) {
+  const name = nameOf(body);
+  const changes = body.changes;
   if (changes.length > 200) throw new BadRequestException();
   const addIds: string[] = [];
   const referenced = new Set<string>();
@@ -222,24 +220,13 @@ function overlaysFrom(changes: readonly ScenarioChange[]): ScenarioOverlay[] {
 @Controller('api/portfolios/:portfolioId/scenarios')
 @UseGuards(AuthGuard)
 export class ScenariosController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   @Get()
-  async list(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-  ): Promise<PlanScenario[]> {
-    const { userId } = await this.access.require(cookie);
-    const portfolio = await this.db.portfolio.findFirst({
-      where: { id: portfolioId, ...accessible(userId) },
-      select: { id: true },
-    });
-    if (!portfolio) throw new NotFoundException();
+  @PortfolioRead()
+  async list(@Portfolio() ctx: ReadPortfolioRequest): Promise<PlanScenario[]> {
     const rows = await this.db.planScenario.findMany({
-      where: { portfolioId },
+      where: { portfolioId: ctx.portfolioId },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       select: scenarioSelect,
     });
@@ -247,80 +234,64 @@ export class ScenariosController {
   }
 
   @Post()
-  async create(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: unknown,
-  ): Promise<PlanScenario> {
-    const { userId } = await this.access.require(cookie);
-    return this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const data = await validateScenario(tx, portfolioId, body);
-      const row = await tx.planScenario.create({
-        data: { portfolioId, authorId: userId, name: data.name, changes: data.changes },
-        select: scenarioSelect,
-      });
-      return present(row);
+  @PortfolioWrite()
+  async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: ScenarioSaveInput): Promise<PlanScenario> {
+    const { tx, portfolioId, userId } = ctx;
+    const data = await validateScenario(tx, portfolioId, body);
+    const row = await tx.planScenario.create({
+      data: {
+        portfolioId,
+        authorId: userId,
+        name: data.name,
+        changes: ScenarioStore.encodeChanges(data.changes),
+      },
+      select: scenarioSelect,
     });
+    return present(row);
   }
 
   @Post(':id')
+  @PortfolioWrite()
   async save(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: unknown,
+    @Body() body: ScenarioSaveInput,
   ): Promise<PlanScenario> {
-    const { userId } = await this.access.require(cookie);
-    return this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const existing = await tx.planScenario.findFirst({ where: { id, portfolioId }, select: { id: true } });
-      if (!existing) throw new NotFoundException();
-      const data = await validateScenario(tx, portfolioId, body);
-      const row = await tx.planScenario.update({
-        where: { id },
-        data: { name: data.name, changes: data.changes },
-        select: scenarioSelect,
-      });
-      return present(row);
+    const { tx, portfolioId } = ctx;
+    const existing = await tx.planScenario.findFirst({ where: { id, portfolioId }, select: { id: true } });
+    if (!existing) throw new NotFoundException();
+    const data = await validateScenario(tx, portfolioId, body);
+    const row = await tx.planScenario.update({
+      where: { id },
+      data: { name: data.name, changes: ScenarioStore.encodeChanges(data.changes) },
+      select: scenarioSelect,
     });
+    return present(row);
   }
 
   @Post(':id/remove')
   @HttpCode(204)
-  async remove(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    const { userId } = await this.access.require(cookie);
-    await this.db.$transaction(async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const result = await tx.planScenario.deleteMany({ where: { id, portfolioId } });
-      if (!result.count) throw new NotFoundException();
-    });
+  @PortfolioWrite()
+  async remove(@Portfolio() ctx: WritePortfolioRequest, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    const result = await ctx.tx.planScenario.deleteMany({ where: { id, portfolioId: ctx.portfolioId } });
+    if (!result.count) throw new NotFoundException();
   }
 
   @Get(':id/compare')
   @ReadsPlan()
+  @PortfolioRead()
   async compare(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: ReadPortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
     @Query('today') rawToday: string,
     @Query('horizon') rawHorizon?: string,
   ): Promise<ScenarioCompare> {
-    const { userId } = await this.access.require(cookie);
+    const { portfolioId } = ctx;
     const today = dateOnly(rawToday);
     const horizon = rawHorizon === undefined ? 12 : Number(rawHorizon);
     if (![12, 24, 36].includes(horizon)) throw new BadRequestException();
     return this.db.$transaction(
       async (tx) => {
-        const portfolio = await tx.portfolio.findFirst({
-          where: { id: portfolioId, ...accessible(userId) },
-          select: { id: true },
-        });
-        if (!portfolio) throw new NotFoundException();
         const scenario = await tx.planScenario.findFirst({
           where: { id, portfolioId },
           select: scenarioSelect,
@@ -340,7 +311,7 @@ export class ScenariosController {
         );
         const envelopes = coreEnvelopes(item.envelopes);
         const baseOperations = item.operations.map(coreOperation);
-        const stored = storedChanges(scenario.changes);
+        const stored = ScenarioStore.decodeChanges(scenario.changes);
         const overlays = overlaysFrom(stored);
         const scenarioOperations = applyScenario(baseOperations, overlays, today);
 

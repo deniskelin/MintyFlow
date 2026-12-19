@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -19,81 +18,30 @@ import {
   plusDays,
   project,
   toDateOnly,
-  type Base,
-  type CreditMode,
   type DateOnly,
   type Envelope,
   type Kopeks,
   type LedgerAccount,
   type Operation,
-  type OperationKind,
 } from '@mintyflow/core';
 import type { PlanSnapshot, SnapshotChange, SnapshotCompare, SnapshotPoint } from '@mintyflow/contracts';
-import { Access, AuthGuard, field } from './access.js';
+import { AuthGuard } from './access.js';
+import type { SnapshotCreateInput } from '@mintyflow/contracts';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { coreEnvelopes, monthRange } from './envelopes.js';
 import { Database } from './database.js';
-import { actualizePlan, writePortfolios } from './plan.js';
-import { accessible, writable } from './portfolio-access.js';
+import { actualizePlan } from './plan.js';
+import {
+  Portfolio,
+  PortfolioRead,
+  PortfolioWrite,
+  type ReadPortfolioRequest,
+  type WritePortfolioRequest,
+} from './portfolio-request.js';
+import { SnapshotStore, type StoredForecast, type StoredPlan } from './storage/snapshots.js';
 import type { Prisma } from './generated/prisma/client.js';
 
-type StoredRule = {
-  since: string;
-  free: boolean | null;
-  savings: boolean | null;
-  net: boolean | null;
-  creditMode?: CreditMode;
-};
-type StoredAccount = {
-  id: string;
-  base: Base;
-  opening: string;
-  balance: string;
-  limit: string;
-  archivedOn: string | null;
-  rules: StoredRule[];
-  typeRules: StoredRule[];
-  overdueIncome: boolean;
-  overdueExpense: boolean;
-};
-type StoredPayment = { accountId: string | null; date: string; amount: string; batch?: string | null };
-type StoredOperation = {
-  id: string;
-  position: string;
-  kind: OperationKind;
-  group?: string | null;
-  cancelled?: boolean;
-  due: string;
-  amount: string;
-  accountId: string | null;
-  closed: boolean;
-  payments: StoredPayment[];
-  name?: string;
-  categoryId?: string | null;
-  sourceId?: string | null;
-  splits?: { categoryId: string; amount: string }[];
-};
-type StoredEnvelope = { id: string; categoryId: string; month: string; amount: string };
-type StoredPlan = {
-  accounts: StoredAccount[];
-  operations: StoredOperation[];
-  minimum: string;
-  envelopes?: StoredEnvelope[];
-};
-type StoredDay = {
-  date: string;
-  free: string;
-  low: string;
-  net: string;
-  savings: string;
-  debt: string;
-};
-type StoredForecast = {
-  asOf: string;
-  through: string;
-  days: StoredDay[];
-};
 type Flow = { total: bigint; dates: Map<string, bigint> };
 type Meta = { id: string; name: string };
 
@@ -125,8 +73,8 @@ function present(row: {
   };
 }
 
-function snapshotName(body: unknown, today: DateOnly) {
-  const raw = field(body, 'name').normalize().trim().replace(/\s+/gu, ' ');
+function snapshotName(body: { name?: string | undefined }, today: DateOnly) {
+  const raw = (body.name ?? '').normalize().trim().replace(/\s+/gu, ' ');
   if (!raw) return 'Снимок на ' + today;
   if (raw.length > 80 || /\p{Cc}/u.test(raw)) throw new BadRequestException();
   return raw;
@@ -144,32 +92,44 @@ function buildPlan(
   minimum: Kopeks,
   envelopeRows: readonly { id: string; categoryId: string; month: string; amount: bigint }[],
 ): StoredPlan {
-  return stringify({
-    accounts,
-    operations,
-    minimum: minimum.toString(),
-    envelopes: envelopeRows.map((row) => ({
-      id: row.id,
-      categoryId: row.categoryId,
-      month: row.month,
-      amount: row.amount.toString(),
-    })),
-  }) as StoredPlan;
+  return SnapshotStore.decodePlan(
+    stringify({
+      accounts,
+      operations,
+      minimum: minimum.toString(),
+      envelopes: envelopeRows.map((row) => ({
+        id: row.id,
+        categoryId: row.categoryId,
+        month: row.month,
+        amount: row.amount.toString(),
+      })),
+    }),
+  );
+}
+
+function reviveRule(rule: StoredPlan['accounts'][number]['rules'][number]) {
+  return {
+    since: toDateOnly(rule.since),
+    free: rule.free,
+    savings: rule.savings,
+    net: rule.net,
+    ...(rule.creditMode ? { creditMode: rule.creditMode } : {}),
+  };
 }
 
 function revivePlan(input: unknown) {
-  const plan = input as StoredPlan;
-  const accounts = plan.accounts.map((account) => ({
+  const plan = SnapshotStore.decodePlan(input);
+  const accounts: LedgerAccount[] = plan.accounts.map((account): LedgerAccount => ({
     ...account,
     id: accountId(account.id),
     opening: toDateOnly(account.opening),
     archivedOn: account.archivedOn ? toDateOnly(account.archivedOn) : null,
     balance: kopeks(BigInt(account.balance)),
     limit: kopeks(BigInt(account.limit)),
-    rules: account.rules.map((rule) => ({ ...rule, since: toDateOnly(rule.since) })),
-    typeRules: account.typeRules.map((rule) => ({ ...rule, since: toDateOnly(rule.since) })),
-  })) as LedgerAccount[];
-  const operations = plan.operations.map((operation) => ({
+    rules: account.rules.map(reviveRule),
+    typeRules: account.typeRules.map(reviveRule),
+  }));
+  const operations: Operation[] = plan.operations.map((operation): Operation => ({
     id: operationId(operation.id),
     kind: operation.kind,
     position: BigInt(operation.position),
@@ -191,7 +151,7 @@ function revivePlan(input: unknown) {
       categoryId: split.categoryId,
       amount: kopeks(BigInt(split.amount)),
     })),
-  })) as Operation[];
+  }));
   const envelopes: Envelope[] = (plan.envelopes ?? []).map((envelope) => ({
     id: envelope.id,
     categoryId: envelope.categoryId,
@@ -262,7 +222,14 @@ function futureFlows(
   return flows;
 }
 
-function metadata(operations: readonly { id: string; name?: string; group?: string | null; kind?: string }[]) {
+function metadata(
+  operations: readonly {
+    id: string;
+    name?: string | undefined;
+    group?: string | null | undefined;
+    kind?: string | undefined;
+  }[],
+) {
   const result = new Map<string, Meta>();
   for (const operation of operations) {
     const key = operation.group ?? operation.id;
@@ -298,24 +265,13 @@ function minimum(days: readonly SnapshotDayInput[]) {
 @Controller('api/portfolios/:portfolioId/snapshots')
 @UseGuards(AuthGuard)
 export class SnapshotsController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   @Get()
-  async list(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-  ): Promise<PlanSnapshot[]> {
-    const { userId } = await this.access.require(cookie);
-    const portfolio = await this.db.portfolio.findFirst({
-      where: { id: portfolioId, ...accessible(userId) },
-      select: { id: true },
-    });
-    if (!portfolio) throw new NotFoundException();
+  @PortfolioRead()
+  async list(@Portfolio() ctx: ReadPortfolioRequest): Promise<PlanSnapshot[]> {
     const rows = await this.db.planSnapshot.findMany({
-      where: { portfolioId },
+      where: { portfolioId: ctx.portfolioId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: summarySelect,
     });
@@ -323,69 +279,58 @@ export class SnapshotsController {
   }
 
   @Post()
-  async create(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: Record<string, unknown>,
-  ): Promise<PlanSnapshot> {
-    const { userId } = await this.access.require(cookie);
-    const today = dateOnly(field(body, 'today'));
+  @PortfolioWrite()
+  async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: SnapshotCreateInput): Promise<PlanSnapshot> {
+    const { tx, portfolioId, userId } = ctx;
+    const today = dateOnly(body.today);
     const name = snapshotName(body, today);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      await actualizePlan(tx, portfolioId);
-      const item = await tx.portfolio.findUnique({
-        where: { id: portfolioId },
-        select: {
-          minimum: true,
-          types: typeQuery,
-          operations: operationQuery,
-          envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
-        },
-      });
-      if (!item) throw new NotFoundException();
-      const accounts = item.types.flatMap((type) =>
-        type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
-      );
-      const operations = item.operations.map(coreOperation);
-      const minimum = kopeks(item.minimum);
-      const plan = buildPlan(accounts, operations, minimum, item.envelopes);
-      const forecast = buildForecast(accounts, operations, today, coreEnvelopes(item.envelopes));
-      const row = await tx.planSnapshot.create({
-        data: {
-          portfolioId,
-          authorId: userId,
-          name,
-          asOf: today,
-          through: forecast.through,
-          plan,
-          forecast,
-        },
-        select: summarySelect,
-      });
-      return present(row);
+    await actualizePlan(tx, portfolioId);
+    const item = await tx.portfolio.findUnique({
+      where: { id: portfolioId },
+      select: {
+        minimum: true,
+        types: typeQuery,
+        operations: operationQuery,
+        envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+      },
     });
+    if (!item) throw new NotFoundException();
+    const accounts = item.types.flatMap((type) =>
+      type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
+    );
+    const operations = item.operations.map(coreOperation);
+    const minimum = kopeks(item.minimum);
+    const plan = buildPlan(accounts, operations, minimum, item.envelopes);
+    const forecast = buildForecast(accounts, operations, today, coreEnvelopes(item.envelopes));
+    const row = await tx.planSnapshot.create({
+      data: {
+        portfolioId,
+        authorId: userId,
+        name,
+        asOf: today,
+        through: forecast.through,
+        plan,
+        forecast,
+      },
+      select: summarySelect,
+    });
+    return present(row);
   }
 
   @Get(':id/compare')
+  @PortfolioRead()
   async compare(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: ReadPortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
     @Query('today') rawToday: string,
     @Query('horizon') rawHorizon?: string,
   ): Promise<SnapshotCompare> {
-    const { userId } = await this.access.require(cookie);
+    const { portfolioId } = ctx;
     const today = dateOnly(rawToday);
     const horizon = rawHorizon === undefined ? 12 : Number(rawHorizon);
     if (![12, 24, 36].includes(horizon)) throw new BadRequestException();
     return this.db.$transaction(
       async (tx) => {
-        const portfolio = await tx.portfolio.findFirst({
-          where: { id: portfolioId, ...accessible(userId) },
-          select: { id: true },
-        });
-        if (!portfolio) throw new NotFoundException();
         const snapshot = await tx.planSnapshot.findFirst({
           where: { id, portfolioId },
           select: { ...summarySelect, plan: true, forecast: true },
@@ -409,7 +354,7 @@ export class SnapshotsController {
         const currentEnvelopes = coreEnvelopes(item.envelopes);
         const currentRaw = item.operations;
         const saved = revivePlan(snapshot.plan);
-        const forecast = snapshot.forecast as StoredForecast;
+        const forecast = SnapshotStore.decodeForecast(snapshot.forecast);
         const snapshotDays = new Map(forecast.days.map((day) => [day.date, day]));
         if (!snapshotDays.has(today)) throw new BadRequestException();
 
@@ -530,16 +475,9 @@ export class SnapshotsController {
 
   @Post(':id/remove')
   @HttpCode(204)
-  async remove(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    const { userId } = await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const result = await tx.planSnapshot.deleteMany({ where: { id, portfolioId } });
-      if (!result.count) throw new NotFoundException();
-    });
+  @PortfolioWrite()
+  async remove(@Portfolio() ctx: WritePortfolioRequest, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    const result = await ctx.tx.planSnapshot.deleteMany({ where: { id, portfolioId: ctx.portfolioId } });
+    if (!result.count) throw new NotFoundException();
   }
 }

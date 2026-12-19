@@ -68,6 +68,9 @@ importers:
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/express':
         specifier: 5.0.6
@@ -121,6 +124,9 @@ importers:
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
 
   packages/contracts:
     dependencies:

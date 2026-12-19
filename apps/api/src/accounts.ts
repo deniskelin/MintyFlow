@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -23,10 +22,9 @@ import {
   type Envelope,
 } from '@mintyflow/core';
 import { coreAccount, coreOperation, coreRules } from './core-adapters.js';
-import { Access, AuthGuard, field, nameOf } from './access.js';
-import { writable } from './portfolio-access.js';
-import { writePortfolios } from './plan.js';
-import { Database } from './database.js';
+import { AuthGuard, nameOf } from './access.js';
+import type { AccountInput, TypeInput } from '@mintyflow/contracts';
+import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 
 export const typeQuery = {
   orderBy: [{ base: 'asc' }, { name: 'desc' }, { id: 'asc' }],
@@ -138,110 +136,97 @@ function amount(text: string) {
   if (!/^-?\d{1,18}$/.test(text)) throw new BadRequestException();
   return BigInt(text);
 }
-function bool(value: unknown) {
-  if (typeof value !== 'boolean') throw new BadRequestException();
-  return value;
-}
-function optional(value: unknown) {
-  return value == null ? null : bool(value);
-}
-
 @Controller('api/portfolios/:portfolioId')
 @UseGuards(AuthGuard)
 export class AccountsController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
-
   @Post(['types', 'types/:id'])
   @HttpCode(204)
+  @PortfolioWrite()
   async type(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', new ParseUUIDPipe({ optional: true })) id: string | undefined,
-    @Body() body: Record<string, unknown>,
+    @Body() body: TypeInput,
   ) {
-    const { userId } = await this.access.require(cookie);
-    const since = dateOnly(field(body, 'since'));
-    const data = { free: bool(body.free), savings: bool(body.savings), net: bool(body.net) };
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      if (id) {
-        if (!(await tx.accountType.findFirst({ where: { id, portfolioId } }))) throw new NotFoundException();
-        await tx.typeRule.upsert({
-          where: { typeId_since: { typeId: id, since } },
-          create: { typeId: id, since, ...data },
-          update: data,
-        });
-        return;
-      }
-      const base = field(body, 'base') as AccountBase;
-      const color = field(body, 'color');
-      const icon = field(body, 'icon').trim();
-      if (!Object.values(AccountBase).includes(base) || !/^#[0-9a-f]{6}$/i.test(color) || !icon || icon.length > 10)
-        throw new BadRequestException();
-      await tx.accountType.create({
-        data: { portfolioId, base, name: nameOf(body), color, icon, rules: { create: { since, ...data } } },
+    const { tx, portfolioId } = ctx;
+    const since = dateOnly(body.since);
+    const data = { free: body.free, savings: body.savings, net: body.net };
+    if (id) {
+      if (!(await tx.accountType.findFirst({ where: { id, portfolioId } }))) throw new NotFoundException();
+      await tx.typeRule.upsert({
+        where: { typeId_since: { typeId: id, since } },
+        create: { typeId: id, since, ...data },
+        update: data,
       });
+      return;
+    }
+    const base = body.base;
+    const color = body.color ?? '';
+    const icon = (body.icon ?? '').trim();
+    if (
+      !base ||
+      !Object.values(AccountBase).includes(base) ||
+      !/^#[0-9a-f]{6}$/i.test(color) ||
+      !icon ||
+      icon.length > 10
+    )
+      throw new BadRequestException();
+    await tx.accountType.create({
+      data: { portfolioId, base, name: nameOf(body), color, icon, rules: { create: { since, ...data } } },
     });
   }
 
   @Post(['accounts', 'accounts/:id'])
   @HttpCode(204)
+  @PortfolioWrite()
   async save(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', new ParseUUIDPipe({ optional: true })) id: string | undefined,
-    @Body() body: Record<string, unknown>,
+    @Body() body: AccountInput,
   ) {
-    const { userId } = await this.access.require(cookie);
+    const { tx, portfolioId } = ctx;
     const name = nameOf(body);
-    const creditMode = (body.creditMode ?? 'OWN') as CreditMode;
+    const creditMode: CreditMode = body.creditMode ?? 'OWN';
     if (!Object.values(CreditMode).includes(creditMode)) throw new BadRequestException();
     const rule = {
-      free: optional(body.free),
-      savings: optional(body.savings),
-      net: optional(body.net),
+      free: body.free ?? null,
+      savings: body.savings ?? null,
+      net: body.net ?? null,
       creditMode,
     };
     const config = {
       name,
-      overdueIncome: bool(body.overdueIncome ?? false),
-      overdueExpense: bool(body.overdueExpense ?? true),
-      forbidNegative: bool(body.forbidNegative ?? false),
+      overdueIncome: body.overdueIncome ?? false,
+      overdueExpense: body.overdueExpense ?? true,
+      forbidNegative: body.forbidNegative ?? false,
     };
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      if (id) {
-        const since = dateOnly(field(body, 'since'));
-        const account = await tx.account.findFirst({ where: { id, archivedOn: null, type: { portfolioId } } });
-        if (!account) throw new NotFoundException();
-        if (since < account.opening) throw new BadRequestException();
-        await tx.account.update({ where: { id }, data: config });
-        await tx.accountRule.upsert({
-          where: { accountId_since: { accountId: id, since } },
-          create: { accountId: id, since, ...rule },
-          update: rule,
-        });
-        return;
-      }
-      const typeId = field(body, 'typeId');
-      if (
-        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(typeId) ||
-        (body.currency !== undefined && body.currency !== 'RUB')
-      )
-        throw new BadRequestException();
-      const type = await tx.accountType.findFirst({ where: { id: typeId, portfolioId } });
-      if (!type) throw new NotFoundException();
-      const opening = dateOnly(field(body, 'opening'));
-      const balance = amount(field(body, 'balance'));
-      const limit = body.limit === undefined ? 0n : amount(field(body, 'limit'));
-      if (limit < 0n || (type.base !== 'CREDIT' && limit !== 0n) || (type.base === 'LOAN' && balance > 0n))
-        throw new BadRequestException();
-      await tx.account.create({
-        data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },
+    if (id) {
+      const since = dateOnly(body.since ?? '');
+      const account = await tx.account.findFirst({ where: { id, archivedOn: null, type: { portfolioId } } });
+      if (!account) throw new NotFoundException();
+      if (since < account.opening) throw new BadRequestException();
+      await tx.account.update({ where: { id }, data: config });
+      await tx.accountRule.upsert({
+        where: { accountId_since: { accountId: id, since } },
+        create: { accountId: id, since, ...rule },
+        update: rule,
       });
+      return;
+    }
+    const typeId = body.typeId ?? '';
+    if (
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(typeId) ||
+      (body.currency !== undefined && body.currency !== 'RUB')
+    )
+      throw new BadRequestException();
+    const type = await tx.accountType.findFirst({ where: { id: typeId, portfolioId } });
+    if (!type) throw new NotFoundException();
+    const opening = dateOnly(body.opening ?? '');
+    const balance = amount(body.balance ?? '');
+    const limit = body.limit === undefined ? 0n : amount(body.limit);
+    if (limit < 0n || (type.base !== 'CREDIT' && limit !== 0n) || (type.base === 'LOAN' && balance > 0n))
+      throw new BadRequestException();
+    await tx.account.create({
+      data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },
     });
   }
 }

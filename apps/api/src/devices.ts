@@ -20,7 +20,6 @@ import {
   cookieOptions,
   cookieToken,
   deviceCookie,
-  field,
   issueDevice,
   newSession,
   publicFields,
@@ -29,24 +28,17 @@ import {
 } from './access.js';
 import { Database } from './database.js';
 import { hashPassword, verifyPassword } from './password.js';
+import type { RevokeDeviceInput, TrustDeviceInput, UnlockInput } from '@mintyflow/contracts';
 
 const key = readFileSync(process.env.PIN_KEY_FILE!);
 if (key.length !== 32) throw new Error('Invalid PIN key');
 
-function pinInput(body: unknown, id: string) {
-  const pin = field(body, 'pin');
+function pinInput(body: { pin?: string }, id: string) {
+  const pin = body.pin ?? '';
   if (!/^\d{6}$/.test(pin)) throw new BadRequestException();
   return createHmac('sha256', key)
     .update(id + ':' + pin)
     .digest('hex');
-}
-
-function interval(body: unknown, name: string, fallback: number, max: number) {
-  const value = (body as Record<string, unknown> | null)?.[name] ?? fallback;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max) {
-    throw new BadRequestException();
-  }
-  return value;
 }
 
 const state = { user: { select: publicFields }, expiresAt: true, trustedUntil: true, idleMinutes: true };
@@ -73,11 +65,15 @@ export class DevicesController {
 
   @Post('trust')
   @HttpCode(200)
-  async trust(@Headers('cookie') cookie: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const name = field(body, 'name').trim();
+  async trust(
+    @Headers('cookie') cookie: string,
+    @Body() body: TrustDeviceInput,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const name = (body.name ?? '').trim();
     if (!name || name.length > 64 || name.includes('\0')) throw new BadRequestException();
-    const days = interval(body, 'days', 90, 365);
-    const idleMinutes = interval(body, 'idleMinutes', 15, 60);
+    const days = body.days ?? 90;
+    const idleMinutes = body.idleMinutes ?? 15;
     const current = await this.access.confirm(cookie, body);
     const pinHash = await hashPassword(pinInput(body, current.id));
     const trustedUntil = new Date(Date.now() + days * 86400000);
@@ -116,7 +112,7 @@ export class DevicesController {
   @HttpCode(200)
   async unlock(
     @Headers('cookie') cookie: string,
-    @Body() body: unknown,
+    @Body() body: UnlockInput,
     @Res({ passthrough: true }) res: Response,
   ) {
     const hash = sessionHash(cookie, deviceCookie);
@@ -175,9 +171,9 @@ export class DevicesController {
 
   @Post('revoke')
   @HttpCode(204)
-  async revoke(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async revoke(@Headers('cookie') cookie: string, @Body() body: RevokeDeviceInput) {
     const current = await this.access.require(cookie);
-    const id = field(body, 'id');
+    const id = body.id;
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === current.id) {
       throw new BadRequestException();
     }

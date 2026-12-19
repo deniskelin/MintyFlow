@@ -13,11 +13,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Access, AuthGuard, field, nameOf } from './access.js';
+import { Access, AuthGuard, nameOf } from './access.js';
 import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
-import { accessible, writable } from './portfolio-access.js';
+import { accessible } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
 import {
   calendarVersion as currentCalendar,
@@ -30,10 +30,20 @@ import {
 } from '@mintyflow/core';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { coreEnvelopes, envelopeSelect, presentEnvelope } from './envelopes.js';
-import { creditReports } from './credit.js';
+import { CreditReport } from './credit/index.js';
 import { reference } from './operations.js';
-import { writePortfolios } from './plan.js';
+import type { CategoryInput, PortfolioSettingsInput } from '@mintyflow/contracts';
 import { ReadsPlan } from './plan-read.js';
+import {
+  Portfolio,
+  PortfolioRead,
+  PortfolioWrite,
+  type ReadPortfolioRequest,
+  type WritePortfolioRequest,
+} from './portfolio-request.js';
+import { PortfolioStorage } from './storage/portfolio.js';
+import { TemplateStore } from './storage/collections.js';
+import { SeriesPlan } from './series/index.js';
 
 export async function projectFor(
   tx: Prisma.TransactionClient,
@@ -112,7 +122,7 @@ const defaults = [
   'Досуг',
   'Другие расходы',
 ];
-const selection = () =>
+export const portfolioSelection = () =>
   ({
     calendarVersion: true,
     calendarDismissed: true,
@@ -169,8 +179,8 @@ const selection = () =>
     },
   }) satisfies Prisma.PortfolioSelect;
 
-function present(
-  row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>,
+export function presentPortfolio(
+  row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof portfolioSelection> }>,
   userId: string,
   date: DateOnly = toDateOnly(new Date().toISOString().slice(0, 10)),
   today: DateOnly = date,
@@ -186,10 +196,12 @@ function present(
     types,
     operations,
     envelopes,
+    templates,
     ...portfolio
   } = row;
   const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
   if (!role) throw new NotFoundException();
+  const changes = PortfolioStorage.decodeCalendarChanges(calendarChanges);
   return {
     ...portfolio,
     calendar: {
@@ -200,14 +212,21 @@ function present(
         !calendarDismissed.includes(userId) &&
         !portfolio.archived &&
         role !== 'VIEWER',
-      changes: calendarSeen.includes(userId) || portfolio.archived ? [] : calendarChanges,
+      changes: calendarSeen.includes(userId) || portfolio.archived ? [] : changes,
     },
     series: portfolio.series.map((s) => ({
       ...s,
+      schedule: SeriesPlan.schedule(s.schedule),
+      versions: SeriesPlan.versions(s.versions),
+      pauses: SeriesPlan.pauses(s.pauses),
       operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),
     })),
     ...balances(types, date, operations, today, coreEnvelopes(envelopes)),
     envelopes: envelopes.map(presentEnvelope),
+    templates: templates.map((template) => ({
+      ...template,
+      data: TemplateStore.decodeData(template.data),
+    })),
     minimum: portfolio.minimum.toString(),
     role,
     ...(role === 'OWNER'
@@ -225,9 +244,9 @@ function present(
   };
 }
 
-function settings(body: unknown) {
-  const color = body && typeof body === 'object' && 'color' in body ? field(body, 'color') : '#059669';
-  const minimum = body && typeof body === 'object' && 'minimum' in body ? field(body, 'minimum') : '0';
+function settings(body: PortfolioSettingsInput) {
+  const color = body.color ?? '#059669';
+  const minimum = body.minimum ?? '0';
   if (!/^#[a-f\d]{6}$/i.test(color) || !/^\d{1,18}$/.test(minimum)) throw new BadRequestException();
   return { name: nameOf(body), color, minimum: BigInt(minimum) };
 }
@@ -256,7 +275,7 @@ export class PortfoliosController {
           tx.portfolio.findMany({
             where: accessible(user.id),
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: selection(),
+            select: portfolioSelection(),
           }),
           tx.portfolio.findMany({
             where: { ownerId: user.id, purgeAt: { gt: new Date() } },
@@ -264,7 +283,7 @@ export class PortfoliosController {
             orderBy: { purgeAt: 'asc' },
           }),
         ]);
-        return { portfolios, trash, reports: await creditReports(tx, user.id) };
+        return { portfolios, trash, reports: await CreditReport.reports(tx, user.id) };
       },
       { isolationLevel: 'RepeatableRead', timeout: 20000 },
     );
@@ -285,7 +304,7 @@ export class PortfoliosController {
       allSelected: !selected.size,
       selection: active.map((p) => p.id),
       portfolios: portfolios.map((row) => ({
-        ...present(row, user.id, day, todayDate),
+        ...presentPortfolio(row, user.id, day, todayDate),
         credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
       })),
     };
@@ -354,14 +373,14 @@ export class PortfoliosController {
   }
   @Get(':id/spending')
   @ReadsPlan()
+  @PortfolioRead()
   async spending(
-    @Headers('cookie') cookie: string,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Portfolio() ctx: ReadPortfolioRequest,
     @Query('today') today: string,
     @Query('through') through: string,
     @Query('before') before?: string,
   ) {
-    const { userId } = await this.access.require(cookie);
+    const portfolioId = ctx.portfolioId;
     const todayDate = dateOnly(today),
       throughDate = dateOnly(through);
     const end = new Date(todayDate);
@@ -371,7 +390,7 @@ export class PortfoliosController {
     const item = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findFirst({
-          where: { ...accessible(userId), id, archived: false },
+          where: { id: portfolioId, archived: false },
           select: {
             minimum: true,
             types: typeQuery,
@@ -418,7 +437,7 @@ export class PortfoliosController {
   }
 
   @Post()
-  async create(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async create(@Headers('cookie') cookie: string, @Body() body: PortfolioSettingsInput) {
     const { userId } = await this.access.require(cookie);
     const data = settings(body);
     const [, portfolio] = await this.db.$transaction([
@@ -430,46 +449,40 @@ export class PortfoliosController {
           types: { create: Object.values(AccountBase).map((base) => ({ base })) },
           categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
         },
-        select: selection(),
+        select: portfolioSelection(),
       }),
     ]);
-    return { ...present(portfolio, userId), credits: [] };
+    return { ...presentPortfolio(portfolio, userId), credits: [] };
   }
 
   @Post(':id/settings')
   @HttpCode(204)
-  async change(@Headers('cookie') cookie: string, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const { userId } = await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, id, userId);
-      await tx.portfolio.update({ where: { id }, data: settings(body) });
-    });
+  @PortfolioWrite()
+  async change(@Portfolio() ctx: WritePortfolioRequest, @Body() body: PortfolioSettingsInput) {
+    const data = settings(body);
+    await ctx.tx.portfolio.update({ where: { id: ctx.portfolioId }, data });
   }
 
   @Post([':id/categories', ':id/categories/:category'])
   @HttpCode(204)
+  @PortfolioWrite()
   async category(
-    @Headers('cookie') cookie: string,
-    @Param('id', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('category', new ParseUUIDPipe({ optional: true })) id: string | undefined,
-    @Body() body: unknown,
+    @Body() body: CategoryInput,
   ) {
-    const { userId } = await this.access.require(cookie);
+    const { tx, portfolioId } = ctx;
     const name = nameOf(body);
     const data = { name, normalized: name.toLowerCase() };
-    const archived = body && typeof body === 'object' && 'archived' in body ? body.archived : undefined;
-    if (archived !== undefined && typeof archived !== 'boolean') throw new BadRequestException();
+    const archived = body.archived;
     try {
-      await writePortfolios(this.db, async (tx) => {
-        await writable(tx, portfolioId, userId);
-        if (id) {
-          const result = await tx.category.updateMany({
-            where: { id, portfolioId },
-            data: { ...data, ...(archived !== undefined ? { archived } : {}) },
-          });
-          if (!result.count) throw new NotFoundException();
-        } else await tx.category.create({ data: { ...data, portfolioId } });
-      });
+      if (id) {
+        const result = await tx.category.updateMany({
+          where: { id, portfolioId },
+          data: { ...data, ...(archived !== undefined ? { archived } : {}) },
+        });
+        if (!result.count) throw new NotFoundException();
+      } else await tx.category.create({ data: { ...data, portfolioId } });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
         throw new ConflictException();

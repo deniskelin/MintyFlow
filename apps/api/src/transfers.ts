@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -10,21 +9,21 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { checkDraw } from './draws.js';
+import { CreditReport } from './credit/index.js';
 import { randomUUID } from 'node:crypto';
 import { feeAmount, signed, kopeks } from '@mintyflow/core';
-import { Access, AuthGuard, field } from './access.js';
+import { AuthGuard } from './access.js';
 import { dateOnly } from './accounts.js';
-import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
-import { writePortfolios } from './plan.js';
-import { amount, reference, validateBalance, remainder, tagsOf } from './operations.js';
+import { Portfolio, PortfolioTransaction, type TransactionRequest } from './portfolio-request.js';
+import { amount, validateBalance, remainder, tagsOf } from './operations.js';
 import type { OperationKind, Prisma } from './generated/prisma/client.js';
+import type { RemainderInput, TransferConfirmInput, TransferInput } from '@mintyflow/contracts';
 
-function optional(body: Record<string, unknown>, key: string) {
-  const value = body[key] ?? '0';
-  if (typeof value !== 'string' || !/^\d{1,18}$/.test(value)) throw new BadRequestException();
-  return BigInt(value);
+function optional(value: string | null | undefined) {
+  const text = value ?? '0';
+  if (!/^\d{1,18}$/.test(text)) throw new BadRequestException();
+  return BigInt(text);
 }
 type Leg = { kind: OperationKind; accountId: string; amount: bigint };
 export async function check(
@@ -83,21 +82,18 @@ export async function check(
 @Controller('api/portfolios/transfers')
 @UseGuards(AuthGuard)
 export class TransfersController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
   @Post()
-  async create(@Headers('cookie') cookie: string, @Body() body: Record<string, unknown>) {
-    const { userId: authorId } = await this.access.require(cookie);
-    const date = dateOnly(field(body, 'date'));
+  @PortfolioTransaction()
+  async create(@Portfolio() ctx: TransactionRequest, @Body() body: TransferInput) {
+    const { tx, userId: authorId } = ctx;
+    const date = dateOnly(body.date);
     const value = amount(body);
-    const transfer = field(body, 'transfer');
-    const from = reference(body, 'from'),
-      to = reference(body, 'to');
-    const rate = optional(body, 'rate');
-    const interest = optional(body, 'interest');
-    const fee = feeAmount(kopeks(value), kopeks(optional(body, 'fee')), kopeks(rate));
+    const transfer = body.transfer;
+    const from = body.from,
+      to = body.to;
+    const rate = optional(body.rate);
+    const interest = optional(body.interest);
+    const fee = feeAmount(kopeks(value), kopeks(optional(body.fee)), kopeks(rate));
     if (
       !from ||
       !to ||
@@ -110,64 +106,67 @@ export class TransfersController {
       { kind: 'TRANSFER_OUT', accountId: from, amount: value },
       { kind: 'TRANSFER_IN', accountId: to, amount: value },
     ];
-    if (fee) legs.push({ kind: 'FEE', accountId: reference(body, 'feeAccount') ?? from, amount: fee });
+    if (fee) legs.push({ kind: 'FEE', accountId: body.feeAccount || from, amount: fee });
     if (interest) legs.push({ kind: 'INTEREST', accountId: from, amount: interest });
     const closed = body.done === true;
-    return writePortfolios(this.db, async (tx) => {
-      const accounts = await check(tx, legs, authorId, date, transfer, closed, body.allowNegative === true);
-      const group = randomUUID();
-      let position: bigint | undefined;
-      for (const leg of legs) {
-        const { kind, amount, accountId } = leg;
-        const portfolioId = accounts.get(accountId)!.type.portfolioId;
-        const created: { position: bigint } = await tx.operation.create({
-          data: {
-            group,
-            transfer,
-            creditTransfer: transfer === 'WITHDRAW' && body.creditTransfer === true,
-            tags: tagsOf(body.tags),
-            portfolioId,
-            authorId,
-            kind,
-            accountId,
-            amount,
-            planned: date,
-            due: date,
-            name: '',
-            comment: '',
-            closed,
-            ...(position !== undefined ? { position } : {}),
-            ...(closed ? { payments: { create: { accountId, amount, date, authorId } } } : {}),
-          },
-          select: { position: true },
-        });
-        position = created.position;
-      }
-      return { group };
-    });
+    const accounts = await check(tx, legs, authorId, date, transfer, closed, body.allowNegative === true);
+    const group = randomUUID();
+    let position: bigint | undefined;
+    for (const leg of legs) {
+      const { kind, amount, accountId } = leg;
+      const portfolioId = accounts.get(accountId)!.type.portfolioId;
+      const created: { position: bigint } = await tx.operation.create({
+        data: {
+          group,
+          transfer,
+          creditTransfer: transfer === 'WITHDRAW' && body.creditTransfer === true,
+          tags: tagsOf(body.tags),
+          portfolioId,
+          authorId,
+          kind,
+          accountId,
+          amount,
+          planned: date,
+          due: date,
+          name: '',
+          comment: '',
+          closed,
+          ...(position !== undefined ? { position } : {}),
+          ...(closed ? { payments: { create: { accountId, amount, date, authorId } } } : {}),
+        },
+        select: { position: true },
+      });
+      position = created.position;
+    }
+    return { group };
   }
 
   @Post(':group/confirm')
   @HttpCode(204)
+  @PortfolioTransaction()
   async confirm(
-    @Headers('cookie') cookie: string,
+    @Portfolio() ctx: TransactionRequest,
     @Param('group', ParseUUIDPipe) group: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: TransferConfirmInput,
   ) {
-    const { userId: authorId } = await this.access.require(cookie);
-    const date = dateOnly(field(body, 'date')),
+    const { tx, userId: authorId } = ctx;
+    const date = dateOnly(body.date),
       value = amount(body);
-    await writePortfolios(this.db, async (tx) => {
-      await settleTransfer(tx, group, authorId, body, date, value);
-    });
+    await settleTransfer(tx, group, authorId, body, date, value);
   }
 }
+
+type TransferSettlementInput = RemainderInput & {
+  cancelRemainder?: boolean | undefined;
+  from?: string | null | undefined;
+  allowNegative?: boolean | undefined;
+};
 
 export async function settleTransfer(
   tx: Prisma.TransactionClient,
   group: string,
   authorId: string,
-  body: Record<string, unknown>,
+  body: TransferSettlementInput,
   date: string,
   value: bigint,
 ) {
@@ -184,13 +183,13 @@ export async function settleTransfer(
   )
     throw new NotFoundException();
   const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
-  if (body.cancelRemainder !== true) await checkDraw(tx, original, date);
+  if (body.cancelRemainder !== true) await CreditReport.checkDraw(tx, original, date);
   const next = remainder(original, value, body);
   if (body.cancelRemainder === true) {
     await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
     return;
   }
-  const replacement = reference(body, 'from');
+  const replacement = body.from || null;
   if (
     replacement &&
     !(await tx.account.findFirst({ where: { id: replacement, type: { portfolioId: original.portfolioId } } }))

@@ -1007,3 +1007,31 @@ export const workspaceQuerySchema = z.object({
 });
 
 export const telemetry = { transferKindSchema, memberRoleSchema };
+
+export type CategoryInput = z.infer<typeof categoryInputSchema>;
+export type PortfolioSettingsInput = z.infer<typeof portfolioSettingsInputSchema>;
+export type SelectionInput = z.infer<typeof selectionInputSchema>;
+export type LifecycleInput = z.infer<typeof lifecycleInputSchema>;
+export type InvitationInput = z.infer<typeof invitationInputSchema>;
+export type AcceptInput = z.infer<typeof acceptInputSchema>;
+export type MemberActionInput = z.infer<typeof memberActionInputSchema>;
+export type MemberInput = MemberActionInput & { password?: string; code?: string };
+export type ArchiveLifecycleInput = LifecycleInput & { password?: string; code?: string };
+export type TypeFlagsInput = z.infer<typeof typeFlagsInputSchema>;
+export type AccountInput = z.infer<typeof accountInputSchema>;
+export type TypeInput = z.infer<typeof typeInputSchema>;
+export type ReconcileInput = z.infer<typeof reconcileInputSchema>;
+export type ArchivePlanDecision = z.infer<typeof archivePlanDecisionSchema>;
+export type ArchiveAccountInput = z.infer<typeof archiveAccountInputSchema>;
+export type CreateOperationInput = z.infer<typeof createOperationInputSchema>;
+export type OrderInput = z.infer<typeof orderInputSchema>;
+export type RemainderInput = z.infer<typeof remainderSchema>;
+export type ConfirmOperationInput = z.infer<typeof confirmOperationInputSchema>;
+export type RefundInput = z.infer<typeof refundInputSchema>;
+export type TransferInput = z.infer<typeof transferInputSchema>;
+export type TransferConfirmInput = z.infer<typeof transferConfirmInputSchema>;
+export type TemplateInput = z.infer<typeof templateInputSchema>;
+export type BatchInput = z.infer<typeof batchInputSchema>;
+export type HistoryLifecycleInput = z.infer<typeof historyLifecycleInputSchema>;
+export type CalendarInput = z.infer<typeof calendarInputSchema>;
+export type MoveInput = z.infer<typeof moveInputSchema>;

@@ -3,7 +3,6 @@ import {
   Body,
   ConflictException,
   Controller,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -12,13 +11,19 @@ import {
   UnprocessableEntityException,
   UseGuards,
 } from '@nestjs/common';
-import { Access, AuthGuard, field } from './access.js';
+import { AuthGuard, field } from './access.js';
+import type {
+  ConfirmOperationInput,
+  CreateOperationInput,
+  OrderInput,
+  RefundInput,
+  RemainderInput,
+} from '@mintyflow/contracts';
 import { dateOnly } from './accounts.js';
 import { signed, kopeks } from '@mintyflow/core';
 import { progressOf } from './core-adapters.js';
-import { Database } from './database.js';
 import { writable } from './portfolio-access.js';
-import { writePortfolios } from './plan.js';
+import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
 import type { Kopeks } from '@mintyflow/core';
 
@@ -36,18 +41,19 @@ export function remainder(
     payments: readonly { amount: bigint }[];
   },
   value: Kopeks | bigint,
-  body: Record<string, unknown>,
+  body: RemainderInput & { date?: string },
 ) {
   const { paid, outstanding } = progressOf(op);
   if (!outstanding || (body.expectedPaid ?? '0') !== String(paid)) throw new ConflictException();
   const choice = body.remainder ?? 'FINISH';
   if (choice !== 'FINISH' && choice !== 'KEEP' && choice !== 'MOVE') throw new BadRequestException();
   const closed = value >= outstanding || choice === 'FINISH';
-  const due = !closed && choice === 'MOVE' ? dateOnly(field(body, 'nextDate')) : op.due;
+  const due = !closed && choice === 'MOVE' ? dateOnly(body.nextDate ?? '') : op.due;
   return { closed, due };
 }
-export function reference(body: Record<string, unknown>, key: string) {
-  const value = body[key];
+export function reference(body: object, key: string) {
+  if (!(key in body)) return null;
+  const value = (body as { [key: string]: unknown })[key];
   if (value == null || value === '') return null;
   if (typeof value !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value))
     throw new BadRequestException();
@@ -78,10 +84,9 @@ async function splitsFor(
   const items = input as unknown[];
   const parts = items.map((part) => {
     if (!part || typeof part !== 'object') throw new BadRequestException();
-    const record = part as Record<string, unknown>;
-    const id = reference(record, 'categoryId');
+    const id = reference(part, 'categoryId');
     if (!id) throw new BadRequestException();
-    return { categoryId: id, amount: amount(record) };
+    return { categoryId: id, amount: amount(part) };
   });
   const ids = parts.map((p) => p.categoryId);
   if (new Set(ids).size !== ids.length || parts.reduce((s, p) => s + p.amount, 0n) !== total)
@@ -93,11 +98,16 @@ async function splitsFor(
 export async function accountFor(
   tx: Prisma.TransactionClient,
   portfolioId: string,
-  body: Record<string, unknown>,
+  body: {
+    accountId?: string | null | undefined;
+    date?: string | undefined;
+    allowNegative?: boolean | undefined;
+    amount?: string | undefined;
+  },
   kind: OperationKind,
   actual: boolean,
 ) {
-  const accountId = reference(body, 'accountId');
+  const accountId = body.accountId || null;
   if (!accountId) {
     if (actual) throw new BadRequestException();
     return null;
@@ -107,7 +117,7 @@ export async function accountFor(
     include: { type: true },
   });
   if (!account) throw new NotFoundException();
-  const date = dateOnly(field(body, 'date'));
+  const date = dateOnly(body.date ?? '');
   if (account.opening > date || ['BROKERAGE', 'LOAN'].includes(account.type.base)) throw new BadRequestException();
   if (actual && kind === 'EXPENSE') {
     await validateBalance(tx, account, date, -amount(body), body.allowNegative === true);
@@ -146,15 +156,15 @@ export async function createOperation(
   tx: Prisma.TransactionClient,
   portfolioId: string,
   authorId: string,
-  body: Record<string, unknown>,
+  body: CreateOperationInput,
 ) {
-  const kind = field(body, 'kind');
+  const kind = body.kind;
   if (kind !== 'INCOME' && kind !== 'EXPENSE') throw new BadRequestException();
-  const planned = dateOnly(field(body, 'date'));
+  const planned = dateOnly(body.date);
   const value = amount(body);
-  const categoryId = reference(body, 'categoryId');
-  const name = field(body, 'name').trim();
-  const comment = field(body, 'comment').trim();
+  const categoryId = body.categoryId || null;
+  const name = (body.name ?? '').trim();
+  const comment = (body.comment ?? '').trim();
   if (
     name.length > 120 ||
     comment.length > 2000 ||
@@ -193,184 +203,158 @@ export async function createOperation(
 @Controller('api/portfolios/:portfolioId/operations')
 @UseGuards(AuthGuard)
 export class OperationsController {
-  constructor(
-    private readonly db: Database,
-    private readonly access: Access,
-  ) {}
-
   @Post()
-  async create(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: Record<string, unknown>,
-  ) {
-    const { userId: authorId } = await this.access.require(cookie);
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      return createOperation(tx, portfolioId, authorId, body);
-    });
+  @PortfolioWrite()
+  async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: CreateOperationInput) {
+    return createOperation(ctx.tx, ctx.portfolioId, ctx.userId, body);
   }
 
   @Post('order')
   @HttpCode(204)
-  async order(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: Record<string, unknown>,
-  ) {
-    const { userId } = await this.access.require(cookie);
-    const first = reference(body, 'first'),
-      second = reference(body, 'second');
+  @PortfolioWrite()
+  async order(@Portfolio() ctx: WritePortfolioRequest, @Body() body: OrderInput) {
+    const { tx, portfolioId, userId } = ctx;
+    const first = body.first,
+      second = body.second;
     if (!first || !second || first === second) throw new BadRequestException();
-    await writePortfolios(this.db, async (tx) => {
-      const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [first, second] } };
-      const links = await tx.operation.findMany({ where, select: { group: true } });
-      const groups = links.flatMap((link) => (link.group ? [link.group] : []));
-      const peers = await tx.operation.findMany({
-        where: { group: { in: groups } },
-        select: { portfolioId: true },
-      });
-      for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
-        await writable(tx, id, userId);
-      const rows = await tx.operation.findMany({
-        where: { ...where, closed: false, cancelled: false, payments: { none: {} } },
-      });
-      const a = rows.find((r) => r.id === first),
-        b = rows.find((r) => r.id === second);
-      if (
-        !a ||
-        !b ||
-        a.due !== b.due ||
-        a.position === b.position ||
-        String(a.position) !== body.firstPosition ||
-        String(b.position) !== body.secondPosition
-      )
-        throw new ConflictException();
-      for (const [row, position] of [
-        [a, b.position],
-        [b, a.position],
-      ] as const) {
-        if (row.group) {
-          const parent = row.creditKey?.split(':draw/')[1];
-          const conflict = await tx.operation.findFirst({
-            where: {
-              portfolioId,
-              due: row.due,
-              purgeAt: null,
-              suspended: false,
-              cancelled: false,
-              OR: [
-                ...(parent ? [{ group: parent, position: { gte: position } }] : []),
-                { creditKey: { endsWith: ':draw/' + row.group }, position: { lte: position } },
-              ],
-            },
-          });
-          if (conflict) throw new ConflictException();
-        }
-        await tx.operation.updateMany({
-          where: row.group ? { group: row.group } : { id: row.id },
-          data: { position },
-        });
-      }
+    const where = { portfolioId, suspended: false, purgeAt: null, id: { in: [first, second] } };
+    const links = await tx.operation.findMany({ where, select: { group: true } });
+    const groups = links.flatMap((link) => (link.group ? [link.group] : []));
+    const peers = await tx.operation.findMany({
+      where: { group: { in: groups } },
+      select: { portfolioId: true },
     });
+    for (const id of [...new Set([portfolioId, ...peers.map((p) => p.portfolioId)])].sort())
+      await writable(tx, id, userId);
+    const rows = await tx.operation.findMany({
+      where: { ...where, closed: false, cancelled: false, payments: { none: {} } },
+    });
+    const a = rows.find((r) => r.id === first),
+      b = rows.find((r) => r.id === second);
+    if (
+      !a ||
+      !b ||
+      a.due !== b.due ||
+      a.position === b.position ||
+      String(a.position) !== body.firstPosition ||
+      String(b.position) !== body.secondPosition
+    )
+      throw new ConflictException();
+    for (const [row, position] of [
+      [a, b.position],
+      [b, a.position],
+    ] as const) {
+      if (row.group) {
+        const parent = row.creditKey?.split(':draw/')[1];
+        const conflict = await tx.operation.findFirst({
+          where: {
+            portfolioId,
+            due: row.due,
+            purgeAt: null,
+            suspended: false,
+            cancelled: false,
+            OR: [
+              ...(parent ? [{ group: parent, position: { gte: position } }] : []),
+              { creditKey: { endsWith: ':draw/' + row.group }, position: { lte: position } },
+            ],
+          },
+        });
+        if (conflict) throw new ConflictException();
+      }
+      await tx.operation.updateMany({
+        where: row.group ? { group: row.group } : { id: row.id },
+        data: { position },
+      });
+    }
   }
 
   @Post(':id/confirm')
   @HttpCode(204)
+  @PortfolioWrite()
   async confirm(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: ConfirmOperationInput,
   ) {
-    const { userId: authorId } = await this.access.require(cookie);
-    const date = dateOnly(field(body, 'date'));
+    const { tx, portfolioId, userId: authorId } = ctx;
+    const date = dateOnly(body.date);
     const value = amount(body);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      const operation = await tx.operation.findFirst({
-        where: { id, portfolioId, suspended: false, purgeAt: null },
-        include: { payments: true },
-      });
-      if (!operation) throw new NotFoundException();
-      if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
-      const next = remainder(operation, value, body);
-      if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding) throw new BadRequestException();
-      const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
-      if (!accountId) throw new BadRequestException();
-      await tx.operation.update({
-        where: { id },
-        data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
-      });
+    const operation = await tx.operation.findFirst({
+      where: { id, portfolioId, suspended: false, purgeAt: null },
+      include: { payments: true },
+    });
+    if (!operation) throw new NotFoundException();
+    if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
+    const next = remainder(operation, value, body);
+    if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding) throw new BadRequestException();
+    const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
+    if (!accountId) throw new BadRequestException();
+    await tx.operation.update({
+      where: { id },
+      data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
     });
   }
 
   @Post(':id/cancel')
   @HttpCode(204)
+  @PortfolioWrite()
   async cancel(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: RemainderInput,
   ) {
-    const { userId } = await this.access.require(cookie);
-    await writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, userId);
-      const op = await tx.operation.findFirst({
-        where: { id, portfolioId, suspended: false, purgeAt: null },
-        include: { payments: true },
-      });
-      if (!op) throw new NotFoundException();
-      if (op.group) throw new BadRequestException();
-      remainder(op, kopeks(0n), body);
-      await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+    const { tx, portfolioId } = ctx;
+    const op = await tx.operation.findFirst({
+      where: { id, portfolioId, suspended: false, purgeAt: null },
+      include: { payments: true },
     });
+    if (!op) throw new NotFoundException();
+    if (op.group) throw new BadRequestException();
+    remainder(op, kopeks(0n), body);
+    await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
   }
 
   @Post(':id/refund')
+  @PortfolioWrite()
   async refund(
-    @Headers('cookie') cookie: string,
-    @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
+    @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: RefundInput,
   ) {
-    const { userId: authorId } = await this.access.require(cookie);
+    const { tx, portfolioId, userId: authorId } = ctx;
     const value = amount(body);
-    const date = dateOnly(field(body, 'date'));
-    return writePortfolios(this.db, async (tx) => {
-      await writable(tx, portfolioId, authorId);
-      const op = await tx.operation.findFirst({
-        where: { id, portfolioId, suspended: false, purgeAt: null, kind: 'EXPENSE' },
-        include: { payments: true, refunds: { where: { purgeAt: null }, include: { payments: true } } },
-      });
-      if (!op) throw new NotFoundException();
-      const reserved = op.refunds.reduce((sum, r) => {
-        const { paid, outstanding } = progressOf(r);
-        return sum + paid + outstanding;
-      }, 0n);
-      if (value + reserved > progressOf(op).paid) throw new BadRequestException();
-      const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
-      if (body.cancelRemainder === true) {
-        remainder(op, kopeks(0n), body);
-        await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
-      }
-      return tx.operation.create({
-        data: {
-          name: op.name,
-          sourceId: id,
-          tags: op.tags,
-          kind: 'REFUND',
-          categoryId: op.categoryId,
-          planned: date,
-          due: date,
-          amount: value,
-          comment: '',
-          accountId,
-          authorId,
-          portfolioId,
-        },
-        select: { id: true },
-      });
+    const date = dateOnly(body.date);
+    const op = await tx.operation.findFirst({
+      where: { id, portfolioId, suspended: false, purgeAt: null, kind: 'EXPENSE' },
+      include: { payments: true, refunds: { where: { purgeAt: null }, include: { payments: true } } },
+    });
+    if (!op) throw new NotFoundException();
+    const reserved = op.refunds.reduce((sum, r) => {
+      const { paid, outstanding } = progressOf(r);
+      return sum + paid + outstanding;
+    }, 0n);
+    if (value + reserved > progressOf(op).paid) throw new BadRequestException();
+    const accountId = await accountFor(tx, portfolioId, body, 'REFUND', false);
+    if (body.cancelRemainder === true) {
+      remainder(op, kopeks(0n), body);
+      await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+    }
+    return tx.operation.create({
+      data: {
+        name: op.name,
+        sourceId: id,
+        tags: op.tags,
+        kind: 'REFUND',
+        categoryId: op.categoryId,
+        planned: date,
+        due: date,
+        amount: value,
+        comment: '',
+        accountId,
+        authorId,
+        portfolioId,
+      },
+      select: { id: true },
     });
   }
 }

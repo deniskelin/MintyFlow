@@ -1,15 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import {
-  analyticsReportSchema,
-  idResponse,
-  planSnapshotSchema,
-  workspaceDataSchema,
-  type AnalyticsStats,
-  type Entry,
-  type PlanSnapshot,
-  type Portfolio,
-} from './contracts';
-import { Dialog, finance, kopecks, rubles } from './finance';
+import type { AnalyticsStats, Entry, PlanSnapshot, Portfolio } from './contracts';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
 import { formatDayLong, formatMonthTitle, monthEnd, monthStart } from './period';
 import { ru } from './ru';
 import { today } from './timezone';
@@ -67,15 +59,17 @@ export function MonthClose({
     setLoading(true);
     setError('');
     try {
-      const data = await finance('?date=' + day + '&today=' + day, workspaceDataSchema);
+      const data = await portfolioClient.workspace(day, day);
       const current = data.portfolios.find((portfolio) => portfolio.id === item.id);
       if (!current) throw new Error(ru.denied);
       setFresh(current);
       try {
-        const report = await finance(
-          '/analytics?portfolio=' + item.id + '&from=' + monthStart(day) + '&to=' + monthEnd(day) + '&today=' + day,
-          analyticsReportSchema,
-        );
+        const report = await portfolioClient.analytics({
+          portfolio: item.id,
+          from: monthStart(day),
+          to: monthEnd(day),
+          today: day,
+        });
         setStats(report.stats);
       } catch {
         setStats(undefined);
@@ -128,7 +122,7 @@ export function MonthClose({
     setNotice('');
     try {
       for (const { account, value } of changed) {
-        await finance('/' + item.id + '/accounts/' + account.id + '/reconcile', idResponse, {
+        await portfolioClient.reconcileAccount(item.id, account.id, {
           date: day,
           balance: value,
           expected: account.balance,
@@ -150,7 +144,7 @@ export function MonthClose({
     setError('');
     setNotice('');
     try {
-      const created = await finance('/' + item.id + '/snapshots', planSnapshotSchema, {
+      const created = await portfolioClient.createSnapshot(item.id, {
         name: text.snapshotPrefix + ' · ' + formatMonthTitle(day),
         today: day,
       });

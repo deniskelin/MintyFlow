@@ -22,13 +22,13 @@ import {
   cookieName,
   cookieOptions,
   deviceCookie,
-  field,
   newSession,
   publicFields,
   sessionHash,
   tokenHash,
   validatePassword,
 } from './access.js';
+import type { LoginInput, RegisterInput, TimezoneInput } from '@mintyflow/contracts';
 
 function credentials(body: unknown) {
   if (
@@ -87,9 +87,9 @@ export class AuthController {
   }
 
   @Post('register')
-  async register(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
+  async register(@Body() body: RegisterInput, @Res({ passthrough: true }) response: Response) {
     const { email, password } = credentials(body);
-    const invite = field(body, 'invite');
+    const invite = body.invite ?? '';
     validatePassword(password);
     this.access.limit(email);
     const passwordHash = await hashPassword(password);
@@ -126,7 +126,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(
-    @Body() body: unknown,
+    @Body() body: LoginInput,
     @Headers('cookie') cookie: string,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -138,11 +138,9 @@ export class AuthController {
 
   @Post('timezone')
   @HttpCode(200)
-  async timezone(@Headers('cookie') cookie: string, @Body() body: unknown) {
+  async timezone(@Headers('cookie') cookie: string, @Body() body: TimezoneInput) {
     const { userId } = await this.access.require(cookie);
-    const timezone = validTimezone(
-      body && typeof body === 'object' ? (body as Record<string, unknown>).timezone : undefined,
-    );
+    const timezone = validTimezone(body.timezone);
     const user = await this.db.user.update({
       where: { id: userId },
       data: { timezone },

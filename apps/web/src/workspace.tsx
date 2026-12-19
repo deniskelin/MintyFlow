@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { Dialog, finance, kopecks, rubles } from './finance';
-import {
-  portfolioPresentSchema,
-  workspaceDataSchema,
-  type Category,
-  type Portfolio,
-  type WorkspaceData,
-} from '@mintyflow/contracts';
+import { Dialog, kopecks, rubles } from './finance';
+import { portfolioClient } from './portfolio-client';
+import type { Category, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, today } from './accounts';
@@ -43,21 +38,17 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
     try {
       if (editor.type === 'category') {
         const item = editor.item;
-        await finance('/' + editor.parent.id + '/categories' + (item ? '/' + item.id : ''), null, {
+        await portfolioClient.saveCategory(editor.parent.id, item?.id, {
           ...fields,
           archived: archive ? !item?.archived : item?.archived,
         });
         saved();
       } else {
-        const result = await finance(
-          editor.item ? '/' + editor.item.id + '/settings' : '',
-          portfolioPresentSchema,
-          {
-            ...fields,
-            minimum: kopecks(String(fields.minimum)),
-          },
-        );
-        saved(result?.id);
+        const body = { ...fields, minimum: kopecks(String(fields.minimum)) };
+        const result = editor.item
+          ? await portfolioClient.updatePortfolio(editor.item.id, body)
+          : await portfolioClient.createPortfolio(body);
+        saved(result.id);
       }
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
@@ -282,7 +273,7 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
     const next = ++revision.current;
     setError('');
     try {
-      const result = await finance('?date=' + date + '&today=' + today(), workspaceDataSchema);
+      const result = await portfolioClient.workspace(date, today());
       if (next !== revision.current) return;
       setData(result);
       setLoadedDate(date);
@@ -428,7 +419,8 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
             <button
               className="plain"
               onClick={() =>
-                finance('/skip', null, {})
+                portfolioClient
+                  .skipOnboarding()
                   .then(() => reload())
                   .catch(() => setError(ru.connectionError))
               }

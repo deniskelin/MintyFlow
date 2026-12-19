@@ -5,6 +5,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build && node scripts/check-bundle-size.mjs",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "bundle:baseline": "node scripts/check-bundle-size.mjs --update"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "typescript": "5.9.3",
-    "vite": "8.4.2"
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   }
 }

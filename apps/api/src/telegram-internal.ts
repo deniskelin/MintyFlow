@@ -18,15 +18,20 @@ import { writable } from './portfolio-access.js';
 import { validInternalToken, telegramInternalToken } from './telegram-config.js';
 import { claimDeliveries, generateDeliveries, recordDelivery } from './telegram-delivery.js';
 import { todayIn } from './timezone.js';
+import type {
+  TelegramActionInput,
+  TelegramIdentityInput,
+  TelegramInternalLinkInput,
+  TelegramInternalStatusInput,
+  TelegramLoginConfirmInput,
+  TelegramPollInput,
+  TelegramResultInput,
+} from '@mintyflow/contracts';
 
 function digits(value: unknown, signed = false) {
   if (typeof value !== 'string' || !(signed ? /^-?\d{1,20}$/ : /^\d{1,20}$/).test(value))
     throw new BadRequestException();
   return value;
-}
-
-function uuid(value: unknown) {
-  return typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value) ? value : '';
 }
 
 function nextDay(day: string) {
@@ -51,10 +56,12 @@ export class TelegramInternalController {
 
   @Post('identity')
   @HttpCode(204)
-  async identity(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async identity(
+    @Headers('x-mintyflow-internal') internal: string | undefined,
+    @Body() input: TelegramIdentityInput,
+  ) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-    const username = typeof input.username === 'string' ? input.username.trim().replace(/^@/, '') : '';
+    const username = input.username.trim().replace(/^@/, '');
     if (!/^[A-Za-z0-9_]{3,64}$/.test(username)) throw new BadRequestException();
     const botId = digits(input.botId);
     await this.db.telegramBotInfo.upsert({
@@ -66,9 +73,8 @@ export class TelegramInternalController {
 
   @Post('poll')
   @HttpCode(200)
-  async poll(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async poll(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() input: TelegramPollInput) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const raw = input.limit ?? 50;
     if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > 100) throw new BadRequestException();
     await generateDeliveries(this.db);
@@ -77,11 +83,9 @@ export class TelegramInternalController {
 
   @Post('result')
   @HttpCode(204)
-  async result(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async result(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() input: TelegramResultInput) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-    const id =
-      typeof input.id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.id) ? input.id : '';
+    const id = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.id) ? input.id : '';
     if (!id || typeof input.ok !== 'boolean') throw new BadRequestException();
     const error = typeof input.error === 'string' ? input.error : undefined;
     await recordDelivery(this.db, id, input.ok, error, input.permanent === true);
@@ -89,11 +93,12 @@ export class TelegramInternalController {
 
   @Post('link')
   @HttpCode(200)
-  async link(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async link(
+    @Headers('x-mintyflow-internal') internal: string | undefined,
+    @Body() input: TelegramInternalLinkInput,
+  ) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-    const rawToken =
-      typeof input.token === 'string' && /^[A-Za-z0-9_-]{20,100}$/.test(input.token) ? input.token : '';
+    const rawToken = /^[A-Za-z0-9_-]{20,100}$/.test(input.token) ? input.token : '';
     if (!rawToken) throw new BadRequestException();
     const telegramId = digits(input.telegramId);
     const chatId = digits(input.chatId, true);
@@ -139,11 +144,12 @@ export class TelegramInternalController {
 
   @Post('login/confirm')
   @HttpCode(200)
-  async confirmLogin(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async confirmLogin(
+    @Headers('x-mintyflow-internal') internal: string | undefined,
+    @Body() input: TelegramLoginConfirmInput,
+  ) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-    const rawToken =
-      typeof input.token === 'string' && /^[A-Za-z0-9_-]{20,100}$/.test(input.token) ? input.token : '';
+    const rawToken = /^[A-Za-z0-9_-]{20,100}$/.test(input.token) ? input.token : '';
     if (!rawToken) throw new BadRequestException();
     const telegramId = digits(input.telegramId);
     const hash = tokenHash(rawToken);
@@ -169,11 +175,10 @@ export class TelegramInternalController {
 
   @Post('action')
   @HttpCode(200)
-  async action(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async action(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() input: TelegramActionInput) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const telegramId = digits(input.telegramId);
-    const deliveryId = uuid(input.deliveryId);
+    const deliveryId = input.deliveryId;
     const action = input.action;
     if (!deliveryId || (action !== 'CONFIRM' && action !== 'SNOOZE')) throw new BadRequestException();
     const account = await this.db.telegramAccount.findUnique({ where: { telegramId } });
@@ -258,9 +263,11 @@ export class TelegramInternalController {
 
   @Post('status')
   @HttpCode(200)
-  async status(@Headers('x-mintyflow-internal') internal: string | undefined, @Body() body: unknown) {
+  async status(
+    @Headers('x-mintyflow-internal') internal: string | undefined,
+    @Body() input: TelegramInternalStatusInput,
+  ) {
     this.guard(internal);
-    const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
     const telegramId = digits(input.telegramId);
     const account = await this.db.telegramAccount.findUnique({
       where: { telegramId },

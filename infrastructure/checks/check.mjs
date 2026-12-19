@@ -61,6 +61,7 @@ function main() {
   }
   run('Форматирование, ESLint и типы', 'mise', ['run', 'lint']);
   run('Закреплённые SHA GitHub Actions', process.execPath, ['infrastructure/checks/actions.mjs']);
+  run('Синтаксис workflow GitHub Actions', 'actionlint', ['-color']);
   run('Ядро, API, миграции PostgreSQL и PWA', 'mise', ['run', 'test']);
   run('Обнаружение расхождений серверных файлов', bash, ['infrastructure/production/test-bundle.sh']);
   run('Изолированный продакшен и миграции', bash, ['infrastructure/production/test.sh']);

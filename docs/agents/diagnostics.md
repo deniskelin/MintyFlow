@@ -21,7 +21,7 @@
 
 ## Windows Git и worktree
 
-- Новую задачу ведите в отдельной worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуального `origin/main`: `mise run worktree -- opencode/<задача>` (делает `git fetch origin main` и создаёт worktree) или вручную `git fetch origin main`, затем `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Список копий — `git worktree list`. Не меняйте чужие worktree и основную копию. После слияния PR удалите worktree (`git worktree remove .worktrees/<задача>`) и ветку; записи `prunable`, оставшиеся от уже удалённых каталогов, очистите через `git worktree prune`.
+- Новую задачу ведите в отдельной worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуального `origin/main`: `mise run worktree -- opencode/<задача>` (делает `git fetch origin main` и создаёт worktree) или вручную `git fetch origin main`, затем `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Список копий — `git worktree list`. Не меняйте чужие worktree и основную копию. После слияния PR удалите worktree (`git worktree remove .worktrees/<задача>`) и ветку; записи `prunable`, оставшиеся от уже удалённых каталогов, очистите через `git worktree prune`. Если сессия запущена внутри этой worktree, не удаляйте текущий каталог посреди работы: после завершения сессии удалите worktree и ветку, а локальную версию обновите из `main`.
 - Сессию агента открывайте из корня репозитория или worktree: проверьте `git rev-parse --show-toplevel` и наличие `AGENTS.md` в контексте. Если сессия открыта выше репозитория (например, в родительском workspace с вложенным `MintyFlow-2`), перейдите в корень репозитория/worktree или добавьте в родительский workspace короткий указатель на `MintyFlow-2/AGENTS.md`, не дублируя правила.
 - Перед началом работы в уже выданной worktree проверьте базу: `git fetch origin main` и `git log --oneline HEAD..origin/main`. Если ветка отстала от `origin/main`, создайте ветку задачи от актуального `origin/main` или перенесите свои коммиты через `git rebase origin/main`; не начинайте изменения на устаревшей базе.
 - `.env` не входит в Git и отсутствует в новой worktree. Если основная копия использует зеркала, перенесите в `.env` worktree только несекретные `NODE_IMAGE`, `CADDY_IMAGE`, `NPM_REGISTRY`, `PRISMA_ENGINES_MIRROR`; не копируйте секреты, `COMPOSE_PROFILES` и пароли.
@@ -127,7 +127,7 @@
 | Порт `14173` или проект `mintyflow-e2e` занят другим агентом | Задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` для `pnpm e2e`; адрес и `APP_ORIGIN` подставятся автоматически |
 | Деплой не запустился или завершился ошибкой после релиза | Проверьте job `publish` в `release.yml`: он запускает `production.yml` через `workflow_dispatch`; после окончания выпуска запустите вручную `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z` |
 | Не удалось запустить workflow через `workflow_dispatch` | Workflow должен существовать на default-ветке (`main`); для генерации Linux-эталонов используйте `visual-baselines.yml` с входом `branch` |
-| Нужно дождаться CI без ручного опроса | Используйте `gh run watch <id> --exit-status --compact --interval 30` или `gh pr checks <pr> --watch` вместо повторяющихся запросов; полный вывод без `--compact` раздувает контекст |
+| Нужно дождаться CI без ручного опроса | Используйте `gh run watch <id> --exit-status --compact --interval 30` или `gh pr checks <pr> --watch --interval 30` вместо повторяющихся запросов; полный вывод без `--compact` раздувает контекст |
 
 ## Полезные безопасные команды
 
@@ -149,13 +149,13 @@ gh issue list --state open --limit 50 --json number,title
 gh run list --limit 10
 gh run view <run-id> --log-failed
 gh run watch <run-id> --exit-status --compact --interval 30
-gh pr checks <pr> --watch
+gh pr checks <pr> --watch --interval 30
 gh release view <tag>
 ```
 
 Для статуса запрашивайте только нужные поля `--json` (например, `number,title,state,headRefName,mergeStateStatus`), а `body`, `files` и `commits` — только когда они действительно нужны: полные ответы `gh` заметно раздувают контекст.
 
-Для ожидания проверок и релизов используйте `gh run watch --compact` и `gh pr checks --watch`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API. Длинные локальные команды перенаправляйте в `.local/*.log` и читайте только хвост или ошибки (см. [локальные проверки и логи](#локальные-проверки-и-логи)).
+Для ожидания проверок и релизов используйте `gh run watch --compact` и `gh pr checks --watch --interval 30`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API. Длинные локальные команды перенаправляйте в `.local/*.log` и читайте только хвост или ошибки (см. [локальные проверки и логи](#локальные-проверки-и-логи)).
 
 Для проверки конфигурации Compose без вывода секретов используйте `docker compose config --quiet` (для HTTPS-режима предварительно задайте `MINTYFLOW_HOST=localhost`). Перед запуском `gh run view` убедитесь, что в журнале нет чувствительных данных, которые нельзя цитировать.
 

@@ -160,7 +160,7 @@ export function parseRow(
         (!a ||
           a.archivedOn ||
           date < a.opening ||
-          p.types.some((t) => t.id === a.typeId && ['BROKERAGE', 'LOAN'].includes(t.base))))
+          p.types.some((t) => t.id === a.typeId && ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(t.base))))
     )
       throw Error();
     key = 'category';

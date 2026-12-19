@@ -171,6 +171,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
                 <input name="balance" required inputMode="text" defaultValue="0" />
               </label>
               {['CREDIT', 'LOAN'].includes(selected.base) && <small>{ru.debtHint}</small>}
+              {selected.base === 'RECEIVABLE' && <small>{ru.loanHint}</small>}
               {selected.base === 'CREDIT' && (
                 <label>
                   {ru.limit}
@@ -205,7 +206,9 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
                       {ru.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
                     </option>
                   )}
-                  <option value="true">{ru.enabled}</option>
+                  {(selected.base !== 'RECEIVABLE' || flag !== 'free') && (
+                    <option value="true">{ru.enabled}</option>
+                  )}
                   <option value="false">{ru.flagOff}</option>
                 </select>
               </label>

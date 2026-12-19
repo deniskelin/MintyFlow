@@ -30,6 +30,7 @@ export const defaults = {
   DEPOSIT: [false, true, true],
   OTHER: [true, false, true],
   LOAN: [false, false, true],
+  RECEIVABLE: [false, false, true],
 } as const;
 export type Base = keyof typeof defaults;
 export type Flags = { free: boolean; savings: boolean; net: boolean };
@@ -90,7 +91,7 @@ export function flagsAt(base: Base, typeRules: Rule[], rules: Rule[], date: Date
   const type = effective(typeRules, date);
   const account = effective(rules, date);
   return {
-    free: account?.free ?? type?.free ?? free,
+    free: base === 'RECEIVABLE' ? false : (account?.free ?? type?.free ?? free),
     savings: account?.savings ?? type?.savings ?? savings,
     net: account?.net ?? type?.net ?? net,
   };

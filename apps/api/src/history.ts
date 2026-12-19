@@ -189,11 +189,31 @@ export class HistoryController {
       include: { type: true },
     });
     if (!account) throw new NotFoundException();
-    if (account.opening > date || (account.type.base === 'LOAN' && balance > 0n)) throw new BadRequestException();
+    if (
+      account.opening > date ||
+      (account.type.base === 'LOAN' && balance > 0n) ||
+      (account.type.base === 'RECEIVABLE' && balance < 0n)
+    )
+      throw new BadRequestException();
     const current = await balanceAt(tx, account, date);
     if (String(current) !== body.expected) throw new ConflictException();
     const delta = balance - current;
     if (!delta) throw new BadRequestException();
+    if (account.type.base === 'RECEIVABLE' && delta < 0n) {
+      // Не оставляем в прогнозе ожидаемый возврат уже списанной части долга.
+      const plans = await tx.operation.findMany({
+        where: {
+          accountId: id,
+          kind: 'TRANSFER_OUT',
+          purgeAt: null,
+          suspended: false,
+          cancelled: false,
+          closed: false,
+        },
+        include: { payments: true },
+      });
+      if (plans.reduce((sum, row) => sum + progress(row).outstanding, 0n) > balance) throw new ConflictException();
+    }
     const amount = delta > 0n ? delta : -delta;
     return tx.operation.create({
       data: {
@@ -277,7 +297,7 @@ export class HistoryController {
           !dest ||
           dest.opening > plan.due ||
           dest.type.base === 'BROKERAGE' ||
-          (!plan.group && dest.type.base === 'LOAN')
+          (!plan.group && ['LOAN', 'RECEIVABLE'].includes(dest.type.base))
         )
           throw new BadRequestException();
         if (plan.group) {

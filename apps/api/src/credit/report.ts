@@ -89,7 +89,7 @@ async function saveCredit(tx: Tx, portfolioId: string, id: string, body: CreditS
         id: credit.source,
         archivedOn: null,
         opening: { lte: credit.start },
-        type: { portfolioId, base: { notIn: ['CREDIT', 'BROKERAGE', 'LOAN'] } },
+        type: { portfolioId, base: { notIn: ['CREDIT', 'BROKERAGE', 'RECEIVABLE', 'LOAN'] } },
       },
     }))
   )

@@ -405,7 +405,7 @@ function Details({ item, plan }: { item: Portfolio; plan?: Plan }) {
             .filter(
               (a) =>
                 !a.archivedOn &&
-                !item.types.some((t) => t.id === a.typeId && ['BROKERAGE', 'LOAN'].includes(t.base)),
+                !item.types.some((t) => t.id === a.typeId && ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(t.base)),
             )
             .map((a) => (
               <option key={a.id} value={a.id}>

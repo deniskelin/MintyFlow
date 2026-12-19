@@ -46,3 +46,19 @@ test('overriding each flag independently preserves exact kopecks, including zero
   assert.deepEqual(totals([cash], future.since), { free: balance, net: balance, savings: balance, borrowed: 0n });
   assert.deepEqual(totals([{ ...cash, base: 'LOAN', balance: -1n, rules: [] }], date), { ...empty, net: -1n });
 });
+
+test('lending preserves net worth but principal is never spendable until repaid', () => {
+  const date = '2026-01-01';
+  const base = { ...account, typeRules: [], rules: [] };
+  const assets = (cash, outstanding) =>
+    totals(
+      [
+        { ...base, base: 'CASH', balance: cash },
+        { ...base, base: 'RECEIVABLE', balance: outstanding },
+      ],
+      date,
+    );
+  assert.deepEqual(assets(0n, 10000000n), { ...empty, net: 10000000n });
+  assert.deepEqual(assets(3000000n, 7000000n), { ...empty, free: 3000000n, net: 10000000n });
+  assert.deepEqual(assets(3000000n, 0n), { ...empty, free: 3000000n, net: 3000000n });
+});

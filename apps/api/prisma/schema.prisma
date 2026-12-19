@@ -229,6 +229,7 @@ enum AccountBase {
   DEPOSIT
   OTHER
   LOAN
+  RECEIVABLE
 }
 
 enum CreditMode {

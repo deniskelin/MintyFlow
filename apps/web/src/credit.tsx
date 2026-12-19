@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
+import { ManualLoans } from './manual-loans';
 import { Bank, Costs, Warnings, AlertFields } from './bank';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
@@ -47,7 +48,9 @@ function Settings({ card, report, item, close, reload }: CardProps) {
   const sources = item.accounts.filter(
     (a) =>
       !a.archivedOn &&
-      item.types.some((type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE'].includes(type.base)),
+      item.types.some(
+        (type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'].includes(type.base),
+      ),
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -393,7 +396,9 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
                     (a) =>
                       !a.archivedOn &&
                       item.types.some(
-                        (type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE'].includes(type.base),
+                        (type) =>
+                          type.id === a.typeId &&
+                          !['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'].includes(type.base),
                       ),
                   )
                   .map((a) => (
@@ -458,7 +463,10 @@ export function CreditCards(props: Props) {
   const [id, select] = useState(''),
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
-  if (!cards.length) return null;
+  const loans = item.accounts.filter(
+    (a) => !a.archivedOn && item.types.some((t) => t.id === a.typeId && ['LOAN', 'RECEIVABLE'].includes(t.base)),
+  );
+  if (!cards.length && !loans.length) return null;
   const current = cards.find((a) => a.id === id);
   const editable = !item.archived && item.role !== 'VIEWER';
   const total = cards.reduce((sum, c) => sum + debt(c), 0n),
@@ -486,71 +494,78 @@ export function CreditCards(props: Props) {
   }
   return (
     <section className="sheet cards">
-      <h2>{ru.cardsTitle}</h2>
-      <div className="card-stats">
-        <span>
-          {ru.cardDebt}
-          <strong>{money(total)}</strong>
-        </span>
-        <span>
-          {ru.cardAvailable}
-          <strong>{money(limit - total)}</strong>
-        </span>
-        <span>
-          {ru.cardNext}
-          <strong>{money(next)}</strong>
-        </span>
-      </div>
-      {cards.map((card) => {
-        const report = item.credits.find((r) => r.id === card.id),
-          open = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
-        return (
-          <article key={card.id}>
-            <div className="line">
-              <strong>
-                {card.name} · {money(debt(card))}
-              </strong>
-              {editable && (
-                <button className="secondary" onClick={() => select(card.id)}>
-                  {ru.creditSettings}
-                </button>
-              )}
-            </div>
-            <small>
-              {ru.cardUsage} · {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
-              {rubles(card.limit)}
-            </small>
-            {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
-            {report && (
-              <>
-                <Warnings card={card} item={item} report={report} />
-                <Bank card={card} report={report} item={item} reload={reload} />
-                <Costs reports={[report]} date={date} />
-              </>
-            )}
-            {report && !open?.length && <p>{ru.cardNoBills}</p>}
-            {open?.map((b) => (
-              <details key={b.due}>
-                <summary>
-                  {label(b.due)} · {money(BigInt(b.amount) - BigInt(b.paid))}
-                </summary>
-                <p>
-                  {ru.cardPaid} · {rubles(b.paid)}
-                  <br />
-                  {ru.cardCovered} · {rubles(b.covered)}
-                  <br />
-                  {card.credit?.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(b.remaining)}
-                </p>
-                {editable && card.credit?.planning === 'OFFER' && b.remaining !== '0' && (
-                  <button disabled={busy} onClick={() => offer(card, { ...b, amount: b.remaining })}>
-                    {ru.cardOffer}
-                  </button>
+      <h2>{ru.debtsTitle}</h2>
+      <ManualLoans item={item} date={date} loans={loans} reload={reload} />
+      {cards.length > 0 && (
+        <>
+          <h3>{ru.cardsTitle}</h3>
+          <div className="card-stats">
+            <span>
+              {ru.cardDebt}
+              <strong>{money(total)}</strong>
+            </span>
+            <span>
+              {ru.cardAvailable}
+              <strong>{money(limit - total)}</strong>
+            </span>
+            <span>
+              {ru.cardNext}
+              <strong>{money(next)}</strong>
+            </span>
+          </div>
+          {cards.map((card) => {
+            const report = item.credits.find((r) => r.id === card.id),
+              open = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
+            return (
+              <article key={card.id}>
+                <div className="line">
+                  <strong>
+                    {card.name} · {money(debt(card))}
+                  </strong>
+                  {editable && (
+                    <button className="secondary" onClick={() => select(card.id)}>
+                      {ru.creditSettings}
+                    </button>
+                  )}
+                </div>
+                <small>
+                  {ru.cardUsage} ·{' '}
+                  {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
+                  {rubles(card.limit)}
+                </small>
+                {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
+                {report && (
+                  <>
+                    <Warnings card={card} item={item} report={report} />
+                    <Bank card={card} report={report} item={item} reload={reload} />
+                    <Costs reports={[report]} date={date} />
+                  </>
                 )}
-              </details>
-            ))}
-          </article>
-        );
-      })}
+                {report && !open?.length && <p>{ru.cardNoBills}</p>}
+                {open?.map((b) => (
+                  <details key={b.due}>
+                    <summary>
+                      {label(b.due)} · {money(BigInt(b.amount) - BigInt(b.paid))}
+                    </summary>
+                    <p>
+                      {ru.cardPaid} · {rubles(b.paid)}
+                      <br />
+                      {ru.cardCovered} · {rubles(b.covered)}
+                      <br />
+                      {card.credit?.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(b.remaining)}
+                    </p>
+                    {editable && card.credit?.planning === 'OFFER' && b.remaining !== '0' && (
+                      <button disabled={busy} onClick={() => offer(card, { ...b, amount: b.remaining })}>
+                        {ru.cardOffer}
+                      </button>
+                    )}
+                  </details>
+                ))}
+              </article>
+            );
+          })}
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {current && (
         <Settings

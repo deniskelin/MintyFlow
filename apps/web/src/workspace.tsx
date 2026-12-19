@@ -304,9 +304,11 @@ export function Workspace({ invite, viewerId }: { invite: string; viewerId: stri
     };
     const timer = setInterval(refresh, 10000);
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('mintyflow-sync', refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('mintyflow-sync', refresh);
     };
   }, [date]);
   const add = (

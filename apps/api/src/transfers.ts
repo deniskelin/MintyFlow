@@ -18,6 +18,7 @@ import { dateOnly } from './accounts.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
+import { commandContext } from './sync-command.js';
 import { amount, reference, validateBalance, remainder, tagsOf } from './operations.js';
 import type { OperationKind, Prisma } from './generated/prisma/client.js';
 
@@ -88,7 +89,11 @@ export class TransfersController {
     private readonly access: Access,
   ) {}
   @Post()
-  async create(@Headers('cookie') cookie: string, @Body() body: Record<string, unknown>) {
+  async create(
+    @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
     const { userId: authorId } = await this.access.require(cookie);
     const date = dateOnly(field(body, 'date'));
     const value = amount(body);
@@ -113,53 +118,64 @@ export class TransfersController {
     if (fee) legs.push({ kind: 'FEE', accountId: reference(body, 'feeAccount') ?? from, amount: fee });
     if (interest) legs.push({ kind: 'INTEREST', accountId: from, amount: interest });
     const closed = body.done === true;
-    return writePortfolios(this.db, async (tx) => {
-      const accounts = await check(tx, legs, authorId, date, transfer, closed, body.allowNegative === true);
-      const group = randomUUID();
-      let position: bigint | undefined;
-      for (const leg of legs) {
-        const { kind, amount, accountId } = leg;
-        const portfolioId = accounts.get(accountId)!.type.portfolioId;
-        const created: { position: bigint } = await tx.operation.create({
-          data: {
-            group,
-            transfer,
-            creditTransfer: transfer === 'WITHDRAW' && body.creditTransfer === true,
-            tags: tagsOf(body.tags),
-            portfolioId,
-            authorId,
-            kind,
-            accountId,
-            amount,
-            planned: date,
-            due: date,
-            name: '',
-            comment: '',
-            closed,
-            ...(position !== undefined ? { position } : {}),
-            ...(closed ? { payments: { create: { accountId, amount, date, authorId } } } : {}),
-          },
-          select: { position: true },
-        });
-        position = created.position;
-      }
-      return { group };
-    });
+    const command = commandContext(authorId, idempotencyKey, '/portfolios/transfers', body);
+    return writePortfolios(
+      this.db,
+      async (tx) => {
+        const accounts = await check(tx, legs, authorId, date, transfer, closed, body.allowNegative === true);
+        const group = reference(body, 'group') ?? randomUUID();
+        let position: bigint | undefined;
+        for (const leg of legs) {
+          const { kind, amount, accountId } = leg;
+          const portfolioId = accounts.get(accountId)!.type.portfolioId;
+          const created: { position: bigint } = await tx.operation.create({
+            data: {
+              group,
+              transfer,
+              creditTransfer: transfer === 'WITHDRAW' && body.creditTransfer === true,
+              tags: tagsOf(body.tags),
+              portfolioId,
+              authorId,
+              kind,
+              accountId,
+              amount,
+              planned: date,
+              due: date,
+              name: '',
+              comment: '',
+              closed,
+              ...(position !== undefined ? { position } : {}),
+              ...(closed ? { payments: { create: { accountId, amount, date, authorId } } } : {}),
+            },
+            select: { position: true },
+          });
+          position = created.position;
+        }
+        return { group };
+      },
+      command,
+    );
   }
 
   @Post(':group/confirm')
   @HttpCode(204)
   async confirm(
     @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('group', ParseUUIDPipe) group: string,
     @Body() body: Record<string, unknown>,
   ) {
     const { userId: authorId } = await this.access.require(cookie);
     const date = dateOnly(field(body, 'date')),
       value = amount(body);
-    await writePortfolios(this.db, async (tx) => {
-      await settleTransfer(tx, group, authorId, body, date, value);
-    });
+    const command = commandContext(authorId, idempotencyKey, `/portfolios/transfers/${group}/confirm`, body);
+    await writePortfolios(
+      this.db,
+      async (tx) => {
+        await settleTransfer(tx, group, authorId, body, date, value);
+      },
+      command,
+    );
   }
 }
 

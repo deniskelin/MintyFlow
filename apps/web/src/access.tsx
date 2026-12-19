@@ -9,6 +9,25 @@ import { grantSchema, registerResponseSchema, renewResponseSchema, sessionSchema
 import { Settings } from './settings';
 import { setUserTimezone } from './timezone';
 import {
+  clearOfflineLogoutPending,
+  clearOfflineRuntime,
+  deactivateOfflineRuntime,
+  hasOfflineLogoutPending,
+  offlineClientSupported,
+  offlineRuntimeIdleMs,
+  offlineRuntimeMeta,
+  offlineRuntimeSnapshot,
+  readOfflineStatus,
+  setOfflineLogoutPending,
+  syncOfflineCache,
+  touchOfflineRuntime,
+  wipeOffline,
+  type OfflineSnapshot,
+} from './offline';
+import { notifyOfflineQueue, syncOfflineOutbox } from './offline-queue';
+import { OfflineLock, OfflineWorkspace } from './offline-ui';
+import { SyncIndicator } from './outbox-ui';
+import {
   shouldTelegramAutoAuth,
   suppressTelegramAutoAuth,
   TelegramLoginButton,
@@ -292,28 +311,83 @@ export function Access({ children }: { children: ReactNode }) {
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
+  const [offline, setOffline] = useState<OfflineSnapshot | null>(null);
+  const [offlineLocked, setOfflineLocked] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const revision = useRef(0);
   const signingOut = useRef(false);
+
+  async function fallbackOffline() {
+    if (!offlineClientSupported()) {
+      setSession(null);
+      setOffline(null);
+      setOfflineLocked(false);
+      return false;
+    }
+    const active = offlineRuntimeSnapshot();
+    if (active) {
+      setSession(null);
+      setOffline(active);
+      setOfflineLocked(false);
+      return true;
+    }
+    const status = await readOfflineStatus();
+    if (status.enabled && status.hasSnapshot) {
+      setSession(null);
+      setOffline(null);
+      setOfflineLocked(true);
+      return true;
+    }
+    setSession(null);
+    setOffline(null);
+    setOfflineLocked(false);
+    return false;
+  }
 
   async function refresh(background = false) {
     if (signingOut.current) return;
     const request = ++revision.current;
     if (!background) setBusy(true);
     try {
+      if (hasOfflineLogoutPending()) {
+        const out = await fetch('/api/auth/logout', {
+          method: 'POST',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!out.ok) throw new Error();
+        clearOfflineLogoutPending();
+        clearOfflineRuntime();
+        setOffline(null);
+        setOfflineLocked(false);
+        setError('');
+        setSettingsOpen(false);
+        setSession({ user: null, registrationOpen: false });
+        return;
+      }
       const response = await fetch('/api/auth/session', { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
       const current = await parseResponse(response, sessionSchema);
       if (request === revision.current) {
         setError('');
+        setOffline(null);
+        setOfflineLocked(false);
+        if (current.user) {
+          deactivateOfflineRuntime();
+          notifyOfflineQueue();
+        } else {
+          clearOfflineRuntime();
+          if (!current.locked) void wipeOffline();
+        }
         if (!current.user) setSettingsOpen(false);
         setSession(remember(current));
+        if (current.user) {
+          void syncOfflineCache();
+          void syncOfflineOutbox();
+        }
       }
     } catch {
-      if (request === revision.current) {
-        setSession(null);
-      }
+      if (request === revision.current) await fallbackOffline();
     } finally {
       if (request === revision.current) setBusy(false);
     }
@@ -326,8 +400,7 @@ export function Access({ children }: { children: ReactNode }) {
     }
     function onDisconnect() {
       ++revision.current;
-      setSession(null);
-      setBusy(false);
+      void fallbackOffline().finally(() => setBusy(false));
     }
     function onRestore(event: PageTransitionEvent) {
       if (event.persisted) void refresh();
@@ -341,6 +414,27 @@ export function Access({ children }: { children: ReactNode }) {
       window.removeEventListener('pageshow', onRestore);
     };
   }, []);
+
+  useEffect(() => {
+    if (!offline) return;
+    const events = ['keydown', 'pointerdown', 'wheel', 'touchmove'];
+    const touch = () => touchOfflineRuntime();
+    events.forEach((event) => window.addEventListener(event, touch, { passive: true }));
+    const timer = window.setInterval(() => {
+      const meta = offlineRuntimeMeta();
+      const active = offlineRuntimeSnapshot();
+      const limit = (meta?.idleMinutes ?? 15) * 60000;
+      if (!active || !meta || offlineRuntimeIdleMs() >= limit) {
+        clearOfflineRuntime();
+        setOffline(null);
+        setOfflineLocked(true);
+      }
+    }, 5000);
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, touch));
+      clearInterval(timer);
+    };
+  }, [offline]);
 
   useEffect(() => {
     if (session || busy) return;
@@ -412,6 +506,10 @@ export function Access({ children }: { children: ReactNode }) {
     ++revision.current;
     try {
       await request('devices/lock', null, {});
+      clearOfflineRuntime();
+      setOffline(null);
+      setOfflineLocked(false);
+      notifyOfflineQueue();
       setSession({ user: null, registrationOpen: false, locked: true });
     } catch {
       await refresh();
@@ -428,6 +526,11 @@ export function Access({ children }: { children: ReactNode }) {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
+      await wipeOffline();
+      clearOfflineLogoutPending();
+      clearOfflineRuntime();
+      setOffline(null);
+      setOfflineLocked(false);
       setError('');
       setSettingsOpen(false);
       setSession({ user: null, registrationOpen: false });
@@ -439,6 +542,53 @@ export function Access({ children }: { children: ReactNode }) {
     }
   }
 
+  function lockOffline() {
+    clearOfflineRuntime();
+    setOffline(null);
+    setOfflineLocked(true);
+  }
+
+  async function exitOffline() {
+    await wipeOffline();
+    setOfflineLogoutPending();
+    clearOfflineRuntime();
+    setOffline(null);
+    setOfflineLocked(false);
+    setSession(null);
+    setBusy(false);
+    void refresh();
+  }
+
+  if (offline)
+    return (
+      <OfflineWorkspace
+        snapshot={offline}
+        onLock={lockOffline}
+        onExit={() => {
+          void exitOffline();
+        }}
+      />
+    );
+  if (offlineLocked)
+    return (
+      <OfflineLock
+        onUnlocked={(snapshot) => {
+          setOffline(snapshot);
+          setOfflineLocked(false);
+          notifyOfflineQueue();
+        }}
+        onRetry={() => void refresh()}
+        onWiped={() => {
+          setOfflineLogoutPending();
+          clearOfflineRuntime();
+          setOffline(null);
+          setOfflineLocked(false);
+          setSession(null);
+          setBusy(false);
+          void refresh();
+        }}
+      />
+    );
   if (!session)
     return busy ? (
       <p role="status">{ru.checking}</p>
@@ -481,6 +631,12 @@ export function Access({ children }: { children: ReactNode }) {
     signingOut.current = false;
     setError('');
     setSettingsOpen(false);
+    void wipeOffline();
+    clearOfflineLogoutPending();
+    clearOfflineRuntime();
+    setOffline(null);
+    setOfflineLocked(false);
+    notifyOfflineQueue();
     setSession({ user: null, registrationOpen: false });
   }
   return (
@@ -491,6 +647,7 @@ export function Access({ children }: { children: ReactNode }) {
           MintyFlow
         </span>
         {session.user.isAdmin && <span className="badge">{ru.admin}</span>}
+        <SyncIndicator />
         <button
           className="profile secondary"
           aria-label={`${accountLabel} — ${ru.settingsTitle}`}

@@ -88,6 +88,7 @@ export class Access {
   constructor(private readonly db: Database) {}
 
   private attempts: { key: string; time: number }[] = [];
+  private offlineAttempts: { key: string; time: number }[] = [];
   limit(key: string) {
     const time = Date.now();
     this.attempts = this.attempts.filter((attempt) => time - attempt.time < 60_000);
@@ -96,6 +97,14 @@ export class Access {
       throw new HttpException('Too many requests', 429);
     }
     this.attempts.push({ key, time });
+  }
+  limitOffline(key: string) {
+    const time = Date.now();
+    this.offlineAttempts = this.offlineAttempts.filter((attempt) => time - attempt.time < 60_000);
+    if (this.offlineAttempts.filter((a) => a.key === key).length >= 10) {
+      throw new HttpException('Too many requests', 429);
+    }
+    this.offlineAttempts.push({ key, time });
   }
 
   async require(cookie?: string) {
@@ -107,6 +116,19 @@ export class Access {
         include: { user: true },
       }));
     if (!session) throw new UnauthorizedException();
+    return session;
+  }
+
+  async requireTrusted(cookie?: string) {
+    const session = await this.require(cookie);
+    const device = sessionHash(cookie, deviceCookie);
+    if (
+      !session.trustedUntil ||
+      session.trustedUntil <= new Date() ||
+      !session.deviceHash ||
+      session.deviceHash !== device
+    )
+      throw new UnauthorizedException();
     return session;
   }
 

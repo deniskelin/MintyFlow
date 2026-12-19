@@ -14,6 +14,7 @@ import {
 import { exchangeTests } from './exchange';
 import { portfolioTests } from './portfolios';
 import { contractTests } from './contracts';
+import { syncTests } from './sync';
 import { sharingTests } from './sharing';
 import { accountTests } from './accounts';
 import { archiveTests } from './archive';
@@ -78,6 +79,7 @@ test('only one concurrent registration becomes administrator and closes public s
 
 portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));
 contractTests(() => sessionCookie(responses.find((r) => r.ok)!));
+syncTests(() => sessionCookie(responses.find((r) => r.ok)!));
 sharingTests(() => sessionCookie(responses.find((r) => r.ok)!));
 accountTests(() => sessionCookie(responses.find((r) => r.ok)!));
 archiveTests(() => sessionCookie(responses.find((r) => r.ok)!));
@@ -234,6 +236,7 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   const first = sessionCookie(responses.find((r) => r.ok)!);
   const pin = '012345';
   const settings = { password, pin, name: 'Test phone' };
+  expect((await fetch(origin + '/api/portfolios/offline', { headers: { cookie: first } })).status).toBe(401);
   expect((await post('devices/trust', { ...settings, pin: '12345' }, first)).status).toBe(400);
   const result = await post('devices/trust', settings, first);
   expect(result.status).toBe(200);
@@ -241,6 +244,39 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   expect(state.idleMinutes).toBe(15);
   expect(Math.round((Date.parse(state.trustedUntil) - Date.now()) / 86400000)).toBe(90);
   const cookie = cookies(result);
+  const offline = await post('devices/offline', { password, pin }, cookie);
+  expect(offline.status).toBe(200);
+  expect(await offline.json()).toMatchObject({ idleMinutes: 15 });
+  const snapshotResponse = await fetch(origin + '/api/portfolios/offline?today=2026-12-12', {
+    headers: { cookie },
+  });
+  expect(snapshotResponse.status).toBe(200);
+  expect(snapshotResponse.headers.get('cache-control')).toBe('no-store');
+  const etag = snapshotResponse.headers.get('etag');
+  expect(etag).toMatch(/^"[a-f0-9]{64}"$/);
+  type OfflineTestSnapshot = {
+    today: string;
+    userId: string;
+    version: string;
+    portfolios: {
+      types: { rules?: unknown }[];
+      operations: { amount?: unknown; position?: unknown }[];
+    }[];
+  };
+  const snapshot = (await snapshotResponse.json()) as OfflineTestSnapshot;
+  expect(snapshot).toMatchObject({ today: '2026-12-12' });
+  expect(typeof snapshot.userId).toBe('string');
+  expect(snapshot.version).toBe(etag!.slice(1, -1));
+  const withOperations = snapshot.portfolios.find((item) => item.operations.length);
+  expect(withOperations).toBeTruthy();
+  expect(withOperations!.types[0]).toHaveProperty('rules');
+  expect(withOperations!.operations[0]).toHaveProperty('amount');
+  expect(typeof withOperations!.operations[0]!.position).toBe('string');
+  const unchanged = await fetch(origin + '/api/portfolios/offline?today=2026-12-12', {
+    headers: { cookie, 'if-none-match': etag! },
+  });
+  expect(unchanged.status).toBe(304);
+  expect((await fetch(origin + '/api/portfolios/offline', { headers: { cookie: first } })).status).toBe(401);
   expect((await session(first)).user).toBeNull();
   expect((await post('devices/lock', {}, cookie)).status).toBe(204);
   expect(await session(cookie)).toMatchObject({ user: null, locked: true });

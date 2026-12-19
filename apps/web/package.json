@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@mintyflow/contracts": "workspace:*",
+    "@mintyflow/core": "workspace:*",
     "@simplewebauthn/browser": "14.2.0",
     "qrcode": "1.5.4",
     "react": "19.3.1",

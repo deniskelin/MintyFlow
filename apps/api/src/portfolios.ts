@@ -11,8 +11,11 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { createHash } from 'node:crypto';
 import { Access, AuthGuard, field, nameOf } from './access.js';
 import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
@@ -21,14 +24,11 @@ import { accessible, writable } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
 import {
   calendarVersion as currentCalendar,
-  project,
-  spendingRoom,
-  kopeks,
+  forecastReport,
+  spendingRoomView,
   toDateOnly,
-  operationId,
   type DateOnly,
 } from '@mintyflow/core';
-import { coreAccount, coreOperation } from './core-adapters.js';
 import { coreEnvelopes, envelopeSelect, presentEnvelope } from './envelopes.js';
 import { creditReports } from './credit.js';
 import { reference } from './operations.js';
@@ -61,46 +61,22 @@ export async function projectFor(
     },
   });
   if (id && !portfolios.length) throw new NotFoundException();
-  const accounts = portfolios.flatMap((p) =>
-    p.types.flatMap((type) => type.accounts.map((account) => coreAccount(account, type.base, type.rules))),
-  );
+  const accounts = portfolios.flatMap((p) => p.types.flatMap((type) => type.accounts));
   if (
     metric &&
     !['free', 'available', 'savings', 'net', 'debt'].includes(metric) &&
     !accounts.some((a) => a.id === metric)
   )
     throw new NotFoundException();
-  return project(
-    accounts,
-    portfolios.flatMap((p) => p.operations).map(coreOperation),
+  return forecastReport(
+    portfolios.flatMap((p) => p.types),
+    portfolios.flatMap((p) => p.operations),
     startDate,
     Number(count),
     todayDate,
-    metric,
+    metric ?? '',
     coreEnvelopes(portfolios.flatMap((p) => p.envelopes)),
-  ).map(({ date, open, low, close, income, expense, steps, balances, freeLow, freeOpen, inflow, outflow }) => ({
-    ...(metric
-      ? {
-          steps: steps.map((s) => ({
-            ...s,
-            balance: String(s.balance),
-            free: String(s.free),
-            change: String(s.change),
-          })),
-          balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, String(v)])),
-          freeLow: String(freeLow),
-          freeOpen: String(freeOpen),
-          inflow: String(inflow),
-          outflow: String(outflow),
-        }
-      : {}),
-    date,
-    open: String(open),
-    low: String(low),
-    close: String(close),
-    income: String(income),
-    expense: String(expense),
-  }));
+  );
 }
 const defaults = [
   'Зарплата',
@@ -225,6 +201,106 @@ function present(
   };
 }
 
+type OfflineRow = Prisma.PortfolioGetPayload<{ select: ReturnType<typeof selection> }>;
+type OfflineType = OfflineRow['types'][number];
+type OfflineAccount = OfflineType['accounts'][number];
+type OfflineOperation = OfflineRow['operations'][number];
+type OfflineRule = OfflineAccount['rules'][number] | OfflineType['rules'][number];
+
+function offlineRule(rule: OfflineRule) {
+  const creditMode = 'creditMode' in rule && typeof rule.creditMode === 'string' ? rule.creditMode : undefined;
+  return {
+    since: rule.since,
+    free: rule.free ?? null,
+    savings: rule.savings ?? null,
+    net: rule.net ?? null,
+    ...(creditMode ? { creditMode } : {}),
+  };
+}
+
+function offlineAccount(account: OfflineAccount) {
+  return {
+    id: account.id,
+    typeId: account.typeId,
+    name: account.name,
+    currency: account.currency,
+    opening: account.opening,
+    balance: String(account.balance),
+    limit: String(account.limit),
+    overdueIncome: account.overdueIncome,
+    overdueExpense: account.overdueExpense,
+    forbidNegative: account.forbidNegative,
+    archivedOn: account.archivedOn,
+    rules: account.rules.map(offlineRule),
+    credit: account.credit,
+    creditRevision: account.creditRevision,
+    statements: account.statements,
+    createdAt: account.createdAt.toISOString(),
+  };
+}
+
+function offlineType(type: OfflineType) {
+  return {
+    id: type.id,
+    name: type.name,
+    base: type.base,
+    color: type.color,
+    icon: type.icon,
+    rules: type.rules.map(offlineRule),
+    accounts: type.accounts.map(offlineAccount),
+  };
+}
+
+function offlineOperation(operation: OfflineOperation) {
+  return {
+    id: operation.id,
+    portfolioId: operation.portfolioId,
+    authorId: operation.authorId,
+    kind: operation.kind,
+    group: operation.group,
+    transfer: operation.transfer,
+    detached: operation.detached,
+    cancelled: operation.cancelled,
+    sourceId: operation.sourceId,
+    name: operation.name,
+    comment: operation.comment,
+    categoryId: operation.categoryId,
+    accountId: operation.accountId,
+    planned: operation.planned,
+    due: operation.due,
+    amount: String(operation.amount),
+    position: String(operation.position),
+    revision: operation.revision,
+    closed: operation.closed,
+    tags: operation.tags,
+    initialPlan: operation.initialPlan,
+    creditKey: operation.creditKey,
+    creditTransfer: operation.creditTransfer,
+    seriesId: operation.seriesId,
+    slot: operation.slot,
+    scheduled: operation.scheduled,
+    manualDate: operation.manualDate,
+    provisional: operation.provisional,
+    exception: operation.exception,
+    suspended: operation.suspended,
+    payments: operation.payments.map((payment) => ({
+      id: payment.id,
+      operationId: payment.operationId,
+      accountId: payment.accountId,
+      authorId: payment.authorId,
+      date: payment.date,
+      amount: String(payment.amount),
+      batch: payment.batch,
+      createdAt: payment.createdAt.toISOString(),
+    })),
+    splits: operation.splits.map((split) => ({
+      operationId: split.operationId,
+      categoryId: split.categoryId,
+      amount: String(split.amount),
+    })),
+  };
+}
+
 function settings(body: unknown) {
   const color = body && typeof body === 'object' && 'color' in body ? field(body, 'color') : '#059669';
   const minimum = body && typeof body === 'object' && 'minimum' in body ? field(body, 'minimum') : '0';
@@ -291,6 +367,68 @@ export class PortfoliosController {
     };
   }
 
+  @Get('offline')
+  @ReadsPlan()
+  async offline(
+    @Headers('cookie') cookie: string,
+    @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const { user } = await this.access.requireTrusted(cookie);
+    const serverToday = planningDay();
+    const { portfolios, trash, reports } = await this.db.$transaction(
+      async (tx) => {
+        const [portfolios, trash] = await Promise.all([
+          tx.portfolio.findMany({
+            where: accessible(user.id),
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: selection(),
+          }),
+          tx.portfolio.findMany({
+            where: { ownerId: user.id, purgeAt: { gt: new Date() } },
+            select: { id: true, name: true, purgeAt: true },
+            orderBy: { purgeAt: 'asc' },
+          }),
+        ]);
+        return { portfolios, trash, reports: await creditReports(tx, user.id) };
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 20000 },
+    );
+    const selected = new Set(user.selection);
+    const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
+    const body = {
+      userId: user.id,
+      today: serverToday,
+      onboarded: user.onboarded,
+      allSelected: !selected.size,
+      selection: active.map((p) => p.id),
+      trash: trash.map((item) => ({ ...item, purgeAt: item.purgeAt!.toISOString() })),
+      portfolios: portfolios.map((row) => {
+        const meta: Record<string, unknown> = { ...present(row, user.id, serverToday, serverToday) };
+        delete meta.types;
+        delete meta.accounts;
+        delete meta.rows;
+        delete meta.totals;
+        delete meta.cancelledTransfers;
+        return {
+          ...meta,
+          types: row.types.map(offlineType),
+          operations: row.operations.map(offlineOperation),
+          credits: reports.filter((report) =>
+            row.types.some((type) => type.accounts.some((account) => account.id === report.id)),
+          ),
+        };
+      }),
+    };
+    const etag = '"' + createHash('sha256').update(JSON.stringify(body)).digest('hex') + '"';
+    response.setHeader('ETag', etag);
+    if (ifNoneMatch === etag) {
+      response.status(304);
+      return;
+    }
+    return { ...body, version: etag.slice(1, -1) };
+  }
+
   @Get('forecast')
   @ReadsPlan()
   async forecast(
@@ -337,20 +475,17 @@ export class PortfoliosController {
         }),
       { isolationLevel: 'RepeatableRead' },
     );
-    const accounts = items.flatMap((p) =>
-      p.types.flatMap((type) => type.accounts.map((a) => coreAccount(a, type.base, type.rules))),
-    );
-    const minimum = kopeks(items.reduce((sum, p) => sum + p.minimum, 0n));
-    const result = spendingRoom(
-      accounts,
-      items.flatMap((p) => p.operations).map(coreOperation),
+    const minimum = items.reduce((sum, p) => sum + p.minimum, 0n);
+    const result = spendingRoomView(
+      items.flatMap((p) => p.types),
+      items.flatMap((p) => p.operations),
       todayDate,
       throughDate,
       minimum,
       undefined,
       coreEnvelopes(items.flatMap((p) => p.envelopes)),
     );
-    return { own: String(result.own), low: String(result.low), lowDate: result.lowDate, minimum: String(minimum) };
+    return { own: result.own, low: result.low, lowDate: result.lowDate, minimum: result.minimum };
   }
   @Get(':id/spending')
   @ReadsPlan()
@@ -389,24 +524,21 @@ export class PortfoliosController {
       )
     )
       throw new ConflictException();
-    const accounts = item.types.flatMap((type) =>
-      type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
-    );
-    const result = spendingRoom(
-      accounts,
-      item.operations.map(coreOperation),
+    const result = spendingRoomView(
+      item.types,
+      item.operations,
       todayDate,
       throughDate,
-      kopeks(item.minimum),
-      stop ? operationId(stop) : undefined,
+      item.minimum,
+      stop ?? undefined,
       coreEnvelopes(item.envelopes),
     );
     return {
-      own: String(result.own),
-      withCredit: result.withCredit === null ? null : String(result.withCredit),
-      low: String(result.low),
+      own: result.own,
+      withCredit: result.withCredit,
+      low: result.low,
       lowDate: result.lowDate,
-      minimum: String(item.minimum),
+      minimum: result.minimum,
     };
   }
 

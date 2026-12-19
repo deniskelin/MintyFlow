@@ -93,6 +93,9 @@ importers:
       '@mintyflow/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@mintyflow/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@simplewebauthn/browser':
         specifier: 14.2.0
         version: 14.2.0

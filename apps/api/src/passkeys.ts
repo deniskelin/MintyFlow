@@ -72,10 +72,13 @@ export class PasskeysController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const session = await this.access.confirm(cookie, body);
-    const keys = await this.db.passkey.findMany({
-      where: { userId: session.userId, rpId: rpID },
-      select: { id: true },
-    });
+    const additional = field(body, 'mode') === 'additional';
+    const keys = additional
+      ? []
+      : await this.db.passkey.findMany({
+          where: { userId: session.userId, rpId: rpID },
+          select: { id: true },
+        });
     const options = await generateRegistrationOptions({
       rpName: 'MintyFlow',
       rpID,
@@ -83,6 +86,7 @@ export class PasskeysController {
       userID: new TextEncoder().encode(session.userId),
       excludeCredentials: keys,
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      extensions: { prf: {} },
     });
     this.begin(res, options.challenge, session.tokenHash);
     return options;

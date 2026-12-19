@@ -1,33 +1,34 @@
+import { portfolioPresentSchema, workspaceDataSchema } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api } from './portfolios';
+import { api, json } from './http';
 
 export function operationTests(cookie: () => string) {
   test('a plan can be confirmed only once and keeps its date and amount', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const { id, types, categories } = await (await call('', { name: 'Декабрь' })).json();
+    const { id, types, categories } = await json(await call('', { name: 'Декабрь' }), portfolioPresentSchema);
     const path = '/' + id;
     const operations = path + '/operations';
     const at = async (date: string) =>
-      (await (await call('?date=' + date + '&today=2026-12-09')).json()).portfolios.find(
-        (item: { id: string }) => item.id === id,
-      );
-    const account = { typeId: types[0].id, name: 'Дебетовый', balance: '30000000', opening: '2026-12-01' };
+      (await json(await call('?date=' + date + '&today=2026-12-09'), workspaceDataSchema)).portfolios.find(
+        (item) => item.id === id,
+      )!;
+    const account = { typeId: types[0]!.id, name: 'Дебетовый', balance: '30000000', opening: '2026-12-01' };
     await call(path + '/accounts', account);
-    const accountId = (await at(account.opening)).accounts[0].id;
+    const accountId = (await at(account.opening)).accounts[0]!.id;
     const plan = {
       name: 'Зарплата',
       date: '2026-12-10',
       kind: 'INCOME',
       amount: '16000000',
-      categoryId: categories[0].id,
+      categoryId: categories[0]!.id,
     };
     expect((await call(operations, { ...plan, amount: '0' })).status).toBe(400);
     expect((await call(operations, { ...plan, done: true })).status).toBe(400);
     expect((await call(operations, plan)).status).toBe(201);
     const before = await at('2026-12-10');
     expect(before.totals.free).toBe('30000000');
-    expect(before.rows[0].free).toBe('46000000');
-    const confirm = operations + '/' + before.rows[0].id + '/confirm';
+    expect(before.rows[0]!.free).toBe('46000000');
+    const confirm = operations + '/' + before.rows[0]!.id + '/confirm';
     const actual = { date: '2026-12-11', amount: '14500000', accountId };
     expect((await call(confirm, { ...actual, date: '2026-11-30' })).status).toBe(400);
     const results = await Promise.all([call(confirm, actual), call(confirm, actual)]);

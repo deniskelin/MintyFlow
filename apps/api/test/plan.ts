@@ -1,32 +1,40 @@
+import {
+  historyRowListSchema,
+  idResponse,
+  portfolioPresentSchema,
+  revisionResponse,
+  workspaceDataSchema,
+} from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api } from './portfolios';
+import { api, json } from './http';
 
 export function planTests(cookie: () => string) {
   test('writes materialize the plan and reads stay pure', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const portfolio = await (await call('', { name: 'План на записи' })).json();
+    const portfolio = await json(await call('', { name: 'План на записи' }), portfolioPresentSchema);
     const root = '/' + portfolio.id;
-    const history = async () => (await call(root + '/operations/history')).json();
+    const history = async () => await json(await call(root + '/operations/history'), historyRowListSchema);
 
-    const { id: seriesId } = await (
+    const { id: seriesId } = await json(
       await call(root + '/series', {
         name: 'Аренда',
         kind: 'EXPENSE',
         amount: '10000',
         schedule: { unit: 'MONTH', start: '2026-12-15' },
-      })
-    ).json();
-    const occurrences = (await history()).filter((o: { name: string }) => o.name === 'Аренда');
+      }),
+      idResponse,
+    );
+    const occurrences = (await history()).filter((o) => o.name === 'Аренда');
     expect(occurrences.length).toBeGreaterThan(12);
-    expect(occurrences.some((o: { due: string }) => o.due === '2026-12-15')).toBe(true);
+    expect(occurrences.some((o) => o.due === '2026-12-15')).toBe(true);
 
-    const state = () => call('?date=2026-12-12&today=2026-12-12').then((response: Response) => response.json());
+    const state = async () => await json(await call('?date=2026-12-12&today=2026-12-12'), workspaceDataSchema);
     const historyBeforeRead = await history();
     const firstRead = await state();
     expect(await history()).toEqual(historyBeforeRead);
     expect(await state()).toEqual(firstRead);
 
-    const typeId = (base: string) => portfolio.types.find((t: { base: string }) => t.base === base).id as string;
+    const typeId = (base: string) => portfolio.types.find((t) => t.base === base)!.id;
     expect(
       (
         await call(root + '/accounts', {
@@ -49,9 +57,9 @@ export function planTests(cookie: () => string) {
         })
       ).ok,
     ).toBe(true);
-    const afterAccounts = (await state()).portfolios.find((p: { id: string }) => p.id === portfolio.id).accounts;
-    const debit = afterAccounts.find((a: { name: string }) => a.name === 'Дебет');
-    const card = afterAccounts.find((a: { name: string }) => a.name === 'Карта');
+    const afterAccounts = (await state()).portfolios.find((p) => p.id === portfolio.id)!.accounts;
+    const debit = afterAccounts.find((a) => a.name === 'Дебет')!;
+    const card = afterAccounts.find((a) => a.name === 'Карта')!;
 
     expect(
       (
@@ -63,13 +71,9 @@ export function planTests(cookie: () => string) {
         })
       ).status,
     ).toBe(201);
-    const repay = (await history()).filter(
-      (o: { transfer: string; group: string | null }) => o.transfer === 'REPAY' && o.group,
-    );
+    const repay = (await history()).filter((o) => o.transfer === 'REPAY' && o.group);
     expect(repay).toHaveLength(2);
-    expect(
-      repay.every((o: { amount: string; due: string }) => o.amount === '1000000' && o.due === '2026-12-25'),
-    ).toBe(true);
+    expect(repay.every((o) => o.amount === '1000000' && o.due === '2026-12-25')).toBe(true);
 
     const changed = await call(root + '/series/' + seriesId + '/change', {
       revision: 1,
@@ -79,9 +83,9 @@ export function planTests(cookie: () => string) {
       amount: '20000',
     });
     expect(changed.status).toBe(201);
-    expect((await changed.json()).revision).toBe(2);
-    const edited = (await history()).filter((o: { name: string }) => o.name === 'Аренда');
-    expect(edited.find((o: { due: string }) => o.due === '2027-01-15').amount).toBe('20000');
+    expect((await json(changed, revisionResponse)).revision).toBe(2);
+    const edited = (await history()).filter((o) => o.name === 'Аренда');
+    expect(edited.find((o) => o.due === '2027-01-15')!.amount).toBe('20000');
 
     const conflict = await call(root + '/series/' + seriesId + '/change', {
       revision: 1,
@@ -91,17 +95,16 @@ export function planTests(cookie: () => string) {
       amount: '30000',
     });
     expect(conflict.status).toBe(409);
-    expect((await history()).filter((o: { name: string }) => o.name === 'Аренда')).toEqual(edited);
+    expect((await history()).filter((o) => o.name === 'Аренда')).toEqual(edited);
   });
 
   test('a cross-portfolio transfer actualizes the target credit plan without a read', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const sourcePortfolio = await (await call('', { name: 'Источник перевода' })).json();
-    const targetPortfolio = await (await call('', { name: 'Получатель перевода' })).json();
+    const sourcePortfolio = await json(await call('', { name: 'Источник перевода' }), portfolioPresentSchema);
+    const targetPortfolio = await json(await call('', { name: 'Получатель перевода' }), portfolioPresentSchema);
     const sourceRoot = '/' + sourcePortfolio.id;
     const targetRoot = '/' + targetPortfolio.id;
-    const typeId = (p: { types: { id: string; base: string }[] }, base: string) =>
-      p.types.find((t) => t.base === base).id;
+    const typeId = (p: typeof sourcePortfolio, base: string) => p.types.find((t) => t.base === base)!.id;
     expect(
       (
         await call(sourceRoot + '/accounts', {
@@ -135,11 +138,9 @@ export function planTests(cookie: () => string) {
         })
       ).ok,
     ).toBe(true);
-    const state = await (await call('?date=2026-12-12&today=2026-12-12')).json();
+    const state = await json(await call('?date=2026-12-12&today=2026-12-12'), workspaceDataSchema);
     const accounts = (base: string, name: string) =>
-      state.portfolios
-        .find((p: { id: string }) => p.id === base)
-        .accounts.find((a: { name: string }) => a.name === name);
+      state.portfolios.find((p) => p.id === base)!.accounts.find((a) => a.name === name)!;
     const sourceDebit = accounts(sourcePortfolio.id, 'Дебет источника');
     const targetDebit = accounts(targetPortfolio.id, 'Дебет получателя');
     const targetCard = accounts(targetPortfolio.id, 'Карта получателя');
@@ -153,12 +154,11 @@ export function planTests(cookie: () => string) {
         })
       ).status,
     ).toBe(201);
-    const history = async () => (await call(targetRoot + '/operations/history')).json();
+    const history = async () => await json(await call(targetRoot + '/operations/history'), historyRowListSchema);
     const autoRepayment = async () =>
       (await history()).find(
-        (o: { accountId: string; transfer: string; due: string }) =>
-          o.accountId === targetCard.id && o.transfer === 'REPAY' && o.due === '2026-12-25',
-      );
+        (o) => o.accountId === targetCard.id && o.transfer === 'REPAY' && o.due === '2026-12-25',
+      )!;
     expect((await autoRepayment()).amount).toBe('1000000');
 
     expect(

@@ -2,6 +2,7 @@ import { envelopeListSchema } from './envelopes.js';
 import { z } from 'zod';
 import {
   accountBaseSchema,
+  amountInputSchema,
   creditModeSchema,
   dateSchema,
   flagsSchema,
@@ -45,6 +46,71 @@ export const scheduleSchema = z.object({
   shifts: z.array(z.object({ from: z.string(), days: z.number() })).optional(),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
+
+export const scheduleInputSchema = z
+  .object({
+    start: dateSchema.refine((value) => value <= '9900-12-31', { message: 'start' }),
+    unit: scheduleUnitSchema,
+    interval: z.number().int().min(1).max(365).optional(),
+    days: z.array(z.number().int().min(1).max(31)).min(1).max(31).optional(),
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+    ordinal: z.union([z.literal(-1), z.number().int().min(1).max(5)]).optional(),
+    weekday: z.number().int().min(1).max(7).optional(),
+    offset: z.number().int().min(0).max(27).optional(),
+    months: z.array(z.number().int().min(1).max(12)).min(1).max(12).optional(),
+    dates: z.array(dateSchema).min(1).max(1000).optional(),
+    count: z.number().int().min(1).max(100000).optional(),
+    until: z.union([dateSchema, z.literal(''), z.null()]).optional(),
+    missing: z.enum(['LAST', 'SKIP', 'CARRY']).optional(),
+    weekend: z.enum(['KEEP', 'NEXT', 'PREVIOUS', 'NEAREST']).optional(),
+    calendar: z.enum(['WEEK', 'RU']).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.unit === 'DATES') {
+      if (!value.dates?.length) {
+        ctx.addIssue({ code: 'custom', path: ['dates'], message: 'dates' });
+      } else {
+        for (const [index, date] of value.dates.entries()) {
+          if (date < value.start || date > '9900-12-31') {
+            ctx.addIssue({ code: 'custom', path: ['dates', index], message: 'dates' });
+          }
+        }
+      }
+    }
+    if (value.until && (value.until < value.start || value.count !== undefined)) {
+      ctx.addIssue({ code: 'custom', path: ['until'], message: 'until' });
+    }
+    if (value.unit === 'NTH' && value.missing === 'CARRY') {
+      ctx.addIssue({ code: 'custom', path: ['missing'], message: 'missing' });
+    }
+  });
+export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
+
+export const tagInputSchema = z.string().refine(
+  (value) => {
+    const tag = value.trim().normalize().replace(/\s+/gu, ' ');
+    return !!tag && tag.length <= 48 && !/[,#\p{Cc}]/u.test(tag);
+  },
+  { message: 'tag' },
+);
+
+export const tagsInputSchema = z.array(tagInputSchema).max(50);
+
+export const operationNameInputSchema = z.string().refine(
+  (value) => {
+    const name = value.normalize().trim().replace(/\s+/gu, ' ');
+    return !!name && name.length <= 120 && !/\p{Cc}/u.test(name);
+  },
+  { message: 'name' },
+);
+
+export const operationCommentInputSchema = z.string().refine(
+  (value) => {
+    const comment = value.trim();
+    return comment.length <= 2000 && !comment.includes('\0');
+  },
+  { message: 'comment' },
+);
 
 export const occurrenceSchema = z.object({
   slot: z.string(),
@@ -377,6 +443,8 @@ export const projectionDaySchema = z.object({
   outflow: moneySchema.optional(),
 });
 
+export const projectionDayListSchema = z.array(projectionDaySchema);
+
 export const detailedProjectionDaySchema = z.object({
   date: dateSchema,
   open: moneySchema,
@@ -606,32 +674,50 @@ export const historyLifecycleInputSchema = z.object({
 
 export const importRowSchema = z.object({
   kind: z.enum(['INCOME', 'EXPENSE']),
-  date: z.string(),
-  amount: z.string(),
+  date: dateSchema,
+  amount: amountInputSchema,
   accountId: optionalNullable().optional(),
   categoryId: optionalNullable().optional(),
-  name: z.string().optional(),
-  comment: z.string().optional(),
+  name: operationNameInputSchema.optional(),
+  comment: operationCommentInputSchema.optional(),
   done: z.boolean().optional(),
   allowNegative: z.boolean().optional(),
-  tags: z.array(z.string()).optional(),
-  splits: z.unknown().optional(),
+  tags: tagsInputSchema.optional(),
+  splits: z.never().optional(),
 });
 
-export const importInputSchema = z.object({
-  rows: z.array(importRowSchema).min(1).max(300),
-  confirm: z.string().optional(),
-  selected: z.array(z.number().int()).optional(),
-  allowNegative: z.boolean().optional(),
-});
+export const importSelectedSchema = z
+  .array(z.number().int().min(0))
+  .min(1)
+  .refine((indices) => new Set(indices).size === indices.length, { message: 'selected' });
 
-export const exportInputSchema = z.object({
-  from: z.string(),
-  to: z.string(),
-  portfolios: z.array(idSchema),
-  accounts: z.array(idSchema).optional(),
-  categories: z.array(idSchema).optional(),
-});
+export const importInputSchema = z
+  .object({
+    rows: z.array(importRowSchema).min(1).max(300),
+    confirm: z.string().optional(),
+    selected: importSelectedSchema.optional(),
+    allowNegative: z.boolean().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.selected?.some((index) => index >= value.rows.length)) {
+      ctx.addIssue({ code: 'custom', path: ['selected'], message: 'selected' });
+    }
+    if (value.confirm !== undefined && value.selected === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['selected'], message: 'selected' });
+    }
+  });
+export type ImportInput = z.infer<typeof importInputSchema>;
+
+export const exportInputSchema = z
+  .object({
+    from: dateSchema,
+    to: dateSchema,
+    portfolios: z.array(idSchema).min(1),
+    accounts: z.array(idSchema).optional(),
+    categories: z.array(idSchema).optional(),
+  })
+  .refine((value) => value.from <= value.to, { message: 'range', path: ['to'] });
+export type ExportInput = z.infer<typeof exportInputSchema>;
 
 export const exportRowSchema = z.object({
   date: dateSchema,
@@ -653,33 +739,63 @@ export const exportRowSchema = z.object({
 });
 export type ExportRow = z.infer<typeof exportRowSchema>;
 
-export const seriesCreateInputSchema = z.object({
-  schedule: z.record(z.string(), z.unknown()),
-  name: z.string().optional(),
-  kind: z.string().optional(),
-  amount: z.string().optional(),
+export const seriesPlanInputSchema = z.object({
+  name: operationNameInputSchema,
+  kind: journalKindSchema,
+  amount: amountInputSchema,
   categoryId: optionalNullable().optional(),
   accountId: optionalNullable().optional(),
-  comment: z.string().optional(),
-  tags: z.array(z.string()).optional(),
+  comment: operationCommentInputSchema.optional(),
+  tags: tagsInputSchema.optional(),
 });
+export type SeriesPlanInput = z.infer<typeof seriesPlanInputSchema>;
 
-export const seriesPreviewInputSchema = z.object({ schedule: z.record(z.string(), z.unknown()) });
+export const seriesCreateInputSchema = seriesPlanInputSchema.extend({
+  schedule: scheduleInputSchema,
+});
+export type SeriesCreateInput = z.infer<typeof seriesCreateInputSchema>;
 
-export const seriesChangeInputSchema = z.object({
+export const seriesPreviewInputSchema = z.object({ schedule: scheduleInputSchema });
+export type SeriesPreviewInput = z.infer<typeof seriesPreviewInputSchema>;
+
+const seriesChangeBase = z.object({
   revision: z.number(),
-  action: z.string(),
-  from: z.string().optional(),
-  until: z.string().optional(),
-  scope: z.string().optional(),
-  slot: z.string().optional(),
-  date: z.string().optional(),
-  amount: z.string().optional(),
-  accountId: optionalNullable().optional(),
-  categoryId: optionalNullable().optional(),
-  comment: z.string().optional(),
-  replace: z.boolean().optional(),
+  action: z.enum(['PAUSE', 'RESUME', 'EDIT', 'RESET', 'TRASH', 'SKIP']),
 });
+
+export const seriesChangeInputSchema = z
+  .discriminatedUnion('action', [
+    seriesChangeBase.extend({
+      action: z.enum(['PAUSE', 'RESUME']),
+      from: dateSchema,
+      until: z.union([dateSchema, z.literal(''), z.null()]).optional(),
+    }),
+    seriesChangeBase.extend({
+      action: z.enum(['EDIT', 'RESET', 'TRASH', 'SKIP']),
+      scope: z.enum(['ONE', 'FUTURE', 'ALL']),
+      slot: z.string().min(1).optional(),
+      date: z.union([dateSchema, z.literal('')]).optional(),
+      amount: amountInputSchema.optional(),
+      accountId: optionalNullable().optional(),
+      categoryId: optionalNullable().optional(),
+      comment: operationCommentInputSchema.optional(),
+      replace: z.boolean().optional(),
+    }),
+  ])
+  .superRefine((value, ctx) => {
+    if (value.action === 'PAUSE' && value.until && value.until < value.from) {
+      ctx.addIssue({ code: 'custom', path: ['until'], message: 'until' });
+    }
+    if ('scope' in value) {
+      if (value.scope !== 'ALL' && !value.slot) {
+        ctx.addIssue({ code: 'custom', path: ['slot'], message: 'slot' });
+      }
+      if (value.action === 'RESET' && value.scope !== 'ONE') {
+        ctx.addIssue({ code: 'custom', path: ['scope'], message: 'scope' });
+      }
+    }
+  });
+export type SeriesChangeInput = z.infer<typeof seriesChangeInputSchema>;
 
 export const calendarInputSchema = z.object({ action: z.string() });
 

@@ -1,41 +1,42 @@
+import { invitationResponse, portfolioPresentSchema, workspaceDataSchema } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api } from './portfolios';
+import { api, json, post } from './http';
+
 export function transferTests(cookie: () => string) {
   test('linked payments require access to both sides, survive portfolio deletion and charge fees once', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
-    const create = async (name: string) => (await call('', { name })).json();
+    const create = async (name: string) => await json(await call('', { name }), portfolioPresentSchema);
     const a = await create('Кошелёк');
     const b = await create('Семейный');
     const date = '2026-12-13';
     const at = async (id: string, token = cookie()) =>
-      (await (await api(token, '?date=' + date + '&today=2026-12-01')).json()).portfolios.find(
-        (item: { id: string }) => item.id === id,
-      );
+      (await json(await api(token, '?date=' + date + '&today=2026-12-01'), workspaceDataSchema)).portfolios.find(
+        (item) => item.id === id,
+      )!;
     const add = async (p: typeof a, base: string, balance: string, limit = '0') => {
-      const typeId = p.types.find((t: { base: string }) => t.base === base).id;
+      const typeId = p.types.find((t) => t.base === base)!.id;
       await call('/' + p.id + '/accounts', { name: base, opening: '2026-12-01', typeId, balance, limit });
-      return (await at(p.id)).accounts.find((t: { typeId: string }) => t.typeId === typeId).id;
+      return (await at(p.id)).accounts.find((t) => t.typeId === typeId)!.id;
     };
     const from = await add(a, 'DEBIT', '30000000');
     const to = await add(b, 'CREDIT', '-20000000', '50000000');
     const loan = await add(a, 'LOAN', '-10000000');
     const data = { from, to, date, amount: '20000000', transfer: 'REPAY', fee: '30000', rate: '100' };
-    const { token } = await (await call('/' + a.id + '/invitations', { role: 'MANAGER' })).json();
-    const origin = 'http://web:8080';
-    const registration = await fetch(origin + '/api/auth/register', {
-      method: 'POST',
-      headers: { origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'transfer@example.test', password: 'Transfer account 2026', invite: token }),
+    const { token } = await json(await call('/' + a.id + '/invitations', { role: 'MANAGER' }), invitationResponse);
+    const registration = await post('/api/auth/register', {
+      email: 'transfer@example.test',
+      password: 'Transfer account 2026',
+      invite: token,
     });
     const guest = registration.headers.get('set-cookie')!.split(';')[0];
     expect((await api(guest, '/transfers', data)).status).toBe(404);
     expect((await call('/transfers', data)).status).toBe(201);
     const before = await at(a.id);
-    expect(before.rows[0].free).toBe('9770000');
+    expect(before.rows[0]!.free).toBe('9770000');
     expect(before.totals.free).toBe('30000000');
-    const endpoint = '/transfers/' + before.rows[0].group + '/confirm';
+    const endpoint = '/transfers/' + before.rows[0]!.group + '/confirm';
     const lifecycle = '/' + a.id + '/operations/lifecycle';
-    const ids = [before.rows[0].id];
+    const ids = [before.rows[0]!.id];
     expect((await api(guest, lifecycle, { action: 'TRASH', ids })).status).toBe(404);
     expect((await call(lifecycle, { action: 'TRASH', ids })).status).toBe(204);
     expect((await at(b.id)).rows).toHaveLength(0);
@@ -75,6 +76,6 @@ export function transferTests(cookie: () => string) {
     const remaining = await at(a.id);
     expect(remaining.totals.net).toBe('8770000');
     expect(remaining.rows.length).toBe(3);
-    expect(remaining.rows[0].detached).toBe(true);
+    expect(remaining.rows[0]!.detached).toBe(true);
   });
 }

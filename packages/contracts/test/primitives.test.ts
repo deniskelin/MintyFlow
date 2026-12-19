@@ -3,17 +3,22 @@ import { operationKinds as coreOperationKinds } from '@mintyflow/core';
 import {
   apiContracts,
   createOperationInputSchema,
+  creditSaveInputSchema,
   dateSchema,
   entrySchema,
+  exportInputSchema,
   findContract,
   forecastQuerySchema,
   idSchema,
+  importInputSchema,
   importPreviewResponseSchema,
   moneySchema,
   operationKinds,
   portfolioSettingsInputSchema,
   registerInputSchema,
+  scheduleInputSchema,
   scheduleSchema,
+  seriesCreateInputSchema,
   workspaceDataSchema,
 } from '../src/index.js';
 
@@ -92,6 +97,65 @@ describe('primitives', () => {
     expect(importPreviewResponseSchema.safeParse({ token: 'a'.repeat(64), duplicates: [1] }).success).toBe(true);
     expect(entrySchema.safeParse({ id: 'bad' }).success).toBe(false);
     expect(workspaceDataSchema.safeParse({ onboarded: false }).success).toBe(false);
+  });
+
+  test('full operation input schemas validate ranges, required fields and relations', () => {
+    const id = '00000000-0000-0000-0000-000000000001';
+    const schedule = { start: '2027-01-02', unit: 'DAY', count: 3 };
+    expect(scheduleInputSchema.safeParse(schedule).success).toBe(true);
+    expect(scheduleInputSchema.safeParse({ ...schedule, unit: 'DATES' }).success).toBe(false);
+    expect(scheduleInputSchema.safeParse({ ...schedule, until: '2027-02-01' }).success).toBe(false);
+    expect(scheduleInputSchema.safeParse({ ...schedule, unit: 'NTH', missing: 'CARRY' }).success).toBe(false);
+    expect(scheduleInputSchema.safeParse({ ...schedule, interval: 0 }).success).toBe(false);
+
+    const credit = { revision: 0, source: id, start: '2026-12-01' };
+    expect(creditSaveInputSchema.safeParse(credit).success).toBe(true);
+    expect(creditSaveInputSchema.safeParse({ ...credit, start: 'bad' }).success).toBe(false);
+    expect(creditSaveInputSchema.safeParse({ ...credit, planning: 'AUTO', source: '' }).success).toBe(false);
+    expect(creditSaveInputSchema.safeParse({ ...credit, low: '2', high: '1' }).success).toBe(false);
+    expect(
+      creditSaveInputSchema.safeParse({
+        ...credit,
+        draws: [{ group: id, destination: id, kind: 'PERCENT', value: '10001' }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      seriesCreateInputSchema.safeParse({
+        name: 'Платеж',
+        kind: 'EXPENSE',
+        amount: '10000',
+        schedule,
+      }).success,
+    ).toBe(true);
+    expect(
+      seriesCreateInputSchema.safeParse({
+        name: ' ',
+        kind: 'EXPENSE',
+        amount: '10000',
+        schedule,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      importInputSchema.safeParse({ rows: [{ kind: 'INCOME', date: '2027-01-10', amount: '1' }] }).success,
+    ).toBe(true);
+    expect(
+      importInputSchema.safeParse({ rows: [{ kind: 'INCOME', date: '2027-01-10', amount: '1', splits: [] }] })
+        .success,
+    ).toBe(false);
+    expect(
+      importInputSchema.safeParse({
+        rows: [{ kind: 'INCOME', date: '2027-01-10', amount: '1' }],
+        selected: [1],
+      }).success,
+    ).toBe(false);
+    expect(exportInputSchema.safeParse({ from: '2026-12-01', to: '2026-12-31', portfolios: [id] }).success).toBe(
+      true,
+    );
+    expect(exportInputSchema.safeParse({ from: '2026-12-31', to: '2026-12-01', portfolios: [id] }).success).toBe(
+      false,
+    );
   });
 });
 

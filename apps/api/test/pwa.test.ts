@@ -1,14 +1,52 @@
 import { readFileSync } from 'node:fs';
+import { healthSchema } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
+import { json } from './http';
 
 const origin = 'http://web:8080';
+
+interface Manifest {
+  name?: string;
+  start_url?: string;
+  scope?: string;
+  display?: string;
+  lang?: string;
+  icons: { sizes: string; src: string }[];
+}
+
+function parseManifest(value: unknown): Manifest {
+  if (!value || typeof value !== 'object') throw new TypeError('manifest');
+  const manifest = value as {
+    name?: string;
+    start_url?: string;
+    scope?: string;
+    display?: string;
+    lang?: string;
+    icons?: unknown;
+  };
+  if (!Array.isArray(manifest.icons)) throw new TypeError('icons');
+  const icons = (manifest.icons as unknown[]).map((item) => {
+    if (!item || typeof item !== 'object') throw new TypeError('icon');
+    const icon = item as { sizes?: unknown; src?: unknown };
+    if (typeof icon.sizes !== 'string' || typeof icon.src !== 'string') throw new TypeError('icon');
+    return { sizes: icon.sizes, src: icon.src };
+  });
+  return {
+    name: manifest.name,
+    start_url: manifest.start_url,
+    scope: manifest.scope,
+    display: manifest.display,
+    lang: manifest.lang,
+    icons,
+  };
+}
 
 test('health and web report the version from version.txt', async () => {
   const expected = readFileSync('/workspace/version.txt', 'utf8').trim();
   const healthResponse = await fetch(origin + '/api/health');
   expect(healthResponse.status).toBe(200);
   expect(healthResponse.headers.get('cache-control')).toContain('no-store');
-  expect(await healthResponse.json()).toEqual({ status: 'ok', database: 'ok', version: expected });
+  expect(await json(healthResponse, healthSchema)).toEqual({ status: 'ok', database: 'ok', version: expected });
   const versionResponse = await fetch(origin + '/version.txt');
   expect(versionResponse.status).toBe(200);
   expect((await versionResponse.text()).trim()).toBe(expected);
@@ -19,7 +57,7 @@ test('the standalone app links a valid manifest and full-size icons', async () =
   expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
   const response = await fetch(origin + '/manifest.webmanifest');
   expect(response.headers.get('content-type')).toContain('application/manifest+json');
-  const manifest = await response.json();
+  const manifest = await json(response, { parse: parseManifest });
   expect(manifest).toMatchObject({
     name: 'MintyFlow',
     start_url: '/',
@@ -28,7 +66,7 @@ test('the standalone app links a valid manifest and full-size icons', async () =
     lang: 'ru',
   });
   for (const size of [192, 512]) {
-    const icon = manifest.icons.find((i: { sizes: string }) => i.sizes === size + 'x' + size);
+    const icon = manifest.icons.find((i) => i.sizes === size + 'x' + size)!;
     expect(icon.src).toMatch(/^\/[^/]/);
     const image = await fetch(origin + icon.src);
     expect(image.headers.get('content-type')).toBe('image/png');

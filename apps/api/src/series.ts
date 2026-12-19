@@ -11,14 +11,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { scheduledDate, occurrences, toDateOnly, type Schedule, type Pause, type DateOnly } from '@mintyflow/core';
-import { Access, AuthGuard, field, nameOf } from './access.js';
+import type {
+  SeriesChangeInput,
+  SeriesCreateInput,
+  SeriesPlanInput,
+  SeriesPreviewInput,
+} from '@mintyflow/contracts';
+import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { writable, accessible, lock } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
-import { accountFor, amount, reference, tagsOf } from './operations.js';
+import { accountFor, tagsOf } from './operations.js';
 import { horizon, scheduleOf, today } from './schedule.js';
 import { calendarFor } from './calendar.js';
-import { dateOnly } from './accounts.js';
 import { Prisma, type RecurringSeries } from './generated/prisma/client.js';
 type Tx = Prisma.TransactionClient;
 type Plan = {
@@ -31,25 +36,27 @@ type Plan = {
   tags: string[];
 };
 type Version = { from: string; plan: Plan; stopped?: boolean };
+type PauseChangeInput = Extract<SeriesChangeInput, { action: 'PAUSE' | 'RESUME' }>;
+function isPauseChange(body: SeriesChangeInput): body is PauseChangeInput {
+  return body.action === 'PAUSE' || body.action === 'RESUME';
+}
 // Сброс через помечает серию устаревшей, чтобы шов записи пересчитал её повторения.
 const STALE_THROUGH = '0001-01-01';
 
-async function planOf(tx: Tx, portfolioId: string, body: Record<string, unknown>, date: string): Promise<Plan> {
-  const kind = field(body, 'kind');
-  const comment = field(body, 'comment').trim();
-  if ((kind !== 'INCOME' && kind !== 'EXPENSE') || comment.length > 2000 || comment.includes('\0'))
-    throw new BadRequestException();
-  const categoryId = reference(body, 'categoryId');
+async function planOf(tx: Tx, portfolioId: string, body: SeriesPlanInput, date: DateOnly): Promise<Plan> {
+  const kind = body.kind;
+  const comment = (body.comment ?? '').trim();
+  const categoryId = body.categoryId || null;
   if (categoryId && !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
     throw new NotFoundException();
   const accountId = await accountFor(tx, portfolioId, { ...body, date }, kind, false);
   return {
-    name: nameOf(body, 120),
+    name: body.name.normalize().trim().replace(/\s+/gu, ' '),
     kind,
     comment,
     categoryId,
     accountId,
-    amount: String(amount(body)),
+    amount: body.amount,
     tags: tagsOf(body.tags),
   };
 }
@@ -158,7 +165,7 @@ export class SeriesController {
     @Headers('cookie') cookie: string,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: SeriesChangeInput,
   ) {
     const { userId } = await this.access.require(cookie);
     return writePortfolios(this.db, async (tx) => {
@@ -166,17 +173,14 @@ export class SeriesController {
       const series = await tx.recurringSeries.findFirst({ where: { id, portfolioId } });
       if (!series) throw new NotFoundException();
       if (body.revision !== series.revision) throw new ConflictException();
-      const action = field(body, 'action');
       const pauses = series.pauses as Pause[];
       let versions = series.versions as Version[];
-      if (action === 'PAUSE' || action === 'RESUME') {
-        const from = dateOnly(field(body, 'from'));
+      if (isPauseChange(body)) {
+        const action = body.action;
+        const from = toDateOnly(body.from);
         if (action === 'PAUSE') {
-          const until = body.until ? dateOnly(field(body, 'until')) : undefined;
-          if (
-            (until && until < from) ||
-            pauses.some((p) => (!p.until || p.until >= from) && (!until || until >= p.from))
-          )
+          const until = body.until ? toDateOnly(body.until) : undefined;
+          if (pauses.some((p) => (!p.until || p.until >= from) && (!until || until >= p.from)))
             throw new BadRequestException();
           pauses.push(until ? { from, until } : { from });
         } else {
@@ -187,15 +191,10 @@ export class SeriesController {
           else pause.until = toDateOnly(new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10));
         }
       } else {
-        const scope = field(body, 'scope'),
-          slot = field(body, 'slot'),
-          single = scope === 'ONE';
-        if (
-          !['ONE', 'FUTURE', 'ALL'].includes(scope) ||
-          !['EDIT', 'RESET', 'TRASH', 'SKIP'].includes(action) ||
-          (!single && action === 'RESET')
-        )
-          throw new BadRequestException();
+        const action = body.action;
+        const scope = body.scope;
+        const slot = body.slot ?? '';
+        const single = scope === 'ONE';
         const from = scope === 'ALL' ? '' : slot;
         const targets = await tx.operation.findMany({
           where: {
@@ -223,8 +222,10 @@ export class SeriesController {
           const manual = single && action === 'EDIT';
           const first = selected[0]!;
           const date = manual
-            ? dateOnly(field(body, 'date') || first.due)
-            : (first?.scheduled ?? (series.schedule as Schedule).start);
+            ? body.date
+              ? toDateOnly(body.date)
+              : toDateOnly(first.due)
+            : toDateOnly(first?.scheduled ?? (series.schedule as Schedule).start);
           const source = manual
             ? {
                 ...base,
@@ -235,8 +236,18 @@ export class SeriesController {
                 tags: first.tags,
               }
             : base;
-          const input =
-            action === 'RESET' ? base : { ...source, ...body, name: base.name, kind: base.kind, tags: source.tags };
+          const input: SeriesPlanInput =
+            action === 'RESET'
+              ? base
+              : {
+                  name: base.name,
+                  kind: base.kind,
+                  amount: body.amount ?? source.amount,
+                  categoryId: body.categoryId === undefined ? source.categoryId : body.categoryId || null,
+                  accountId: body.accountId === undefined ? source.accountId : body.accountId || null,
+                  comment: body.comment === undefined ? source.comment : body.comment,
+                  tags: source.tags,
+                };
           plan = await planOf(tx, portfolioId, input, date);
           const values = { ...plan, amount: BigInt(plan.amount), cancelled: false, exception: manual };
           if (manual) {
@@ -280,7 +291,7 @@ export class SeriesController {
   async preview(
     @Headers('cookie') cookie: string,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: SeriesPreviewInput,
   ) {
     const { userId } = await this.access.require(cookie);
     const calendar = await writePortfolios(this.db, async (tx) => {
@@ -297,7 +308,7 @@ export class SeriesController {
   async create(
     @Headers('cookie') cookie: string,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: SeriesCreateInput,
   ) {
     const { userId: authorId } = await this.access.require(cookie);
     const schedule = scheduleOf(body.schedule);

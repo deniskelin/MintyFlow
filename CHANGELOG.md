@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.3](https://github.com/deniskelin/MintyFlow/compare/v1.15.2...v1.15.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **telegram:** уведомлять о передаче владения и удалении портфеля ([#236](https://github.com/deniskelin/MintyFlow/issues/236)) ([d19f152](https://github.com/deniskelin/MintyFlow/commit/d19f1526d29df527a9514dfde1bc948aa449a2be))
+
 ## [1.15.2](https://github.com/deniskelin/MintyFlow/compare/v1.15.1...v1.15.2) (2026-12-19)
 
 

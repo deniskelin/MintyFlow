@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -12,27 +11,18 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { allocate, signed, kopeks, toDateOnly } from '@mintyflow/core';
+import type { ExportInput, ImportInput } from '@mintyflow/contracts';
 import { progressOf } from './core-adapters.js';
-import { Access, AuthGuard, field } from './access.js';
-import { dateOnly, operationQuery } from './accounts.js';
+import { Access, AuthGuard } from './access.js';
+import { operationQuery } from './accounts.js';
 import { Database } from './database.js';
-import { amount, createOperation, reference } from './operations.js';
+import { createOperation } from './operations.js';
 import { accessible, writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
 import { ReadsPlan } from './plan-read.js';
 
-type Input = Record<string, unknown>;
-function ids(value: unknown) {
-  if (!Array.isArray(value)) throw new BadRequestException();
-  return [
-    ...new Set(
-      value.map((id) => {
-        const key = reference({ id }, 'id');
-        if (!key) throw new BadRequestException();
-        return key;
-      }),
-    ),
-  ];
+function uniqueIds(ids: readonly string[]) {
+  return [...new Set(ids)];
 }
 const key = (kind: string, date: string, value: bigint, accountId: string | null) =>
   [kind, date, value, accountId].join('|');
@@ -48,17 +38,11 @@ export class ExchangeController {
   async importRows(
     @Headers('cookie') cookie: string,
     @Param('id', ParseUUIDPipe) portfolioId: string,
-    @Body() body: Input,
+    @Body() body: ImportInput,
   ) {
     const { userId } = await this.access.require(cookie);
-    const rows = body?.rows;
-    if (!Array.isArray(rows) || !rows.length || rows.length > 300) throw new BadRequestException();
-    const importRows = rows as Input[];
-    const keys = importRows.map((r) => {
-      const kind = field(r, 'kind');
-      if (!['INCOME', 'EXPENSE'].includes(kind) || r.splits !== undefined) throw new BadRequestException();
-      return key(kind, dateOnly(field(r, 'date')), amount(r), reference(r, 'accountId'));
-    });
+    const rows = body.rows;
+    const keys = rows.map((row) => key(row.kind, row.date, BigInt(row.amount), row.accountId || null));
     return writePortfolios(this.db, async (tx) => {
       await writable(tx, portfolioId, userId);
       const existing = await tx.operation.findMany({
@@ -85,22 +69,14 @@ export class ExchangeController {
         seen.add(v);
       });
       const token = createHash('sha256')
-        .update(JSON.stringify([userId, portfolioId, importRows, duplicates, existing.length]))
+        .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
         .digest('hex');
       if (body.confirm === undefined) return { token, duplicates };
       if (body.confirm !== token) throw new ConflictException();
-      const indices = body.selected;
-      if (
-        !Array.isArray(indices) ||
-        !indices.length ||
-        indices.some((i) => !Number.isInteger(i) || i < 0 || i >= importRows.length) ||
-        new Set(indices).size !== indices.length
-      )
-        throw new BadRequestException();
-      const selected = (indices as number[]).slice().sort((a, b) => a - b);
+      const selected = [...(body.selected ?? [])].sort((a, b) => a - b);
       for (const i of selected)
         await createOperation(tx, portfolioId, userId, {
-          ...importRows[i]!,
+          ...rows[i]!,
           allowNegative: body.allowNegative === true,
         });
       return { created: selected.length };
@@ -109,14 +85,13 @@ export class ExchangeController {
 
   @Post('exchange/export')
   @ReadsPlan()
-  async exportRows(@Headers('cookie') cookie: string, @Body() body: Input) {
+  async exportRows(@Headers('cookie') cookie: string, @Body() body: ExportInput) {
     const { userId } = await this.access.require(cookie);
-    const from = dateOnly(field(body, 'from')),
-      to = dateOnly(field(body, 'to'));
-    const portfolios = ids(body.portfolios),
-      accounts = ids(body.accounts ?? []),
-      categories = ids(body.categories ?? []);
-    if (!portfolios.length || from > to) throw new BadRequestException();
+    const from = body.from,
+      to = body.to;
+    const portfolios = uniqueIds(body.portfolios),
+      accounts = uniqueIds(body.accounts ?? []),
+      categories = uniqueIds(body.categories ?? []);
     const scope = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({

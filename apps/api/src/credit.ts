@@ -32,16 +32,21 @@ import {
   type DateOnly,
   type Kopeks,
 } from '@mintyflow/core';
-import { Access, AuthGuard, field } from './access.js';
+import { Access, AuthGuard } from './access.js';
 import { progressOf } from './core-adapters.js';
 import { Database } from './database.js';
 import { accessible, writable } from './portfolio-access.js';
 import { writePortfolios } from './plan.js';
 import { dateOnly } from './accounts.js';
-import { balanceAt, amount, reference } from './operations.js';
+import { balanceAt } from './operations.js';
 import type { Account, Prisma } from './generated/prisma/client.js';
+import {
+  creditAlertValues,
+  type CreditPolicyInput,
+  type CreditSaveInput,
+  type CreditStatementInput,
+} from '@mintyflow/contracts';
 type Tx = Prisma.TransactionClient;
-type Input = Record<string, unknown>;
 export type Policy = Terms &
   Limits & {
     annual: number;
@@ -56,93 +61,43 @@ export type Policy = Terms &
     authorId: string;
     targets: Record<string, string>;
   };
-function choice<T extends string>(v: unknown, choices: readonly T[]) {
-  if (v === undefined) return choices[0]!;
-  if (!choices.includes(v as T)) throw new BadRequestException();
-  return v as T;
-}
-function integer(v: unknown, def: number, lo = 0, hi = 10000) {
-  if (v === undefined) return def;
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new BadRequestException();
-  return v;
-}
-function money(v: unknown) {
-  if (v === undefined) return '0';
-  if (typeof v !== 'string' || !/^\d{1,18}$/.test(v)) throw new BadRequestException();
-  return v;
-}
-function strings(v: unknown, allowed: string[]) {
-  if (
-    !Array.isArray(v) ||
-    v.length > allowed.length ||
-    v.some((x) => typeof x !== 'string' || !allowed.includes(x))
-  )
-    throw new BadRequestException();
-  return v as string[];
-}
-const allAlerts = ['PAYMENT', 'GRACE', 'SHORT', 'CAP', 'LIMIT', 'BLOCK', 'CHANGE', 'OVERDUE'];
-function offsets(value: unknown) {
-  if (!Array.isArray(value) || value.length > 60) throw new BadRequestException();
-  return value.map((n) => integer(n, 0, 0, 365));
-}
-function policy(v: Input, authorId: string): Policy {
-  const source = reference(v, 'source');
-  const planning = choice(v.planning, ['AUTO', 'OFFER', 'ONLY'] as const);
-  if (planning === 'AUTO' && !source) throw new BadRequestException();
-  const mode = choice(v.mode, ['MANUAL', 'CYCLE', 'FIRST'] as const);
-  const list = v.manual ?? [];
-  if (!Array.isArray(list) || list.length > 120) throw new BadRequestException();
-  const manual = list.map((x) => ({ due: dateOnly(field(x, 'due')), amount: String(amount(x)) }));
-  const start = dateOnly(field(v, 'start'));
-  if (
-    start > '9900-01-01' ||
-    manual.some((m) => m.due < start) ||
-    new Set(manual.map((m) => m.due)).size !== manual.length
-  )
-    throw new BadRequestException();
-  const targets: Record<string, string> = {};
-  for (const [key, val] of Object.entries(v.targets ?? {})) {
-    if (!reference({ key }, 'key') || typeof val !== 'string') throw new BadRequestException();
-    targets[key] = dateOnly(val);
-  }
-  const inputs = v.draws ?? [];
-  if (!Array.isArray(inputs) || inputs.length > 100) throw new BadRequestException();
-  const draws = inputs.map((d: Input): Draw => {
-    const group = reference(d, 'group'),
-      destination = reference(d, 'destination');
-    const kind = choice(d.kind, ['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'PAYMENT'] as const);
-    const value = money(d.value);
-    if (!group || !destination || (kind === 'PERCENT' && BigInt(value) > 10000n)) throw new BadRequestException();
-    return {
-      group,
-      destination,
-      kind,
-      value,
-      offset: integer(d.offset, 7, 0, 730),
-      ...(d.date ? { date: dateOnly(field(d, 'date')) } : {}),
-      condition: choice(d.condition, ['FULL', 'ANY', 'AMOUNT', 'NONE'] as const),
-      threshold: money(d.threshold),
-      applyFee: d.applyFee !== false,
-    };
-  });
-  if (BigInt(money(v.high)) && BigInt(money(v.high)) < BigInt(money(v.low))) throw new BadRequestException();
+function policy(v: CreditPolicyInput, authorId: string): Policy {
+  const source = v.source || null;
+  const planning = v.planning ?? 'AUTO';
+  const mode = v.mode ?? 'MANUAL';
+  const manual = (v.manual ?? []).map((item) => ({ due: toDateOnly(item.due), amount: item.amount }));
+  const start = toDateOnly(v.start);
+  const targets = Object.fromEntries(
+    Object.entries(v.targets ?? {}).map(([key, value]) => [key, toDateOnly(value)]),
+  );
+  const draws = (v.draws ?? []).map((draw): Draw => ({
+    group: draw.group,
+    destination: draw.destination,
+    kind: draw.kind ?? 'FIXED',
+    value: draw.value ?? '0',
+    offset: draw.offset ?? 7,
+    ...(draw.date ? { date: toDateOnly(draw.date) } : {}),
+    condition: draw.condition ?? 'FULL',
+    threshold: draw.threshold ?? '0',
+    applyFee: draw.applyFee ?? true,
+  }));
   return {
-    annual: integer(v.annual, 0, 0, 100000),
-    interest: v.interest == null || v.interest === '' ? '' : money(v.interest),
-    paymentDue: v.paymentDue ? dateOnly(field(v, 'paymentDue')) : '',
-    reminders: offsets(v.reminders ?? [7, 3, 1]),
-    graceDays: offsets(v.graceDays ?? [14, 7, 3, 1]),
-    alerts: strings(v.alerts ?? allAlerts, allAlerts),
+    annual: v.annual ?? 0,
+    interest: v.interest || '',
+    paymentDue: v.paymentDue ? toDateOnly(v.paymentDue) : '',
+    reminders: v.reminders ?? [7, 3, 1],
+    graceDays: v.graceDays ?? [14, 7, 3, 1],
+    alerts: v.alerts ?? [...creditAlertValues],
     draws,
-    period: choice(v.period, ['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE'] as const),
-    days: integer(v.days, 30, 1, 3660),
-    cap: money(v.cap),
-    feeRate: integer(v.feeRate, 0),
-    low: money(v.low),
-    high: money(v.high),
-    basis: choice(v.basis, ['EXCESS', 'ALL'] as const),
-    applies: strings(v.applies ?? ['WITHDRAW'], ['WITHDRAW', 'TRANSFER']),
-    ...(v.reset ? { reset: dateOnly(field(v, 'reset')), used: money(v.used) } : {}),
+    period: v.period ?? 'MONTH',
+    days: v.days ?? 30,
+    cap: v.cap ?? '0',
+    feeRate: v.feeRate ?? 0,
+    low: v.low ?? '0',
+    high: v.high ?? '0',
+    basis: v.basis ?? 'EXCESS',
+    applies: v.applies ?? ['WITHDRAW'],
+    ...(v.reset ? { reset: toDateOnly(v.reset), used: v.used ?? '0' } : {}),
     authorId,
     source,
     planning,
@@ -150,14 +105,14 @@ function policy(v: Input, authorId: string): Policy {
     manual,
     start,
     targets,
-    cycle: integer(v.cycle, 30, 1, 366),
-    grace: integer(v.grace, 50, 1, 730),
-    eligible: strings(v.eligible ?? ['PURCHASE'], ['PURCHASE', 'WITHDRAW', 'TRANSFER', 'FEE']),
-    strategy: choice(v.strategy, ['GRACE', 'MIN', 'FULL', 'FIXED', 'PERCENT'] as const),
-    rate: integer(v.rate, 500),
-    percent: integer(v.percent, 10000),
-    minimum: money(v.minimum),
-    fixed: money(v.fixed),
+    cycle: v.cycle ?? 30,
+    grace: v.grace ?? 50,
+    eligible: v.eligible ?? ['PURCHASE'],
+    strategy: v.strategy ?? 'GRACE',
+    rate: v.rate ?? 500,
+    percent: v.percent ?? 10000,
+    minimum: v.minimum ?? '0',
+    fixed: v.fixed ?? '0',
   };
 }
 const include = { payments: true };
@@ -274,7 +229,7 @@ function lastStatement(account: Account) {
   return (account.statements as { date: string; at: string }[]).at(-1);
 }
 async function creditContext(tx: Tx, portfolioId: string, account: Account, now = today()) {
-  const t = policy(account.credit as Input, (account.credit as Policy).authorId);
+  const t = policy(account.credit as unknown as CreditPolicyInput, (account.credit as Policy).authorId);
   const rows = await tx.operation.findMany({
     where: {
       portfolioId,
@@ -447,7 +402,7 @@ export class CreditController {
     @Headers('cookie') cookie: string,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Input,
+    @Body() body: CreditStatementInput,
   ) {
     const { userId } = await this.access.require(cookie);
     return writePortfolios(this.db, async (tx) => {
@@ -458,7 +413,7 @@ export class CreditController {
       if (!account || !account.credit) throw new NotFoundException();
       if (account.creditRevision !== body.revision) throw new ConflictException();
       const report = await calculate(tx, portfolioId, account);
-      const t = policy(account.credit as Input, userId);
+      const t = policy(account.credit as unknown as CreditPolicyInput, userId);
       const date = dateOnly(today());
       const bill = report.bills.find((b) => BigInt(b.paid) < BigInt(b.amount));
       const previous = {
@@ -471,16 +426,15 @@ export class CreditController {
         grace: bill ? String(BigInt(bill.amount) - BigInt(bill.paid)) : '0',
       };
       const current = {
-        debt: money(body.debt),
-        available: money(body.available),
-        minimum: money(body.minimum),
-        interest: money(body.interest),
-        free: money(body.free),
-        due: dateOnly(field(body, 'due')),
-        grace: money(body.grace),
+        debt: body.debt,
+        available: body.available,
+        minimum: body.minimum,
+        interest: body.interest,
+        free: body.free,
+        due: toDateOnly(body.due),
+        grace: body.grace,
       };
       if (
-        Object.keys(current).some((key) => body[key] === undefined) ||
         date < account.opening ||
         BigInt(current.free) > BigInt(t.cap) ||
         BigInt(current.grace) > BigInt(current.debt) ||
@@ -547,7 +501,7 @@ export class CreditController {
     @Headers('cookie') cookie: string,
     @Param('portfolioId', ParseUUIDPipe) portfolioId: string,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Input,
+    @Body() body: CreditSaveInput,
   ) {
     const { userId } = await this.access.require(cookie);
     return writePortfolios(this.db, async (tx) => {
@@ -558,8 +512,7 @@ export class CreditController {
       if (!account) throw new NotFoundException();
       if (account.creditRevision !== body.revision) throw new ConflictException();
       const credit = policy(body, userId);
-      if (credit.start < account.opening || (credit.paymentDue && credit.paymentDue < credit.start))
-        throw new BadRequestException();
+      if (credit.start < account.opening) throw new BadRequestException();
       if (
         credit.source &&
         !(await tx.account.findFirst({

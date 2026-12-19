@@ -253,6 +253,10 @@ export async function checkPwa(base) {
   );
   const manifest = await manifestResponse.json();
   assert(manifest.name === 'MintyFlow' && manifest.display === 'standalone', 'Манифест PWA неполный');
+  assert(
+    manifest.start_url === '/' && manifest.scope === '/' && manifest.lang === 'ru',
+    'Манифест PWA должен использовать корневой относительный адрес и русский язык',
+  );
   for (const icon of manifest.icons || []) {
     const response = await expectOk(new URL(icon.src, base));
     assert(response.headers.get('content-type')?.includes('image/png'), `Иконка ${icon.src} не PNG`);

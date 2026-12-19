@@ -106,6 +106,28 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
   await page.setViewportSize({ width: 390, height: 844 });
 });
 
+test('browser considers the app installable and keeps manifest on the current origin', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Page.enable');
+  const manifest = await cdp.send('Page.getAppManifest');
+  expect(manifest.url).toBe(new URL('/manifest.webmanifest', page.url()).toString());
+  expect(manifest.errors).toEqual([]);
+  const parsed = JSON.parse(manifest.data || '{}');
+  expect(parsed).toMatchObject({
+    name: 'MintyFlow',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+  });
+  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  expect(installabilityErrors).toEqual([]);
+});
+
 test('offline shell serves cached assets and restores the session online', async ({ page, context, user }) => {
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);

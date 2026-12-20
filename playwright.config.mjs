@@ -5,6 +5,9 @@ export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/run.mjs',
   workers: 1,
+  // Временно: снимок operations-768x1024-light иногда расходится на 0.01%.
+  // Артефакты падения сохраняет checks.yml; после стабилизации retries убрать.
+  retries: process.env.CI ? 1 : 0,
   forbidOnly: !!process.env.CI,
   timeout: 60000,
   use: {

@@ -24,12 +24,13 @@ CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 FROM migration AS domain
 USER root
 WORKDIR /workspace
+# Корневой version.txt читает vite.config.mjs клиента в стадиях checks и web-build.
+COPY version.txt version.txt
 COPY packages/core packages/core
 COPY packages/contracts packages/contracts
 RUN pnpm --filter @mintyflow/core build && pnpm --filter @mintyflow/contracts build
 
 FROM domain AS checks
-COPY version.txt version.txt
 COPY apps apps
 COPY e2e e2e
 COPY infrastructure infrastructure
@@ -62,7 +63,6 @@ USER node
 CMD ["node", "apps/api/dist/main.js"]
 
 FROM domain AS web-build
-COPY version.txt version.txt
 COPY apps/web apps/web
 COPY docs/design/theme.css docs/design/theme.css
 RUN pnpm --filter @mintyflow/web build

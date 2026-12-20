@@ -89,6 +89,8 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 
 Сборка `apps/web` (`pnpm --filter @mintyflow/web build`, этап `web-build` в Docker и CI) проверяет суммарный gzip-размер JS и CSS в `dist/assets` по базе `apps/web/scripts/bundle-baseline.json`. Допустимый рост без обновления базы — 20 КБ gzip. При осознанном изменении интерфейса или зависимостей обновите базу после `vite build` командой `pnpm --filter @mintyflow/web run bundle:baseline` и закоммитьте файл. Проверка не даёт незаметно раздуть PWA, например после добавления новых зависимостей вроде Zod.
 
+Vite-конфиг клиента (`apps/web/vite.config.mjs`) читает корневой `version.txt`, поэтому при изменении `Dockerfile` или `vite.config.mjs` недостаточно `pnpm check:fast`: запускайте `mise run test` и `pnpm e2e`, которые собирают и проверяют Docker-стадии `checks` и `web-build`.
+
 ### Выпуск версии
 
 После изменений в `main` [Release Please](../release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние.

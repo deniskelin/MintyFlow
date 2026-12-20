@@ -258,6 +258,9 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
 export function Accounts(props: Props) {
   const { item, date } = props;
   const [editor, edit] = useState<Editor>();
+  useDestination('newAccount', () => {
+    if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account' });
+  });
   useDestination('newLoan', () => {
     if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account', loan: true });
   });

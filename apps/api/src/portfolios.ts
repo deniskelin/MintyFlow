@@ -14,6 +14,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { loanDraftSchema } from '@mintyflow/contracts';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
 import { Access, AuthGuard, nameOf } from './access.js';
@@ -144,7 +145,7 @@ export const portfolioSelection = () =>
         user: { select: { email: true, telegramAccount: { select: { username: true } } } },
       },
     },
-    _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
+    _count: { select: { goals: true, invites: { where: { expiresAt: { gt: new Date() } } } } },
     id: true,
     name: true,
     color: true,
@@ -154,6 +155,28 @@ export const portfolioSelection = () =>
       select: { id: true, name: true, archived: true },
     },
   }) satisfies Prisma.PortfolioSelect;
+
+export async function loadLoanRules(tx: Prisma.TransactionClient, ids: string[]) {
+  const plans = await tx.loanPlan.findMany({
+    where: { account: { type: { portfolioId: { in: ids } } } },
+    select: { accountId: true, terms: true, account: { select: { type: { select: { portfolioId: true } } } } },
+  });
+  return (id: string) => {
+    const rules = plans.filter((p) => p.account.type.portfolioId === id);
+    if (!rules.length) return {};
+    return {
+      loanRules: Object.fromEntries(
+        rules.map((p) => {
+          const terms = loanDraftSchema.safeParse(p.terms).data;
+          return [
+            p.accountId,
+            { priority: terms?.priority, flatPenalty: terms?.flatPenalty, dailyPenalty: terms?.dailyPenalty },
+          ];
+        }),
+      ),
+    };
+  };
+}
 
 export function presentPortfolio(
   row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof portfolioSelection> }>,
@@ -198,6 +221,7 @@ export function presentPortfolio(
       operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),
     })),
     ...balances(types, date, operations, today, coreEnvelopes(envelopes)),
+    hasGoals: _count.goals > 0,
     envelopes: envelopes.map(presentEnvelope),
     templates: templates.map((template) => ({
       ...template,
@@ -345,7 +369,7 @@ export class PortfoliosController {
     const { user } = await this.access.require(cookie);
     const todayDate = dateOnly(today);
     const day = date === undefined ? todayDate : dateOnly(date);
-    const { portfolios, trash, reports } = await this.db.$transaction(
+    const { portfolios, trash, reports, plans } = await this.db.$transaction(
       async (tx) => {
         const [portfolios, trash] = await Promise.all([
           tx.portfolio.findMany({
@@ -359,7 +383,11 @@ export class PortfoliosController {
             orderBy: { purgeAt: 'asc' },
           }),
         ]);
-        return { portfolios, trash, reports: await CreditReport.reports(tx, user.id) };
+        const plans = await loadLoanRules(
+          tx,
+          portfolios.map((p) => p.id),
+        );
+        return { portfolios, trash, plans, reports: await CreditReport.reports(tx, user.id) };
       },
       { isolationLevel: 'RepeatableRead', timeout: 20000 },
     );
@@ -381,6 +409,7 @@ export class PortfoliosController {
       selection: active.map((p) => p.id),
       portfolios: portfolios.map((row) => ({
         ...presentPortfolio(row, user.id, day, todayDate),
+        ...plans(row.id),
         credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
       })),
     };

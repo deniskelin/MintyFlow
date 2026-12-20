@@ -3,6 +3,7 @@ export type Destination =
   | 'calendar'
   | 'loans'
   | 'newLoan'
+  | 'newAccount'
   | 'series'
   | 'history'
   | 'scenarios'

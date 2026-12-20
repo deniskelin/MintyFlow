@@ -1,13 +1,16 @@
+import { LoanOverdue } from './loan-overdue';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
 import { request } from './security';
 import { accountPreferences, asAccountSettings } from './preferences';
-import { useEffect, useState, useRef } from 'react';
+import { Fragment, useEffect, useState, useRef } from 'react';
 import { today } from './accounts';
 import { GapHighlight, type Day } from './calendar';
 import { ClosingChart } from './closing-chart';
 import { Dialog, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
-import { details, type Entry } from './journal';
+import { navRu } from './navigation.ru';
+import { useNavigation } from './navigation-context';
+import { HomeActions, details, type Entry } from './journal';
 import { ru } from './ru';
 import type { Data } from './workspace';
 import './dashboard.css';
@@ -29,7 +32,7 @@ const names = {
 };
 type Key = keyof typeof names;
 const previousOrder = Object.keys(names) as Key[];
-const keys: Key[] = ['gap', 'free', 'end', 'next', 'chart', 'room', 'net', 'savings', 'debt', 'limit', 'attention'];
+const keys: Key[] = ['room', 'gap', 'attention', 'next', 'free', 'end', 'chart', 'net', 'savings', 'debt', 'limit'];
 type Settings = {
   theme: keyof typeof ru.themes;
   density: keyof typeof ru.densityOptions;
@@ -46,7 +49,7 @@ const defaults: Settings = {
   start: 'overview',
   order: keys,
   hidden: [],
-  wide: ['gap', 'chart', 'next', 'attention'],
+  wide: ['room', 'gap', 'chart', 'next', 'attention'],
   period: { gap: 12 },
   later: {},
 };
@@ -164,7 +167,11 @@ export function useHome(id: string, offline = false) {
   return { settings, patch, ready, preferences: shared, patchPreferences };
 }
 export type Jump = { date: string; entry?: Entry };
+const sections = { accounts: ru.accounts, envelopes: navRu.budget, goals: navRu.goals, loans: navRu.loans };
+type Section = keyof typeof sections;
+const sectionKeys = Object.keys(sections) as Section[];
 export type HomeProps = {
+  reload: () => void;
   data: Data;
   date: string;
   home: ReturnType<typeof useHome>;
@@ -175,7 +182,16 @@ export const formatDay = (d: string) =>
   new Date(d).toLocaleDateString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const amount = (v: bigint) => rubles(String(v));
 const toggle = (list: Key[], key: Key) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
-export function Dashboard({ data, date, home: { settings: s, patch }, select, go }: HomeProps) {
+export function Dashboard({
+  data,
+  date,
+  home: { settings: s, patch, preferences, patchPreferences },
+  select,
+  go,
+  reload,
+}: HomeProps) {
+  const navigation = useNavigation();
+  const visibility = preferences.visibility ?? {};
   const [modal, open] = useState<Key | 'settings' | 'search'>(),
     [query, search] = useState(''),
     [more, expand] = useState(false);
@@ -188,6 +204,43 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
         .filter((a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn))
         .map((a) => ({ ...a, base: p.types.find((t) => t.id === a.typeId)?.base })),
     );
+  const targets = {
+    accounts: scope.find((p) =>
+      p.accounts.some((a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn)),
+    ),
+    envelopes: scope.find((p) => p.envelopes.length),
+    goals: scope.find((p) => p.hasGoals),
+    loans: scope.find((p) =>
+      p.accounts.some(
+        (a) =>
+          a.opening <= date &&
+          (!a.archivedOn || date < a.archivedOn) &&
+          p.types.some((t) => t.id === a.typeId && ['CREDIT', 'LOAN', 'RECEIVABLE'].includes(t.base)),
+      ),
+    ),
+  };
+  const visible = (key: Section) => visibility[key] === 'show' || (visibility[key] !== 'hide' && !!targets[key]);
+  const cards = s.order.filter(
+    (k) => !s.hidden.includes(k) && (!['debt', 'limit'].includes(k) || visible('loans')),
+  );
+  const links = sectionKeys.filter(visible);
+  const shortcuts = scope.length > 0 && links.length > 0 && (
+    <section aria-label={ru.homeLinks} className="daily-actions home-links">
+      {links.map((key) => {
+        const item = targets[key] ?? scope[0]!;
+        return (
+          <button
+            className="plain"
+            key={key}
+            onClick={() => (key === 'accounts' ? select(item.id) : navigation.open(key, item.id))}
+          >
+            {sections[key]}
+          </button>
+        );
+      })}
+    </section>
+  );
+  const quick = <HomeActions scope={scope} data={data} date={date} reload={reload} />;
   const month = date.slice(0, 7) + '-01';
   const horizon = (k: Key) => clampHorizon(s.period[k] ?? 1);
   const through = (k: Key) => {
@@ -344,12 +397,15 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
         </button>
       </div>
       {error && <p role="alert">{ru.connectionError}</p>}
+      {scope.map((item) => (
+        <LoanOverdue key={item.id} item={item} open={(entry) => go({ entry, date: entry.date })} />
+      ))}
       <div className="home-grid metrics">
-        {s.order
-          .filter((k) => !s.hidden.includes(k))
-          .map((k) => (
+        {cards[0] !== 'room' && quick}
+        {!cards.length && shortcuts}
+        {cards.map((k, i) => (
+          <Fragment key={k}>
             <div
-              key={k}
               className={'tile ' + (s.wide.includes(k) ? 'wide ' : '') + 'tile-' + k}
               draggable
               onDragStart={(e) => e.dataTransfer.setData('application/x-minty', k)}
@@ -445,7 +501,10 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                 </button>
               )}
             </div>
-          ))}
+            {i === 0 && k === 'room' && quick}
+            {i === Math.max(0, ...['next', 'gap', 'attention'].map((v) => cards.indexOf(v as Key))) && shortcuts}
+          </Fragment>
+        ))}
       </div>
       {modal && (
         <Dialog close={() => open(undefined)}>
@@ -470,6 +529,28 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
                   </select>
                 </label>
               ))}
+              <fieldset>
+                <legend>{ru.sectionDisplay}</legend>
+                {sectionKeys.map((key) => (
+                  <label key={key}>
+                    {sections[key]}
+                    <select
+                      value={visibility[key] ?? 'auto'}
+                      onChange={(e) =>
+                        patchPreferences({
+                          visibility: { ...visibility, [key]: e.target.value as 'auto' | 'show' | 'hide' },
+                        })
+                      }
+                    >
+                      {Object.entries(ru.displayModes).map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </fieldset>
               {s.order.map((key, i) => (
                 <div className="widget-option" key={key}>
                   <label className="toggle">

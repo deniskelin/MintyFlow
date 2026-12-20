@@ -10,6 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { loanProgress } from '@mintyflow/core';
 import { progressOf as progress } from './core-adapters.js';
 import { AuthGuard, nameOf } from './access.js';
 import type { BatchInput, TemplateInput } from '@mintyflow/contracts';
@@ -126,7 +127,15 @@ export class ToolsController {
       throw new NotFoundException();
     for (const op of rows) {
       if (op.kind === 'FEE' || op.kind === 'INTEREST') throw new BadRequestException();
-      const { paid, outstanding } = progress(op);
+      const { paid, outstanding } =
+        op.group && op.transfer === 'LOAN_PAYMENT'
+          ? loanProgress(
+              await tx.operation.findMany({
+                where: { group: op.group, suspended: false, purgeAt: null },
+                include: { payments: true },
+              }),
+            )
+          : progress(op);
       const item = selected.get(op.id)!;
       if (!outstanding || item.date !== op.due || item.paid !== String(paid) || item.accountId !== op.accountId)
         throw new ConflictException();

@@ -1,3 +1,4 @@
+ARG PLAYWRIGHT_VERSION=1.66.0
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG CADDY_IMAGE=caddy:2-alpine
 FROM ${NODE_IMAGE} AS dependencies
@@ -61,6 +62,11 @@ COPY --from=api-build /workspace/apps/api/dist ./apps/api/dist
 COPY version.txt ./version.txt
 USER node
 CMD ["node", "apps/api/dist/main.js"]
+
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS linux-e2e
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core
+WORKDIR /workspace
+COPY --from=api-build /workspace /workspace
 
 FROM domain AS web-build
 COPY apps/web apps/web

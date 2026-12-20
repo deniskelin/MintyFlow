@@ -53,7 +53,7 @@ export function loanPlanTests(cookie: () => string) {
     const next = plan.rows.find((r) => r.date === '2027-01-10')!;
     expect(next).toMatchObject({ expense: '100', free: '-99' });
     expect(
-      (await call('/transfers/' + next.group + '/confirm', { date, amount: '1000', allowNegative: true })).ok,
+      (await call('/transfers/' + next.group + '/confirm', { date, amount: '1100', allowNegative: true })).ok,
     ).toBe(true);
     const changed = { ...input, revision: 1, reason: 'Сверка с банком', rows: rows.slice(1) };
     changed.rows[0] = { ...changed.rows[0]!, interest: '70' };

@@ -84,6 +84,11 @@ description = "Запустить браузерные E2E-тесты без Doc
 tools = { node = "24" }
 run = "node infrastructure/checks/local-tests.mjs --e2e"
 
+[tasks.e2e-linux]
+description = "Запустить E2E в Linux через Docker с эталонами Chromium"
+tools = { node = "24" }
+run = "node infrastructure/checks/linux-e2e.mjs"
+
 [tasks.test-e2e]
 description = "Запустить браузерные сценарии Playwright"
 run = "pnpm e2e"

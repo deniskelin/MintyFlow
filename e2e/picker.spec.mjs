@@ -44,7 +44,7 @@ test('date and period pickers support keyboard, limits, reverse range and all-ti
     .last()
     .click();
   const settings = page.locator('dialog[open]');
-  const horizon = settings.locator('.horizon-picker .period-trigger').first();
+  const horizon = settings.getByRole('button', { name: 'Горизонт · Ближайший разрыв' });
   await horizon.click();
   const horizonPicker = page.locator('.picker-popover');
   await expect(horizonPicker.locator('.picker-stepper input')).toHaveValue('12');

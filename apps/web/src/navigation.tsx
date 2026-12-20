@@ -23,7 +23,7 @@ const defaults: Section[] = ['overview', 'forecast', 'analytics'];
 const groups: [string, Link[]][] = [
   [navRu.home, ['overview']],
   [navRu.planning, ['calendar', 'forecast', 'scenarios']],
-  [navRu.finance, ['accounts', 'operations', 'loans', 'newLoan', 'series', 'history']],
+  [navRu.finance, ['accounts', 'operations', 'newAccount', 'loans', 'newLoan', 'series', 'history']],
   [navRu.budget, ['envelopes', 'goals']],
   [navRu.analytics, ['analytics', 'plan', 'capital', 'credit']],
   [navRu.settings, ['members', 'categories', 'telegram', 'exchange', 'security']],
@@ -38,6 +38,7 @@ const labels: Record<Link, string> = {
   scenarios: navRu.scenarios,
   loans: navRu.loans,
   newLoan: navRu.newLoan,
+  newAccount: ru.addAccount,
   series: navRu.series,
   history: navRu.history,
   envelopes: navRu.envelopes,
@@ -80,7 +81,7 @@ export function Icon({ path }: { path: string }) {
 }
 
 export type QuickAction = 'EXPENSE' | 'INCOME' | 'transfer' | 'plan' | 'payment';
-const actions: Record<QuickAction, string> = {
+export const actions: Record<QuickAction, string> = {
   EXPENSE: ru.opTypes.EXPENSE,
   INCOME: ru.opTypes.INCOME,
   transfer: ru.transfer,
@@ -116,7 +117,11 @@ export function Navigation({
   const toggleLabel = collapsed ? ru.expandMenu : ru.collapseMenu;
   const writable = !portfolio.archived && portfolio.role !== 'VIEWER';
   const available = (key: Link) =>
-    key === 'newLoan' ? writable : key === 'security' || key === 'telegram' ? nav.settingsAvailable : true;
+    key === 'newLoan' || key === 'newAccount'
+      ? writable
+      : key === 'security' || key === 'telegram'
+        ? nav.settingsAvailable
+        : true;
   const favorites = preferences.favorites ?? [];
   const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
   const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];

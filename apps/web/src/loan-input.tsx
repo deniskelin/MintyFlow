@@ -1,3 +1,4 @@
+import { loanPaymentRu as pay } from './loan-payment-ru';
 import { loanInputRu as copy } from './loan-input-ru';
 import { useState, type FormEvent } from 'react';
 import type { LoanDraft } from '@mintyflow/contracts';
@@ -307,6 +308,38 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item }: Props)
               <Templates draft={draft} apply={update} />
             </>
           )}
+          <FormSection title={pay.conditions}>
+            <label>
+              {pay.priority}
+              <select
+                value={draft.priority ?? 'FEE'}
+                onChange={(e) => update({ priority: e.target.value as 'FEE' | 'PRINCIPAL' | 'INTEREST' })}
+              >
+                <option value="FEE">{pay.fee}</option>
+                <option value="INTEREST">{pay.interest}</option>
+                <option value="PRINCIPAL">{pay.principal}</option>
+              </select>
+            </label>
+            <label>
+              {pay.flat}
+              <input
+                inputMode="decimal"
+                pattern="[0-9]{1,12}([,.][0-9]{1,2})?"
+                value={draft.flatPenalty ?? ''}
+                onChange={(e) => update({ flatPenalty: e.target.value })}
+              />
+            </label>
+            <label>
+              {pay.daily}
+              <input
+                inputMode="decimal"
+                pattern="[0-9]{1,12}([,.][0-9]{1,2})?"
+                value={draft.dailyPenalty ?? ''}
+                onChange={(e) => update({ dailyPenalty: e.target.value })}
+              />
+            </label>
+            <small>{pay.unknown}</small>
+          </FormSection>
           <button type="submit" className="secondary" disabled={reading}>
             {copy.check}
           </button>

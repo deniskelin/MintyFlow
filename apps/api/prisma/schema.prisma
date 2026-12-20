@@ -403,6 +403,7 @@ model Operation {
   initialPlan Json?
   creditKey String?
   creditTransfer Boolean @default(false)
+  loanPenalty String?
   @@index([portfolioId,creditKey])
   seriesId String? @db.Uuid
   series RecurringSeries? @relation(fields:[seriesId],references:[id],onDelete:NoAction)

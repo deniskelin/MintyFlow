@@ -1,3 +1,4 @@
+import { LoanOverdue } from './loan-overdue';
 import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
@@ -311,6 +312,9 @@ export function Forecast({
         )}
       </div>
       {view === 'list' && <small className="forecast-basis">{ru.forecastBasis}</small>}
+      {scope.map((item) => (
+        <LoanOverdue key={item.id} item={item} open={open} />
+      ))}
       {view !== 'list' && error && (
         <p role="alert" className="error">
           {error}

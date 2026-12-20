@@ -1,0 +1,36 @@
+services:
+  api:
+    environment:
+      APP_ORIGIN: http://localhost:8080
+      TEST_TELEGRAM_TTL_MS: "900000"
+  web:
+    networks: [app, data]
+  browser:
+    build:
+      context: .
+      target: linux-e2e
+      args:
+        PLAYWRIGHT_VERSION: ${PLAYWRIGHT_VERSION:?}
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-https://binaries.prisma.sh}
+    network_mode: service:web
+    shm_size: 1gb
+    environment:
+      CI: "1"
+      MINTYFLOW_E2E_EXTERNAL: "1"
+      MINTYFLOW_E2E_ORIGIN: http://localhost:8080
+      MINTYFLOW_RESET_TOKEN_COMMAND: node apps/api/dist/reset-password.js {email}
+      TOTP_KEY_FILE: /run/security/totp-key
+      PIN_KEY_FILE: /run/security/pin-key
+      PGHOST: db
+      PGDATABASE: mintyflow
+      PGUSER: mintyflow
+      PGPASSWORD_FILE: /run/mintyflow/pg-password
+    volumes:
+      - credentials:/run/mintyflow:ro
+      - security:/run/security:ro
+      - ./e2e:/workspace/e2e
+      - ./playwright.config.mjs:/workspace/playwright.config.mjs:ro
+      - ./.local/e2e-linux:/workspace/test-results
+    entrypoint: ["node", "node_modules/@playwright/test/cli.js", "test"]

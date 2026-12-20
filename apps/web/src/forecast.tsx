@@ -1,3 +1,4 @@
+import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
 import { rubles } from './finance';
@@ -82,6 +83,7 @@ export function Forecast({
     }
     return 'month';
   });
+  useDestination('calendar', () => changeView('month'));
   const [metric, measure] = useState('free');
   const [detail, density] = useState('normal');
   const [fallbackMonth, setFallbackMonth] = useState((jump ?? date).slice(0, 7));

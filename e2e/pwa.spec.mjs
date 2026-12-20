@@ -1,9 +1,9 @@
-import { button, expect, test } from './fixtures.mjs';
+import { goToSection, button, expect, test } from './fixtures.mjs';
 
 test('compact navigation, theme settings, search and calendar notice on mobile', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
     expect((await page.locator('.layout aside').boundingBox()).height).toBeLessThan(130);
@@ -15,9 +15,9 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   }
   const bar = page.locator('nav.workspace-nav');
   const tab = (name) => bar.getByRole('button', { name, exact: true });
-  await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
-  await tab('Сводный обзор').click();
-  await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+  await expect(tab('Ещё')).toHaveAttribute('aria-current', 'page');
+  await tab('Главная').click();
+  await expect(tab('Главная')).toHaveAttribute('aria-current', 'page');
   const dateField = page.locator('.home-title .as-of .period-trigger');
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
@@ -48,18 +48,18 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/mobile-overview.png' });
   await page.locator('.notice button').first().click();
   await expect(page.locator('.calendar-notice')).toBeVisible();
-  await tab('Сводный обзор').click();
-  await tab('Прогноз').click();
+  await tab('Главная').click();
+  await tab('Календарь').click();
   await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
-  await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
-  await tab('Счета').click();
+  await expect(tab('Календарь')).toHaveAttribute('aria-current', 'page');
+  await goToSection(page, 'Счета');
   await tab('Операция').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
-  await tab('Прогноз').click();
-  await tab('Сводный обзор').click();
-  await tab('Счета').click();
+  await expect(tab('Ещё')).toHaveAttribute('aria-current', 'page');
+  await tab('Календарь').click();
+  await tab('Главная').click();
+  await goToSection(page, 'Счета');
 });
 
 test('portfolio picker stays clear of the date across breakpoints and desktop navigation', async ({
@@ -68,9 +68,9 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await button(page, 'Сводный обзор').click();
+  await goToSection(page, 'Сводный обзор');
   for (const width of [390, 721, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(button(page, 'Выбрать портфели')).toBeVisible();
@@ -79,12 +79,12 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
     expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
     if (width === 721) {
       await expect(page.getByRole('navigation')).toHaveCSS('width', '64px');
-      await button(page, 'Прогноз').click();
+      await goToSection(page, 'Прогноз');
       await expect(page.getByRole('combobox', { name: 'Портфель', exact: true })).toBeVisible();
-      await button(page, 'Сводный обзор').click();
+      await goToSection(page, 'Сводный обзор');
     }
   }
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   const menu = page.getByRole('navigation');
   const tab = (name) => menu.getByRole('button', { name, exact: true });
   await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');

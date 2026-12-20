@@ -1,4 +1,4 @@
-import { applyPeriod, button, expect, fill, fillDate, seedSalaryHistory, test } from './fixtures.mjs';
+import { goToSection, applyPeriod, button, expect, fill, fillDate, seedSalaryHistory, test } from './fixtures.mjs';
 
 const scrollTop = (page) => page.evaluate(() => document.documentElement.scrollTop);
 
@@ -25,12 +25,12 @@ async function contrastOf(locator) {
 test('mobile navigation resets scroll and keeps 320px layout compact', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 568 });
-  const nav = page.locator('nav.workspace-nav');
-  await nav.getByRole('button', { name: 'Сводный обзор', exact: true }).click();
+
+  await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
 
   const topline = await page.locator('.topline').boundingBox();
@@ -71,12 +71,12 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => document.documentElement.scrollTo(0, 800));
-  await nav.getByRole('button', { name: 'Счета', exact: true }).click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await expect.poll(() => scrollTop(page)).toBe(0);
 
   await page.evaluate(() => document.documentElement.scrollTo(0, 500));
-  await nav.getByRole('button', { name: 'Операции', exact: true }).click();
+  await goToSection(page, 'Операции');
   await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
   await expect.poll(() => scrollTop(page)).toBe(0);
 });
@@ -86,7 +86,7 @@ test('mobile forecast keeps day context, readable cells and period actions', asy
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Прогноз', exact: true }).click();
+  await goToSection(page, 'Прогноз');
   await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
   await expect(page.locator('.cal-grid [data-date]').first()).toBeVisible();
 
@@ -144,6 +144,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
   ]) {
     await page.setViewportSize({ width, height });
     await page.locator('nav.workspace-nav').getByRole('button', { name: 'Операция', exact: true }).click();
+    await button(page, 'Запланировать').click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
     const dateTrigger = dialog.locator('.date-trigger');
@@ -161,7 +162,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
   }
 
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Операции', exact: true }).click();
+  await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Очень длинное название операции для проверки переноса суммы');
@@ -212,6 +213,7 @@ test('mobile accessible names, dialog focus trap and settings targets', async ({
   const operation = page.locator('nav.workspace-nav').getByRole('button', { name: 'Операция', exact: true });
   await operation.focus();
   await page.keyboard.press('Enter');
+  await button(page, 'Расход').press('Enter');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('input[name=amount]')).toBeFocused();
   for (let i = 0; i < 30; i++) {
@@ -222,7 +224,7 @@ test('mobile accessible names, dialog focus trap and settings targets', async ({
   await expect(dialog).toHaveCount(0);
   await expect(operation).toBeFocused();
 
-  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Прогноз', exact: true }).click();
+  await goToSection(page, 'Прогноз');
   const day = page.locator('.cal-grid [data-date="2026-12-13"] .cal-pick');
   const visible = (await day.innerText()).replace(/\s+/g, ' ').trim();
   expect(visible.length).toBeGreaterThan(0);
@@ -239,7 +241,7 @@ test('mobile analytics covers every report section, drilldown and working period
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, 'Аналитика').click();
+  await goToSection(page, 'Аналитика');
   const mode = page.getByRole('combobox', { name: 'Раздел аналитики' });
   await applyPeriod(page, page.locator('.analytics-period .period-trigger'), '2026-12-01', '2026-12-31');
   await expect(page.locator('.figure').first()).toContainText('145 000 ₽');
@@ -272,7 +274,7 @@ test('mobile analytics covers every report section, drilldown and working period
 
   await applyPeriod(page, page.locator('.analytics-period .period-trigger'), '2026-11-01', '2026-11-30');
   await page.reload();
-  await button(page, 'Аналитика').click();
+  await goToSection(page, 'Аналитика');
   await expect(page.locator('.analytics-period .period-trigger')).toContainText('01.11.2026 — 30.11.2026');
   await page.locator('.analytics-period .period-clear').click();
   await expect(page.locator('.analytics-period .period-trigger')).toContainText('Декабрь 2026');

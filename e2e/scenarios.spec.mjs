@@ -1,4 +1,4 @@
-import { addOperation, button, expect, test } from './fixtures.mjs';
+import { goToSection, addOperation, button, expect, test } from './fixtures.mjs';
 
 test('creates a scenario with added, edited and cancelled operations and compares it with the plan', async ({
   page,
@@ -22,8 +22,8 @@ test('creates a scenario with added, edited and cancelled operations and compare
     accountId: account.id,
   });
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Прогноз').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Прогноз');
   await button(page, 'Сценарии').click();
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toBeVisible();

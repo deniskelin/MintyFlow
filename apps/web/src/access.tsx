@@ -717,7 +717,15 @@ export function Access({ children }: { children: ReactNode }) {
           {children}
         </Settings>
       ) : (
-        <Workspace viewerId={session.user.id} key={session.user.id + ':' + session.user.timezone} invite={invite} />
+        <Workspace
+          openSettings={(section) => {
+            setSettingsSection(section);
+            setSettingsOpen(true);
+          }}
+          viewerId={session.user.id}
+          key={session.user.id + ':' + session.user.timezone}
+          invite={invite}
+        />
       )}
     </div>
   );

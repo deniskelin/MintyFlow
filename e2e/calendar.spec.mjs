@@ -1,4 +1,5 @@
 import {
+  goToSection,
   applyPeriod,
   button,
   expect,
@@ -14,8 +15,8 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
   await seedCalendarHistory(user.api, portfolio);
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   for (const [name, amount] of [
     ['Аренда', '500000'],
     ['Аванс', '200000'],
@@ -29,7 +30,7 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
     await button(page, 'Сохранить').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
-  await button(page, 'Прогноз').click();
+  await goToSection(page, 'Прогноз');
   const grid = page.locator('.cal-grid');
   await expect(grid.locator('[data-date]')).toHaveCount(31);
   await grid.locator('[data-date="2026-12-13"] .cal-pick').click();
@@ -107,5 +108,5 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
   await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
   await expect(room.first()).toHaveText('66 999,50 ₽');
   await page.locator('.cal-period .period-clear').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
 });

@@ -1,3 +1,5 @@
+import { Navigation, Icon, type Section, type QuickAction } from './navigation';
+import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -31,23 +33,6 @@ import type { Entry as ContractEntry } from './contracts';
 import { formValues } from './api';
 
 type Kind = keyof typeof ru.opTypes;
-function Icon({ path }: { path: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="19"
-      height="19"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={path} />
-    </svg>
-  );
-}
 export type Entry = ContractEntry;
 function dateLabel(date: string, full = false) {
   return new Date(date + 'T12:00:00')
@@ -76,7 +61,7 @@ export function details(row: Entry, portfolio: Portfolio) {
 function canWrite(p: Portfolio) {
   return !p.archived && p.role !== 'VIEWER';
 }
-type Draft = { date?: string; portfolioId: string; entry?: Entry; seed?: Seed };
+type Draft = { action?: QuickAction | undefined; date?: string; portfolioId: string; entry?: Entry; seed?: Seed };
 
 function OperationForm({
   copy,
@@ -101,11 +86,15 @@ function OperationForm({
   const seed = draft.seed;
   const [portfolioId, select] = useState(draft.portfolioId);
   const item = portfolios.find((p) => p.id === portfolioId);
-  const [done, setDone] = useState(!!row);
+  const [done, setDone] = useState(!!row || draft.action === 'EXPENSE' || draft.action === 'INCOME');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<Kind>((row ?? seed)?.kind === 'INCOME' ? 'INCOME' : 'EXPENSE');
-  const [transfer, setTransfer] = useState(!!row?.group || !!seed?.from);
+  const [kind, setKind] = useState<Kind>(
+    (row ?? seed)?.kind === 'INCOME' || draft.action === 'INCOME' ? 'INCOME' : 'EXPENSE',
+  );
+  const [transfer, setTransfer] = useState(
+    !!row?.group || !!seed?.from || draft.action === 'transfer' || draft.action === 'payment',
+  );
   const [refund, setRefund] = useState(false);
   const [repeat, setRepeat] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleRule>();
@@ -160,6 +149,7 @@ function OperationForm({
   if (transfer)
     return (
       <TransferForm
+        payment={draft.action === 'payment'}
         seed={seed}
         copy={copy}
         portfolios={all}
@@ -491,14 +481,6 @@ function OperationForm({
   );
 }
 
-const sections = [
-  { section: 'overview', path: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z' },
-  { section: 'operations', path: 'M3 7h17l-4-4M21 17H4l4 4' },
-  { section: 'analytics', path: 'M4 20V12M12 20V4M20 20V8' },
-  { section: 'forecast', path: 'M3 18l6-7 4 4 8-10m-7 0h7v7' },
-  { section: 'accounts', path: 'M3 5h18v14H3ZM3 10h18M7 15h4' },
-] as const;
-type Section = (typeof sections)[number]['section'];
 function useSidebarCollapsed() {
   const key = 'mintyflow-sidebar-collapsed';
   const [collapsed, setCollapsed] = useState(() => {
@@ -516,59 +498,6 @@ function useSidebarCollapsed() {
     }
   }, [collapsed]);
   return [collapsed, setCollapsed] as const;
-}
-function Navigation({
-  active,
-  children,
-  collapsed,
-  onToggle,
-  ...open
-}: {
-  active: Section;
-  children: React.ReactNode;
-  collapsed: boolean;
-  onToggle: () => void;
-} & Record<Section, () => void>) {
-  const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
-  useEffect(() => {
-    const media = matchMedia('(max-width: 720px)');
-    const update = () => setCompact(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  const current = active;
-  const toggleLabel = collapsed ? ru.expandMenu : ru.collapseMenu;
-  return (
-    <nav className="workspace-nav">
-      <button
-        type="button"
-        className="plain sidebar-toggle"
-        aria-label={toggleLabel}
-        title={toggleLabel}
-        aria-expanded={!collapsed}
-        onClick={onToggle}
-      >
-        <Icon path={collapsed ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} />
-      </button>
-      {children}
-      {sections.map(({ section, path }) => {
-        if (compact && section === 'analytics') return null;
-        return (
-          <button
-            key={section}
-            className="plain"
-            title={ru[section]}
-            aria-label={ru[section]}
-            aria-current={current === section ? 'page' : undefined}
-            onClick={open[section]}
-          >
-            <Icon path={path} />
-            <span>{compact && section === 'overview' ? ru.shortOverview : ru[section]}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
 }
 function AddOperation({ open }: { open: () => void }) {
   return (
@@ -594,7 +523,7 @@ function WorkspaceSidebar({
   data: Data;
   active: Section;
   navigate: Record<Section, () => void>;
-  addOperation: React.ReactNode;
+  addOperation: ((action?: QuickAction) => void) | undefined;
   combinedPressed: boolean;
   onCombined: () => void;
   portfolioPressed: (id: string) => boolean;
@@ -610,9 +539,18 @@ function WorkspaceSidebar({
     : `${ru.selectedPortfolios} · ${data.selection.length} / ${activePortfolios.length}`;
   return (
     <div className={'workspace-sidebar' + (collapsed ? ' collapsed' : '')}>
-      <Navigation active={active} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} {...navigate}>
-        {addOperation}
-      </Navigation>
+      <Navigation
+        active={active}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed(!collapsed)}
+        open={navigate}
+        portfolio={
+          data.portfolios.find((p) => portfolioPressed(p.id)) ??
+          data.portfolios.find((p) => data.selection.includes(p.id)) ??
+          data.portfolios[0]!
+        }
+        add={addOperation}
+      />
       <aside className="sheet">
         <h2>{ru.portfolios}</h2>
         <div className="choices">
@@ -684,7 +622,7 @@ export function PortfolioNavigation({
         operations: () => open('operations'),
         forecast: () => open('forecast'),
       }}
-      addOperation={writable && <AddOperation open={() => edit({ portfolioId: writable.id })} />}
+      addOperation={writable && ((action) => edit({ portfolioId: writable.id, action }))}
       combinedPressed={!single}
       onCombined={() => select('overview')}
       portfolioPressed={(id) => !!single && single.id === id}
@@ -751,6 +689,8 @@ export function Journal({
     jump?.entry ? { entry: jump.entry, portfolioId: jump.entry.portfolioId } : undefined,
   );
   const [tools, tool] = useState<'templates' | 'batch' | 'history' | 'series'>();
+  useDestination('series', () => tool('series'));
+  useDestination('history', () => tool('history'));
   const [seriesTarget, setSeriesTarget] = useState<SeriesTarget>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
@@ -797,8 +737,8 @@ export function Journal({
   const allTime: PeriodRange | null = allDates.length
     ? { mode: 'dates', from: allDates[0]!, to: allDates[allDates.length - 1]! }
     : null;
-  const newEntry = () => {
-    if (writable) edit({ portfolioId: writable.id });
+  const newEntry = (action?: QuickAction) => {
+    if (writable) edit({ portfolioId: writable.id, action });
   };
   const overviewLabel = selectionLabel(data);
   const portfolioSelect = (
@@ -815,7 +755,7 @@ export function Journal({
     </select>
   );
   const open = (row: Entry) => edit({ entry: row, portfolioId: row.portfolioId });
-  const newButton = writable && <AddOperation open={newEntry} />;
+  const newButton = writable && <AddOperation open={() => newEntry()} />;
   return (
     <>
       <div className="layout journal">
@@ -833,7 +773,7 @@ export function Journal({
               search('');
             },
           }}
-          addOperation={newButton}
+          addOperation={writable && newEntry}
           combinedPressed={!single}
           onCombined={() => select('')}
           portfolioPressed={(id) => single?.id === id}

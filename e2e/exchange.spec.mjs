@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { Buffer } from 'node:buffer';
-import { addSeries, applyPeriod, button, expect, test } from './fixtures.mjs';
+import { goToSection, addSeries, applyPeriod, button, expect, test } from './fixtures.mjs';
 
 test('previews CSV, imports once and round trips all three exports', async ({ page, user, portfolio }) => {
   await addSeries(user.api, portfolio.id, {
@@ -28,7 +28,7 @@ test('previews CSV, imports once and round trips all three exports', async ({ pa
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Операции');
   await applyPeriod(page, page.locator('.ledger-filters .period-trigger'), '2027-07-01', '2027-07-31', 'months');
   const dialog = page.locator('dialog');
   const upload = async (file) => {
@@ -83,5 +83,5 @@ test('previews CSV, imports once and round trips all three exports', async ({ pa
   await expect(dialog).toContainText('Возможные дубликаты · 3');
   await expect(button(page, 'Подтвердить импорт')).toBeDisabled();
   await dialog.locator('.dismiss').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
 });

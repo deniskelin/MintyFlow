@@ -1,9 +1,9 @@
-import { addAccount, button, expect, fill, fillDate, test } from './fixtures.mjs';
+import { goToSection, addAccount, button, expect, fill, fillDate, test } from './fixtures.mjs';
 
 test('plans a credit card draw and reconciles the statement', async ({ page, portfolio }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
   await fillDate(page, 'start', '2027-01-01');
@@ -38,7 +38,7 @@ test('saves an independent zero interest allowance without changing the commissi
 }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   const open = async () => {
     const actions = page.locator('.cards').first().getByText('Действия', { exact: true });
     if ((await actions.count()) && !(await button(page, 'Условия счёта').isVisible())) await actions.click();
@@ -69,14 +69,14 @@ test('saves an independent zero interest allowance without changing the commissi
 
 test('shows a card heading alone and groups it with loans when present', async ({ page, portfolio, user }) => {
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   const section = page.locator('.sheet.cards');
   const heading = (name, level) => section.getByRole('heading', { name, level, exact: true });
   await expect(heading('Кредитные карты', 2)).toBeVisible();
   await expect(section.getByRole('heading')).toHaveCount(1);
   await addAccount(user.api, portfolio.id, { name: 'Заём другу', base: 'RECEIVABLE', balance: '10000' });
   await page.reload();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(heading('Кредиты и долги', 2)).toBeVisible();
   await expect(heading('Кредитные карты', 3)).toBeVisible();
   await expect(section).toContainText('Заём другу');

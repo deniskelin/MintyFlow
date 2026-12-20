@@ -14,6 +14,7 @@ import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
 import { HomeContext } from './home-context';
+import { NavigationContext, type Destination, type SettingsTarget } from './navigation-context';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
 
@@ -191,7 +192,7 @@ function Details({
           {ru.cancelledTransfers} · {item.cancelledTransfers}
         </p>
       )}
-      <div className="sheet">
+      <div className="sheet categories-section">
         <div className="line">
           <h2>{ru.categories}</h2>
           {canEdit && (
@@ -234,7 +235,12 @@ function readDeepLink() {
   return undefined;
 }
 
-type WorkspaceProps = { invite: string; viewerId: string; offline?: boolean };
+type WorkspaceProps = {
+  openSettings?: (section: SettingsTarget) => void;
+  invite: string;
+  viewerId: string;
+  offline?: boolean;
+};
 export function Workspace(props: WorkspaceProps) {
   const home = useHome(props.viewerId, props.offline);
   if (!home.ready) return null;
@@ -244,11 +250,18 @@ export function Workspace(props: WorkspaceProps) {
     </HomeContext>
   );
 }
-function WorkspaceContent({ invite, viewerId, home }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
+function WorkspaceContent({
+  invite,
+  viewerId,
+  home,
+  openSettings,
+}: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState('');
 
   const working = useWorkingPeriod(viewerId);
+  const [journalKey, resetJournal] = useState(0);
+  const [pending, requestDestination] = useState<Destination>();
   const [jump, setJump] = useState<Jump>();
   const deep = useRef(readDeepLink());
   const deepHandled = useRef(false);
@@ -266,6 +279,27 @@ function WorkspaceContent({ invite, viewerId, home }: WorkspaceProps & { home: R
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [section]);
+  useEffect(() => {
+    if (!pending) return;
+    const targets: Partial<Record<Destination, string>> = {
+      loans: '.cards, .accounts',
+      goals: '.goals',
+      envelopes: '.envelopes',
+      categories: '.categories-section',
+      members: '.detail .summary',
+      exchange: '.journal-tools',
+    };
+    const selector = targets[pending];
+    if (!selector) return;
+    const element = document.querySelector<HTMLElement>(selector);
+    if (element) {
+      requestDestination(undefined);
+      element.tabIndex = -1;
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: 'start' });
+    }
+  }, [pending, section]);
+
   useEffect(() => {
     const target = deep.current;
     if (!data || !target || deepHandled.current) return;
@@ -359,10 +393,36 @@ function WorkspaceContent({ invite, viewerId, home }: WorkspaceProps & { home: R
   if (!data) return <p role="status">{ru.wait}</p>;
   const overview = current === 'analytics' || current === 'overview' || (!current && data.portfolios.length > 1);
   const bin = <Bin trash={data.trash} reload={reload} />;
+  function visit(target: Destination, id: string) {
+    if (target === 'security' || target === 'telegram') {
+      openSettings?.(target);
+      return;
+    }
+    setJump(undefined);
+    requestDestination(target);
+    resetJournal((n) => n + 1);
+    select(target === 'capital' || target === 'credit' || target === 'plan' ? 'analytics' : id);
+    setJournal(
+      target === 'series' || target === 'history' || target === 'exchange'
+        ? 'operations'
+        : target === 'scenarios' || target === 'calendar'
+          ? 'forecast'
+          : undefined,
+    );
+  }
+
   return (
-    <>
+    <NavigationContext
+      value={{
+        open: visit,
+        pending,
+        settingsAvailable: !!openSettings,
+        complete: () => requestDestination(undefined),
+      }}
+    >
       {selected && journal ? (
         <Journal
+          key={journalKey}
           viewerId={viewerId}
           initialPage={journal}
           jump={jump}
@@ -463,6 +523,6 @@ function WorkspaceContent({ invite, viewerId, home }: WorkspaceProps & { home: R
           }}
         />
       )}
-    </>
+    </NavigationContext>
   );
 }

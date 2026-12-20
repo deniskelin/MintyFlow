@@ -1,5 +1,8 @@
 import { LoanPrepayment } from './loan-prepayment';
 import { prepaymentRu } from './loan-prepayment-ru';
+import { LoanAmendments, description, ContractHistory } from './loan-amendments';
+import { amendmentsRu } from './loan-amendments-ru';
+import type { LoanAmendment } from '@mintyflow/contracts';
 import { loanPlanRu as copy } from './loan-plan-ru';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import {
@@ -16,6 +19,7 @@ import { DatePicker } from './date-picker';
 import { offlineRuntimeSnapshot } from './offline';
 import type { Portfolio } from './workspace';
 
+const Summary = lazy(async () => ({ default: (await import('./loan-input')).Summary }));
 const LoanInput = lazy(async () => ({ default: (await import('./loan-input')).LoanInput }));
 type Props = { item: Portfolio; loan: Portfolio['accounts'][number]; date: string; reload: () => void };
 type Row = LoanRow & { locked?: boolean };
@@ -49,6 +53,12 @@ function Changes({ impact }: { impact: LoanImpact }) {
         {copy.over}
         {rubles(impact.oldOverpayment)} → {rubles(impact.overpayment)}
       </p>
+      {impact.forecast && (
+        <p>
+          {amendmentsRu.minimum}
+          {rubles(impact.forecast.before)} → {rubles(impact.forecast.after)}
+        </p>
+      )}
       <p>
         {copy.gaps}
         {impact.newGaps.length}
@@ -72,6 +82,7 @@ function EditRow({ row, save, cancel }: { row: Row; save: (r: Row) => void; canc
       const principal = kopecks(values.principal ?? '');
       if (principal === '0') throw new Error(copy.positive);
       save({
+        ...row,
         due: values.due!,
         principal,
         interest: kopecks(values.interest ?? ''),
@@ -120,6 +131,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
   const [terms, conditions] = useState<unknown>();
   const [reason, note] = useState('');
   const [prepay, setPrepay] = useState(false);
+  const [amending, amend] = useState(false);
   const [entry, enter] = useState(false);
   const [edit, select] = useState<number>();
   const [review, compare] = useState<{ input: LoanProposal; impact: LoanImpact }>();
@@ -132,11 +144,16 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
       !a.archivedOn &&
       item.types.some((t) => t.id === a.typeId && !['CREDIT', 'LOAN', 'RECEIVABLE', 'BROKERAGE'].includes(t.base)),
   );
+  function online() {
+    if (navigator.onLine && !offlineRuntimeSnapshot()) return true;
+    fail(copy.offline);
+    return false;
+  }
   async function run(fn: () => Promise<void>) {
+    if (!online()) return;
     wait(true);
     fail('');
     try {
-      if (offlineRuntimeSnapshot()) throw new Error(copy.offline);
       await fn();
     } catch (e) {
       if (e instanceof PortfolioClientError && e.kind === 'operation-conflict') {
@@ -151,6 +168,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
   function load() {
     void run(async () => {
       const data = await portfolioClient.loanPlan(item.id, loan.id);
+      amend(false);
       show(data);
       replace(data.rows);
       source(data.sourceId ?? sources[0]?.id ?? '');
@@ -167,6 +185,17 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
       compare(undefined);
       expired(false);
     }
+  }
+  function previewAmendment(amendment: LoanAmendment) {
+    if (!plan?.sourceId) return;
+    const input: LoanProposal = {
+      revision: plan.revision,
+      rows: plan.rows,
+      sourceId: plan.sourceId,
+      reason: description(amendment),
+      amendment,
+    };
+    void run(async () => compare({ input, impact: await portfolioClient.previewLoan(item.id, loan.id, input) }));
   }
   function preview() {
     if (!plan) return;
@@ -232,6 +261,10 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
           terms={terms}
           close={() => enter(false)}
           onSchedule={(incoming, nextTerms) => {
+            if (!online()) {
+              enter(false);
+              return;
+            }
             const keep = rows.filter((r) => r.locked || r.pinned);
             const merged = [...keep, ...incoming.filter((r) => !keep.some((k) => k.due === r.due))];
             replace(merged.sort((a, b) => a.due.localeCompare(b.due)));
@@ -261,7 +294,15 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
         <h2>{loan.name}</h2>
         {review ? (
           <>
+            {review.input.amendment && <p>{review.input.reason}</p>}
             <Changes impact={review.impact} />
+            {review.impact.schedule && (
+              <Suspense fallback={<p>{copy.loading}</p>}>
+                <div className="loan-input">
+                  <Summary review={{ rows: review.impact.schedule, errors: [], warnings: [] }} />
+                </div>
+              </Suspense>
+            )}
             <button disabled={busy} onClick={apply}>
               {copy.apply}
             </button>
@@ -269,15 +310,49 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
               {copy.back}
             </button>
           </>
+        ) : amending ? (
+          <>
+            <LoanAmendments date={date} busy={busy || stale} preview={previewAmendment} />
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                amend(false);
+                fail('');
+              }}
+            >
+              {copy.back}
+            </button>
+          </>
         ) : (
           <>
+            <ContractHistory history={plan.history} />
             <p>
               {plan.revision ? copy.version + plan.revision : copy.manual} · {rows.length}
               {copy.count}
             </p>
             {editable && (
               <>
-                <button className="secondary" disabled={busy} onClick={() => enter(true)}>
+                {plan.rows.some((r) => !r.locked) && (
+                  <button
+                    className="secondary"
+                    disabled={busy || stale}
+                    onClick={() => {
+                      if (!online()) return;
+                      amend(true);
+                      fail('');
+                    }}
+                  >
+                    {amendmentsRu.title}
+                  </button>
+                )}
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    if (online()) enter(true);
+                  }}
+                >
                   {copy.terms}
                 </button>
                 {'annual' in plan.terms && plan.terms.annual && plan.terms.mode !== 'import' ? (

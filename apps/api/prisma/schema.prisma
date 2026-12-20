@@ -618,6 +618,8 @@ model LoanPlan {
 }
 
 model LoanRevision {
+  amendment Json?
+  refinancing Json?
   accountId String @db.Uuid
   plan LoanPlan @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
   revision Int

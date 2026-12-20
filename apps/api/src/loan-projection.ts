@@ -29,7 +29,14 @@ export function paymentLegs(
     { kind: 'INTEREST', accountId: sourceId, amount: BigInt(row.interest) },
     { kind: 'FEE', accountId: sourceId, amount: BigInt(row.fee) },
   ] as const;
-  return legs.filter((l) => l.amount > 0n).map((l) => ({ ...base, ...l, id: randomUUID() }));
+  return legs
+    .filter((l) => l.amount > 0n)
+    .map((l) => ({
+      ...base,
+      ...l,
+      loanPenalty: l.kind === 'TRANSFER_OUT' ? (row.penalty ?? null) : null,
+      id: randomUUID(),
+    }));
 }
 
 // Блокировка портфеля защищает границу горизонта от одновременного продления.

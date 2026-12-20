@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  loanAmendmentSchema,
+  refinancingSchema,
   loanProposalSchema,
   loanApplySchema,
   loanRowSchema,
@@ -22,6 +24,7 @@ import {
   type LoanPlanView,
 } from '@mintyflow/contracts';
 import { ledger, project, type Operation } from '@mintyflow/core';
+import { Prisma } from './generated/prisma/client.js';
 import { AuthGuard } from './access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { coreOperation, coreAccount, progressOf } from './core-adapters.js';
@@ -35,6 +38,7 @@ import {
   type ReadPortfolioRequest,
   type WritePortfolioRequest,
 } from './portfolio-request.js';
+import { amendLoan } from './loan-amendments.js';
 import { paymentLegs, storedRows } from './loan-projection.js';
 import { today, horizon } from './schedule.js';
 
@@ -45,7 +49,11 @@ const key = (value: unknown) =>
 const cost = (r: LoanRow) => BigInt(r.interest) + BigInt(r.fee);
 const payment = (r: LoanRow | undefined) => (r ? BigInt(r.principal) + cost(r) : 0n);
 const same = (a: LoanRow, b: LoanRow) =>
-  a.due === b.due && a.principal === b.principal && a.fee === b.fee && a.interest === b.interest;
+  a.due === b.due &&
+  a.principal === b.principal &&
+  a.fee === b.fee &&
+  a.penalty === b.penalty &&
+  a.interest === b.interest;
 
 async function revision(ctx: WritePortfolioRequest, id: string, input: LoanProposal, token?: string) {
   const { tx, portfolioId, userId } = ctx;
@@ -100,6 +108,19 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
   }
   const locked = prior.filter((row) => fixed.has(row.group));
   const old = prior.filter((row) => !fixed.has(row.group));
+  const amendment = input.amendment;
+  if (amendment) {
+    if (!plan || plan.sourceId !== input.sourceId || input.unlock?.length || amendment.effective < loan.opening)
+      throw new BadRequestException();
+    if (
+      locked.some((r) => r.due >= amendment.effective) ||
+      old.some((r) => r.due <= plan.through && !replace.has(r.group)) ||
+      [...replace.keys()].some((g) => !old.some((r) => r.group === g))
+    )
+      throw new ConflictException();
+    const result = amendLoan(prior, loanProposalSchema.shape.terms.parse(plan.terms) ?? {}, amendment);
+    input = { ...input, ...result };
+  }
   const lockedDates = new Set(locked.map((r) => r.due));
   const proposed = input.rows.filter((row) => {
     if (!lockedDates.has(row.due)) return true;
@@ -113,6 +134,7 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
         throw new ConflictException();
     }
   }
+  if (proposed.some((r) => r.penalty && BigInt(r.penalty) > BigInt(r.fee))) throw new BadRequestException();
   const before = entries.map(coreOperation);
   const balance = ledger(accounts, before, now).accounts.find((a) => a.id === loan.id)!.balance;
   const total = proposed.reduce((sum, r) => sum + BigInt(r.principal), partial);
@@ -146,7 +168,12 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
         legs.length === current.length &&
         legs.every((l) =>
           current.some(
-            (o) => o.kind === l.kind && o.accountId === l.accountId && o.amount === l.amount && o.due === l.due,
+            (o) =>
+              o.kind === l.kind &&
+              o.accountId === l.accountId &&
+              o.amount === l.amount &&
+              o.due === l.due &&
+              (o.loanPenalty ?? null) === (l.loanPenalty ?? null),
           ),
         )
       ) {
@@ -166,15 +193,17 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
     ...insert.map((l, i) => coreOperation({ ...l, position: start + BigInt(i + 1), payments: [], closed: false })),
   ];
   const envelopes = coreEnvelopes(portfolio.envelopes);
-  const gaps = (ops: Operation[]) => {
-    const days = project(accounts, ops, now, 37, now, 'free', envelopes);
-    const dates = new Set(days.filter((d) => d.date <= through && d.freeLow < 0n).map((d) => d.date));
+  const forecast = (ops: Operation[]) => {
+    const days = project(accounts, ops, now, 37, now, 'free', envelopes).filter((d) => d.date <= through);
+    const dates = new Set(days.filter((d) => d.freeLow < 0n).map((d) => d.date));
     for (const r of ledger(accounts, ops, now).rows)
       if (r.included && r.at >= now && r.at <= through && r.shortfalls.length) dates.add(r.at);
-    return dates;
+    const minimum = days.reduce((low, d) => (d.freeLow < low ? d.freeLow : low), days[0]!.freeLow);
+    return { dates, minimum: String(minimum) };
   };
-  const previous = gaps(before);
-  const newGaps = [...gaps(after)].filter((d) => !previous.has(d)).sort();
+  const previous = forecast(before);
+  const projected = forecast(after);
+  const newGaps = [...projected.dates].filter((d) => !previous.dates.has(d)).sort();
   const manual = [...groups]
     .filter(
       ([g, legs]) =>
@@ -190,6 +219,12 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
     }));
   const oldRows = [...old, ...manual].sort((a, b) => a.due.localeCompare(b.due));
   const impact: LoanImpact = {
+    ...(amendment
+      ? {
+          forecast: { before: previous.minimum, after: projected.minimum },
+          schedule: loanRowSchema.array().parse(next),
+        }
+      : {}),
     token: stamp,
     through,
     created,
@@ -221,7 +256,33 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
     create: { accountId: id, ...data, through },
     update: { ...data, through },
   });
-  await tx.loanRevision.create({ data: { ...data, accountId: id, reason: input.reason } });
+  // A refinancing closes one contract and opens its successor on the same ledger account.
+  // Never create a second opening balance or a cash disbursement.
+  let refinancing;
+  if (amendment?.kind === 'REFINANCE') {
+    const latest = await tx.loanRevision.findFirst({
+      where: { accountId: id, refinancing: { not: Prisma.DbNull } },
+      orderBy: { revision: 'desc' },
+    });
+    if (latest && loanAmendmentSchema.parse(latest.amendment).effective >= amendment.effective)
+      throw new ConflictException();
+    refinancing = refinancingSchema.parse({
+      closed: latest ? refinancingSchema.parse(latest.refinancing).opened : id,
+      opened: randomUUID(),
+      principal: String(
+        old.filter((r) => r.due >= amendment.effective).reduce((sum, r) => sum + BigInt(r.principal), 0n),
+      ),
+    });
+  }
+  await tx.loanRevision.create({
+    data: {
+      ...data,
+      accountId: id,
+      reason: input.reason,
+      ...(amendment ? { amendment } : {}),
+      ...(refinancing ? { refinancing } : {}),
+    },
+  });
 }
 
 @Controller('api/portfolios/:portfolioId/loans')
@@ -259,6 +320,8 @@ export class LoanPlanController {
         createdAt: r.createdAt.toISOString(),
         sourceId: r.sourceId,
         reason: r.reason,
+        ...(r.amendment ? { amendment: loanAmendmentSchema.parse(r.amendment) } : {}),
+        ...(r.refinancing ? { refinancing: refinancingSchema.parse(r.refinancing) } : {}),
         rows: loanRowSchema.array().parse(r.rows),
       })),
     };

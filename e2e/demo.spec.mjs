@@ -46,7 +46,9 @@ test('anonymous family demo recalculates, resets and stays isolated on login', a
       globalThis.demoEffects.push('push');
     };
   });
-  await page.goto('/');
+  // Форма входа запрашивает конфигурацию даже при отключённом Telegram.
+  // Дожидаемся самого запроса, чтобы повторный вызов из демо всё ещё считался ошибкой.
+  await Promise.all([page.waitForRequest('/api/telegram/config'), page.goto('/')]);
   const open = button(page, 'Посмотреть пример');
   await expect(open).toBeVisible();
   const requests = [];

@@ -2,6 +2,7 @@ import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from 
 import { loanPlanSchema, loanProposalSchema, loanImpactSchema, loanApplySchema } from './loan-plan.js';
 import { z } from 'zod';
 import {
+  introInputSchema,
   acceptInputSchema,
   accountInputSchema,
   analyticsQuerySchema,
@@ -284,6 +285,7 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     query: workspaceQuerySchema,
     response: portfolioPresentSchema,
   },
+  { method: 'POST', path: '/api/portfolios/intro', body: introInputSchema },
   { method: 'POST', path: '/api/portfolios/skip', body: emptyBodySchema },
   { method: 'POST', path: '/api/portfolios', body: portfolioSettingsInputSchema, response: portfolioPresentSchema },
   { method: 'POST', path: '/api/portfolios/:id/settings', body: portfolioSettingsInputSchema },

@@ -220,7 +220,7 @@ export class DangerController {
       this.db,
       async (tx) => {
         await disposeOwnedPortfolios(tx, userId, body.transfers);
-        await tx.user.update({ where: { id: userId }, data: { selection: [], onboarded: false } });
+        await tx.user.update({ where: { id: userId }, data: { selection: [], intro: {}, onboarded: false } });
       },
       {
         actorId: userId,

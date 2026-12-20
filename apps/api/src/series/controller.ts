@@ -2,6 +2,7 @@ import { Body, Controller, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs
 import type { SeriesChangeInput, SeriesCreateInput, SeriesPreviewInput } from '@mintyflow/contracts';
 import { AuthGuard } from '../access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from '../portfolio-request.js';
+import { linkIntro } from '../intro.js';
 import { SeriesPlan } from './service.js';
 
 @Controller('api/portfolios/:portfolioId/series')
@@ -26,6 +27,9 @@ export class SeriesController {
   @Post()
   @PortfolioWrite()
   async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: SeriesCreateInput) {
-    return SeriesPlan.create(ctx.tx, ctx.portfolioId, body, ctx.userId);
+    const result = await SeriesPlan.create(ctx.tx, ctx.portfolioId, body, ctx.userId);
+    if (body.introRevision !== undefined)
+      await linkIntro(ctx, body.introRevision, body.kind === 'INCOME' ? 'income' : 'expense', result.id);
+    return result;
   }
 }

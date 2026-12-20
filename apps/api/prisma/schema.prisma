@@ -54,6 +54,7 @@ model User {
   reset        PasswordReset?
   preferences Json?
   preferencesRevision Int @default(0)
+  intro        Json      @default("{}")
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
   operations   Operation[]

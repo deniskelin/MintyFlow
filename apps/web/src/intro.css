@@ -1,0 +1,29 @@
+.intro-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.intro-fields h2,
+.intro-fields p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.intro-fields select,
+.intro-fields input {
+  min-width: 0;
+  max-width: 100%;
+}
+.intro-card {
+  margin: 12px auto;
+  overflow-wrap: anywhere;
+}
+.intro-card button {
+  margin: 4px;
+}
+.intro-card summary {
+  cursor: pointer;
+  font-weight: 600;
+}

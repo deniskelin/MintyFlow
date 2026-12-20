@@ -7,8 +7,13 @@ export function portfolioTests(cookie: () => string) {
     expect((await api('')).status).toBe(401);
     const request = (path = '', body?: object) => api(cookie(), path, body);
     expect(await json(await request(), workspaceDataSchema)).toMatchObject({ onboarded: false, portfolios: [] });
-    expect((await request('/skip', {})).ok).toBe(true);
-    expect(await json(await request(), workspaceDataSchema)).toMatchObject({ onboarded: true, portfolios: [] });
+    const skips = await Promise.all([request('/skip', {}), request('/skip', {})]);
+    expect(skips.map((r) => r.status)).toEqual([204, 204]);
+    expect(await json(await request(), workspaceDataSchema)).toMatchObject({
+      onboarded: true,
+      intro: { status: 'skipped' },
+      portfolios: [{ name: 'Личный', accounts: [], rows: [] }],
+    });
     const settings = { name: 'Семья', color: '#059669', minimum: '12345678901234567' };
     const first = await json(await request('', settings), portfolioPresentSchema);
     expect(first).toMatchObject({ ...settings, role: 'OWNER' });
@@ -27,7 +32,9 @@ export function portfolioTests(cookie: () => string) {
     expect((await request(path + '/categories/' + category.id, { name: 'Дача', archived: true })).ok).toBe(true);
     const result = await request();
     expect(result.headers.get('cache-control')).toBe('no-store');
-    const { portfolios } = await json(result, workspaceDataSchema);
+    const {
+      portfolios: [, ...portfolios],
+    } = await json(result, workspaceDataSchema);
     expect(portfolios[1]).toEqual(other);
     expect(portfolios[0]).toMatchObject({ name: 'Дом', minimum: '1250' });
     expect(portfolios[0]!.categories).toEqual(

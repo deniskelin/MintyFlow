@@ -139,6 +139,7 @@ export function Settings({
   lock,
   logout,
   onClose,
+  onIntro,
   onDeleted,
 }: {
   user: SettingsUser;
@@ -150,6 +151,7 @@ export function Settings({
   lock: () => Promise<void>;
   logout: () => Promise<void>;
   onClose: () => void;
+  onIntro: () => void;
   onDeleted: () => Promise<void> | void;
 }) {
   const [section, setSection] = useState<Section | null>(
@@ -227,6 +229,9 @@ export function Settings({
     content = (
       <section className="security settings-app">
         <h1>{ru.settingsApp}</h1>
+        <button className="secondary" onClick={onIntro}>
+          {ru.intro.title}
+        </button>
         <AppInfo timezone={user.timezone} />
       </section>
     );

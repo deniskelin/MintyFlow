@@ -9,7 +9,7 @@ test('first admin registration and onboarding', async ({ page, context }) => {
   await button(page, 'Создать аккаунт').click();
   await expect(page.getByText('Администратор', { exact: true })).toBeVisible();
   await button(page, 'Пропустить').click();
-  await expect(page.getByText('Пока нет портфелей')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
   await page.reload();
   await button(page, 'Создать портфель').click();
   await fill(page, 'name', 'Семья');

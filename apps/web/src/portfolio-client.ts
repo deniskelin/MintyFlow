@@ -57,6 +57,7 @@ import {
   type SnapshotCompare,
   type SpendingResult,
   type StatementComparison,
+  type IntroInput,
   type WorkspaceData,
 } from '@mintyflow/contracts';
 import type { ResponseSchema } from './api';
@@ -301,6 +302,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         conflict: 'archive',
       }),
 
+    intro: (body: IntroInput) => request<void>({ path: '/intro', body, schema: null }),
     skipOnboarding: () => request<void>({ path: '/skip', body: {}, schema: null }),
 
     selectPortfolios: (ids: string[] | undefined) =>

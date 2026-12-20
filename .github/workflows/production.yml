@@ -105,4 +105,4 @@ jobs:
           MINTYFLOW_SMOKE_EMAIL: ${{ secrets.MINTYFLOW_SMOKE_EMAIL }}
           MINTYFLOW_SMOKE_PASSWORD: ${{ secrets.MINTYFLOW_SMOKE_PASSWORD }}
           EXPECTED_VERSION: ${{ needs.release.outputs.tag }}
-        run: node infrastructure/checks/smoke.mjs --profile production --expected-version "$EXPECTED_VERSION"
+        run: node infrastructure/checks/smoke.mjs --profile production --require-auth --expected-version "$EXPECTED_VERSION"

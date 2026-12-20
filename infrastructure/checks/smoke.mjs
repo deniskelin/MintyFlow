@@ -117,7 +117,7 @@ async function api(base, path, { method = 'GET', body, cookie } = {}) {
   };
 }
 
-async function authenticate(base, profile, requireAuth) {
+async function authenticate(base, profile) {
   const email = process.env.MINTYFLOW_SMOKE_EMAIL?.trim();
   const configuredPassword = process.env.MINTYFLOW_SMOKE_PASSWORD;
   if (email && configuredPassword) {
@@ -131,12 +131,7 @@ async function authenticate(base, profile, requireAuth) {
     assert(session.data?.user?.email === email.toLowerCase(), 'Сессия не подтвердила вход');
     return { cookie, password: configuredPassword, email, kind: 'login' };
   }
-  if (profile === 'production') {
-    if (requireAuth) {
-      throw new Error('Для проверки продакшена задайте MINTYFLOW_SMOKE_EMAIL и MINTYFLOW_SMOKE_PASSWORD');
-    }
-    return null;
-  }
+  if (profile === 'production') return null;
   const generatedEmail = `smoke-${Date.now()}-${randomBytes(4).toString('hex')}@example.test`;
   const generatedPassword = randomBytes(24).toString('base64url');
   let result;
@@ -313,6 +308,10 @@ function expectedVersionFor(profile, explicit) {
 export async function runSmoke(options = {}) {
   const profile = options.profile || 'local';
   assert(['local', 'production'].includes(profile), 'Профиль должен быть local или production');
+  const missingLogin = !process.env.MINTYFLOW_SMOKE_EMAIL?.trim() || !process.env.MINTYFLOW_SMOKE_PASSWORD;
+  if (profile === 'production' && options.requireAuth && missingLogin) {
+    throw new Error('Для проверки продакшена задайте MINTYFLOW_SMOKE_EMAIL и MINTYFLOW_SMOKE_PASSWORD');
+  }
   const base = new URL(options.url || (profile === 'production' ? defaultProductionUrl : defaultLocalUrl));
   const expectedVersion = expectedVersionFor(profile, options.expectedVersion);
   const summary = [];
@@ -349,14 +348,17 @@ export async function runSmoke(options = {}) {
     await checkVersion(base, expectedVersion);
   });
   await step('PWA', async () => checkPwa(base));
-  if (profile === 'production' && (!process.env.MINTYFLOW_SMOKE_EMAIL || !process.env.MINTYFLOW_SMOKE_PASSWORD)) {
+  if (profile === 'production' && missingLogin) {
     console.log('[skip] финансовый сценарий: не заданы MINTYFLOW_SMOKE_EMAIL и MINTYFLOW_SMOKE_PASSWORD');
   } else {
     await step('финансовый сценарий в изолированной учётной записи', async () => {
-      const credentials = await authenticate(base.origin, profile, Boolean(options.requireAuth));
+      const credentials = await authenticate(base.origin, profile);
       assert(credentials, 'Не удалось подготовить изолированную учётную запись');
-      await financialScenario(base.origin, credentials);
-      await api(base.origin, '/api/auth/logout', { method: 'POST', cookie: credentials.cookie });
+      try {
+        await financialScenario(base.origin, credentials);
+      } finally {
+        await api(base.origin, '/api/auth/logout', { method: 'POST', cookie: credentials.cookie });
+      }
     });
   }
   return { base: base.origin, expectedVersion, checks: summary };

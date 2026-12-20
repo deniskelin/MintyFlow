@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { json, Router } from 'express';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
@@ -104,6 +105,10 @@ class AppModule {}
 
 async function start() {
   const app = await NestFactory.create(AppModule);
+  // A 1,200-row schedule with contract history can exceed the default 100 KiB.
+  const loans = Router();
+  loans.post(['/preview', '/apply'], json({ limit: '512kb' }));
+  app.use('/api/portfolios/:portfolioId/loans/:id', loans);
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3000), '0.0.0.0');
 }

@@ -91,6 +91,20 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 
 Vite-конфиг клиента (`apps/web/vite.config.mjs`) читает корневой `version.txt`, поэтому при изменении `Dockerfile` или `vite.config.mjs` недостаточно `pnpm check:fast`: запускайте `mise run test` и `pnpm e2e`, которые собирают и проверяют Docker-стадии `checks` и `web-build`.
 
+### Нагрузка на кредитные графики
+
+В `mise run test` входят два сценария `apps/api/test/loan-load.ts`. Для отдельного прогона на чистой временной базе выполните из корня репозитория
+
+```bash
+docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml build api web migrate test
+docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/auth.test.ts -t "loan load"
+docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml down -v
+```
+
+Аннуитет на 360 месяцев и дифференцированный график на 1 200 месяцев проходят через расчёт, API и PostgreSQL. Для предпросмотра и чтения выполняется по пять серий из четырёх одновременных запросов. Из двух попыток записать одну версию успешна ровно одна. В истории должна быть одна версия, в журнале — 36 уникальных платежей.
+
+Строки `loan-load (ms)` содержат размер запроса в байтах и время в миллисекундах. Сравнивайте медиану, 95-й процентиль и максимум на одной машине. Для расчёта, записи и загрузки рабочего пространства выборка мала, ориентируйтесь на максимум. CI проверяет корректность и ограничивает каждый сценарий 30 секундами. Лимит JSON для предпросмотра и применения графика составляет 512 КиБ.
+
 ### Выпуск версии
 
 После изменений в `main` [Release Please](../release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние.

@@ -1,0 +1,31 @@
+.loan-prepayment,
+.loan-prepayment > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.loan-prepayment table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.loan-prepayment :is(td, th) {
+  text-align: right;
+  padding: 6px 3px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.loan-prepayment th:first-child {
+  text-align: left;
+  width: 38%;
+  font-weight: 500;
+}
+.loan-prepayment fieldset {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.loan-prepayment p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

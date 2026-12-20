@@ -884,7 +884,11 @@ export type HistoryValue = z.infer<typeof historyValueSchema>;
 export const occurrenceListSchema = z.array(occurrenceSchema);
 export const detailedProjectionDayListSchema = z.array(detailedProjectionDaySchema);
 export const exportRowListSchema = z.array(exportRowSchema);
-export const healthStatusSchema = z.object({ status: z.string(), database: z.string() });
+export const healthStatusSchema = z.object({
+  status: z.string(),
+  database: z.string(),
+  version: z.string().optional(),
+});
 
 export const historyRowSchema = z.object({
   id: idSchema,
@@ -994,6 +998,7 @@ export const healthSchema = z.object({
 export const healthUnavailableSchema = z.object({
   status: z.literal('unavailable'),
   database: z.literal('error'),
+  version: z.string(),
 });
 
 export const forecastQuerySchema = z.object({

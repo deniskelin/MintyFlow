@@ -68,6 +68,93 @@
 .settings-app .services {
   margin-top: 18px;
 }
+.app-overview {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.app-overview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.app-overview-head h2 {
+  margin: 0;
+}
+.app-overview-head p {
+  margin: 0;
+  font-weight: 600;
+}
+.app-versions {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+.app-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--control-radius);
+  background: var(--info-soft);
+  color: var(--info);
+}
+.app-update p {
+  margin: 0;
+  color: inherit;
+  font-weight: 600;
+}
+.app-update button {
+  margin: 0;
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.settings-app .services dl {
+  margin-top: 8px;
+}
+.app-details {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.app-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 4px 0;
+}
+.app-details dl {
+  margin-top: 6px;
+}
+.app-details dl div {
+  align-items: flex-start;
+  gap: 12px;
+}
+.app-details dt {
+  color: var(--text-muted);
+}
+.app-details dd {
+  text-align: right;
+  max-width: 65%;
+  overflow-wrap: anywhere;
+}
+.app-copy {
+  width: auto;
+  min-height: 38px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+}
+.app-copy-status {
+  margin-top: 6px;
+  font-size: var(--text-small);
+}
 .danger-card {
   margin-top: 18px;
   padding: 18px;

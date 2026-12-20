@@ -52,7 +52,7 @@ class HealthController {
       await this.db.$queryRaw`SELECT 1`;
       return { status: 'ok', database: 'ok', version };
     } catch {
-      throw new ServiceUnavailableException({ status: 'unavailable', database: 'error' });
+      throw new ServiceUnavailableException({ status: 'unavailable', database: 'error', version });
     }
   }
 }

@@ -1,4 +1,23 @@
+import { readFileSync } from 'node:fs';
 import { apiPost, button, createTelegramUser, expect, fill, openSettingsSection, test } from './fixtures.mjs';
+
+test('app section shows server version and support details', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await openSettingsSection(page, 'Приложение и состояние системы');
+  const version = readFileSync(new URL('../version.txt', import.meta.url), 'utf8').trim();
+  const content = page.locator('.settings-content');
+  await expect(content.getByRole('heading', { name: `MintyFlow ${version}`, exact: true })).toBeVisible();
+  await expect(content.locator('.app-overview [role="status"]')).toHaveText('Все сервисы доступны');
+  await expect(content.locator('.app-versions')).toContainText(`Сервер ${version}`);
+  await expect(content.locator('.app-versions')).toContainText(`Интерфейс ${version}`);
+  await expect(content.locator('.services > dl')).toContainText('PostgreSQL');
+  await content.locator('.app-details summary').click();
+  await expect(content.locator('.app-details')).toContainText('Режим');
+  await expect(content.locator('.app-details')).toContainText('Часовой пояс');
+  const build = content.locator('.app-details dl div').filter({ hasText: 'Сборка интерфейса' });
+  await expect(build.locator('dd')).toHaveText(/^[0-9a-f]{8}$/);
+});
 
 test('danger zone resets own portfolios after confirmation and returns to onboarding', async ({
   page,

@@ -54,6 +54,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run api-test-local`                                                                    | Интеграционные API-тесты без Docker на временной локальной PostgreSQL 17 (нужен `initdb`/`pg_ctl` в PATH или `PG_BIN`)                                                          |
 | `mise run e2e-local`                                                                         | Браузерные E2E-сценарии без Docker на временной локальной PostgreSQL и встроенном статическом прокси                                                                             |
 | `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, тесты ядра и контрактов, тесты веб-клиента, Vitest через Caddy и отсутствие расхождений схемы с Prisma |
+| `mise run e2e-linux` | Полный E2E в Linux через Docker, включая снимки Chromium |
 | `mise run test-e2e`                                                                          | Браузерные сценарии Playwright (требуется `pnpm install` и браузер Chromium)                                                                                                    |
 | `mise run test-local`                                                                        | Проверка запущенной локальной установки: API, БД, версия, интерфейс, PWA и финансовый сценарий в изолированной учётной записи                                                   |
 | `mise run test-production`                                                                   | Проверка продакшена: TLS, перенаправление HTTP, API, БД, версия, интерфейс, PWA и финансовый сценарий изолированного аккаунта                                                   |
@@ -84,6 +85,14 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 - Схемы ответов берите из `@mintyflow/contracts` (`workspaceDataSchema`, `portfolioPresentSchema`, `grantSchema` и т. п.) и читайте ответы через `json(response, schema)`; для сырого объекта используйте `jsonObject` и явный интерфейс вместо `any`.
 - Примеры: `apps/api/test/auth.test.ts` (точка входа и общие фикстуры), `apps/api/test/sync.ts` (идемпотентные офлайн-команды), `apps/api/test/contracts.ts` (проверка контрактов и приоритета ошибок).
 - Env тестового API берите из `compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS=4000`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные. Без `TEST_RATE_LIMIT_TOTAL` файл `auth.test.ts` превышает общий лимит подтверждений (60/мин) и получает 429; `TEST_CONFIRM_LIMIT` отдельно поднимает лимит `confirm:*`, не ослабляя лимит входа по email.
+
+### Полный E2E в Linux перед PR
+
+На Windows запустите Docker Desktop в режиме Linux-контейнеров. Из корня рабочей копии выполните `mise run e2e-linux` или `node infrastructure/checks/linux-e2e.mjs` с Node.js 24. Браузер и зависимости устанавливаются внутри Docker. Версия образа Playwright берётся из `package.json`, зависимости из `pnpm-lock.yaml`. Для рендеринга календаря устанавливается `fonts-dejavu-core`.
+
+Каждый запуск получает отдельный проект Compose и временную PostgreSQL. Chromium обращается к `http://localhost:8080` в сетевом пространстве web-контейнера, порты на хосте остаются свободны. Проверка сброса пароля использует CLI из тестовой сборки API. Сокет Docker браузеру не нужен. При завершении, в том числе при ошибке теста, команда удаляет контейнеры, сети, тома и образы проекта. Диагностика остаётся в `.local/e2e-linux/`. Одновременные запуски проводите в разных worktree.
+
+Для одного файла выполните `mise run e2e-linux -- e2e/mobile.spec.mjs`. При согласованных изменениях интерфейса обновите Linux-эталоны через `mise run e2e-linux -- e2e/visual.spec.mjs --update-snapshots=all`, проверьте изменённые PNG в `e2e/visual.spec.mjs-snapshots/` и повторите тесты без флага обновления.
 
 ### Бюджет веб-сборки
 

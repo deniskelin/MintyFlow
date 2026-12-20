@@ -2,6 +2,22 @@
 # В prod команды запускаются из каталога установки под deploy.lock.
 set -euo pipefail
 
+check_disk_space() {
+  local required_gib=$1 docker_root path available
+  docker_root=$(docker info --format '{{.DockerRootDir}}') || return 1
+  [[ "$docker_root" == /* ]] || return 1
+  for path in "$PWD" "$docker_root"; do
+    if ! available=$(df -Pk "$path" | awk 'NR==2 {print $4}') || [[ ! "$available" =~ ^[0-9]+$ ]]; then
+      echo "Не удалось проверить свободное место на $path" >&2
+      return 1
+    fi
+    if (( available < required_gib * 1048576 )); then
+      echo "Деплой остановлен: $path, свободно $((available / 1024)) МиБ, требуется $required_gib ГиБ" >&2
+      return 1
+    fi
+  done
+}
+
 migration_image() {
   local image
   image=$(sed -n 's/^MIGRATE_IMAGE=//p' "$1") || return 1

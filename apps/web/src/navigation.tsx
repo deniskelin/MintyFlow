@@ -1,3 +1,4 @@
+import { navRu } from './navigation.ru';
 import { useEffect, useState } from 'react';
 import { Dialog } from './finance';
 import { ru } from './ru';
@@ -20,40 +21,40 @@ type Link = Section | Destination;
 const primary: Section[] = ['overview', 'operations', 'analytics', 'forecast', 'accounts'];
 const defaults: Section[] = ['overview', 'forecast', 'analytics'];
 const groups: [string, Link[]][] = [
-  ['Главная', ['overview']],
-  ['Планирование', ['calendar', 'forecast', 'scenarios']],
-  ['Финансы', ['accounts', 'operations', 'loans', 'newLoan', 'series', 'history']],
-  ['Бюджет', ['envelopes', 'goals']],
-  ['Аналитика', ['analytics', 'plan', 'capital', 'credit']],
-  ['Настройки', ['members', 'categories', 'telegram', 'exchange', 'security']],
+  [navRu.home, ['overview']],
+  [navRu.planning, ['calendar', 'forecast', 'scenarios']],
+  [navRu.finance, ['accounts', 'operations', 'loans', 'newLoan', 'series', 'history']],
+  [navRu.budget, ['envelopes', 'goals']],
+  [navRu.analytics, ['analytics', 'plan', 'capital', 'credit']],
+  [navRu.settings, ['members', 'categories', 'telegram', 'exchange', 'security']],
 ];
 const labels: Record<Link, string> = {
   overview: ru.overview,
   forecast: ru.forecast,
   operations: ru.operations,
   accounts: ru.accounts,
-  analytics: 'Обзор аналитики',
-  calendar: 'Календарь',
-  scenarios: 'Сценарии',
-  loans: 'Кредиты и долги',
-  newLoan: 'Добавить кредит',
-  series: 'Регулярные операции',
-  history: 'История и корзина',
-  envelopes: 'Конверты',
-  goals: 'Цели накоплений',
+  analytics: navRu.reportOverview,
+  calendar: navRu.calendar,
+  scenarios: navRu.scenarios,
+  loans: navRu.loans,
+  newLoan: navRu.newLoan,
+  series: navRu.series,
+  history: navRu.history,
+  envelopes: navRu.envelopes,
+  goals: navRu.goals,
   plan: ru.reports.plan,
   capital: ru.reports.capital,
-  credit: 'Стоимость кредитов',
-  members: 'Портфели и участники',
+  credit: navRu.credit,
+  members: navRu.members,
   categories: ru.categories,
-  telegram: 'Уведомления',
-  exchange: 'Импорт и экспорт',
+  telegram: navRu.telegram,
+  exchange: navRu.exchange,
   security: ru.security,
 };
 const mobileLabels: Record<Section, string> = {
-  overview: 'Главная',
-  forecast: 'Календарь',
-  analytics: 'Отчёты',
+  overview: navRu.home,
+  forecast: navRu.calendar,
+  analytics: navRu.reports,
   operations: ru.operations,
   accounts: ru.accounts,
 };
@@ -83,8 +84,8 @@ const actions: Record<QuickAction, string> = {
   EXPENSE: ru.opTypes.EXPENSE,
   INCOME: ru.opTypes.INCOME,
   transfer: ru.transfer,
-  plan: 'Запланировать',
-  payment: 'Платёж по кредиту',
+  plan: navRu.plan,
+  payment: navRu.payment,
 };
 
 export function Navigation({
@@ -155,7 +156,7 @@ export function Navigation({
       <span>{ru.operation}</span>
     </button>
   );
-  const more = compact ? 'Ещё' : 'Все возможности';
+  const more = compact ? navRu.more : navRu.all;
   return (
     <>
       <nav className="workspace-nav">
@@ -221,11 +222,11 @@ export function Navigation({
       {panel === 'all' && (
         <Dialog close={close}>
           <div className="navigation-menu">
-            <h2>Все возможности</h2>
+            <h2>{navRu.all}</h2>
             <small>{portfolio.name}</small>
             {pinned.length > 0 && (
               <div className="pinned-links">
-                <strong>Закреплено</strong>
+                <strong>{navRu.pinned}</strong>
                 {pinned.map((key) => (
                   <button key={key} className="secondary" onClick={() => follow(key)}>
                     {labels[key]}
@@ -247,7 +248,7 @@ export function Navigation({
                       <button
                         type="button"
                         className="plain"
-                        aria-label={(pinned ? 'Открепить ' : 'Закрепить ') + label}
+                        aria-label={(pinned ? navRu.unpin : navRu.pin) + label}
                         aria-pressed={pinned}
                         onClick={() =>
                           patchPreferences({
@@ -263,10 +264,10 @@ export function Navigation({
               </details>
             ))}
             <details>
-              <summary>Кнопки на телефоне</summary>
+              <summary>{navRu.shortcuts}</summary>
               {shortcuts.map((key, index) => (
                 <label key={index}>
-                  Кнопка {index + 1}
+                  {navRu.shortcut} {index + 1}
                   <select
                     value={key}
                     onChange={(event) => {
@@ -292,7 +293,7 @@ export function Navigation({
                 className="plain"
                 onClick={() => patchPreferences({ mobileShortcuts: defaults })}
               >
-                Вернуть исходные кнопки
+                {navRu.reset}
               </button>
             </details>
           </div>
@@ -301,7 +302,7 @@ export function Navigation({
       {panel === 'quick' && add && (
         <Dialog close={close}>
           <div className="navigation-menu">
-            <h2>Что добавить?</h2>
+            <h2>{navRu.add}</h2>
             {(Object.keys(actions) as QuickAction[]).map((key) => (
               <button
                 type="button"

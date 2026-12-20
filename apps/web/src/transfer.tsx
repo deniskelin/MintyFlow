@@ -1,3 +1,4 @@
+import { navRu } from './navigation.ru';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
@@ -143,9 +144,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
               {ru.back}
             </button>
             {payment && !paymentTarget ? (
-              <p>
-                Нет доступного кредита в этом портфеле. Откройте «Все возможности» и выберите «Добавить кредит».
-              </p>
+              <p>{navRu.missingLoan}</p>
             ) : !editable ? (
               <p>{ru.twoAccounts}</p>
             ) : (

@@ -126,7 +126,11 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
   const candidates = proposed.map((row) => {
     const prev = old.find((r) => r.due === row.due);
     const group = prev?.group ?? randomUUID();
-    return { ...row, group };
+    return {
+      ...row,
+      group,
+      ...(prev?.prepaymentSource && row.pinned ? { prepaymentSource: prev.prepaymentSource } : {}),
+    };
   });
   const next = [...locked, ...candidates].sort((a, b) => a.due.localeCompare(b.due));
   const insert: ReturnType<typeof paymentLegs> = [];

@@ -1,3 +1,5 @@
+import { LoanPrepayment } from './loan-prepayment';
+import { prepaymentRu } from './loan-prepayment-ru';
 import { loanPlanRu as copy } from './loan-plan-ru';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import {
@@ -117,6 +119,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
   const [sourceId, source] = useState('');
   const [terms, conditions] = useState<unknown>();
   const [reason, note] = useState('');
+  const [prepay, setPrepay] = useState(false);
   const [entry, enter] = useState(false);
   const [edit, select] = useState<number>();
   const [review, compare] = useState<{ input: LoanProposal; impact: LoanImpact }>();
@@ -203,6 +206,22 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
         {error && <p role="alert">{error}</p>}
       </>
     );
+  if (prepay)
+    return (
+      <LoanPrepayment
+        portfolioId={item.id}
+        loanId={loan.id}
+        date={date}
+        sources={sources}
+        sourceId={sourceId}
+        close={() => setPrepay(false)}
+        done={() => {
+          setPrepay(false);
+          show(undefined);
+          reload();
+        }}
+      />
+    );
   if (entry)
     return (
       <Suspense fallback={<p>{copy.loading}</p>}>
@@ -261,6 +280,18 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
                 <button className="secondary" disabled={busy} onClick={() => enter(true)}>
                   {copy.terms}
                 </button>
+                {'annual' in plan.terms && plan.terms.annual && plan.terms.mode !== 'import' ? (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy || !sourceId || stale}
+                    onClick={() => setPrepay(true)}
+                  >
+                    {prepaymentRu.title}
+                  </button>
+                ) : (
+                  <p>{prepaymentRu.unavailable}</p>
+                )}
                 <label>
                   {copy.source}
                   <select value={sourceId} disabled={busy} onChange={(e) => source(e.target.value)}>

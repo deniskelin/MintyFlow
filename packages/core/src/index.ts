@@ -414,3 +414,4 @@ export function spendingRoom(
   return { own: room(low), withCredit: credit ? room(combined) : null, low, lowDate };
 }
 export * from './analytics.js';
+export * from './loan-prepayment.js';

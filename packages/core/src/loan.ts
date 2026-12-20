@@ -49,7 +49,7 @@ function factor(c: LoanContract, from: DateOnly, until: DateOnly) {
   accrue(until);
   return { rate, divisor: BigInt(base) * 10000n };
 }
-export function loanSchedule(c: LoanContract) {
+export function loanSchedule(c: LoanContract, recast?: { dates: readonly DateOnly[]; installment?: Kopeks }) {
   const validRate = (r: number) => Number.isSafeInteger(r) && r >= 0;
   if (c.principal <= 0n || !validRate(c.annual)) throw new RangeError('principal or rate');
   if ('months' in c && (!Number.isInteger(c.months) || c.months < 1 || c.months > 1200))
@@ -61,11 +61,12 @@ export function loanSchedule(c: LoanContract) {
   }
   let from = c.start;
   const dates =
-    c.method === 'CUSTOM'
+    recast?.dates ??
+    (c.method === 'CUSTOM'
       ? c.rows.map((r) => r.scheduled)
       : c.method === 'BULLET'
         ? [c.maturity]
-        : Array.from({ length: c.months }, (_, i) => monthly(c.firstDue, i));
+        : Array.from({ length: c.months }, (_, i) => monthly(c.firstDue, i)));
   if (!dates.length) throw new RangeError('empty schedule');
   const periods = dates.map((scheduled) => {
     if (parseDateOnly(scheduled) <= from) throw new RangeError('schedule order');
@@ -78,26 +79,36 @@ export function loanSchedule(c: LoanContract) {
   let debt: bigint = c.principal,
     weight = 0n,
     scale = 1n;
-  if (c.method === 'ANNUITY') {
+  if (c.method === 'ANNUITY' && !recast?.installment) {
     for (const { rate, divisor } of periods) {
       scale *= divisor;
       debt *= divisor + rate;
       weight = weight * (divisor + rate) + scale;
     }
   }
-  const amount = c.method === 'ANNUITY' ? round(debt, weight) : round(c.principal, BigInt(periods.length));
+  const amount =
+    recast?.installment ??
+    (c.method === 'ANNUITY' ? round(debt, weight) : round(c.principal, BigInt(periods.length)));
   let balance = c.principal;
-  return periods.map(({ scheduled, due, rate, divisor }, i) => {
-    const interest = c.rounding === 'DOWN' ? kopeks((balance * rate) / divisor) : round(balance * rate, divisor);
-    const principal =
-      c.method === 'CUSTOM'
-        ? c.rows[i]!.principal
-        : i === periods.length - 1
-          ? balance
-          : kopeks(c.method === 'ANNUITY' ? amount - interest : amount);
-    if (principal < 0n || principal > balance || (i === periods.length - 1 && principal !== balance))
-      throw new RangeError('principal allocation');
-    balance = kopeks(balance - principal);
-    return { due, scheduled, interest, payment: kopeks(principal + interest), principal, balance };
-  });
+  return periods
+    .map(({ scheduled, due, rate, divisor }, i) => {
+      const interest = c.rounding === 'DOWN' ? kopeks((balance * rate) / divisor) : round(balance * rate, divisor);
+      let principal =
+        c.method === 'CUSTOM'
+          ? c.rows[i]!.principal
+          : i === periods.length - 1
+            ? balance
+            : kopeks(c.method === 'ANNUITY' ? amount - interest : amount);
+      if (recast && balance > 0n) {
+        if (principal <= 0n) throw new RangeError('insufficient installment');
+        const available = recast.installment ? balance : kopeks(balance - BigInt(periods.length - i - 1));
+        if (principal > available) principal = available;
+      }
+      if (recast?.installment && !balance) principal = balance;
+      if (principal < 0n || principal > balance || (i === periods.length - 1 && principal !== balance))
+        throw new RangeError('principal allocation');
+      balance = kopeks(balance - principal);
+      return { due, scheduled, interest, payment: kopeks(principal + interest), principal, balance };
+    })
+    .filter((r) => !recast?.installment || r.principal > 0n);
 }

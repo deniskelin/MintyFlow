@@ -15,6 +15,8 @@ export const routeBaseline: string[] = [
   'GET /api/portfolios/:id/spending',
   'GET /api/portfolios/:portfolioId/goals',
   'GET /api/portfolios/:portfolioId/operations/history',
+  'POST /api/portfolios/:portfolioId/loans/:id/prepayment/preview',
+  'POST /api/portfolios/:portfolioId/loans/:id/prepayment/apply',
   'GET /api/portfolios/:portfolioId/loans/:id',
   'POST /api/portfolios/:portfolioId/loans/:id/preview',
   'POST /api/portfolios/:portfolioId/loans/:id/apply',

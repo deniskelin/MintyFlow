@@ -1,4 +1,8 @@
 import {
+  prepaymentReviewSchema,
+  type Prepayment,
+  type PrepaymentReview,
+  type PrepaymentApply,
   loanPlanSchema,
   loanImpactSchema,
   type LoanPlanView,
@@ -568,6 +572,20 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: snapshotCompareSchema,
       }),
 
+    previewPrepayment: (portfolioId: string, id: string, body: Prepayment) =>
+      request<PrepaymentReview>({
+        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/preview',
+        body,
+        schema: prepaymentReviewSchema,
+        conflict: 'operation',
+      }),
+    applyPrepayment: (portfolioId: string, id: string, body: PrepaymentApply) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/apply',
+        body,
+        schema: null,
+        conflict: 'operation',
+      }),
     loanPlan: (portfolioId: string, id: string) =>
       request<LoanPlanView>({ path: '/' + encode(portfolioId) + '/loans/' + encode(id), schema: loanPlanSchema }),
     previewLoan: (portfolioId: string, id: string, body: LoanProposal) =>

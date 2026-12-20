@@ -31,6 +31,25 @@
 4. Установите файлы из перечня от root, для shell-скриптов задайте режим 700. Сохраните `secrets/`, `releases/`, `admin.password`, архивы, ключи и файлы версий на месте. Повторите проверку суммы в рабочем каталоге. При ошибке верните прежний комплект.
 5. **Освободите блокировку** командой `flock -u 9 && exec 9>&-` или закройте оболочку. Только затем запустите `preflight` из GitHub Actions. Сервер захватывает ту же блокировку. Для повторной установки по тегу требуется версия с поддержкой проверки комплекта, начиная с 1.0.1.
 
+## Очистка образов MintyFlow
+
+На сервере systemd запускает `image-retention.sh --apply` после замены `current.env` и каждый час. Служба ждёт освобождения `deploy.lock` до двух минут. При занятой блокировке повтор произойдёт по таймеру. Установка отдельная, состав проверяемого комплекта деплоя не меняется.
+
+Скрипт сверяет `current.env` и `previous.env` с сохранёнными манифестами и проверяет локальное наличие образов API, web и migrate. Если любой комплект неполон, очистка прекращается. На новой установке дождитесь двух успешных релизов. Ссылки по дайджестам других версий этих трёх репозиториев удаляются без принуждения. Сохраняются образы контейнеров, включая остановленные. Тома, резервные копии и каталог releases не затрагиваются. Для отката проверьте совместимость схемы по разделу «Сбой обновления».
+
+Для установки передайте проверенные файлы из `infrastructure/production` в отдельный каталог на сервере и выполните от root из этого каталога
+
+```bash
+install -m 0700 image-retention.sh /opt/mintyflow-production/
+/opt/mintyflow-production/image-retention.sh --dry-run
+systemd-analyze verify mintyflow-image-retention.*
+install -m 0644 mintyflow-image-retention.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now mintyflow-image-retention.path mintyflow-image-retention.timer
+```
+
+Первый запуск таймера возможен сразу. Сначала проверьте список удаления в режиме просмотра. Результат доступен через `journalctl -u mintyflow-image-retention.service`. Для приостановки выполните `systemctl disable --now mintyflow-image-retention.path mintyflow-image-retention.timer`. Для проверки правил без обращения к Docker выполните в репозитории `bash infrastructure/production/image-retention.test.sh`.
+
 ## Мониторинг
 
 [Workflow «Мониторинг MintyFlow»](../.github/workflows/monitor.yml) запускается только вручную (`gh workflow run monitor.yml --repo deniskelin/MintyFlow --ref main`) и проверяет доступность сайта, срок TLS-сертификата, API, PostgreSQL и результат последнего выпуска и деплоя. При сбое шаг завершается с ошибкой, поэтому GitHub присылает уведомление владельцу; если задан секрет `MINTYFLOW_ALERT_WEBHOOK`, отправляется JSON-уведомление без секретов. Локально ту же проверку можно выполнить командой `mise run monitor` или `mise run production-status`. Расписание в GitHub Actions отключено, чтобы не запускать лишние job-ы; постоянный мониторинг обеспечивает серверный cron ниже.

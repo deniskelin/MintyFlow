@@ -1,0 +1,8 @@
+[Unit]
+Description=Check MintyFlow images after release activation
+
+[Path]
+PathChanged=/opt/mintyflow-production/current.env
+
+[Install]
+WantedBy=multi-user.target

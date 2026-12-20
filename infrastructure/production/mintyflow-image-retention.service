@@ -1,0 +1,13 @@
+[Unit]
+Description=Remove obsolete MintyFlow image references
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/mintyflow-production/image-retention.sh --apply
+TimeoutStartSec=10min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/mintyflow-production
+ProtectHome=yes
+PrivateTmp=yes

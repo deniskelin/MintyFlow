@@ -9,6 +9,7 @@ import {
   normalizeVersion,
   parseAssets,
   pngDimensions,
+  runSmoke,
   versionMatches,
 } from './smoke.mjs';
 
@@ -139,4 +140,17 @@ describe('smoke helpers', () => {
     });
     await assert.rejects(checkWeb(new URL(base)), /missing\.js.*HTTP 404/);
   });
+});
+
+test('required production smoke fails before network access if credentials are missing', async () => {
+  const saved = process.env.MINTYFLOW_SMOKE_PASSWORD;
+  delete process.env.MINTYFLOW_SMOKE_PASSWORD;
+  try {
+    await assert.rejects(
+      runSmoke({ profile: 'production', requireAuth: true, url: 'http://localhost', expectedVersion: '1.0.0' }),
+      /MINTYFLOW_SMOKE_PASSWORD/,
+    );
+  } finally {
+    if (saved !== undefined) process.env.MINTYFLOW_SMOKE_PASSWORD = saved;
+  }
 });

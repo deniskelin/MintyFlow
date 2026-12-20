@@ -54,20 +54,16 @@ systemctl enable --now mintyflow-image-retention.path mintyflow-image-retention.
 
 [Workflow «Мониторинг MintyFlow»](../.github/workflows/monitor.yml) запускается только вручную (`gh workflow run monitor.yml --repo deniskelin/MintyFlow --ref main`) и проверяет доступность сайта, срок TLS-сертификата, API, PostgreSQL и результат последнего выпуска и деплоя. При сбое шаг завершается с ошибкой, поэтому GitHub присылает уведомление владельцу; если задан секрет `MINTYFLOW_ALERT_WEBHOOK`, отправляется JSON-уведомление без секретов. Локально ту же проверку можно выполнить командой `mise run monitor` или `mise run production-status`. Расписание в GitHub Actions отключено, чтобы не запускать лишние job-ы; постоянный мониторинг обеспечивает серверный cron ниже.
 
-Для проверки диска, памяти, контейнера PostgreSQL, целостности `current.env` и свежести ежедневных копий на сервере установите `infrastructure/production/monitor.sh` в `/opt/mintyflow-production/monitor.sh` (файл не входит в `bundle.sh` и не меняет сумму серверного комплекта) и настройте cron по регламенту ниже.
+Для проверки диска, памяти, контейнера PostgreSQL, целостности `current.env` и свежести ежедневных копий на сервере установите `infrastructure/production/monitor.sh` в `/opt/mintyflow-production/monitor.sh` (файл не входит в `bundle.sh` и не меняет сумму серверного комплекта) и настройте таймер systemd по регламенту ниже.
 
 В `/etc/mintyflow-monitor.env` с правами `600` можно задать `MINTYFLOW_ALERT_WEBHOOK`, пороги `MINTYFLOW_MIN_DISK_GB`, `MINTYFLOW_MIN_MEM_MB`, `MINTYFLOW_CERT_MIN_DAYS`, `MINTYFLOW_BACKUP_MAX_AGE_HOURS` и `MINTYFLOW_PUBLIC_URL`. Состояние хранится в `monitor.state`: при первом сбое или изменении набора сбойных проверок уходит оповещение `failure`, при восстановлении — `recovery`, повтор того же сбоя не дублирует сообщение. В уведомление попадают только имена проверок и обезличенные сообщения без паролей, токенов, адресов и финансовых данных. Сценарий сбоя, восстановления и отсутствия секретов в оповещении проверяется командой `bash infrastructure/production/monitor.test.sh`.
 
 #### Регламент установки серверного монитора
 
-1. На рабочей машине из проверенного коммита передайте только `infrastructure/production/monitor.sh` во временный закрытый каталог на сервере (например, `scp infrastructure/production/monitor.sh root@fiiiiig.mooo.com:/root/monitor.sh.new`). Сверьте `sha256sum` файла с локальным.
-2. На сервере от root выполните `install -o root -g root -m 0700 /root/monitor.sh.new /opt/mintyflow-production/monitor.sh` и удалите временную копию. Скрипт не входит в `bundle.sh` и не меняет проверяемую сумму комплекта деплоя.
-3. Создайте `/etc/mintyflow-monitor.env` с правами `0600` и укажите `MINTYFLOW_ALERT_WEBHOOK` (если используется) и пороги. Проверьте запуск без записи боевого состояния: `MINTYFLOW_MONITOR_STATE=/tmp/mintyflow-monitor.state bash /opt/mintyflow-production/monitor.sh`; затем удалите временный state-файл.
-4. Установите `/etc/cron.d/mintyflow-monitor` с запуском от root каждые 15 минут и проверьте журнал после первого запуска:
-   ```cron
-   */15 * * * * root . /etc/mintyflow-monitor.env && /opt/mintyflow-production/monitor.sh >>/var/log/mintyflow-monitor.log 2>&1
-   ```
-5. При обновлении `monitor.sh` повторите шаги 1–3 и убедитесь, что `monitor.state` остаётся на месте, чтобы не потерять состояние для оповещения о восстановлении.
+1. Передайте из проверенного коммита файлы `monitor.sh`, `mintyflow-monitor.service` и `mintyflow-monitor.timer` из `infrastructure/production` в отдельный закрытый каталог сервера. Сверьте контрольные суммы.
+2. Установите скрипт от root с режимом 0700 в `/opt/mintyflow-production/`, оба файла systemd с режимом 0644 в `/etc/systemd/system/`.
+3. В `/etc/mintyflow-monitor.env` с режимом 0600 задайте `MINTYFLOW_TELEGRAM_CHAT_ID` личного чата администратора и `MINTYFLOW_MIN_DISK_GB=8`. Токен читается из `secrets/telegram/token`. Если чат отвязан или меняется администратор, обновите получателя. Вместо Telegram можно настроить webhook. Неудачная отправка повторяется при следующей проверке.
+4. Выполните `systemctl daemon-reload` и `systemctl enable --now mintyflow-monitor.timer`. Проверки запускаются каждые пять минут. Не дублируйте запуск в cron. Проверьте `journalctl -u mintyflow-monitor.service`. При обновлении сохраните `monitor.state`.
 
 #### Изолированная учётная запись для проверки продакшена
 

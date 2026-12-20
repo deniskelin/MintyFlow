@@ -44,7 +44,7 @@ check_tls() {
   fi
   local host
   host=$(printf '%s' "$public_url" | sed -E 's#^https://([^/:]+).*#\1#')
-  if printf '' | openssl s_client -servername "$host" -verify_hostname "$host" -connect "$host:443" -verify_return_error 2>/dev/null |
+  if printf '' | timeout 15 openssl s_client -servername "$host" -verify_hostname "$host" -connect "$host:443" -verify_return_error 2>/dev/null |
     openssl x509 -noout -checkend "$((min_cert_days * 86400))" >/dev/null 2>&1; then
     ok tls "сертификат действителен не менее $min_cert_days дн."
   else
@@ -182,14 +182,32 @@ notification_status=${notification:-$status}
 payload=$(printf '{"service":"mintyflow","environment":"production","status":"%s","timestamp":"%s","failed":[%s],"messages":[%s]}' \
   "$notification_status" "$timestamp" "$failed_json" "$messages_json")
 
+send_telegram() {
+  local token text
+  token=$(cat "${MINTYFLOW_TELEGRAM_TOKEN_FILE:-$dir/secrets/telegram/token}") || return 1
+  [[ "$token" =~ ^[0-9]+:[a-zA-Z0-9_-]+$ && "$chat" =~ ^[1-9][0-9]*$ ]] || return 1
+  text="MintyFlow · продакшен: восстановлено"
+  if [[ "$notification" == failure ]]; then
+    text="MintyFlow · продакшен: $current_failed"
+    for detail in "${details[@]}"; do text+=$'\n'"$detail"; done
+  fi
+  printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" |
+    curl -q -fs --max-time 12 --config - --data-urlencode "chat_id=$chat" --data-urlencode "text=$text" |
+    grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'
+}
+chat=${MINTYFLOW_TELEGRAM_CHAT_ID:-}
 notification_failed=0
 if [[ -n "$notification" ]]; then
+  if [[ -n "$chat" ]] && ! send_telegram; then
+    echo 'Не удалось отправить оповещение в Telegram.' >&2
+    notification_failed=1
+  fi
   if [[ -n "$webhook" ]]; then
     if ! curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' --data "$payload" "$webhook" >/dev/null; then
       echo 'Не удалось отправить оповещение в webhook.' >&2
       notification_failed=1
     fi
-  else
+  elif [[ -z "$chat" ]]; then
     echo 'Webhook оповещений не настроен.' >&2
   fi
   echo "Оповещение: $notification"

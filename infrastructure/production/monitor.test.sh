@@ -9,6 +9,14 @@ mkdir -p "$work/bin" "$work/prod/releases/v1.3.0" "$work/prod/backups"
 
 cat >"$work/bin/curl" <<'SH'
 #!/bin/bash
+if [[ "$*" == *"--config -"* ]]; then
+  [[ "$*" != *secret_value* ]] || exit 1
+  grep -q 'bot123:secret_value/sendMessage' || exit 1
+  [[ ${MOCK_SEND_FAIL:-0} == 0 ]] || exit 1
+  echo "$*" >>"$MOCK_TELEGRAM_LOG"
+  echo '{"ok":true}'
+  exit 0
+fi
 if [[ " $* " == *" -X POST "* ]]; then
   while (($#)); do
     if [[ "$1" == --data ]]; then printf '%s\n' "$2" >>"$MOCK_WEBHOOK_LOG"; fi
@@ -80,3 +88,23 @@ grep -q '^status=ok' "$work/state"
 grep -q '"status":"recovery"' "$work/webhook.log"
 test "$(wc -l <"$work/webhook.log")" -eq 2
 echo 'Мониторинг, оповещение о сбое и восстановлении проверены без утечки секретов.'
+
+unset MINTYFLOW_ALERT_WEBHOOK
+export MINTYFLOW_TELEGRAM_CHAT_ID=12345678
+export MINTYFLOW_TELEGRAM_TOKEN_FILE="$work/token"
+export MOCK_TELEGRAM_LOG="$work/telegram.log"
+echo '123:secret_value' > "$work/token"
+export MINTYFLOW_MIN_DISK_GB=1 MINTYFLOW_MIN_MEM_MB=1
+mv "$work/prod/backups/daily-$now.age.keys" "$work/saved"
+if MOCK_SEND_FAIL=1 bash "$monitor" >"$work/send.out" 2>&1; then exit 1; fi
+grep -q '^status=ok' "$work/state"
+for i in 1 2; do
+  if bash "$monitor" >>"$work/send.out" 2>&1; then exit 1; fi
+done
+mv "$work/saved" "$work/prod/backups/daily-$now.age.keys"
+bash "$monitor" >>"$work/send.out" 2>&1
+test "$(grep -c "^.*--config " "$work/telegram.log")" -eq 2
+grep -q backup "$work/telegram.log"
+grep -q восстановлено "$work/telegram.log"
+if grep -Eq 'secret_value|12345678' "$work/send.out"; then exit 1; fi
+echo 'Telegram delivery, retry and recovery passed'

@@ -1309,7 +1309,7 @@ export const ru = {
   appModeBrowser: 'Браузер',
   appOfflineMode: 'Офлайн-режим',
   appOfflineOn: 'Включён',
-  appOfflineOff: 'Не включён',
+  appOfflineOff: 'Выключен',
   appQueue: 'Очередь синхронизации',
   appBuild: 'Сборка интерфейса',
   appLastCheck: 'Последняя проверка',

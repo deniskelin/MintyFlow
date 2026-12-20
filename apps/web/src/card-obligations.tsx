@@ -1,0 +1,115 @@
+import { cardRu as text } from './card-ru';
+import { useState } from 'react';
+import type { Account, CreditReport } from '@mintyflow/contracts';
+import type { Portfolio } from './workspace';
+import { TransferForm } from './transfer';
+import { rubles } from './finance';
+import { ru } from './ru';
+import { today } from './timezone';
+import { availableCredit } from './card-summary';
+
+const label = (date: string) => date.split('-').reverse().join('.');
+type Props = {
+  item: Portfolio;
+  card: Account;
+  report: CreditReport;
+  reload: () => void;
+  busy: boolean;
+  offer: (card: Account, bill: { due: string; amount: string }) => void;
+};
+
+export function CardObligations({ item, card, report, reload, busy, offer }: Props) {
+  const [pay, setPay] = useState(false);
+  const policy = card.credit!;
+  const open = report.bills.filter((b) => BigInt(b.amount) > BigInt(b.paid));
+  const first = open[0];
+  const source = item.accounts.find((a) => a.id === policy.source && !a.archivedOn);
+  const close = () => setPay(false);
+  const editable = !item.archived && item.role !== 'VIEWER';
+  return (
+    <>
+      <p>
+        {text.debt} {rubles(report.debt)} · {text.available} {rubles(String(availableCredit({ ...card, report })))}
+      </p>
+      <p>
+        {text.minimum} {rubles(report.minimum)}
+        {(policy.paymentDue || first) && ' ' + text.until + ' ' + label(policy.paymentDue || first!.due)}
+      </p>
+      {open.map((bill, index) => {
+        const due = BigInt(bill.amount) - BigInt(bill.paid);
+        const auto = policy.planning === 'AUTO' ? BigInt(bill.remaining) : 0n;
+        const gap = due - BigInt(bill.covered) - auto;
+        return (
+          <div className="card-obligation" key={bill.due}>
+            <strong>
+              {text.deadline} · {label(bill.due)}
+            </strong>
+            <p>
+              {text.grace} {rubles(String(due))}
+            </p>
+            {index > 0 && (
+              <p>
+                {text.minimum}{' '}
+                {rubles(
+                  String(BigInt(bill.minimum) > BigInt(bill.paid) ? BigInt(bill.minimum) - BigInt(bill.paid) : 0n),
+                )}
+              </p>
+            )}
+            <p>
+              {text.gap} {rubles(String(gap > 0n ? gap : 0n))}
+            </p>
+            <details>
+              <summary>{text.plan}</summary>
+              <p>
+                {ru.cardPaid} · {rubles(bill.paid)}
+                <br />
+                {ru.cardCovered} · {rubles(bill.covered)}
+                <br />
+                {policy.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(bill.remaining)}
+              </p>
+              {editable && policy.planning === 'OFFER' && bill.remaining !== '0' && (
+                <button disabled={busy} onClick={() => offer(card, { due: bill.due, amount: bill.remaining })}>
+                  {ru.cardOffer}
+                </button>
+              )}
+            </details>
+          </div>
+        );
+      })}
+      {editable && (first || BigInt(report.debt) > 0n) && (
+        <div>
+          <button className="secondary" onClick={() => setPay(true)}>
+            {text.repay}
+          </button>
+        </div>
+      )}
+      {pay && (
+        <TransferForm
+          payment
+          portfolios={[item]}
+          initial={item.id}
+          date={today()}
+          seed={{
+            kind: 'TRANSFER_IN',
+            name: '',
+            accountId: card.id,
+            categoryId: null,
+            comment: '',
+            tags: [],
+            splits: [],
+            from: source?.id,
+            to: card.id,
+            amount: first ? String(BigInt(first.amount) - BigInt(first.paid)) : report.debt,
+          }}
+          close={close}
+          back={close}
+          copy={close}
+          saved={() => {
+            close();
+            reload();
+          }}
+        />
+      )}
+    </>
+  );
+}

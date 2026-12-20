@@ -1,3 +1,4 @@
+import { loanPlanSchema, loanProposalSchema, loanImpactSchema, loanApplySchema } from './loan-plan.js';
 import { z } from 'zod';
 import {
   acceptInputSchema,
@@ -420,6 +421,14 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     query: analyticsQuerySchema,
     response: analyticsReportSchema,
   },
+  { method: 'GET', path: '/api/portfolios/:portfolioId/loans/:id', response: loanPlanSchema },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/loans/:id/preview',
+    body: loanProposalSchema,
+    response: loanImpactSchema,
+  },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/loans/:id/apply', body: loanApplySchema },
   {
     method: 'GET',
     path: '/api/portfolios/:portfolioId/scenarios',

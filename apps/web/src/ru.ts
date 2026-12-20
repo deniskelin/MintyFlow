@@ -1,5 +1,6 @@
 export const ru = {
   formOptions: 'Дополнительные параметры',
+  hideLoanPlans: 'Скрыть плановые платежи по займам',
   entityActions: 'Действия',
   fileImport: 'Импорт',
   fileExport: 'Экспорт',
@@ -1646,6 +1647,7 @@ export const ru = {
       'member.leave': 'Выход из портфеля',
       'snapshot.create': 'Создание снимка плана',
       'snapshot.remove': 'Удаление снимка плана',
+      'loan.plan': 'Изменение графика займа',
       'scenario.create': 'Создание сценария',
       'scenario.update': 'Изменение сценария',
       'scenario.remove': 'Удаление сценария',

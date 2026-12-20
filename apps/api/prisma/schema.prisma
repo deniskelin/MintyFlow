@@ -266,6 +266,7 @@ model TypeRule {
 }
 
 model Account {
+  loanPlan LoanPlan?
   credit Json?
   creditRevision Int @default(0)
   statements Json @default("[]")
@@ -601,4 +602,28 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+model LoanPlan {
+  accountId String @id @db.Uuid
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  sourceId String @db.Uuid
+  through String @db.Char(10)
+  revision Int
+  rows Json
+  terms Json
+  history LoanRevision[]
+  @@index([through])
+}
+
+model LoanRevision {
+  accountId String @db.Uuid
+  plan LoanPlan @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  revision Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  sourceId String @db.Uuid
+  rows Json
+  terms Json
+  reason String
+  @@id([accountId, revision])
 }

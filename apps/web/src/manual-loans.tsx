@@ -1,3 +1,4 @@
+import { LoanPlan } from './loan-plan';
 import { useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { portfolioClient } from './portfolio-client';
@@ -28,6 +29,7 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
               {loan.name} · {issued ? ru.lent : ru.owe} ·{' '}
               {rubles(String(issued ? BigInt(loan.balance) : -BigInt(loan.balance)))}
             </strong>
+            {!issued && <LoanPlan {...props} loan={loan} />}
             {issued &&
               plans.map((plan) => (
                 <p key={plan.id} role="status">

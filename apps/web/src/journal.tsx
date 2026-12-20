@@ -739,6 +739,7 @@ export function Journal({
   resetPeriod: () => void;
 }) {
   const [id, select] = useState(initial);
+  const [hideLoanPlans, hideLoans] = useState(false);
   const [forecast, setForecast] = useState(initialPage === 'forecast');
   const journalDefault = singleMonth(date);
   const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
@@ -775,6 +776,7 @@ export function Journal({
   const choices = [...new Map(rows.flatMap((r) => r.tags).map((t) => [t.toLowerCase(), t])).values()].sort();
   const activeTag = choices.includes(tag) ? tag : '';
   const visible = rows.filter((row) => {
+    if (hideLoanPlans && !row.actual && row.transfer === 'LOAN_PAYMENT') return false;
     if (activeTag && !row.tags.some((t) => t.toLowerCase() === activeTag.toLowerCase())) return false;
     if (filter !== 'all' && row.actual !== (filter === 'done')) return false;
     const p = map.get(row.portfolioId)!;
@@ -902,6 +904,12 @@ export function Journal({
                 </small>
               </div>
               <div className="journal-tools">
+                {allRows.some((r) => r.transfer === 'LOAN_PAYMENT' && !r.actual) && (
+                  <label className="toggle">
+                    <input type="checkbox" checked={hideLoanPlans} onChange={(e) => hideLoans(e.target.checked)} />
+                    {ru.hideLoanPlans}
+                  </label>
+                )}
                 <Exchange portfolios={data.portfolios} {...{ scope, month: date.slice(0, 7), reload }} />
                 {single && (
                   <button

@@ -1,5 +1,5 @@
-import { Navigation, Icon, type Section, type QuickAction } from './navigation';
-import { useDestination } from './navigation-context';
+import { actions, Navigation, Icon, type Section, type QuickAction } from './navigation';
+import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -587,6 +587,60 @@ function WorkspaceSidebar({
     </div>
   );
 }
+export function HomeActions({
+  scope,
+  data,
+  date,
+  reload,
+}: {
+  scope: Portfolio[];
+  data: Data;
+  date: string;
+  reload: () => void;
+}) {
+  const { open } = useNavigation();
+  const [draft, edit] = useState<Draft>();
+  const writable = scope.find(canWrite);
+  if (!writable) return null;
+  const empty = !scope.some((p) =>
+    p.accounts.some((a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn)),
+  );
+  return (
+    <section className="daily-actions" aria-label={ru.dailyActions}>
+      {empty && (
+        <>
+          <small>{ru.emptyBalance}</small>
+          <button onClick={() => open('newAccount', writable.id)}>{ru.addAccount}</button>
+        </>
+      )}
+      {(['EXPENSE', 'INCOME', 'transfer'] as const).map((action) => (
+        <button
+          key={action}
+          className="secondary"
+          aria-label={ru.quickEntry + ' ' + actions[action]}
+          onClick={() => edit({ portfolioId: writable.id, action })}
+        >
+          {actions[action]}
+        </button>
+      ))}
+      {draft && (
+        <OperationForm
+          draft={draft}
+          portfolios={scope}
+          all={data.portfolios}
+          date={date}
+          copy={(seed) => edit({ ...draft, seed })}
+          close={() => edit(undefined)}
+          saved={() => {
+            edit(undefined);
+            reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 export function PortfolioNavigation({
   data,
   analytics,

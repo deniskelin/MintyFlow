@@ -144,7 +144,7 @@ export const portfolioSelection = () =>
         user: { select: { email: true, telegramAccount: { select: { username: true } } } },
       },
     },
-    _count: { select: { invites: { where: { expiresAt: { gt: new Date() } } } } },
+    _count: { select: { goals: true, invites: { where: { expiresAt: { gt: new Date() } } } } },
     id: true,
     name: true,
     color: true,
@@ -198,6 +198,7 @@ export function presentPortfolio(
       operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),
     })),
     ...balances(types, date, operations, today, coreEnvelopes(envelopes)),
+    hasGoals: _count.goals > 0,
     envelopes: envelopes.map(presentEnvelope),
     templates: templates.map((template) => ({
       ...template,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.1](https://github.com/deniskelin/MintyFlow/compare/v1.17.0...v1.17.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ops:** защитить деплой от нехватки места и включить мониторинг и финансовые проверки ([#271](https://github.com/deniskelin/MintyFlow/issues/271)) ([ae22873](https://github.com/deniskelin/MintyFlow/commit/ae2287369112de69e03f79a705c3071d73cad30f))
+
 ## [1.17.0](https://github.com/deniskelin/MintyFlow/compare/v1.16.0...v1.17.0) (2026-12-20)
 
 

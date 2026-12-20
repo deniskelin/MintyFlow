@@ -1,0 +1,26 @@
+.demo {
+  overflow-wrap: anywhere;
+}
+.demo article {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.demo-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.demo button {
+  margin-top: 8px;
+}
+.demo select {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}

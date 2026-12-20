@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { DemoLauncher } from './demo';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
 import { Locked } from './devices';
 import { Workspace } from './workspace';
@@ -226,7 +227,7 @@ function Credentials({
         </button>
       </form>
     );
-  return (
+  const credentials = (
     <form onSubmit={submit}>
       <h1>{register ? (invite ? ru.acceptSignup : ru.setup) : ru.loginTitle}</h1>
       {invite && (
@@ -313,6 +314,12 @@ function Credentials({
         </button>
       )}
     </form>
+  );
+  return (
+    <>
+      {credentials}
+      {!factor && <DemoLauncher disabled={busy} />}
+    </>
   );
 }
 

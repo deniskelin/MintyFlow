@@ -3,9 +3,9 @@ import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
 import { CredentialsForm } from './credentials-form';
 import { ActivityLog, AdminPanel } from './admin';
+import { AppInfo } from './app-info';
 import { DangerZone } from './danger-zone';
 import { Devices } from './devices';
-import { useInstall } from './install';
 import { ru } from './ru';
 import { Security } from './security';
 import { TelegramSettingsPanel } from './telegram';
@@ -140,7 +140,6 @@ export function Settings({
   logout,
   onClose,
   onDeleted,
-  children,
 }: {
   user: SettingsUser;
   initialSection?: Section | undefined;
@@ -152,9 +151,7 @@ export function Settings({
   logout: () => Promise<void>;
   onClose: () => void;
   onDeleted: () => Promise<void> | void;
-  children: ReactNode;
 }) {
-  const install = useInstall();
   const [section, setSection] = useState<Section | null>(
     () => initialSection ?? (mobileLayout() ? null : 'account'),
   );
@@ -230,8 +227,7 @@ export function Settings({
     content = (
       <section className="security settings-app">
         <h1>{ru.settingsApp}</h1>
-        {install}
-        {children}
+        <AppInfo timezone={user.timezone} />
       </section>
     );
   } else if (section === 'activity') {

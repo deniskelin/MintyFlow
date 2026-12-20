@@ -1,59 +1,10 @@
-import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ru } from './ru';
 import { Access } from './access';
 import { captureTelegramWebApp, TelegramWebAppBoot } from './telegram';
-import { parseResponse } from './api';
-import { healthStatusSchema } from './contracts';
 import '../../../docs/design/theme.css';
 import './style.css';
 import './workspace.css';
-
-type Status = 'checking' | 'online' | 'api-down' | 'db-down';
-
-async function getStatus(): Promise<Status> {
-  try {
-    const response = await fetch('/api/health', { signal: AbortSignal.timeout(5000) });
-    const result = await parseResponse(response, healthStatusSchema);
-    if (response.status === 503 && result.database === 'error') return 'db-down';
-    return response.ok && result.status === 'ok' && result.database === 'ok' ? 'online' : 'api-down';
-  } catch {
-    return 'api-down';
-  }
-}
-
-function SystemStatus() {
-  const [status, setStatus] = useState<Status>('checking');
-  const busy = status === 'checking';
-  const online = status === 'online';
-  useEffect(() => {
-    if (busy) void getStatus().then(setStatus);
-  }, [busy]);
-  const services = [
-    [ru.client, ru.ready],
-    [ru.api, busy ? '…' : status === 'api-down' ? ru.down : ru.ready],
-    [ru.database, busy ? '…' : online ? ru.ready : status === 'db-down' ? ru.down : ru.unknown],
-  ];
-  return (
-    <section className="services">
-      <h2>{ru.heading}</h2>
-      <p role="status" className={online || busy ? 'success' : 'error'}>
-        {busy ? ru.checking : online ? ru.online : ru.offline}
-      </p>
-      <dl>
-        {services.map(([label, state]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd className={state === ru.down ? 'error' : ''}>{state}</dd>
-          </div>
-        ))}
-      </dl>
-      <button className="secondary" disabled={busy} onClick={() => setStatus('checking')}>
-        {ru.retry}
-      </button>
-    </section>
-  );
-}
 
 function App() {
   return (
@@ -93,9 +44,7 @@ function App() {
         </svg>
       </header>
       <div className="panel">
-        <Access>
-          <SystemStatus />
-        </Access>
+        <Access />
       </div>
     </main>
   );

@@ -1,18 +1,33 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { defineConfig } from 'vite';
+
+const buildPlaceholder = '__MINTYFLOW_BUILD__';
+const version = readFileSync(new URL('../../version.txt', import.meta.url), 'utf8').trim();
 
 // В кэш попадают только файлы оболочки из конкретной сборки Vite.
-export default {
+export default defineConfig(({ command }) => ({
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __APP_BUILD__: JSON.stringify(command === 'build' ? buildPlaceholder : 'dev'),
+  },
   plugins: [
     {
       name: 'mintyflow-shell',
       apply: 'build',
       closeBundle() {
         const assets = readdirSync('dist/assets').map((file) => '/assets/' + file);
-        const version = createHash('sha256').update(readFileSync('dist/index.html')).digest('hex');
-        const config = JSON.stringify({ version, assets });
+        const shellVersion = createHash('sha256').update(readFileSync('dist/index.html')).digest('hex');
+        const build = shellVersion.slice(0, 8);
+        for (const file of readdirSync('dist/assets')) {
+          if (!file.endsWith('.js')) continue;
+          const path = 'dist/assets/' + file;
+          const source = readFileSync(path, 'utf8');
+          if (source.includes(buildPlaceholder)) writeFileSync(path, source.replaceAll(buildPlaceholder, build));
+        }
+        const config = JSON.stringify({ version: shellVersion, assets });
         writeFileSync('dist/sw.js', 'const shell = ' + config + ';\n' + readFileSync('sw.js', 'utf8'));
       },
     },
   ],
-};
+}));

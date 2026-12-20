@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
 import { Locked } from './devices';
@@ -316,7 +316,7 @@ function Credentials({
   );
 }
 
-export function Access({ children }: { children: ReactNode }) {
+export function Access() {
   const readInvite = () => /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] ?? '';
   const [invite, setInvite] = useState(readInvite);
   useEffect(() => {
@@ -713,9 +713,7 @@ export function Access({ children }: { children: ReactNode }) {
             setSettingsSection(undefined);
           }}
           onDeleted={accountDeleted}
-        >
-          {children}
-        </Settings>
+        />
       ) : (
         <Workspace
           openSettings={(section) => {

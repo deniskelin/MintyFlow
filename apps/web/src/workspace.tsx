@@ -13,6 +13,7 @@ import { Goals } from './goals';
 import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
+import { HomeContext } from './home-context';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
 
@@ -237,7 +238,11 @@ type WorkspaceProps = { invite: string; viewerId: string; offline?: boolean };
 export function Workspace(props: WorkspaceProps) {
   const home = useHome(props.viewerId, props.offline);
   if (!home.ready) return null;
-  return <WorkspaceContent {...props} home={home} />;
+  return (
+    <HomeContext value={home}>
+      <WorkspaceContent {...props} home={home} />
+    </HomeContext>
+  );
 }
 function WorkspaceContent({ invite, viewerId, home }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();

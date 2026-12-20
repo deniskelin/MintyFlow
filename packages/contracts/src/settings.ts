@@ -90,6 +90,29 @@ const layout = z.strictObject({
   wide: widgets,
 });
 const name = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/);
+export const loanConditionsSchema = z.strictObject({
+  method: z.enum(['ANNUITY', 'DIFFERENTIAL', 'BULLET']),
+  annual: z.string().regex(/^(?:[0-9]{1,6}(?:[,.][0-9]{1,2})?)?$/),
+  basis: z.enum(['360', '365', 'ACTUAL']),
+  weekend: z.enum(['KEEP', 'NEXT', 'PREVIOUS', 'NEAREST']),
+  rounding: z.enum(['HALF_UP', 'DOWN']),
+});
+export const loanTemplateSchema = loanConditionsSchema.extend({ name: z.string().trim().min(1).max(64) });
+export type LoanConditions = z.infer<typeof loanConditionsSchema>;
+export type LoanTemplate = z.infer<typeof loanTemplateSchema>;
+export const loanDraftSchema = loanConditionsSchema.extend({
+  mode: z.enum(['quick', 'detail', 'import']),
+  start: z.string(),
+  amount: z.string(),
+  firstDue: z.string(),
+  months: z.string(),
+  payment: z.string(),
+  original: z.string(),
+  issued: z.string(),
+  history: z.string().max(80000),
+  rates: z.string().max(20000),
+});
+export type LoanDraft = z.infer<typeof loanDraftSchema>;
 export const preferencesSchema = z.strictObject({
   theme: z.enum(['system', 'light', 'dark']).optional(),
   density: z.enum(['normal', 'compact', 'roomy']).optional(),
@@ -101,6 +124,7 @@ export const preferencesSchema = z.strictObject({
   favorites: z.array(name).max(64).optional(),
   visibility: z.record(name, z.enum(['auto', 'show', 'hide'])).optional(),
   dismissedHints: z.array(name).max(256).optional(),
+  loanTemplates: z.array(loanTemplateSchema).max(64).optional(),
 });
 export const preferencesInputSchema = z.strictObject({
   userId: idSchema,

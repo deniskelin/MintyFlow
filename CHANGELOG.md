@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.2](https://github.com/deniskelin/MintyFlow/compare/v1.17.1...v1.17.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **web:** показать версию сервера и сведения о системе в настройках ([#273](https://github.com/deniskelin/MintyFlow/issues/273)) ([e52bd89](https://github.com/deniskelin/MintyFlow/commit/e52bd89f04cb719331751c1722184df4aa8b136e))
+
 ## [1.17.1](https://github.com/deniskelin/MintyFlow/compare/v1.17.0...v1.17.1) (2026-12-20)
 
 

@@ -14,6 +14,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { loanDraftSchema } from '@mintyflow/contracts';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
 import { Access, AuthGuard, nameOf } from './access.js';
@@ -345,7 +346,7 @@ export class PortfoliosController {
     const { user } = await this.access.require(cookie);
     const todayDate = dateOnly(today);
     const day = date === undefined ? todayDate : dateOnly(date);
-    const { portfolios, trash, reports } = await this.db.$transaction(
+    const { portfolios, trash, reports, plans } = await this.db.$transaction(
       async (tx) => {
         const [portfolios, trash] = await Promise.all([
           tx.portfolio.findMany({
@@ -359,7 +360,15 @@ export class PortfoliosController {
             orderBy: { purgeAt: 'asc' },
           }),
         ]);
-        return { portfolios, trash, reports: await CreditReport.reports(tx, user.id) };
+        const plans = await tx.loanPlan.findMany({
+          where: { account: { type: { portfolioId: { in: portfolios.map((p) => p.id) } } } },
+          select: {
+            accountId: true,
+            terms: true,
+            account: { select: { type: { select: { portfolioId: true } } } },
+          },
+        });
+        return { portfolios, trash, plans, reports: await CreditReport.reports(tx, user.id) };
       },
       { isolationLevel: 'RepeatableRead', timeout: 20000 },
     );
@@ -381,6 +390,17 @@ export class PortfoliosController {
       selection: active.map((p) => p.id),
       portfolios: portfolios.map((row) => ({
         ...presentPortfolio(row, user.id, day, todayDate),
+        loanRules: Object.fromEntries(
+          plans
+            .filter((p) => p.account.type.portfolioId === row.id)
+            .map((p) => {
+              const terms = loanDraftSchema.safeParse(p.terms).data;
+              return [
+                p.accountId,
+                { priority: terms?.priority, flatPenalty: terms?.flatPenalty, dailyPenalty: terms?.dailyPenalty },
+              ];
+            }),
+        ),
         credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
       })),
     };

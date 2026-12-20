@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   HttpCode,
@@ -11,7 +12,9 @@ import {
 } from '@nestjs/common';
 import { CreditReport } from './credit/index.js';
 import { randomUUID } from 'node:crypto';
-import { feeAmount, signed, kopeks } from '@mintyflow/core';
+import { loanDraftSchema } from '@mintyflow/contracts';
+import { progressOf } from './core-adapters.js';
+import { distributeLoan, loanProgress, feeAmount, signed, kopeks } from '@mintyflow/core';
 import { AuthGuard } from './access.js';
 import { dateOnly } from './accounts.js';
 import { accessible, writable } from './portfolio-access.js';
@@ -159,12 +162,117 @@ export class TransfersController {
   }
 }
 
-type TransferSettlementInput = RemainderInput & {
-  cancelRemainder?: boolean | undefined;
-  from?: string | null | undefined;
-  allowNegative?: boolean | undefined;
-};
+type TransferSettlementInput = RemainderInput &
+  Pick<TransferConfirmInput, 'allocation' | 'bankPenalty'> & {
+    cancelRemainder?: boolean | undefined;
+    from?: string | null | undefined;
+    allowNegative?: boolean | undefined;
+  };
 
+type SettlementLeg = Prisma.OperationGetPayload<{ include: { payments: true } }>;
+async function settleLoan(
+  tx: Prisma.TransactionClient,
+  rows: SettlementLeg[],
+  body: TransferSettlementInput,
+  authorId: string,
+  date: string,
+  value: bigint,
+) {
+  const out = rows.find((r) => r.kind === 'TRANSFER_OUT')!,
+    incoming = rows.find((r) => r.kind === 'TRANSFER_IN')!;
+  const group = out.group!;
+  const progress = loanProgress(rows);
+  if (
+    rows.some((r) => r.cancelled) ||
+    !progress.outstanding ||
+    String(progress.paid) !== (body.expectedPaid ?? '0')
+  )
+    throw new ConflictException();
+  if (body.cancelRemainder) {
+    await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
+    return;
+  }
+  const source = body.from || out.accountId!;
+  if (
+    source !== out.accountId &&
+    !(await tx.account.findFirst({ where: { id: source, type: { portfolioId: out.portfolioId } } }))
+  )
+    throw new NotFoundException();
+  let fee = rows.find((r) => r.kind === 'FEE');
+  if (body.bankPenalty !== undefined) {
+    const charge = optional(body.bankPenalty);
+    if (date <= out.due || out.loanPenalty != null) throw new ConflictException();
+    await tx.operation.update({ where: { id: out.id }, data: { loanPenalty: String(charge) } });
+    if (charge) {
+      if (fee) {
+        fee.amount += charge;
+        fee.closed = false;
+        await tx.operation.update({ where: { id: fee.id }, data: { amount: fee.amount, closed: false } });
+      } else {
+        fee = await tx.operation.create({
+          data: {
+            group,
+            portfolioId: out.portfolioId,
+            accountId: out.accountId,
+            transfer: 'LOAN_PAYMENT',
+            kind: 'FEE',
+            authorId,
+            amount: charge,
+            due: out.due,
+            planned: out.planned,
+            position: out.position,
+            name: '',
+            comment: '',
+          },
+          include: { payments: true },
+        });
+        rows.push(fee);
+      }
+    }
+  }
+  const interest = rows.find((r) => r.kind === 'INTEREST');
+  const debt = {
+    principal: progressOf(out).outstanding,
+    interest: interest ? progressOf(interest).outstanding : 0n,
+    fee: fee ? progressOf(fee).outstanding : 0n,
+  };
+  const plan = await tx.loanPlan.findUnique({ where: { accountId: incoming.accountId! }, select: { terms: true } });
+  const priority = loanDraftSchema.safeParse(plan?.terms).data?.priority;
+  const a = body.allocation;
+  const manual = a
+    ? { principal: optional(a.principal), fee: optional(a.fee), interest: optional(a.interest) }
+    : undefined;
+  let allocation;
+  try {
+    allocation = distributeLoan(debt, value, priority, manual);
+  } catch {
+    throw new BadRequestException();
+  }
+  const { principal, interest: paidInterest, fee: paidFee } = allocation;
+  const legs = rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    accountId: r.kind === 'TRANSFER_IN' || r.accountId !== out.accountId ? r.accountId! : source,
+    amount: r.kind === 'INTEREST' ? paidInterest : r.kind === 'FEE' ? paidFee : principal,
+    remaining: progressOf(r).outstanding,
+  }));
+  await check(tx, legs, authorId, date, 'LOAN_PAYMENT', true, body.allowNegative === true);
+  const batch = randomUUID();
+  const due = body.remainder === 'MOVE' ? dateOnly(body.nextDate ?? '') : out.due;
+  for (const leg of legs) {
+    const closed = leg.remaining === leg.amount;
+    await tx.operation.update({
+      where: { id: leg.id },
+      data: {
+        closed,
+        ...(!closed ? { due } : {}),
+        ...(leg.amount
+          ? { payments: { create: { authorId, amount: leg.amount, date, batch, accountId: leg.accountId } } }
+          : {}),
+      },
+    });
+  }
+}
 export async function settleTransfer(
   tx: Prisma.TransactionClient,
   group: string,
@@ -186,6 +294,7 @@ export async function settleTransfer(
   )
     throw new NotFoundException();
   const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
+  if (original.transfer === 'LOAN_PAYMENT') return settleLoan(tx, rows, body, authorId, date, value);
   if (body.cancelRemainder !== true) await CreditReport.checkDraw(tx, original, date, value);
   const next = remainder(original, value, body);
   if (body.cancelRemainder === true) {

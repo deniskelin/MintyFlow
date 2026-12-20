@@ -1,3 +1,4 @@
+import { LoanOverdue } from './loan-overdue';
 import { LoanPlan } from './loan-plan';
 import { useState, type FormEvent } from 'react';
 import { formValues } from './api';
@@ -30,6 +31,7 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
               {rubles(String(issued ? BigInt(loan.balance) : -BigInt(loan.balance)))}
             </strong>
             {!issued && <LoanPlan {...props} loan={loan} />}
+            {!issued && <LoanOverdue item={item} loanId={loan.id} />}
             {issued &&
               plans.map((plan) => (
                 <p key={plan.id} role="status">

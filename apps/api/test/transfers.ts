@@ -3,6 +3,77 @@ import { test, expect } from 'vitest';
 import { api, json, post } from './http';
 
 export function transferTests(cookie: () => string) {
+  test('partial loan confirmation distributes actual cash once, protects viewers and applies bank charges once', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const { id, types } = await json(await call('', { name: 'Частичная оплата' }), portfolioPresentSchema);
+    const date = '2026-12-12';
+    const at = async () =>
+      (await json(await call('?date=' + date + '&today=' + date), workspaceDataSchema)).portfolios.find(
+        (p) => p.id === id,
+      )!;
+    for (const base of ['CASH', 'LOAN'])
+      expect(
+        (
+          await call('/' + id + '/accounts', {
+            name: base,
+            opening: '2026-12-01',
+            typeId: types.find((t) => t.base === base)!.id,
+            balance: base === 'CASH' ? '4000000' : '-2000000',
+          })
+        ).ok,
+      ).toBe(true);
+    const accounts = (await at()).accounts;
+    const from = accounts.find((a) => a.name === 'CASH')!.id,
+      to = accounts.find((a) => a.name === 'LOAN')!.id;
+    expect(
+      (
+        await call('/transfers', {
+          from,
+          to,
+          date: '2026-12-10',
+          amount: '2000000',
+          fee: '100000',
+          interest: '900000',
+          transfer: 'LOAN_PAYMENT',
+        })
+      ).ok,
+    ).toBe(true);
+    const path = '/transfers/' + (await at()).rows[0]!.group + '/confirm';
+    const partial = { date, amount: '800000' };
+    const { token } = await json(await call('/' + id + '/invitations', { role: 'VIEWER' }), invitationResponse);
+    const invited = await post('/api/auth/register', {
+      email: 'loanviewer@example.test',
+      password: 'Loan viewer account 2026',
+      invite: token,
+    });
+    expect((await api(invited.headers.get('set-cookie')!.split(';')[0], path, partial)).status).toBe(403);
+    expect((await call(path, partial)).status).toBe(204);
+    expect((await call(path, partial)).status).toBe(409);
+    const p = await at();
+    expect(p.accounts.find((a) => a.id === from)?.balance).toBe('3200000');
+    expect(p.accounts.find((a) => a.id === to)?.balance).toBe('-2000000');
+    expect(p.rows.find((r) => !r.actual)).toMatchObject({
+      outstanding: '2200000',
+      paid: '800000',
+      expense: '200000',
+    });
+    expect(p.rows.find((r) => r.actual)).toMatchObject({ delta: '-800000', expense: '800000' });
+    const manual = {
+      date,
+      amount: '100000',
+      expectedPaid: '800000',
+      bankPenalty: '5000',
+      allocation: { principal: '100000', fee: '0', interest: '0' },
+    };
+    expect((await call(path, manual)).status).toBe(204);
+    expect((await call(path, { ...manual, expectedPaid: '900000' })).status).toBe(409);
+    expect((await at()).rows.find((r) => !r.actual)).toMatchObject({ outstanding: '2105000', loanPenalty: '5000' });
+    expect((await call(path, { date, amount: '2105000', expectedPaid: '900000' })).status).toBe(204);
+    const closed = await at();
+    expect(closed.rows.every((r) => r.actual)).toBe(true);
+    expect(closed.accounts.find((a) => a.id === to)?.balance).toBe('0');
+    expect(closed.accounts.find((a) => a.id === from)?.balance).toBe('995000');
+  });
   test('issued loans keep capital, support scheduled partial returns and non-cash write-off', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
     const { id, types } = await json(await call('', { name: 'Частные займы' }), portfolioPresentSchema);

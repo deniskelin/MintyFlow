@@ -1,3 +1,4 @@
+import { LoanOverdue } from './loan-overdue';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
 import { request } from './security';
 import { accountPreferences, asAccountSettings } from './preferences';
@@ -344,6 +345,9 @@ export function Dashboard({ data, date, home: { settings: s, patch }, select, go
         </button>
       </div>
       {error && <p role="alert">{ru.connectionError}</p>}
+      {scope.map((item) => (
+        <LoanOverdue key={item.id} item={item} open={(entry) => go({ entry, date: entry.date })} />
+      ))}
       <div className="home-grid metrics">
         {s.order
           .filter((k) => !s.hidden.includes(k))

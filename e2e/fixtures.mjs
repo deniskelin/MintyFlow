@@ -388,8 +388,9 @@ export async function createTelegramUser(prefix = 'tg') {
 }
 
 export const test = base.extend({
-  user: async ({ context }, use) => {
-    const created = await createInvitedUser('user');
+  userPrefix: ['user', { option: true }],
+  user: async ({ context, userPrefix }, use) => {
+    const created = await createInvitedUser(userPrefix);
     await context.addCookies(created.cookies);
     await use(created);
     await created.api.dispose();

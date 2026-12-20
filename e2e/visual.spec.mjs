@@ -1,5 +1,8 @@
 import { goToSection, button, expect, seedSalaryHistory, test } from './fixtures.mjs';
 
+// Keep the visible part of the email stable while each registration stays unique.
+test.use({ userPrefix: 'user-12345678' });
+
 const viewports = [
   { name: '375x812', width: 375, height: 812 },
   { name: '390x844', width: 390, height: 844 },

@@ -401,6 +401,7 @@ export const entrySchema = z.object({
   position: moneySchema,
   group: z.string().nullable(),
   batch: z.string().nullable(),
+  loanPenalty: moneySchema.optional(),
   paid: moneySchema,
   outstanding: moneySchema,
   kind: operationKindSchema,
@@ -518,6 +519,16 @@ export const portfolioPresentSchema = z.object({
   hasGoals: z.boolean().optional(),
   envelopes: envelopeListSchema,
   credits: z.array(creditReportSchema),
+  loanRules: z
+    .record(
+      z.string(),
+      z.object({
+        priority: z.enum(['FEE', 'INTEREST', 'PRINCIPAL']).optional(),
+        flatPenalty: z.string().optional(),
+        dailyPenalty: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 export type Portfolio = z.infer<typeof portfolioPresentSchema>;
 
@@ -671,6 +682,8 @@ export const transferInputSchema = z.object({
 });
 
 export const transferConfirmInputSchema = remainderSchema.extend({
+  allocation: z.object({ principal: moneySchema, interest: moneySchema, fee: moneySchema }).optional(),
+  bankPenalty: moneySchema.optional(),
   date: z.string(),
   amount: z.string(),
   cancelRemainder: z.boolean().optional(),

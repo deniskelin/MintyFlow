@@ -111,6 +111,15 @@ export const loanDraftSchema = loanConditionsSchema.extend({
   issued: z.string(),
   history: z.string().max(80000),
   rates: z.string().max(20000),
+  priority: z.enum(['FEE', 'INTEREST', 'PRINCIPAL']).optional(),
+  flatPenalty: z
+    .string()
+    .regex(/^(?:[0-9]{1,12}(?:[,.][0-9]{1,2})?)?$/)
+    .optional(),
+  dailyPenalty: z
+    .string()
+    .regex(/^(?:[0-9]{1,12}(?:[,.][0-9]{1,2})?)?$/)
+    .optional(),
 });
 export type LoanDraft = z.infer<typeof loanDraftSchema>;
 export const preferencesSchema = z.strictObject({

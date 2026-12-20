@@ -1,3 +1,5 @@
+import { offlineRuntimeSnapshot } from './offline';
+import { loanPaymentRu as pay } from './loan-payment-ru';
 import { navRu } from './navigation.ru';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -56,6 +58,11 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
   const recipient = parts.find((p) => p.kind === 'TRANSFER_IN');
   const fee = parts.find((p) => p.kind === 'FEE');
   const interest = parts.find((p) => p.kind === 'INTEREST');
+  const [manual, setManual] = useState(false);
+  const loanPayment = row?.transfer === 'LOAN_PAYMENT';
+  const contract = recipient?.accountId
+    ? portfolios.find((p) => p.loanRules?.[recipient.accountId!])?.loanRules?.[recipient.accountId]
+    : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const debit = lookup(from),
@@ -92,6 +99,16 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
         ...values,
         tags: tags(String(values.tags ?? '')),
         expectedPaid: row?.paid,
+        ...(loanPayment && manual
+          ? {
+              allocation: {
+                principal: money('principalPart'),
+                fee: money('feePart'),
+                interest: money('interestPart'),
+              },
+            }
+          : {}),
+        ...(loanPayment ? { bankPenalty: values.bankPenalty ? money('bankPenalty') : undefined } : {}),
         from,
         to,
         transfer,
@@ -103,6 +120,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
         done: !!values.done,
         allowNegative: error === ru.negativeWarning,
       };
+      if (loanPayment && offlineRuntimeSnapshot()) throw new Error(pay.offline);
       if (row) await portfolioClient.confirmTransfer(row.group ?? '', body);
       else await portfolioClient.createTransfer(body);
       saved(String(values.date));
@@ -214,7 +232,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
               </label>
             )}
             <label>
-              {transfer === 'LOAN_PAYMENT' ? ru.principal : ru.opAmount}
+              {loanPayment ? pay.total : transfer === 'LOAN_PAYMENT' ? ru.principal : ru.opAmount}
               <input
                 name="amount"
                 required
@@ -284,7 +302,46 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                 </label>
               </>
             )}
-            {row && <RemainderOptions row={row} />}
+            {row && !loanPayment && <RemainderOptions row={row} />}
+            {loanPayment && (
+              <>
+                {row.loanPenalty === undefined && row.date < today() && (
+                  <label>
+                    {pay.penalty}
+                    <input name="bankPenalty" inputMode="decimal" />
+                  </label>
+                )}
+                <small>{pay.hint}</small>
+                <small>
+                  {pay.priority} ·{' '}
+                  {contract?.priority === 'INTEREST'
+                    ? pay.interest
+                    : contract?.priority === 'PRINCIPAL'
+                      ? pay.principal
+                      : pay.fee}
+                </small>
+                <label>
+                  <input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} />
+                  {pay.allocation}
+                </label>
+                {manual && (
+                  <>
+                    <label>
+                      {pay.principal}
+                      <input name="principalPart" inputMode="decimal" />
+                    </label>
+                    <label>
+                      {pay.interest}
+                      <input name="interestPart" inputMode="decimal" />
+                    </label>
+                    <label>
+                      {pay.fee}
+                      <input name="feePart" inputMode="decimal" />
+                    </label>
+                  </>
+                )}
+              </>
+            )}
             {error && (
               <p role="alert" className="error">
                 {error}

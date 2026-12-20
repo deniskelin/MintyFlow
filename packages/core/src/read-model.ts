@@ -8,6 +8,7 @@ import {
   flagsAt,
   kopeks,
   ledger,
+  loanProgress,
   operationId,
   project,
   progress,
@@ -115,6 +116,7 @@ export type ReadOperation = {
   purgeAt?: unknown;
   creditKey?: string | null;
   creditTransfer?: boolean;
+  loanPenalty?: string | null;
   authorId?: string | null;
   tags?: readonly string[];
   initialPlan?: unknown;
@@ -142,6 +144,7 @@ export type ReadAccountView = {
   createdAt?: unknown;
 };
 export type ReadRow = {
+  loanPenalty?: string;
   id: string;
   position: string;
   revision: number;
@@ -286,32 +289,52 @@ export function balanceView(
   );
   const sum = totals(accounts, dateOnly);
   const byId = new Map(normalized.map((operation) => [operation.id, operation]));
+  const loans = new Map<string, typeof normalized>();
+  for (const op of normalized)
+    if (op.group && op.transfer === 'LOAN_PAYMENT') {
+      const list = loans.get(op.group) ?? [];
+      list.push(op);
+      loans.set(op.group, list);
+    }
   return {
     cancelledTransfers: new Set(operations.filter((o) => o.group && o.cancelled).map((o) => o.group)).size,
     rows: rows.map((row) => {
-      const op = byId.get(row.id)!;
+      const group = row.group ? loans.get(row.group) : undefined;
+      const outgoing = group?.find((l) => l.kind === 'TRANSFER_OUT');
+      const loan = group && outgoing ? loanProgress(group) : undefined;
+      const op = outgoing ?? byId.get(row.id)!;
+      // Interest-only batches can omit both principal legs. Keep the transfer addressable.
+      const parts = [...row.parts];
+      for (const leg of group ?? [])
+        if (
+          (leg.kind === 'TRANSFER_IN' || leg.kind === 'TRANSFER_OUT') &&
+          !parts.some((p) => p.kind === leg.kind)
+        ) {
+          parts.push({ ...row, id: leg.id, kind: leg.kind, accountId: leg.accountId, delta: ZERO });
+        }
       const { amount, portfolioId, planned, name, categoryId, comment, transfer, detached } = op;
       const direction = transfer === 'WITHDRAW' || transfer === 'LOAN_RECEIPT' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
-      const display = row.parts.find((part) => part.kind === direction) ?? row;
+      const display = parts.find((part) => part.kind === direction) ?? row;
       const original = op.sourceId ? byId.get(operationId(op.sourceId))! : op;
       const amounts = allocate(
         kopeks(row.expense + row.income),
         (original.splits ?? []).map((split) => kopeks(big(split.amount))),
       );
       return {
-        id: row.id,
+        id: op.id,
+        ...(outgoing?.loanPenalty != null ? { loanPenalty: outgoing.loanPenalty } : {}),
         position: String(row.position),
         revision: op.revision ?? 0,
         group: row.group ?? null,
         batch: row.batch ?? null,
-        paid: String(row.paid),
-        outstanding: String(row.outstanding),
-        kind: row.kind,
+        paid: String(loan?.paid ?? row.paid),
+        outstanding: String(loan?.outstanding ?? row.outstanding),
+        kind: op.kind,
         actual: row.actual,
-        accountId: row.accountId,
+        accountId: outgoing?.accountId ?? row.accountId,
         date: row.date,
         at: row.at,
-        delta: String(display.delta),
+        delta: String(loan ? display.delta - row.expense : display.delta),
         included: row.included,
         free: String(row.free),
         income: String(row.income),
@@ -336,7 +359,7 @@ export function balanceView(
         cancelled: !!op.cancelled,
         transfer: transfer ?? null,
         detached: !!detached,
-        parts: row.parts.map((part) => ({
+        parts: parts.map((part) => ({
           kind: part.kind,
           accountId: part.accountId,
           portfolioId: byId.get(part.id)!.portfolioId,
@@ -347,7 +370,7 @@ export function balanceView(
         name,
         categoryId: categoryId ?? null,
         comment,
-        amount: String(amount),
+        amount: String(loan?.amount ?? amount),
       };
     }),
     types: types.map((type) => ({

@@ -156,6 +156,28 @@ export const portfolioSelection = () =>
     },
   }) satisfies Prisma.PortfolioSelect;
 
+export async function loadLoanRules(tx: Prisma.TransactionClient, ids: string[]) {
+  const plans = await tx.loanPlan.findMany({
+    where: { account: { type: { portfolioId: { in: ids } } } },
+    select: { accountId: true, terms: true, account: { select: { type: { select: { portfolioId: true } } } } },
+  });
+  return (id: string) => {
+    const rules = plans.filter((p) => p.account.type.portfolioId === id);
+    if (!rules.length) return {};
+    return {
+      loanRules: Object.fromEntries(
+        rules.map((p) => {
+          const terms = loanDraftSchema.safeParse(p.terms).data;
+          return [
+            p.accountId,
+            { priority: terms?.priority, flatPenalty: terms?.flatPenalty, dailyPenalty: terms?.dailyPenalty },
+          ];
+        }),
+      ),
+    };
+  };
+}
+
 export function presentPortfolio(
   row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof portfolioSelection> }>,
   userId: string,
@@ -361,14 +383,10 @@ export class PortfoliosController {
             orderBy: { purgeAt: 'asc' },
           }),
         ]);
-        const plans = await tx.loanPlan.findMany({
-          where: { account: { type: { portfolioId: { in: portfolios.map((p) => p.id) } } } },
-          select: {
-            accountId: true,
-            terms: true,
-            account: { select: { type: { select: { portfolioId: true } } } },
-          },
-        });
+        const plans = await loadLoanRules(
+          tx,
+          portfolios.map((p) => p.id),
+        );
         return { portfolios, trash, plans, reports: await CreditReport.reports(tx, user.id) };
       },
       { isolationLevel: 'RepeatableRead', timeout: 20000 },
@@ -391,17 +409,7 @@ export class PortfoliosController {
       selection: active.map((p) => p.id),
       portfolios: portfolios.map((row) => ({
         ...presentPortfolio(row, user.id, day, todayDate),
-        loanRules: Object.fromEntries(
-          plans
-            .filter((p) => p.account.type.portfolioId === row.id)
-            .map((p) => {
-              const terms = loanDraftSchema.safeParse(p.terms).data;
-              return [
-                p.accountId,
-                { priority: terms?.priority, flatPenalty: terms?.flatPenalty, dailyPenalty: terms?.dailyPenalty },
-              ];
-            }),
-        ),
+        ...plans(row.id),
         credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
       })),
     };

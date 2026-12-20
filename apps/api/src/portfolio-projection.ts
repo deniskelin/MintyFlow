@@ -4,7 +4,7 @@ import { dateOnly } from './accounts.js';
 import { toDateOnly } from '@mintyflow/core';
 import { CreditReport } from './credit/index.js';
 import { Database } from './database.js';
-import { portfolioSelection, presentPortfolio } from './portfolios.js';
+import { loadLoanRules, portfolioSelection, presentPortfolio } from './portfolios.js';
 import { ReadsPlan } from './plan-read.js';
 import { Portfolio, PortfolioRead, type ReadPortfolioRequest } from './portfolio-request.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -14,8 +14,10 @@ export const PortfolioProjection = {
   async portfolio(tx: Prisma.TransactionClient, portfolioId: string, userId: string, date: string, today: string) {
     const row = await tx.portfolio.findUnique({ where: { id: portfolioId }, select: portfolioSelection() });
     if (!row) throw new NotFoundException();
+    const rules = await loadLoanRules(tx, [portfolioId]);
     const reports = await CreditReport.reports(tx, userId);
     return {
+      ...rules(portfolioId),
       ...presentPortfolio(row, userId, toDateOnly(date), toDateOnly(today)),
       credits: reports.filter((report) => row.types.some((type) => type.accounts.some((a) => a.id === report.id))),
     };

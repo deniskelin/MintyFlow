@@ -306,3 +306,30 @@ test('analytics handles missing source and absent splits', () => {
   const second = analyticsReport([{ types, operations: [missingPlan] }], '2026-12-01', '2026-12-31', '2026-12-12');
   assert.equal(second.lines[0].initial, null);
 });
+test('interest-only payment keeps unpaid principal and remaining charges in forecast', () => {
+  const part = (kind, amount, paid) => ({
+    ...legs[0],
+    id: kind,
+    kind,
+    accountId: kind === 'TRANSFER_IN' ? 'cushion' : 'cash',
+    transfer: 'LOAN_PAYMENT',
+    amount,
+    closed: amount === paid,
+    payments: paid ? [{ accountId: 'cash', date: '2026-12-14', amount: paid, batch: 'b' }] : [],
+  });
+  const operations = [
+    { ...part('TRANSFER_OUT', '2000000'), loanPenalty: '0' },
+    part('TRANSFER_IN', '2000000'),
+    part('INTEREST', '900000', '700000'),
+    part('FEE', '100000', '100000'),
+  ];
+  const { rows } = balanceView(types, '2026-12-14', operations, '2026-12-14');
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.loanPenalty, '0');
+    assert.equal(row.paid, '800000');
+    assert.equal(row.outstanding, '2200000');
+    assert.equal(row.delta, row.actual ? '-800000' : '-2200000');
+    assert.ok(row.parts.some((p) => p.kind === 'TRANSFER_IN'));
+  }
+});

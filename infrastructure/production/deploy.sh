@@ -8,6 +8,7 @@ flock -n 9
 source ./release.sh
 if [[ -f current.env ]]; then load_previous; fi
 read -r tag
+check_disk_space 6
 if [[ "$tag" == preflight ]]; then
   docker exec mintyflow-postgres-db-1 pg_isready -U mintyflow_prod -d mintyflow_prod
   bash bundle.sh
@@ -36,6 +37,7 @@ printf '%s' "$token" | docker login ghcr.io -u deniskelin --password-stdin
 unset token
 compose=(docker compose --env-file "$next")
 "${compose[@]}" pull api migrate web
+check_disk_space 2
 database=mintyflow-postgres-db-1
 pg_image=$(docker inspect --format '{{.Image}}' "$database")
 candidate=$(migration_image "$next")

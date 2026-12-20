@@ -10,9 +10,11 @@
 4. GitHub Actions сравнивает контрольную сумму серверных файлов с версией из проверенного коммита, сервер повторяет проверку под блокировкой. Сервер загружает образы по дайджестам. Пока API работает, он передаёт свежий дамп в отдельный PostgreSQL в закрытой сети Docker и запускает миграции выпуска с временной ролью. Временный контейнер, том и сеть удаляются по завершении. При ошибке обновление прекращается.
 5. После успешной пробы сервер останавливает API, создаёт и проверяет зашифрованную копию. Во время миграций доступ к API прерывается. Новый API запускается после миграций и закрытия первичной регистрации. Caddy получает сертификат автоматически. После проверки HTTPS сервер сохраняет `compose.yaml`, `images.env` и `manifest.sha256` в `releases/<тег>/`, затем обновляет `current.env`. Пароли и ключи остаются в `secrets/`.
 6. Проверьте [состояние базы](https://fiiiiig.mooo.com/api/health) и вход. В Actions можно запустить «Продакшен MintyFlow» из `main` с параметром `preflight` для проверки SSH, PostgreSQL и соответствия конфигурации ветке `main` без установки или с последним опубликованным тегом для повтора. Теги нельзя перемещать. Сервер отклоняет понижение версии и изменение дайджестов установленного тега.
-7. После развёртывания workflow запускает `node infrastructure/checks/smoke.mjs --profile production`: проверяет TLS и срок сертификата, перенаправление HTTP, API, PostgreSQL, версию `version.txt` и `/api/health`, статику интерфейса и PWA. Если в окружении `production` заданы секреты `MINTYFLOW_SMOKE_EMAIL` и `MINTYFLOW_SMOKE_PASSWORD`, дополнительно входит в изолированную учётную запись без второго фактора, проверяет финансовый прогноз во временном портфеле и удаляет его. Секреты не выводятся в журнал. Для ручной проверки выполните `mise run test-production` с теми же переменными; без них проверяются публичные компоненты, а `-- --require-auth` требует вход.
+7. После развёртывания workflow запускает `node infrastructure/checks/smoke.mjs --profile production`: проверяет TLS и срок сертификата, перенаправление HTTP, API, PostgreSQL, версию `version.txt` и `/api/health`, статику интерфейса и PWA. Для деплоя обязательны секреты `MINTYFLOW_SMOKE_EMAIL` и `MINTYFLOW_SMOKE_PASSWORD` окружения `production`. При их отсутствии проверка завершается ошибкой. Скрипт входит в изолированную учётную запись без второго фактора, проверяет финансовый прогноз во временном портфеле и удаляет его. Секреты не выводятся в журнал. Для ручной проверки выполните `mise run test-production` с теми же переменными; без них проверяются публичные компоненты, а `-- --require-auth` требует вход.
 
 Если автоматический запуск продакшена не произошёл или деплой завершился ошибкой, после окончания выпуска запустите проверку вручную из `main` с последним тегом: `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z`. Для проверки SSH без деплоя используйте `-f tag=preflight`. Не перемещайте теги и не публикуйте черновик вручную; повторный запуск продакшена безопасен.
+
+До загрузки образов, в том числе при `preflight`, сервер требует 6 ГиБ свободного места для установки и хранилища Docker. После загрузки требуется 2 ГиБ для проверки миграций и резервного копирования. Если места меньше или измерение недоступно, скрипт завершается до остановки API. Проверьте `df -h` и журнал очистки образов, затем повторите `preflight`.
 
 ## Сервер
 
@@ -31,24 +33,39 @@
 4. Установите файлы из перечня от root, для shell-скриптов задайте режим 700. Сохраните `secrets/`, `releases/`, `admin.password`, архивы, ключи и файлы версий на месте. Повторите проверку суммы в рабочем каталоге. При ошибке верните прежний комплект.
 5. **Освободите блокировку** командой `flock -u 9 && exec 9>&-` или закройте оболочку. Только затем запустите `preflight` из GitHub Actions. Сервер захватывает ту же блокировку. Для повторной установки по тегу требуется версия с поддержкой проверки комплекта, начиная с 1.0.1.
 
+## Очистка образов MintyFlow
+
+На сервере systemd запускает `image-retention.sh --apply` после замены `current.env` и каждый час. Служба ждёт освобождения `deploy.lock` до двух минут. При занятой блокировке повтор произойдёт по таймеру. Установка отдельная, состав проверяемого комплекта деплоя не меняется.
+
+Скрипт сверяет `current.env` и `previous.env` с сохранёнными манифестами и проверяет локальное наличие образов API, web и migrate. Если любой комплект неполон, очистка прекращается. На новой установке дождитесь двух успешных релизов. Ссылки по дайджестам других версий этих трёх репозиториев удаляются без принуждения. Сохраняются образы контейнеров, включая остановленные. Тома, резервные копии и каталог releases не затрагиваются. Для отката проверьте совместимость схемы по разделу «Сбой обновления».
+
+Для установки передайте проверенные файлы из `infrastructure/production` в отдельный каталог на сервере и выполните от root из этого каталога
+
+```bash
+install -m 0700 image-retention.sh /opt/mintyflow-production/
+/opt/mintyflow-production/image-retention.sh --dry-run
+systemd-analyze verify mintyflow-image-retention.*
+install -m 0644 mintyflow-image-retention.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now mintyflow-image-retention.path mintyflow-image-retention.timer
+```
+
+Первый запуск таймера возможен сразу. Сначала проверьте список удаления в режиме просмотра. Результат доступен через `journalctl -u mintyflow-image-retention.service`. Для приостановки выполните `systemctl disable --now mintyflow-image-retention.path mintyflow-image-retention.timer`. Для проверки правил без обращения к Docker выполните в репозитории `bash infrastructure/production/image-retention.test.sh`.
+
 ## Мониторинг
 
 [Workflow «Мониторинг MintyFlow»](../.github/workflows/monitor.yml) запускается только вручную (`gh workflow run monitor.yml --repo deniskelin/MintyFlow --ref main`) и проверяет доступность сайта, срок TLS-сертификата, API, PostgreSQL и результат последнего выпуска и деплоя. При сбое шаг завершается с ошибкой, поэтому GitHub присылает уведомление владельцу; если задан секрет `MINTYFLOW_ALERT_WEBHOOK`, отправляется JSON-уведомление без секретов. Локально ту же проверку можно выполнить командой `mise run monitor` или `mise run production-status`. Расписание в GitHub Actions отключено, чтобы не запускать лишние job-ы; постоянный мониторинг обеспечивает серверный cron ниже.
 
-Для проверки диска, памяти, контейнера PostgreSQL, целостности `current.env` и свежести ежедневных копий на сервере установите `infrastructure/production/monitor.sh` в `/opt/mintyflow-production/monitor.sh` (файл не входит в `bundle.sh` и не меняет сумму серверного комплекта) и настройте cron по регламенту ниже.
+Для проверки диска, памяти, контейнера PostgreSQL, целостности `current.env` и свежести ежедневных копий на сервере установите `infrastructure/production/monitor.sh` в `/opt/mintyflow-production/monitor.sh` (файл не входит в `bundle.sh` и не меняет сумму серверного комплекта) и настройте таймер systemd по регламенту ниже.
 
 В `/etc/mintyflow-monitor.env` с правами `600` можно задать `MINTYFLOW_ALERT_WEBHOOK`, пороги `MINTYFLOW_MIN_DISK_GB`, `MINTYFLOW_MIN_MEM_MB`, `MINTYFLOW_CERT_MIN_DAYS`, `MINTYFLOW_BACKUP_MAX_AGE_HOURS` и `MINTYFLOW_PUBLIC_URL`. Состояние хранится в `monitor.state`: при первом сбое или изменении набора сбойных проверок уходит оповещение `failure`, при восстановлении — `recovery`, повтор того же сбоя не дублирует сообщение. В уведомление попадают только имена проверок и обезличенные сообщения без паролей, токенов, адресов и финансовых данных. Сценарий сбоя, восстановления и отсутствия секретов в оповещении проверяется командой `bash infrastructure/production/monitor.test.sh`.
 
 #### Регламент установки серверного монитора
 
-1. На рабочей машине из проверенного коммита передайте только `infrastructure/production/monitor.sh` во временный закрытый каталог на сервере (например, `scp infrastructure/production/monitor.sh root@fiiiiig.mooo.com:/root/monitor.sh.new`). Сверьте `sha256sum` файла с локальным.
-2. На сервере от root выполните `install -o root -g root -m 0700 /root/monitor.sh.new /opt/mintyflow-production/monitor.sh` и удалите временную копию. Скрипт не входит в `bundle.sh` и не меняет проверяемую сумму комплекта деплоя.
-3. Создайте `/etc/mintyflow-monitor.env` с правами `0600` и укажите `MINTYFLOW_ALERT_WEBHOOK` (если используется) и пороги. Проверьте запуск без записи боевого состояния: `MINTYFLOW_MONITOR_STATE=/tmp/mintyflow-monitor.state bash /opt/mintyflow-production/monitor.sh`; затем удалите временный state-файл.
-4. Установите `/etc/cron.d/mintyflow-monitor` с запуском от root каждые 15 минут и проверьте журнал после первого запуска:
-   ```cron
-   */15 * * * * root . /etc/mintyflow-monitor.env && /opt/mintyflow-production/monitor.sh >>/var/log/mintyflow-monitor.log 2>&1
-   ```
-5. При обновлении `monitor.sh` повторите шаги 1–3 и убедитесь, что `monitor.state` остаётся на месте, чтобы не потерять состояние для оповещения о восстановлении.
+1. Передайте из проверенного коммита файлы `monitor.sh`, `mintyflow-monitor.service` и `mintyflow-monitor.timer` из `infrastructure/production` в отдельный закрытый каталог сервера. Сверьте контрольные суммы.
+2. Установите скрипт от root с режимом 0700 в `/opt/mintyflow-production/`, оба файла systemd с режимом 0644 в `/etc/systemd/system/`.
+3. В `/etc/mintyflow-monitor.env` с режимом 0600 задайте `MINTYFLOW_TELEGRAM_CHAT_ID` личного чата администратора и `MINTYFLOW_MIN_DISK_GB=8`. Токен читается из `secrets/telegram/token`. Если чат отвязан или меняется администратор, обновите получателя. Вместо Telegram можно настроить webhook. Неудачная отправка повторяется при следующей проверке.
+4. Выполните `systemctl daemon-reload` и `systemctl enable --now mintyflow-monitor.timer`. Проверки запускаются каждые пять минут. Не дублируйте запуск в cron. Проверьте `journalctl -u mintyflow-monitor.service`. При обновлении сохраните `monitor.state`.
 
 #### Изолированная учётная запись для проверки продакшена
 

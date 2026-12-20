@@ -1,0 +1,16 @@
+[Unit]
+Description=MintyFlow production health and Telegram alerts
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/mintyflow-production
+EnvironmentFile=/etc/mintyflow-monitor.env
+ExecStart=/opt/mintyflow-production/monitor.sh
+TimeoutStartSec=90
+UMask=0077
+ProtectSystem=strict
+ReadWritePaths=/opt/mintyflow-production
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes

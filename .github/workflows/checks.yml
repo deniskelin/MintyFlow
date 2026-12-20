@@ -79,6 +79,8 @@ jobs:
         run: bash infrastructure/production/test-bundle.sh
       - name: Проверить миграции и повторный запуск продакшена в изоляции
         run: bash infrastructure/production/test.sh
+      - name: Проверить сохранение образов текущей и предыдущей версии
+        run: bash infrastructure/production/image-retention.test.sh
       - name: Проверить мониторинг, оповещения и восстановление
         run: bash infrastructure/production/monitor.test.sh
       - name: Проверить ротацию и восстановление зашифрованной копии

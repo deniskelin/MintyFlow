@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry MintyFlow image retention hourly
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=1h
+
+[Install]
+WantedBy=timers.target

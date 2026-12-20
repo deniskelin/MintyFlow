@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { confirmBodySchema } from './auth.js';
 import { idSchema } from './primitives.js';
+import { creditPolicySchema, interestLimitSchema } from './models.js';
 
 export const dangerTransferSchema = z.object({
   portfolioId: idSchema,
@@ -122,7 +123,41 @@ export const loanDraftSchema = loanConditionsSchema.extend({
     .optional(),
 });
 export type LoanDraft = z.infer<typeof loanDraftSchema>;
+// В личные настройки попадают только условия продукта, без счётчиков и ссылок на портфель.
+export const cardTemplateSchema = creditPolicySchema
+  .pick({
+    annual: true,
+    period: true,
+    days: true,
+    cap: true,
+    feeRate: true,
+    low: true,
+    high: true,
+    basis: true,
+    applies: true,
+    mode: true,
+    cycle: true,
+    grace: true,
+    eligible: true,
+    strategy: true,
+    minimum: true,
+    rate: true,
+    percent: true,
+    fixed: true,
+  })
+  .extend({
+    name: z.string().trim().min(1).max(64),
+    interestLimit: z
+      .union([
+        z.literal('LINKED'),
+        interestLimitSchema.options[1].pick({ period: true, days: true, cycle: true, cap: true, applies: true }),
+      ])
+      .optional(),
+  });
+export type CardTemplate = z.infer<typeof cardTemplateSchema>;
 export const preferencesSchema = z.strictObject({
+  cardTemplates: z.array(cardTemplateSchema).max(64).optional(),
+  cardLimits: z.boolean().optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),
   density: z.enum(['normal', 'compact', 'roomy']).optional(),
   start: z.enum(['overview', 'analytics', 'operations', 'forecast', 'accounts']).optional(),

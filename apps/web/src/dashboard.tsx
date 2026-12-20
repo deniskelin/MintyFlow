@@ -1,4 +1,5 @@
 import { LoanOverdue } from './loan-overdue';
+import { CardSummary, widgetTitle } from './card-limits';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
 import { request } from './security';
 import { accountPreferences, asAccountSettings } from './preferences';
@@ -505,6 +506,7 @@ export function Dashboard({
             {i === Math.max(0, ...['next', 'gap', 'attention'].map((v) => cards.indexOf(v as Key))) && shortcuts}
           </Fragment>
         ))}
+        {preferences.cardLimits && visible('loans') && <CardSummary items={scope} widget />}
       </div>
       {modal && (
         <Dialog close={() => open(undefined)}>
@@ -551,6 +553,14 @@ export function Dashboard({
                   </label>
                 ))}
               </fieldset>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={preferences.cardLimits ?? false}
+                  onChange={(event) => patchPreferences({ cardLimits: event.target.checked })}
+                />
+                {widgetTitle}
+              </label>
               {s.order.map((key, i) => (
                 <div className="widget-option" key={key}>
                   <label className="toggle">
@@ -589,7 +599,10 @@ export function Dashboard({
               ))}
               <button
                 className="secondary"
-                onClick={() => patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period })}
+                onClick={() => {
+                  patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period });
+                  patchPreferences({ cardLimits: false });
+                }}
               >
                 {ru.homeReset}
               </button>

@@ -5,6 +5,10 @@ import { type Account, today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ManualLoans } from './manual-loans';
+import { CardSummary, WithdrawalLimits } from './card-limits';
+import { CardObligations } from './card-obligations';
+import { CardTemplates } from './card-templates';
+import { availableCredit } from './card-summary';
 import { Bank, Costs, Warnings, AlertFields } from './bank';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
@@ -436,12 +440,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
   }
   return (
     <>
-      <p>
-        {ru.drawFree} · {rubles(report.usage.free)}
-        <br />
-        {ru.drawUsed} · {rubles(report.usage.used)}
-        {report.usage.next && ' · ' + ru.drawNext + ' ' + label(report.usage.next)}
-      </p>
+      <WithdrawalLimits card={card} report={report} />
       {report.draws.map((d) => (
         <div key={d.group} className="plan-info">
           {ru.drawTitle} · {label(d.date)} · {rubles(d.value)}
@@ -578,7 +577,7 @@ export function CreditCards(props: Props) {
   const current = cards.find((a) => a.id === id);
   const editable = !item.archived && item.role !== 'VIEWER';
   const total = cards.reduce((sum, c) => sum + debt(c), 0n),
-    limit = cards.reduce((sum, c) => sum + BigInt(c.limit), 0n);
+    available = cards.reduce((sum, c) => sum + availableCredit(c), 0n);
   const next = item.credits
     .flatMap((r) => r.bills)
     .filter((b) => b.due >= date && Date.parse(b.due) - Date.parse(date) <= 30 * 86400000)
@@ -614,13 +613,14 @@ export function CreditCards(props: Props) {
             </span>
             <span>
               {ru.cardAvailable}
-              <strong>{money(limit - total)}</strong>
+              <strong>{money(available)}</strong>
             </span>
             <span>
               {ru.cardNext}
               <strong>{money(next)}</strong>
             </span>
           </div>
+          <CardSummary items={[item]} />
           {cards.map((card) => {
             const report = item.credits.find((r) => r.id === card.id),
               open = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
@@ -643,6 +643,17 @@ export function CreditCards(props: Props) {
                   {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
                   {rubles(card.limit)}
                 </small>
+                {editable && <CardTemplates card={card} portfolioId={item.id} reload={reload} />}
+                {report && (
+                  <CardObligations
+                    card={card}
+                    report={report}
+                    item={item}
+                    reload={reload}
+                    busy={busy}
+                    offer={offer}
+                  />
+                )}
                 {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
                 {report && (
                   <>
@@ -652,25 +663,6 @@ export function CreditCards(props: Props) {
                   </>
                 )}
                 {report && !open?.length && <p>{ru.cardNoBills}</p>}
-                {open?.map((b) => (
-                  <details key={b.due}>
-                    <summary>
-                      {label(b.due)} · {money(BigInt(b.amount) - BigInt(b.paid))}
-                    </summary>
-                    <p>
-                      {ru.cardPaid} · {rubles(b.paid)}
-                      <br />
-                      {ru.cardCovered} · {rubles(b.covered)}
-                      <br />
-                      {card.credit?.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(b.remaining)}
-                    </p>
-                    {editable && card.credit?.planning === 'OFFER' && b.remaining !== '0' && (
-                      <button disabled={busy} onClick={() => offer(card, { ...b, amount: b.remaining })}>
-                        {ru.cardOffer}
-                      </button>
-                    )}
-                  </details>
-                ))}
               </article>
             );
           })}

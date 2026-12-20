@@ -49,6 +49,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await expect(page.locator('.offline-banner')).toContainText('Офлайн-режим');
+  await expect(page.locator('.cards .card-summary')).toContainText(/Офлайн · снимок от .*\d{2}:\d{2}/);
 
   await button(page, 'Заблокировать').click();
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();

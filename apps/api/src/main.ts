@@ -25,6 +25,7 @@ import { CalendarController } from './calendar.js';
 import { SeriesController } from './series/index.js';
 import { ExchangeController } from './exchange.js';
 import { AnalyticsController } from './analytics.js';
+import { LoanPlanController } from './loan-plan.js';
 import { ScenariosController } from './scenarios.js';
 import { EnvelopesController } from './envelopes.js';
 import { GoalsController } from './goals.js';
@@ -78,6 +79,7 @@ class HealthController {
     MovesController,
     AnalyticsController,
     SnapshotsController,
+    LoanPlanController,
     ScenariosController,
     EnvelopesController,
     GoalsController,

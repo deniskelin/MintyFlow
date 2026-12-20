@@ -177,6 +177,8 @@ function routeEvent(
         metadata: { action },
       };
     }
+    case '/api/portfolios/:portfolioId/loans/:id/apply':
+      return { category: 'portfolio', action: 'loan.plan', entityId: id };
     case '/api/portfolios/:portfolioId/scenarios':
       return { category: 'portfolio', action: 'scenario.create', entityId: resultId(result) };
     case '/api/portfolios/:portfolioId/scenarios/:id':

@@ -1,3 +1,4 @@
+import { extendLoanPlans } from '../loan-projection.js';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { scheduledDate, occurrences, toDateOnly, type DateOnly } from '@mintyflow/core';
 import type {
@@ -120,14 +121,25 @@ async function extendHorizon(db: Database, userId: string) {
     where: { through: { lt: through }, portfolio: { ...accessible(userId), archived: false } },
     select: { portfolioId: true },
   });
-  for (const portfolioId of [...new Set(stale.map((s) => s.portfolioId))].sort())
+  const loanPlans = await db.loanPlan.findMany({
+    where: {
+      through: { lt: through },
+      account: { archivedOn: null, type: { portfolio: { ...accessible(userId), archived: false } } },
+    },
+    select: { account: { select: { type: { select: { portfolioId: true } } } } },
+  });
+  const ids = [...stale.map((s) => s.portfolioId), ...loanPlans.map((p) => p.account.type.portfolioId)];
+  for (const portfolioId of [...new Set(ids)].sort())
     await db.$transaction(async (tx) => {
       await lock(tx, portfolioId);
       const portfolio = await tx.portfolio.findFirst({
         where: { id: portfolioId, ...accessible(userId), archived: false },
         select: { id: true },
       });
-      if (portfolio) await actualizeSeries(tx, portfolioId);
+      if (portfolio) {
+        await actualizeSeries(tx, portfolioId);
+        await extendLoanPlans(tx, portfolioId);
+      }
     });
 }
 

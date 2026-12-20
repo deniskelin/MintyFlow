@@ -1,4 +1,9 @@
 import {
+  loanPlanSchema,
+  loanImpactSchema,
+  type LoanPlanView,
+  type LoanProposal,
+  type LoanImpact,
   acceptResponse,
   analyticsReportSchema,
   creditReportSchema,
@@ -563,6 +568,22 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: snapshotCompareSchema,
       }),
 
+    loanPlan: (portfolioId: string, id: string) =>
+      request<LoanPlanView>({ path: '/' + encode(portfolioId) + '/loans/' + encode(id), schema: loanPlanSchema }),
+    previewLoan: (portfolioId: string, id: string, body: LoanProposal) =>
+      request<LoanImpact>({
+        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/preview',
+        body,
+        schema: loanImpactSchema,
+        conflict: 'operation',
+      }),
+    applyLoan: (portfolioId: string, id: string, body: LoanProposal & { token: string }) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/apply',
+        body,
+        schema: null,
+        conflict: 'operation',
+      }),
     listScenarios: (portfolioId: string) =>
       request<PlanScenario[]>({
         path: '/' + encode(portfolioId) + '/scenarios',

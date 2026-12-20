@@ -1,3 +1,4 @@
+import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -39,7 +40,7 @@ export function Metrics({ totals }: { totals: Totals }) {
     </>
   );
 }
-type Editor = { kind: 'account'; existing?: Account } | { kind: 'type'; existing?: AccountType };
+type Editor = { kind: 'account'; loan?: boolean; existing?: Account } | { kind: 'type'; existing?: AccountType };
 type Props = { item: Portfolio; all: Portfolio[]; date: string; reload: () => void };
 function EditorForm({ item, all, date, reload, editor, close }: Props & { editor: Editor; close: () => void }) {
   const account = editor.kind === 'account' ? editor.existing : undefined;
@@ -48,7 +49,10 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
   const [copy, setCopy] = useState<AccountType>();
   const [action, choose] = useState<'balance' | 'archive'>();
   const [typeId, setType] = useState(
-    account?.typeId ?? type?.id ?? item.types.find((t) => t.base === 'DEBIT' && !t.name)!.id,
+    account?.typeId ??
+      type?.id ??
+      item.types.find((t) => t.base === (editor.kind === 'account' && editor.loan ? 'LOAN' : 'DEBIT') && !t.name)!
+        .id,
   );
   const selected = item.types.find((t) => t.id === typeId)!;
   const [error, setError] = useState('');
@@ -254,6 +258,9 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
 export function Accounts(props: Props) {
   const { item, date } = props;
   const [editor, edit] = useState<Editor>();
+  useDestination('newLoan', () => {
+    if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account', loan: true });
+  });
   const [types, showTypes] = useState(false);
   const editable = item.role !== 'VIEWER' && !item.archived;
   return (

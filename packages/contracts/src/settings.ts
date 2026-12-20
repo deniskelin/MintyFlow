@@ -98,6 +98,7 @@ export const preferencesSchema = z.strictObject({
   period: z.partialRecord(widget, z.number().int().min(1).max(36)).optional(),
   mobile: layout.optional(),
   desktop: layout.optional(),
+  mobileShortcuts: z.array(name).length(3).optional(),
   favorites: z.array(name).max(64).optional(),
   visibility: z.record(name, z.enum(['auto', 'show', 'hide'])).optional(),
   dismissedHints: z.array(name).max(256).optional(),

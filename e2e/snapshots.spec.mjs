@@ -1,4 +1,4 @@
-import { addOperation, button, expect, test } from './fixtures.mjs';
+import { goToSection, addOperation, button, expect, test } from './fixtures.mjs';
 
 test('creates a plan snapshot and explains forecast changes', async ({ page, user, portfolio }) => {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
@@ -11,8 +11,8 @@ test('creates a plan snapshot and explains forecast changes', async ({ page, use
     accountId: account.id,
   });
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Прогноз').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Прогноз');
   await button(page, 'Снимки плана').click();
   const dialog = page.locator('dialog');
   await expect(dialog).toBeVisible();

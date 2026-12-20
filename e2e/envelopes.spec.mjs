@@ -1,9 +1,9 @@
-import { button, expect, test } from './fixtures.mjs';
+import { goToSection, button, expect, test } from './fixtures.mjs';
 
 test('creates, edits and removes a budget envelope and updates free money', async ({ page, portfolio }) => {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   const section = page.locator('.envelopes');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Бюджетов-конвертов пока нет');

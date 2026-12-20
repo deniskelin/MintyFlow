@@ -1,4 +1,4 @@
-import { button, expect, seedSalaryHistory, test } from './fixtures.mjs';
+import { goToSection, button, expect, seedSalaryHistory, test } from './fixtures.mjs';
 
 const viewports = [
   { name: '375x812', width: 375, height: 812 },
@@ -59,7 +59,7 @@ async function openOverview(page, viewport, theme) {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
   await page.goto('/');
   const nav = page.locator('nav.workspace-nav');
-  await nav.getByRole('button', { name: 'Сводный обзор', exact: true }).click();
+  await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
   await page.waitForLoadState('networkidle');
   await page.addStyleTag({
@@ -100,8 +100,9 @@ async function verifyAccessibilityAndLayout(page, nav) {
   await expect(add).toHaveAccessibleName('Операция');
   expect(await contrastOf(add)).toBeGreaterThanOrEqual(4.5);
 
-  const overview = nav.getByRole('button', { name: 'Сводный обзор', exact: true });
-  const operations = nav.getByRole('button', { name: 'Операции', exact: true });
+  const compact = page.viewportSize().width <= 720;
+  const overview = nav.getByRole('button', { name: compact ? 'Главная' : 'Сводный обзор', exact: true });
+  const operations = nav.getByRole('button', { name: compact ? 'Календарь' : 'Операции', exact: true });
   await operations.focus();
   await page.keyboard.press('Enter');
   await expect(operations).toHaveAttribute('aria-current', 'page');
@@ -152,7 +153,7 @@ for (const viewport of viewports) {
         {
           name: 'operations',
           open: async () => {
-            await button(page, 'Операции').click();
+            await goToSection(page, 'Операции');
             await expect(page.locator('button.ledger-row').first()).toBeVisible();
           },
           fullPage: true,
@@ -160,7 +161,7 @@ for (const viewport of viewports) {
         {
           name: 'accounts',
           open: async () => {
-            await button(page, 'Счета').click();
+            await goToSection(page, 'Счета');
             await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
           },
           fullPage: true,
@@ -168,7 +169,7 @@ for (const viewport of viewports) {
         {
           name: 'calendar',
           open: async () => {
-            await button(page, 'Прогноз').click();
+            await goToSection(page, 'Прогноз');
             await expect(page.locator('.cal-grid [data-date]').first()).toBeVisible();
           },
           fullPage: true,
@@ -176,11 +177,7 @@ for (const viewport of viewports) {
         {
           name: 'analytics',
           open: async () => {
-            await page
-              .getByRole('button', { name: 'Аналитика', exact: true })
-              .filter({ visible: true })
-              .last()
-              .click();
+            await goToSection(page, 'Аналитика');
             await expect(page.locator('.figure').first()).toBeVisible();
           },
           fullPage: true,
@@ -193,6 +190,7 @@ for (const viewport of viewports) {
               .filter({ visible: true })
               .last()
               .click();
+            if (page.viewportSize().width <= 720) await button(page, 'Запланировать').click();
             await expect(page.locator('dialog[open]')).toBeVisible();
           },
           fullPage: false,

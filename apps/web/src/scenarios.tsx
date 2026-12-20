@@ -1,3 +1,4 @@
+import { useDestination } from './navigation-context';
 import { useState, type FormEvent } from 'react';
 import type { Entry, PlanScenario, Portfolio, ScenarioChange, ScenarioCompare } from './contracts';
 import { Dialog, kopecks, rubles } from './finance';
@@ -207,6 +208,7 @@ export function Scenarios({ item }: { item: Portfolio }) {
     setFresh(current);
     setList(scenarios);
   }
+  useDestination('scenarios', start);
   function start() {
     setOpen(true);
     setView('list');

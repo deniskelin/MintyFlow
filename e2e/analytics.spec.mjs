@@ -1,11 +1,11 @@
-import { applyPeriod, button, expect, seedSalaryHistory, test } from './fixtures.mjs';
+import { goToSection, applyPeriod, expect, seedSalaryHistory, test } from './fixtures.mjs';
 
 test('shows income, plan variance, capital trends and a capital goal', async ({ page, user, portfolio }) => {
   await seedSalaryHistory(user.api, portfolio);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
-  await button(page, 'Аналитика').click();
-  await expect(page.locator('nav.workspace-nav [aria-current="page"]')).toHaveCount(0);
+  await goToSection(page, 'Аналитика');
+  await expect(page.locator('nav.workspace-nav [aria-current="page"]')).toHaveCount(1);
   const mode = page.getByRole('combobox', { name: 'Раздел аналитики' });
   await applyPeriod(page, page.locator('.analytics-period .period-trigger'), '2026-12-01', '2026-12-31');
   await expect(page.locator('.figure').first()).toContainText('145 000 ₽');

@@ -1,5 +1,5 @@
 import { uniqueEmail, uniquePassword } from './config.mjs';
-import { button, expect, fill, test } from './fixtures.mjs';
+import { goToSection, button, expect, fill, test } from './fixtures.mjs';
 
 test('combines portfolios, archives, restores and deletes an empty test portfolio', async ({
   page,
@@ -12,7 +12,7 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
   await fill(page, 'name', 'Личное');
   await button(page, 'Сохранить').click();
   await expect(page.getByRole('heading', { name: 'Личное' })).toBeVisible();
-  await button(page, 'Сводный обзор').click();
+  await goToSection(page, 'Сводный обзор');
   await button(page, 'Выбрать портфели').click();
   await page.getByLabel('Семья', { exact: true }).uncheck();
   await button(page, 'Сохранить').click();
@@ -20,18 +20,18 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
   await page.reload();
   await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
   const accounts = page.getByLabel('Показатель', { exact: true });
-  await button(page, 'Прогноз').click();
+  await goToSection(page, 'Прогноз');
   await expect(accounts).toBeVisible();
   await expect(accounts).not.toContainText('Семья · Зарплатный');
-  await button(page, 'Сводный обзор').click();
+  await goToSection(page, 'Сводный обзор');
   await button(page, 'Выбрать портфели').click();
   await page.getByLabel('Все активные портфели').check();
   await button(page, 'Сохранить').click();
   await expect(page.locator('.tile-free strong')).toHaveText('300 000 ₽');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await button(page, 'Прогноз').click();
+  await goToSection(page, 'Прогноз');
   await expect(accounts).toContainText('Семья · Зарплатный');
-  await button(page, 'Сводный обзор').click();
+  await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free strong')).toHaveText('300 000 ₽');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.choices').getByText('Личное').click();
@@ -60,7 +60,7 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
 test('shares with a viewer, promotes and revokes', async ({ page, browser, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await button(page, 'Участники').click();
   await button(page, 'Создать приглашение').click();
   const link = await page.getByLabel('Ссылка-приглашение').inputValue();
@@ -77,9 +77,9 @@ test('shares with a viewer, promotes and revokes', async ({ page, browser, portf
     await expect(guest.getByRole('heading', { name: 'Семья' })).toBeVisible();
     await expect(guest.getByText('Настройки портфеля')).toHaveCount(0);
     const menu = guest.getByRole('navigation');
-    await menu.getByRole('button', { name: 'Прогноз' }).click();
+    await goToSection(guest, 'Прогноз');
     await expect(menu.getByRole('button', { name: 'Операция', exact: true })).toHaveCount(0);
-    await menu.getByRole('button', { name: 'Сводный обзор' }).click();
+    await goToSection(guest, 'Сводный обзор');
     await expect(menu.getByRole('button', { name: 'Операция', exact: true })).toHaveCount(0);
     await page.reload();
     await page.locator('.choices').getByText('Семья').click();

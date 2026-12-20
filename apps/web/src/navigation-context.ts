@@ -1,0 +1,42 @@
+import { createContext, useContext, useEffect } from 'react';
+export type Destination =
+  | 'calendar'
+  | 'loans'
+  | 'newLoan'
+  | 'series'
+  | 'history'
+  | 'scenarios'
+  | 'goals'
+  | 'envelopes'
+  | 'categories'
+  | 'exchange'
+  | 'security'
+  | 'telegram'
+  | 'members'
+  | 'plan'
+  | 'credit'
+  | 'capital';
+export type SettingsTarget = 'security' | 'telegram';
+export const NavigationContext = createContext<{
+  open: (target: Destination, id: string) => void;
+  settingsAvailable: boolean;
+  pending: Destination | undefined;
+  complete: () => void;
+} | null>(null);
+
+export function useNavigation() {
+  const value = useContext(NavigationContext);
+  if (!value) throw new Error('NavigationContext');
+  return value;
+}
+
+// A menu entry may mount its destination on a different screen. Consume the request once there.
+export function useDestination(target: Destination, activate: () => void) {
+  const { pending, complete } = useNavigation();
+  useEffect(() => {
+    if (pending === target) {
+      complete();
+      activate();
+    }
+  }, [pending, target, complete, activate]);
+}

@@ -1,4 +1,4 @@
-import { button, expect, fill, fillDate, pickAsOf, seedSalaryHistory, test } from './fixtures.mjs';
+import { goToSection, button, expect, fill, fillDate, pickAsOf, seedSalaryHistory, test } from './fixtures.mjs';
 
 test('plans without an account, confirms a different amount and filters operations', async ({
   page,
@@ -6,8 +6,8 @@ test('plans without an account, confirms a different amount and filters operatio
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   const add = page.locator('.ledger .add-op');
   await add.click();
   await button(page, 'Доход').click();
@@ -43,13 +43,13 @@ test('plans without an account, confirms a different amount and filters operatio
   await page.emulateMedia({ colorScheme: 'dark' });
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/journal.png', fullPage: true });
-  await button(page, 'Сводный обзор').click();
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Сводный обзор');
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   await page.setViewportSize({ width: 1440, height: 940 });
   if (process.env.MINTYFLOW_PREVIEW)
     await page.screenshot({ path: 'test-results/journal-desktop.png', fullPage: true });
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await page.setViewportSize({ width: 390, height: 844 });
   await pickAsOf(page, '2026-12-12');
   await expect(page.locator('.metrics strong').first()).toHaveText('445 000 ₽');
@@ -58,8 +58,8 @@ test('plans without an account, confirms a different amount and filters operatio
 test('transfers, repays a credit card and shows the cash advance fee', async ({ page, portfolio }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   const add = page.locator('.ledger .add-op');
   await add.click();
   await button(page, 'Перевод').click();
@@ -85,14 +85,14 @@ test('transfers, repays a credit card and shows the cash advance fee', async ({ 
   await page.locator('button.ledger-row').filter({ hasText: 'Снятие с кредитки' }).click();
   await expect(page.getByRole('dialog')).toContainText('3 000 ₽');
   await button(page, 'Закрыть').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
 });
 
 test('reschedules a balance, cancels it and confirms a linked refund', async ({ page, user, portfolio }) => {
   await seedSalaryHistory(user.api, portfolio);
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   const food = page.locator('button.ledger-row').filter({ hasText: 'Еда на декабрь' });
   await food.click();
   await fill(page, 'amount', '30000');
@@ -120,7 +120,7 @@ test('reschedules a balance, cancels it and confirms a linked refund', async ({ 
   await fillDate(page, 'date', '2026-12-12');
   await button(page, 'Подтвердить выполнение').click();
   await expect(refund).toContainText('Выполнена');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await pickAsOf(page, '2026-12-12');
   await expect(page.locator('.metrics strong').first()).toHaveText('435 000 ₽');
 });
@@ -128,8 +128,8 @@ test('reschedules a balance, cancels it and confirms a linked refund', async ({ 
 test('reuses a split purchase, filters by tag and confirms two plans', async ({ page, portfolio }) => {
   expect(portfolio.category('Дача')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Корзина покупок');
@@ -168,7 +168,7 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
   for (const input of await page.locator('.batch-list input').all()) await input.check();
   await button(page, 'Применить (2)').click();
   await expect(purchase.filter({ hasText: 'Выполнена' })).toHaveCount(2);
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
 });
 
 test('describes recurring schedules, edits and pauses a series, and loads the calendar', async ({
@@ -177,8 +177,8 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Подписка');
@@ -255,9 +255,10 @@ for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: width === 320 ? 'dark' : 'light' });
     await page.goto('/');
-    await button(page, 'Счета').click();
-    await button(page, 'Операции').click();
+    await goToSection(page, 'Счета');
+    await goToSection(page, 'Операции');
     await page.locator('nav').getByRole('button', { name: 'Операция', exact: true }).click();
+    if (width <= 720) await button(page, 'Запланировать').click();
     const form = page.locator('dialog[open] .operation-form');
     const summary = form.locator('summary').first();
     const comment = form.locator('[name=comment]');
@@ -287,8 +288,8 @@ for (const width of [320, 390, 1440]) {
 test('opens nested settings and focuses invalid recurrence interval', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   const form = page.locator('dialog[open] .operation-form');
   await fill(page, 'amount', '250');

@@ -11,6 +11,7 @@ import { DatePicker } from './date-picker';
 import { formValues } from './api';
 
 type Props = {
+  payment?: boolean;
   seed?: Seed | undefined;
   copy: (data: Seed) => void;
   portfolios: Portfolio[];
@@ -22,7 +23,7 @@ type Props = {
   back: () => void;
 };
 
-export function TransferForm({ portfolios, initial, row, date, close, saved, back, seed, copy }: Props) {
+export function TransferForm({ payment, portfolios, initial, row, date, close, saved, back, seed, copy }: Props) {
   const accounts = portfolios.flatMap((p) =>
     p.accounts.map((a) => ({
       id: a.id,
@@ -42,10 +43,15 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
     : [];
   const lookup = (id: string) => accounts.find((a) => a.id === id);
   const original = lookup(parts.find((l) => l.kind === 'TRANSFER_OUT')?.accountId ?? '');
+  const isDebt = (a: (typeof candidates)[number]) => a.base === 'LOAN' || a.base === 'CREDIT';
+  const paymentTarget = payment ? candidates.find((a) => a.portfolio === initial && isDebt(a)) : undefined;
   const [from, source] = useState(
-    original?.id ?? seed?.from ?? candidates.find((a) => a.portfolio === initial)?.id ?? '',
+    original?.id ??
+      seed?.from ??
+      candidates.find((a) => a.portfolio === initial && (!payment || !isDebt(a)))?.id ??
+      '',
   );
-  const [to, target] = useState(seed?.to ?? '');
+  const [to, target] = useState(seed?.to ?? paymentTarget?.id ?? '');
   const recipient = parts.find((p) => p.kind === 'TRANSFER_IN');
   const fee = parts.find((p) => p.kind === 'FEE');
   const interest = parts.find((p) => p.kind === 'INTEREST');
@@ -136,7 +142,11 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
             <button className="plain" type="button" onClick={back}>
               {ru.back}
             </button>
-            {!editable ? (
+            {payment && !paymentTarget ? (
+              <p>
+                Нет доступного кредита в этом портфеле. Откройте «Все возможности» и выберите «Добавить кредит».
+              </p>
+            ) : !editable ? (
               <p>{ru.twoAccounts}</p>
             ) : (
               <>
@@ -151,11 +161,13 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                       target('');
                     }}
                   >
-                    {candidates.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.label}
-                      </option>
-                    ))}
+                    {candidates
+                      .filter((a) => !payment || !isDebt(a))
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
                   </select>
                 </label>
                 <label>
@@ -163,7 +175,12 @@ export function TransferForm({ portfolios, initial, row, date, close, saved, bac
                   <select required value={to} name="to" onChange={(event) => target(event.target.value)}>
                     <option value="">{ru.pickAccount}</option>
                     {candidates
-                      .filter((a) => a.id !== from && !(a.base === 'LOAN' && debit?.base === 'LOAN'))
+                      .filter(
+                        (a) =>
+                          (!payment || isDebt(a)) &&
+                          a.id !== from &&
+                          !(a.base === 'LOAN' && debit?.base === 'LOAN'),
+                      )
                       .map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.label}

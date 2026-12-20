@@ -532,7 +532,42 @@ export const portfolioPresentSchema = z.object({
 });
 export type Portfolio = z.infer<typeof portfolioPresentSchema>;
 
+const interest = z.enum(['expenses', 'planning', 'loans', 'savings', 'family', 'analytics']);
+const interests = z.array(interest).max(6);
+const step = z.enum(['goals', 'portfolio', 'account', 'income', 'expense', 'loan', 'forecast']);
+const revision = z.number().int().nonnegative();
+export const introSchema = z.object({
+  revision,
+  status: z.enum(['active', 'later', 'skipped', 'finished']),
+  goals: interests,
+  completed: z.array(step),
+  portfolioId: idSchema.optional(),
+  links: z.partialRecord(step, idSchema),
+  hidden: z.boolean(),
+  family: z.boolean(),
+});
+export type Intro = z.infer<typeof introSchema>;
+export const introInputSchema = z.discriminatedUnion('action', [
+  z.object({ revision, action: z.enum(['start', 'later', 'skip', 'next', 'finish', 'hide']) }),
+  z.object({ revision, action: z.literal('goals'), goals: interests }),
+  z.object({ revision, action: z.literal('portfolio'), id: idSchema.optional(), family: z.boolean() }),
+]);
+export type IntroInput = z.infer<typeof introInputSchema>;
+
+export function introSteps(goals: Intro['goals']) {
+  const steps: Intro['completed'] = ['goals', 'portfolio', 'account'];
+  if (!goals.length || goals.some((g) => g !== 'loans' && g !== 'expenses')) steps.push('income');
+  if (!goals.length || goals.some((g) => g !== 'loans')) steps.push('expense');
+  if (!goals.length || goals.includes('loans')) steps.push('loan');
+  steps.push('forecast');
+  return steps;
+}
+export function introStep(state: Intro) {
+  return introSteps(state.goals).find((s) => !state.completed.includes(s));
+}
+
 export const workspaceDataSchema = z.object({
+  intro: introSchema.optional(),
   onboarded: z.boolean(),
   trash: z.array(z.object({ id: idSchema, name: z.string(), purgeAt: isoDateTimeSchema })),
   summary: portfolioTotalsSchema,
@@ -573,6 +608,7 @@ export const typeFlagsInputSchema = z.object({
 
 export const accountRuleChoiceSchema = z.boolean().nullable().optional();
 export const accountInputSchema = z.object({
+  introRevision: revision.optional(),
   name: z.string(),
   creditMode: creditModeSchema.nullable().optional(),
   free: accountRuleChoiceSchema,
@@ -797,6 +833,7 @@ export const seriesPlanInputSchema = z.object({
 export type SeriesPlanInput = z.infer<typeof seriesPlanInputSchema>;
 
 export const seriesCreateInputSchema = seriesPlanInputSchema.extend({
+  introRevision: revision.optional(),
   schedule: scheduleInputSchema,
 });
 export type SeriesCreateInput = z.infer<typeof seriesCreateInputSchema>;

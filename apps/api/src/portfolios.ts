@@ -14,7 +14,8 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { loanDraftSchema } from '@mintyflow/contracts';
+import { readIntro, updateIntro } from './intro.js';
+import { loanDraftSchema, type IntroInput } from '@mintyflow/contracts';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
 import { Access, AuthGuard, nameOf } from './access.js';
@@ -351,6 +352,15 @@ function settings(body: PortfolioSettingsInput) {
   return { name: nameOf(body), color, minimum: BigInt(minimum) };
 }
 
+function seed(userId: string, data: { name: string; color: string; minimum: bigint }) {
+  return {
+    ...data,
+    ownerId: userId,
+    types: { create: Object.values(AccountBase).map((base) => ({ base })) },
+    categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
+  };
+}
+
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
 export class PortfoliosController {
@@ -401,6 +411,14 @@ export class PortfoliosController {
       coreEnvelopes(active.flatMap((p) => p.envelopes)),
     );
     return {
+      intro: readIntro(
+        user.intro,
+        portfolios.filter(
+          (p) =>
+            !p.archived &&
+            (p.ownerId === user.id || p.members.some((m) => m.userId === user.id && m.role !== 'VIEWER')),
+        ),
+      ),
       onboarded: user.onboarded,
       trash,
       summary: combined.totals,
@@ -594,7 +612,22 @@ export class PortfoliosController {
   @HttpCode(204)
   async skip(@Headers('cookie') cookie: string) {
     const { userId } = await this.access.require(cookie);
-    await this.db.user.update({ where: { id: userId }, data: { onboarded: true } });
+    await this.changeIntro(userId, undefined);
+  }
+
+  @Post('intro')
+  @HttpCode(204)
+  async intro(@Headers('cookie') cookie: string, @Body() input: IntroInput) {
+    const { userId } = await this.access.require(cookie);
+    await this.changeIntro(userId, input);
+  }
+
+  private changeIntro(userId: string, input: IntroInput | undefined) {
+    return this.db.$transaction((tx) =>
+      updateIntro(tx, userId, input, (name) =>
+        tx.portfolio.create({ data: seed(userId, settings({ name })), select: { id: true } }),
+      ),
+    );
   }
 
   @Post()
@@ -604,12 +637,7 @@ export class PortfoliosController {
     const [, portfolio] = await this.db.$transaction([
       this.db.user.update({ where: { id: userId }, data: { onboarded: true } }),
       this.db.portfolio.create({
-        data: {
-          ...data,
-          ownerId: userId,
-          types: { create: Object.values(AccountBase).map((base) => ({ base })) },
-          categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
-        },
+        data: seed(userId, data),
         select: portfolioSelection(),
       }),
     ]);

@@ -41,6 +41,7 @@ async function main() {
             totpSecret: null,
             lastTotpStep: null,
             selection: [],
+            intro: {},
             onboarded: false,
           },
         });

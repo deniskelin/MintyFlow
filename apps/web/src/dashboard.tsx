@@ -219,10 +219,30 @@ export function Dashboard({
       ),
     ),
   };
-  const visible = (key: Section) => visibility[key] === 'show' || (visibility[key] !== 'hide' && !!targets[key]);
+  const interests = data.intro?.status === 'finished' ? data.intro.goals : [];
+  const suggested: Record<Section, boolean> = {
+    accounts: true,
+    loans: interests.includes('loans'),
+    goals: interests.includes('savings'),
+    envelopes: interests.includes('family') || interests.includes('expenses'),
+  };
+  const visible = (key: Section) =>
+    visibility[key] === 'show' ||
+    (visibility[key] !== 'hide' && (!!targets[key] || (interests.length > 0 && suggested[key])));
+  const emphasis: Record<(typeof interests)[number], Key> = {
+    loans: 'debt',
+    savings: 'savings',
+    planning: 'end',
+    expenses: 'room',
+    family: 'next',
+    analytics: 'chart',
+  };
+  const priority = interests.map((g) => emphasis[g]);
   const cards = s.order.filter(
     (k) => !s.hidden.includes(k) && (!['debt', 'limit'].includes(k) || visible('loans')),
   );
+  if (!preferences.desktop && !preferences.mobile)
+    cards.sort((a, b) => Number(priority.includes(b)) - Number(priority.includes(a)));
   const links = sectionKeys.filter(visible);
   const shortcuts = scope.length > 0 && links.length > 0 && (
     <section aria-label={ru.homeLinks} className="daily-actions home-links">

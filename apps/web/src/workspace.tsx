@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Introduction } from './intro';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
@@ -236,6 +237,8 @@ function readDeepLink() {
 }
 
 type WorkspaceProps = {
+  introRequested?: boolean;
+  consumeIntro?: () => void;
   openSettings?: (section: SettingsTarget) => void;
   invite: string;
   viewerId: string;
@@ -251,6 +254,9 @@ export function Workspace(props: WorkspaceProps) {
   );
 }
 function WorkspaceContent({
+  introRequested,
+  consumeIntro,
+  offline,
   invite,
   viewerId,
   home,
@@ -420,6 +426,19 @@ function WorkspaceContent({
         complete: () => requestDestination(undefined),
       }}
     >
+      {!offline && !invite && (
+        <Introduction
+          data={data}
+          requested={!!introRequested}
+          consume={consumeIntro}
+          reload={reload}
+          onHome={() => {
+            setJournal(undefined);
+            select('overview');
+          }}
+          showCard={!journal && ((overview && current !== 'analytics') || !selected)}
+        />
+      )}
       {selected && journal ? (
         <Journal
           key={journalKey}
@@ -497,19 +516,6 @@ function WorkspaceContent({
           <p>{ru.portfolioHint}</p>
           {add}
           {bin}
-          {!data.onboarded && (
-            <button
-              className="plain"
-              onClick={() =>
-                portfolioClient
-                  .skipOnboarding()
-                  .then(() => reload())
-                  .catch(() => setError(ru.connectionError))
-              }
-            >
-              {ru.skip}
-            </button>
-          )}
         </section>
       )}
       {invite && <Accept token={invite} joined={reload} />}

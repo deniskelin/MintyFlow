@@ -324,6 +324,7 @@ export function Access() {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
+  const [introUser, setIntroUser] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<Section | undefined>();
   const [session, setSession] = useState<Session | null>(null);
@@ -700,6 +701,10 @@ export function Access() {
       </div>
       {settingsOpen ? (
         <Settings
+          onIntro={() => {
+            setIntroUser(session.user.id);
+            setSettingsOpen(false);
+          }}
           user={session.user}
           initialSection={settingsSection}
           trust={!!trust}
@@ -716,6 +721,8 @@ export function Access() {
         />
       ) : (
         <Workspace
+          introRequested={introUser === session.user.id}
+          consumeIntro={() => setIntroUser('')}
           openSettings={(section) => {
             setSettingsSection(section);
             setSettingsOpen(true);

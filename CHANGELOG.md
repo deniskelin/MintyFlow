@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.0](https://github.com/deniskelin/MintyFlow/compare/v1.16.0...v1.17.0) (2026-12-20)
+
+
+### Features
+
+* обновить навигацию, добавить графики кредитов и режимы снятия ([#269](https://github.com/deniskelin/MintyFlow/issues/269)) ([82e2325](https://github.com/deniskelin/MintyFlow/commit/82e2325986a711e328cc2995fa5ab0d53e2da871))
+
 ## [1.16.0](https://github.com/deniskelin/MintyFlow/compare/v1.15.6...v1.16.0) (2026-12-19)
 
 

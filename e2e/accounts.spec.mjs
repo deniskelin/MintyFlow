@@ -1,9 +1,19 @@
-import { button, createPortfolio, expect, fill, fillDate, pickAsOf, standardPortfolio, test } from './fixtures.mjs';
+import {
+  goToSection,
+  button,
+  createPortfolio,
+  expect,
+  fill,
+  fillDate,
+  pickAsOf,
+  standardPortfolio,
+  test,
+} from './fixtures.mjs';
 
 test('creates accounts, available credit and savings rules', async ({ page, user }) => {
   await createPortfolio(user.api, { name: 'Семья', minimum: '5000.50' });
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   await pickAsOf(page, '2026-12-12');
@@ -53,7 +63,7 @@ test('creates accounts, available credit and savings rules', async ({ page, user
 test('archives and restores a category', async ({ page, user }) => {
   await standardPortfolio(user.api, { categories: [] });
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await button(page, 'Добавить категорию').click();
   await fill(page, 'name', 'Дача');
   await button(page, 'Сохранить').click();
@@ -62,7 +72,7 @@ test('archives and restores a category', async ({ page, user }) => {
   await expect(button(page, 'Архив категорий (1)')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Финансовый обзор' })).toBeVisible();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await button(page, 'Архив категорий (1)').click();
   await button(page, 'Дача').click();
   await button(page, 'Восстановить').click();
@@ -79,7 +89,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await pickAsOf(page, '2026-12-12');
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Сверка');
@@ -96,7 +106,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/reconcile.png' });
   await button(page, 'Внести корректировку').click();
   await expect(account).toContainText('100 000 ₽');
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Операции');
   const adjustment = page.locator('button.ledger-row').filter({ hasText: 'Корректировка баланса' });
   await expect(adjustment).toContainText('−3 450 ₽');
   await button(page, 'История операций').click();
@@ -117,7 +127,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Восстановить (1)').click();
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(1);
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await account.click();
   await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить остаток').click();

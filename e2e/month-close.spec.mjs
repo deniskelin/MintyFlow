@@ -1,4 +1,4 @@
-import { addOperation, button, expect, test } from './fixtures.mjs';
+import { goToSection, addOperation, button, expect, test } from './fixtures.mjs';
 
 test('closes the month: reconciles balances, reviews overdue plans and creates a snapshot', async ({
   page,
@@ -15,8 +15,8 @@ test('closes the month: reconciles balances, reviews overdue plans and creates a
     accountId: account.id,
   });
   await page.goto('/');
-  await button(page, 'Счета').click();
-  await button(page, 'Прогноз').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Прогноз');
   await button(page, 'Закрыть месяц').click();
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toBeVisible();

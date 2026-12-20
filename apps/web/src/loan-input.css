@@ -1,0 +1,43 @@
+.loan-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.loan-input textarea,
+.loan-input input[type='file'] {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.loan-input textarea {
+  display: block;
+  padding: 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  resize: vertical;
+  font: inherit;
+}
+.loan-input .loan-scroll {
+  overflow: auto;
+  max-height: 38vh;
+}
+.loan-scroll table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.loan-scroll td,
+.loan-scroll th {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.loan-scroll tfoot {
+  font-weight: 600;
+}
+.loan-input .error {
+  max-height: 22vh;
+  overflow: auto;
+}

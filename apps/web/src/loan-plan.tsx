@@ -1,0 +1,343 @@
+import { loanPlanRu as copy } from './loan-plan-ru';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
+import {
+  loanProposalSchema,
+  type LoanImpact,
+  type LoanPlanView,
+  type LoanProposal,
+  type LoanRow,
+} from '@mintyflow/contracts';
+import { Dialog, rubles, kopecks } from './finance';
+import { formValues } from './api';
+import { portfolioClient, PortfolioClientError } from './portfolio-client';
+import { DatePicker } from './date-picker';
+import { offlineRuntimeSnapshot } from './offline';
+import type { Portfolio } from './workspace';
+
+const LoanInput = lazy(async () => ({ default: (await import('./loan-input')).LoanInput }));
+type Props = { item: Portfolio; loan: Portfolio['accounts'][number]; date: string; reload: () => void };
+type Row = LoanRow & { locked?: boolean };
+
+function format(date: string) {
+  return date.split('-').reverse().join('.');
+}
+function summarize(row: LoanRow) {
+  return format(row.due) + ' · ' + rubles(String(BigInt(row.principal) + BigInt(row.fee) + BigInt(row.interest)));
+}
+function Changes({ impact }: { impact: LoanImpact }) {
+  return (
+    <section aria-label={copy.impact}>
+      <h3>
+        {copy.until}
+        {format(impact.through)}
+      </h3>
+      <p>
+        {copy.add}
+        {impact.created}
+        {copy.change}
+        {impact.updated}
+        {copy.remove}
+        {impact.removed}
+      </p>
+      <p>
+        {copy.nearest}
+        {rubles(impact.oldPayment)} → {rubles(impact.payment)}
+      </p>
+      <p>
+        {copy.over}
+        {rubles(impact.oldOverpayment)} → {rubles(impact.overpayment)}
+      </p>
+      <p>
+        {copy.gaps}
+        {impact.newGaps.length}
+      </p>
+      {impact.newGaps.length > 0 && (
+        <details>
+          <summary>{copy.dates}</summary>
+          {impact.newGaps.map(format).join(', ')}
+        </details>
+      )}
+    </section>
+  );
+}
+
+function EditRow({ row, save, cancel }: { row: Row; save: (r: Row) => void; cancel: () => void }) {
+  const [error, setError] = useState('');
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = formValues(new FormData(event.currentTarget));
+    try {
+      const principal = kopecks(values.principal ?? '');
+      if (principal === '0') throw new Error(copy.positive);
+      save({
+        due: values.due!,
+        principal,
+        interest: kopecks(values.interest ?? ''),
+        fee: kopecks(values.fee ?? ''),
+        pinned: values.pin === 'on',
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <Dialog close={cancel}>
+      <form onSubmit={submit}>
+        <h2>{copy.installment}</h2>
+        <label>
+          {copy.date}
+          <DatePicker name="due" required defaultValue={row.due} ariaLabel={copy.due} />
+        </label>
+        <label>
+          {copy.principal}
+          <input name="principal" required inputMode="decimal" defaultValue={rubles(row.principal, false)} />
+        </label>
+        <label>
+          {copy.interest}
+          <input name="interest" required inputMode="decimal" defaultValue={rubles(row.interest, false)} />
+        </label>
+        <label>
+          {copy.fee}
+          <input name="fee" required inputMode="decimal" defaultValue={rubles(row.fee, false)} />
+        </label>
+        <label className="toggle">
+          <input type="checkbox" name="pin" defaultChecked={row.pinned ?? true} />
+          {copy.pin}
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button>{copy.save}</button>
+      </form>
+    </Dialog>
+  );
+}
+
+export function LoanPlan({ item, loan, date, reload }: Props) {
+  const [plan, show] = useState<LoanPlanView>();
+  const [rows, replace] = useState<Row[]>([]);
+  const [sourceId, source] = useState('');
+  const [terms, conditions] = useState<unknown>();
+  const [reason, note] = useState('');
+  const [entry, enter] = useState(false);
+  const [edit, select] = useState<number>();
+  const [review, compare] = useState<{ input: LoanProposal; impact: LoanImpact }>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const [stale, expired] = useState(false);
+  const editable = !item.archived && item.role !== 'VIEWER';
+  const sources = item.accounts.filter(
+    (a) =>
+      !a.archivedOn &&
+      item.types.some((t) => t.id === a.typeId && !['CREDIT', 'LOAN', 'RECEIVABLE', 'BROKERAGE'].includes(t.base)),
+  );
+  async function run(fn: () => Promise<void>) {
+    wait(true);
+    fail('');
+    try {
+      if (offlineRuntimeSnapshot()) throw new Error(copy.offline);
+      await fn();
+    } catch (e) {
+      if (e instanceof PortfolioClientError && e.kind === 'operation-conflict') {
+        expired(true);
+        compare(undefined);
+        fail(copy.stale);
+      } else fail(e instanceof PortfolioClientError && e.kind === 'bad-data' ? copy.invalid : (e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  function load() {
+    void run(async () => {
+      const data = await portfolioClient.loanPlan(item.id, loan.id);
+      show(data);
+      replace(data.rows);
+      source(data.sourceId ?? sources[0]?.id ?? '');
+      conditions(data.terms);
+      expired(false);
+      compare(undefined);
+      note(data.revision ? copy.update : copy.manualStart);
+    });
+  }
+  function close() {
+    if (!busy) {
+      show(undefined);
+      fail('');
+      compare(undefined);
+      expired(false);
+    }
+  }
+  function preview() {
+    if (!plan) return;
+    void run(async () => {
+      const unlock = plan.rows
+        .filter((p) => p.pinned && !p.locked && !rows.some((r) => r.pinned && r.due === p.due))
+        .map((r) => r.due);
+      const parsed = loanProposalSchema.safeParse({
+        revision: plan.revision,
+        rows: rows.filter((r) => !r.locked),
+        sourceId,
+        terms,
+        reason,
+        unlock,
+      });
+      if (!parsed.success) throw new Error(copy.incomplete);
+      const input = parsed.data;
+      const impact = await portfolioClient.previewLoan(item.id, loan.id, input);
+      compare({ input, impact });
+    });
+  }
+  function apply() {
+    if (review)
+      void run(async () => {
+        await portfolioClient.applyLoan(item.id, loan.id, { ...review.input, token: review.impact.token });
+        show(undefined);
+        compare(undefined);
+        reload();
+      });
+  }
+  if (!plan)
+    return (
+      <>
+        <button className="secondary" type="button" disabled={busy} onClick={load}>
+          {copy.heading}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </>
+    );
+  if (entry)
+    return (
+      <Suspense fallback={<p>{copy.loading}</p>}>
+        <LoanInput
+          item={item}
+          loan={loan}
+          date={date}
+          terms={terms}
+          close={() => enter(false)}
+          onSchedule={(incoming, nextTerms) => {
+            const keep = rows.filter((r) => r.locked || r.pinned);
+            const merged = [...keep, ...incoming.filter((r) => !keep.some((k) => k.due === r.due))];
+            replace(merged.sort((a, b) => a.due.localeCompare(b.due)));
+            conditions(nextTerms);
+            enter(false);
+            fail(keep.length ? copy.preserve : '');
+          }}
+        />
+      </Suspense>
+    );
+  if (edit !== undefined)
+    return (
+      <EditRow
+        row={rows[edit]!}
+        cancel={() => select(undefined)}
+        save={(r) => {
+          const copy = [...rows];
+          copy[edit] = r;
+          replace(copy.sort((a, b) => a.due.localeCompare(b.due)));
+          select(undefined);
+        }}
+      />
+    );
+  return (
+    <Dialog close={close}>
+      <div className="loan-plan">
+        <h2>{loan.name}</h2>
+        {review ? (
+          <>
+            <Changes impact={review.impact} />
+            <button disabled={busy} onClick={apply}>
+              {copy.apply}
+            </button>
+            <button className="secondary" disabled={busy} onClick={() => compare(undefined)}>
+              {copy.back}
+            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              {plan.revision ? copy.version + plan.revision : copy.manual} · {rows.length}
+              {copy.count}
+            </p>
+            {editable && (
+              <>
+                <button className="secondary" disabled={busy} onClick={() => enter(true)}>
+                  {copy.terms}
+                </button>
+                <label>
+                  {copy.source}
+                  <select value={sourceId} disabled={busy} onChange={(e) => source(e.target.value)}>
+                    {sources.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!sources.length && <p>{copy.noSource}</p>}
+                <label>
+                  {copy.reason}
+                  <input value={reason} maxLength={240} disabled={busy} onChange={(e) => note(e.target.value)} />
+                </label>
+              </>
+            )}
+            {rows.length > 0 && (
+              <details>
+                <summary>
+                  {copy.rows}
+                  {rows.length}
+                </summary>
+                {rows.map((r, i) => (
+                  <details key={i}>
+                    <summary>
+                      {summarize(r)} {r.locked ? copy.locked : r.pinned ? copy.pinned : ''}
+                    </summary>
+                    <p>
+                      {copy.amount}
+                      {rubles(r.principal)}
+                      {copy.interestPart}
+                      {rubles(r.interest)}
+                      {copy.feePart}
+                      {rubles(r.fee)}
+                    </p>
+                    {editable && !r.locked && (
+                      <button className="secondary" disabled={busy} onClick={() => select(i)}>
+                        {copy.edit}
+                      </button>
+                    )}
+                  </details>
+                ))}
+              </details>
+            )}
+            {plan.history.length > 0 && (
+              <details>
+                <summary>{copy.history}</summary>
+                {plan.history.map((v) => (
+                  <details key={v.revision}>
+                    <summary>
+                      №{v.revision} · {new Date(v.createdAt).toLocaleDateString('ru-RU')} · {v.reason}
+                    </summary>
+                    {v.rows.map((r) => (
+                      <p key={r.due}>{summarize(r)}</p>
+                    ))}
+                  </details>
+                ))}
+              </details>
+            )}
+            {editable && rows.some((r) => !r.locked) && (
+              <button disabled={busy || !sourceId || stale} onClick={preview}>
+                {copy.compare}
+              </button>
+            )}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {stale && (
+          <button disabled={busy} onClick={load}>
+            {copy.reload}
+          </button>
+        )}
+        <button className="plain" disabled={busy} onClick={close}>
+          {copy.close}
+        </button>
+      </div>
+    </Dialog>
+  );
+}

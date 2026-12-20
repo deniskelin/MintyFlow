@@ -243,3 +243,89 @@ test('interest limit starts on the configured date and follows the plan when mov
   const monthly = { ...p, interestLimit: { ...p.interestLimit, period: 'MONTH' } };
   assert.equal(withdrawalUsage(monthly, '2026-12-12', events).interest.used, 60n);
 });
+const drawState = {
+  due: '2026-12-11',
+  amount: 8000000n,
+  paid: 8000000n,
+  planned: 0n,
+  available: 8000000n,
+  free: 1000000n,
+  interestFree: 5000000n,
+};
+const rule = { offset: 0, kind: 'BOTH', value: '0', condition: 'FULL', applyFee: true };
+const fees = { applies: ['WITHDRAW'], feeRate: 300, low: '0', high: '0', basis: 'EXCESS' };
+test('joint draw respects credit and both distinct allowances; legacy FREE uses fee allowance only', () => {
+  assert.equal(drawPlan(fees, rule, drawState).value, 1000000n);
+  assert.equal(drawPlan(fees, rule, { ...drawState, free: 7000000n }).value, 5000000n);
+  assert.equal(drawPlan(fees, rule, { ...drawState, available: 100n }).value, 100n);
+  assert.equal(drawPlan(fees, { ...rule, kind: 'FREE' }, { ...drawState, free: 7000000n }).value, 7000000n);
+  assert.equal(drawPlan(fees, rule, { ...drawState, interestFree: undefined }).blocked, true);
+  assert.equal(drawPlan(fees, rule, { ...drawState, paid: 0n }).blocked, true);
+});
+test('interest-free maximum reserves commission and blocks unknown terms', () => {
+  const interest = { ...rule, kind: 'INTEREST_FREE' };
+  assert.deepEqual(drawPlan(fees, interest, drawState), {
+    date: '2026-12-11',
+    value: 5000000n,
+    fee: 120000n,
+    blocked: false,
+  });
+  const funds = { ...drawState, free: 0n, available: 10300n };
+  assert.deepEqual(drawPlan(fees, interest, funds), {
+    date: '2026-12-11',
+    value: 10000n,
+    fee: 300n,
+    blocked: false,
+  });
+  assert.equal(drawPlan({ ...fees, low: '500' }, interest, funds).value, 9800n);
+  assert.equal(drawPlan(fees, { ...interest, applyFee: false }, funds).value, 10300n);
+  assert.equal(drawPlan(fees, interest, { ...funds, interestFree: undefined }).blocked, true);
+});
+import { drawAllowances, defaultDrawKind } from '../dist/index.js';
+const cardTerms = {
+  ...policy,
+  mode: 'EACH',
+  cap: '20000',
+  interestLimit: { ...policy, period: 'YEAR', cap: '60000' },
+};
+test('limits count previous actual and planned draws on the same day and reset independently', () => {
+  const events = [
+    draw('2026-12-11', 6000),
+    draw('2026-12-11', 4000, true),
+    draw('2026-12-12', 2000, true),
+    pay(8000, '2026-12-11'),
+  ];
+  assert.deepEqual(drawAllowances(cardTerms, '2026-12-11', events), { free: 10000n, interestFree: 50000n });
+  assert.deepEqual(drawAllowances({ ...cardTerms, interestLimit: 'LINKED' }, '2026-12-11', events), {
+    free: 10000n,
+    interestFree: 10000n,
+  });
+  assert.equal(defaultDrawKind(cardTerms), 'BOTH');
+  for (const change of [
+    { interestLimit: undefined },
+    { eligible: [] },
+    { applies: [] },
+    { mode: 'MANUAL' },
+    { interestLimit: { ...policy, applies: ['TRANSFER'] } },
+  ]) {
+    assert.equal(defaultDrawKind({ ...cardTerms, ...change }), 'FIXED');
+  }
+  assert.equal(drawAllowances({ ...cardTerms, eligible: [] }, '2026-12-11', events).interestFree, undefined);
+  assert.equal(
+    drawAllowances(
+      { ...cardTerms, interestLimit: { ...cardTerms.interestLimit, start: '2026-12-12' } },
+      '2026-12-11',
+      events,
+    ).interestFree,
+    undefined,
+  );
+});
+test('joint mode cannot claim a fee waiver when the limit only applies to transfers', () => {
+  const amounts = drawAllowances({ ...cardTerms, applies: ['TRANSFER'] }, '2026-12-11', []);
+  assert.equal(drawPlan({ ...fees, applies: ['TRANSFER'] }, rule, { ...drawState, ...amounts }).blocked, true);
+});
+
+test('plans on the reconciliation date reserve the remaining allowance', () => {
+  const t = { ...cardTerms, reset: '2026-12-11', used: '5000' };
+  assert.equal(drawAllowances(t, t.reset, [draw(t.reset, 5000), draw(t.reset, 3000, true)]).free, 12000n);
+});

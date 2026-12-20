@@ -1,4 +1,13 @@
-import { button, expect, goToDateMonth, goToYear, openPicker, seedSalaryHistory, test } from './fixtures.mjs';
+import {
+  goToSection,
+  button,
+  expect,
+  goToDateMonth,
+  goToYear,
+  openPicker,
+  seedSalaryHistory,
+  test,
+} from './fixtures.mjs';
 
 test('date and period pickers support keyboard, limits, reverse range and all-time rules', async ({
   page,
@@ -45,7 +54,7 @@ test('date and period pickers support keyboard, limits, reverse range and all-ti
   await page.keyboard.press('Escape');
   await expect(settings).toHaveCount(0);
 
-  await button(page, 'Аналитика').click();
+  await goToSection(page, 'Аналитика');
   const analyticsTrigger = page.locator('.analytics-period .period-trigger');
   let picker = await openPicker(page, analyticsTrigger);
   await expect(picker.getByRole('button', { name: 'За всё время', exact: true })).toHaveCount(0);
@@ -63,7 +72,7 @@ test('date and period pickers support keyboard, limits, reverse range and all-ti
   await expect(picker.getByRole('button', { name: 'За всё время', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Операции');
   const journalTrigger = page.locator('.ledger-filters .period-trigger').first();
   picker = await openPicker(page, journalTrigger);
   await expect(picker.getByRole('button', { name: 'За всё время', exact: true })).toBeVisible();

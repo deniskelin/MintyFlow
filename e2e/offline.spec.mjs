@@ -1,4 +1,4 @@
-import { button, expect, fill, fillDate, openSettingsSection, test } from './fixtures.mjs';
+import { goToSection, button, expect, fill, fillDate, openSettingsSection, test } from './fixtures.mjs';
 
 test('trusted device stores an encrypted offline snapshot and opens it with PIN without a network', async ({
   page,
@@ -28,7 +28,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await button(page, 'Сохранить').click();
   await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
   await button(page, 'К портфелям').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   const stored = await page.evaluate(async () => {
@@ -46,7 +46,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await expect(page.locator('.offline-banner')).toContainText('Офлайн-режим');
 
@@ -54,7 +54,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Аналитика').click();
+  await goToSection(page, 'Аналитика');
   await expect(page.getByRole('heading', { name: 'Аналитика', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Раздел аналитики' })).toBeVisible();
 });
@@ -154,8 +154,8 @@ test('offline operation chains sync through the outbox after connection returns'
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Офлайн расход');
@@ -170,8 +170,8 @@ test('offline operation chains sync through the outbox after connection returns'
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Счета').click();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
   await row.click();
   await fill(page, 'amount', '40000');
   await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
@@ -247,9 +247,9 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await button(page, 'Открыть с Face ID / Passkey').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Face ID офлайн');
@@ -313,9 +313,9 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', newPin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
-  await button(page, 'Операции').click();
+  await goToSection(page, 'Операции');
   await expect(page.locator('button.ledger-row').filter({ hasText: 'Face ID офлайн' })).toBeVisible();
 
   await context.setOffline(false);
@@ -333,7 +333,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await expect(button(page, 'Открыть с Face ID / Passkey')).toHaveCount(0);
   await fill(page, 'pin', newPin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 });
 
@@ -395,7 +395,7 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
   await page.reload();
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await button(page, 'Открыть с Face ID / Passkey').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 });
 
@@ -450,6 +450,6 @@ test('passkey without WebAuthn PRF does not enable offline biometric unlock', as
   await expect(button(page, 'Открыть с Face ID / Passkey')).toHaveCount(0);
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 });

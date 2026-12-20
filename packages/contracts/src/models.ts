@@ -184,12 +184,13 @@ export type TemplateData = z.infer<typeof templateDataSchema>;
 export const templateSchema = z.object({ id: idSchema, name: z.string(), data: templateDataSchema });
 export type Template = z.infer<typeof templateSchema>;
 
+export const drawTypeSchema = z.enum(['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'INTEREST_FREE', 'BOTH', 'PAYMENT']);
 export const drawSchema = z.object({
   group: idSchema,
   destination: idSchema,
   date: dateSchema.optional(),
   offset: z.number(),
-  kind: z.enum(['FIXED', 'FREE', 'AVAILABLE', 'PERCENT', 'PAYMENT']),
+  kind: drawTypeSchema,
   condition: z.enum(['FULL', 'ANY', 'AMOUNT', 'NONE']),
   applyFee: z.boolean(),
   threshold: unsignedMoneySchema,
@@ -197,7 +198,6 @@ export const drawSchema = z.object({
 });
 export type Draw = z.infer<typeof drawSchema>;
 
-export const drawTypeSchema = z.enum(['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'PAYMENT']);
 export const drawCheckSchema = z.enum(['FULL', 'ANY', 'AMOUNT', 'NONE']);
 
 export const interestLimitSchema = z.union([

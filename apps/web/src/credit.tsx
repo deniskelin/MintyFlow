@@ -1,3 +1,4 @@
+import { defaultDrawKind, hasInterestAllowance } from '@mintyflow/core';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
@@ -398,7 +399,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
   function select(id: string) {
     const d = t.draws?.find((d) => d.group === id);
     pick(id);
-    set(d?.kind ?? 'FIXED');
+    set(d?.kind ?? defaultDrawKind(t));
     choose(d?.condition ?? 'FULL');
     fail('');
   }
@@ -511,9 +512,24 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
             <label>
               {ru.drawRule}
               <select name="kind" value={kind} onChange={(e) => set(e.target.value as Draw['kind'])}>
-                {options(ru.drawTypes)}
+                {Object.entries(ru.drawTypes).map(([key, title]) =>
+                  key === 'PAYMENT' && current?.kind !== 'PAYMENT' ? null : (
+                    <option
+                      key={key}
+                      value={key}
+                      disabled={
+                        (key === 'BOTH' && defaultDrawKind(t) !== 'BOTH') ||
+                        (key === 'INTEREST_FREE' && !hasInterestAllowance(t))
+                      }
+                    >
+                      {title}
+                    </option>
+                  ),
+                )}
               </select>
             </label>
+            {defaultDrawKind(t) !== 'BOTH' && <small>{ru.drawUnknownLimits}</small>}
+            {(kind === 'BOTH' || kind === 'INTEREST_FREE') && <small>{ru.drawGraceHint}</small>}
             {['PERCENT', 'FIXED'].includes(kind) && (
               <Money
                 name="value"

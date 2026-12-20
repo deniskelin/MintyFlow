@@ -1,3 +1,4 @@
+import { extendLoanPlans } from './loan-projection.js';
 import type { Database } from './database.js';
 import { touchedPortfolios } from './portfolio-access.js';
 import { SeriesPlan } from './series/index.js';
@@ -34,6 +35,7 @@ export async function actualizePlan(tx: Tx, portfolioId: string) {
   });
   if (!portfolio || portfolio.archived || portfolio.purgeAt) return;
   await SeriesPlan.actualize(tx, portfolioId);
+  await extendLoanPlans(tx, portfolioId);
   await CreditReport.actualize(tx, portfolioId);
 }
 

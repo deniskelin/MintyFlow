@@ -3,6 +3,77 @@ import { test, expect } from 'vitest';
 import { api, json } from './http';
 
 export function creditTests(cookie: () => string) {
+  test('ordered draws consume both limits once and cannot confirm more than the remaining allowance', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const p = await json(await call('', { name: 'Два лимита' }), portfolioPresentSchema);
+    const root = '/' + p.id;
+    const date = '2026-12-12';
+    const state = async () =>
+      (await json(await call('?date=' + date + '&today=' + date), workspaceDataSchema)).portfolios.find(
+        (x) => x.id === p.id,
+      )!;
+    for (const base of ['DEBIT', 'CREDIT'])
+      expect(
+        (
+          await call(root + '/accounts', {
+            name: base,
+            typeId: p.types.find((t) => t.base === base)!.id,
+            opening: '2026-12-01',
+            balance: base === 'DEBIT' ? '20000000' : '-4000000',
+            limit: base === 'CREDIT' ? '10000000' : '0',
+          })
+        ).ok,
+      ).toBe(true);
+    const accounts = (await state()).accounts;
+    const from = accounts.find((a) => a.name === 'DEBIT')!.id,
+      to = accounts.find((a) => a.name === 'CREDIT')!.id;
+    for (const amount of ['1200000', '800000'])
+      expect((await call('/transfers', { from, to, amount, date, transfer: 'REPAY', done: true })).ok).toBe(true);
+    const path = root + '/credit/' + to;
+    const terms = {
+      planning: 'ONLY',
+      start: '2026-12-01',
+      mode: 'EACH',
+      eligible: ['WITHDRAW'],
+      cap: '1000000',
+      interestLimit: {
+        start: '2026-12-01',
+        cap: '5000000',
+        applies: ['WITHDRAW'],
+        period: 'MONTH',
+        days: 30,
+        cycle: 30,
+      },
+    };
+    expect((await call(path, { ...terms, revision: 0 })).ok).toBe(true);
+    const links = (await state()).credits[0]!.links;
+    expect(links).toHaveLength(2);
+    const draws = links.map(({ group }, i) => ({
+      group,
+      destination: from,
+      date,
+      kind: i ? 'INTEREST_FREE' : 'BOTH',
+    }));
+    expect((await call(path, { ...terms, draws, revision: 1 })).status).toBe(201);
+    const first = await state();
+    expect(first.credits[0]!.draws.map((d) => d.value)).toEqual(['1000000', '4000000']);
+    expect(first.credits[0]!.withdrawalUsage?.interest?.planned).toBe('5000000');
+    expect((await call(path, { ...terms, draws: [...draws].reverse(), revision: 2 })).ok).toBe(true);
+    const again = await state();
+    expect(again.credits[0]!.draws).toEqual(first.credits[0]!.draws);
+    const withdrawal = again.rows.find((r) => r.transfer === 'WITHDRAW' && r.amount === '1000000')!;
+    expect((await call('/transfers/' + withdrawal.group + '/confirm', { date, amount: '1000001' })).status).toBe(
+      409,
+    );
+    expect((await call('/transfers/' + withdrawal.group + '/confirm', { date, amount: '1000000' })).status).toBe(
+      204,
+    );
+    expect((await state()).credits[0]!.withdrawalUsage?.interest).toMatchObject({
+      used: '1000000',
+      planned: '4000000',
+      after: '0',
+    });
+  });
   test('an automatic repayment covers only the missing amount across refresh and confirmation', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
     const p = await json(await call('', { name: 'Кредитные счета' }), portfolioPresentSchema);

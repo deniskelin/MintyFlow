@@ -1,0 +1,324 @@
+import { navRu } from './navigation.ru';
+import { useEffect, useState } from 'react';
+import { Dialog } from './finance';
+import { ru } from './ru';
+import { useHomeContext } from './home-context';
+import { useNavigation, type Destination } from './navigation-context';
+import type { Portfolio } from './workspace';
+import './navigation.css';
+
+const icons = {
+  overview: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
+  operations: 'M3 7h17l-4-4M21 17H4l4 4',
+  analytics: 'M4 20V12M12 20V4M20 20V8',
+  forecast: 'M3 18l6-7 4 4 8-10m-7 0h7v7',
+  accounts: 'M3 5h18v14H3ZM3 10h18M7 15h4',
+  calendar: 'M3 5h18v16H3ZM3 10h18M7 3v4M17 3v4M8 15h2',
+  more: 'M4 6h16M4 12h16M4 18h16',
+};
+export type Section = Exclude<keyof typeof icons, 'calendar' | 'more'>;
+type Link = Section | Destination;
+const primary: Section[] = ['overview', 'operations', 'analytics', 'forecast', 'accounts'];
+const defaults: Section[] = ['overview', 'forecast', 'analytics'];
+const groups: [string, Link[]][] = [
+  [navRu.home, ['overview']],
+  [navRu.planning, ['calendar', 'forecast', 'scenarios']],
+  [navRu.finance, ['accounts', 'operations', 'loans', 'newLoan', 'series', 'history']],
+  [navRu.budget, ['envelopes', 'goals']],
+  [navRu.analytics, ['analytics', 'plan', 'capital', 'credit']],
+  [navRu.settings, ['members', 'categories', 'telegram', 'exchange', 'security']],
+];
+const labels: Record<Link, string> = {
+  overview: ru.overview,
+  forecast: ru.forecast,
+  operations: ru.operations,
+  accounts: ru.accounts,
+  analytics: navRu.reportOverview,
+  calendar: navRu.calendar,
+  scenarios: navRu.scenarios,
+  loans: navRu.loans,
+  newLoan: navRu.newLoan,
+  series: navRu.series,
+  history: navRu.history,
+  envelopes: navRu.envelopes,
+  goals: navRu.goals,
+  plan: ru.reports.plan,
+  capital: ru.reports.capital,
+  credit: navRu.credit,
+  members: navRu.members,
+  categories: ru.categories,
+  telegram: navRu.telegram,
+  exchange: navRu.exchange,
+  security: ru.security,
+};
+const mobileLabels: Record<Section, string> = {
+  overview: navRu.home,
+  forecast: navRu.calendar,
+  analytics: navRu.reports,
+  operations: ru.operations,
+  accounts: ru.accounts,
+};
+function isSection(key: string): key is Section {
+  return primary.some((page) => key === page);
+}
+export function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+export type QuickAction = 'EXPENSE' | 'INCOME' | 'transfer' | 'plan' | 'payment';
+const actions: Record<QuickAction, string> = {
+  EXPENSE: ru.opTypes.EXPENSE,
+  INCOME: ru.opTypes.INCOME,
+  transfer: ru.transfer,
+  plan: navRu.plan,
+  payment: navRu.payment,
+};
+
+export function Navigation({
+  active,
+  collapsed,
+  onToggle,
+  open,
+  portfolio,
+  add,
+}: {
+  active: Section;
+  collapsed: boolean;
+  onToggle: () => void;
+  open: Record<Section, () => void>;
+  portfolio: Portfolio;
+  add: ((action?: QuickAction) => void) | undefined;
+}) {
+  const { preferences, patchPreferences } = useHomeContext();
+  const nav = useNavigation();
+  const [panel, show] = useState<'all' | 'quick'>();
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 720px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const toggleLabel = collapsed ? ru.expandMenu : ru.collapseMenu;
+  const writable = !portfolio.archived && portfolio.role !== 'VIEWER';
+  const available = (key: Link) =>
+    key === 'newLoan' ? writable : key === 'security' || key === 'telegram' ? nav.settingsAvailable : true;
+  const favorites = preferences.favorites ?? [];
+  const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
+  const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];
+  const shortcuts = configured.length === 3 && new Set(configured).size === 3 ? configured : defaults;
+  const close = () => show(undefined);
+  function follow(key: Link) {
+    close();
+    if (isSection(key)) open[key]();
+    else nav.open(key, portfolio.id);
+  }
+  function route(key: Section) {
+    const title = compact ? mobileLabels[key] : ru[key];
+    return (
+      <button
+        type="button"
+        className="plain"
+        key={key}
+        aria-label={title}
+        title={title}
+        aria-current={active === key ? 'page' : undefined}
+        onClick={() => follow(compact && key === 'forecast' ? 'calendar' : key)}
+      >
+        <Icon path={icons[compact && key === 'forecast' ? 'calendar' : key]} />
+        <span>{title}</span>
+      </button>
+    );
+  }
+  const addButton = add && (
+    <button
+      type="button"
+      className="add-op"
+      title={ru.operation}
+      aria-label={ru.operation}
+      onClick={() => (compact ? show('quick') : add())}
+    >
+      <Icon path="M5 12h14M12 5v14" />
+      <span>{ru.operation}</span>
+    </button>
+  );
+  const more = compact ? navRu.more : navRu.all;
+  return (
+    <>
+      <nav className="workspace-nav">
+        {!compact && (
+          <button
+            type="button"
+            className="plain sidebar-toggle"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!collapsed}
+            onClick={onToggle}
+          >
+            <Icon path={collapsed ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} />
+          </button>
+        )}
+        {compact ? (
+          <>
+            {shortcuts.slice(0, 2).map(route)}
+            {addButton}
+            {route(shortcuts[2]!)}
+          </>
+        ) : (
+          <>
+            {addButton}
+            {primary.filter((k) => preferences.visibility?.[k] !== 'hide' || favorites.includes(k)).map(route)}
+            {pinned
+              .filter((k) => !isSection(k))
+              .map((key) => (
+                <button
+                  type="button"
+                  key={key}
+                  className="plain"
+                  title={labels[key]}
+                  aria-label={labels[key]}
+                  onClick={() => follow(key)}
+                >
+                  <Icon path="M6 3h12v18l-6-4-6 4Z" />
+                  <span>{labels[key]}</span>
+                </button>
+              ))}
+          </>
+        )}
+        <button
+          type="button"
+          className="plain"
+          title={more}
+          aria-label={more}
+          aria-current={
+            (
+              compact
+                ? !shortcuts.includes(active)
+                : preferences.visibility?.[active] === 'hide' && !favorites.includes(active)
+            )
+              ? 'page'
+              : undefined
+          }
+          onClick={() => show('all')}
+        >
+          <Icon path={icons.more} />
+          <span>{more}</span>
+        </button>
+      </nav>
+      {panel === 'all' && (
+        <Dialog close={close}>
+          <div className="navigation-menu">
+            <h2>{navRu.all}</h2>
+            <small>{portfolio.name}</small>
+            {pinned.length > 0 && (
+              <div className="pinned-links">
+                <strong>{navRu.pinned}</strong>
+                {pinned.map((key) => (
+                  <button key={key} className="secondary" onClick={() => follow(key)}>
+                    {labels[key]}
+                  </button>
+                ))}
+              </div>
+            )}
+            {groups.map(([group, items]) => (
+              <details open key={group}>
+                <summary>{group}</summary>
+                {items.filter(available).map((key) => {
+                  const pinned = favorites.includes(key);
+                  const label = labels[key];
+                  return (
+                    <div className="navigation-link" key={key}>
+                      <button className="plain" onClick={() => follow(key)}>
+                        {label}
+                      </button>
+                      <button
+                        type="button"
+                        className="plain"
+                        aria-label={(pinned ? navRu.unpin : navRu.pin) + label}
+                        aria-pressed={pinned}
+                        onClick={() =>
+                          patchPreferences({
+                            favorites: pinned ? favorites.filter((k) => k !== key) : [...favorites, key],
+                          })
+                        }
+                      >
+                        {pinned ? '★' : '☆'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </details>
+            ))}
+            <details>
+              <summary>{navRu.shortcuts}</summary>
+              {shortcuts.map((key, index) => (
+                <label key={index}>
+                  {navRu.shortcut} {index + 1}
+                  <select
+                    value={key}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (!isSection(next)) return;
+                      const updated = [...shortcuts];
+                      const other = updated.indexOf(next);
+                      if (other !== -1) updated[other] = key;
+                      updated[index] = next;
+                      patchPreferences({ mobileShortcuts: updated });
+                    }}
+                  >
+                    {primary.map((page) => (
+                      <option key={page} value={page}>
+                        {mobileLabels[page]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <button
+                type="button"
+                className="plain"
+                onClick={() => patchPreferences({ mobileShortcuts: defaults })}
+              >
+                {navRu.reset}
+              </button>
+            </details>
+          </div>
+        </Dialog>
+      )}
+      {panel === 'quick' && add && (
+        <Dialog close={close}>
+          <div className="navigation-menu">
+            <h2>{navRu.add}</h2>
+            {(Object.keys(actions) as QuickAction[]).map((key) => (
+              <button
+                type="button"
+                className="secondary"
+                key={key}
+                onClick={() => {
+                  close();
+                  add(key);
+                }}
+              >
+                {actions[key]}
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

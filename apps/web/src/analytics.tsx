@@ -1,3 +1,4 @@
+import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
 import { kopecks, rubles, Dialog } from './finance';
@@ -381,6 +382,9 @@ export function Analytics({
   const to = period.to;
   const [mode, choose] = useState<keyof typeof ru.reports>('summary'),
     [filter, limit] = useState<keyof typeof ru.reportFilters>('all');
+  useDestination('plan', () => choose('plan'));
+  useDestination('credit', () => choose('credit'));
+  useDestination('capital', () => choose('capital'));
   const [report, set] = useState<Report>(),
     [error, fail] = useState(''),
     [detail, show] = useState<{ name: string; lines: Line[] }>();

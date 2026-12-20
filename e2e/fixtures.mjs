@@ -388,8 +388,9 @@ export async function createTelegramUser(prefix = 'tg') {
 }
 
 export const test = base.extend({
-  user: async ({ context }, use) => {
-    const created = await createInvitedUser('user');
+  userPrefix: ['user', { option: true }],
+  user: async ({ context, userPrefix }, use) => {
+    const created = await createInvitedUser(userPrefix);
     await context.addCookies(created.cookies);
     await use(created);
     await created.api.dispose();
@@ -400,3 +401,15 @@ export const test = base.extend({
 });
 
 export { expect };
+
+export async function goToSection(page, name) {
+  const nav = page.locator('nav.workspace-nav');
+  const mobile = page.viewportSize().width <= 720;
+  if (mobile && (name === 'Счета' || name === 'Операции')) {
+    await button(nav, 'Ещё').click();
+    await button(page.locator('.navigation-menu .navigation-link'), name).click();
+  } else {
+    const short = { 'Сводный обзор': 'Главная', Прогноз: 'Календарь', Аналитика: 'Отчёты' };
+    await button(nav, mobile ? (short[name] ?? name) : name).click();
+  }
+}

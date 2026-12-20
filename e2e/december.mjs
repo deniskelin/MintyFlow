@@ -1,3 +1,4 @@
+import { goToSection } from './fixtures.mjs';
 import { expect } from '@playwright/test';
 
 export async function december(page) {
@@ -58,7 +59,6 @@ export async function december(page) {
   const result = await api('/forecast?portfolio=' + p.id + '&start=2026-12-01&today=2026-12-12&months=1');
   expect(result[12]).toMatchObject({ low: '-5000000', close: '5000000' });
   expect(result[17].close).toBe('25000000');
-  const btn = (name) => page.getByRole('button', { name, exact: true });
   for (const [width, height] of [
     [1440, 940],
     [390, 844],
@@ -105,8 +105,8 @@ export async function december(page) {
     await page.locator('.cal-body .gap-highlight').click();
     await expect(page.locator('.cal-panel')).toContainText('−50 000 ₽');
     if (width === 390) await page.keyboard.press('Escape');
-    await btn('Сводный обзор').click();
-    await btn('Аналитика').click();
+    await goToSection(page, 'Сводный обзор');
+    await goToSection(page, 'Аналитика');
     await expect(page.locator('.figure').first()).toContainText('160 000 ₽');
     await expect(page.locator('.figure').nth(1)).toContainText('50 000 ₽');
     const mode = page.getByRole('combobox', { name: 'Раздел аналитики' });
@@ -116,7 +116,7 @@ export async function december(page) {
       if (key === 'categories') await expect(page.locator('.ring')).toHaveCount(1);
       expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
     }
-    await btn('Сводный обзор').click();
+    await goToSection(page, 'Сводный обзор');
     await expect(page.locator('.tile-free')).toBeVisible();
   }
   const shell = () =>
@@ -189,22 +189,22 @@ export async function december(page) {
       expect(home.nav.width).toBe(width > 1150 ? 255 : 64);
       expect(home.main.x - (home.nav.x + home.nav.width)).toBe(width > 1150 ? 22 : 12);
     }
-    await btn('Операции').click();
+    await goToSection(page, 'Операции');
     await expect(page.locator('.ledger-row').first()).toBeVisible();
     expect(await shell()).toEqual(home);
-    await btn('Прогноз').click();
+    await goToSection(page, 'Прогноз');
     await expect(page.getByRole('combobox', { name: 'Представление', exact: true })).toBeVisible();
     expect(await shell()).toEqual(home);
-    await btn('Счета').click();
+    await goToSection(page, 'Счета');
     await expect(page.locator('.summary')).toBeVisible();
     expect(await shell()).toEqual(home);
-    await btn('Сводный обзор').click();
+    await goToSection(page, 'Сводный обзор');
     await expect(page.locator('.tile-free')).toBeVisible();
-    if (width > 720) await btn('Аналитика').click();
+    if (width > 720) await goToSection(page, 'Аналитика');
     else await page.locator('.home-title .mobile-analytics').click();
     await expect(page.locator('.figure').first()).toBeVisible();
     expect(await shell()).toEqual(home);
-    await btn('Сводный обзор').click();
+    await goToSection(page, 'Сводный обзор');
     await expect(page.locator('.tile-free')).toBeVisible();
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -218,13 +218,13 @@ export async function december(page) {
   expect(collapsed.overflow).toBe(true);
   expect(collapsed.nav.width).toBe(64);
   expect(collapsed.aside.width).toBe(64);
-  await btn('Операции').click();
+  await goToSection(page, 'Операции');
   await expect(page.locator('.ledger-row').first()).toBeVisible();
   expect(await shell()).toEqual(collapsed);
-  await btn('Прогноз').click();
+  await goToSection(page, 'Прогноз');
   await expect(page.getByRole('combobox', { name: 'Представление', exact: true })).toBeVisible();
   expect(await shell()).toEqual(collapsed);
-  await btn('Сводный обзор').click();
+  await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
   await page.getByRole('button', { name: 'Развернуть меню', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Свернуть меню', exact: true })).toBeVisible();
@@ -232,7 +232,7 @@ export async function december(page) {
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto('/');
   await expect(page.locator('.tile-free')).toBeVisible();
-  await btn('Прогноз').click();
+  await goToSection(page, 'Прогноз');
   const view = page.getByRole('combobox', { name: 'Представление', exact: true });
   await view.selectOption('month');
   const risk = page.locator('.cal-grid [data-date="2026-12-13"]');
@@ -262,7 +262,7 @@ export async function december(page) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await expect(page.locator('.tile-free')).toBeVisible();
-    await btn('Прогноз').click();
+    await goToSection(page, 'Прогноз');
     await page.getByRole('combobox', { name: 'Представление', exact: true }).selectOption('month');
     await page.locator('.cal-grid [data-date]').first().waitFor();
     await page.locator('.cal-grid [data-date="2026-12-13"] .cal-pick').click();
@@ -275,7 +275,7 @@ export async function december(page) {
   }
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto('/');
-  await btn('Сводный обзор').click();
+  await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
   page.off('pageerror', onPageError);
   expect(pageErrors).toEqual([]);

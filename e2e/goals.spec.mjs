@@ -1,4 +1,4 @@
-import { addAccount, addOperation, button, expect, test } from './fixtures.mjs';
+import { goToSection, addAccount, addOperation, button, expect, test } from './fixtures.mjs';
 
 test('creates and deletes a savings goal with linked account and recurring contributions', async ({
   page,
@@ -21,7 +21,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
     done: true,
   });
   await page.goto('/');
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   const section = page.locator('.goals');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Целей накопления пока нет');

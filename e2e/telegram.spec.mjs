@@ -1,4 +1,4 @@
-import { button, expect, test } from './fixtures.mjs';
+import { goToSection, button, expect, test } from './fixtures.mjs';
 
 test('Telegram panel shows link timer, copies the link and shares invitations', async ({
   page,
@@ -40,7 +40,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await button(page, 'Назад').click();
   await button(page, 'К портфелям').click();
 
-  await button(page, 'Счета').click();
+  await goToSection(page, 'Счета');
   await button(page, 'Участники').click();
   await button(page, 'Создать приглашение').click();
   const invite = await page.getByLabel('Ссылка-приглашение').inputValue();

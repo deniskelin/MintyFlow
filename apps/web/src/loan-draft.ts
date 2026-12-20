@@ -1,15 +1,25 @@
 import { loanInputRu as copy } from './loan-input-ru';
 import { loanSchedule, parseDateOnly, parseKopeks, type DateOnly } from '@mintyflow/core';
-import { loanDraftSchema, loanTemplateSchema, type LoanDraft, type LoanTemplate } from '@mintyflow/contracts';
+import {
+  loanDraftSchema,
+  loanTemplateSchema,
+  type LoanRow,
+  type LoanDraft,
+  type LoanTemplate,
+} from '@mintyflow/contracts';
 import { kopecks, rubles } from './finance';
 
-export type PaymentRow = { due: string; principal: string; interest: string; fee: string; pinned?: boolean };
+export type PaymentRow = LoanRow;
 export type Review = { rows: PaymentRow[]; errors: string[]; warnings: string[]; terms: LoanDraft };
 export function initialDraft(debt: string, date: string, terms?: unknown): LoanDraft {
   const saved = loanDraftSchema.safeParse(terms);
   const amount = rubles(debt, false);
   if (saved.success)
-    return { ...saved.data, amount, start: saved.data.amount === amount ? saved.data.start : date };
+    return {
+      ...saved.data,
+      amount,
+      start: saved.data.amount.replace('.', ',').replace(/,00$/, '') === amount ? saved.data.start : date,
+    };
   return {
     mode: 'quick',
     method: 'ANNUITY',
@@ -155,7 +165,8 @@ export function reviewDraft(draft: LoanDraft, debt: string, opening: string, sou
       if (payment <= first.interest) errors.push(copy.insufficient);
       else if (payment !== first.payment) warnings.push(copy.differs + rubles(String(first.payment)) + copy.exact);
     }
-    report.rows = periods.map(({ due, principal, interest }) => ({
+    report.rows = periods.map(({ due, scheduled, principal, interest }) => ({
+      ...(scheduled !== due ? { scheduled } : {}),
       due,
       principal: String(principal),
       interest: String(interest),

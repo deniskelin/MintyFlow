@@ -78,7 +78,7 @@ function Templates({ draft, apply }: { draft: LoanDraft; apply: (next: LoanDraft
   );
 }
 
-function Summary({ review }: { review: Review }) {
+export function Summary({ review }: { review: Pick<Review, 'rows' | 'warnings' | 'errors'> }) {
   const sum = totals(review.rows);
   return (
     <section aria-label={copy.review}>

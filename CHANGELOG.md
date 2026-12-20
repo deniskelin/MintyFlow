@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/deniskelin/MintyFlow/compare/v1.17.2...v1.18.0) (2026-12-20)
+
+
+### Features
+
+* обновить главную и учёт частичных платежей по кредитам ([#277](https://github.com/deniskelin/MintyFlow/issues/277)) ([807a539](https://github.com/deniskelin/MintyFlow/commit/807a53905c4168f604845a9d6e254a073ef51bdb))
+
 ## [1.17.2](https://github.com/deniskelin/MintyFlow/compare/v1.17.1...v1.17.2) (2026-12-20)
 
 

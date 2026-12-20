@@ -96,6 +96,15 @@ jobs:
         run: node --test infrastructure/checks/*.test.mjs
       - name: Проверить пользовательский сценарий в Chromium
         run: pnpm e2e
+      - name: Сохранить артефакты браузерных тестов
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failure
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
       - name: Остановить тестовые контейнеры
         if: always()
         run: |

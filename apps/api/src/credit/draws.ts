@@ -1,7 +1,7 @@
 import { ConflictException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
-  allowance,
+  drawAllowances,
   withdrawalUsage,
   type CreditEvent,
   drawPlan,
@@ -31,7 +31,15 @@ export type DrawsReport = {
 };
 type Row = Prisma.OperationGetPayload<{ include: { payments: true } }>;
 const sumPaid = (o: Row, date: DateOnly) => o.payments.reduce((s, p) => s + (p.date <= date ? p.amount : 0n), 0n);
-function testRule(t: Policy, d: Draw, p: Row, date: DateOnly, available: bigint, free: bigint, actual = false) {
+function testRule(
+  t: Policy,
+  d: Draw,
+  p: Row,
+  date: DateOnly,
+  available: bigint,
+  limits: ReturnType<typeof drawAllowances>,
+  actual = false,
+) {
   return drawPlan(
     t,
     { ...d, date },
@@ -41,11 +49,11 @@ function testRule(t: Policy, d: Draw, p: Row, date: DateOnly, available: bigint,
       paid: kopeks(sumPaid(p, date)),
       planned: actual ? ZERO : progressOf(p).outstanding,
       available: kopeks(available),
-      free: kopeks(free),
+      ...limits,
     },
   );
 }
-export async function checkDraw(tx: Tx, row: Row, date: string) {
+export async function checkDraw(tx: Tx, row: Row, date: string, value: bigint) {
   if (!row.creditKey?.includes(':draw/')) return;
   const card = await tx.account.findUniqueOrThrow({ where: { id: row.accountId! } });
   const t = CreditPolicyStore.decode(card.credit);
@@ -56,8 +64,35 @@ export async function checkDraw(tx: Tx, row: Row, date: string) {
       where: { group: rule.group, kind: 'TRANSFER_IN', accountId: card.id, purgeAt: null, suspended: false },
       include: { payments: true },
     }));
-  if (!payment || !rule || testRule(t, rule, payment, toDateOnly(date), card.limit, BigInt(t.cap), true).blocked)
+  if (!payment || !rule || payment.cancelled) throw new ConflictException();
+  const day = toDateOnly(date);
+  const actual = await tx.payment.findMany({
+    where: { accountId: card.id, date: { lte: date }, operation: { purgeAt: null } },
+    select: { amount: true, date: true, operation: { select: { kind: true, creditTransfer: true } } },
+  });
+  const events: CreditEvent[] = actual
+    .filter((p) => p.operation.kind === 'TRANSFER_OUT')
+    .map((p) => ({
+      amount: kopeks(p.amount),
+      date: toDateOnly(p.date),
+      planned: false,
+      kind: p.operation.creditTransfer ? 'TRANSFER' : 'WITHDRAW',
+    }));
+  const available = actual.reduce(
+    (total, p) => total + signed(p.operation.kind, kopeks(p.amount)),
+    card.limit + card.balance,
+  );
+  const limits = limitsFor(t, day, events, card.limit);
+  const result = testRule(t, rule, payment, day, available, limits, true);
+  if (
+    result.blocked ||
+    ((rule.kind === 'BOTH' || rule.kind === 'INTEREST_FREE' || rule.kind === 'FREE') && value > result.value)
+  )
     throw new ConflictException();
+}
+function limitsFor(t: Policy, date: DateOnly, events: CreditEvent[], limit: bigint) {
+  const amounts = drawAllowances(t, date, events);
+  return t.applies.includes('WITHDRAW') ? amounts : { ...amounts, free: kopeks(limit) };
 }
 export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: Policy, now: string) {
   const prefix = card.id + ':draw/';
@@ -72,16 +107,20 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
   });
   const outgoing = rows.filter((o) => o.kind === 'TRANSFER_OUT' && o.creditKey?.startsWith(prefix));
   const payments = rows.filter((o) => o.accountId === card.id && o.transfer === 'REPAY' && o.group && !o.cancelled);
-  const withdrawals: CreditEvent[] = [];
-  const charges: { date: DateOnly; amount: Kopeks }[] = [],
-    usage: { date: DateOnly; amount: Kopeks }[] = [];
+  type Ordered = { position?: bigint };
+  const withdrawals: (CreditEvent & Ordered)[] = [];
+  const charges: ({ date: DateOnly; amount: Kopeks; planned: boolean } & Ordered)[] = [];
   for (const o of rows.filter((r) => !r.suspended && r.accountId === card.id)) {
     const record = (date: DateOnly, amount: Kopeks, planned = false) => {
-      charges.push({ date, amount: signed(o.kind, amount) });
+      charges.push({ date, amount: signed(o.kind, amount), planned, position: o.position });
       if (o.kind === 'TRANSFER_OUT' && amount)
-        withdrawals.push({ date, amount, planned, kind: o.creditTransfer ? 'TRANSFER' : 'WITHDRAW' });
-      if (o.kind === 'TRANSFER_OUT' && t.applies.includes(o.creditTransfer ? 'TRANSFER' : 'WITHDRAW'))
-        usage.push({ date, amount });
+        withdrawals.push({
+          date,
+          amount,
+          planned,
+          position: o.position,
+          kind: o.creditTransfer ? 'TRANSFER' : 'WITHDRAW',
+        });
     };
     for (const p of o.payments) if (p.accountId === card.id) record(toDateOnly(p.date), kopeks(p.amount));
     if (!o.creditKey?.startsWith(prefix) || o.payments.length)
@@ -92,14 +131,19 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
     .map((d) => {
       const payment = payments.find((p) => p.group === d.group);
       const base = toDateOnly(payment?.payments.at(-1)?.date ?? payment?.due ?? t.start);
-      return { d, payment, date: d.date || plusDays(base, d.offset) };
+      const old = outgoing.find((o) => o.creditKey === prefix + d.group);
+      return { d, payment, old, date: d.date || plusDays(base, d.offset) };
     })
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (a.old && b.old ? Number(a.old.position - b.old.position) : Number(!!b.old) - Number(!!a.old)),
+    );
   const keep = new Set<string>();
   const writes = deferredWrites();
-  for (const { d, payment, date } of schedule) {
+  for (const { d, payment, date, old } of schedule) {
     const creditKey = prefix + d.group;
-    const old = outgoing.find((o) => o.creditKey === creditKey);
+
     if (old && (old.cancelled || old.closed || old.payments.length)) continue;
     const destination = await tx.account.findFirst({
       where: {
@@ -108,21 +152,27 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
         archivedOn: null,
       },
     });
+    // Факт уже отражён на счёте. Внутри дня из плана учитываем только предыдущие позиции.
+    const before = (event: Ordered & { date: DateOnly; planned: boolean }) =>
+      event.date < date ||
+      (event.date === date &&
+        (!event.planned || !old || event.position === undefined || event.position < old.position));
     const available = kopeks(
-      charges.reduce((sum, c) => sum + (c.date <= date ? c.amount : 0n), card.limit + card.balance),
+      charges.reduce((sum, c) => sum + (before(c) ? c.amount : 0n), card.limit + card.balance),
     );
-    const free = t.applies.includes('WITHDRAW') ? allowance(t, date, usage).free : kopeks(card.limit);
+    const limits = limitsFor(t, date, withdrawals.filter(before), card.limit);
+    const free = limits.free;
     const result = payment
-      ? testRule(t, d, payment, date, available, free)
+      ? testRule(t, d, payment, date, available, limits)
       : { value: ZERO, fee: ZERO, blocked: true };
     const { value, fee } = result;
     const blocked = result.blocked || !destination || destination.opening > date || date < card.opening;
     draws.push({ date, blocked, group: d.group, value: String(value), fee: String(fee), over: value > free });
     if (blocked) continue;
     keep.add(creditKey);
-    charges.push({ date, amount: kopeks(-(value as bigint) - (fee as bigint)) });
+    charges.push({ date, planned: true, amount: kopeks(-(value as bigint) - (fee as bigint)) });
     withdrawals.push({ date, amount: value, planned: true, kind: 'WITHDRAW' });
-    if (t.applies.includes('WITHDRAW')) usage.push({ date, amount: value });
+
     const group = old?.group ?? randomUUID();
     const common = {
       portfolioId,

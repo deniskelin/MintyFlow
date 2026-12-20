@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   interestLimitSchema,
+  drawTypeSchema,
   creditReportSchema,
   statementComparisonSchema,
   statementSchema,
@@ -26,7 +27,7 @@ export const drawInputSchema = z
   .object({
     group: idSchema,
     destination: idSchema,
-    kind: z.enum(['FIXED', 'PERCENT', 'FREE', 'AVAILABLE', 'PAYMENT']).optional(),
+    kind: drawTypeSchema.optional(),
     value: creditMoneySchema.optional(),
     offset: z.number().int().min(0).max(730).optional(),
     date: z.union([dateSchema, z.literal('')]).optional(),

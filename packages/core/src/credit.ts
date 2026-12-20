@@ -153,7 +153,7 @@ export type Draw = {
   destination: string;
   offset: number;
   date?: DateOnly;
-  kind: 'FIXED' | 'FREE' | 'AVAILABLE' | 'PERCENT' | 'PAYMENT';
+  kind: 'FIXED' | 'BOTH' | 'INTEREST_FREE' | 'FREE' | 'AVAILABLE' | 'PERCENT' | 'PAYMENT';
   value: string;
   condition: 'FULL' | 'ANY' | 'AMOUNT' | 'NONE';
   threshold: string;
@@ -205,10 +205,43 @@ export function withdrawalUsage(policy: Limits, date: DateOnly, events: CreditEv
     interest: policy.interestLimit === 'LINKED' ? fee : policy.interestLimit ? usage(policy.interestLimit) : null,
   };
 }
+type DrawConditions = {
+  mode: PaymentMode;
+  applies: readonly string[];
+  eligible: readonly string[];
+  interestLimit?: 'LINKED' | { applies: readonly string[] } | undefined;
+};
+export function hasInterestAllowance(t: DrawConditions) {
+  const limit = t.interestLimit === 'LINKED' ? t : t.interestLimit;
+  return t.mode !== 'MANUAL' && t.eligible.includes('WITHDRAW') && !!limit?.applies.includes('WITHDRAW');
+}
+export function defaultDrawKind(t: DrawConditions) {
+  return hasInterestAllowance(t) && t.applies.includes('WITHDRAW') ? 'BOTH' : 'FIXED';
+}
+export function drawAllowances(t: Terms & Limits, date: DateOnly, events: CreditEvent[]) {
+  const usage = withdrawalUsage(
+    t,
+    date,
+    events.filter((e) => e.date <= date),
+  );
+  const free = usage.fee.after;
+  const limit = t.interestLimit === 'LINKED' ? t : t.interestLimit;
+  return hasInterestAllowance(t) && limit && usage.interest && date >= limit.start
+    ? { free, interestFree: usage.interest.after }
+    : { free };
+}
 export function drawPlan(
   t: Limits,
   d: Draw,
-  p: { due: DateOnly; amount: Kopeks; paid: Kopeks; planned: Kopeks; available: Kopeks; free: Kopeks },
+  p: {
+    due: DateOnly;
+    amount: Kopeks;
+    paid: Kopeks;
+    planned: Kopeks;
+    available: Kopeks;
+    free: Kopeks;
+    interestFree?: Kopeks;
+  },
 ) {
   const date = d.date || plusDays(p.due, d.offset);
   const paid = add(p.paid, date >= p.due ? p.planned : ZERO);
@@ -221,21 +254,41 @@ export function drawPlan(
           ? kopeks(BigInt(d.threshold))
           : ZERO;
   const available = max(ZERO, p.available);
-  const value =
-    d.kind === 'FREE'
-      ? min(available, p.free)
-      : d.kind === 'AVAILABLE'
-        ? available
-        : d.kind === 'PERCENT'
-          ? portion(available, Number(d.value))
-          : d.kind === 'PAYMENT'
-            ? p.amount
-            : kopeks(BigInt(d.value));
-  let fee = ZERO;
-  if (d.applyFee && value > p.free) {
-    fee = max(kopeks(BigInt(t.low)), portion(t.basis === 'ALL' ? value : sub(value, p.free), t.feeRate));
-    if (BigInt(t.high)) fee = min(kopeks(BigInt(t.high)), fee);
+  function commission(value: Kopeks) {
+    if (!d.applyFee || value <= p.free) return ZERO;
+    const fee = max(kopeks(BigInt(t.low)), portion(t.basis === 'ALL' ? value : sub(value, p.free), t.feeRate));
+    return BigInt(t.high) ? min(kopeks(BigInt(t.high)), fee) : fee;
   }
+  function requested() {
+    switch (d.kind) {
+      case 'FREE':
+        return min(available, p.free);
+      case 'BOTH':
+        if (!t.applies.includes('WITHDRAW')) return ZERO;
+        return min(min(available, p.free), p.interestFree ?? ZERO);
+      case 'INTEREST_FREE': {
+        // Максимальная сумма с комиссией, включая округление, минимум и потолок комиссии.
+        let upper = min(available, p.interestFree ?? ZERO),
+          lower = ZERO;
+        while (lower < upper) {
+          const candidate = kopeks((lower + upper + 1n) / 2n);
+          if (add(candidate, commission(candidate)) <= available) lower = candidate;
+          else upper = kopeks(candidate - 1n);
+        }
+        return lower;
+      }
+      case 'AVAILABLE':
+        return available;
+      case 'PERCENT':
+        return portion(available, Number(d.value));
+      case 'PAYMENT':
+        return p.amount;
+      case 'FIXED':
+        return kopeks(BigInt(d.value));
+    }
+  }
+  const value = requested(),
+    fee = commission(value);
   return { date, value, blocked: paid < threshold || !value || add(value, fee) > available, fee };
 }
 type Outstanding = { due: DateOnly; amount: Kopeks; paid: Kopeks };

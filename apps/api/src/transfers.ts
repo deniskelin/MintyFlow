@@ -186,7 +186,7 @@ export async function settleTransfer(
   )
     throw new NotFoundException();
   const original = rows.find((r) => r.kind === 'TRANSFER_OUT')!;
-  if (body.cancelRemainder !== true) await CreditReport.checkDraw(tx, original, date);
+  if (body.cancelRemainder !== true) await CreditReport.checkDraw(tx, original, date, value);
   const next = remainder(original, value, body);
   if (body.cancelRemainder === true) {
     await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });

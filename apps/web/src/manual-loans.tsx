@@ -1,6 +1,7 @@
+import { debtRu } from './debt-strategies-ru';
 import { LoanOverdue } from './loan-overdue';
 import { LoanPlan } from './loan-plan';
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { portfolioClient } from './portfolio-client';
 import { Dialog, kopecks, rubles } from './finance';
@@ -8,15 +9,30 @@ import { DatePicker } from './date-picker';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
 
+const DebtStrategies = lazy(() => import('./debt-strategies'));
 type Loan = Portfolio['accounts'][number];
 type Props = { item: Portfolio; date: string; reload: () => void };
 type Action = 'loanDue' | 'loanReturn' | 'loanWriteOff';
 
 export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
   const { item, date } = props;
+  const [compare, open] = useState(false);
+  const debts = loans.filter(
+    (a) => item.types.some((t) => t.id === a.typeId && t.base === 'LOAN') && BigInt(a.balance) < 0n,
+  );
   const [editor, edit] = useState<{ loan: Loan; action: Action }>();
   return (
     <>
+      {debts.length > 0 && item.role !== 'VIEWER' && !item.archived && (
+        <button type="button" className="secondary" onClick={() => open(true)}>
+          {debtRu.title}
+        </button>
+      )}
+      {compare && (
+        <Suspense>
+          <DebtStrategies {...props} loans={debts} close={() => open(false)} />
+        </Suspense>
+      )}
       {loans.map((loan) => {
         const issued = item.types.some((t) => t.id === loan.typeId && t.base === 'RECEIVABLE');
         const plans = item.rows.filter(

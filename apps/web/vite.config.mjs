@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
@@ -7,6 +8,13 @@ const version = readFileSync(new URL('../../version.txt', import.meta.url), 'utf
 
 // В кэш попадают только файлы оболочки из конкретной сборки Vite.
 export default defineConfig(({ command }) => ({
+  // Для браузера Vite убирает неиспользуемые расчёты и схемы из исходных ES-модулей.
+  resolve: {
+    alias: {
+      '@mintyflow/contracts': fileURLToPath(new URL('../../packages/contracts/src/index.ts', import.meta.url)),
+      '@mintyflow/core': fileURLToPath(new URL('../../packages/core/src/index.ts', import.meta.url)),
+    },
+  },
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __APP_BUILD__: JSON.stringify(command === 'build' ? buildPlaceholder : 'dev'),

@@ -1,5 +1,9 @@
 import {
   prepaymentReviewSchema,
+  debtReviewSchema,
+  type DebtInput,
+  type DebtReview,
+  type DebtApply,
   type Prepayment,
   type PrepaymentReview,
   type PrepaymentApply,
@@ -574,6 +578,20 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: snapshotCompareSchema,
       }),
 
+    previewDebts: (portfolioId: string, body: DebtInput) =>
+      request<DebtReview>({
+        path: '/' + encode(portfolioId) + '/debt-strategies/preview',
+        body,
+        schema: debtReviewSchema,
+        conflict: 'operation',
+      }),
+    applyDebts: (portfolioId: string, body: DebtApply) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/debt-strategies/apply',
+        body,
+        schema: null,
+        conflict: 'operation',
+      }),
     previewPrepayment: (portfolioId: string, id: string, body: Prepayment) =>
       request<PrepaymentReview>({
         path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/preview',

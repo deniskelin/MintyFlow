@@ -624,12 +624,9 @@ export function PeriodPicker({
   const [viewYear, setViewYear] = useState(() => Number(value.from.slice(0, 4)));
   const [viewMonth, setViewMonth] = useState(() => value.from.slice(0, 7));
   const [cleared, setCleared] = useState(false);
+  const allTimeDisplay = !!(allowAllTime && allTimeSelected);
   const labelText = ariaLabel ?? ru.period;
-  const display = editable
-    ? formatPeriod(value)
-    : allowAllTime && allTimeSelected
-      ? ru.presetAllTime
-      : formatPeriod(value);
+  const display = allTimeDisplay ? ru.presetAllTime : formatPeriod(value);
   const [text, setText] = useState(display);
   const [textError, setTextError] = useState('');
   useEffect(() => {

@@ -5,6 +5,7 @@ import {
   apiGet,
   applyPeriod,
   button,
+  createPortfolio,
   expect,
   fill,
   openPicker,
@@ -31,8 +32,13 @@ async function waitForAudit(page, path, action) {
 
 async function openFilterPanel(journal) {
   const panel = journal.page().locator('.journal-filter-panel');
-  await journal.locator('.journal-filters-button').click();
+  const button = journal.locator('.journal-filters-button');
+  await button.click();
   await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute('id', 'journal-filters-panel');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(button).toHaveAttribute('aria-controls', 'journal-filters-panel');
+  await expect(panel.locator('.journal-filter-close')).toBeFocused();
   return panel;
 }
 
@@ -95,6 +101,7 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
   await expect(deviceSection.locator('input[value="forgotten"]')).toHaveCount(0);
   await panel.locator('.journal-filter-close').click();
   await expect(panel).toHaveCount(0);
+  await expect(journal.locator('.journal-filters-button')).toBeFocused();
 
   await forgottenCard.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -185,6 +192,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   portfolio,
 }) => {
   await seedOperation(user, portfolio);
+  const secondPortfolio = await createPortfolio(user.api, { name: 'Второй портфель' });
   const audit = await apiGet(user.api, '/api/audit?limit=1');
   const eventDate = audit.events[0].createdAt.slice(0, 10);
   const deviceId = audit.events[0].deviceId;
@@ -210,7 +218,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   const searchInput = journal.locator('.journal-search input');
 
   await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
-  await expect(periodInput).not.toHaveValue('');
+  await expect(periodInput).toHaveValue('За всё время');
   await expect(periodInput).toHaveAttribute('aria-label', /^Период:/);
   await expect(journal.getByRole('button', { name: 'Найти', exact: true })).toHaveCount(0);
   await expect(journal.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
@@ -243,6 +251,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   );
   expect(allTimeUrl.searchParams.has('from')).toBe(false);
   expect(allTimeUrl.searchParams.has('to')).toBe(false);
+  await expect(periodInput).toHaveValue('За всё время');
 
   // Enter в открытом пикере применяет выбранный период.
   picker = await openPicker(page, trigger);
@@ -278,32 +287,50 @@ test('personal journal supports period field, multi-select filters, search, refr
   const clearPeriodUrl = await waitForAudit(page, '/api/audit', () => journal.locator('.period-clear').click());
   expect(clearPeriodUrl.searchParams.has('from')).toBe(false);
   expect(clearPeriodUrl.searchParams.has('to')).toBe(false);
+  await expect(periodInput).toHaveValue('За всё время');
   await expect(journal.locator('.period-clear')).toHaveCount(0);
 
   let panel = await openFilterPanel(journal);
+  await expect(panel.locator('.journal-filter-close')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(panel.locator('.journal-filter-apply')).toBeFocused();
   const categorySection = panel.locator('.journal-filter-section').filter({ hasText: 'Категория' });
   await expect(categorySection.locator('.journal-filter-section-head')).toHaveAttribute('aria-expanded', 'true');
   await categorySection.locator('input[value="operations"]').check();
   const operationsTotal = (await apiGet(user.api, '/api/audit?category=operations&limit=1')).total;
   await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + operationsTotal);
   await categorySection.locator('input[value="security"]').check();
-  await expect(panel.locator('.journal-match-toggle')).toBeVisible();
-  await panel.getByRole('button', { name: 'Все выбранные', exact: true }).click();
-  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать 0');
-  await panel.getByRole('button', { name: 'Любой из', exact: true }).click();
+  await expect(panel.locator('.journal-match-toggle')).toHaveCount(0);
   const anyTotal = (await apiGet(user.api, '/api/audit?category=operations,security&limit=1')).total;
   await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + anyTotal);
 
-  // Сворачиваемый раздел портфеля и мультивыбор.
+  // Сворачиваемый раздел портфеля и мультивыбор; «И/ИЛИ» доступно только для портфелей.
   const portfolioSection = panel.locator('.journal-filter-section').filter({ hasText: 'Портфель' });
   await expect(portfolioSection.locator('.journal-filter-section-head')).toHaveAttribute('aria-expanded', 'false');
   await portfolioSection.locator('.journal-filter-section-head').click();
   await expect(portfolioSection.locator('.journal-filter-section-head')).toHaveAttribute('aria-expanded', 'true');
   await portfolioSection.locator('input[value="' + portfolio.id + '"]').check();
+  await portfolioSection.locator('input[value="' + secondPortfolio.id + '"]').check();
+  await expect(portfolioSection.locator('.journal-match-toggle')).toBeVisible();
+  await portfolioSection.getByRole('button', { name: 'Все выбранные', exact: true }).click();
+  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать 0');
+  await portfolioSection.getByRole('button', { name: 'Любой из', exact: true }).click();
+  const anyPortfolioTotal = (
+    await apiGet(
+      user.api,
+      '/api/audit?category=operations,security&portfolio=' + portfolio.id + ',' + secondPortfolio.id + '&limit=1',
+    )
+  ).total;
+  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + anyPortfolioTotal);
+  await portfolioSection.locator('input[value="' + secondPortfolio.id + '"]').uncheck();
+  await expect(panel.locator('.journal-match-toggle')).toHaveCount(0);
   const filteredUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
   expect(filteredUrl.searchParams.get('category')).toBe('operations,security');
   expect(filteredUrl.searchParams.get('portfolio')).toBe(portfolio.id);
+  expect(filteredUrl.searchParams.has('categoryMatch')).toBe(false);
+  expect(filteredUrl.searchParams.has('portfolioMatch')).toBe(false);
   expect(filteredUrl.searchParams.get('page')).toBe('1');
+  await expect(journal.locator('.journal-filters-button')).toBeFocused();
   await expect(journal.locator('.journal-chip')).toHaveCount(3);
   await expect(journal.locator('.journal-filter-count')).toHaveText('3');
 
@@ -367,7 +394,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   await expect(journal.getByRole('alert')).toContainText('Не удалось связаться с сервером');
   await expect(journal.locator('.journal-chip')).toHaveCount(4);
   await expect(searchInput).toHaveValue('operation.create');
-  await expect(periodInput).toHaveValue(/\d{2}\.\d{2}\.\d{4}/);
+  await expect(periodInput).toHaveValue('За всё время');
   await page.unroute('**/api/audit?*', abortRoute);
   await waitForAudit(page, '/api/audit', () =>
     journal.getByRole('button', { name: 'Обновить', exact: true }).click(),
@@ -382,6 +409,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + searchOnlyTotal);
   await panel.locator('.journal-filter-close').click();
   await expect(panel).toHaveCount(0);
+  await expect(journal.locator('.journal-filters-button')).toBeFocused();
   await expect(journal.locator('.journal-chip')).toHaveCount(4);
 
   const resetUrl = await waitForAudit(page, '/api/audit', () =>
@@ -426,6 +454,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   await expect(panel.locator('.journal-filter-apply')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
+  await expect(journal.locator('.journal-filters-button')).toBeFocused();
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
@@ -456,7 +485,7 @@ test('administrator journal for a selected user shares the same toolbar and filt
     const path = '/api/admin/users/' + user.id + '/audit';
 
     await expect(journal.getByText('Журнал действий', { exact: true })).toBeVisible();
-    await expect(periodInput).not.toHaveValue('');
+    await expect(periodInput).toHaveValue('За всё время');
     await expect(journal.getByRole('button', { name: 'Найти', exact: true })).toHaveCount(0);
     await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
 
@@ -506,6 +535,7 @@ test('administrator journal for a selected user shares the same toolbar and filt
     );
     expect(allTimeUrl.searchParams.has('from')).toBe(false);
     expect(allTimeUrl.searchParams.has('to')).toBe(false);
+    await expect(periodInput).toHaveValue('За всё время');
 
     // Ошибка обновления сохраняет выбранные фильтры и позволяет повторить запрос.
     const abortRoute = (route) => route.abort();

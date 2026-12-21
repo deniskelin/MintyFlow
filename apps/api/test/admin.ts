@@ -49,6 +49,15 @@ function adminCall(cookie: string, path: string, data?: object) {
   });
 }
 
+function localDate(value: string | Date, timeZone: string) {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(value));
+}
+
 export function adminTests(adminCookie: () => string) {
   test('admin sees users and portfolios, blocks, resets, audits and manages registration', async () => {
     const admin = adminCookie();
@@ -132,15 +141,17 @@ export function adminTests(adminCookie: () => string) {
     expect(JSON.stringify(opEvent!.metadata)).not.toContain('Secret Coffee');
     expect(JSON.stringify(opEvent!.metadata)).not.toContain('12345');
     expect(ownAudit.availableRange).toEqual({
-      from: ownAudit.events.at(-1)!.createdAt.slice(0, 10),
-      to: ownAudit.events[0]!.createdAt.slice(0, 10),
+      from: localDate(ownAudit.events.at(-1)!.createdAt, detail.user.timezone),
+      to: localDate(ownAudit.events[0]!.createdAt, detail.user.timezone),
     });
+    expect(ownAudit.fullRange).not.toBeNull();
     const outOfRangeAudit = await json(
       await fetch(origin + '/api/audit?from=2999-01-01&to=2999-01-02', { headers: { cookie: targetCookie } }),
       auditOwnResponseSchema,
     );
     expect(outOfRangeAudit.events).toHaveLength(0);
     expect(outOfRangeAudit.availableRange).toEqual(ownAudit.availableRange);
+    expect(outOfRangeAudit.fullRange).toEqual(ownAudit.fullRange);
     expect(
       (
         await fetch(origin + '/api/audit?from=2026-12-20&to=2026-12-19', {
@@ -358,5 +369,188 @@ export function adminTests(adminCookie: () => string) {
     );
     expect(adminAuditScope.events).toHaveLength(0);
     expect(adminAuditScope.availableRange).toEqual(filtered.availableRange);
+    expect(adminAuditScope.fullRange).toEqual(filtered.fullRange);
+  });
+
+  test('audit journal uses user timezone, Russian labels, stable devices and full range', async () => {
+    const admin = adminCookie();
+    const shared = await json(
+      await api(admin, '', { name: 'Audit shared ' + randomUUID().slice(0, 8) }),
+      portfolioPresentSchema,
+    );
+    const invite = await json(
+      await api(admin, '/' + shared.id + '/invitations', { role: 'VIEWER' }),
+      invitationResponse,
+    );
+    const windowsChrome =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const androidChrome =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+    const email = `audit-${randomUUID().slice(0, 8)}@example.test`;
+    const userPassword = 'MintyFlow audit journal password';
+    const registered = await fetch(origin + '/api/auth/register', {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        'user-agent': windowsChrome,
+        'x-forwarded-for': '203.0.113.201',
+      },
+      body: JSON.stringify({ email, password: userPassword, invite: invite.token }),
+    });
+    expect(registered.status).toBe(201);
+    const target = await json(registered.clone(), registerResponseSchema);
+    const userId = target.user.id;
+    const cookieA = cookieFrom(registered);
+    const own = await json(
+      await api(cookieA, '', { name: 'Audit home ' + randomUUID().slice(0, 8) }),
+      portfolioPresentSchema,
+    );
+    const operation = await json(
+      await api(cookieA, '/' + own.id + '/operations', {
+        name: 'Audit secret operation',
+        kind: 'EXPENSE',
+        amount: '12345',
+        date: '2026-12-15',
+      }),
+      idResponse,
+    );
+    const loginB = await fetch(origin + '/api/auth/login', {
+      method: 'POST',
+      headers: {
+        origin,
+        'content-type': 'application/json',
+        'user-agent': androidChrome,
+        'x-forwarded-for': '203.0.113.202',
+      },
+      body: JSON.stringify({ email, password: userPassword }),
+    });
+    expect(loginB.status).toBe(200);
+    const cookieB = cookieFrom(loginB);
+    const trustB = await fetch(origin + '/api/auth/devices/trust', {
+      method: 'POST',
+      headers: {
+        origin,
+        cookie: cookieB,
+        'content-type': 'application/json',
+        'user-agent': androidChrome,
+      },
+      body: JSON.stringify({ password: userPassword, name: 'Аудит-телефон', pin: '123456', days: 7 }),
+    });
+    expect(trustB.status).toBe(200);
+
+    const ownAudit = async (query = '') =>
+      json(
+        await fetch(origin + '/api/audit' + query, { headers: { origin, cookie: cookieA } }),
+        auditOwnResponseSchema,
+      );
+    const queryAudit = (params: Record<string, string>) =>
+      ownAudit('?' + new URLSearchParams({ limit: '100', ...params }).toString());
+
+    const initial = await ownAudit('?limit=100');
+    const operationEvent = initial.events.find(
+      (event) => event.action === 'operation.create' && event.entityId === operation.id,
+    )!;
+    expect(operationEvent).toBeTruthy();
+    const securityEvent = initial.events.find((event) => event.action === 'security.device.trust')!;
+    expect(securityEvent).toBeTruthy();
+    const deviceA = operationEvent.deviceId;
+    const deviceB = securityEvent.deviceId;
+    expect(deviceA).toBeTruthy();
+    expect(deviceB).toBeTruthy();
+    expect(deviceA).not.toBe(deviceB);
+
+    const instant = new Date(operationEvent.createdAt);
+    const utcDate = instant.toISOString().slice(0, 10);
+    const timezone = ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'America/Los_Angeles', 'Asia/Vladivostok'].find(
+      (zone) => localDate(instant, zone) !== utcDate,
+    )!;
+    expect(timezone).toBeTruthy();
+    const operationLocalDate = localDate(instant, timezone);
+    expect(operationLocalDate).not.toBe(utcDate);
+    expect((await post('/api/auth/timezone', { timezone }, cookieA)).status).toBe(200);
+
+    const base = await ownAudit('?limit=100');
+    const baseDates = base.events.map((event) => localDate(event.createdAt, timezone)).sort();
+    expect(base.fullRange).toEqual({ from: baseDates[0], to: baseDates.at(-1) });
+    expect(base.availableRange).toEqual(base.fullRange);
+    expect(base.fullRange!.from <= operationLocalDate && operationLocalDate <= base.fullRange!.to).toBe(true);
+
+    const localDay = await queryAudit({ from: operationLocalDate, to: operationLocalDate });
+    expect(localDay.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(localDay.events.every((event) => localDate(event.createdAt, timezone) === operationLocalDate)).toBe(
+      true,
+    );
+    const utcDay = await queryAudit({ from: utcDate, to: utcDate });
+    expect(utcDay.events.some((event) => event.id === operationEvent.id)).toBe(false);
+    expect(utcDay.events.every((event) => localDate(event.createdAt, timezone) === utcDate)).toBe(true);
+
+    const byCategory = await queryAudit({ category: 'operations' });
+    expect(byCategory.events.length).toBeGreaterThan(0);
+    expect(byCategory.events.every((event) => event.category === 'operations')).toBe(true);
+    expect(byCategory.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(byCategory.fullRange).toEqual(base.fullRange);
+    const categoryDates = byCategory.events.map((event) => localDate(event.createdAt, timezone)).sort();
+    expect(byCategory.availableRange).toEqual({ from: categoryDates[0], to: categoryDates.at(-1) });
+
+    const byPortfolio = await queryAudit({ category: 'operations', portfolio: own.id });
+    expect(byPortfolio.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(byPortfolio.fullRange).toEqual(base.fullRange);
+
+    const outOfRange = await queryAudit({
+      category: 'operations',
+      from: '2999-01-01',
+      to: '2999-01-02',
+    });
+    expect(outOfRange.events).toHaveLength(0);
+    expect(outOfRange.fullRange).toEqual(base.fullRange);
+    expect(outOfRange.availableRange).toEqual(byCategory.availableRange);
+    const wideRange = await queryAudit({ from: '0001-01-01', to: '9999-12-31' });
+    expect(wideRange.events.map((event) => event.id).sort()).toEqual(base.events.map((event) => event.id).sort());
+    expect(wideRange.fullRange).toEqual(base.fullRange);
+
+    const createdSearch = await queryAudit({ q: 'Создание операции' });
+    expect(createdSearch.events.length).toBeGreaterThan(0);
+    expect(createdSearch.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(createdSearch.events.every((event) => event.action === 'operation.create')).toBe(true);
+    expect(createdSearch.fullRange).toEqual(base.fullRange);
+    const lowerSearch = await queryAudit({ q: 'создание операции' });
+    expect(lowerSearch.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    const securitySearch = await queryAudit({ q: 'Безопасность' });
+    expect(securitySearch.events.length).toBeGreaterThan(0);
+    expect(securitySearch.events.every((event) => event.category === 'security')).toBe(true);
+    expect(securitySearch.events.some((event) => event.action === 'security.device.trust')).toBe(true);
+    const combinedSearch = await queryAudit({ q: 'Безопасность', category: 'operations' });
+    expect(combinedSearch.events).toHaveLength(0);
+
+    const byCategoryDeviceIds = byCategory.devices.map((device) => device.id);
+    expect(byCategoryDeviceIds).toContain(deviceA);
+    expect(byCategoryDeviceIds).toContain(deviceB);
+    const selectedDevice = await queryAudit({ category: 'operations', device: deviceB! });
+    expect(selectedDevice.events).toHaveLength(0);
+    expect(selectedDevice.devices.map((device) => device.id)).toContain(deviceA);
+    expect(selectedDevice.devices.map((device) => device.id)).toContain(deviceB);
+    const security = await queryAudit({ category: 'security' });
+    expect(security.devices.map((device) => device.id).sort()).toEqual([deviceA!, deviceB!].sort());
+
+    const adminLocalDay = await json(
+      await adminCall(
+        admin,
+        `/users/${userId}/audit?from=${operationLocalDate}&to=${operationLocalDate}&limit=100`,
+      ),
+      auditPageSchema,
+    );
+    expect(adminLocalDay.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(adminLocalDay.fullRange).toEqual(base.fullRange);
+    const adminUtcDay = await json(
+      await adminCall(admin, `/users/${userId}/audit?from=${utcDate}&to=${utcDate}&limit=100`),
+      auditPageSchema,
+    );
+    expect(adminUtcDay.events.some((event) => event.id === operationEvent.id)).toBe(false);
+    const adminByCategory = await json(
+      await adminCall(admin, `/users/${userId}/audit?category=operations`),
+      auditPageSchema,
+    );
+    expect(adminByCategory.fullRange).toEqual(base.fullRange);
   });
 }

@@ -383,3 +383,23 @@ NN/g, дизайн-системы и Chrome Modern Web Guidance дают пра�
 - [Visa Product Design System: Dynamic table](https://design.visa.com/patterns/dynamic-table/usage) — выравнивание заголовков и данных, sticky header, читаемость.
 - [Maersk Design System: Table](https://designsystem.maersk.com/components/table) — приоритет колонок, выравнивание, перенос/усечение, плотность, доступность.
 - [Harness Engineering: The Surprising Complexities of Building Audit Logs](https://engineering.harness.io/the-surprising-complexities-of-building-audit-logs-8422f180d66d) — фильтрация важнее сортировки, пагинация и API для больших выборок.
+
+## 10. Статус реализации
+
+Волны 0–3 в части кода, тестов, эталонов и документации выполнены в интеграционной ветке `opencode/journal-integration`. Внешние шаги 3C (merge, выпуск и деплой) остаются за обычным процессом выпуска.
+
+### Ключевые артефакты
+
+- **Веб-клиент:** `apps/web/src/journal/` — `Journal.tsx`, `useJournal.ts`, `JournalTable.tsx`, `JournalToolbar.tsx`, `JournalFilters.tsx`, `JournalDetails.tsx`, `labels.ts`, `types.ts` и стили `journal-table.css`, `journal-filters.css`, `journal-details.css`; общие хелперы и сериализация фильтров — `apps/web/src/audit-journal.ts` и `apps/web/src/audit-filters.tsx`; словарь подписей — `apps/web/src/ru.ts` и `packages/contracts/src/audit-labels.ts`; редактируемое поле периода — `apps/web/src/date-picker.tsx`.
+- **API и контракты:** `apps/api/src/admin.ts` (`GET /api/audit`, `GET /api/admin/users/:id/audit`, фильтры, поиск, `devices`, `availableRange`, `fullRange`), `apps/api/src/audit.ts` (обезличивание забытых устройств и санитизация), `apps/api/src/audit-time.ts` (часовые пояса, DST и полуинтервал локальных суток), `packages/contracts/src/admin.ts` (`fullRange` и query-контракт), `packages/contracts/src/audit-labels.ts`.
+- **Тесты:** unit — `apps/web/src/audit-journal.test.ts`, `apps/api/test/audit-time.test.ts`; интеграционные API — `apps/api/test/admin.ts` (границы суток в часовом поясе, DST, русский поиск, `*Match`, стабильные устройства, `availableRange`/`fullRange`, права); E2E — `e2e/journal.spec.mjs`, `e2e/journal-ui.spec.mjs` (геометрия, фокус, drawer, мобильные карточки, отсутствие переполнения); visual — `e2e/journal-visual.spec.mjs` и Linux-эталоны `e2e/journal-visual.spec.mjs-snapshots/*-linux.png`.
+- **Документация:** обновлены `docs/interface.md`, `docs/architecture.md`, `docs/offline.md` и раздел визуальных эталонов в `docs/development.md`.
+
+### Осталось в backlog (этап 4, не блокирует P0/P1)
+
+- Экспорт CSV/JSON с текущими фильтрами, периодом, timezone и правами, с явным предупреждением о сроке хранения.
+- Переход к связанному объекту или портфелю с проверкой прав.
+- Группировка и связанные события по correlation ID, если он появится в контракте.
+- Явный индикатор «есть новые события» поверх ручной кнопки «Обновить».
+- Опциональный выбор часового пояса отображения и подписи retention-политики.
+- Для больших выгрузок и API — cursor-пагинация; юридически значимая неизменность (hash chain/WORM) — отдельное решение.

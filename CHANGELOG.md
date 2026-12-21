@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/deniskelin/MintyFlow/compare/v2.2.0...v2.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **tooling:** устранить трения ретро в worktree, Docker и релизе ([4bdc95e](https://github.com/deniskelin/MintyFlow/commit/4bdc95e32b6ec1e9fbf0b0645a76b007ef762785))
+
 ## [2.2.0](https://github.com/deniskelin/MintyFlow/compare/v2.1.0...v2.2.0) (2026-12-21)
 
 

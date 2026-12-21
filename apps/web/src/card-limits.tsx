@@ -12,6 +12,19 @@ const label = (date: string) => date.split('-').reverse().join('.');
 const money = (value: bigint | null) => (value === null ? text.unknown : rubles(String(value)));
 const titles = { interest: text.interest, fee: text.fee };
 type Usage = NonNullable<CreditReport['withdrawalUsage']>['fee'];
+function paidUsage(policy: { cap?: string; paidCap?: string } | null | undefined, usage: Usage) {
+  const paidCap = BigInt(policy?.paidCap ?? '0');
+  if (paidCap <= 0n) return null;
+  const cap = BigInt(policy?.cap ?? '0');
+  const used = BigInt(usage.used) + BigInt(usage.planned);
+  const over = used > cap ? used - cap : 0n;
+  return {
+    cap: paidCap,
+    used: over,
+    left: over < paidCap ? paidCap - over : 0n,
+    exceeded: over > paidCap,
+  };
+}
 
 function Limit({
   title,
@@ -72,6 +85,7 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
         {report.usage.next && ' · ' + ru.drawNext + ' ' + label(report.usage.next)}
       </p>
     );
+  const paid = paidUsage(policy, usage.fee);
   return (
     <div className="card-allowances">
       {rule && usage.interest && (
@@ -82,6 +96,20 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
       )}
       {policy.applies.length > 0 && (
         <Limit title={titles.fee} cap={policy.cap} usage={usage.fee} available={row.fee} />
+      )}
+      {paid && (
+        <div className="card-allowance" role="group" aria-label={text.paidTitle}>
+          <strong>
+            {text.paidTitle} · {rubles(String(paid.cap))}
+          </strong>
+          <span>
+            {text.paidUsed} {rubles(String(paid.used))}
+          </span>
+          <span>
+            {text.paidLeft} {rubles(String(paid.left))}
+          </span>
+          {paid.exceeded && <span className="error">{text.paidExceeded}</span>}
+        </div>
       )}
     </div>
   );
@@ -139,6 +167,7 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
             <tbody>
               {summary.rows.map(({ card, available, interest, fee }) => {
                 const usage = card.report?.withdrawalUsage;
+                const paid = usage ? paidUsage(card.credit, usage.fee) : null;
                 const bills = card.report?.bills.filter((b) => BigInt(b.amount) > BigInt(b.paid));
                 return (
                   <tr key={card.id}>
@@ -160,6 +189,11 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
                       {usage?.fee.next && (
                         <small>
                           {text.reset} {label(usage.fee.next)}
+                        </small>
+                      )}
+                      {paid && (
+                        <small>
+                          {text.paidLeft} {rubles(String(paid.left))}
                         </small>
                       )}
                     </td>

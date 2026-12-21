@@ -204,9 +204,10 @@ export const interestLimitSchema = z.union([
   z.literal('LINKED'),
   z.object({
     start: dateSchema,
-    period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE']),
+    period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'MONTH_DAY', 'DAYS', 'MANUAL', 'ONCE']),
     days: z.number().int().min(1).max(3660),
     cycle: z.number().int().min(1).max(366),
+    monthDay: z.number().int().min(1).max(31).default(1),
     cap: unsignedAmountInputSchema,
     applies: z
       .array(z.enum(['WITHDRAW', 'TRANSFER']))
@@ -217,6 +218,11 @@ export const interestLimitSchema = z.union([
   }),
 ]);
 
+export const recurringDrawSchema = z.object({
+  day: z.number().int().min(1).max(31),
+  destination: idSchema,
+});
+
 export const creditPolicySchema = z.object({
   annual: z.number(),
   interest: unsignedMoneySchema.or(z.literal('')),
@@ -225,9 +231,13 @@ export const creditPolicySchema = z.object({
   graceDays: z.array(z.number()),
   alerts: z.array(z.string()),
   draws: z.array(drawSchema),
-  period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE']),
+  recurringDraw: recurringDrawSchema.nullable().default(null),
+  period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'MONTH_DAY', 'DAYS', 'MANUAL', 'ONCE']),
   days: z.number(),
+  cycle: z.number(),
+  monthDay: z.number().int().min(1).max(31).default(1),
   cap: unsignedMoneySchema,
+  paidCap: unsignedMoneySchema.default('0'),
   feeRate: z.number(),
   low: unsignedMoneySchema,
   high: unsignedMoneySchema,
@@ -236,17 +246,28 @@ export const creditPolicySchema = z.object({
   used: unsignedMoneySchema.optional(),
   applies: z.array(z.string()),
   interestLimit: interestLimitSchema.optional(),
-  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST', 'EACH']),
-  manual: z.array(z.object({ due: dateSchema, amount: unsignedMoneySchema })),
+  mode: z.enum(['MANUAL', 'CYCLE', 'CALENDAR', 'FIRST', 'EACH']),
+  manual: z.array(
+    z.object({
+      due: dateSchema,
+      amount: unsignedMoneySchema,
+      minimum: unsignedMoneySchema.optional(),
+      asOf: dateSchema.optional(),
+    }),
+  ),
   start: dateSchema,
-  cycle: z.number(),
   grace: z.number(),
+  closingDay: z.number().int().min(1).max(31).default(1),
+  paymentDay: z.number().int().min(1).max(31).default(11),
   eligible: z.array(z.string()),
   strategy: z.enum(['GRACE', 'MIN', 'FULL', 'FIXED', 'PERCENT']),
   minimum: unsignedMoneySchema,
   rate: z.number(),
+  minimumCap: z.number().int().min(0).max(10000).default(0),
+  minimumStep: unsignedMoneySchema.default('0'),
   percent: z.number(),
   fixed: unsignedMoneySchema,
+  leadDays: z.number().int().min(0).max(730).default(0),
   source: z.string().nullable(),
   planning: z.enum(['AUTO', 'OFFER', 'ONLY']),
   targets: z.record(idSchema, dateSchema),
@@ -261,6 +282,7 @@ export const creditReportBillSchema = z.object({
   target: moneySchema,
   covered: moneySchema,
   remaining: moneySchema,
+  late: z.boolean().default(false),
 });
 
 const withdrawalUsageSchema = z.object({
@@ -301,6 +323,12 @@ export const creditReportSchema = z.object({
 });
 export type CreditReport = z.infer<typeof creditReportSchema>;
 
+export const statementBillValuesSchema = z.object({
+  due: dateSchema,
+  grace: unsignedMoneySchema,
+  minimum: unsignedMoneySchema,
+});
+
 export const statementValuesSchema = z.object({
   debt: unsignedMoneySchema,
   available: unsignedMoneySchema,
@@ -309,7 +337,9 @@ export const statementValuesSchema = z.object({
   free: unsignedMoneySchema,
   due: dateSchema,
   grace: unsignedMoneySchema,
+  bills: z.array(statementBillValuesSchema).optional(),
 });
+export type StatementBillValues = z.infer<typeof statementBillValuesSchema>;
 export type StatementValues = z.infer<typeof statementValuesSchema>;
 
 export const statementComparisonSchema = z.object({

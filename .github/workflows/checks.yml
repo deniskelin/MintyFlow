@@ -80,7 +80,15 @@ jobs:
       - name: Проверить обнаружение расхождений серверных файлов
         run: bash infrastructure/production/test-bundle.sh
       - name: Проверить миграции и повторный запуск продакшена в изоляции
-        run: bash infrastructure/production/test.sh
+        run: |
+          bash infrastructure/production/test.sh
+          bash infrastructure/production/switch.test.sh
+          bash infrastructure/production/rollback.test.sh
+      - name: Проверить восстановление последней копии и отказ при повреждении
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+          bash infrastructure/production/restore-check.test.sh
       - name: Проверить сохранение образов текущей и предыдущей версии
         run: bash infrastructure/production/image-retention.test.sh
       - name: Проверить мониторинг, оповещения и восстановление

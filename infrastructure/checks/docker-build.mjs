@@ -40,9 +40,9 @@ export function inspectBuild(compose = ['compose'], env = process.env) {
   return [...new Set(builds.map(networkSummary))].join('\n');
 }
 
-function attempt(args) {
+function attempt(args, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', args, { cwd: root, stdio: ['inherit', 'pipe', 'pipe'] });
+    const child = spawn('docker', args, { cwd: root, env, stdio: ['inherit', 'pipe', 'pipe'] });
     let tail = '';
     for (const stream of ['stdout', 'stderr']) {
       child[stream].setEncoding('utf8').on('data', (data) => {
@@ -76,9 +76,9 @@ export async function retryBuild(run, wait = sleep) {
   }
 }
 
-export function build(compose, services = []) {
-  console.log(inspectBuild(compose));
-  return retryBuild(() => attempt([...compose, 'build', ...services]));
+export function build(compose, services = [], env = process.env) {
+  console.log(inspectBuild(compose, env));
+  return retryBuild(() => attempt([...compose, 'build', ...services], env));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

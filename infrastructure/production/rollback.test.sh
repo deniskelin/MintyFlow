@@ -30,7 +30,7 @@ printf '#!/bin/bash\necho header; echo "fs 1 1 99999999"\n' > df
 chmod +x docker df
 echo 'cat >/dev/null' > rehearse.sh
 echo 'exit 0' > backup.sh
-sed -i 's/pause) pause_for_backup "$2"/pause) true/' release.sh
+chmod +x backup.sh
 cat > activate.sh <<'EOF'
 set -eu
 source ./release.sh

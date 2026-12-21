@@ -17,8 +17,8 @@ test('admin manages users, journal, role, reset code and registration in the bro
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await page.getByRole('button', { name: /Настройки/ }).click();
-  await button(page, 'Мои действия').click();
+  await openSettingsSection(page, 'Устройства и действия');
+  await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
   await expect(page.locator('.admin-event').filter({ hasText: 'Регистрация аккаунта' }).first()).toBeVisible();
 

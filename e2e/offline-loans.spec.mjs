@@ -61,7 +61,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   } else {
     await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
   }
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-тест');
   await fill(page, 'pin', pin);
@@ -70,7 +70,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);

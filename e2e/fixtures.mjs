@@ -12,10 +12,7 @@ export async function openSettingsSection(page, name) {
   const back = page.getByRole('button', { name: 'К разделам', exact: true });
   if (await back.isVisible()) await back.click();
   await button(page, name).click();
-  const heading = name === 'Мои действия' ? 'Журнал действий' : name;
-  await expect(
-    page.locator('.settings-content').getByRole('heading', { name: heading, exact: true }).first(),
-  ).toBeVisible();
+  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
 }
 
 export const visibleTrigger = (page, name) =>

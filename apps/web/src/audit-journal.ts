@@ -52,3 +52,10 @@ export function auditDeviceLabel(
   if (device.forgotten) return labels.forgotten + ' · ' + kind;
   return device.name ? device.name + ' · ' + kind : kind;
 }
+
+export function splitAuditDevices(devices: AuditDevice[]) {
+  return {
+    active: devices.filter((device) => !device.forgotten),
+    forgotten: devices.filter((device) => device.forgotten),
+  };
+}

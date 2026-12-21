@@ -26,7 +26,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await button(page, 'Выйти').click();
   await button(page, 'Войти с ключом доступа').click();
   await page.getByRole('button', { name: /Настройки/ }).click();
-  await button(page, 'Устройства и PIN').click();
+  await button(page, 'Устройства и действия').click();
   await expect(button(page, 'Забыть устройство')).toBeVisible();
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Тестовый телефон');
@@ -47,7 +47,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     await other.locator('input[name=password]').fill(user.password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
     await other.getByRole('button', { name: /Настройки/ }).click();
-    await other.getByRole('button', { name: 'Устройства и PIN' }).click();
+    await other.getByRole('button', { name: 'Устройства и действия' }).click();
     const card = other.locator('.device').filter({ hasText: 'Тестовый телефон' });
     await card.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
     const dialog = other.getByRole('dialog');

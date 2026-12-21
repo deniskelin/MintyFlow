@@ -27,6 +27,7 @@ import {
   clampedAuditPage,
   defaultAuditFilters,
   periodFromPicker,
+  splitAuditDevices,
   type AuditFilterState,
 } from './audit-journal';
 import { today } from './timezone';
@@ -195,12 +196,14 @@ export function Journal({
   portfolios: providedPortfolios,
   title,
   hint,
+  reloadKey,
 }: {
   userId: string;
   admin?: boolean;
   portfolios?: { id: string; name: string }[];
   title?: string;
   hint?: string;
+  reloadKey?: number | undefined;
 }) {
   const [filters, setFilters] = useState<AuditFilterState>(defaultAuditFilters);
   const [data, setData] = useState<AuditOwnResponse | AuditPage>();
@@ -210,6 +213,7 @@ export function Journal({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const requestRef = useRef(0);
+  const seenReloadKey = useRef(reloadKey);
 
   useEffect(() => {
     if (providedPortfolios) setPortfolios(providedPortfolios.map((item) => ({ ...item, archived: false })));
@@ -253,6 +257,12 @@ export function Journal({
     void load(1, filters);
   }, [userId, admin]);
 
+  useEffect(() => {
+    if (seenReloadKey.current === reloadKey) return;
+    seenReloadKey.current = reloadKey;
+    void load(data?.page ?? 1, filters);
+  }, [reloadKey]);
+
   function updateFilters(next: AuditFilterState) {
     setFilters(next);
     void load(1, next);
@@ -266,8 +276,7 @@ export function Journal({
 
   const periodValue = filters.period ?? allTimeRange(data?.availableRange, today());
   const devices = data?.devices ?? [];
-  const activeDevices = devices.filter((device) => !device.forgotten);
-  const forgottenDevices = devices.filter((device) => device.forgotten);
+  const { active: activeDevices, forgotten: forgottenDevices } = splitAuditDevices(devices);
   const deviceLabels = {
     forgotten: ru.auditUi.deviceForgotten,
     none: ru.adminPanel.noDevice,
@@ -494,11 +503,15 @@ export function Journal({
   );
 }
 
-export function ActivityLog({ userId }: { userId: string }) {
+export function ActivityLog({ userId, reloadKey }: { userId: string; reloadKey?: number | undefined }) {
   return (
-    <section className="admin-panel">
-      <h1>{ru.adminPanel.journalTitle}</h1>
-      <Journal userId={userId} title={ru.adminPanel.myActions} hint={ru.adminPanel.myActionsHint} />
+    <section className="admin-panel settings-journal">
+      <Journal
+        userId={userId}
+        title={ru.adminPanel.journalTitle}
+        hint={ru.adminPanel.personalJournalHint}
+        reloadKey={reloadKey}
+      />
     </section>
   );
 }

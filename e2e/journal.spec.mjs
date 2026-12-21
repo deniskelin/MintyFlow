@@ -6,6 +6,7 @@ import {
   applyPeriod,
   button,
   expect,
+  fill,
   openPicker,
   openSettingsSection,
   test,
@@ -32,6 +33,132 @@ async function seedOperation(user, portfolio, name = 'Операция для ж
   });
 }
 
+test('forgotten devices keep anonymous snapshot and filter in personal and admin journals', async ({
+  page,
+  browser,
+  user,
+  portfolio,
+}) => {
+  await seedOperation(user, portfolio);
+  const initialAudit = await apiGet(user.api, '/api/audit?limit=1');
+  const currentDeviceId = initialAudit.events[0].deviceId;
+  expect(currentDeviceId).toBeTruthy();
+
+  const otherContext = await browser.newContext({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  });
+  const other = await otherContext.newPage();
+  try {
+    await other.goto('/');
+    await fill(other, 'email', user.email);
+    await fill(other, 'password', user.password);
+    await button(other, 'Войти').click();
+    await expect(other.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await openSettingsSection(other, 'Устройства и действия');
+    await button(other, 'Установить PIN').click();
+    await fill(other, 'name', 'Забытый телефон');
+    await fill(other, 'pin', '012345');
+    await fill(other, 'repeat', '012345');
+    await fill(other, 'password', user.password);
+    await button(other, 'Запомнить устройство').click();
+    await expect(other.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+  } finally {
+    await otherContext.close();
+  }
+
+  await page.goto('/');
+  await openSettingsSection(page, 'Устройства и действия');
+  const journal = page.locator('.admin-journal');
+  const deviceFilter = journal.locator('select[name="device"]');
+  const forgottenCard = page.locator('.device').filter({ hasText: 'Забытый телефон' });
+  await expect(forgottenCard).toBeVisible();
+  await expect(journal.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+  await expect(deviceFilter.locator('option[value=""]')).toHaveText('Все устройства');
+  await expect(deviceFilter.locator('option[value="none"]')).toHaveText('Без устройства');
+  await expect(deviceFilter.locator('optgroup[label="Забытые устройства"]')).toHaveCount(0);
+
+  await forgottenCard.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
+  await waitForAudit(page, '/api/audit', () =>
+    dialog.getByRole('button', { name: 'Забыть устройство', exact: true }).click(),
+  );
+  await expect(forgottenCard).toHaveCount(0);
+  await expect(journal.locator('.admin-event').filter({ hasText: 'Забывание устройства' }).first()).toBeVisible();
+
+  const forgottenGroup = deviceFilter.locator('optgroup[label="Забытые устройства"]');
+  await expect(forgottenGroup).toBeAttached();
+  await expect(forgottenGroup.locator('option[value="forgotten"]')).toHaveText('Все забытые устройства');
+  await expect(
+    forgottenGroup.locator('option', { hasText: 'Забытое устройство · iPhone · Safari' }),
+  ).toBeAttached();
+  await expect(deviceFilter.locator('option', { hasText: 'Забытый телефон' })).toHaveCount(0);
+
+  const forgottenUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption('forgotten'));
+  expect(forgottenUrl.searchParams.get('device')).toBe('forgotten');
+  expect(forgottenUrl.searchParams.get('page')).toBe('1');
+  await expect(journal.locator('.admin-event').first()).toContainText(
+    'Устройство: Забытое устройство · iPhone · Safari',
+  );
+  await expect(journal).not.toContainText('Забытый телефон');
+
+  const currentDeviceUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(currentDeviceId));
+  expect(currentDeviceUrl.searchParams.get('device')).toBe(currentDeviceId);
+  await expect(journal.locator('.admin-event').first()).toContainText('Устройство:');
+  await expect(journal.locator('.admin-event').first()).not.toContainText('Забытое устройство');
+
+  const allUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(''));
+  expect(allUrl.searchParams.has('device')).toBe(false);
+  await expect(journal.locator('.admin-event').filter({ hasText: 'Забывание устройства' }).first()).toBeVisible();
+
+  const adminContext = await browser.newContext({ storageState: ADMIN_STATE });
+  const adminPage = await adminContext.newPage();
+  try {
+    await adminPage.goto('/');
+    await adminPage.getByRole('button', { name: 'Администратор', exact: true }).click();
+    await expect(adminPage.getByRole('heading', { name: 'Администрирование', exact: true })).toBeVisible();
+    await adminPage.locator('input[name="query"]').fill(user.email);
+    await button(adminPage, 'Найти').click();
+    const card = adminPage.locator('.admin-cards .admin-user-card').filter({ hasText: user.email });
+    await card.getByRole('button', { name: 'Открыть', exact: true }).click();
+    await expect(adminPage.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
+
+    const adminJournal = adminPage.locator('.admin-journal');
+    const adminDeviceFilter = adminJournal.locator('select[name="device"]');
+    const adminPath = '/api/admin/users/' + user.id + '/audit';
+    await expect(adminJournal.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+    await expect(adminJournal.locator('.admin-filters .period-trigger')).toContainText('За всё время');
+    await expect(adminJournal.getByRole('button', { name: 'Найти', exact: true })).toHaveCount(0);
+    await expect(adminJournal.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
+    await expect(adminJournal.getByRole('button', { name: 'Сбросить', exact: true })).toBeEnabled();
+    await expect(adminDeviceFilter.locator('option[value=""]')).toHaveText('Все устройства');
+    await expect(adminDeviceFilter.locator('option[value="none"]')).toHaveText('Без устройства');
+    const adminForgottenGroup = adminDeviceFilter.locator('optgroup[label="Забытые устройства"]');
+    await expect(adminForgottenGroup).toBeAttached();
+    await expect(
+      adminForgottenGroup.locator('option', { hasText: 'Забытое устройство · iPhone · Safari' }),
+    ).toBeAttached();
+
+    const adminForgottenUrl = await waitForAudit(adminPage, adminPath, () =>
+      adminDeviceFilter.selectOption('forgotten'),
+    );
+    expect(adminForgottenUrl.searchParams.get('device')).toBe('forgotten');
+    await expect(adminJournal.locator('.admin-event').first()).toContainText(
+      'Устройство: Забытое устройство · iPhone · Safari',
+    );
+    await expect(adminJournal).not.toContainText('Забытый телефон');
+
+    const adminDeviceUrl = await waitForAudit(adminPage, adminPath, () =>
+      adminDeviceFilter.selectOption(currentDeviceId),
+    );
+    expect(adminDeviceUrl.searchParams.get('device')).toBe(currentDeviceId);
+    await expect(adminJournal.locator('.admin-event').first()).toContainText('Устройство:');
+  } finally {
+    await adminContext.close();
+  }
+});
+
 test('personal journal supports period picker, instant filters, refresh and error recovery', async ({
   page,
   user,
@@ -56,7 +183,7 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await page.clock.setFixedTime(new Date());
 
   await page.goto('/');
-  await openSettingsSection(page, 'Мои действия');
+  await openSettingsSection(page, 'Устройства и действия');
   const journal = page.locator('.admin-journal');
   const trigger = journal.locator('.admin-filters .period-trigger');
   const category = journal.locator('select[name="category"]');
@@ -339,7 +466,7 @@ test('journal pagination keeps the page on refresh and clamps to the last availa
     await seedOperation(user, portfolio, 'Массовая операция ' + index);
   }
   await page.goto('/');
-  await openSettingsSection(page, 'Мои действия');
+  await openSettingsSection(page, 'Устройства и действия');
   const journal = page.locator('.admin-journal');
   const pager = journal.locator('.admin-pager');
   await expect(pager).toContainText(/Страница 1 из [2-9]\d*/);

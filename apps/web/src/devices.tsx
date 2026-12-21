@@ -45,13 +45,13 @@ function trustDaysLeft(trustedUntil?: string | null) {
 
 export function Devices({
   userId,
-  back,
   onChange,
+  onDeviceChange,
   onForgetCurrent,
 }: {
   userId: string;
-  back: () => void;
   onChange: () => void;
+  onDeviceChange?: (() => void) | undefined;
   onForgetCurrent: () => Promise<void>;
 }) {
   const [list, setList] = useState<DeviceList>();
@@ -199,6 +199,7 @@ export function Devices({
       }
       closeForget();
       await load();
+      onDeviceChange?.();
     } catch {
       setForgetError(ru.connectionError);
     } finally {
@@ -241,8 +242,8 @@ export function Devices({
   const forgetIsCurrent = !!forgetTarget && forgetTarget.id === list?.current;
   if (bioForm)
     return (
-      <form onSubmit={enableBiometric}>
-        <h1>{ru.offlineBiometricEnable}</h1>
+      <form className="device-form" onSubmit={enableBiometric}>
+        <h2>{ru.offlineBiometricEnable}</h2>
         <p>{ru.offlineBiometricHint}</p>
         <label>
           {ru.pin}
@@ -287,8 +288,8 @@ export function Devices({
     );
   if (offlineForm)
     return (
-      <form onSubmit={enable}>
-        <h1>{ru.offlineEnable}</h1>
+      <form className="device-form" onSubmit={enable}>
+        <h2>{ru.offlineEnable}</h2>
         <p>{ru.offlineEnableHint}</p>
         <p>{ru.offlinePinHint}</p>
         <p className="error">{ru.offlineDataWarning}</p>
@@ -349,8 +350,8 @@ export function Devices({
     );
   if (edit)
     return (
-      <form key={edit} onSubmit={trust}>
-        <h1>{edit === 'change' ? ru.changePin : ru.setPin}</h1>
+      <form className="device-form" key={edit} onSubmit={trust}>
+        <h2>{edit === 'change' ? ru.changePin : ru.setPin}</h2>
         <p>{ru.deviceHint}</p>
         {offline?.enabled && <p className="error">{ru.offlineRewrapWarning}</p>}
         <label>
@@ -440,8 +441,8 @@ export function Devices({
     );
 
   return (
-    <section>
-      <h1>{ru.devices}</h1>
+    <div className="devices-panel">
+      <h2>{ru.devicesList}</h2>
       <p>{ru.sessionHint}</p>
       {list?.devices.map((device) => {
         const status =
@@ -609,8 +610,7 @@ export function Devices({
       ) : (
         <p>{ru.offlineTelegramUnavailable}</p>
       )}
-      <button onClick={back}>{ru.back}</button>
-    </section>
+    </div>
   );
 }
 

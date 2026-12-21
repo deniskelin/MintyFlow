@@ -12,7 +12,7 @@ import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
 import './settings.css';
 
-export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'activity' | 'app' | 'admin' | 'danger';
+export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'admin' | 'danger';
 
 type SettingsUser = {
   id: string;
@@ -160,6 +160,7 @@ export function Settings({
     () => initialSection ?? (mobileLayout() ? null : 'account'),
   );
   const [credentials, setCredentials] = useState(false);
+  const [devicesRevision, bumpDevicesRevision] = useState(0);
 
   useEffect(() => {
     if (!user.isAdmin && section === 'admin') setSection('account');
@@ -170,7 +171,6 @@ export function Settings({
     { key: 'security', label: ru.security },
     { key: 'devices', label: ru.devices },
     { key: 'telegram', label: ru.telegram },
-    { key: 'activity', label: ru.adminPanel.myActions },
     { key: 'app', label: ru.settingsApp },
     ...(user.isAdmin ? [{ key: 'admin' as const, label: ru.settingsAdmin }] : []),
     { key: 'danger', label: ru.dangerZone },
@@ -213,16 +213,21 @@ export function Settings({
     content = <Security back={back} />;
   } else if (section === 'devices') {
     content = (
-      <Devices
-        userId={user.id}
-        back={back}
-        onForgetCurrent={forgetCurrent}
-        onChange={() => {
-          setCredentials(false);
-          setSection('account');
-          void refresh();
-        }}
-      />
+      <section className="security settings-devices">
+        <h1>{ru.devices}</h1>
+        <p className="tg-hint">{ru.devicesSectionHint}</p>
+        <Devices
+          userId={user.id}
+          onForgetCurrent={forgetCurrent}
+          onDeviceChange={() => bumpDevicesRevision((value) => value + 1)}
+          onChange={() => {
+            setCredentials(false);
+            setSection('account');
+            void refresh();
+          }}
+        />
+        <ActivityLog userId={user.id} reloadKey={devicesRevision} />
+      </section>
     );
   } else if (section === 'telegram') {
     content = (
@@ -238,8 +243,6 @@ export function Settings({
         <AppInfo timezone={user.timezone} />
       </section>
     );
-  } else if (section === 'activity') {
-    content = <ActivityLog userId={user.id} />;
   } else if (section === 'admin') {
     content = <AdminPanel currentUserId={user.id} />;
   } else {
@@ -271,7 +274,7 @@ export function Settings({
           ))}
         </nav>
         <div className="settings-content">
-          {section !== null && !['security', 'devices', 'telegram'].includes(section) && (
+          {section !== null && !['security', 'telegram'].includes(section) && (
             <button type="button" className="plain settings-back" onClick={back}>
               {ru.settingsSectionsBack}
             </button>

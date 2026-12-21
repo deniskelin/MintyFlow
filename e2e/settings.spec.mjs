@@ -19,6 +19,51 @@ test('app section shows server version and support details', async ({ page, port
   await expect(build.locator('dd')).toHaveText(/^[0-9a-f]{8}$/);
 });
 
+test('devices and actions section merges devices, offline mode and journal with mobile back and subform layout', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSettingsSection(page, 'Устройства и действия');
+  await expect(page.getByRole('heading', { name: 'Устройства и действия', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Офлайн-режим', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+  await expect(page.locator('.device').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
+  await expect(page.locator('.settings-back')).toBeVisible();
+
+  await button(page, 'К разделам').click();
+  await expect(page.locator('.settings-nav')).toBeVisible();
+  await expect(
+    page.locator('.settings-nav').getByRole('button', { name: 'Мои действия', exact: true }),
+  ).toHaveCount(0);
+  await page.locator('.settings-nav').getByRole('button', { name: 'Устройства и действия', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Устройства и действия', exact: true })).toBeVisible();
+
+  await button(page, 'Установить PIN').click();
+  await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+  await expect(page.locator('.admin-journal')).toBeVisible();
+  expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('.device-form').getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
+
+  await button(page, 'Забыть устройство').first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
+  expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
+  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+  await expect(page.locator('.settings-nav')).toBeVisible();
+  expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
 test('danger zone resets own portfolios after confirmation and returns to onboarding', async ({
   page,
   user,

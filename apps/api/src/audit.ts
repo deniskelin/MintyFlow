@@ -120,6 +120,15 @@ export async function audit(sink: Sink, input: AuditInput) {
   });
 }
 
+function forgottenMetadata(metadata: Prisma.JsonValue) {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return metadata;
+  const result = { ...(metadata as Record<string, unknown>) };
+  for (const key of Object.keys(result)) {
+    if (/^device.?name$/i.test(key)) delete result[key];
+  }
+  return result;
+}
+
 export function auditView(event: {
   id: bigint;
   createdAt: Date;
@@ -136,6 +145,7 @@ export function auditView(event: {
   deviceId: string | null;
   device?: AuditDeviceRecord | null;
 }) {
+  const forgotten = !!event.device?.forgottenAt;
   return {
     id: String(event.id),
     createdAt: event.createdAt,
@@ -146,9 +156,9 @@ export function auditView(event: {
     portfolioIds: event.portfolioIds,
     entityId: event.entityId,
     result: event.result,
-    metadata: event.metadata,
-    ip: event.ip,
-    userAgent: event.userAgent,
+    metadata: forgotten ? forgottenMetadata(event.metadata) : event.metadata,
+    ip: forgotten ? null : event.ip,
+    userAgent: forgotten ? null : event.userAgent,
     deviceId: event.deviceId,
     device: event.device ? auditDeviceView(event.device) : null,
   };

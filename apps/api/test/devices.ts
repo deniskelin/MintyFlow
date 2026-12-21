@@ -1013,6 +1013,9 @@ export function deviceTests(adminCookie: () => string) {
     expect(forgotten.events.every((event) => event.device?.forgotten === true && event.device.name === null)).toBe(
       true,
     );
+    expect(forgotten.events.every((event) => event.ip === null && event.userAgent === null)).toBe(true);
+    expect(forgotten.events.every((event) => !('deviceName' in (event.metadata ?? {})))).toBe(true);
+    expect(JSON.stringify(forgotten.events)).not.toContain('Забытый телефон');
     expect(forgotten.events.some((event) => event.entityId === opB.id)).toBe(true);
     expect(forgotten.events.every((event) => event.deviceId === deviceB)).toBe(true);
     const afterForget = await ownAudit(cookieHeader(cookiesA), '?device=' + deviceB);

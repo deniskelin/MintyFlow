@@ -4,7 +4,7 @@ async function enableOffline(page, user, pin) {
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-тест');
   await fill(page, 'pin', pin);
@@ -13,7 +13,7 @@ async function enableOffline(page, user, pin) {
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -37,7 +37,7 @@ test('Telegram Web App SDK cannot open an existing trusted browser snapshot', as
     globalThis.Telegram = { WebApp: { initData: 'query_id=test' } };
   });
   await page.reload();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await expect(page.getByText('В Telegram Web App офлайн-режим недоступен.')).toBeVisible();
   await expect(button(page, 'Включить офлайн-режим')).toHaveCount(0);
   await expect(button(page, 'Отключить и удалить офлайн-данные')).toHaveCount(0);
@@ -94,7 +94,7 @@ test('five wrong offline PIN attempts lock local access and exit wipes the encry
   const pin = '012345';
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-блокировка');
   await fill(page, 'pin', pin);
@@ -102,7 +102,7 @@ test('five wrong offline PIN attempts lock local access and exit wipes the encry
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -158,7 +158,7 @@ test('offline operation chains sync through the outbox after connection returns'
   const pin = '012345';
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-запись');
   await fill(page, 'pin', pin);
@@ -166,7 +166,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -245,7 +245,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   const pin = '012345';
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-Face-ID');
   await fill(page, 'pin', pin);
@@ -253,7 +253,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -297,7 +297,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await context.setOffline(false);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Изменить PIN').click();
   const newPin = '654321';
   await fill(page, 'pin', newPin);
@@ -393,7 +393,7 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-существующий-ключ');
   await fill(page, 'pin', pin);
@@ -401,7 +401,7 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -447,7 +447,7 @@ test('passkey without WebAuthn PRF does not enable offline biometric unlock', as
   const pin = '012345';
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-без-PRF');
   await fill(page, 'pin', pin);
@@ -455,7 +455,7 @@ test('passkey without WebAuthn PRF does not enable offline biometric unlock', as
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);

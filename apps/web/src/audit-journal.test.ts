@@ -7,6 +7,7 @@ import {
   clampedAuditPage,
   defaultAuditFilters,
   periodFromPicker,
+  splitAuditDevices,
   type AuditFilterState,
 } from './audit-journal';
 
@@ -57,6 +58,37 @@ test('journal device label shows platform, browser, custom name, forgotten and e
   );
   expect(auditDeviceLabel({ ...device, platform: 'Other', browser: 'Other' }, labels)).toBe('Другое · Другое');
   expect(auditDeviceLabel(null, labels)).toBe('Без устройства');
+});
+
+test('journal device filter separates active and forgotten devices for the forgotten group', () => {
+  const devices = [
+    {
+      id: '00000000-0000-0000-0000-000000000001',
+      platform: 'PC' as const,
+      browser: 'Chrome' as const,
+      name: 'Ноутбук',
+      forgotten: false,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000002',
+      platform: 'iPhone' as const,
+      browser: 'Safari' as const,
+      name: null,
+      forgotten: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000003',
+      platform: 'Android' as const,
+      browser: 'Firefox' as const,
+      name: null,
+      forgotten: false,
+    },
+  ];
+  expect(splitAuditDevices(devices)).toEqual({
+    active: [devices[0], devices[2]],
+    forgotten: [devices[1]],
+  });
+  expect(splitAuditDevices([])).toEqual({ active: [], forgotten: [] });
 });
 
 test('all-time range uses available journal bounds and falls back to the current date', () => {

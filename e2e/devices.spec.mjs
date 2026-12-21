@@ -10,7 +10,7 @@ test('current device sets and changes PIN, other devices can only be forgotten',
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await expect(button(page, 'Установить PIN')).toBeVisible();
   await expect(button(page, 'Изменить PIN')).toHaveCount(0);
   await expect(button(page, 'Забыть устройство')).toBeVisible();
@@ -26,7 +26,7 @@ test('current device sets and changes PIN, other devices can only be forgotten',
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await expect(button(page, 'Установить PIN')).toHaveCount(0);
   await expect(button(page, 'Изменить PIN')).toBeVisible();
   await expect(button(page, 'Забыть устройство')).toBeVisible();
@@ -62,7 +62,7 @@ test('current device sets and changes PIN, other devices can only be forgotten',
     await other.locator('input[name=password]').fill(user.password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
     await expect(other.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
-    await openSettingsSection(other, 'Устройства и PIN');
+    await openSettingsSection(other, 'Устройства и действия');
     const first = other.locator('.device').filter({ hasText: 'Личный ноутбук 2' });
     await expect(first).toBeVisible();
     await expect(first.getByRole('button', { name: 'Установить PIN', exact: true })).toHaveCount(0);
@@ -104,7 +104,7 @@ test('forgetting the current device ends the session and wipes the local offline
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Забываемое устройство');
   await fill(page, 'pin', pin);
@@ -113,7 +113,7 @@ test('forgetting the current device ends the session and wipes the local offline
   await button(page, 'Запомнить устройство').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 
-  await openSettingsSection(page, 'Устройства и PIN');
+  await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);

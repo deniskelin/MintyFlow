@@ -65,6 +65,22 @@
 .settings-account .email {
   margin-bottom: 12px;
 }
+.settings-devices .devices-panel,
+.settings-devices .device-form,
+.settings-journal {
+  min-width: 0;
+}
+.settings-devices .device-form {
+  max-width: 100%;
+}
+.settings-devices .settings-journal {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.settings-devices .settings-journal h2 {
+  margin-top: 0;
+}
 .settings-app .services {
   margin-top: 18px;
 }

@@ -4,20 +4,25 @@ ARG CADDY_IMAGE=caddy:2-alpine
 FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /workspace
 ARG NPM_REGISTRY=https://registry.npmjs.org
-RUN npm install --global pnpm@11.25.0 --registry="$NPM_REGISTRY"
+ARG MINTYFLOW_CACHE_ID=mintyflow
+RUN --mount=type=cache,id=${MINTYFLOW_CACHE_ID}-npm,target=/root/.npm,sharing=locked \
+    npm install --global pnpm@11.25.0 --fetch-retries=2 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=8000 --registry="$NPM_REGISTRY"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/core/package.json packages/core/
 COPY packages/contracts/package.json packages/contracts/
+# Keep the store in this layer: api-deps must work offline after cache mount eviction.
 RUN pnpm install --frozen-lockfile --registry="$NPM_REGISTRY"
 
 FROM dependencies AS migration
-RUN apt-get -o Acquire::Retries=1 update && apt-get install -y --no-install-recommends openssl
+RUN apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update \
+    && apt-get -o Acquire::Retries=2 install -y --no-install-recommends openssl
 COPY apps/api/prisma.config.ts apps/api/
 COPY apps/api/prisma apps/api/prisma
 ARG PRISMA_ENGINES_MIRROR=https://binaries.prisma.sh
-RUN pnpm --filter @mintyflow/api exec prisma generate
+RUN --mount=type=cache,id=${MINTYFLOW_CACHE_ID}-prisma,target=/root/.cache/prisma,sharing=locked \
+    pnpm --filter @mintyflow/api exec prisma generate
 USER node
 WORKDIR /workspace/apps/api
 CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
@@ -64,7 +69,8 @@ USER node
 CMD ["node", "apps/api/dist/main.js"]
 
 FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS linux-e2e
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core
+RUN apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update \
+    && apt-get -o Acquire::Retries=2 install -y --no-install-recommends fonts-dejavu-core
 WORKDIR /workspace
 COPY --from=api-build /workspace /workspace
 

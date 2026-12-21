@@ -3,11 +3,14 @@ set -euo pipefail
 umask 077
 export COMPOSE_FILE=compose.yaml COMPOSE_PROJECT_NAME=mintyflow-production
 cd /opt/mintyflow-production
-exec 9>deploy.lock
+exec 9>>deploy.lock
 flock -n 9
 source ./release.sh
-if [[ -f current.env ]]; then load_previous; fi
 read -r tag
+if [[ $tag == rollback || $tag == confirm ]]; then
+  exec bash rollback.sh "$tag"
+fi
+if [[ -f current.env ]]; then load_previous; fi
 check_disk_space 6
 if [[ "$tag" == preflight ]]; then
   docker exec mintyflow-postgres-db-1 pg_isready -U mintyflow_prod -d mintyflow_prod
@@ -43,6 +46,22 @@ pg_image=$(docker inspect --format '{{.Image}}' "$database")
 candidate=$(migration_image "$next")
 docker exec "$database" pg_dump -U postgres -Fc mintyflow_prod |
   bash rehearse.sh "$pg_image" "$candidate"
+# Invalidate the previous attempt before the first change to live services.
+rm -f rollback.pending
+nonce=none
+if [[ -f current.env && $old != "$tag" ]]; then
+  nonce=$(openssl rand -hex 32)
+  before=$(sha256sum < current.env)
+fi
 bash release.sh pause "$tag"
 bash activate.sh "$next"
-echo "Deployed $tag"
+if [[ $nonce != none ]]; then
+  cmp current.env "$next"
+  [[ $(sha256sum < previous.env) == "$before" ]]
+  {
+    printf '%s\n' "$tag" "$expected" "$nonce"
+    sha256sum current.env previous.env
+  } > rollback.pending.tmp
+  mv rollback.pending.tmp rollback.pending
+fi
+echo "Deployed $tag $nonce"

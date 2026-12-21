@@ -1,0 +1,166 @@
+#!/bin/bash
+# Linux, Docker Compose v2.24.4+, локальные образы. Только отдельный тестовый проект.
+set -euo pipefail
+export COMPOSE_PROJECT_NAME=p0-switch
+export EDGE_PROJECT=$COMPOSE_PROJECT_NAME
+work=$(mktemp -d)
+cp infrastructure/production/* "$work/"
+cd "$work"
+unset COMPOSE_FILE
+[[ -z $(docker ps -aq --filter 'name=^/p0-switch-db$') ]]
+for project in p0-switch p0-switch-blue p0-switch-green; do
+  [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$project") ]]
+  [[ -z $(docker network ls -q --filter "name=^$project") ]]
+  [[ -z $(docker volume ls -q --filter "name=^$project") ]]
+done
+printf 'VERSION=v1.0.0\nAPI_IMAGE=%s\nMIGRATE_IMAGE=%s\nWEB_IMAGE=%s\n' \
+  "${API_IMAGE:-mintyflow-test-api}" "${MIGRATE_IMAGE:-mintyflow-test-migrate}" "${WEB_IMAGE:-mintyflow-test-web}" > current.env
+unset API_IMAGE MIGRATE_IMAGE WEB_IMAGE
+sed 's/v1.0.0/v1.0.1/' current.env > candidate.env
+mkdir -p secrets/telegram
+openssl rand -hex 32 > secrets/db
+openssl rand 32 > secrets/totp
+openssl rand 32 > secrets/pin
+openssl rand -hex 20 > admin.password
+chmod 444 secrets/* admin.password
+chmod 755 secrets/telegram
+# Изолированные БД и бот. Метки версий меняются без сборки новых образов.
+sed -i '
+  s/mintyflow-postgres_default/p0-switch_db/
+  s/"80:80"/"127.0.0.1::443"/
+  /"443:443"/d
+  s/fiiiiig.mooo.com/localhost/g
+  s|command: \["node", "apps/api/dist/bot/main.js"\]|init: true\n    command: ["sleep", "3600"]|
+  /- certificates:\/data/a\      - ./legacy:/srv/version.txt:ro
+  /- .\/secrets\/telegram:\/host-secrets:ro/a\      - ./legacy:/app/version.txt:ro
+' compose.yaml
+echo 1.0.0 > legacy
+sed -i '
+  s|volumes: !reset \[\]|volumes: !override ["./\${VERSION}:/srv/version.txt:ro"]|
+  /^services:/a\  api:\n    volumes: ["./\${VERSION}:/app/version.txt:ro"]
+' slot.yaml
+echo 1.0.0 > v1.0.0
+echo 1.0.1 > v1.0.1
+compose=(docker compose --env-file current.env --profile telegram)
+cleanup() {
+  if [[ -n ${watcher:-} ]]; then kill "$watcher" 2>/dev/null || true; fi
+  for slot in blue green; do
+    docker compose -p "p0-switch-$slot" -f compose.yaml -f slot.yaml --env-file current.env --profile telegram down
+  done
+  "${compose[@]}" down -v
+  if [[ -n ${database:-} ]]; then docker rm -fv "$database"; fi
+  docker network rm p0-switch_db
+  rm -rf "$work"
+}
+docker network create --internal p0-switch_db
+trap cleanup EXIT
+database=$(docker run -d --name p0-switch-db --network p0-switch_db --network-alias mintyflow-postgres-db-1 \
+  -e POSTGRES_DB=mintyflow_prod -e POSTGRES_USER=mintyflow_prod -e POSTGRES_PASSWORD="$(cat secrets/db)" postgres:17)
+for i in {1..60}; do
+  if docker exec p0-switch-db pg_isready -h 127.0.0.1 -U mintyflow_prod; then break; fi
+  sleep 1
+done
+"${compose[@]}" run --rm --no-deps -T migrate
+"${compose[@]}" run --rm --no-deps -T -v "$PWD/admin.password:/run/first-password:ro" api node < bootstrap.cjs
+"${compose[@]}" up -d --wait api web telegram
+echo test > secrets/telegram/token
+bash release.sh seed
+port=$("${compose[@]}" port web 443)
+port=${port##*:}
+"${compose[@]}" cp web:/data/caddy/pki/authorities/local/root.crt root.crt
+sed -i "
+  s|^https://fiiiiig.mooo.com {|https://localhost {|
+  s|--resolve fiiiiig.mooo.com:443:127.0.0.1 .*|--cacert root.crt -4 \"https://localhost:$port/\$1\"|
+" activate.sh
+if grep -q 'mooo.com' activate.sh; then exit 1; fi
+get() { curl --noproxy '*' -4 --cacert root.crt -fsS --max-time 3 "https://localhost:$port/$1"; }
+live() {
+  get api/health | grep -q "\"version\":\"$1\""
+  [[ $(get version.txt) == "$1" ]]
+  [[ $(docker ps --filter label=com.docker.compose.service=telegram --format '{{.Names}}' | grep -c '^p0-switch-') == 1 ]]
+}
+for i in {1..20}; do
+  if get api/health >/dev/null; then break; fi
+  sleep 0.2
+done
+live 1.0.0
+(
+  while [[ ! -e done ]]; do
+    get api/health | grep -q '"database":"ok"'
+    get version.txt | grep -Exq '1\.0\.[01]'
+    echo ok >> samples
+    sleep 0.05
+  done
+) &
+watcher=$!
+expect_failure() {
+  if bash "$@"; then echo "Unexpected success $*" >&2; exit 1; fi
+}
+printf '#!/bin/bash\nexit 1\n' > backup.sh
+chmod +x backup.sh
+expect_failure release.sh pause v1.0.1
+sed 's/^MIGRATE_IMAGE=.*/MIGRATE_IMAGE=postgres:17/' candidate.env > bad.env
+sed -i 's/v1.0.1/v1.0.2/' bad.env
+expect_failure activate.sh bad.env
+sed 's/^    after=$(fingerprint .*$/    after=changed/' activate.sh > incompatible.sh
+expect_failure incompatible.sh candidate.env
+expect_failure activate.sh --maintenance candidate.env
+live 1.0.0
+echo wrong > v1.0.1
+expect_failure activate.sh candidate.env
+live 1.0.0
+echo 1.0.1 > v1.0.1
+sed '/^cp .*gateway.Caddyfile.tmp/i false' activate.sh > fail.sh
+expect_failure fail.sh candidate.env
+live 1.0.0
+[[ ! -e active-slot && ! -e previous.env ]]
+bash activate.sh candidate.env
+live 1.0.1
+cmp current.env candidate.env
+mv active-slot saved-slot
+expect_failure activate.sh --rollback previous.env
+mv saved-slot active-slot
+live 1.0.1
+# Проверяем реальный протокол под deploy.lock. Тестовые образы имеют локальные
+# имена, проверку ссылок GHCR отдельно выполняет rollback.test.sh.
+sed -i 's|^cd /opt/mintyflow-production$|cd .|;s/COMPOSE_PROJECT_NAME=mintyflow-production/COMPOSE_PROJECT_NAME=p0-switch/' deploy.sh
+grep -qx 'cd .' deploy.sh
+grep -qx 'export COMPOSE_FILE=compose.yaml COMPOSE_PROJECT_NAME=p0-switch' deploy.sh
+sed -i '/^    \[\[ \$ref == "ghcr.io/c\    [[ -n "$ref" ]]' rollback.sh
+grep -Fq '[[ -n "$ref" ]]' rollback.sh
+nonce=$(openssl rand -hex 32)
+bundle=$(bash bundle.sh)
+{
+  printf '%s\n' v1.0.1 "$bundle" "$nonce"
+  sha256sum current.env previous.env
+} > rollback.pending
+restore() {
+  printf '%s\n' rollback v1.0.1 "$bundle" "$nonce" | bash deploy.sh
+}
+restore
+if restore; then echo 'Repeated rollback allowed' >&2; exit 1; fi
+live 1.0.0
+cmp previous.env candidate.env
+bash activate.sh candidate.env
+live 1.0.1
+touch done
+wait "$watcher"
+watcher=
+test -s samples
+echo "Continuous availability: $(wc -l < samples) successful pairs"
+
+# Отдельное окно обслуживания. С живыми писателями обойти проверку нельзя.
+"${compose[@]}" exec -T web sh -ec '
+  cat > /etc/caddy/https.Caddyfile
+  caddy reload --config /etc/caddy/https.Caddyfile --adapter caddyfile
+' <<'EOF'
+https://localhost {
+  respond "mintyflow-maintenance" 503
+}
+EOF
+expect_failure activate.sh --maintenance candidate.env
+for project in p0-switch p0-switch-blue p0-switch-green; do
+  docker compose -p "$project" --env-file current.env --profile telegram stop telegram api
+done
+bash activate.sh --maintenance candidate.env
+live 1.0.1

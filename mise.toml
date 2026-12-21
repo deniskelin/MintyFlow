@@ -16,7 +16,7 @@ run = "docker compose up --detach --wait --wait-timeout 120"
 
 [tasks.build]
 description = "Пересобрать образы после изменения исходного кода"
-run = "docker compose build"
+run = "node infrastructure/checks/docker-build.mjs"
 
 [tasks.status]
 description = "Показать состояние сервисов"
@@ -64,6 +64,11 @@ run = "node infrastructure/checks/check-fast.mjs"
 [tasks.worktree]
 description = "Создать worktree и ветку от актуального origin/main"
 run = "node infrastructure/checks/worktree.mjs"
+
+[tasks.worktree-cleanup]
+description = "Проверить управляемую worktree по номеру PR (--apply или --merge для выполнения)"
+tools = { node = "24" }
+run = "node infrastructure/checks/worktree-cleanup.mjs"
 
 [tasks.api-test-local]
 description = "Запустить интеграционные API-тесты без Docker"

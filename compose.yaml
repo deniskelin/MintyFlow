@@ -1,19 +1,5 @@
 name: mintyflow
 
-x-build: &build
-  context: .
-  args:
-    NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
-    CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2-alpine}
-    NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
-    PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-https://binaries.prisma.sh}
-    HTTP_PROXY: ${HTTP_PROXY:-${http_proxy:-}}
-    HTTPS_PROXY: ${HTTPS_PROXY:-${https_proxy:-}}
-    NO_PROXY: ${NO_PROXY:-${no_proxy:-}}
-    http_proxy: ${http_proxy:-${HTTP_PROXY:-}}
-    https_proxy: ${https_proxy:-${HTTPS_PROXY:-}}
-    no_proxy: ${no_proxy:-${NO_PROXY:-}}
-
 x-pg: &pg
   PGHOST: db
   PGDATABASE: mintyflow
@@ -109,8 +95,8 @@ services:
       retries: 20
 
   migrate:
+    extends: { file: compose.build.yaml, service: workspace }
     build:
-      <<: *build
       target: migration
     depends_on:
       db:
@@ -121,8 +107,8 @@ services:
     networks: [data]
 
   api:
+    extends: { file: compose.build.yaml, service: workspace }
     build:
-      <<: *build
       target: api
     restart: unless-stopped
     depends_on:
@@ -151,8 +137,8 @@ services:
 
   telegram:
     profiles: [telegram]
+    extends: { file: compose.build.yaml, service: workspace }
     build:
-      <<: *build
       target: api
     restart: on-failure
     depends_on:
@@ -172,8 +158,8 @@ services:
     networks: [app]
 
   web:
+    extends: { file: compose.build.yaml, service: workspace }
     build:
-      <<: *build
       target: web
     restart: unless-stopped
     depends_on:

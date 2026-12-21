@@ -4,6 +4,8 @@ import { connect } from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { inspectBuild } from './docker-build.mjs';
+
 export function parseVersion(text) {
   const match = String(text ?? '').match(/(\d+)\.(\d+)\.(\d+)/);
   return match ? match.slice(1).map(Number) : null;
@@ -128,15 +130,7 @@ export async function collectDiagnostics() {
   if (docker.ok) {
     const proxy = capture('docker', ['info', '--format', '{{.HTTPProxy}}|{{.HTTPSProxy}}']);
     const [dockerHttp = '', dockerHttps = ''] = proxy.stdout.split('|');
-    const envProxy =
-      process.env.HTTP_PROXY || process.env.HTTPS_PROXY || process.env.http_proxy || process.env.https_proxy;
-    if (dockerHttp || dockerHttps || envProxy) add('ok', 'Docker proxy', 'прокси настроен');
-    else
-      add(
-        'warn',
-        'Docker proxy',
-        'прокси не настроен; при ECONNRESET при сборке задайте HTTP_PROXY/HTTPS_PROXY=http://18.11.11.2:7890 или настройте Docker Desktop',
-      );
+    add('info', 'Docker proxy (daemon)', dockerHttp || dockerHttps ? 'настроен' : 'не обнаружен');
   }
 
   const gh = capture('gh', ['--version']);
@@ -159,10 +153,15 @@ export async function collectDiagnostics() {
   }
 
   if (docker.ok && compose.ok) {
-    const config = capture('docker', ['compose', 'config', '--quiet'], {
-      env: { ...process.env, MINTYFLOW_HOST: process.env.MINTYFLOW_HOST || 'localhost' },
-    });
-    add(config.ok ? 'ok' : 'error', 'Compose config', config.ok ? 'конфигурация корректна' : config.stderr);
+    try {
+      add(
+        'ok',
+        'Compose build',
+        inspectBuild(['compose'], { ...process.env, MINTYFLOW_HOST: process.env.MINTYFLOW_HOST || 'localhost' }),
+      );
+    } catch (error) {
+      add('error', 'Compose build', error.message);
+    }
   }
 
   const port = Number(process.env.MINTYFLOW_PORT || 4173);

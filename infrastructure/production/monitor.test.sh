@@ -108,3 +108,22 @@ grep -q backup "$work/telegram.log"
 grep -q восстановлено "$work/telegram.log"
 if grep -Eq 'secret_value|12345678' "$work/send.out"; then exit 1; fi
 echo 'Telegram delivery, retry and recovery passed'
+
+export MINTYFLOW_CHECK_RESTORE=1
+for result in missing failure stale; do
+  case $result in
+    failure) echo failure >"$work/prod/restore-check.state" ;;
+    stale)
+      echo ok >"$work/prod/restore-check.state"
+      touch -d '27 hours ago' "$work/prod/restore-check.state"
+      ;;
+  esac
+  if bash "$monitor" >"$work/restore.out" 2>&1; then exit 1; fi
+  grep -qx failed=restore "$work/state"
+done
+touch "$work/prod/restore-check.state"
+bash "$monitor" >"$work/restore.out" 2>&1
+grep -qx status=ok "$work/state"
+grep -q restore "$work/telegram.log"
+test "$(grep -c "^.*--config " "$work/telegram.log")" -eq 4
+echo 'Restore failure, stale state and recovery passed'

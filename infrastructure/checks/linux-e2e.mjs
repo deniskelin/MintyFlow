@@ -2,22 +2,22 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+import { build } from './docker-build.mjs';
+
 const project = 'mintyflow-e2e-linux-' + randomUUID();
 const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const env = { ...process.env, PLAYWRIGHT_VERSION: devDependencies['@playwright/test'] };
 const files = ['compose.yaml', 'compose.test.yaml', 'compose.linux-e2e.yaml'];
+const prefix = ['compose', '-p', project, ...files.flatMap((f) => ['-f', f])];
 function compose(...args) {
-  execFileSync('docker', ['compose', '-p', project, ...files.flatMap((f) => ['-f', f]), ...args], {
+  execFileSync('docker', [...prefix, ...args], {
     env,
     stdio: 'inherit',
   });
 }
 
 try {
-  const proxyArgs = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY']
-    .filter((key) => env[key])
-    .flatMap((key) => ['--build-arg', key]);
-  compose('build', ...proxyArgs, 'api', 'web', 'migrate', 'browser');
+  if (await build(prefix, ['api', 'web', 'migrate', 'browser'], env)) throw new Error('Сборка E2E не удалась.');
   compose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
   compose('run', '--rm', '--no-deps', '-T', 'browser', '--reporter=list', ...process.argv.slice(2));
 } catch (error) {

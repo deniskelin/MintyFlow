@@ -50,7 +50,7 @@ jobs:
     needs: release
     if: needs.release.outputs.tag != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment:
       name: production
       url: https://fiiiiig.mooo.com
@@ -62,7 +62,13 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.sha || github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.release.outputs.tag != 'preflight'
+        with:
+          node-version: 24
       - name: Установить опубликованные образы по дайджестам
+        id: install
+        timeout-minutes: 20
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
@@ -94,15 +100,69 @@ jobs:
           done
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
           { echo "$TAG"; echo "$expected"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
-            "${remote[@]}"
-          curl -fsS --retry 5 --max-time 15 https://fiiiiig.mooo.com/api/health | grep -q '"database":"ok"'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
+            "${remote[@]}" | tee "$dir/log" | sed '/^Deployed /d'
+          receipt=$(tail -1 "$dir/log")
+          nonce=${receipt##* }
+          [[ "$receipt" == "Deployed $TAG $nonce" && "$nonce" =~ ^(none|[0-9a-f]{64})$ ]]
+          echo "nonce=$nonce" >> "$GITHUB_OUTPUT"
+          echo "bundle=$expected" >> "$GITHUB_OUTPUT"
       - name: Проверить установку после развёртывания
+        id: smoke
+        timeout-minutes: 3
         if: needs.release.outputs.tag != 'preflight'
         env:
           MINTYFLOW_SMOKE_EMAIL: ${{ secrets.MINTYFLOW_SMOKE_EMAIL }}
           MINTYFLOW_SMOKE_PASSWORD: ${{ secrets.MINTYFLOW_SMOKE_PASSWORD }}
           EXPECTED_VERSION: ${{ needs.release.outputs.tag }}
-        run: node infrastructure/checks/smoke.mjs --profile production --require-auth --expected-version "$EXPECTED_VERSION"
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --max-time 15 https://fiiiiig.mooo.com/api/health | grep -q '"database":"ok"'
+          node infrastructure/checks/smoke.mjs --profile production --require-auth --expected-version "$EXPECTED_VERSION"
+      - name: Подтвердить установку или вернуть предыдущий релиз
+        id: settle
+        if: >-
+          !cancelled() && steps.install.outcome == 'success' &&
+          (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure')
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.install.outputs.bundle }}
+          NONCE: ${{ steps.install.outputs.nonce }}
+          RESULT: ${{ steps.smoke.outcome }}
+          DEPLOY_KEY: ${{ secrets.MINTYFLOW_DEPLOY_KEY }}
+          HOST_KEY: ${{ secrets.MINTYFLOW_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          trap 'echo "::error::Требуется ручная проверка по docs/ops/p0-rollback.md"' ERR
+          action=confirm
+          if [[ $RESULT == failure ]]; then action=rollback; fi
+          if [[ $NONCE == none ]]; then
+            [[ $action == confirm ]]
+            exit 0
+          fi
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$HOST_KEY" > "$dir/hosts"
+          unset DEPLOY_KEY HOST_KEY
+          printf '%s\n' "$action" "$TAG" "$BUNDLE" "$NONCE" |
+            ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
+              -p 7422 mintyflow-deploy@fiiiiig.mooo.com deploy | tee "$dir/log"
+          if [[ $action == rollback ]]; then
+            restored=$(tail -1 "$dir/log")
+            [[ $restored =~ ^Restored\ (v[1-9][0-9]*\.[0-9]+\.[0-9]+)$ ]]
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Проверить восстановление после отката
+        id: verify
+        if: failure() && steps.settle.outputs.version != ''
+        env:
+          MINTYFLOW_SMOKE_EMAIL: ${{ secrets.MINTYFLOW_SMOKE_EMAIL }}
+          MINTYFLOW_SMOKE_PASSWORD: ${{ secrets.MINTYFLOW_SMOKE_PASSWORD }}
+          EXPECTED_VERSION: ${{ steps.settle.outputs.version }}
+        run: |
+          node infrastructure/checks/smoke.mjs --profile production --require-auth --expected-version "$EXPECTED_VERSION" || {
+            echo "::error::Восстановление не подтверждено. См. docs/ops/p0-rollback.md"
+            exit 1
+          }

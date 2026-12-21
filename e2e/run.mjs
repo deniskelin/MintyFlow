@@ -13,10 +13,11 @@ const stack = [
   '-f',
   'compose.e2e.yaml',
 ];
+const env = { ...process.env, MINTYFLOW_E2E_PORT: E2E_PORT, MINTYFLOW_E2E_ORIGIN: BASE_URL };
 const compose = (...args) =>
   execFileSync('docker', [...stack, ...args], {
     stdio: 'inherit',
-    env: { ...process.env, MINTYFLOW_E2E_PORT: E2E_PORT, MINTYFLOW_E2E_ORIGIN: BASE_URL },
+    env,
   });
 export default async function setup() {
   rmSync(ADMIN_STATE, { force: true });
@@ -25,9 +26,11 @@ export default async function setup() {
       rmSync(ADMIN_STATE, { force: true });
     };
   }
+  const { build } = await import('../infrastructure/checks/docker-build.mjs');
   compose('down');
   try {
-    compose('up', '--build', '--detach', '--wait', '--wait-timeout', '120', 'web');
+    if (await build(stack, ['api', 'web', 'migrate'], env)) throw new Error('Сборка E2E не удалась.');
+    compose('up', '--no-build', '--detach', '--wait', '--wait-timeout', '120', 'web');
   } catch (error) {
     compose('down');
     throw error;

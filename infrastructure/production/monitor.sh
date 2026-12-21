@@ -134,6 +134,19 @@ check_backup() {
   fi
 }
 
+check_restore() {
+  local result="$dir/restore-check.state" modified now
+  modified=$(stat -c %Y "$result" 2>/dev/null || echo 0)
+  now=$(date +%s)
+  if ! grep -qx ok "$result" 2>/dev/null; then
+    fail restore 'нет результата или ошибка восстановления'
+  elif ((modified > now || now - modified > 26*3600)); then
+    fail restore 'нет свежей проверки восстановления за 26 ч.'
+  else
+    ok restore 'восстановление проверено'
+  fi
+}
+
 check_availability
 check_tls
 check_disk
@@ -141,6 +154,7 @@ check_memory
 check_postgresql
 check_release
 check_backup
+if [[ ${MINTYFLOW_CHECK_RESTORE:-0} == 1 ]]; then check_restore; fi
 
 current_failed=''
 if ((${#failed[@]})); then

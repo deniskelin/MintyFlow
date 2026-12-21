@@ -1,0 +1,16 @@
+services:
+  workspace:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-https://binaries.prisma.sh}
+        HTTP_PROXY: ${HTTP_PROXY:-${http_proxy:-}}
+        HTTPS_PROXY: ${HTTPS_PROXY:-${https_proxy:-}}
+        NO_PROXY: ${NO_PROXY:-${no_proxy:-}}
+        http_proxy: ${HTTP_PROXY:-${http_proxy:-}}
+        https_proxy: ${HTTPS_PROXY:-${https_proxy:-}}
+        no_proxy: ${NO_PROXY:-${no_proxy:-}}
+        MINTYFLOW_CACHE_ID: ${MINTYFLOW_CACHE_ID:-mintyflow}

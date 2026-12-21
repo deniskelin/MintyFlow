@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/deniskelin/MintyFlow/compare/v2.4.0...v2.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **tooling:** усилить guardrails настроек и процесс релиза ([#311](https://github.com/deniskelin/MintyFlow/issues/311)) ([d33cc1f](https://github.com/deniskelin/MintyFlow/commit/d33cc1f334aa826c60fdf46030193c5259e862f7))
+
 ## [2.4.0](https://github.com/deniskelin/MintyFlow/compare/v2.3.1...v2.4.0) (2026-12-21)
 
 

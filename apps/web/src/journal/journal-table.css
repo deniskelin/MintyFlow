@@ -18,9 +18,9 @@
 .journal-table {
   --journal-col-date: 136px;
   --journal-col-action: 27%;
-  --journal-col-category: 12%;
-  --journal-col-device: 16%;
-  --journal-col-actor: 10%;
+  --journal-col-category: 10%;
+  --journal-col-device: 15%;
+  --journal-col-actor: 13%;
   --journal-col-result: 11%;
   --journal-col-details: 104px;
   --journal-columns: var(--journal-col-date) var(--journal-col-action) var(--journal-col-category)
@@ -130,6 +130,10 @@
 .journal-cell-actor {
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+.journal-cell-actor {
+  white-space: nowrap;
 }
 
 .journal-cell-result .admin-badge {

@@ -226,8 +226,17 @@ label input {
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
-.device .secondary {
+.device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 12px;
+}
+.device-actions button {
+  width: auto;
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 14px;
 }
 .device-head {
   display: flex;

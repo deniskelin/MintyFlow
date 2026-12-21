@@ -138,6 +138,7 @@ export function Settings({
   refresh,
   lock,
   logout,
+  forgetCurrent,
   onClose,
   onIntro,
   onDeleted,
@@ -150,6 +151,7 @@ export function Settings({
   refresh: () => Promise<void>;
   lock: () => Promise<void>;
   logout: () => Promise<void>;
+  forgetCurrent: () => Promise<void>;
   onClose: () => void;
   onIntro: () => void;
   onDeleted: () => Promise<void> | void;
@@ -214,6 +216,7 @@ export function Settings({
       <Devices
         userId={user.id}
         back={back}
+        onForgetCurrent={forgetCurrent}
         onChange={() => {
           setCredentials(false);
           setSection('account');

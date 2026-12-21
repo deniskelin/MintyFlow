@@ -358,28 +358,42 @@ export class DevicesController {
 
   @Post('revoke')
   @HttpCode(204)
-  async revoke(@Headers('cookie') cookie: string, @Body() body: RevokeDeviceInput, @Req() req: Request) {
+  async revoke(
+    @Headers('cookie') cookie: string,
+    @Body() body: RevokeDeviceInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const clientInfo = clientOf(req);
     const current = await this.access.require(cookie, clientInfo);
     const id = body.id;
-    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === current.deviceId) {
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id)) {
       throw new BadRequestException();
     }
+    const now = new Date();
     await this.db.$transaction(async (tx) => {
-      await tx.session.deleteMany({ where: { deviceId: id, userId: current.userId } });
-      await tx.device.updateMany({
+      // Забытое устройство остаётся обезличенной записью для журнала:
+      // платформа и браузер сохраняются, IP, название, PIN и доверие стираются.
+      const forgotten = await tx.device.updateMany({
         where: { id, userId: current.userId, forgottenAt: null },
-        data: { ...clearedDeviceTrust(), forgottenAt: new Date(), name: null, lastIp: null },
+        data: { ...clearedDeviceTrust(), forgottenAt: now, name: null, lastIp: null },
       });
-      await audit(tx, {
-        actorId: current.userId,
-        targetUserId: current.userId,
-        category: 'security',
-        action: 'security.device.revoke',
-        entityId: id,
-        client: clientInfo,
-        deviceId: current.deviceId,
-      });
+      await tx.session.deleteMany({ where: { deviceId: id, userId: current.userId } });
+      if (forgotten.count) {
+        await audit(tx, {
+          actorId: current.userId,
+          targetUserId: current.userId,
+          category: 'security',
+          action: 'security.device.revoke',
+          entityId: id,
+          client: clientInfo,
+          deviceId: current.deviceId,
+        });
+      }
     });
+    if (id === current.deviceId) {
+      res.clearCookie(cookieName, cookieOptions);
+      res.clearCookie(deviceCookie, cookieOptions);
+    }
   }
 }

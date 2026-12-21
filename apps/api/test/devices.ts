@@ -430,7 +430,7 @@ export function deviceTests(adminCookie: () => string) {
       (
         await call('/api/auth/devices/revoke', {
           method: 'POST',
-          body: { id: deviceA.id },
+          body: { id: 'not-a-device' },
           cookie: cookieHeader(cookiesA),
         })
       ).status,
@@ -454,6 +454,285 @@ export function deviceTests(adminCookie: () => string) {
         })
       ).status,
     ).toBe(401);
+  });
+
+  test('PIN is set and changed only on the current device', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.40');
+    let cookiesA = cookieMap(registered);
+    const deviceA = (await devices(cookieHeader(cookiesA), windowsChrome)).devices[0]!;
+    const loginB = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': androidChrome, 'x-forwarded-for': '198.51.100.41' },
+    });
+    expect(loginB.status).toBe(200);
+    let cookiesB = cookieMap(loginB);
+    const listB = await devices(cookieHeader(cookiesB), androidChrome);
+    const deviceB = listB.devices.find((device) => device.id === listB.current)!;
+    expect(deviceB.id).not.toBe(deviceA.id);
+
+    const first = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Ноутбук', pin: '111111', days: 30, idleMinutes: 15 },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(first.status).toBe(200);
+    cookiesA = cookieMap(first, cookiesA);
+    const firstState = await json(first.clone(), trustedSessionSchema);
+    expect(firstState.idleMinutes).toBe(15);
+    expect(Math.round((Date.parse(firstState.trustedUntil) - Date.now()) / 86400000)).toBe(30);
+
+    // Другой идентификатор в теле игнорируется: PIN меняется только на текущем устройстве.
+    const trustB = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: {
+        password,
+        name: 'Планшет',
+        pin: '222222',
+        days: 7,
+        idleMinutes: 5,
+        id: deviceA.id,
+        deviceId: deviceA.id,
+      },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(trustB.status).toBe(200);
+    cookiesB = cookieMap(trustB, cookiesB);
+    const afterB = await devices(cookieHeader(cookiesA), windowsChrome);
+    expect(afterB.devices.find((device) => device.id === deviceA.id)).toMatchObject({
+      name: 'Ноутбук',
+      hasPin: true,
+      trusted: true,
+      idleMinutes: 15,
+      trustedUntil: firstState.trustedUntil,
+    });
+    expect(afterB.devices.find((device) => device.id === deviceB.id)).toMatchObject({
+      name: 'Планшет',
+      hasPin: true,
+      trusted: true,
+      idleMinutes: 5,
+    });
+
+    const change = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Ноутбук 2', pin: '333333', days: 10, idleMinutes: 20 },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(change.status).toBe(200);
+    cookiesA = cookieMap(change, cookiesA);
+    const changed = await json(change.clone(), trustedSessionSchema);
+    expect(changed.idleMinutes).toBe(20);
+    const afterChange = await devices(cookieHeader(cookiesA), windowsChrome);
+    expect(afterChange.devices.find((device) => device.id === deviceA.id)).toMatchObject({
+      name: 'Ноутбук 2',
+      hasPin: true,
+      trusted: true,
+      idleMinutes: 20,
+      trustedUntil: changed.trustedUntil,
+    });
+
+    const lockA = await call('/api/auth/devices/lock', {
+      method: 'POST',
+      body: {},
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(lockA.status).toBe(204);
+    cookiesA = cookieMap(lockA, cookiesA);
+    const oldPin = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '111111' },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(oldPin.status).toBe(401);
+    const newPin = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '333333' },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(newPin.status).toBe(200);
+    await json(newPin.clone(), trustedSessionSchema);
+
+    // PIN второго устройства не изменился.
+    expect(
+      (
+        await call('/api/auth/devices/lock', {
+          method: 'POST',
+          body: {},
+          cookie: cookieHeader(cookiesB),
+          headers: { 'user-agent': androidChrome },
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '222222' },
+          cookie: cookieHeader(cookiesB),
+          headers: { 'user-agent': androidChrome },
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  test('forgetting any device clears sessions and trust; current forget also clears cookies', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.50');
+    let cookiesA = cookieMap(registered);
+    const deviceA = (await devices(cookieHeader(cookiesA), windowsChrome)).devices[0]!;
+    const clientA = cookiesA.mintyflow_client!;
+
+    // У одного устройства может быть несколько сессий.
+    const againA = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: `mintyflow_client=${clientA}`,
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(againA.status).toBe(200);
+    const cookiesA2 = cookieMap(againA, cookiesA);
+    expect(cookiesA2.mintyflow_client).toBe(clientA);
+
+    const trustA = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Забываемый ноутбук', pin: '111111', days: 30 },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(trustA.status).toBe(200);
+    cookiesA = cookieMap(trustA, cookiesA);
+    const deviceTokenA = cookiesA.mintyflow_device!;
+
+    const loginB = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': androidChrome, 'x-forwarded-for': '198.51.100.51' },
+    });
+    expect(loginB.status).toBe(200);
+    let cookiesB = cookieMap(loginB);
+    const deviceB = (await devices(cookieHeader(cookiesB), androidChrome)).devices.find(
+      (device) => device.id !== deviceA.id,
+    )!;
+    const trustB = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Забываемый телефон', pin: '222222', days: 30 },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(trustB.status).toBe(200);
+    cookiesB = cookieMap(trustB, cookiesB);
+    const deviceTokenB = cookiesB.mintyflow_device!;
+
+    const forgetA = await call('/api/auth/devices/revoke', {
+      method: 'POST',
+      body: { id: deviceA.id },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(forgetA.status).toBe(204);
+    expect(clearedCookie(forgetA, 'mintyflow_session')).toBe(false);
+    expect(clearedCookie(forgetA, 'mintyflow_device')).toBe(false);
+    expect((await session(cookieHeader(cookiesA))).user).toBeNull();
+    expect((await session(cookieHeader(cookiesA2))).user).toBeNull();
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '111111' },
+          cookie: `mintyflow_device=${deviceTokenA}`,
+        })
+      ).status,
+    ).toBe(401);
+
+    // Повторное забывание идемпотентно и не дублирует журнал.
+    expect(
+      (
+        await call('/api/auth/devices/revoke', {
+          method: 'POST',
+          body: { id: deviceA.id },
+          cookie: cookieHeader(cookiesB),
+        })
+      ).status,
+    ).toBe(204);
+    const afterForget = await devices(cookieHeader(cookiesB), androidChrome);
+    expect(afterForget.devices).toHaveLength(1);
+    expect(afterForget.devices.some((device) => device.id === deviceA.id)).toBe(false);
+    const audit = await json(
+      await call('/api/audit?category=security', { cookie: cookieHeader(cookiesB) }),
+      auditOwnResponseSchema,
+    );
+    expect(
+      audit.events.filter((event) => event.action === 'security.device.revoke' && event.entityId === deviceA.id),
+    ).toHaveLength(1);
+
+    // Повторный вход с браузера забытого устройства создаёт новую запись, а не оживляет старую.
+    const reloginA = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: `mintyflow_client=${clientA}`,
+      headers: { 'user-agent': windowsChrome, 'x-forwarded-for': '198.51.100.60' },
+    });
+    expect(reloginA.status).toBe(200);
+    const cookiesA3 = cookieMap(reloginA);
+    expect(cookiesA3.mintyflow_client).not.toBe(clientA);
+    const listA3 = await devices(cookieHeader(cookiesA3), windowsChrome);
+    const deviceA3 = listA3.devices.find((device) => device.id === listA3.current)!;
+    expect(deviceA3.id).not.toBe(deviceA.id);
+    expect(deviceA3).toMatchObject({
+      name: null,
+      hasPin: false,
+      trusted: false,
+      isCurrent: true,
+    });
+    expect(listA3.devices.some((device) => device.id === deviceA.id)).toBe(false);
+
+    const forgetB = await call('/api/auth/devices/revoke', {
+      method: 'POST',
+      body: { id: deviceB.id },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(forgetB.status).toBe(204);
+    expect(clearedCookie(forgetB, 'mintyflow_session')).toBe(true);
+    expect(clearedCookie(forgetB, 'mintyflow_device')).toBe(true);
+    expect((await session(cookieHeader(cookiesB))).user).toBeNull();
+    expect(
+      (
+        await call('/api/auth/devices/renew', {
+          method: 'POST',
+          body: {},
+          cookie: cookieHeader(cookiesB),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '222222' },
+          cookie: `mintyflow_device=${deviceTokenB}`,
+        })
+      ).status,
+    ).toBe(401);
+
+    expect(
+      (
+        await call('/api/auth/devices/revoke', {
+          method: 'POST',
+          body: { id: deviceB.id },
+          cookie: cookieHeader(cookiesA3),
+        })
+      ).status,
+    ).toBe(204);
+    const afterCurrentForget = await devices(cookieHeader(cookiesA3), windowsChrome);
+    expect(afterCurrentForget.devices.some((device) => device.id === deviceB.id)).toBe(false);
   });
 
   test('admin revoke-sessions, block and account deletion clear device trust and PIN', async () => {

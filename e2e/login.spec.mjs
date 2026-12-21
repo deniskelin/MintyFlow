@@ -27,7 +27,8 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await button(page, 'Войти с ключом доступа').click();
   await page.getByRole('button', { name: /Настройки/ }).click();
   await button(page, 'Устройства и PIN').click();
-  await button(page, 'Настроить PIN').click();
+  await expect(button(page, 'Забыть устройство')).toBeVisible();
+  await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Тестовый телефон');
   await fill(page, 'pin', '012345');
   await fill(page, 'repeat', '012345');
@@ -47,8 +48,13 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
     await other.getByRole('button', { name: /Настройки/ }).click();
     await other.getByRole('button', { name: 'Устройства и PIN' }).click();
-    await other.getByRole('button', { name: 'Завершить сеанс' }).click();
-    await expect(other.getByText('Тестовый телефон')).toHaveCount(0);
+    const card = other.locator('.device').filter({ hasText: 'Тестовый телефон' });
+    await card.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+    const dialog = other.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
+    await expect(dialog).toContainText('Локальный офлайн-кэш');
+    await dialog.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+    await expect(card).toHaveCount(0);
     await page.reload();
     await expect(button(page, 'Войти')).toBeVisible();
   } finally {

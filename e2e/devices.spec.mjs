@@ -1,0 +1,168 @@
+import { BASE_URL } from './config.mjs';
+import { button, expect, fill, openSettingsSection, test } from './fixtures.mjs';
+
+test('current device sets and changes PIN, other devices can only be forgotten', async ({
+  page,
+  browser,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await openSettingsSection(page, 'Устройства и PIN');
+  await expect(button(page, 'Установить PIN')).toBeVisible();
+  await expect(button(page, 'Изменить PIN')).toHaveCount(0);
+  await expect(button(page, 'Забыть устройство')).toBeVisible();
+
+  await button(page, 'Установить PIN').click();
+  await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeVisible();
+  await fill(page, 'name', 'Личный ноутбук');
+  await fill(page, 'pin', '012345');
+  await fill(page, 'repeat', '012345');
+  await fill(page, 'days', '12');
+  await fill(page, 'idleMinutes', '7');
+  await fill(page, 'password', user.password);
+  await button(page, 'Запомнить устройство').click();
+  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+
+  await openSettingsSection(page, 'Устройства и PIN');
+  await expect(button(page, 'Установить PIN')).toHaveCount(0);
+  await expect(button(page, 'Изменить PIN')).toBeVisible();
+  await expect(button(page, 'Забыть устройство')).toBeVisible();
+  await button(page, 'Изменить PIN').click();
+  await expect(page.getByRole('heading', { name: 'Изменить PIN', exact: true })).toBeVisible();
+  await expect(page.locator('input[name="name"]')).toHaveValue('Личный ноутбук');
+  await expect(page.locator('input[name="idleMinutes"]')).toHaveValue('7');
+  expect([11, 12]).toContain(Number(await page.locator('input[name="days"]').inputValue()));
+  await fill(page, 'name', 'Личный ноутбук 2');
+  await fill(page, 'pin', '654321');
+  await fill(page, 'repeat', '654321');
+  await fill(page, 'days', '6');
+  await fill(page, 'idleMinutes', '9');
+  await fill(page, 'password', user.password);
+  await button(page, 'Запомнить устройство').click();
+  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+
+  // Старый PIN больше не открывает устройство, новый работает.
+  await button(page, 'Заблокировать').click();
+  await expect(page.getByRole('heading', { name: 'MintyFlow заблокирован' })).toBeVisible();
+  await fill(page, 'pin', '012345');
+  await button(page, 'Разблокировать').click();
+  await expect(page.getByRole('alert')).toContainText('Неверный PIN');
+  await fill(page, 'pin', '654321');
+  await button(page, 'Разблокировать').click();
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  try {
+    await other.goto(BASE_URL + '/');
+    await other.locator('input[name=email]').fill(user.email);
+    await other.locator('input[name=password]').fill(user.password);
+    await other.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(other.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await openSettingsSection(other, 'Устройства и PIN');
+    const first = other.locator('.device').filter({ hasText: 'Личный ноутбук 2' });
+    await expect(first).toBeVisible();
+    await expect(first.getByRole('button', { name: 'Установить PIN', exact: true })).toHaveCount(0);
+    await expect(first.getByRole('button', { name: 'Изменить PIN', exact: true })).toHaveCount(0);
+    await expect(first.getByRole('button', { name: 'Забыть устройство', exact: true })).toBeVisible();
+    const current = other.locator('.device').filter({ hasText: 'Это устройство' });
+    await expect(current.getByRole('button', { name: 'Установить PIN', exact: true })).toBeVisible();
+
+    await first.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+    let dialog = other.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
+    await expect(dialog).toContainText('IP и название');
+    await expect(dialog).toContainText('офлайн-кэш');
+    await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
+    await expect(other.getByRole('dialog')).toHaveCount(0);
+    await expect(first).toBeVisible();
+
+    await first.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+    dialog = other.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+    await expect(first).toHaveCount(0);
+    await expect(other.locator('.device')).toHaveCount(1);
+  } finally {
+    await otherContext.close();
+  }
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
+});
+
+test('forgetting the current device ends the session and wipes the local offline cache', async ({
+  page,
+  context,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  const pin = '012345';
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await openSettingsSection(page, 'Устройства и PIN');
+  await button(page, 'Установить PIN').click();
+  await fill(page, 'name', 'Забываемое устройство');
+  await fill(page, 'pin', pin);
+  await fill(page, 'repeat', pin);
+  await fill(page, 'password', user.password);
+  await button(page, 'Запомнить устройство').click();
+  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+
+  await openSettingsSection(page, 'Устройства и PIN');
+  await button(page, 'Включить офлайн-режим').click();
+  await fill(page, 'pin', pin);
+  await fill(page, 'repeat', pin);
+  await fill(page, 'password', user.password);
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
+
+  const offlineRecords = () =>
+    page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('mintyflow-offline');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      const read = (store, key) =>
+        new Promise((resolve) => {
+          const request = db.transaction(store, 'readonly').objectStore(store).get(key);
+          request.onsuccess = () => resolve(request.result ?? null);
+          request.onerror = () => resolve(null);
+        });
+      const result = {
+        meta: !!(await read('meta', 'state')),
+        deviceKey: !!(await read('keys', 'device')),
+        snapshot: !!(await read('snapshots', 'current')),
+        outbox: !!(await read('outbox', 'current')),
+      };
+      db.close();
+      return result;
+    });
+  await expect.poll(offlineRecords).toEqual({ meta: true, deviceKey: true, snapshot: true, outbox: false });
+
+  await button(page, 'Забыть устройство').click();
+  let dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
+  await expect(dialog).toContainText('Текущий сеанс завершится сразу');
+  await expect(dialog).toContainText('несинхронизированная очередь');
+  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await button(page, 'Забыть устройство').click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
+
+  const cookies = await context.cookies();
+  expect(cookies.find((cookie) => cookie.name === 'mintyflow_session')).toBeUndefined();
+  expect(cookies.find((cookie) => cookie.name === 'mintyflow_device')).toBeUndefined();
+  expect(await page.evaluate(() => fetch('/api/auth/session').then((response) => response.json()))).toMatchObject({
+    user: null,
+  });
+  await expect.poll(offlineRecords).toEqual({ meta: false, deviceKey: false, snapshot: false, outbox: false });
+});

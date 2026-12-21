@@ -62,7 +62,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
     await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
   }
   await openSettingsSection(page, 'Устройства и PIN');
-  await button(page, 'Настроить PIN').click();
+  await button(page, 'Установить PIN').click();
   await fill(page, 'name', 'Офлайн-тест');
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -168,7 +168,7 @@ async function offlineRecords(page) {
   });
 }
 
-test('revoking a trusted device wipes its pending payment and snapshot on reconnect', async ({
+test('forgetting a trusted device wipes its pending payment and snapshot on reconnect', async ({
   page,
   context,
   user,

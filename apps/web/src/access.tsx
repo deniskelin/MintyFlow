@@ -555,6 +555,18 @@ export function Access() {
     }
   }
 
+  async function completeSignOut() {
+    await wipeOffline();
+    clearOfflineLogoutPending();
+    clearOfflineRuntime();
+    setOffline(null);
+    setOfflineLocked(false);
+    notifyOfflineQueue();
+    setError('');
+    setSettingsOpen(false);
+    setSession({ user: null, registrationOpen: false });
+  }
+
   async function logout() {
     signingOut.current = true;
     suppressTelegramAutoAuth();
@@ -563,16 +575,23 @@ export function Access() {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
-      await wipeOffline();
-      clearOfflineLogoutPending();
-      clearOfflineRuntime();
-      setOffline(null);
-      setOfflineLocked(false);
-      setError('');
-      setSettingsOpen(false);
-      setSession({ user: null, registrationOpen: false });
+      await completeSignOut();
     } catch {
       setError(ru.logoutError);
+    } finally {
+      signingOut.current = false;
+      setBusy(false);
+    }
+  }
+
+  // Сервер уже забыл текущее устройство и очистил cookie сессии и доверия.
+  async function forgetCurrent() {
+    signingOut.current = true;
+    suppressTelegramAutoAuth();
+    ++revision.current;
+    setBusy(true);
+    try {
+      await completeSignOut();
     } finally {
       signingOut.current = false;
       setBusy(false);
@@ -733,6 +752,7 @@ export function Access() {
           refresh={refreshSettings}
           lock={lock}
           logout={logout}
+          forgetCurrent={forgetCurrent}
           onClose={() => {
             setSettingsOpen(false);
             setSettingsSection(undefined);

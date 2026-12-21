@@ -3,6 +3,7 @@ import { canUseKey, keyLogin, request } from './security';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
 import { formValues, parseResponse } from './api';
+import { Dialog } from './finance';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
   DEFAULT_TRUST_DAYS,
@@ -34,11 +35,31 @@ const offlineSchema = {
   },
 };
 
-export function Devices({ userId, back, onChange }: { userId: string; back: () => void; onChange: () => void }) {
+// Срок доверия хранится абсолютной датой; в форме изменения PIN показываем оставшиеся дни.
+function trustDaysLeft(trustedUntil?: string | null) {
+  if (!trustedUntil) return DEFAULT_TRUST_DAYS;
+  const remaining = Date.parse(trustedUntil) - Date.now();
+  if (!Number.isFinite(remaining)) return DEFAULT_TRUST_DAYS;
+  return Math.min(MAX_TRUST_DAYS, Math.max(1, Math.round(remaining / 86400000)));
+}
+
+export function Devices({
+  userId,
+  back,
+  onChange,
+  onForgetCurrent,
+}: {
+  userId: string;
+  back: () => void;
+  onChange: () => void;
+  onForgetCurrent: () => Promise<void>;
+}) {
   const [list, setList] = useState<DeviceList>();
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState<'set' | 'change' | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [forgetId, setForgetId] = useState<string>();
+  const [forgetError, setForgetError] = useState('');
   const [offline, setOffline] = useState<OfflineStatus>();
   const [offlineForm, setOfflineForm] = useState(false);
   const [offlineBusy, setOfflineBusy] = useState(false);
@@ -155,14 +176,31 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
     }
   }
 
+  function askForget(id: string) {
+    setError('');
+    setForgetError('');
+    setForgetId(id);
+  }
+
+  function closeForget() {
+    setForgetId(undefined);
+    setForgetError('');
+  }
+
   async function revoke(id: string) {
     setBusy(true);
+    setForgetError('');
     setError('');
     try {
       await request('devices/revoke', null, { id });
+      if (id === list?.current) {
+        await onForgetCurrent();
+        return;
+      }
+      closeForget();
       await load();
     } catch {
-      setError(ru.connectionError);
+      setForgetError(ru.connectionError);
     } finally {
       setBusy(false);
     }
@@ -199,6 +237,8 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
   }
 
   const current = list?.devices.find((d) => d.id === list.current);
+  const forgetTarget = list?.devices.find((d) => d.id === forgetId);
+  const forgetIsCurrent = !!forgetTarget && forgetTarget.id === list?.current;
   if (bioForm)
     return (
       <form onSubmit={enableBiometric}>
@@ -309,8 +349,8 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
     );
   if (edit)
     return (
-      <form onSubmit={trust}>
-        <h1>{ru.trust}</h1>
+      <form key={edit} onSubmit={trust}>
+        <h1>{edit === 'change' ? ru.changePin : ru.setPin}</h1>
         <p>{ru.deviceHint}</p>
         {offline?.enabled && <p className="error">{ru.offlineRewrapWarning}</p>}
         <label>
@@ -349,7 +389,7 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
             type="number"
             min={1}
             max={MAX_TRUST_DAYS}
-            defaultValue={DEFAULT_TRUST_DAYS}
+            defaultValue={edit === 'change' ? trustDaysLeft(current?.trustedUntil) : DEFAULT_TRUST_DAYS}
             required
             name="days"
           />
@@ -360,7 +400,11 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
             type="number"
             min={1}
             max={MAX_DEVICE_IDLE_MINUTES}
-            defaultValue={DEFAULT_DEVICE_IDLE_MINUTES}
+            defaultValue={
+              edit === 'change'
+                ? (current?.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES)
+                : DEFAULT_DEVICE_IDLE_MINUTES
+            }
             required
             name="idleMinutes"
           />
@@ -387,7 +431,7 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
           disabled={busy}
           onClick={() => {
             setError('');
-            setEdit(false);
+            setEdit(null);
           }}
         >
           {ru.back}
@@ -430,15 +474,20 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
                 ? ru.trustedUntil + ' ' + formatDateTime(device.trustedUntil)
                 : ru.deviceNotTrusted}
             </small>
-            {device.id === list.current ? (
-              <button className="secondary" onClick={() => setEdit(true)}>
-                {ru.configure}
+            <div className="device-actions">
+              {device.id === list.current && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => setEdit(device.trusted && device.hasPin ? 'change' : 'set')}
+                >
+                  {device.trusted && device.hasPin ? ru.changePin : ru.setPin}
+                </button>
+              )}
+              <button disabled={busy} className="plain error" onClick={() => askForget(device.id)}>
+                {ru.forgetDevice}
               </button>
-            ) : (
-              <button disabled={busy} className="plain error" onClick={() => revoke(device.id)}>
-                {ru.revoke}
-              </button>
-            )}
+            </div>
           </div>
         );
       })}
@@ -446,6 +495,27 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+      {forgetTarget && (
+        <Dialog
+          close={() => {
+            if (!busy) closeForget();
+          }}
+        >
+          <h2>{ru.forgetTitle}</h2>
+          <p>{forgetIsCurrent ? ru.forgetCurrentWarning : ru.forgetOtherWarning}</p>
+          {forgetError && (
+            <p className="error" role="alert">
+              {forgetError}
+            </p>
+          )}
+          <button className="danger-button" disabled={busy} onClick={() => void revoke(forgetTarget.id)}>
+            {busy ? ru.wait : ru.forgetDevice}
+          </button>
+          <button type="button" className="plain" disabled={busy} onClick={closeForget}>
+            {ru.cancel}
+          </button>
+        </Dialog>
       )}
       <h2>{ru.offlineMode}</h2>
       {offlineMessage && (

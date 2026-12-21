@@ -19,7 +19,7 @@ import type { Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AdminBlockInput, AdminRoleChangeInput, AdminRegistrationInput } from '@mintyflow/contracts';
 import { Access, AuthGuard, clearedDeviceTrust, field, tokenHash } from './access.js';
-import { audit, auditView, clientOf } from './audit.js';
+import { audit, auditDeviceSelect, auditDeviceView, auditView, clientOf } from './audit.js';
 import { Database } from './database.js';
 import { dateOnly } from './accounts.js';
 import { Prisma, type BotState } from './generated/prisma/client.js';
@@ -89,47 +89,77 @@ function auditScopeFilters(category?: string, portfolio?: string): Prisma.AuditE
   return filters;
 }
 
+function auditDeviceFilter(device?: string): Prisma.AuditEventWhereInput | null {
+  if (!device) return null;
+  if (device === 'none') return { deviceId: null };
+  if (device === 'forgotten') return { device: { is: { forgottenAt: { not: null } } } };
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(device)) throw new BadRequestException();
+  return { deviceId: device.toLowerCase() };
+}
+
 function utcDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
-async function auditPage(db: Database, ownerId: string, query: Record<string, unknown>) {
+async function auditPage(db: Database, ownerId: string, query: Record<string, unknown>, ownDeviceOwnerId?: string) {
   const { page, limit } = pagination(
     typeof query.page === 'string' ? query.page : undefined,
     typeof query.limit === 'string' ? query.limit : undefined,
   );
   const category = typeof query.category === 'string' ? query.category : undefined;
   const portfolio = typeof query.portfolio === 'string' ? query.portfolio : undefined;
+  const device = typeof query.device === 'string' ? query.device : undefined;
   const dates = dateRange(
     typeof query.from === 'string' ? query.from : undefined,
     typeof query.to === 'string' ? query.to : undefined,
   );
-  const scopeWhere: Prisma.AuditEventWhereInput = {
+  const baseWhere: Prisma.AuditEventWhereInput = {
     AND: [{ OR: [{ actorId: ownerId }, { targetUserId: ownerId }] }, ...auditScopeFilters(category, portfolio)],
   };
+  const deviceWhere = auditDeviceFilter(device);
+  const scopeWhere: Prisma.AuditEventWhereInput = deviceWhere ? { AND: [baseWhere, deviceWhere] } : baseWhere;
   const where: Prisma.AuditEventWhereInput = {
     AND: [scopeWhere, ...(dates.gte || dates.lte ? [{ createdAt: dates }] : [])],
   };
-  const [total, events, bounds] = await Promise.all([
+  const [total, events, bounds, deviceGroups] = await Promise.all([
     db.auditEvent.count({ where }),
     db.auditEvent.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * limit,
       take: limit,
+      include: { device: { select: auditDeviceSelect } },
     }),
     db.auditEvent.aggregate({
       where: scopeWhere,
       _min: { createdAt: true },
       _max: { createdAt: true },
     }),
+    db.auditEvent.groupBy({
+      by: ['deviceId'],
+      where: { AND: [baseWhere, { deviceId: { not: null } }] },
+    }),
   ]);
+  const deviceIds = deviceGroups.flatMap((item) => (item.deviceId ? [item.deviceId] : []));
+  const deviceRows = deviceIds.length
+    ? await db.device.findMany({
+        where: { id: { in: deviceIds }, ...(ownDeviceOwnerId ? { userId: ownDeviceOwnerId } : {}) },
+        select: auditDeviceSelect,
+      })
+    : [];
+  deviceRows.sort(
+    (a, b) =>
+      Number(!!a.forgottenAt) - Number(!!b.forgottenAt) ||
+      b.lastSeenAt.getTime() - a.lastSeenAt.getTime() ||
+      a.id.localeCompare(b.id),
+  );
   const availableRange =
     bounds._min.createdAt && bounds._max.createdAt
       ? { from: utcDate(bounds._min.createdAt), to: utcDate(bounds._max.createdAt) }
       : null;
   return {
     events: events.map(auditView),
+    devices: deviceRows.map(auditDeviceView),
     page,
     limit,
     total,
@@ -153,12 +183,13 @@ export class AuditController {
     @Query('limit') limit?: string,
     @Query('category') category?: string,
     @Query('portfolio') portfolio?: string,
+    @Query('device') device?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
     const { userId } = await this.access.require(cookie);
     const [result, portfolios] = await Promise.all([
-      auditPage(this.db, userId, { page, limit, category, portfolio, from, to }),
+      auditPage(this.db, userId, { page, limit, category, portfolio, device, from, to }, userId),
       this.db.portfolio.findMany({
         where: { OR: [{ ownerId: userId }, { members: { some: { userId } } }], purgeAt: null },
         select: { id: true, name: true, archived: true },
@@ -437,13 +468,14 @@ export class AdminPanelController {
     @Query('limit') limit?: string,
     @Query('category') category?: string,
     @Query('portfolio') portfolio?: string,
+    @Query('device') device?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
     await this.requireAdmin(cookie);
     const exists = await this.db.user.count({ where: { id } });
     if (!exists) throw new NotFoundException();
-    return auditPage(this.db, id, { page, limit, category, portfolio, from, to });
+    return auditPage(this.db, id, { page, limit, category, portfolio, device, from, to });
   }
 
   @Post('users/:id/block')

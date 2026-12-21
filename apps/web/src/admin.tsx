@@ -22,6 +22,7 @@ import {
 import { PeriodPicker } from './date-picker';
 import {
   allTimeRange,
+  auditDeviceLabel,
   auditQuery,
   clampedAuditPage,
   defaultAuditFilters,
@@ -264,6 +265,19 @@ export function Journal({
   }
 
   const periodValue = filters.period ?? allTimeRange(data?.availableRange, today());
+  const devices = data?.devices ?? [];
+  const activeDevices = devices.filter((device) => !device.forgotten);
+  const forgottenDevices = devices.filter((device) => device.forgotten);
+  const deviceLabels = {
+    forgotten: ru.auditUi.deviceForgotten,
+    none: ru.adminPanel.noDevice,
+    other: ru.auditUi.deviceOther,
+  };
+  const selectedDeviceMissing =
+    !!filters.device &&
+    filters.device !== 'none' &&
+    filters.device !== 'forgotten' &&
+    !devices.some((device) => device.id === filters.device);
 
   const actorLabel = (event: AuditEvent) => {
     if (!event.actorId) return ru.adminPanel.actorSystem;
@@ -312,6 +326,36 @@ export function Journal({
                 {portfolio.name} · {shortId(portfolio.id)}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          {ru.adminPanel.deviceFilter}
+          <select
+            name="device"
+            value={filters.device}
+            onChange={(event) => {
+              const device = event.currentTarget.value;
+              updateFilters({ ...filters, device });
+            }}
+          >
+            <option value="">{ru.adminPanel.allDevices}</option>
+            {activeDevices.map((device) => (
+              <option key={device.id} value={device.id}>
+                {auditDeviceLabel(device, deviceLabels)}
+              </option>
+            ))}
+            <option value="none">{ru.adminPanel.noDevice}</option>
+            {forgottenDevices.length > 0 && (
+              <optgroup label={ru.adminPanel.forgottenDevices}>
+                <option value="forgotten">{ru.adminPanel.allForgottenDevices}</option>
+                {forgottenDevices.map((device) => (
+                  <option key={device.id} value={device.id}>
+                    {auditDeviceLabel(device, deviceLabels)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {selectedDeviceMissing && <option value={filters.device}>{shortId(filters.device)}</option>}
           </select>
         </label>
         <div className="admin-period">
@@ -381,6 +425,9 @@ export function Journal({
                     </span>
                     <span>
                       {ru.adminPanel.category}: {categoryLabel(event.category)}
+                    </span>
+                    <span>
+                      {ru.adminPanel.deviceFilter}: {auditDeviceLabel(event.device, deviceLabels)}
                     </span>
                     {event.entityId && (
                       <span>

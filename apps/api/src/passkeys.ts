@@ -170,6 +170,7 @@ export class PasskeysController {
         result: 'FAILED',
         metadata: { method: 'passkey' },
         client,
+        deviceId: await this.access.deviceIdForClient(cookie, key.userId),
       });
       throw new UnauthorizedException();
     }
@@ -181,6 +182,7 @@ export class PasskeysController {
         result: 'DENIED',
         metadata: { method: 'passkey', blocked: true },
         client,
+        deviceId: await this.access.deviceIdForClient(cookie, key.userId),
       });
       throw new ForbiddenException({ code: 'blocked', reason: key.user.blockReason ?? '' });
     }

@@ -20,6 +20,7 @@ export type WriteAudit<T> = {
   metadata?: Record<string, unknown> | ((result: T) => Record<string, unknown> | undefined);
   entityId?: string | ((result: T) => string | undefined);
   targetUserId?: string;
+  deviceId?: string | null;
 };
 
 function isWriteAudit<T>(value: SyncCommandContext | WriteAudit<T>): value is WriteAudit<T> {
@@ -84,6 +85,7 @@ export async function writePortfolios<T>(
             portfolioIds: ids,
             entityId: entityId ?? null,
             ...(metadata === undefined ? {} : { metadata }),
+            ...(auditInfo.deviceId === undefined ? {} : { deviceId: auditInfo.deviceId }),
           });
         }
         if (command) await completeSyncCommand(tx, command, result);

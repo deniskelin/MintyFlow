@@ -99,11 +99,14 @@ model AuditEvent {
   metadata     Json        @default("{}")
   ip           String?
   userAgent    String?
+  deviceId     String?     @db.Uuid
+  device       Device?     @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
   @@index([actorId, createdAt])
   @@index([targetUserId, createdAt])
   @@index([category, createdAt])
   @@index([createdAt])
+  @@index([deviceId, createdAt])
 }
 
 model TelegramSettings {
@@ -610,6 +613,7 @@ model Device {
   trustedHash     String?   @unique
   trustedIssuedAt DateTime? @db.Timestamptz(3)
   sessions        Session[]
+  auditEvents     AuditEvent[]
 
   @@index([userId])
   @@index([trustedUntil])

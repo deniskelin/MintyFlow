@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Request } from 'express';
 import type { Database } from './database.js';
 import type { AuditResult, Prisma } from './generated/prisma/client.js';
@@ -17,7 +18,26 @@ export type AuditInput = {
   result?: AuditResult;
   metadata?: Metadata;
   client?: AuditClient;
+  deviceId?: string | null;
 };
+
+// Контекст запроса хранит устройство текущей сессии, чтобы каждое действие
+// из веб-сессии/PWA автоматически попадало в журнал с привязкой к устройству.
+type AuditContext = { deviceId: string | null };
+const auditContext = new AsyncLocalStorage<AuditContext>();
+
+export function withAuditContext<T>(fn: () => T): T {
+  return auditContext.run({ deviceId: null }, fn);
+}
+
+export function setAuditDevice(deviceId: string | null | undefined) {
+  const store = auditContext.getStore();
+  if (store) store.deviceId = deviceId ?? null;
+}
+
+export function currentAuditDevice() {
+  return auditContext.getStore()?.deviceId ?? null;
+}
 
 const sensitiveKey = /password|token|secret|hash|amount|comment|^name$/i;
 
@@ -53,6 +73,35 @@ function scrub(value: unknown, depth = 0): unknown {
   return undefined;
 }
 
+export const auditDeviceSelect = {
+  id: true,
+  platform: true,
+  browser: true,
+  name: true,
+  forgottenAt: true,
+  lastSeenAt: true,
+} as const;
+
+type AuditDeviceRecord = {
+  id: string;
+  platform: string;
+  browser: string;
+  name: string | null;
+  forgottenAt: Date | null;
+  lastSeenAt?: Date;
+};
+
+export function auditDeviceView(device: AuditDeviceRecord) {
+  const forgotten = !!device.forgottenAt;
+  return {
+    id: device.id,
+    platform: device.platform,
+    browser: device.browser,
+    name: forgotten ? null : device.name,
+    forgotten,
+  };
+}
+
 export async function audit(sink: Sink, input: AuditInput) {
   await sink.auditEvent.create({
     data: {
@@ -66,6 +115,7 @@ export async function audit(sink: Sink, input: AuditInput) {
       metadata: scrub(input.metadata ?? {}) ?? {},
       ip: input.client?.ip ?? null,
       userAgent: input.client?.userAgent ?? null,
+      deviceId: input.deviceId !== undefined ? input.deviceId : currentAuditDevice(),
     },
   });
 }
@@ -83,6 +133,8 @@ export function auditView(event: {
   metadata: Prisma.JsonValue;
   ip: string | null;
   userAgent: string | null;
+  deviceId: string | null;
+  device?: AuditDeviceRecord | null;
 }) {
   return {
     id: String(event.id),
@@ -97,5 +149,7 @@ export function auditView(event: {
     metadata: event.metadata,
     ip: event.ip,
     userAgent: event.userAgent,
+    deviceId: event.deviceId,
+    device: event.device ? auditDeviceView(event.device) : null,
   };
 }

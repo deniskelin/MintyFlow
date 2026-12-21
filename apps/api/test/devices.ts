@@ -1,14 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
   adminUserDetailResponseSchema,
+  auditOwnResponseSchema,
+  auditPageSchema,
   deviceListSchema,
+  idResponse,
   invitationResponse,
   portfolioPresentSchema,
   registerResponseSchema,
   renewResponseSchema,
   sessionSchema,
+  telegramLinkTokenSchema,
   trustedSessionSchema,
 } from '@mintyflow/contracts';
 import { api, internalOrigin, json, jsonObject, origin } from './http';
@@ -118,6 +122,30 @@ function adminCall(cookie: string, path: string, data?: object) {
     cookie,
     ...(data ? { body: data } : {}),
   });
+}
+
+function internalToken() {
+  return createHmac('sha256', 'test-telegram-internal-secret').update('mintyflow:telegram-internal').digest('hex');
+}
+
+function internal(path: string, body: object) {
+  return fetch(internalOrigin + '/api/internal/telegram/' + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-mintyflow-internal': internalToken() },
+    body: JSON.stringify(body),
+  });
+}
+
+async function ownAudit(cookie: string, query = '') {
+  const response = await fetch(origin + '/api/audit' + query, { headers: { origin, cookie } });
+  expect(response.status).toBe(200);
+  return await json(response, auditOwnResponseSchema);
+}
+
+async function adminAudit(cookie: string, userId: string, query = '') {
+  const response = await adminCall(cookie, '/users/' + userId + '/audit' + query);
+  expect(response.status).toBe(200);
+  return await json(response, auditPageSchema);
 }
 
 export function deviceTests(adminCookie: () => string) {
@@ -534,5 +562,257 @@ export function deviceTests(adminCookie: () => string) {
     ).toBe(401);
     expect((await call('/api/auth/session', { cookie: cookieHeader(cookies) })).status).toBe(200);
     expect(await session(cookieHeader(cookies))).toMatchObject({ user: null });
+  });
+
+  test('audit events bind to session devices and support device, none and forgotten filters', async () => {
+    const admin = adminCookie();
+    const { email, userId, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.10');
+    const cookiesA = cookieMap(registered);
+    const first = await devices(cookieHeader(cookiesA), windowsChrome);
+    const deviceA = first.current;
+    const adminDevices = await devices(admin);
+    const adminDeviceId = adminDevices.current;
+    const adminSession = await session(admin);
+    const adminId = adminSession.user!.id;
+
+    const own = await json(
+      await api(cookieHeader(cookiesA), '', { name: 'Журнал устройств ' + randomUUID().slice(0, 8) }),
+      portfolioPresentSchema,
+    );
+    const opA = await json(
+      await api(cookieHeader(cookiesA), '/' + own.id + '/operations', {
+        name: 'Секретная операция',
+        kind: 'EXPENSE',
+        amount: '77700',
+        date: '2026-12-15',
+      }),
+      idResponse,
+    );
+
+    const loginB = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': iphoneSafari, 'x-forwarded-for': '198.51.100.40' },
+    });
+    expect(loginB.status).toBe(200);
+    let cookiesB = cookieMap(loginB);
+    const deviceB = (await devices(cookieHeader(cookiesB), iphoneSafari)).current;
+    expect(deviceB).not.toBe(deviceA);
+    const trustB = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Забытый телефон', pin: '123456', days: 7 },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': iphoneSafari, 'x-forwarded-for': '198.51.100.40' },
+    });
+    expect(trustB.status).toBe(200);
+    cookiesB = cookieMap(trustB, cookiesB);
+    const opB = await json(
+      await api(cookieHeader(cookiesB), '/' + own.id + '/operations', {
+        name: 'Операция с телефона',
+        kind: 'EXPENSE',
+        amount: '88800',
+        date: '2026-12-15',
+      }),
+      idResponse,
+    );
+
+    // Неудачный вход без cookie устройства и событие Telegram-бота остаются без устройства.
+    expect(
+      (
+        await call('/api/auth/login', {
+          method: 'POST',
+          body: { email, password: 'wrong-password-value' },
+          headers: { 'user-agent': windowsChrome },
+        })
+      ).status,
+    ).toBe(401);
+    const link = await json(
+      await call('/api/telegram/link-token', {
+        method: 'POST',
+        body: {},
+        cookie: cookieHeader(cookiesA),
+        headers: { 'user-agent': windowsChrome },
+      }),
+      telegramLinkTokenSchema,
+    );
+    const telegramId = String(700000000 + Math.floor(Math.random() * 99999999));
+    expect(
+      (await internal('link', { token: link.token, telegramId, chatId: telegramId, username: 'audit_target' }))
+        .status,
+    ).toBe(200);
+
+    const journal = await ownAudit(cookieHeader(cookiesA), '?limit=100');
+    expect(journal.devices.find((item) => item.id === deviceA)).toMatchObject({
+      platform: 'Windows',
+      browser: 'Chrome',
+      forgotten: false,
+    });
+    expect(journal.devices.find((item) => item.id === deviceB)).toMatchObject({
+      name: 'Забытый телефон',
+      platform: 'iPhone',
+      browser: 'Safari',
+      forgotten: false,
+    });
+
+    const eventA = journal.events.find(
+      (event) => event.action === 'operation.create' && event.entityId === opA.id,
+    )!;
+    expect(eventA).toMatchObject({
+      deviceId: deviceA,
+      device: { id: deviceA, platform: 'Windows', browser: 'Chrome', forgotten: false },
+      ip: null,
+      userAgent: null,
+    });
+    expect(JSON.stringify(eventA)).not.toContain('Секретная операция');
+    expect(JSON.stringify(eventA)).not.toContain('77700');
+
+    const eventB = journal.events.find(
+      (event) => event.action === 'operation.create' && event.entityId === opB.id,
+    )!;
+    expect(eventB).toMatchObject({
+      deviceId: deviceB,
+      device: { id: deviceB, platform: 'iPhone', browser: 'Safari', name: 'Забытый телефон', forgotten: false },
+      ip: null,
+      userAgent: null,
+    });
+    const loginEventB = journal.events.find(
+      (event) => event.action === 'auth.login' && event.result === 'SUCCESS' && event.deviceId === deviceB,
+    );
+    expect(loginEventB).toBeTruthy();
+    const registerEvent = journal.events.find((event) => event.action === 'auth.register')!;
+    expect(registerEvent.deviceId).toBe(deviceA);
+
+    const failedLogin = journal.events.find((event) => event.action === 'auth.login' && event.result === 'FAILED')!;
+    expect(failedLogin).toMatchObject({
+      actorId: null,
+      targetUserId: userId,
+      deviceId: null,
+      device: null,
+    });
+    const botEvent = journal.events.find((event) => event.action === 'telegram.link')!;
+    expect(botEvent).toMatchObject({ actorId: userId, deviceId: null, device: null });
+
+    const byDeviceA = await ownAudit(cookieHeader(cookiesA), '?device=' + deviceA + '&category=operations');
+    expect(byDeviceA.events.length).toBeGreaterThan(0);
+    expect(byDeviceA.events.every((event) => event.deviceId === deviceA)).toBe(true);
+    expect(byDeviceA.events.some((event) => event.entityId === opA.id)).toBe(true);
+    expect(byDeviceA.events.some((event) => event.entityId === opB.id)).toBe(false);
+
+    const byDeviceB = await ownAudit(cookieHeader(cookiesA), '?device=' + deviceB);
+    expect(byDeviceB.events.length).toBeGreaterThan(0);
+    expect(byDeviceB.events.every((event) => event.deviceId === deviceB)).toBe(true);
+    expect(byDeviceB.events.some((event) => event.entityId === opB.id)).toBe(true);
+
+    const withoutDevice = await ownAudit(cookieHeader(cookiesA), '?device=none');
+    expect(withoutDevice.events.length).toBeGreaterThan(0);
+    expect(withoutDevice.events.every((event) => event.deviceId === null && event.device === null)).toBe(true);
+    expect(withoutDevice.events.some((event) => event.action === 'auth.login' && event.result === 'FAILED')).toBe(
+      true,
+    );
+    expect(withoutDevice.events.some((event) => event.action === 'telegram.link')).toBe(true);
+    expect(withoutDevice.devices.some((item) => item.id === deviceA)).toBe(true);
+
+    expect(
+      (await fetch(origin + '/api/audit?device=bad', { headers: { origin, cookie: cookieHeader(cookiesA) } }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await fetch(origin + '/api/audit?device=' + randomUUID(), { headers: { cookie: cookieHeader(cookiesA) } }))
+        .status,
+    ).toBe(200);
+
+    // Забывание устройства сохраняет привязку старых событий и обезличивает подпись.
+    const revokeB = await call('/api/auth/devices/revoke', {
+      method: 'POST',
+      body: { id: deviceB },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome, 'x-forwarded-for': '203.0.113.10' },
+    });
+    expect(revokeB.status).toBe(204);
+    const forgotten = await ownAudit(cookieHeader(cookiesA), '?device=forgotten');
+    expect(forgotten.events.length).toBeGreaterThan(0);
+    expect(forgotten.events.every((event) => event.device?.forgotten === true && event.device.name === null)).toBe(
+      true,
+    );
+    expect(forgotten.events.some((event) => event.entityId === opB.id)).toBe(true);
+    expect(forgotten.events.every((event) => event.deviceId === deviceB)).toBe(true);
+    const afterForget = await ownAudit(cookieHeader(cookiesA), '?device=' + deviceB);
+    expect(afterForget.events.every((event) => event.device?.forgotten === true)).toBe(true);
+    expect(afterForget.events.some((event) => event.entityId === opB.id)).toBe(true);
+    expect(afterForget.devices.find((item) => item.id === deviceB)).toMatchObject({
+      platform: 'iPhone',
+      browser: 'Safari',
+      name: null,
+      forgotten: true,
+    });
+    const revokeEvent = (await ownAudit(cookieHeader(cookiesA), '?category=security')).events.find(
+      (event) => event.action === 'security.device.revoke',
+    )!;
+    expect(revokeEvent).toMatchObject({ deviceId: deviceA, entityId: deviceB });
+    expect(revokeEvent.ip).toBeTruthy();
+    expect(revokeEvent.userAgent).toBeTruthy();
+
+    // Админский журнал показывает устройства из видимых событий пользователя, включая устройство администратора.
+    expect(
+      (
+        await adminCall(admin, '/users/' + userId + '/block', {
+          reason: 'Проверка журнала устройств',
+          password: adminPassword,
+        })
+      ).status,
+    ).toBe(204);
+    const adminJournal = await adminAudit(admin, userId, '?limit=100');
+    const blockEvent = adminJournal.events.find((event) => event.action === 'admin.user.block')!;
+    expect(blockEvent).toMatchObject({
+      actorId: adminId,
+      targetUserId: userId,
+      deviceId: adminDeviceId,
+      device: { id: adminDeviceId, forgotten: false },
+    });
+    expect(blockEvent.ip).toBeTruthy();
+    expect(blockEvent.userAgent).toBeTruthy();
+    expect(adminJournal.devices.map((item) => item.id).sort()).toEqual([deviceA, deviceB, adminDeviceId].sort());
+    expect(adminJournal.devices.find((item) => item.id === deviceB)).toMatchObject({
+      forgotten: true,
+      name: null,
+      platform: 'iPhone',
+      browser: 'Safari',
+    });
+
+    const adminJournalByAdminDevice = await adminAudit(admin, userId, '?device=' + adminDeviceId);
+    expect(adminJournalByAdminDevice.events.length).toBe(1);
+    expect(adminJournalByAdminDevice.events[0]).toMatchObject({
+      action: 'admin.user.block',
+      deviceId: adminDeviceId,
+    });
+    const adminJournalForgotten = await adminAudit(admin, userId, '?device=forgotten&category=operations');
+    expect(adminJournalForgotten.events.length).toBeGreaterThan(0);
+    expect(adminJournalForgotten.events.every((event) => event.device?.forgotten === true)).toBe(true);
+    expect(adminJournalForgotten.events.some((event) => event.entityId === opB.id)).toBe(true);
+    const adminJournalNone = await adminAudit(admin, userId, '?device=none');
+    expect(adminJournalNone.events.every((event) => event.deviceId === null && event.device === null)).toBe(true);
+    expect(adminJournalNone.events.some((event) => event.action === 'telegram.link')).toBe(true);
+
+    // В личном журнале видны действия администратора, но список фильтра содержит только устройства пользователя.
+    expect((await adminCall(admin, '/users/' + userId + '/unblock', { password: adminPassword })).status).toBe(204);
+    const relogin = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: 'mintyflow_client=' + cookiesA.mintyflow_client,
+      headers: { 'user-agent': windowsChrome, 'x-forwarded-for': '203.0.113.10' },
+    });
+    expect(relogin.status).toBe(200);
+    const cookiesA2 = cookieMap(relogin, cookiesA);
+    const personalAfterAdmin = await ownAudit(cookieHeader(cookiesA2), '?limit=100');
+    const adminAction = personalAfterAdmin.events.find((event) => event.action === 'admin.user.block')!;
+    expect(adminAction).toMatchObject({
+      actorId: adminId,
+      targetUserId: userId,
+      deviceId: adminDeviceId,
+      device: { id: adminDeviceId },
+    });
+    expect(personalAfterAdmin.devices.some((item) => item.id === deviceA)).toBe(true);
+    expect(personalAfterAdmin.devices.some((item) => item.id === deviceB)).toBe(true);
+    expect(personalAfterAdmin.devices.some((item) => item.id === adminDeviceId)).toBe(false);
   });
 }

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   allTimeRange,
+  auditDeviceLabel,
   auditPageLimit,
   auditQuery,
   clampedAuditPage,
@@ -15,22 +16,47 @@ test('default journal filters request the first page without date bounds', () =>
   expect(params.get('limit')).toBe(String(auditPageLimit));
   expect(params.has('category')).toBe(false);
   expect(params.has('portfolio')).toBe(false);
+  expect(params.has('device')).toBe(false);
   expect(params.has('from')).toBe(false);
   expect(params.has('to')).toBe(false);
 });
 
-test('journal filters serialize category, portfolio and explicit period', () => {
+test('journal filters serialize category, portfolio, device and explicit period', () => {
   const filters: AuditFilterState = {
     category: 'operations',
     portfolio: '00000000-0000-0000-0000-000000000001',
+    device: '00000000-0000-0000-0000-000000000002',
     period: { mode: 'dates', from: '2026-12-01', to: '2026-12-21' },
   };
   const params = auditQuery(filters, 3);
   expect(params.get('page')).toBe('3');
   expect(params.get('category')).toBe('operations');
   expect(params.get('portfolio')).toBe(filters.portfolio);
+  expect(params.get('device')).toBe(filters.device);
   expect(params.get('from')).toBe('2026-12-01');
   expect(params.get('to')).toBe('2026-12-21');
+  expect(auditQuery({ ...filters, device: 'none' }, 1).get('device')).toBe('none');
+  expect(auditQuery({ ...filters, device: 'forgotten' }, 1).get('device')).toBe('forgotten');
+});
+
+test('journal device label shows platform, browser, custom name, forgotten and empty device', () => {
+  const labels = { forgotten: 'Забытое устройство', none: 'Без устройства', other: 'Другое' };
+  const device = {
+    id: '00000000-0000-0000-0000-000000000002',
+    platform: 'PC' as const,
+    browser: 'Chrome' as const,
+    name: null,
+    forgotten: false,
+  };
+  expect(auditDeviceLabel(device, labels)).toBe('PC · Chrome');
+  expect(auditDeviceLabel({ ...device, name: 'Рабочий компьютер' }, labels)).toBe(
+    'Рабочий компьютер · PC · Chrome',
+  );
+  expect(auditDeviceLabel({ ...device, name: 'Рабочий компьютер', forgotten: true }, labels)).toBe(
+    'Забытое устройство · PC · Chrome',
+  );
+  expect(auditDeviceLabel({ ...device, platform: 'Other', browser: 'Other' }, labels)).toBe('Другое · Другое');
+  expect(auditDeviceLabel(null, labels)).toBe('Без устройства');
 });
 
 test('all-time range uses available journal bounds and falls back to the current date', () => {

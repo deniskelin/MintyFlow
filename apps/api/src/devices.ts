@@ -173,6 +173,7 @@ export class DevicesController {
         entityId: device.id,
         metadata: { deviceName: name, days, idleMinutes },
         client: clientInfo,
+        deviceId: device.id,
       });
       return updated;
     });
@@ -218,6 +219,7 @@ export class DevicesController {
         action: 'security.device.lock',
         entityId: current.deviceId,
         client: clientInfo,
+        deviceId: current.deviceId,
       });
     });
     res.clearCookie(cookieName, cookieOptions);
@@ -287,6 +289,7 @@ export class DevicesController {
         action: 'security.device.unlock',
         entityId: device.id,
         client: clientInfo,
+        deviceId: device.id,
       });
       return {
         session,
@@ -375,6 +378,7 @@ export class DevicesController {
         action: 'security.device.revoke',
         entityId: id,
         client: clientInfo,
+        deviceId: current.deviceId,
       });
     });
   }

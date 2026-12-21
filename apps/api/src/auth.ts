@@ -207,6 +207,7 @@ export class AuthController {
         action: 'auth.register',
         metadata: { method: 'password', invited: !!invite, admin: user.isAdmin },
         client,
+        deviceId: device.id,
       });
       return user;
     });
@@ -238,6 +239,7 @@ export class AuthController {
           result: 'FAILED',
           metadata: { method: 'password' },
           client,
+          deviceId: await this.access.deviceIdForClient(cookie, user.id),
         });
       throw error;
     }
@@ -249,6 +251,7 @@ export class AuthController {
         result: 'DENIED',
         metadata: { method: 'password', blocked: true },
         client,
+        deviceId: await this.access.deviceIdForClient(cookie, verified.id),
       });
       throw new ForbiddenException({ code: 'blocked', reason: verified.blockReason ?? '' });
     }
@@ -337,6 +340,7 @@ export class AuthController {
           category: 'auth',
           action: 'auth.logout',
           client: clientOf(req),
+          deviceId: session.deviceId,
         });
     });
     response.clearCookie(cookieName, cookieOptions);

@@ -41,6 +41,7 @@ import { TelegramAuthController } from './telegram-auth.js';
 import { DangerController } from './danger.js';
 import { LegacyAdminController } from './admin-legacy.js';
 import { AdminPanelController, AuditController } from './admin.js';
+import { withAuditContext } from './audit.js';
 
 const version = readFileSync(resolve(__dirname, '../../../version.txt'), 'utf8').trim();
 
@@ -109,6 +110,7 @@ class AppModule {}
 
 async function start() {
   const app = await NestFactory.create(AppModule);
+  app.use((_req: unknown, _res: unknown, next: () => void) => withAuditContext(next));
   // A 1,200-row schedule with contract history can exceed the default 100 KiB.
   const loans = Router();
   loans.post(['/preview', '/apply'], json({ limit: '512kb' }));

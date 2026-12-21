@@ -134,6 +134,7 @@ export class TelegramAuthController {
         result: 'DENIED',
         metadata: { method: 'telegram_bot', blocked: true },
         client,
+        deviceId: await this.access.deviceIdForClient(cookie, user.id),
       });
       throw new ForbiddenException({ code: 'blocked', reason: user.blockReason ?? '' });
     }
@@ -174,6 +175,7 @@ export class TelegramAuthController {
           result: 'DENIED',
           metadata: { method: 'telegram_webapp', blocked: true },
           client,
+          deviceId: await this.access.deviceIdForClient(cookie, user.id),
         });
         throw new ForbiddenException({ code: 'blocked', reason: user.blockReason ?? '' });
       }
@@ -232,6 +234,7 @@ export class TelegramAuthController {
         action: 'auth.register',
         metadata: { method: 'telegram', invited: !!invite, admin: created.isAdmin },
         client,
+        deviceId: null,
       });
       return created;
     });

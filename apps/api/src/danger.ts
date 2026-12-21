@@ -294,6 +294,8 @@ export class DangerController {
         category: 'profile',
         action: 'account.delete',
         metadata: { transfers: body.transfers.length },
+        // Устройства удаляются вместе с аккаунтом, поэтому событие остаётся без устройства.
+        deviceId: null,
       },
     );
     response.clearCookie(cookieName, cookieOptions);

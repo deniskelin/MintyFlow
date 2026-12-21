@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { confirmBodySchema } from './auth.js';
+import { confirmBodySchema, deviceBrowsers, devicePlatforms } from './auth.js';
 import { dateSchema, idSchema, isoDateTimeSchema, roleSchema } from './primitives.js';
 
 export const adminAuditCategories = [
@@ -38,11 +38,20 @@ export const adminRoleFilterSchema = z.enum(['ALL', 'ADMIN', 'USER']);
 export const adminTelegramFilterSchema = z.enum(['ALL', 'LINKED', 'UNLINKED']);
 export const adminBotFilterSchema = z.enum(['ALL', ...botStates]);
 
+export const auditDeviceFilterSchema = z.union([
+  idSchema,
+  z.literal('none'),
+  z.literal('forgotten'),
+  z.literal(''),
+]);
+export type AuditDeviceFilter = z.infer<typeof auditDeviceFilterSchema>;
+
 export const auditQuerySchema = z.object({
   page: z.string().regex(/^\d+$/).optional(),
   limit: z.string().regex(/^\d+$/).optional(),
   category: z.union([adminAuditCategorySchema, z.literal('')]).optional(),
   portfolio: z.union([idSchema, z.literal('')]).optional(),
+  device: auditDeviceFilterSchema.optional(),
   from: z.union([dateSchema, z.literal('')]).optional(),
   to: z.union([dateSchema, z.literal('')]).optional(),
 });
@@ -148,6 +157,15 @@ export const adminUserDetailResponseSchema = z.object({
 });
 export type AdminUserDetailResponse = z.infer<typeof adminUserDetailResponseSchema>;
 
+export const auditDeviceSchema = z.object({
+  id: idSchema,
+  platform: z.enum(devicePlatforms),
+  browser: z.enum(deviceBrowsers),
+  name: z.string().nullable(),
+  forgotten: z.boolean(),
+});
+export type AuditDevice = z.infer<typeof auditDeviceSchema>;
+
 export const auditEventSchema = z.object({
   id: z.string(),
   createdAt: isoDateTimeSchema,
@@ -161,6 +179,8 @@ export const auditEventSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).nullable(),
   ip: z.string().nullable(),
   userAgent: z.string().nullable(),
+  deviceId: idSchema.nullable(),
+  device: auditDeviceSchema.nullable(),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 
@@ -172,6 +192,7 @@ export type AuditRange = z.infer<typeof auditRangeSchema>;
 
 export const auditPageSchema = z.object({
   events: z.array(auditEventSchema),
+  devices: z.array(auditDeviceSchema),
   page: z.number().int().min(1),
   limit: z.number().int().min(1),
   total: z.number().int().min(0),

@@ -1,4 +1,5 @@
-import { ADMIN_STATE } from './config.mjs';
+import { request } from '@playwright/test';
+import { ADMIN_STATE, BASE_URL } from './config.mjs';
 import {
   addOperation,
   apiGet,
@@ -39,6 +40,19 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await seedOperation(user, portfolio);
   const audit = await apiGet(user.api, '/api/audit?limit=1');
   const eventDate = audit.events[0].createdAt.slice(0, 10);
+  const deviceId = audit.events[0].deviceId;
+  expect(deviceId).toBeTruthy();
+  const anonymous = await request.newContext({
+    baseURL: BASE_URL,
+    extraHTTPHeaders: { origin: BASE_URL },
+  });
+  try {
+    await anonymous.post('/api/auth/login', {
+      data: { email: user.email, password: 'wrong-password-e2e' },
+    });
+  } finally {
+    await anonymous.dispose();
+  }
   await page.clock.setFixedTime(new Date());
 
   await page.goto('/');
@@ -47,6 +61,7 @@ test('personal journal supports period picker, instant filters, refresh and erro
   const trigger = journal.locator('.admin-filters .period-trigger');
   const category = journal.locator('select[name="category"]');
   const portfolioFilter = journal.locator('select[name="portfolio"]');
+  const deviceFilter = journal.locator('select[name="device"]');
 
   await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
   await expect(trigger).toContainText('За всё время');
@@ -100,22 +115,42 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await expect(trigger).toContainText(eventDate.split('-').reverse().join('.'));
   await expect(trigger).toContainText(nextDate.split('-').reverse().join('.'));
 
+  // Фильтр устройства показывает подпись устройства у события и «Без устройства» для входа без cookie.
+  await expect(deviceFilter.locator('option[value="none"]')).toBeAttached();
+  const deviceUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(deviceId));
+  expect(deviceUrl.searchParams.get('device')).toBe(deviceId);
+  expect(deviceUrl.searchParams.get('page')).toBe('1');
+  await expect(journal.locator('.admin-event').first()).toContainText('Устройство:');
+  await expect(journal.locator('.admin-event').first()).not.toContainText('Устройство: Без устройства');
+
+  const noneUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption('none'));
+  expect(noneUrl.searchParams.get('device')).toBe('none');
+  expect(noneUrl.searchParams.get('page')).toBe('1');
+  await expect(journal.locator('.admin-event').filter({ hasText: 'Вход в аккаунт' }).first()).toContainText(
+    'Устройство: Без устройства',
+  );
+  await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(deviceId));
+  await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
+
   // Категория и портфель применяются сразу, без отдельной кнопки; пустой журнал показывает состояние.
   const emptyUrl = await waitForAudit(page, '/api/audit', () => category.selectOption('telegram'));
   expect(emptyUrl.searchParams.get('category')).toBe('telegram');
   expect(emptyUrl.searchParams.get('from')).toBe(eventDate);
+  expect(emptyUrl.searchParams.get('device')).toBe(deviceId);
   expect(emptyUrl.searchParams.get('page')).toBe('1');
   await expect(journal.getByText('Действий пока нет', { exact: true })).toBeVisible();
 
   const categoryUrl = await waitForAudit(page, '/api/audit', () => category.selectOption('operations'));
   expect(categoryUrl.searchParams.get('category')).toBe('operations');
   expect(categoryUrl.searchParams.get('from')).toBe(eventDate);
+  expect(categoryUrl.searchParams.get('device')).toBe(deviceId);
   expect(categoryUrl.searchParams.get('page')).toBe('1');
   await expect(journal.locator('.admin-event').first()).toContainText('Создание операции');
 
   const portfolioUrl = await waitForAudit(page, '/api/audit', () => portfolioFilter.selectOption(portfolio.id));
   expect(portfolioUrl.searchParams.get('category')).toBe('operations');
   expect(portfolioUrl.searchParams.get('portfolio')).toBe(portfolio.id);
+  expect(portfolioUrl.searchParams.get('device')).toBe(deviceId);
   expect(portfolioUrl.searchParams.get('from')).toBe(eventDate);
   expect(portfolioUrl.searchParams.get('page')).toBe('1');
 
@@ -138,10 +173,12 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await expect(refreshing).toHaveAttribute('aria-busy', 'true');
   await expect(category).toHaveValue('operations');
   await expect(portfolioFilter).toHaveValue(portfolio.id);
+  await expect(deviceFilter).toHaveValue(deviceId);
   releaseRefresh();
   const refreshed = await refreshResponse;
   expect(new URL(refreshed.url()).searchParams.get('category')).toBe('operations');
   expect(new URL(refreshed.url()).searchParams.get('portfolio')).toBe(portfolio.id);
+  expect(new URL(refreshed.url()).searchParams.get('device')).toBe(deviceId);
   await expect(journal.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
   await page.unroute('**/api/audit?*', delayedRoute);
 
@@ -152,6 +189,7 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await expect(journal.getByRole('alert')).toContainText('Не удалось связаться с сервером');
   await expect(category).toHaveValue('operations');
   await expect(portfolioFilter).toHaveValue(portfolio.id);
+  await expect(deviceFilter).toHaveValue(deviceId);
   await expect(trigger).toContainText(eventDate.split('-').reverse().join('.'));
   await page.unroute('**/api/audit?*', abortRoute);
   await waitForAudit(page, '/api/audit', () =>
@@ -160,6 +198,7 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await expect(journal.getByRole('alert')).toHaveCount(0);
   await expect(category).toHaveValue('operations');
   await expect(portfolioFilter).toHaveValue(portfolio.id);
+  await expect(deviceFilter).toHaveValue(deviceId);
 
   // Сброс возвращает значения по умолчанию и перезагружает журнал.
   const resetUrl = await waitForAudit(page, '/api/audit', () =>
@@ -167,11 +206,13 @@ test('personal journal supports period picker, instant filters, refresh and erro
   );
   expect(resetUrl.searchParams.has('category')).toBe(false);
   expect(resetUrl.searchParams.has('portfolio')).toBe(false);
+  expect(resetUrl.searchParams.has('device')).toBe(false);
   expect(resetUrl.searchParams.has('from')).toBe(false);
   expect(resetUrl.searchParams.has('to')).toBe(false);
   expect(resetUrl.searchParams.get('page')).toBe('1');
   await expect(category).toHaveValue('');
   await expect(portfolioFilter).toHaveValue('');
+  await expect(deviceFilter).toHaveValue('');
   await expect(trigger).toContainText('За всё время');
 
   // Клавиатура и телефон: фокус, Escape и отсутствие переполнения.
@@ -193,6 +234,9 @@ test('administrator journal for a selected user shares the same immediate contro
   portfolio,
 }) => {
   await seedOperation(user, portfolio);
+  const userAudit = await apiGet(user.api, '/api/audit?limit=1');
+  const deviceId = userAudit.events[0].deviceId;
+  expect(deviceId).toBeTruthy();
   const adminContext = await browser.newContext({ storageState: ADMIN_STATE });
   const page = await adminContext.newPage();
   try {
@@ -209,6 +253,7 @@ test('administrator journal for a selected user shares the same immediate contro
     const trigger = journal.locator('.admin-filters .period-trigger');
     const category = journal.locator('select[name="category"]');
     const portfolioFilter = journal.locator('select[name="portfolio"]');
+    const deviceFilter = journal.locator('select[name="device"]');
     const path = '/api/admin/users/' + user.id + '/audit';
 
     await expect(journal.getByText('Журнал действий', { exact: true })).toBeVisible();
@@ -227,6 +272,13 @@ test('administrator journal for a selected user shares the same immediate contro
     expect(portfolioUrl.searchParams.get('category')).toBe('operations');
     expect(portfolioUrl.searchParams.get('portfolio')).toBe(portfolio.id);
 
+    const deviceUrl = await waitForAudit(page, path, () => deviceFilter.selectOption(deviceId));
+    expect(deviceUrl.searchParams.get('device')).toBe(deviceId);
+    expect(deviceUrl.searchParams.get('category')).toBe('operations');
+    expect(deviceUrl.searchParams.get('portfolio')).toBe(portfolio.id);
+    expect(deviceUrl.searchParams.get('page')).toBe('1');
+    await expect(journal.locator('.admin-event').first()).toContainText('Устройство:');
+
     let picker = await openPicker(page, trigger);
     await picker.getByRole('button', { name: 'Последние 30 дней', exact: true }).click();
     const datesUrl = await waitForAudit(page, path, () =>
@@ -236,6 +288,7 @@ test('administrator journal for a selected user shares the same immediate contro
     expect(datesUrl.searchParams.get('to')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(datesUrl.searchParams.get('category')).toBe('operations');
     expect(datesUrl.searchParams.get('portfolio')).toBe(portfolio.id);
+    expect(datesUrl.searchParams.get('device')).toBe(deviceId);
     await expect(trigger).not.toContainText('За всё время');
 
     picker = await openPicker(page, trigger);
@@ -254,6 +307,7 @@ test('administrator journal for a selected user shares the same immediate contro
     await expect(journal.getByRole('alert')).toContainText('Не удалось связаться с сервером');
     await expect(category).toHaveValue('operations');
     await expect(portfolioFilter).toHaveValue(portfolio.id);
+    await expect(deviceFilter).toHaveValue(deviceId);
     await page.unroute('**/api/admin/users/*/audit?*', abortRoute);
     await waitForAudit(page, path, () => journal.getByRole('button', { name: 'Обновить', exact: true }).click());
     await expect(journal.getByRole('alert')).toHaveCount(0);
@@ -263,11 +317,13 @@ test('administrator journal for a selected user shares the same immediate contro
     );
     expect(resetUrl.searchParams.has('category')).toBe(false);
     expect(resetUrl.searchParams.has('portfolio')).toBe(false);
+    expect(resetUrl.searchParams.has('device')).toBe(false);
     expect(resetUrl.searchParams.has('from')).toBe(false);
     expect(resetUrl.searchParams.has('to')).toBe(false);
     expect(resetUrl.searchParams.get('page')).toBe('1');
     await expect(category).toHaveValue('');
     await expect(portfolioFilter).toHaveValue('');
+    await expect(deviceFilter).toHaveValue('');
     await expect(trigger).toContainText('За всё время');
   } finally {
     await adminContext.close();

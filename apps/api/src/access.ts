@@ -11,7 +11,7 @@ import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_SESSION_MINUTES } from '@mintyflow/contracts';
 import type { Device, User } from './generated/prisma/client.js';
-import { audit, type AuditClient, type AuditInput } from './audit.js';
+import { audit, setAuditDevice, type AuditClient, type AuditInput } from './audit.js';
 import { Database } from './database.js';
 import { detectDevice } from './device-info.js';
 import { verifyPassword } from './password.js';
@@ -208,8 +208,19 @@ export class Access {
     if (!session) throw new UnauthorizedException();
     if (session.user.status === 'BLOCKED')
       throw new ForbiddenException({ code: 'blocked', reason: session.user.blockReason ?? '' });
+    setAuditDevice(session.deviceId);
     await this.touchDevice(session.device, client);
     return session;
+  }
+
+  async deviceIdForClient(cookie: string | undefined, userId: string) {
+    const presented = cookieToken(cookie, clientCookie);
+    if (!presented) return null;
+    const device = await this.db.device.findFirst({
+      where: { clientHash: tokenHash(presented), userId, forgottenAt: null },
+      select: { id: true },
+    });
+    return device?.id ?? null;
   }
 
   async requireTrusted(cookie?: string, client?: AuditClient) {
@@ -338,7 +349,7 @@ export class Access {
           where: { id: device.id },
           data: { trustedHash: tokenHash(trustedToken), trustedIssuedAt: now, pinFailures: 0 },
         });
-        if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
+        if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event, deviceId: device.id });
         return {
           session,
           clientToken: clientToken!,
@@ -352,7 +363,7 @@ export class Access {
       }
       const session = newSession();
       await tx.session.create({ data: { userId: user.id, deviceId: device.id, ...session.data } });
-      if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
+      if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event, deviceId: device.id });
       return {
         session,
         clientToken: clientToken!,

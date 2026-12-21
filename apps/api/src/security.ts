@@ -135,7 +135,11 @@ export class SecurityController {
 
   @Post('reset-password')
   @HttpCode(204)
-  async reset(@Body() body: ResetPasswordInput, @Req() req: Request) {
+  async reset(
+    @Body() body: ResetPasswordInput,
+    @Headers('cookie') cookie: string | undefined,
+    @Req() req: Request,
+  ) {
     this.access.limit('reset');
     const password = body.newPassword;
     validatePassword(password);
@@ -143,6 +147,7 @@ export class SecurityController {
     const record = await this.db.passwordReset.findUnique({ where: { tokenHash: hash } });
     if (!record || record.expiresAt <= new Date()) throw new UnauthorizedException();
     const passwordHash = await hashPassword(password);
+    const deviceId = await this.access.deviceIdForClient(cookie, record.userId);
     await this.db.$transaction(async (tx) => {
       const used = await tx.passwordReset.deleteMany({
         where: { tokenHash: hash, expiresAt: { gt: new Date() } },
@@ -163,6 +168,7 @@ export class SecurityController {
         category: 'auth',
         action: 'auth.password_reset',
         client: clientOf(req),
+        deviceId,
       });
     });
   }

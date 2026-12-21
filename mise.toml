@@ -65,6 +65,11 @@ run = "node infrastructure/checks/check-fast.mjs"
 description = "Создать worktree и ветку от актуального origin/main"
 run = "node infrastructure/checks/worktree.mjs"
 
+[tasks.worktree-cleanup]
+description = "Проверить управляемую worktree по номеру PR (--apply или --merge для выполнения)"
+tools = { node = "24" }
+run = "node infrastructure/checks/worktree-cleanup.mjs"
+
 [tasks.api-test-local]
 description = "Запустить интеграционные API-тесты без Docker"
 tools = { node = "24" }

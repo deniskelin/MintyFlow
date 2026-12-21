@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { managedRoot, registerManaged, repository } from './managed-worktree.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -45,7 +46,8 @@ function git(args, options = {}) {
 }
 
 function main() {
-  const [branch] = process.argv.slice(2);
+  const [branch, option, ...extra] = process.argv.slice(2);
+  if (extra.length || (option && option !== '--managed')) throw new Error('Ожидается <ветка> [--managed]');
   if (!branch) {
     console.error('Использование: mise run worktree -- opencode/<задача>');
     process.exitCode = 1;
@@ -54,6 +56,10 @@ function main() {
   const current = git(['rev-parse', '--show-toplevel']);
   if (!current.ok) throw new Error('Не удалось определить корень текущей worktree.');
   const target = worktreePlan(branch, workspaceRoot(current.stdout));
+  if (option) {
+    managedRoot(root, target);
+    repository(root);
+  }
   const fetched = git(['fetch', 'origin', 'main'], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (!fetched.ok) {
     throw new Error('Не удалось обновить origin/main. Проверьте сеть или прокси из AGENTS.md и повторите команду.');
@@ -66,6 +72,7 @@ function main() {
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   if (!added.ok) throw new Error('Не удалось создать worktree.');
+  if (option) registerManaged(root, target);
   console.log(`Worktree создан: ${target.path} (ветка ${target.branch} от актуального origin/main).`);
 }
 

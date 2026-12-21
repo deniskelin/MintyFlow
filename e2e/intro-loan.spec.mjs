@@ -1,4 +1,4 @@
-import { apiGet, button, expect, openSettingsSection, test } from './fixtures.mjs';
+import { apiGet, apiPost, button, expect, openSettingsSection, test } from './fixtures.mjs';
 
 test('anonymous mortgage comparison includes purchases and resets without requests', async ({ page }) => {
   await Promise.all([page.waitForRequest('/api/telegram/config'), page.goto('/')]);
@@ -108,4 +108,36 @@ test('quick credit creates the schedule and links it to the first forecast', asy
   expect(plan.sourceId).toBe(source.id);
   expect(plan.rows).toHaveLength(3);
   expect(plan.rows[0]).toMatchObject({ due: date, principal: '400000', interest: '0' });
+});
+test('all five strategies recognize the rate entered in the wizard without changing the saved plan', async ({
+  page,
+  user,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  const dialog = await loanStep(page);
+  await dialog.getByLabel('Остаток долга, ₽').fill('1200');
+  await dialog.getByLabel('Ближайшая дата платежа').fill('2027-01-12');
+  await dialog.getByLabel('Осталось платежей, мес.').fill('4');
+  await dialog.locator('input[name=annual]').fill('12,5');
+  await button(dialog, 'Проверить график').click();
+  await button(dialog, 'Сохранить').click();
+  await expect(dialog.getByText('Первый прогноз')).toBeVisible();
+  const { intro, portfolios } = await apiGet(user.api, '/api/portfolios');
+  const root = '/api/portfolios/' + portfolios[0].id;
+  const loan = intro.links.loan;
+  const read = () => apiGet(user.api, root + '/loans/' + loan);
+  const plan = await read();
+  const review = await apiPost(user.api, root + '/debt-strategies/preview', {
+    sourceId: plan.sourceId,
+    date: '2026-12-12',
+    amount: '30000',
+    order: [loan],
+  });
+  expect(review.excluded).toEqual([]);
+  expect(review.options).toHaveLength(5);
+  for (const option of review.options) {
+    expect(option.spent).toBe('30000');
+    expect(option.debts[0]).toMatchObject({ id: loan, annual: 1250 });
+  }
+  expect(await read()).toEqual(plan);
 });

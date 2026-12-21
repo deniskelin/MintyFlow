@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.20.0](https://github.com/deniskelin/MintyFlow/compare/v1.19.0...v1.20.0) (2026-12-21)
+
+
+### Features
+
+* добавить знакомство приглашённых, офлайн-платежи и стратегии погашения ([#281](https://github.com/deniskelin/MintyFlow/issues/281)) ([c153b40](https://github.com/deniskelin/MintyFlow/commit/c153b40992e3c554840ec03fe7ce22bd2083e16b))
+
 ## [1.19.0](https://github.com/deniskelin/MintyFlow/compare/v1.18.0...v1.19.0) (2026-12-21)
 
 

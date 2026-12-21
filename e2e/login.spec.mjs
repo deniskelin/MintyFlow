@@ -1,5 +1,5 @@
 import { BASE_URL } from './config.mjs';
-import { button, expect, fill, test } from './fixtures.mjs';
+import { button, expect, fill, setDeviceInfo, setDevicePin, test } from './fixtures.mjs';
 
 test('passkey, PIN, lock and session revocation', async ({ browser, page, context, user }) => {
   const cdp = await context.newCDPSession(page);
@@ -28,12 +28,8 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await page.getByRole('button', { name: /Настройки/ }).click();
   await button(page, 'Устройства и действия').click();
   await expect(button(page, 'Забыть устройство')).toBeVisible();
-  await button(page, 'Установить PIN').click();
-  await fill(page, 'name', 'Тестовый телефон');
-  await fill(page, 'pin', '012345');
-  await fill(page, 'repeat', '012345');
-  await fill(page, 'password', user.password);
-  await button(page, 'Запомнить устройство').click();
+  await setDeviceInfo(page, user, { name: 'Тестовый телефон' });
+  await setDevicePin(page, user, '012345');
   await page.getByRole('button', { name: /Настройки/ }).click();
   await button(page, 'Заблокировать').click();
   await fill(page, 'pin', '012345');

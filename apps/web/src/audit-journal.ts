@@ -1,31 +1,76 @@
 import type { AuditDevice, AuditRange } from './contracts';
 import type { PeriodRange } from './period';
 
+export type AuditMatchMode = 'any' | 'all';
+
 export type AuditFilterState = {
-  category: string;
-  portfolio: string;
-  device: string;
+  q: string;
+  categories: string[];
+  categoryMatch: AuditMatchMode;
+  portfolios: string[];
+  portfolioMatch: AuditMatchMode;
+  devices: string[];
+  deviceMatch: AuditMatchMode;
+  results: string[];
+  resultMatch: AuditMatchMode;
   period: PeriodRange | null;
 };
 
 export const defaultAuditFilters: AuditFilterState = {
-  category: '',
-  portfolio: '',
-  device: '',
+  q: '',
+  categories: [],
+  categoryMatch: 'any',
+  portfolios: [],
+  portfolioMatch: 'any',
+  devices: [],
+  deviceMatch: 'any',
+  results: [],
+  resultMatch: 'any',
   period: null,
 };
 export const auditPageLimit = 50;
 
-export function auditQuery(filters: AuditFilterState, page: number) {
-  const params = new URLSearchParams({ page: String(page), limit: String(auditPageLimit) });
-  if (filters.category) params.set('category', filters.category);
-  if (filters.portfolio) params.set('portfolio', filters.portfolio);
-  if (filters.device) params.set('device', filters.device);
+function addList(params: URLSearchParams, name: string, values: string[], match: AuditMatchMode) {
+  if (!values.length) return;
+  params.set(name, values.join(','));
+  if (values.length > 1 && match === 'all') params.set(name + 'Match', 'all');
+}
+
+export function auditQuery(filters: AuditFilterState, page: number, limit = auditPageLimit) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  const query = filters.q.trim();
+  if (query) params.set('q', query);
+  addList(params, 'category', filters.categories, filters.categoryMatch);
+  addList(params, 'portfolio', filters.portfolios, filters.portfolioMatch);
+  addList(params, 'device', filters.devices, filters.deviceMatch);
+  addList(params, 'result', filters.results, filters.resultMatch);
   if (filters.period) {
     params.set('from', filters.period.from);
     params.set('to', filters.period.to);
   }
   return params;
+}
+
+export function activeAuditFilterCount(filters: AuditFilterState) {
+  return filters.categories.length + filters.portfolios.length + filters.devices.length + filters.results.length;
+}
+
+export function hasAuditFilters(filters: AuditFilterState) {
+  return activeAuditFilterCount(filters) > 0 || filters.period !== null || filters.q.trim().length > 0;
+}
+
+export function clearAuditSelection(filters: AuditFilterState): AuditFilterState {
+  return {
+    ...filters,
+    categories: [],
+    categoryMatch: 'any',
+    portfolios: [],
+    portfolioMatch: 'any',
+    devices: [],
+    deviceMatch: 'any',
+    results: [],
+    resultMatch: 'any',
+  };
 }
 
 export function allTimeRange(available: AuditRange | null | undefined, fallbackDate: string): PeriodRange {

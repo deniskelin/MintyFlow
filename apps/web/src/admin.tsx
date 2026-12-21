@@ -20,14 +20,17 @@ import {
   type UserStatus,
 } from './contracts';
 import { PeriodPicker } from './date-picker';
+import { AuditFilterPanel } from './audit-filters';
 import {
+  activeAuditFilterCount,
   allTimeRange,
   auditDeviceLabel,
   auditQuery,
   clampedAuditPage,
+  clearAuditSelection,
   defaultAuditFilters,
+  hasAuditFilters,
   periodFromPicker,
-  splitAuditDevices,
   type AuditFilterState,
 } from './audit-journal';
 import { today } from './timezone';
@@ -132,6 +135,39 @@ function BotBadge({ state }: { state: BotState }) {
   return <span className={'admin-badge admin-bot-' + state.toLowerCase()}>{botStates[state] ?? state}</span>;
 }
 
+function SearchIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FilterIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden="true"
+    >
+      <path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 type AdminAuth = { requiresPassword: boolean; totp: boolean };
 
 function Confirm({
@@ -212,15 +248,27 @@ export function Journal({
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [draft, setDraft] = useState<AuditFilterState>(defaultAuditFilters);
+  const [previewTotal, setPreviewTotal] = useState<number>();
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const requestRef = useRef(0);
+  const previewRef = useRef(0);
+  const searchTimer = useRef<number | undefined>(undefined);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
   const seenReloadKey = useRef(reloadKey);
 
   useEffect(() => {
     if (providedPortfolios) setPortfolios(providedPortfolios.map((item) => ({ ...item, archived: false })));
   }, [providedPortfolios]);
 
-  async function fetchAudit(targetPage: number, targetFilters: AuditFilterState) {
-    const params = auditQuery(targetFilters, targetPage);
+  useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+
+  async function fetchAudit(targetPage: number, targetFilters: AuditFilterState, limit?: number) {
+    const params = auditQuery(targetFilters, targetPage, limit);
     if (admin) return auditRequest('/api/admin/users/' + userId + '/audit', auditPageSchema, params);
     return auditRequest('/api/audit', auditOwnResponseSchema, params);
   }
@@ -263,30 +311,87 @@ export function Journal({
     void load(data?.page ?? 1, filters);
   }, [reloadKey]);
 
+  const previewKey = panelOpen ? JSON.stringify({ ...draft, q: filters.q, period: filters.period }) : '';
+  useEffect(() => {
+    if (!panelOpen) return;
+    const previewFilters = { ...draft, q: filters.q, period: filters.period };
+    const ticket = ++previewRef.current;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const result = await fetchAudit(1, previewFilters, 1);
+          if (ticket !== previewRef.current) return;
+          setPreviewTotal(result.total);
+        } catch {
+          if (ticket !== previewRef.current) return;
+          setPreviewTotal(data?.total ?? 0);
+        }
+      })();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [panelOpen, previewKey]);
+
   function updateFilters(next: AuditFilterState) {
+    window.clearTimeout(searchTimer.current);
     setFilters(next);
     void load(1, next);
   }
 
   function resetFilters() {
+    window.clearTimeout(searchTimer.current);
     const next = { ...defaultAuditFilters };
     setFilters(next);
+    setSearchText('');
+    setDraft(next);
+    setPanelOpen(false);
+    setExpanded(new Set());
     void load(1, next);
   }
 
-  const periodValue = filters.period ?? allTimeRange(data?.availableRange, today());
+  function changeSearch(value: string) {
+    setSearchText(value);
+    const next = { ...filtersRef.current, q: value };
+    setFilters(next);
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      void load(1, { ...filtersRef.current, q: value.trim() });
+    }, 300);
+  }
+
+  function openFilters() {
+    setDraft(filters);
+    setPreviewTotal(data?.total);
+    setPanelOpen(true);
+  }
+
+  function closeFilters() {
+    previewRef.current += 1;
+    setPanelOpen(false);
+  }
+
+  function applyDraft() {
+    const next = { ...draft, q: filters.q, period: filters.period };
+    setPanelOpen(false);
+    updateFilters(next);
+  }
+
+  function toggleExpanded(id: string) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const allTime = allTimeRange(data?.availableRange, today());
+  const periodValue = filters.period ?? allTime;
   const devices = data?.devices ?? [];
-  const { active: activeDevices, forgotten: forgottenDevices } = splitAuditDevices(devices);
   const deviceLabels = {
     forgotten: ru.auditUi.deviceForgotten,
     none: ru.adminPanel.noDevice,
     other: ru.auditUi.deviceOther,
   };
-  const selectedDeviceMissing =
-    !!filters.device &&
-    filters.device !== 'none' &&
-    filters.device !== 'forgotten' &&
-    !devices.some((device) => device.id === filters.device);
 
   const actorLabel = (event: AuditEvent) => {
     if (!event.actorId) return ru.adminPanel.actorSystem;
@@ -295,113 +400,132 @@ export function Journal({
   };
   const actionLabel = (event: AuditEvent) => labelFrom(actionEntries, event.action);
   const categoryLabel = (category: string) => labelFrom(categoryEntries, category);
+  const resultLabel = (result: string) => labelFrom(Object.entries(ru.auditUi.results), result);
+  const portfolioName = (id: string) => portfolios.find((portfolio) => portfolio.id === id)?.name ?? shortId(id);
+  const deviceNameFor = (value: string) => {
+    if (value === 'none') return ru.adminPanel.noDevice;
+    if (value === 'forgotten') return ru.adminPanel.allForgottenDevices;
+    const device = devices.find((item) => item.id === value);
+    return device ? auditDeviceLabel(device, deviceLabels) : shortId(value);
+  };
+  const filterCount = activeAuditFilterCount(filters);
+  const hasActive = hasAuditFilters(filters);
+  const chips: { key: string; text: string; remove: () => void }[] = [
+    ...filters.categories.map((value) => ({
+      key: 'category:' + value,
+      text: ru.adminPanel.category + ': ' + categoryLabel(value),
+      remove: () => updateFilters({ ...filters, categories: filters.categories.filter((item) => item !== value) }),
+    })),
+    ...filters.portfolios.map((value) => ({
+      key: 'portfolio:' + value,
+      text: ru.adminPanel.portfolioFilter + ': ' + portfolioName(value),
+      remove: () => updateFilters({ ...filters, portfolios: filters.portfolios.filter((item) => item !== value) }),
+    })),
+    ...filters.devices.map((value) => ({
+      key: 'device:' + value,
+      text: ru.adminPanel.deviceFilter + ': ' + deviceNameFor(value),
+      remove: () => updateFilters({ ...filters, devices: filters.devices.filter((item) => item !== value) }),
+    })),
+    ...filters.results.map((value) => ({
+      key: 'result:' + value,
+      text: ru.adminPanel.resultFilter + ': ' + resultLabel(value),
+      remove: () => updateFilters({ ...filters, results: filters.results.filter((item) => item !== value) }),
+    })),
+  ];
 
   return (
     <div className="admin-journal" aria-busy={busy}>
       {title && <h2>{title}</h2>}
       {hint && <p className="tg-hint">{hint}</p>}
-      <div className="admin-filters" role="search" aria-label={ru.adminPanel.filters}>
-        <label>
-          {ru.adminPanel.category}
-          <select
-            name="category"
-            value={filters.category}
-            onChange={(event) => {
-              const category = event.currentTarget.value;
-              updateFilters({ ...filters, category });
-            }}
-          >
-            <option value="">{ru.adminPanel.all}</option>
-            {categoryEntries.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {ru.adminPanel.portfolioFilter}
-          <select
-            name="portfolio"
-            value={filters.portfolio}
-            onChange={(event) => {
-              const portfolio = event.currentTarget.value;
-              updateFilters({ ...filters, portfolio });
-            }}
-          >
-            <option value="">{ru.adminPanel.allPortfolios}</option>
-            {portfolios.map((portfolio) => (
-              <option key={portfolio.id} value={portfolio.id}>
-                {portfolio.name} · {shortId(portfolio.id)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {ru.adminPanel.deviceFilter}
-          <select
-            name="device"
-            value={filters.device}
-            onChange={(event) => {
-              const device = event.currentTarget.value;
-              updateFilters({ ...filters, device });
-            }}
-          >
-            <option value="">{ru.adminPanel.allDevices}</option>
-            {activeDevices.map((device) => (
-              <option key={device.id} value={device.id}>
-                {auditDeviceLabel(device, deviceLabels)}
-              </option>
-            ))}
-            <option value="none">{ru.adminPanel.noDevice}</option>
-            {forgottenDevices.length > 0 && (
-              <optgroup label={ru.adminPanel.forgottenDevices}>
-                <option value="forgotten">{ru.adminPanel.allForgottenDevices}</option>
-                {forgottenDevices.map((device) => (
-                  <option key={device.id} value={device.id}>
-                    {auditDeviceLabel(device, deviceLabels)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {selectedDeviceMissing && <option value={filters.device}>{shortId(filters.device)}</option>}
-          </select>
-        </label>
-        <div className="admin-period">
-          <span>{ru.period}</span>
+      <div className="journal-toolbar" role="search" aria-label={ru.adminPanel.filters}>
+        <div className="journal-toolbar-row">
           <PeriodPicker
+            editable
             value={periodValue}
             onApply={(next) => updateFilters({ ...filters, period: periodFromPicker(next, data?.availableRange) })}
             onReset={() => updateFilters({ ...filters, period: null })}
             canReset={filters.period !== null}
             ariaLabel={ru.period}
+            placeholder={ru.presetAllTime}
             allowAllTime
-            allTime={allTimeRange(data?.availableRange, today())}
+            allTime={allTime}
             allTimeSelected={filters.period === null}
           />
-        </div>
-        <div className="admin-filter-buttons">
+          <label className="journal-search">
+            <SearchIcon />
+            <span className="visually-hidden">{ru.adminPanel.searchJournal}</span>
+            <input
+              type="search"
+              value={searchText}
+              placeholder={ru.adminPanel.searchJournalPlaceholder}
+              maxLength={200}
+              onChange={(event) => changeSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                window.clearTimeout(searchTimer.current);
+                const next = { ...filtersRef.current, q: searchText.trim() };
+                setFilters(next);
+                void load(1, next);
+              }}
+            />
+          </label>
+          <button
+            ref={filterButtonRef}
+            type="button"
+            className="secondary journal-filters-button"
+            aria-expanded={panelOpen}
+            aria-haspopup="dialog"
+            onClick={() => (panelOpen ? closeFilters() : openFilters())}
+          >
+            <FilterIcon />
+            <span>{ru.adminPanel.filtersButton}</span>
+            {filterCount > 0 && <span className="journal-filter-count">{filterCount}</span>}
+          </button>
           <button
             type="button"
-            className="secondary"
+            className="secondary journal-refresh"
             disabled={busy}
             aria-busy={busy}
             aria-label={busy ? ru.adminPanel.refreshing : ru.adminPanel.refresh}
             onClick={() => void load(data?.page ?? 1, filters)}
           >
-            {busy ? ru.adminPanel.refreshing : ru.adminPanel.refresh}
-          </button>
-          <button
-            type="button"
-            className="plain"
-            disabled={busy}
-            aria-label={ru.adminPanel.reset}
-            onClick={resetFilters}
-          >
-            {ru.adminPanel.reset}
+            {busy && <span className="journal-spinner" aria-hidden="true" />}
+            <span>{ru.adminPanel.refresh}</span>
           </button>
         </div>
+        {hasActive && (
+          <div className="journal-active-filters">
+            {chips.map((chip) => (
+              <span key={chip.key} className="journal-chip">
+                {chip.text}
+                <button
+                  type="button"
+                  aria-label={ru.adminPanel.removeFilter + ': ' + chip.text}
+                  onClick={chip.remove}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button type="button" className="plain journal-reset-all" onClick={resetFilters}>
+              {ru.adminPanel.resetFilters}
+            </button>
+          </div>
+        )}
       </div>
+      <AuditFilterPanel
+        open={panelOpen}
+        anchorRef={filterButtonRef}
+        filters={draft}
+        onChange={setDraft}
+        onApply={applyDraft}
+        onReset={() => setDraft((current) => clearAuditSelection(current))}
+        onClose={closeFilters}
+        portfolios={portfolios}
+        devices={devices}
+        previewTotal={previewTotal}
+      />
       {error && (
         <p className="error" role="alert">
           {error}
@@ -416,65 +540,121 @@ export function Journal({
       {data && (
         <>
           {!data.events.length ? (
-            <p className="tg-hint">{ru.adminPanel.journalEmpty}</p>
+            <div className="journal-empty">
+              <p>{hasActive ? ru.adminPanel.journalEmptyFiltered : ru.adminPanel.journalEmpty}</p>
+              {hasActive && (
+                <button type="button" className="secondary" onClick={resetFilters}>
+                  {ru.adminPanel.resetFilters}
+                </button>
+              )}
+            </div>
           ) : (
-            <ol className="admin-events">
-              {data.events.map((event) => (
-                <li key={event.id} className="admin-event">
-                  <div className="admin-event-head">
-                    <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
-                    <strong>{actionLabel(event)}</strong>
-                    <span className={'admin-badge admin-result-' + event.result.toLowerCase()}>
-                      {ru.auditUi.results[event.result]}
-                    </span>
-                  </div>
-                  <div className="admin-event-meta">
-                    <span>
-                      {ru.adminPanel.actor}: {actorLabel(event)}
-                    </span>
-                    <span>
-                      {ru.adminPanel.category}: {categoryLabel(event.category)}
-                    </span>
-                    <span>
-                      {ru.adminPanel.deviceFilter}: {auditDeviceLabel(event.device, deviceLabels)}
-                    </span>
-                    {event.entityId && (
-                      <span>
-                        {ru.adminPanel.entity}: {event.entityId}
-                      </span>
-                    )}
-                    {event.portfolioIds.length > 0 && (
-                      <span>
-                        {ru.adminPanel.portfoliosIds}: {event.portfolioIds.map(shortId).join(', ')}
-                      </span>
-                    )}
-                  </div>
-                  {(event.ip || event.userAgent) && (
-                    <div className="admin-event-meta">
-                      {event.ip && (
-                        <span>
-                          {ru.adminPanel.ip}: {event.ip}
+            <div className="journal-table">
+              <div className="journal-row journal-table-head" aria-hidden="true">
+                <span />
+                <span>{ru.adminPanel.dateHeading}</span>
+                <span>{ru.adminPanel.actionHeading}</span>
+                <span>{ru.adminPanel.category}</span>
+                <span>{ru.adminPanel.deviceFilter}</span>
+                <span>{ru.adminPanel.actor}</span>
+                <span>{ru.adminPanel.resultHeading}</span>
+              </div>
+              <ol className="admin-events">
+                {data.events.map((event) => {
+                  const isExpanded = expanded.has(event.id);
+                  const metaSummary = [
+                    event.entityId ? ru.adminPanel.entity + ': ' + event.entityId : '',
+                    event.portfolioIds.length > 0
+                      ? ru.adminPanel.portfoliosIds + ': ' + event.portfolioIds.map(shortId).join(', ')
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <li key={event.id} className={'admin-event' + (isExpanded ? ' expanded' : '')}>
+                      <button
+                        type="button"
+                        className="journal-row journal-event-main"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleExpanded(event.id)}
+                      >
+                        <span className="journal-chevron" aria-hidden="true">
+                          {isExpanded ? '⌄' : '›'}
                         </span>
+                        <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
+                        <span className="journal-action-cell">
+                          <strong>{actionLabel(event)}</strong>
+                          {metaSummary && <small>{metaSummary}</small>}
+                        </span>
+                        <span className="journal-category-cell">{categoryLabel(event.category)}</span>
+                        <span className="journal-device-cell">{auditDeviceLabel(event.device, deviceLabels)}</span>
+                        <span className="journal-actor-cell">{actorLabel(event)}</span>
+                        <span className="journal-result-cell">
+                          <span className={'admin-badge admin-result-' + event.result.toLowerCase()}>
+                            {ru.auditUi.results[event.result]}
+                          </span>
+                        </span>
+                      </button>
+                      {isExpanded && (
+                        <div className="journal-event-details">
+                          <dl className="admin-dl">
+                            <div>
+                              <dt>{ru.adminPanel.actor}</dt>
+                              <dd>{actorLabel(event)}</dd>
+                            </div>
+                            <div>
+                              <dt>{ru.adminPanel.category}</dt>
+                              <dd>{categoryLabel(event.category)}</dd>
+                            </div>
+                            <div>
+                              <dt>{ru.adminPanel.deviceFilter}</dt>
+                              <dd>{auditDeviceLabel(event.device, deviceLabels)}</dd>
+                            </div>
+                            {event.entityId && (
+                              <div>
+                                <dt>{ru.adminPanel.entity}</dt>
+                                <dd>{event.entityId}</dd>
+                              </div>
+                            )}
+                            {event.portfolioIds.length > 0 && (
+                              <div>
+                                <dt>{ru.adminPanel.portfoliosIds}</dt>
+                                <dd>{event.portfolioIds.map(shortId).join(', ')}</dd>
+                              </div>
+                            )}
+                            {event.ip && (
+                              <div>
+                                <dt>{ru.adminPanel.ip}</dt>
+                                <dd>{event.ip}</dd>
+                              </div>
+                            )}
+                            {event.userAgent && (
+                              <div>
+                                <dt>User-Agent</dt>
+                                <dd className="admin-agent">{event.userAgent}</dd>
+                              </div>
+                            )}
+                          </dl>
+                          {event.metadata && Object.keys(event.metadata).length > 0 && (
+                            <details className="admin-event-details">
+                              <summary>{ru.adminPanel.details}</summary>
+                              <dl>
+                                {Object.entries(event.metadata).map(([key, value]) => (
+                                  <div key={key}>
+                                    <dt>{key}</dt>
+                                    <dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                            </details>
+                          )}
+                        </div>
                       )}
-                      {event.userAgent && <span className="admin-agent">{event.userAgent}</span>}
-                    </div>
-                  )}
-                  {event.metadata && Object.keys(event.metadata).length > 0 && (
-                    <details className="admin-event-details">
-                      <summary>{ru.adminPanel.details}</summary>
-                      <dl>
-                        {Object.entries(event.metadata).map(([key, value]) => (
-                          <div key={key}>
-                            <dt>{key}</dt>
-                            <dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </details>
-                  )}
-                </li>
-              ))}
-            </ol>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
           )}
           <div className="admin-pager">
             <button

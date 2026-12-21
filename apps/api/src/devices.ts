@@ -19,6 +19,7 @@ import {
   type RevokeDeviceInput,
   type TrustDeviceInput,
   type UnlockInput,
+  type UpdateDeviceInput,
 } from '@mintyflow/contracts';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -59,6 +60,12 @@ function pinInput(body: { pin?: string }, id: string) {
   return createHmac('sha256', key)
     .update(id + ':' + pin)
     .digest('hex');
+}
+
+function deviceName(value: string | undefined) {
+  const name = (value ?? '').trim();
+  if (!name || name.length > 64 || name.includes('\0')) throw new BadRequestException();
+  return name;
 }
 
 @Controller('api/auth/devices')
@@ -131,19 +138,19 @@ export class DevicesController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const name = (body.name ?? '').trim();
-    if (!name || name.length > 64 || name.includes('\0')) throw new BadRequestException();
-    const days = body.days ?? DEFAULT_TRUST_DAYS;
-    const idleMinutes = body.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES;
+    const name = deviceName(body.name);
     const clientInfo = clientOf(req);
     const current = await this.access.confirm(cookie, body, clientInfo);
     const device = current.device;
+    const now = new Date();
+    const alreadyTrusted = !!device.trustedUntil && device.trustedUntil > now;
+    const days = body.days ?? (alreadyTrusted ? undefined : DEFAULT_TRUST_DAYS);
+    const idleMinutes = body.idleMinutes ?? (alreadyTrusted ? device.idleMinutes : DEFAULT_DEVICE_IDLE_MINUTES);
     const pinHash = await hashPassword(pinInput(body, device.id));
-    const trustedUntil = new Date(Date.now() + days * 86400000);
+    const trustedUntil = days === undefined ? device.trustedUntil! : new Date(now.getTime() + days * 86400000);
     const session = newSession(idleMinutes, trustedUntil);
     const trustedToken = newToken();
     const clientToken = clientTokenFor(cookie, device);
-    const now = new Date();
     const result = await this.db.$transaction(async (tx) => {
       await tx.session.update({
         where: { id: current.id },
@@ -171,7 +178,11 @@ export class DevicesController {
         category: 'security',
         action: 'security.device.trust',
         entityId: device.id,
-        metadata: { deviceName: name, days, idleMinutes },
+        metadata: {
+          deviceName: name,
+          days: days ?? Math.max(1, Math.round((trustedUntil.getTime() - now.getTime()) / 86400000)),
+          idleMinutes,
+        },
         client: clientInfo,
         deviceId: device.id,
       });
@@ -184,6 +195,61 @@ export class DevicesController {
       trustedUntil,
       idleMinutes,
     };
+  }
+
+  @Post('update')
+  @HttpCode(200)
+  async update(
+    @Headers('cookie') cookie: string,
+    @Body() body: UpdateDeviceInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const name = deviceName(body.name);
+    const clientInfo = clientOf(req);
+    const current = await this.access.confirm(cookie, body, clientInfo);
+    const device = current.device;
+    const now = new Date();
+    const trusted = !!device.pinHash && !!device.trustedHash && !!device.trustedUntil && device.trustedUntil > now;
+    const idleMinutes = body.idleMinutes ?? device.idleMinutes;
+    const trustedUntil =
+      trusted && body.days !== undefined ? new Date(now.getTime() + body.days * 86400000) : device.trustedUntil;
+    const expiresAt =
+      trusted && trustedUntil
+        ? new Date(Math.min(now.getTime() + idleMinutes * 60000, trustedUntil.getTime()))
+        : current.expiresAt;
+    await this.db.$transaction(async (tx) => {
+      await tx.device.update({
+        where: { id: device.id },
+        data: {
+          name,
+          idleMinutes,
+          ...(trusted && body.days !== undefined ? { trustedUntil: trustedUntil! } : {}),
+          lastSeenAt: now,
+          ...deviceClientData(clientInfo),
+        },
+      });
+      if (trusted) {
+        await tx.session.update({ where: { id: current.id }, data: { expiresAt } });
+      }
+      await audit(tx, {
+        actorId: current.userId,
+        targetUserId: current.userId,
+        category: 'security',
+        action: 'security.device.update',
+        entityId: device.id,
+        metadata: { deviceName: name, days: body.days, idleMinutes },
+        client: clientInfo,
+        deviceId: device.id,
+      });
+    });
+    if (trusted && trustedUntil) {
+      const sessionToken = cookieToken(cookie, cookieName);
+      const trustedToken = cookieToken(cookie, deviceCookie);
+      if (sessionToken) res.cookie(cookieName, sessionToken, { ...cookieOptions, expires: expiresAt });
+      if (trustedToken) res.cookie(deviceCookie, trustedToken, { ...cookieOptions, expires: trustedUntil });
+    }
+    return { trustedUntil: trusted ? trustedUntil : null, idleMinutes, expiresAt };
   }
 
   @Post('offline')

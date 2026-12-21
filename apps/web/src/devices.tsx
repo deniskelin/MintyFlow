@@ -12,6 +12,7 @@ import {
   MAX_TRUST_DAYS,
   trustedSessionSchema,
   unlockErrorSchema,
+  updateDeviceResponseSchema,
   type DeviceList,
 } from './contracts';
 import {
@@ -24,6 +25,7 @@ import {
   syncOfflineCache,
   unlockOfflineBiometric,
   updateOfflinePin,
+  updateOfflineTrust,
   wipeOffline,
   type OfflineStatus,
 } from './offline';
@@ -55,7 +57,7 @@ export function Devices({
   onForgetCurrent: () => Promise<void>;
 }) {
   const [list, setList] = useState<DeviceList>();
-  const [edit, setEdit] = useState<'set' | 'change' | null>(null);
+  const [edit, setEdit] = useState<'info' | 'set' | 'change' | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgetId, setForgetId] = useState<string>();
@@ -209,18 +211,16 @@ export function Devices({
 
   async function trust(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { name, pin, repeat, password, code, days, idleMinutes } = formValues(new FormData(event.currentTarget));
+    const { pin, repeat, password, code } = formValues(new FormData(event.currentTarget));
     if (pin !== repeat) return setError(ru.pinMismatch);
     setBusy(true);
     setError('');
     try {
       const trusted = await request('devices/trust', trustedSessionSchema, {
-        name,
+        name: current?.name ?? ru.defaultDeviceName,
         pin,
         password,
         code,
-        days: Number(days),
-        idleMinutes: Number(idleMinutes),
       });
       const currentOffline = await readOfflineStatus();
       let preserved = false;
@@ -230,6 +230,35 @@ export function Devices({
       }
       if (!preserved) await wipeOffline();
       onChange();
+    } catch (e) {
+      setError(e instanceof Error && e.message === ru.tooMany ? ru.tooMany : ru.confirmError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateInfo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = formValues(new FormData(event.currentTarget));
+    setBusy(true);
+    setError('');
+    try {
+      const body: Record<string, string | number> = {
+        name: values.name ?? '',
+        password: values.password ?? '',
+      };
+      if (values.code) body.code = values.code;
+      if (current?.trusted) {
+        body.days = Number(values.days);
+        body.idleMinutes = Number(values.idleMinutes);
+      }
+      const updated = await request('devices/update', updateDeviceResponseSchema, body);
+      if (updated && (await readOfflineStatus()).enabled) {
+        await updateOfflineTrust(updated.trustedUntil ?? undefined, updated.idleMinutes);
+      }
+      setEdit(null);
+      await load();
+      onDeviceChange?.();
     } catch (e) {
       setError(e instanceof Error && e.message === ru.tooMany ? ru.tooMany : ru.confirmError);
     } finally {
@@ -348,16 +377,78 @@ export function Devices({
         </button>
       </form>
     );
+  if (edit === 'info')
+    return (
+      <form className="device-form" key="info" onSubmit={updateInfo}>
+        <h2>{ru.editDevice}</h2>
+        <p>{ru.deviceInfoHint}</p>
+        <label>
+          {ru.deviceName}
+          <input required name="name" maxLength={64} defaultValue={current?.name ?? ''} />
+        </label>
+        {current?.trusted ? (
+          <>
+            <label>
+              {ru.trustDays}
+              <input
+                type="number"
+                min={1}
+                max={MAX_TRUST_DAYS}
+                defaultValue={trustDaysLeft(current.trustedUntil)}
+                required
+                name="days"
+              />
+            </label>
+            <label>
+              {ru.idle}
+              <input
+                type="number"
+                min={1}
+                max={MAX_DEVICE_IDLE_MINUTES}
+                defaultValue={current.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES}
+                required
+                name="idleMinutes"
+              />
+            </label>
+          </>
+        ) : (
+          <p className="tg-hint">{ru.trustTermsAfterPin}</p>
+        )}
+        <label>
+          {ru.password}
+          <input type="password" autoComplete="current-password" required name="password" />
+        </label>
+        {list?.totp && (
+          <label>
+            {ru.factor}
+            <input name="code" autoComplete="one-time-code" required />
+          </label>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button disabled={busy}>{busy ? ru.wait : ru.save}</button>
+        <button
+          type="button"
+          className="plain"
+          disabled={busy}
+          onClick={() => {
+            setError('');
+            setEdit(null);
+          }}
+        >
+          {ru.back}
+        </button>
+      </form>
+    );
   if (edit)
     return (
       <form className="device-form" key={edit} onSubmit={trust}>
         <h2>{edit === 'change' ? ru.changePin : ru.setPin}</h2>
         <p>{ru.deviceHint}</p>
         {offline?.enabled && <p className="error">{ru.offlineRewrapWarning}</p>}
-        <label>
-          {ru.deviceName}
-          <input required name="name" maxLength={64} defaultValue={current?.name ?? ''} />
-        </label>
         <div className="pin-row">
           <label>
             {ru.pin}
@@ -385,32 +476,6 @@ export function Devices({
           </label>
         </div>
         <label>
-          {ru.trustDays}
-          <input
-            type="number"
-            min={1}
-            max={MAX_TRUST_DAYS}
-            defaultValue={edit === 'change' ? trustDaysLeft(current?.trustedUntil) : DEFAULT_TRUST_DAYS}
-            required
-            name="days"
-          />
-        </label>
-        <label>
-          {ru.idle}
-          <input
-            type="number"
-            min={1}
-            max={MAX_DEVICE_IDLE_MINUTES}
-            defaultValue={
-              edit === 'change'
-                ? (current?.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES)
-                : DEFAULT_DEVICE_IDLE_MINUTES
-            }
-            required
-            name="idleMinutes"
-          />
-        </label>
-        <label>
           {ru.password}
           <input type="password" autoComplete="current-password" required name="password" />
         </label>
@@ -425,7 +490,7 @@ export function Devices({
             {error}
           </p>
         )}
-        <button disabled={busy}>{ru.trust}</button>
+        <button disabled={busy}>{busy ? ru.wait : edit === 'change' ? ru.savePin : ru.trust}</button>
         <button
           type="button"
           className="plain"
@@ -477,15 +542,34 @@ export function Devices({
             </small>
             <div className="device-actions">
               {device.id === list.current && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => setEdit(device.trusted && device.hasPin ? 'change' : 'set')}
-                >
-                  {device.trusted && device.hasPin ? ru.changePin : ru.setPin}
-                </button>
+                <>
+                  <button
+                    className="secondary device-action"
+                    disabled={busy}
+                    onClick={() => {
+                      setError('');
+                      setEdit('info');
+                    }}
+                  >
+                    {ru.editDevice}
+                  </button>
+                  <button
+                    className="secondary device-action"
+                    disabled={busy}
+                    onClick={() => {
+                      setError('');
+                      setEdit(device.trusted && device.hasPin ? 'change' : 'set');
+                    }}
+                  >
+                    {device.trusted && device.hasPin ? ru.changePin : ru.setPin}
+                  </button>
+                </>
               )}
-              <button disabled={busy} className="plain error" onClick={() => askForget(device.id)}>
+              <button
+                disabled={busy}
+                className="device-action device-action-danger"
+                onClick={() => askForget(device.id)}
+              >
                 {ru.forgetDevice}
               </button>
             </div>

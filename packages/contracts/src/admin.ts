@@ -46,12 +46,30 @@ export const auditDeviceFilterSchema = z.union([
 ]);
 export type AuditDeviceFilter = z.infer<typeof auditDeviceFilterSchema>;
 
+export const auditMatchModeSchema = z.enum(['any', 'all']);
+export type AuditMatchMode = z.infer<typeof auditMatchModeSchema>;
+
+function csvField<T extends z.ZodType<string>>(item: T, max: number) {
+  return z
+    .string()
+    .max(max)
+    .refine(
+      (value) => value === '' || value.split(',').every((part) => part.length > 0 && item.safeParse(part).success),
+    );
+}
+
 export const auditQuerySchema = z.object({
   page: z.string().regex(/^\d+$/).optional(),
   limit: z.string().regex(/^\d+$/).optional(),
-  category: z.union([adminAuditCategorySchema, z.literal('')]).optional(),
-  portfolio: z.union([idSchema, z.literal('')]).optional(),
-  device: auditDeviceFilterSchema.optional(),
+  category: csvField(adminAuditCategorySchema, 1000).optional(),
+  portfolio: csvField(idSchema, 4000).optional(),
+  device: csvField(auditDeviceFilterSchema, 4000).optional(),
+  result: csvField(auditResultSchema, 200).optional(),
+  q: z.string().max(200).optional(),
+  categoryMatch: auditMatchModeSchema.optional(),
+  portfolioMatch: auditMatchModeSchema.optional(),
+  deviceMatch: auditMatchModeSchema.optional(),
+  resultMatch: auditMatchModeSchema.optional(),
   from: z.union([dateSchema, z.literal('')]).optional(),
   to: z.union([dateSchema, z.literal('')]).optional(),
 });

@@ -1,7 +1,7 @@
 import { BASE_URL } from './config.mjs';
-import { button, expect, fill, openSettingsSection, test } from './fixtures.mjs';
+import { button, expect, fill, openSettingsSection, setDeviceInfo, setDevicePin, test } from './fixtures.mjs';
 
-test('current device sets and changes PIN, other devices can only be forgotten', async ({
+test('current device edits info and PIN separately, other devices can only be forgotten', async ({
   page,
   browser,
   user,
@@ -11,37 +11,47 @@ test('current device sets and changes PIN, other devices can only be forgotten',
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
+  await expect(button(page, 'Изменить устройство')).toBeVisible();
   await expect(button(page, 'Установить PIN')).toBeVisible();
   await expect(button(page, 'Изменить PIN')).toHaveCount(0);
   await expect(button(page, 'Забыть устройство')).toBeVisible();
 
-  await button(page, 'Установить PIN').click();
-  await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeVisible();
-  await fill(page, 'name', 'Личный ноутбук');
-  await fill(page, 'pin', '012345');
-  await fill(page, 'repeat', '012345');
-  await fill(page, 'days', '12');
-  await fill(page, 'idleMinutes', '7');
-  await fill(page, 'password', user.password);
-  await button(page, 'Запомнить устройство').click();
-  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+  // Название устройства меняется отдельной формой и не требует PIN.
+  await setDeviceInfo(page, user, { name: 'Личный ноутбук' });
+  await expect(button(page, 'Установить PIN')).toBeVisible();
+  expect(await page.locator('input[name="pin"]').count()).toBe(0);
+
+  await setDevicePin(page, user, '012345');
 
   await openSettingsSection(page, 'Устройства и действия');
   await expect(button(page, 'Установить PIN')).toHaveCount(0);
   await expect(button(page, 'Изменить PIN')).toBeVisible();
+  await expect(button(page, 'Изменить устройство')).toBeVisible();
   await expect(button(page, 'Забыть устройство')).toBeVisible();
-  await button(page, 'Изменить PIN').click();
-  await expect(page.getByRole('heading', { name: 'Изменить PIN', exact: true })).toBeVisible();
+  await button(page, 'Изменить устройство').click();
+  await expect(page.getByRole('heading', { name: 'Изменить устройство', exact: true })).toBeVisible();
   await expect(page.locator('input[name="name"]')).toHaveValue('Личный ноутбук');
-  await expect(page.locator('input[name="idleMinutes"]')).toHaveValue('7');
-  expect([11, 12]).toContain(Number(await page.locator('input[name="days"]').inputValue()));
+  await expect(page.locator('input[name="idleMinutes"]')).toHaveValue('240');
+  await expect(page.locator('input[name="days"]')).toHaveValue('3650');
+  await expect(page.locator('input[name="pin"]')).toHaveCount(0);
   await fill(page, 'name', 'Личный ноутбук 2');
-  await fill(page, 'pin', '654321');
-  await fill(page, 'repeat', '654321');
   await fill(page, 'days', '6');
   await fill(page, 'idleMinutes', '9');
   await fill(page, 'password', user.password);
-  await button(page, 'Запомнить устройство').click();
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
+  await expect(button(page, 'Изменить PIN')).toBeVisible();
+
+  // Смена PIN не трогает название и сроки, а изменение данных не сбрасывает PIN.
+  await button(page, 'Изменить PIN').click();
+  await expect(page.getByRole('heading', { name: 'Изменить PIN', exact: true })).toBeVisible();
+  await expect(page.locator('input[name="name"]')).toHaveCount(0);
+  await expect(page.locator('input[name="days"]')).toHaveCount(0);
+  await expect(page.locator('input[name="idleMinutes"]')).toHaveCount(0);
+  await fill(page, 'pin', '654321');
+  await fill(page, 'repeat', '654321');
+  await fill(page, 'password', user.password);
+  await button(page, 'Сохранить PIN').click();
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 
   // Старый PIN больше не открывает устройство, новый работает.
@@ -105,13 +115,8 @@ test('forgetting the current device ends the session and wipes the local offline
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
-  await button(page, 'Установить PIN').click();
-  await fill(page, 'name', 'Забываемое устройство');
-  await fill(page, 'pin', pin);
-  await fill(page, 'repeat', pin);
-  await fill(page, 'password', user.password);
-  await button(page, 'Запомнить устройство').click();
-  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+  await setDeviceInfo(page, user, { name: 'Забываемое устройство' });
+  await setDevicePin(page, user, pin);
 
   await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Включить офлайн-режим').click();

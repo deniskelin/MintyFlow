@@ -9,6 +9,8 @@ import {
   fill,
   openPicker,
   openSettingsSection,
+  setDeviceInfo,
+  setDevicePin,
   test,
 } from './fixtures.mjs';
 
@@ -16,10 +18,29 @@ const auditPath = (url) => new URL(url).pathname;
 
 async function waitForAudit(page, path, action) {
   const [response] = await Promise.all([
-    page.waitForResponse((response) => response.request().method() === 'GET' && auditPath(response.url()) === path),
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        auditPath(response.url()) === path &&
+        new URL(response.url()).searchParams.get('limit') === '50',
+    ),
     action(),
   ]);
   return new URL(response.url());
+}
+
+async function openFilterPanel(journal) {
+  const panel = journal.page().locator('.journal-filter-panel');
+  await journal.locator('.journal-filters-button').click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+async function expandSection(panel, title) {
+  const section = panel.locator('.journal-filter-section').filter({ hasText: title });
+  const head = section.locator('.journal-filter-section-head');
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  return section;
 }
 
 async function seedOperation(user, portfolio, name = 'Операция для журнала') {
@@ -56,13 +77,8 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
     await button(other, 'Войти').click();
     await expect(other.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
     await openSettingsSection(other, 'Устройства и действия');
-    await button(other, 'Установить PIN').click();
-    await fill(other, 'name', 'Забытый телефон');
-    await fill(other, 'pin', '012345');
-    await fill(other, 'repeat', '012345');
-    await fill(other, 'password', user.password);
-    await button(other, 'Запомнить устройство').click();
-    await expect(other.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+    await setDeviceInfo(other, user, { name: 'Забытый телефон' });
+    await setDevicePin(other, user, '012345');
   } finally {
     await otherContext.close();
   }
@@ -70,13 +86,15 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
   await page.goto('/');
   await openSettingsSection(page, 'Устройства и действия');
   const journal = page.locator('.admin-journal');
-  const deviceFilter = journal.locator('select[name="device"]');
   const forgottenCard = page.locator('.device').filter({ hasText: 'Забытый телефон' });
   await expect(forgottenCard).toBeVisible();
   await expect(journal.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
-  await expect(deviceFilter.locator('option[value=""]')).toHaveText('Все устройства');
-  await expect(deviceFilter.locator('option[value="none"]')).toHaveText('Без устройства');
-  await expect(deviceFilter.locator('optgroup[label="Забытые устройства"]')).toHaveCount(0);
+
+  let panel = await openFilterPanel(journal);
+  let deviceSection = await expandSection(panel, 'Устройство');
+  await expect(deviceSection.locator('input[value="forgotten"]')).toHaveCount(0);
+  await panel.locator('.journal-filter-close').click();
+  await expect(panel).toHaveCount(0);
 
   await forgottenCard.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -87,28 +105,31 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
   await expect(forgottenCard).toHaveCount(0);
   await expect(journal.locator('.admin-event').filter({ hasText: 'Забывание устройства' }).first()).toBeVisible();
 
-  const forgottenGroup = deviceFilter.locator('optgroup[label="Забытые устройства"]');
-  await expect(forgottenGroup).toBeAttached();
-  await expect(forgottenGroup.locator('option[value="forgotten"]')).toHaveText('Все забытые устройства');
-  await expect(
-    forgottenGroup.locator('option', { hasText: 'Забытое устройство · iPhone · Safari' }),
-  ).toBeAttached();
-  await expect(deviceFilter.locator('option', { hasText: 'Забытый телефон' })).toHaveCount(0);
-
-  const forgottenUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption('forgotten'));
+  panel = await openFilterPanel(journal);
+  deviceSection = await expandSection(panel, 'Устройство');
+  await expect(deviceSection.locator('input[value="forgotten"]')).toBeAttached();
+  await deviceSection.locator('input[value="forgotten"]').check();
+  const forgottenUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
   expect(forgottenUrl.searchParams.get('device')).toBe('forgotten');
   expect(forgottenUrl.searchParams.get('page')).toBe('1');
-  await expect(journal.locator('.admin-event').first()).toContainText(
-    'Устройство: Забытое устройство · iPhone · Safari',
-  );
+  await expect(journal.locator('.admin-event').first()).toContainText('Забытое устройство · iPhone · Safari');
   await expect(journal).not.toContainText('Забытый телефон');
 
-  const currentDeviceUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(currentDeviceId));
+  panel = await openFilterPanel(journal);
+  deviceSection = await expandSection(panel, 'Устройство');
+  await deviceSection.locator('.journal-check-all input').check();
+  await deviceSection.locator('input[value="' + currentDeviceId + '"]').check();
+  await expect(deviceSection.locator('input[value="forgotten"]')).not.toBeChecked();
+  const currentDeviceUrl = await waitForAudit(page, '/api/audit', () =>
+    panel.locator('.journal-filter-apply').click(),
+  );
   expect(currentDeviceUrl.searchParams.get('device')).toBe(currentDeviceId);
-  await expect(journal.locator('.admin-event').first()).toContainText('Устройство:');
   await expect(journal.locator('.admin-event').first()).not.toContainText('Забытое устройство');
 
-  const allUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(''));
+  panel = await openFilterPanel(journal);
+  deviceSection = await expandSection(panel, 'Устройство');
+  await deviceSection.locator('.journal-check-all input').check();
+  const allUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
   expect(allUrl.searchParams.has('device')).toBe(false);
   await expect(journal.locator('.admin-event').filter({ hasText: 'Забывание устройства' }).first()).toBeVisible();
 
@@ -125,41 +146,40 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
     await expect(adminPage.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
 
     const adminJournal = adminPage.locator('.admin-journal');
-    const adminDeviceFilter = adminJournal.locator('select[name="device"]');
     const adminPath = '/api/admin/users/' + user.id + '/audit';
     await expect(adminJournal.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
-    await expect(adminJournal.locator('.admin-filters .period-trigger')).toContainText('За всё время');
+    await expect(adminJournal.locator('.journal-toolbar .period-input')).not.toHaveValue('');
     await expect(adminJournal.getByRole('button', { name: 'Найти', exact: true })).toHaveCount(0);
     await expect(adminJournal.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
-    await expect(adminJournal.getByRole('button', { name: 'Сбросить', exact: true })).toBeEnabled();
-    await expect(adminDeviceFilter.locator('option[value=""]')).toHaveText('Все устройства');
-    await expect(adminDeviceFilter.locator('option[value="none"]')).toHaveText('Без устройства');
-    const adminForgottenGroup = adminDeviceFilter.locator('optgroup[label="Забытые устройства"]');
-    await expect(adminForgottenGroup).toBeAttached();
-    await expect(
-      adminForgottenGroup.locator('option', { hasText: 'Забытое устройство · iPhone · Safari' }),
-    ).toBeAttached();
 
+    const adminPanel = await openFilterPanel(adminJournal);
+    const adminDevices = await expandSection(adminPanel, 'Устройство');
+    await expect(adminDevices.locator('input[value="forgotten"]')).toBeAttached();
+    await adminDevices.locator('input[value="forgotten"]').check();
     const adminForgottenUrl = await waitForAudit(adminPage, adminPath, () =>
-      adminDeviceFilter.selectOption('forgotten'),
+      adminPanel.locator('.journal-filter-apply').click(),
     );
     expect(adminForgottenUrl.searchParams.get('device')).toBe('forgotten');
     await expect(adminJournal.locator('.admin-event').first()).toContainText(
-      'Устройство: Забытое устройство · iPhone · Safari',
+      'Забытое устройство · iPhone · Safari',
     );
     await expect(adminJournal).not.toContainText('Забытый телефон');
 
+    const adminPanelAgain = await openFilterPanel(adminJournal);
+    const adminDevicesAgain = await expandSection(adminPanelAgain, 'Устройство');
+    await adminDevicesAgain.locator('.journal-check-all input').check();
+    await adminDevicesAgain.locator('input[value="' + currentDeviceId + '"]').check();
     const adminDeviceUrl = await waitForAudit(adminPage, adminPath, () =>
-      adminDeviceFilter.selectOption(currentDeviceId),
+      adminPanelAgain.locator('.journal-filter-apply').click(),
     );
     expect(adminDeviceUrl.searchParams.get('device')).toBe(currentDeviceId);
-    await expect(adminJournal.locator('.admin-event').first()).toContainText('Устройство:');
+    await expect(adminJournal.locator('.admin-event').first()).not.toContainText('Забытое устройство');
   } finally {
     await adminContext.close();
   }
 });
 
-test('personal journal supports period picker, instant filters, refresh and error recovery', async ({
+test('personal journal supports period field, multi-select filters, search, refresh and error recovery', async ({
   page,
   user,
   portfolio,
@@ -185,26 +205,22 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await page.goto('/');
   await openSettingsSection(page, 'Устройства и действия');
   const journal = page.locator('.admin-journal');
-  const trigger = journal.locator('.admin-filters .period-trigger');
-  const category = journal.locator('select[name="category"]');
-  const portfolioFilter = journal.locator('select[name="portfolio"]');
-  const deviceFilter = journal.locator('select[name="device"]');
+  const trigger = journal.locator('.journal-toolbar .period-trigger');
+  const periodInput = journal.locator('.journal-toolbar .period-input');
+  const searchInput = journal.locator('.journal-search input');
 
   await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
-  await expect(trigger).toContainText('За всё время');
-  await expect(trigger).toHaveAttribute('aria-label', 'Период: За всё время');
+  await expect(periodInput).not.toHaveValue('');
+  await expect(periodInput).toHaveAttribute('aria-label', /^Период:/);
   await expect(journal.getByRole('button', { name: 'Найти', exact: true })).toHaveCount(0);
   await expect(journal.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
   await expect(journal.getByRole('button', { name: 'Обновить', exact: true })).toHaveAttribute(
     'aria-label',
     'Обновить',
   );
-  await expect(journal.getByRole('button', { name: 'Сбросить', exact: true })).toHaveAttribute(
-    'aria-label',
-    'Сбросить',
-  );
+  await expect(journal.locator('.journal-reset-all')).toHaveCount(0);
 
-  // Пресет из режима «Месяцы» применяется по кнопке пикера и сразу перезагружает журнал.
+  // Пресет из режима «Месяцы» применяется кнопкой пикера и синхронизирует текстовое поле периода.
   let picker = await openPicker(page, trigger);
   await expect(picker.getByRole('button', { name: 'За всё время', exact: true })).toBeVisible();
   await picker.getByRole('button', { name: 'Этот месяц', exact: true }).click();
@@ -215,7 +231,7 @@ test('personal journal supports period picker, instant filters, refresh and erro
   expect(monthUrl.searchParams.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
   expect(monthUrl.searchParams.get('to')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(monthUrl.searchParams.get('page')).toBe('1');
-  await expect(trigger).not.toContainText('За всё время');
+  await expect(periodInput).toHaveValue(/\d{4}$/);
   await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
 
   // «За всё время» возвращает диапазон без ограничений дат.
@@ -227,61 +243,91 @@ test('personal journal supports period picker, instant filters, refresh and erro
   );
   expect(allTimeUrl.searchParams.has('from')).toBe(false);
   expect(allTimeUrl.searchParams.has('to')).toBe(false);
-  await expect(trigger).toContainText('За всё время');
 
-  // Явный диапазон дат, отличный от границ «За всё время».
+  // Enter в открытом пикере применяет выбранный период.
+  picker = await openPicker(page, trigger);
+  await picker.getByRole('button', { name: 'Последние 30 дней', exact: true }).click();
+  await expect(picker.locator('.picker-apply')).toBeEnabled();
+  const enterUrl = await waitForAudit(page, '/api/audit', () => page.keyboard.press('Enter'));
+  expect(enterUrl.searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(enterUrl.searchParams.get('to')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(picker).toHaveCount(0);
+
+  // Явный диапазон дат из календаря.
   const nextDay = new Date(eventDate + 'T12:00:00Z');
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const nextDate = nextDay.toISOString().slice(0, 10);
-  const datesUrlPromise = waitForAudit(page, '/api/audit', () =>
+  const pickerDatesUrl = await waitForAudit(page, '/api/audit', () =>
     applyPeriod(page, trigger, eventDate, nextDate, 'dates'),
   );
-  const datesUrl = await datesUrlPromise;
-  expect(datesUrl.searchParams.get('from')).toBe(eventDate);
-  expect(datesUrl.searchParams.get('to')).toBe(nextDate);
-  await expect(trigger).toContainText(eventDate.split('-').reverse().join('.'));
-  await expect(trigger).toContainText(nextDate.split('-').reverse().join('.'));
+  expect(pickerDatesUrl.searchParams.get('from')).toBe(eventDate);
+  expect(pickerDatesUrl.searchParams.get('to')).toBe(nextDate);
+  await expect(periodInput).toHaveValue(
+    eventDate.split('-').reverse().join('.') + ' — ' + nextDate.split('-').reverse().join('.'),
+  );
 
-  // Фильтр устройства показывает подпись устройства у события и «Без устройства» для входа без cookie.
-  await expect(deviceFilter.locator('option[value="none"]')).toBeAttached();
-  const deviceUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(deviceId));
+  // Вставка диапазона из буфера в текстовое поле и применение по Enter.
+  await periodInput.fill('2026-12-10 — 2026-12-11');
+  const pastedUrl = await waitForAudit(page, '/api/audit', () => periodInput.press('Enter'));
+  expect(pastedUrl.searchParams.get('from')).toBe('2026-12-10');
+  expect(pastedUrl.searchParams.get('to')).toBe('2026-12-11');
+  await expect(periodInput).toHaveValue('10.12.2026 — 11.12.2026');
+  await expect(trigger).toHaveAttribute('aria-label', /10\.12\.2026/);
+
+  // Крестик в поле периода сбрасывает явный диапазон.
+  const clearPeriodUrl = await waitForAudit(page, '/api/audit', () => journal.locator('.period-clear').click());
+  expect(clearPeriodUrl.searchParams.has('from')).toBe(false);
+  expect(clearPeriodUrl.searchParams.has('to')).toBe(false);
+  await expect(journal.locator('.period-clear')).toHaveCount(0);
+
+  let panel = await openFilterPanel(journal);
+  const categorySection = panel.locator('.journal-filter-section').filter({ hasText: 'Категория' });
+  await expect(categorySection.locator('.journal-filter-section-head')).toHaveAttribute('aria-expanded', 'true');
+  await categorySection.locator('input[value="operations"]').check();
+  const operationsTotal = (await apiGet(user.api, '/api/audit?category=operations&limit=1')).total;
+  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + operationsTotal);
+  await categorySection.locator('input[value="security"]').check();
+  await expect(panel.locator('.journal-match-toggle')).toBeVisible();
+  await panel.getByRole('button', { name: 'Все выбранные', exact: true }).click();
+  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать 0');
+  await panel.getByRole('button', { name: 'Любой из', exact: true }).click();
+  const anyTotal = (await apiGet(user.api, '/api/audit?category=operations,security&limit=1')).total;
+  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + anyTotal);
+
+  // Сворачиваемый раздел портфеля и мультивыбор.
+  const portfolioSection = panel.locator('.journal-filter-section').filter({ hasText: 'Портфель' });
+  await expect(portfolioSection.locator('.journal-filter-section-head')).toHaveAttribute('aria-expanded', 'false');
+  await portfolioSection.locator('.journal-filter-section-head').click();
+  await expect(portfolioSection.locator('.journal-filter-section-head')).toHaveAttribute('aria-expanded', 'true');
+  await portfolioSection.locator('input[value="' + portfolio.id + '"]').check();
+  const filteredUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
+  expect(filteredUrl.searchParams.get('category')).toBe('operations,security');
+  expect(filteredUrl.searchParams.get('portfolio')).toBe(portfolio.id);
+  expect(filteredUrl.searchParams.get('page')).toBe('1');
+  await expect(journal.locator('.journal-chip')).toHaveCount(3);
+  await expect(journal.locator('.journal-filter-count')).toHaveText('3');
+
+  // Фильтр устройства и подпись устройства у события.
+  panel = await openFilterPanel(journal);
+  const deviceSection = await expandSection(panel, 'Устройство');
+  await expect(deviceSection.locator('input[value="none"]')).toBeAttached();
+  await deviceSection.locator('input[value="' + deviceId + '"]').check();
+  const deviceUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
   expect(deviceUrl.searchParams.get('device')).toBe(deviceId);
   expect(deviceUrl.searchParams.get('page')).toBe('1');
-  await expect(journal.locator('.admin-event').first()).toContainText('Устройство:');
-  await expect(journal.locator('.admin-event').first()).not.toContainText('Устройство: Без устройства');
-
-  const noneUrl = await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption('none'));
-  expect(noneUrl.searchParams.get('device')).toBe('none');
-  expect(noneUrl.searchParams.get('page')).toBe('1');
-  await expect(journal.locator('.admin-event').filter({ hasText: 'Вход в аккаунт' }).first()).toContainText(
-    'Устройство: Без устройства',
-  );
-  await waitForAudit(page, '/api/audit', () => deviceFilter.selectOption(deviceId));
-  await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
-
-  // Категория и портфель применяются сразу, без отдельной кнопки; пустой журнал показывает состояние.
-  const emptyUrl = await waitForAudit(page, '/api/audit', () => category.selectOption('telegram'));
-  expect(emptyUrl.searchParams.get('category')).toBe('telegram');
-  expect(emptyUrl.searchParams.get('from')).toBe(eventDate);
-  expect(emptyUrl.searchParams.get('device')).toBe(deviceId);
-  expect(emptyUrl.searchParams.get('page')).toBe('1');
-  await expect(journal.getByText('Действий пока нет', { exact: true })).toBeVisible();
-
-  const categoryUrl = await waitForAudit(page, '/api/audit', () => category.selectOption('operations'));
-  expect(categoryUrl.searchParams.get('category')).toBe('operations');
-  expect(categoryUrl.searchParams.get('from')).toBe(eventDate);
-  expect(categoryUrl.searchParams.get('device')).toBe(deviceId);
-  expect(categoryUrl.searchParams.get('page')).toBe('1');
   await expect(journal.locator('.admin-event').first()).toContainText('Создание операции');
+  await expect(journal.locator('.admin-event').first()).not.toContainText('Без устройства');
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
 
-  const portfolioUrl = await waitForAudit(page, '/api/audit', () => portfolioFilter.selectOption(portfolio.id));
-  expect(portfolioUrl.searchParams.get('category')).toBe('operations');
-  expect(portfolioUrl.searchParams.get('portfolio')).toBe(portfolio.id);
-  expect(portfolioUrl.searchParams.get('device')).toBe(deviceId);
-  expect(portfolioUrl.searchParams.get('from')).toBe(eventDate);
-  expect(portfolioUrl.searchParams.get('page')).toBe('1');
+  // Поиск по журналу с задержкой и сохранением остальных фильтров.
+  await searchInput.fill('operation.create');
+  const searchUrl = await waitForAudit(page, '/api/audit', () => searchInput.press('Enter'));
+  expect(searchUrl.searchParams.get('q')).toBe('operation.create');
+  expect(searchUrl.searchParams.get('device')).toBe(deviceId);
+  expect(searchUrl.searchParams.get('category')).toBe('operations,security');
+  expect(searchUrl.searchParams.get('page')).toBe('1');
 
-  // Обновление показывает загрузку, сохраняет фильтры и страницу.
+  // Обновление показывает загрузку, сохраняет фильтры и не сдвигает поля.
   let releaseRefresh;
   const refreshGate = new Promise((resolve) => {
     releaseRefresh = resolve;
@@ -291,20 +337,25 @@ test('personal journal supports period picker, instant filters, refresh and erro
     await route.continue();
   };
   await page.route('**/api/audit?*', delayedRoute);
+  const beforeBox = await searchInput.boundingBox();
   const refreshResponse = page.waitForResponse(
-    (response) => response.request().method() === 'GET' && auditPath(response.url()) === '/api/audit',
+    (response) =>
+      response.request().method() === 'GET' &&
+      auditPath(response.url()) === '/api/audit' &&
+      new URL(response.url()).searchParams.get('limit') === '50',
   );
   await journal.getByRole('button', { name: 'Обновить', exact: true }).click();
   const refreshing = journal.getByRole('button', { name: 'Обновление…', exact: true });
   await expect(refreshing).toBeDisabled();
   await expect(refreshing).toHaveAttribute('aria-busy', 'true');
-  await expect(category).toHaveValue('operations');
-  await expect(portfolioFilter).toHaveValue(portfolio.id);
-  await expect(deviceFilter).toHaveValue(deviceId);
+  const duringBox = await searchInput.boundingBox();
+  expect(Math.abs(duringBox.x - beforeBox.x)).toBeLessThan(0.5);
+  expect(Math.abs(duringBox.y - beforeBox.y)).toBeLessThan(0.5);
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
+  await expect(searchInput).toHaveValue('operation.create');
   releaseRefresh();
   const refreshed = await refreshResponse;
-  expect(new URL(refreshed.url()).searchParams.get('category')).toBe('operations');
-  expect(new URL(refreshed.url()).searchParams.get('portfolio')).toBe(portfolio.id);
+  expect(new URL(refreshed.url()).searchParams.get('q')).toBe('operation.create');
   expect(new URL(refreshed.url()).searchParams.get('device')).toBe(deviceId);
   await expect(journal.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled();
   await page.unroute('**/api/audit?*', delayedRoute);
@@ -314,35 +365,53 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await page.route('**/api/audit?*', abortRoute);
   await journal.getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect(journal.getByRole('alert')).toContainText('Не удалось связаться с сервером');
-  await expect(category).toHaveValue('operations');
-  await expect(portfolioFilter).toHaveValue(portfolio.id);
-  await expect(deviceFilter).toHaveValue(deviceId);
-  await expect(trigger).toContainText(eventDate.split('-').reverse().join('.'));
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
+  await expect(searchInput).toHaveValue('operation.create');
+  await expect(periodInput).toHaveValue(/\d{2}\.\d{2}\.\d{4}/);
   await page.unroute('**/api/audit?*', abortRoute);
   await waitForAudit(page, '/api/audit', () =>
     journal.getByRole('button', { name: 'Обновить', exact: true }).click(),
   );
   await expect(journal.getByRole('alert')).toHaveCount(0);
-  await expect(category).toHaveValue('operations');
-  await expect(portfolioFilter).toHaveValue(portfolio.id);
-  await expect(deviceFilter).toHaveValue(deviceId);
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
 
-  // Сброс возвращает значения по умолчанию и перезагружает журнал.
+  // Сброс внутри блока очищает черновик, а внешняя кнопка сбрасывает все фильтры.
+  const searchOnlyTotal = (await apiGet(user.api, '/api/audit?q=operation.create&limit=1')).total;
+  panel = await openFilterPanel(journal);
+  await panel.locator('.journal-filter-reset').click();
+  await expect(panel.locator('.journal-filter-apply')).toHaveText('Показать ' + searchOnlyTotal);
+  await panel.locator('.journal-filter-close').click();
+  await expect(panel).toHaveCount(0);
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
+
   const resetUrl = await waitForAudit(page, '/api/audit', () =>
-    journal.getByRole('button', { name: 'Сбросить', exact: true }).click(),
+    journal.getByRole('button', { name: 'Сбросить фильтры', exact: true }).click(),
   );
   expect(resetUrl.searchParams.has('category')).toBe(false);
   expect(resetUrl.searchParams.has('portfolio')).toBe(false);
   expect(resetUrl.searchParams.has('device')).toBe(false);
   expect(resetUrl.searchParams.has('from')).toBe(false);
   expect(resetUrl.searchParams.has('to')).toBe(false);
+  expect(resetUrl.searchParams.has('q')).toBe(false);
   expect(resetUrl.searchParams.get('page')).toBe('1');
-  await expect(category).toHaveValue('');
-  await expect(portfolioFilter).toHaveValue('');
-  await expect(deviceFilter).toHaveValue('');
-  await expect(trigger).toContainText('За всё время');
+  await expect(journal.locator('.journal-chip')).toHaveCount(0);
+  await expect(searchInput).toHaveValue('');
+  await expect(journal.locator('.journal-filter-count')).toHaveCount(0);
 
-  // Клавиатура и телефон: фокус, Escape и отсутствие переполнения.
+  // Всплывающий выбор периода не уходит за границы невысокого окна.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await trigger.evaluate((node) => node.scrollIntoView({ block: 'end' }));
+  await trigger.click();
+  const viewportPopover = page.locator('.picker-popover');
+  await expect(viewportPopover).toBeVisible();
+  const box = await viewportPopover.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(560 + 1);
+  await expect(viewportPopover.getByRole('button', { name: 'Применить', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewportPopover).toHaveCount(0);
+
+  // Клавиатура и телефон: фокус, Escape, мобильный блок фильтров и отсутствие переполнения.
   await page.setViewportSize({ width: 390, height: 844 });
   await trigger.focus();
   await page.keyboard.press('Enter');
@@ -352,10 +421,15 @@ test('personal journal supports period picker, instant filters, refresh and erro
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   await expect(trigger).toBeFocused();
+  panel = await openFilterPanel(journal);
+  expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect(panel.locator('.journal-filter-apply')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test('administrator journal for a selected user shares the same immediate controls', async ({
+test('administrator journal for a selected user shares the same toolbar and filter panel', async ({
   browser,
   user,
   portfolio,
@@ -377,34 +451,41 @@ test('administrator journal for a selected user shares the same immediate contro
     await expect(page.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
 
     const journal = page.locator('.admin-journal');
-    const trigger = journal.locator('.admin-filters .period-trigger');
-    const category = journal.locator('select[name="category"]');
-    const portfolioFilter = journal.locator('select[name="portfolio"]');
-    const deviceFilter = journal.locator('select[name="device"]');
+    const trigger = journal.locator('.journal-toolbar .period-trigger');
+    const periodInput = journal.locator('.journal-toolbar .period-input');
     const path = '/api/admin/users/' + user.id + '/audit';
 
     await expect(journal.getByText('Журнал действий', { exact: true })).toBeVisible();
-    await expect(trigger).toContainText('За всё время');
+    await expect(periodInput).not.toHaveValue('');
     await expect(journal.getByRole('button', { name: 'Найти', exact: true })).toHaveCount(0);
     await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
-    await expect(portfolioFilter.locator('option', { hasText: portfolio.name }).first()).toBeAttached();
 
-    const categoryUrl = await waitForAudit(page, path, () => category.selectOption('operations'));
+    let panel = await openFilterPanel(journal);
+    const categorySection = panel.locator('.journal-filter-section').filter({ hasText: 'Категория' });
+    await categorySection.locator('input[value="operations"]').check();
+    const categoryUrl = await waitForAudit(page, path, () => panel.locator('.journal-filter-apply').click());
     expect(categoryUrl.searchParams.get('category')).toBe('operations');
     expect(categoryUrl.searchParams.get('page')).toBe('1');
     expect(categoryUrl.searchParams.has('from')).toBe(false);
     await expect(journal.locator('.admin-event').first()).toContainText('Создание операции');
 
-    const portfolioUrl = await waitForAudit(page, path, () => portfolioFilter.selectOption(portfolio.id));
+    panel = await openFilterPanel(journal);
+    const portfolioSection = await expandSection(panel, 'Портфель');
+    await portfolioSection.locator('input[value="' + portfolio.id + '"]').check();
+    const portfolioUrl = await waitForAudit(page, path, () => panel.locator('.journal-filter-apply').click());
     expect(portfolioUrl.searchParams.get('category')).toBe('operations');
     expect(portfolioUrl.searchParams.get('portfolio')).toBe(portfolio.id);
 
-    const deviceUrl = await waitForAudit(page, path, () => deviceFilter.selectOption(deviceId));
+    panel = await openFilterPanel(journal);
+    const deviceSection = await expandSection(panel, 'Устройство');
+    await deviceSection.locator('input[value="' + deviceId + '"]').check();
+    const deviceUrl = await waitForAudit(page, path, () => panel.locator('.journal-filter-apply').click());
     expect(deviceUrl.searchParams.get('device')).toBe(deviceId);
     expect(deviceUrl.searchParams.get('category')).toBe('operations');
     expect(deviceUrl.searchParams.get('portfolio')).toBe(portfolio.id);
     expect(deviceUrl.searchParams.get('page')).toBe('1');
-    await expect(journal.locator('.admin-event').first()).toContainText('Устройство:');
+    await expect(journal.locator('.admin-event').first()).not.toContainText('Без устройства');
+    await expect(journal.locator('.journal-chip')).toHaveCount(3);
 
     let picker = await openPicker(page, trigger);
     await picker.getByRole('button', { name: 'Последние 30 дней', exact: true }).click();
@@ -416,7 +497,7 @@ test('administrator journal for a selected user shares the same immediate contro
     expect(datesUrl.searchParams.get('category')).toBe('operations');
     expect(datesUrl.searchParams.get('portfolio')).toBe(portfolio.id);
     expect(datesUrl.searchParams.get('device')).toBe(deviceId);
-    await expect(trigger).not.toContainText('За всё время');
+    await expect(periodInput).not.toHaveValue('');
 
     picker = await openPicker(page, trigger);
     await picker.getByRole('button', { name: 'За всё время', exact: true }).click();
@@ -425,22 +506,19 @@ test('administrator journal for a selected user shares the same immediate contro
     );
     expect(allTimeUrl.searchParams.has('from')).toBe(false);
     expect(allTimeUrl.searchParams.has('to')).toBe(false);
-    await expect(trigger).toContainText('За всё время');
 
     // Ошибка обновления сохраняет выбранные фильтры и позволяет повторить запрос.
     const abortRoute = (route) => route.abort();
     await page.route('**/api/admin/users/*/audit?*', abortRoute);
     await journal.getByRole('button', { name: 'Обновить', exact: true }).click();
     await expect(journal.getByRole('alert')).toContainText('Не удалось связаться с сервером');
-    await expect(category).toHaveValue('operations');
-    await expect(portfolioFilter).toHaveValue(portfolio.id);
-    await expect(deviceFilter).toHaveValue(deviceId);
+    await expect(journal.locator('.journal-chip')).toHaveCount(3);
     await page.unroute('**/api/admin/users/*/audit?*', abortRoute);
     await waitForAudit(page, path, () => journal.getByRole('button', { name: 'Обновить', exact: true }).click());
     await expect(journal.getByRole('alert')).toHaveCount(0);
 
     const resetUrl = await waitForAudit(page, path, () =>
-      journal.getByRole('button', { name: 'Сбросить', exact: true }).click(),
+      journal.getByRole('button', { name: 'Сбросить фильтры', exact: true }).click(),
     );
     expect(resetUrl.searchParams.has('category')).toBe(false);
     expect(resetUrl.searchParams.has('portfolio')).toBe(false);
@@ -448,10 +526,8 @@ test('administrator journal for a selected user shares the same immediate contro
     expect(resetUrl.searchParams.has('from')).toBe(false);
     expect(resetUrl.searchParams.has('to')).toBe(false);
     expect(resetUrl.searchParams.get('page')).toBe('1');
-    await expect(category).toHaveValue('');
-    await expect(portfolioFilter).toHaveValue('');
-    await expect(deviceFilter).toHaveValue('');
-    await expect(trigger).toContainText('За всё время');
+    await expect(journal.locator('.journal-chip')).toHaveCount(0);
+    await expect(journal.locator('.journal-filter-count')).toHaveCount(0);
   } finally {
     await adminContext.close();
   }
@@ -508,7 +584,8 @@ test('journal pagination keeps the page on refresh and clamps to the last availa
     (response) =>
       response.request().method() === 'GET' &&
       auditPath(response.url()) === '/api/audit' &&
-      new URL(response.url()).searchParams.get('page') === '1',
+      new URL(response.url()).searchParams.get('page') === '1' &&
+      new URL(response.url()).searchParams.get('limit') === '50',
   );
   await journal.getByRole('button', { name: 'Обновить', exact: true }).click();
   await clampedPageResponse;

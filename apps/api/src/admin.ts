@@ -76,25 +76,70 @@ function dateRange(from?: string, to?: string) {
   return result;
 }
 
-function auditScopeFilters(category?: string, portfolio?: string): Prisma.AuditEventWhereInput[] {
-  const filters: Prisma.AuditEventWhereInput[] = [];
-  if (category && category !== 'ALL') {
-    if (!categories.some((item) => item === category)) throw new BadRequestException();
-    filters.push({ category });
-  }
-  if (portfolio) {
-    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(portfolio)) throw new BadRequestException();
-    filters.push({ portfolioIds: { has: portfolio } });
-  }
-  return filters;
+function auditList(value?: string) {
+  if (!value) return [];
+  return [
+    ...new Set(
+      value
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
-function auditDeviceFilter(device?: string): Prisma.AuditEventWhereInput | null {
-  if (!device) return null;
-  if (device === 'none') return { deviceId: null };
-  if (device === 'forgotten') return { device: { is: { forgottenAt: { not: null } } } };
-  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(device)) throw new BadRequestException();
-  return { deviceId: device.toLowerCase() };
+function auditMatch(value: string | undefined): 'any' | 'all' {
+  if (!value) return 'any';
+  if (value === 'any' || value === 'all') return value;
+  throw new BadRequestException();
+}
+
+function auditGroup(
+  values: string[],
+  match: 'any' | 'all',
+  clause: (value: string) => Prisma.AuditEventWhereInput,
+): Prisma.AuditEventWhereInput | null {
+  if (!values.length) return null;
+  const clauses = values.map(clause);
+  if (clauses.length === 1) return clauses[0]!;
+  return match === 'all' ? { AND: clauses } : { OR: clauses };
+}
+
+function auditDeviceClause(value: string): Prisma.AuditEventWhereInput {
+  if (value === 'none') return { deviceId: null };
+  if (value === 'forgotten') return { device: { is: { forgottenAt: { not: null } } } };
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)) throw new BadRequestException();
+  return { deviceId: value.toLowerCase() };
+}
+
+function auditCategoryClause(value: string): Prisma.AuditEventWhereInput {
+  if (!categories.some((item) => item === value)) throw new BadRequestException();
+  return { category: value };
+}
+
+function auditPortfolioClause(value: string): Prisma.AuditEventWhereInput {
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)) throw new BadRequestException();
+  return { portfolioIds: { has: value.toLowerCase() } };
+}
+
+function auditResultClause(value: string): Prisma.AuditEventWhereInput {
+  if (value !== 'SUCCESS' && value !== 'FAILED' && value !== 'DENIED') throw new BadRequestException();
+  return { result: value };
+}
+
+function auditSearchFilter(q: string): Prisma.AuditEventWhereInput | null {
+  if (!q) return null;
+  if (q.length > 200) throw new BadRequestException();
+  return {
+    OR: [
+      { action: { contains: q, mode: 'insensitive' } },
+      { category: { contains: q, mode: 'insensitive' } },
+      { entityId: { contains: q, mode: 'insensitive' } },
+      { ip: { contains: q, mode: 'insensitive' } },
+      { userAgent: { contains: q, mode: 'insensitive' } },
+      { device: { is: { name: { contains: q, mode: 'insensitive' } } } },
+    ],
+  };
 }
 
 function utcDate(date: Date) {
@@ -109,15 +154,44 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
   const category = typeof query.category === 'string' ? query.category : undefined;
   const portfolio = typeof query.portfolio === 'string' ? query.portfolio : undefined;
   const device = typeof query.device === 'string' ? query.device : undefined;
+  const result = typeof query.result === 'string' ? query.result : undefined;
+  const q = typeof query.q === 'string' ? query.q.trim() : '';
+  const categoryWhere = auditGroup(
+    auditList(category),
+    auditMatch(typeof query.categoryMatch === 'string' ? query.categoryMatch : undefined),
+    auditCategoryClause,
+  );
+  const portfolioWhere = auditGroup(
+    auditList(portfolio),
+    auditMatch(typeof query.portfolioMatch === 'string' ? query.portfolioMatch : undefined),
+    auditPortfolioClause,
+  );
+  const resultWhere = auditGroup(
+    auditList(result),
+    auditMatch(typeof query.resultMatch === 'string' ? query.resultMatch : undefined),
+    auditResultClause,
+  );
+  const deviceWhere = auditGroup(
+    auditList(device),
+    auditMatch(typeof query.deviceMatch === 'string' ? query.deviceMatch : undefined),
+    auditDeviceClause,
+  );
+  const searchWhere = auditSearchFilter(q);
   const dates = dateRange(
     typeof query.from === 'string' ? query.from : undefined,
     typeof query.to === 'string' ? query.to : undefined,
   );
   const baseWhere: Prisma.AuditEventWhereInput = {
-    AND: [{ OR: [{ actorId: ownerId }, { targetUserId: ownerId }] }, ...auditScopeFilters(category, portfolio)],
+    AND: [
+      { OR: [{ actorId: ownerId }, { targetUserId: ownerId }] },
+      ...(categoryWhere ? [categoryWhere] : []),
+      ...(portfolioWhere ? [portfolioWhere] : []),
+      ...(resultWhere ? [resultWhere] : []),
+    ],
   };
-  const deviceWhere = auditDeviceFilter(device);
-  const scopeWhere: Prisma.AuditEventWhereInput = deviceWhere ? { AND: [baseWhere, deviceWhere] } : baseWhere;
+  const scopeWhere: Prisma.AuditEventWhereInput = {
+    AND: [baseWhere, ...(searchWhere ? [searchWhere] : []), ...(deviceWhere ? [deviceWhere] : [])],
+  };
   const where: Prisma.AuditEventWhereInput = {
     AND: [scopeWhere, ...(dates.gte || dates.lte ? [{ createdAt: dates }] : [])],
   };
@@ -137,7 +211,9 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
     }),
     db.auditEvent.groupBy({
       by: ['deviceId'],
-      where: { AND: [baseWhere, { deviceId: { not: null } }] },
+      where: {
+        AND: [baseWhere, ...(searchWhere ? [searchWhere] : []), { deviceId: { not: null } }],
+      },
     }),
   ]);
   const deviceIds = deviceGroups.flatMap((item) => (item.deviceId ? [item.deviceId] : []));
@@ -184,19 +260,44 @@ export class AuditController {
     @Query('category') category?: string,
     @Query('portfolio') portfolio?: string,
     @Query('device') device?: string,
+    @Query('result') result?: string,
+    @Query('q') q?: string,
+    @Query('categoryMatch') categoryMatch?: string,
+    @Query('portfolioMatch') portfolioMatch?: string,
+    @Query('deviceMatch') deviceMatch?: string,
+    @Query('resultMatch') resultMatch?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
     const { userId } = await this.access.require(cookie);
-    const [result, portfolios] = await Promise.all([
-      auditPage(this.db, userId, { page, limit, category, portfolio, device, from, to }, userId),
+    const [resultPage, portfolios] = await Promise.all([
+      auditPage(
+        this.db,
+        userId,
+        {
+          page,
+          limit,
+          category,
+          portfolio,
+          device,
+          result,
+          q,
+          categoryMatch,
+          portfolioMatch,
+          deviceMatch,
+          resultMatch,
+          from,
+          to,
+        },
+        userId,
+      ),
       this.db.portfolio.findMany({
         where: { OR: [{ ownerId: userId }, { members: { some: { userId } } }], purgeAt: null },
         select: { id: true, name: true, archived: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
     ]);
-    return { ...result, portfolios };
+    return { ...resultPage, portfolios };
   }
 }
 
@@ -469,13 +570,33 @@ export class AdminPanelController {
     @Query('category') category?: string,
     @Query('portfolio') portfolio?: string,
     @Query('device') device?: string,
+    @Query('result') result?: string,
+    @Query('q') q?: string,
+    @Query('categoryMatch') categoryMatch?: string,
+    @Query('portfolioMatch') portfolioMatch?: string,
+    @Query('deviceMatch') deviceMatch?: string,
+    @Query('resultMatch') resultMatch?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
     await this.requireAdmin(cookie);
     const exists = await this.db.user.count({ where: { id } });
     if (!exists) throw new NotFoundException();
-    return auditPage(this.db, id, { page, limit, category, portfolio, device, from, to });
+    return auditPage(this.db, id, {
+      page,
+      limit,
+      category,
+      portfolio,
+      device,
+      result,
+      q,
+      categoryMatch,
+      portfolioMatch,
+      deviceMatch,
+      resultMatch,
+      from,
+      to,
+    });
   }
 
   @Post('users/:id/block')

@@ -91,6 +91,7 @@ export function JournalToolbar({ journal }: { journal: JournalController }) {
           <SearchIcon />
           <span className="visually-hidden">{ru.adminPanel.searchJournal}</span>
           <input
+            className="journal-control"
             type="search"
             value={searchText}
             placeholder={ru.adminPanel.searchJournalPlaceholder}
@@ -106,8 +107,9 @@ export function JournalToolbar({ journal }: { journal: JournalController }) {
         <button
           ref={filterButtonRef}
           type="button"
-          className="secondary journal-filters-button"
+          className="journal-button journal-button-secondary journal-filters-button"
           aria-expanded={panelOpen}
+          aria-controls="journal-filters-panel"
           aria-haspopup="dialog"
           onClick={journal.toggleFilters}
         >
@@ -117,13 +119,13 @@ export function JournalToolbar({ journal }: { journal: JournalController }) {
         </button>
         <button
           type="button"
-          className="secondary journal-refresh"
+          className="journal-button journal-button-secondary journal-refresh"
           disabled={busy}
           aria-busy={busy}
           aria-label={busy ? ru.adminPanel.refreshing : ru.adminPanel.refresh}
           onClick={() => void journal.load(data?.page ?? 1, filters)}
         >
-          {busy && <span className="journal-spinner" aria-hidden="true" />}
+          <span className="journal-spinner" aria-hidden="true" />
           <span>{ru.adminPanel.refresh}</span>
         </button>
       </div>

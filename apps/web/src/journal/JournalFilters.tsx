@@ -1,9 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from 'react';
 import type { AuditDevice, AuditPortfolio } from '../contracts';
-import { auditDeviceLabel, splitAuditDevices, type AuditFilterState, type AuditMatchMode } from '../audit-journal';
+import {
+  auditDeviceLabel,
+  normalizeAuditFilters,
+  splitAuditDevices,
+  type AuditFilterState,
+  type AuditMatchMode,
+} from '../audit-journal';
 import { ru } from '../ru';
+import { shortId } from './labels';
 import type { JournalController } from './useJournal';
 import './journal-filters.css';
+
+const panelId = 'journal-filters-panel';
 
 type ListKey = 'categories' | 'portfolios' | 'devices' | 'results';
 type MatchKey = 'categoryMatch' | 'portfolioMatch' | 'deviceMatch' | 'resultMatch';
@@ -119,13 +135,14 @@ export function JournalFilters({ journal }: { journal: JournalController }) {
       open={journal.panelOpen}
       anchorRef={journal.filterButtonRef}
       filters={journal.draft}
-      onChange={journal.setDraft}
+      onChange={(next) => journal.setDraft(normalizeAuditFilters(next))}
       onApply={journal.applyDraft}
       onReset={journal.resetDraftSelection}
       onClose={journal.closeFilters}
       portfolios={journal.portfolios}
       devices={journal.devices}
       previewTotal={journal.previewTotal}
+      previewBusy={journal.previewBusy}
     />
   );
 }
@@ -141,6 +158,7 @@ export function AuditFilterPanel({
   portfolios,
   devices,
   previewTotal,
+  previewBusy = false,
 }: {
   open: boolean;
   anchorRef: RefObject<HTMLButtonElement | null>;
@@ -152,8 +170,11 @@ export function AuditFilterPanel({
   portfolios: AuditPortfolio[];
   devices: AuditDevice[];
   previewTotal: number | undefined;
+  previewBusy?: boolean | undefined;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const [pos, setPos] = useState<{
     top?: number;
     bottom?: number;
@@ -168,6 +189,56 @@ export function AuditFilterPanel({
     result: false,
   });
   const [search, setSearch] = useState('');
+
+  const change = (next: AuditFilterState) => {
+    onChange(normalizeAuditFilters(next));
+  };
+
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      const frame = requestAnimationFrame(() => closeButtonRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
+    }
+    if (wasOpen.current) {
+      wasOpen.current = false;
+      anchorRef.current?.focus();
+    }
+  }, [open, anchorRef]);
+
+  const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const items = Array.from(
+      panel.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.tabIndex >= 0 && element.offsetParent !== null);
+    if (!items.length) {
+      event.preventDefault();
+      panel.focus();
+      return;
+    }
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const activeElement = document.activeElement;
+    if (event.shiftKey) {
+      if (activeElement === first || !panel.contains(activeElement)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (activeElement === last || !panel.contains(activeElement)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   useLayoutEffect(() => {
     if (!open || window.innerWidth <= 720) {
@@ -248,11 +319,16 @@ export function AuditFilterPanel({
     other: ru.auditUi.deviceOther,
   };
   const { active: activeDevices, forgotten: forgottenDevices } = splitAuditDevices(devices);
+  const knownDeviceIds = new Set([...activeDevices, ...forgottenDevices].map((device) => device.id));
+  const missingDevices = filters.devices.filter(
+    (value) => value !== 'none' && value !== 'forgotten' && !knownDeviceIds.has(value),
+  );
   const options: Record<ListKey, Option[]> = {
     categories: Object.entries(ru.auditUi.categories).map(([value, label]) => ({ value, label })),
     portfolios: portfolios.map((portfolio) => ({ value: portfolio.id, label: portfolio.name })),
     devices: [
       ...activeDevices.map((device) => ({ value: device.id, label: auditDeviceLabel(device, deviceLabels) })),
+      ...missingDevices.map((value) => ({ value, label: shortId(value) })),
       { value: 'none', label: ru.adminPanel.noDevice },
       ...(forgottenDevices.length
         ? [
@@ -276,11 +352,11 @@ export function AuditFilterPanel({
   const toggle = (key: ListKey, value: string) => {
     const list = filters[key];
     const next = list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
-    onChange({ ...filters, [key]: next });
+    change({ ...filters, [key]: next });
   };
 
   const updateMatch = (key: MatchKey, value: AuditMatchMode) => {
-    onChange({ ...filters, [key]: value });
+    change({ ...filters, [key]: value });
   };
 
   return (
@@ -293,12 +369,15 @@ export function AuditFilterPanel({
         onClick={onClose}
       />
       <div
+        id={panelId}
         ref={panelRef}
         className="journal-filter-panel"
         data-testid="journal-filters-panel"
         role="dialog"
         aria-modal="false"
         aria-label={ru.adminPanel.filters}
+        tabIndex={-1}
+        onKeyDown={onPanelKeyDown}
         style={
           pos
             ? {
@@ -313,7 +392,13 @@ export function AuditFilterPanel({
       >
         <div className="journal-filter-panel-head">
           <strong>{ru.adminPanel.filtersButton}</strong>
-          <button type="button" className="plain journal-filter-close" aria-label={ru.close} onClick={onClose}>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="plain journal-filter-close"
+            aria-label={ru.close}
+            onClick={onClose}
+          >
             ×
           </button>
         </div>
@@ -360,9 +445,9 @@ export function AuditFilterPanel({
                       selected={list}
                       allLabel={config.all}
                       onToggle={(value) => toggle(config.list, value)}
-                      onClear={() => onChange({ ...filters, [config.list]: [] })}
+                      onClear={() => change({ ...filters, [config.list]: [] })}
                     />
-                    {list.length > 1 && (
+                    {key === 'portfolio' && list.length > 1 && (
                       <MatchToggle
                         value={filters[config.match]}
                         onChange={(value) => updateMatch(config.match, value)}
@@ -379,14 +464,24 @@ export function AuditFilterPanel({
           })}
         </div>
         <div className="journal-filter-panel-foot">
-          <span className="journal-filter-summary">
-            {ru.adminPanel.found}: {previewTotal ?? 0}
+          <span className="journal-filter-summary" aria-busy={previewBusy || undefined}>
+            {ru.adminPanel.found}: {previewBusy ? '…' : (previewTotal ?? 0)}
+            {previewBusy && <span className="journal-spinner journal-preview-spinner" aria-hidden="true" />}
           </span>
           <div className="journal-filter-panel-actions">
-            <button type="button" className="secondary journal-filter-reset" onClick={onReset}>
+            <button
+              type="button"
+              className="journal-button journal-button-secondary journal-filter-reset"
+              onClick={onReset}
+            >
               {ru.adminPanel.reset}
             </button>
-            <button type="button" className="journal-filter-apply" onClick={onApply}>
+            <button
+              type="button"
+              className="journal-button journal-button-primary journal-filter-apply"
+              aria-busy={previewBusy || undefined}
+              onClick={onApply}
+            >
               {ru.adminPanel.show} {previewTotal ?? 0}
             </button>
           </div>

@@ -7,9 +7,10 @@ import {
   clearAuditSelection,
   defaultAuditFilters,
   hasAuditFilters,
+  normalizeAuditFilters,
   type AuditFilterState,
 } from '../audit-journal';
-import { auditOwnResponseSchema, auditPageSchema, type AuditOwnResponse } from '../contracts';
+import { auditOwnResponseSchema, auditPageSchema, type AuditOwnResponse, type AuditRange } from '../contracts';
 import type { ResponseSchema } from '../api';
 import { ru } from '../ru';
 import { today } from '../timezone';
@@ -35,6 +36,7 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
   const [panelOpen, setPanelOpen] = useState(false);
   const [draft, setDraft] = useState<AuditFilterState>(defaultAuditFilters);
   const [previewTotal, setPreviewTotal] = useState<number>();
+  const [previewBusy, setPreviewBusy] = useState(false);
   const requestRef = useRef(0);
   const previewRef = useRef(0);
   const searchTimer = useRef<number | undefined>(undefined);
@@ -96,17 +98,20 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
   const previewKey = panelOpen ? JSON.stringify({ ...draft, q: filters.q, period: filters.period }) : '';
   useEffect(() => {
     if (!panelOpen) return;
-    const previewFilters = { ...draft, q: filters.q, period: filters.period };
+    const previewFilters = normalizeAuditFilters({ ...draft, q: filters.q, period: filters.period });
     const ticket = ++previewRef.current;
+    setPreviewBusy(true);
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           const result = await fetchAudit(1, previewFilters, 1);
           if (ticket !== previewRef.current) return;
           setPreviewTotal(result.total);
+          setPreviewBusy(false);
         } catch {
           if (ticket !== previewRef.current) return;
           setPreviewTotal(data?.total ?? 0);
+          setPreviewBusy(false);
         }
       })();
     }, 120);
@@ -115,50 +120,65 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
 
   function updateFilters(next: AuditFilterState) {
     window.clearTimeout(searchTimer.current);
-    setFilters(next);
-    void load(1, next);
+    const normalized = normalizeAuditFilters(next);
+    filtersRef.current = normalized;
+    setFilters(normalized);
+    void load(1, normalized);
   }
 
   function resetFilters() {
     window.clearTimeout(searchTimer.current);
+    previewRef.current += 1;
     const next = { ...defaultAuditFilters };
+    filtersRef.current = next;
     setFilters(next);
     setSearchText('');
     setDraft(next);
+    setPreviewBusy(false);
+    setPreviewTotal(undefined);
     setPanelOpen(false);
     void load(1, next);
   }
 
   function changeSearch(value: string) {
     setSearchText(value);
-    const next = { ...filtersRef.current, q: value };
+    const q = value.trim();
+    const next = normalizeAuditFilters({ ...filtersRef.current, q });
+    filtersRef.current = next;
     setFilters(next);
     window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
-      void load(1, { ...filtersRef.current, q: value.trim() });
+      void load(1, { ...filtersRef.current, q });
     }, 300);
   }
 
   function submitSearch() {
     window.clearTimeout(searchTimer.current);
-    const next = { ...filtersRef.current, q: searchText.trim() };
+    const q = searchText.trim();
+    setSearchText(q);
+    const next = normalizeAuditFilters({ ...filtersRef.current, q });
+    filtersRef.current = next;
     setFilters(next);
     void load(1, next);
   }
 
   function openFilters() {
-    setDraft(filters);
+    setDraft(normalizeAuditFilters(filters));
     setPreviewTotal(data?.total);
+    setPreviewBusy(true);
     setPanelOpen(true);
   }
 
   function closeFilters() {
     previewRef.current += 1;
+    setPreviewBusy(false);
     setPanelOpen(false);
   }
 
   function applyDraft() {
-    const next = { ...draft, q: filters.q, period: filters.period };
+    previewRef.current += 1;
+    const next = normalizeAuditFilters({ ...draft, q: filters.q, period: filters.period });
+    setPreviewBusy(false);
     setPanelOpen(false);
     updateFilters(next);
   }
@@ -172,7 +192,9 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
     else openFilters();
   }
 
-  const allTime = allTimeRange(data?.availableRange, today());
+  const fullRange =
+    (data as (JournalData & { fullRange?: AuditRange | null }) | undefined)?.fullRange ?? data?.availableRange;
+  const allTime = allTimeRange(fullRange, today());
   const periodValue = filters.period ?? allTime;
   const devices = data?.devices ?? [];
   const views = toJournalEventViews(data?.events ?? [], { userId, portfolios, devices });
@@ -189,6 +211,7 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
     panelOpen,
     draft,
     previewTotal,
+    previewBusy,
     filterButtonRef,
     allTime,
     periodValue,

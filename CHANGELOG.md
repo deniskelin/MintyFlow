@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/deniskelin/MintyFlow/compare/v2.3.0...v2.3.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ops:** переключать прогретые версии, проверять откат и восстановление, стабилизировать Docker и очистку worktree ([#307](https://github.com/deniskelin/MintyFlow/issues/307)) ([1a8b6fb](https://github.com/deniskelin/MintyFlow/commit/1a8b6fbd3fe56735e6c653775605165c280f8c0d))
+
 ## [2.3.0](https://github.com/deniskelin/MintyFlow/compare/v2.2.1...v2.3.0) (2026-12-21)
 
 

@@ -34,7 +34,6 @@ services:
     profiles: [telegram]
     command: ["node", "apps/api/dist/bot/main.js"]
     restart: on-failure
-    stop_grace_period: 45s
     depends_on:
       api:
         condition: service_healthy
@@ -51,8 +50,6 @@ services:
       - telegram-state:/state
     networks: [app]
   web:
-    # В корневом проекте этот контейнер остаётся входным Caddy.
-    # slot.yaml снимает публикацию портов и доступ к сертификатам у слотов.
     image: ${WEB_IMAGE:?}
     restart: unless-stopped
     command: ["caddy", "run", "--config", "/etc/caddy/https.Caddyfile", "--adapter", "caddyfile"]

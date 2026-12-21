@@ -1,5 +1,7 @@
 # Применяется и к архивным релизам, где web сам публиковал HTTPS.
 services:
+  telegram:
+    stop_grace_period: 45s
   web:
     ports: !reset []
     volumes: !reset []

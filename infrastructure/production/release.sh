@@ -69,7 +69,7 @@ fingerprint() {
   local image
   image=$(migration_image "$1") || return 1
   docker run --pull never --rm --network none --entrypoint sh "$image" \
-    -ec 'sha256sum prisma/schema.prisma prisma/migrations/*/migration.sql' | sha256sum
+    -ec 'sha256sum prisma/schema.prisma prisma/migrations/migration_lock.toml prisma/migrations/*/migration.sql' | sha256sum
 }
 
 slot_command() {

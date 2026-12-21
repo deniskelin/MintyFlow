@@ -4,7 +4,7 @@ set -euo pipefail
 export COMPOSE_PROJECT_NAME=p0-switch
 export EDGE_PROJECT=$COMPOSE_PROJECT_NAME
 work=$(mktemp -d)
-cp infrastructure/production/{activate.sh,release.sh,bootstrap.cjs,compose.yaml,slot.yaml} "$work/"
+cp infrastructure/production/* "$work/"
 cd "$work"
 unset COMPOSE_FILE
 [[ -z $(docker ps -aq --filter 'name=^/p0-switch-db$') ]]
@@ -121,7 +121,24 @@ mv active-slot saved-slot
 expect_failure activate.sh --rollback previous.env
 mv saved-slot active-slot
 live 1.0.1
-bash activate.sh --rollback previous.env
+# Проверяем реальный протокол под deploy.lock. Тестовые образы имеют локальные
+# имена, проверку ссылок GHCR отдельно выполняет rollback.test.sh.
+sed -i 's|^cd /opt/mintyflow-production$|cd .|;s/COMPOSE_PROJECT_NAME=mintyflow-production/COMPOSE_PROJECT_NAME=p0-switch/' deploy.sh
+grep -qx 'cd .' deploy.sh
+grep -qx 'export COMPOSE_FILE=compose.yaml COMPOSE_PROJECT_NAME=p0-switch' deploy.sh
+sed -i '/^    \[\[ \$ref == "ghcr.io/c\    [[ -n "$ref" ]]' rollback.sh
+grep -Fq '[[ -n "$ref" ]]' rollback.sh
+nonce=$(openssl rand -hex 32)
+bundle=$(bash bundle.sh)
+{
+  printf '%s\n' v1.0.1 "$bundle" "$nonce"
+  sha256sum current.env previous.env
+} > rollback.pending
+restore() {
+  printf '%s\n' rollback v1.0.1 "$bundle" "$nonce" | bash deploy.sh
+}
+restore
+if restore; then echo 'Repeated rollback allowed' >&2; exit 1; fi
 live 1.0.0
 cmp previous.env candidate.env
 bash activate.sh candidate.env

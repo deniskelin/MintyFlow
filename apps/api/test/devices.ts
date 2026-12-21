@@ -14,6 +14,7 @@ import {
   sessionSchema,
   telegramLinkTokenSchema,
   trustedSessionSchema,
+  updateDeviceResponseSchema,
 } from '@mintyflow/contracts';
 import { api, internalOrigin, json, jsonObject, origin } from './http';
 
@@ -582,6 +583,105 @@ export function deviceTests(adminCookie: () => string) {
     ).toBe(200);
   });
 
+  test('device info updates separately from PIN and keeps trust terms when PIN changes', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.45');
+    let cookies = cookieMap(registered);
+    const device = (await devices(cookieHeader(cookies), windowsChrome)).devices[0]!;
+
+    const renameOnly = await call('/api/auth/devices/update', {
+      method: 'POST',
+      body: { password, name: 'Ноутбук до PIN' },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(renameOnly.status).toBe(200);
+    const renamedState = await json(renameOnly.clone(), updateDeviceResponseSchema);
+    expect(renamedState).toMatchObject({ trustedUntil: null, idleMinutes: DEFAULT_DEVICE_IDLE_MINUTES });
+    expect((await devices(cookieHeader(cookies), windowsChrome)).devices[0]).toMatchObject({
+      id: device.id,
+      name: 'Ноутбук до PIN',
+      hasPin: false,
+      trusted: false,
+    });
+
+    const firstTrust = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Ноутбук', pin: '111111', days: 30, idleMinutes: 15 },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(firstTrust.status).toBe(200);
+    cookies = cookieMap(firstTrust, cookies);
+
+    const update = await call('/api/auth/devices/update', {
+      method: 'POST',
+      body: { password, name: 'Ноутбук 2', days: 10, idleMinutes: 20 },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(update.status).toBe(200);
+    const updated = await json(update.clone(), updateDeviceResponseSchema);
+    expect(updated.idleMinutes).toBe(20);
+    expect(Math.round((Date.parse(updated.trustedUntil!) - Date.now()) / 86400000)).toBe(10);
+    expect((await devices(cookieHeader(cookies), windowsChrome)).devices[0]).toMatchObject({
+      name: 'Ноутбук 2',
+      hasPin: true,
+      trusted: true,
+      idleMinutes: 20,
+      trustedUntil: updated.trustedUntil,
+    });
+    expect(
+      (
+        await call('/api/auth/devices/update', {
+          method: 'POST',
+          body: { password: 'wrong-password', name: 'Чужое имя' },
+          cookie: cookieHeader(cookies),
+        })
+      ).status,
+    ).toBe(401);
+
+    const changePin = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Ноутбук 2', pin: '222222' },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(changePin.status).toBe(200);
+    cookies = cookieMap(changePin, cookies);
+    const changed = await json(changePin.clone(), trustedSessionSchema);
+    expect(changed.idleMinutes).toBe(20);
+    expect(changed.trustedUntil).toBe(updated.trustedUntil);
+
+    const lock = await call('/api/auth/devices/lock', {
+      method: 'POST',
+      body: {},
+      cookie: cookieHeader(cookies),
+    });
+    expect(lock.status).toBe(204);
+    cookies = cookieMap(lock, cookies);
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '111111' },
+          cookie: cookieHeader(cookies),
+        })
+      ).status,
+    ).toBe(401);
+    const unlock = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '222222' },
+      cookie: cookieHeader(cookies),
+    });
+    expect(unlock.status).toBe(200);
+    cookies = cookieMap(unlock, cookies);
+
+    const audit = await ownAudit(cookieHeader(cookies), '?category=security');
+    expect(audit.events.some((event) => event.action === 'security.device.update')).toBe(true);
+    expect(email).toBeTruthy();
+  });
+
   test('forgetting any device clears sessions and trust; current forget also clears cookies', async () => {
     const admin = adminCookie();
     const { email, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.50');
@@ -999,6 +1099,37 @@ export function deviceTests(adminCookie: () => string) {
       (await fetch(origin + '/api/audit?device=' + randomUUID(), { headers: { cookie: cookieHeader(cookiesA) } }))
         .status,
     ).toBe(200);
+
+    const multiCategories = await ownAudit(
+      cookieHeader(cookiesA),
+      '?category=operations,security&categoryMatch=any&limit=100',
+    );
+    expect(multiCategories.events.length).toBeGreaterThan(0);
+    expect(
+      multiCategories.events.every((event) => event.category === 'operations' || event.category === 'security'),
+    ).toBe(true);
+    const allCategories = await ownAudit(cookieHeader(cookiesA), '?category=operations,security&categoryMatch=all');
+    expect(allCategories.events).toHaveLength(0);
+    const multiDevices = await ownAudit(cookieHeader(cookiesA), '?device=' + deviceA + ',none&limit=100');
+    expect(multiDevices.events.some((event) => event.deviceId === deviceA)).toBe(true);
+    expect(multiDevices.events.some((event) => event.deviceId === null)).toBe(true);
+    const failedResults = await ownAudit(cookieHeader(cookiesA), '?result=FAILED&limit=100');
+    expect(failedResults.events.length).toBeGreaterThan(0);
+    expect(failedResults.events.every((event) => event.result === 'FAILED')).toBe(true);
+    const searched = await ownAudit(cookieHeader(cookiesA), '?q=operation.create&limit=100');
+    expect(searched.events.length).toBeGreaterThan(0);
+    expect(searched.events.every((event) => event.action === 'operation.create')).toBe(true);
+    for (const query of [
+      'category=operations,bad',
+      'device=bad,none',
+      'result=FAILED,OTHER',
+      'categoryMatch=maybe',
+    ]) {
+      expect(
+        (await fetch(origin + '/api/audit?' + query, { headers: { origin, cookie: cookieHeader(cookiesA) } }))
+          .status,
+      ).toBe(400);
+    }
 
     // Забывание устройства сохраняет привязку старых событий и обезличивает подпись.
     const revokeB = await call('/api/auth/devices/revoke', {

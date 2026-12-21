@@ -19,6 +19,7 @@ import {
   monthEnd,
   monthIndex,
   monthStart,
+  parsePeriodText,
   presetRange,
   withinLimit,
   yearRange,
@@ -31,7 +32,7 @@ import './date-picker.css';
 const appToday = () => currentDate();
 
 type Align = 'left' | 'right';
-type PickerPos = { top?: number; bottom?: number; left: number; width: number };
+type PickerPos = { top?: number; bottom?: number; left: number; width: number; maxHeight: number };
 
 function CalendarIcon() {
   return (
@@ -62,18 +63,51 @@ function usePicker(open: boolean, setOpen: (open: boolean) => void, align: Align
       setPos(undefined);
       return;
     }
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = Math.min(376, window.innerWidth - 24);
-    let left = align === 'right' ? rect.right - width : rect.left;
-    left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    if (spaceBelow < 360 && spaceAbove > spaceBelow) {
-      setPos({ bottom: window.innerHeight - rect.top + 6, left, width });
-    } else {
-      setPos({ top: rect.bottom + 6, left, width });
-    }
+    let frame = 0;
+    const place = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const margin = 12;
+      const gap = 6;
+      const width = Math.min(376, window.innerWidth - 24);
+      let left = align === 'right' ? rect.right - width : rect.left;
+      left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+      const above = Math.max(0, rect.top - gap - margin);
+      const below = Math.max(0, window.innerHeight - rect.bottom - gap - margin);
+      const desired = Math.min(Math.max(popRef.current?.scrollHeight ?? 0, 220), 640);
+      const viewportHeight = Math.max(120, window.innerHeight - margin * 2);
+      if (Math.max(above, below) < 180) {
+        setPos({ top: margin, left, width, maxHeight: viewportHeight });
+        return;
+      }
+      if (below < desired && above > below) {
+        setPos({
+          bottom: window.innerHeight - rect.top + gap,
+          left,
+          width,
+          maxHeight: Math.max(120, Math.min(640, above, viewportHeight)),
+        });
+      } else {
+        setPos({
+          top: rect.bottom + gap,
+          left,
+          width,
+          maxHeight: Math.max(120, Math.min(640, below, viewportHeight)),
+        });
+      }
+    };
+    place();
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
   }, [open, align]);
 
   useEffect(() => {
@@ -93,10 +127,8 @@ function usePicker(open: boolean, setOpen: (open: boolean) => void, align: Align
         setOpen(false);
       }
     };
-    const onResize = () => setOpen(false);
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', onResize);
     const frame = requestAnimationFrame(() => {
       const first =
         popRef.current?.querySelector<HTMLElement>('[data-autofocus]') ??
@@ -109,7 +141,6 @@ function usePicker(open: boolean, setOpen: (open: boolean) => void, align: Align
       cancelAnimationFrame(frame);
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', onResize);
     };
   }, [open, setOpen]);
 
@@ -149,6 +180,7 @@ function usePickerPopover({
   title,
   footer,
   className = '',
+  onKeyDown,
 }: {
   children: ReactNode;
   label: string;
@@ -158,6 +190,7 @@ function usePickerPopover({
   title?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  onKeyDown?: ((event: KeyboardEvent<HTMLDivElement>) => void) | undefined;
 }) {
   const { wrapRef, triggerRef, popRef, pos, onPopoverKeyDown } = usePicker(open, setOpen, align ?? 'left');
   return {
@@ -178,8 +211,15 @@ function usePickerPopover({
           role="dialog"
           aria-modal="true"
           aria-label={label}
-          style={pos ? { top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width } : undefined}
-          onKeyDown={onPopoverKeyDown}
+          style={
+            pos
+              ? { top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }
+              : undefined
+          }
+          onKeyDown={(event) => {
+            onPopoverKeyDown(event);
+            onKeyDown?.(event);
+          }}
         >
           <div className="picker-head">
             <strong>{title ?? label}</strong>
@@ -192,7 +232,7 @@ function usePickerPopover({
               ×
             </button>
           </div>
-          {children}
+          <div className="picker-body">{children}</div>
           {footer}
         </div>
       </>
@@ -559,6 +599,8 @@ export function PeriodPicker({
   allowAllTime,
   allTime,
   allTimeSelected,
+  editable,
+  placeholder,
   className = '',
 }: {
   value: PeriodRange;
@@ -571,6 +613,8 @@ export function PeriodPicker({
   allowAllTime?: boolean | undefined;
   allTime?: PeriodRange | null | undefined;
   allTimeSelected?: boolean | undefined;
+  editable?: boolean | undefined;
+  placeholder?: string | undefined;
   className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -581,10 +625,43 @@ export function PeriodPicker({
   const [viewMonth, setViewMonth] = useState(() => value.from.slice(0, 7));
   const [cleared, setCleared] = useState(false);
   const labelText = ariaLabel ?? ru.period;
-  const display = allowAllTime && allTimeSelected ? ru.presetAllTime : formatPeriod(value);
+  const display = editable
+    ? formatPeriod(value)
+    : allowAllTime && allTimeSelected
+      ? ru.presetAllTime
+      : formatPeriod(value);
+  const [text, setText] = useState(display);
+  const [textError, setTextError] = useState('');
+  useEffect(() => {
+    setText(display);
+    setTextError('');
+  }, [display]);
   const resetView = (range: PeriodRange) => {
     setViewYear(Number(range.from.slice(0, 4)));
     setViewMonth(range.from.slice(0, 7));
+  };
+  const canApply =
+    !!draft.from &&
+    !!draft.to &&
+    isIsoDate(draft.from) &&
+    isIsoDate(draft.to) &&
+    (maxMonths === undefined || withinLimit(draft.from, draft.to, maxMonths));
+  const applyDraft = () => {
+    if (!canApply) return;
+    const next = canonicalRange(draft.mode, draft.from, draft.to);
+    onApply(next);
+    setOpen(false);
+  };
+  const applyText = () => {
+    const parsed = parsePeriodText(text);
+    if (!parsed) {
+      setTextError(ru.periodInputInvalid);
+      return false;
+    }
+    setTextError('');
+    onApply(parsed);
+    setOpen(false);
+    return true;
   };
   const picker = usePickerPopover({
     children: open ? (
@@ -610,6 +687,17 @@ export function PeriodPicker({
     open,
     setOpen,
     title: labelText,
+    onKeyDown: (event) => {
+      if (event.key !== 'Enter' || !canApply) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('input, textarea, select, .picker-close')) return;
+      const picksNew = target.closest(
+        '.picker-day:not(.selected), .picker-month:not(.selected), .picker-chip:not([aria-pressed="true"]), .picker-tab[aria-selected="false"], .picker-nav-btn, .picker-whole-year, .picker-all-time:not([aria-pressed="true"])',
+      );
+      if (picksNew) return;
+      event.preventDefault();
+      applyDraft();
+    },
     footer: open ? (
       <div className="picker-foot">
         {allowAllTime && allTime ? (
@@ -617,11 +705,7 @@ export function PeriodPicker({
             type="button"
             className="plain picker-all-time"
             aria-pressed={
-              allTimeSelected &&
-              allTime &&
-              draft.mode === 'dates' &&
-              draft.from === allTime.from &&
-              draft.to === allTime.to
+              allTime && draft.mode === 'dates' && draft.from === allTime.from && draft.to === allTime.to
                 ? true
                 : undefined
             }
@@ -638,66 +722,139 @@ export function PeriodPicker({
         ) : (
           <span />
         )}
-        <button
-          type="button"
-          className="picker-apply"
-          disabled={
-            !draft.from ||
-            !draft.to ||
-            !isIsoDate(draft.from) ||
-            !isIsoDate(draft.to) ||
-            (maxMonths !== undefined && !withinLimit(draft.from, draft.to, maxMonths))
-          }
-          onClick={() => {
-            const next = canonicalRange(draft.mode, draft.from, draft.to);
-            onApply(next);
-            setOpen(false);
-          }}
-        >
+        <button type="button" className="picker-apply" disabled={!canApply} onClick={applyDraft}>
           {ru.pickerApply}
         </button>
       </div>
     ) : null,
   });
   return (
-    <div className={'period-field period-picker ' + className} ref={picker.wrapRef}>
-      <div className="period-control">
-        <button
-          type="button"
-          ref={picker.triggerRef}
-          className="period-trigger"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-label={`${labelText}: ${display}`}
-          onClick={() => {
-            const next: PeriodRange =
-              allowAllTime && allTimeSelected && allTime
-                ? { mode: 'dates', from: allTime.from, to: allTime.to }
-                : { mode: value.mode, from: value.from, to: value.to };
-            setDraft(next);
-            setSelecting(false);
-            setHoverValue(null);
-            setCleared(false);
-            resetView(next);
-            setOpen(true);
-          }}
-        >
-          <CalendarIcon />
-          <span className="period-trigger-text">{display}</span>
-        </button>
-        {canReset && onReset && (
-          <button
-            type="button"
-            className="period-clear"
-            aria-label={ru.pickerReset}
-            title={ru.pickerReset}
-            onClick={(event) => {
-              event.stopPropagation();
-              onReset();
-            }}
-          >
-            ×
-          </button>
+    <div
+      className={'period-field period-picker ' + (editable ? 'period-editable ' : '') + className}
+      ref={picker.wrapRef}
+    >
+      <div className={'period-control' + (editable ? ' period-control-editable' : '')}>
+        {editable ? (
+          <>
+            <input
+              type="text"
+              className={'period-input' + (textError ? ' invalid' : '')}
+              value={text}
+              placeholder={placeholder ?? labelText}
+              aria-label={`${labelText}: ${display}`}
+              aria-invalid={textError ? true : undefined}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => {
+                setText(event.target.value);
+                setTextError('');
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  applyText();
+                } else if (event.key === 'Escape') {
+                  setText(display);
+                  setTextError('');
+                }
+              }}
+              onBlur={() => {
+                if (text === display) return;
+                const parsed = parsePeriodText(text);
+                if (!parsed) {
+                  setTextError(ru.periodInputInvalid);
+                  return;
+                }
+                setTextError('');
+                onApply(parsed);
+              }}
+            />
+            {canReset && onReset && (
+              <button
+                type="button"
+                className="period-clear"
+                aria-label={ru.pickerReset}
+                title={ru.pickerReset}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setText(display);
+                  setTextError('');
+                  onReset();
+                }}
+              >
+                ×
+              </button>
+            )}
+            <button
+              type="button"
+              ref={picker.triggerRef}
+              className="period-trigger period-icon-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              aria-label={`${labelText}: ${display}`}
+              onClick={() => {
+                setText(display);
+                setTextError('');
+                const next: PeriodRange =
+                  allowAllTime && allTimeSelected && allTime
+                    ? { mode: 'dates', from: allTime.from, to: allTime.to }
+                    : { mode: value.mode, from: value.from, to: value.to };
+                setDraft(next);
+                setSelecting(false);
+                setHoverValue(null);
+                setCleared(false);
+                resetView(next);
+                setOpen(true);
+              }}
+            >
+              <CalendarIcon />
+            </button>
+            {textError && (
+              <small className="period-input-error" role="alert">
+                {textError}
+              </small>
+            )}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              ref={picker.triggerRef}
+              className="period-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              aria-label={`${labelText}: ${display}`}
+              onClick={() => {
+                const next: PeriodRange =
+                  allowAllTime && allTimeSelected && allTime
+                    ? { mode: 'dates', from: allTime.from, to: allTime.to }
+                    : { mode: value.mode, from: value.from, to: value.to };
+                setDraft(next);
+                setSelecting(false);
+                setHoverValue(null);
+                setCleared(false);
+                resetView(next);
+                setOpen(true);
+              }}
+            >
+              <CalendarIcon />
+              <span className="period-trigger-text">{display}</span>
+            </button>
+            {canReset && onReset && (
+              <button
+                type="button"
+                className="period-clear"
+                aria-label={ru.pickerReset}
+                title={ru.pickerReset}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onReset();
+                }}
+              >
+                ×
+              </button>
+            )}
+          </>
         )}
       </div>
       {picker.popover}

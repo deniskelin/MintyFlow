@@ -156,6 +156,18 @@ export const trustDeviceInputSchema = confirmBodySchema.extend({
   idleMinutes: z.number().int().min(1).max(MAX_DEVICE_IDLE_MINUTES).optional(),
   pin: z.string().regex(/^\d{6}$/),
 });
+export const updateDeviceInputSchema = confirmBodySchema.extend({
+  name: z.string(),
+  days: z.number().int().min(1).max(MAX_TRUST_DAYS).optional(),
+  idleMinutes: z.number().int().min(1).max(MAX_DEVICE_IDLE_MINUTES).optional(),
+});
+export const updateDeviceResponseSchema = z.object({
+  trustedUntil: isoDateTimeSchema.nullable(),
+  idleMinutes: z.number(),
+  expiresAt: isoDateTimeSchema,
+});
+export type UpdateDeviceInput = z.infer<typeof updateDeviceInputSchema>;
+export type UpdateDeviceResponse = z.infer<typeof updateDeviceResponseSchema>;
 export const trustedSessionSchema = z.object({
   user: publicUserSchema,
   expiresAt: isoDateTimeSchema,

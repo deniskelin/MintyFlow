@@ -6,6 +6,27 @@ import { ADMIN_STATE, BASE_URL, money, uniqueEmail, uniquePassword } from './con
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const fill = (page, name, value) => page.locator('input[name="' + name + '"]').fill(value);
 
+export async function setDeviceInfo(page, user, { name, days, idleMinutes } = {}) {
+  await button(page, 'Изменить устройство').click();
+  await expect(page.getByRole('heading', { name: 'Изменить устройство', exact: true })).toBeVisible();
+  if (name !== undefined) await fill(page, 'name', name);
+  if (days !== undefined) await fill(page, 'days', String(days));
+  if (idleMinutes !== undefined) await fill(page, 'idleMinutes', String(idleMinutes));
+  await fill(page, 'password', user.password);
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
+}
+
+export async function setDevicePin(page, user, pin) {
+  await button(page, 'Установить PIN').click();
+  await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeVisible();
+  await fill(page, 'pin', pin);
+  await fill(page, 'repeat', pin);
+  await fill(page, 'password', user.password);
+  await button(page, 'Запомнить устройство').click();
+  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+}
+
 export async function openSettingsSection(page, name) {
   await page.getByRole('button', { name: /— Настройки$/ }).click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();

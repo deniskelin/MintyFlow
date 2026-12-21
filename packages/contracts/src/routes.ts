@@ -78,6 +78,8 @@ import {
   totpStartResponseSchema,
   trustDeviceInputSchema,
   trustedSessionSchema,
+  updateDeviceInputSchema,
+  updateDeviceResponseSchema,
   unlockInputSchema,
   webAuthnCredentialSchema,
 } from './auth.js';
@@ -226,6 +228,12 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
 
   { method: 'GET', path: '/api/auth/devices', response: deviceListSchema },
   { method: 'POST', path: '/api/auth/devices/trust', body: trustDeviceInputSchema, response: trustedSessionSchema },
+  {
+    method: 'POST',
+    path: '/api/auth/devices/update',
+    body: updateDeviceInputSchema,
+    response: updateDeviceResponseSchema,
+  },
   { method: 'POST', path: '/api/auth/devices/lock', body: emptyBodySchema },
   { method: 'POST', path: '/api/auth/devices/unlock', body: unlockInputSchema, response: trustedSessionSchema },
   { method: 'POST', path: '/api/auth/devices/renew', body: emptyBodySchema, response: renewResponseSchema },

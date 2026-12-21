@@ -1,15 +1,19 @@
 import { expect, test } from 'vitest';
 import {
+  activeAuditFilterCount,
   allTimeRange,
   auditDeviceLabel,
   auditPageLimit,
   auditQuery,
   clampedAuditPage,
+  clearAuditSelection,
   defaultAuditFilters,
+  hasAuditFilters,
   periodFromPicker,
   splitAuditDevices,
   type AuditFilterState,
 } from './audit-journal';
+import { parsePeriodText } from './period';
 
 test('default journal filters request the first page without date bounds', () => {
   const params = auditQuery(defaultAuditFilters, 1);
@@ -18,26 +22,79 @@ test('default journal filters request the first page without date bounds', () =>
   expect(params.has('category')).toBe(false);
   expect(params.has('portfolio')).toBe(false);
   expect(params.has('device')).toBe(false);
+  expect(params.has('result')).toBe(false);
+  expect(params.has('q')).toBe(false);
   expect(params.has('from')).toBe(false);
   expect(params.has('to')).toBe(false);
 });
 
-test('journal filters serialize category, portfolio, device and explicit period', () => {
+test('journal filters serialize multi-select values, match modes, search and explicit period', () => {
   const filters: AuditFilterState = {
-    category: 'operations',
-    portfolio: '00000000-0000-0000-0000-000000000001',
-    device: '00000000-0000-0000-0000-000000000002',
+    q: '  операция  ',
+    categories: ['operations', 'security'],
+    categoryMatch: 'all',
+    portfolios: ['00000000-0000-0000-0000-000000000001'],
+    portfolioMatch: 'any',
+    devices: ['00000000-0000-0000-0000-000000000002', 'forgotten'],
+    deviceMatch: 'all',
+    results: ['FAILED', 'DENIED'],
+    resultMatch: 'any',
     period: { mode: 'dates', from: '2026-12-01', to: '2026-12-21' },
   };
   const params = auditQuery(filters, 3);
   expect(params.get('page')).toBe('3');
-  expect(params.get('category')).toBe('operations');
-  expect(params.get('portfolio')).toBe(filters.portfolio);
-  expect(params.get('device')).toBe(filters.device);
+  expect(params.get('q')).toBe('операция');
+  expect(params.get('category')).toBe('operations,security');
+  expect(params.get('categoryMatch')).toBe('all');
+  expect(params.get('portfolio')).toBe(filters.portfolios[0]);
+  expect(params.has('portfolioMatch')).toBe(false);
+  expect(params.get('device')).toBe(filters.devices.join(','));
+  expect(params.get('deviceMatch')).toBe('all');
+  expect(params.get('result')).toBe('FAILED,DENIED');
+  expect(params.has('resultMatch')).toBe(false);
   expect(params.get('from')).toBe('2026-12-01');
   expect(params.get('to')).toBe('2026-12-21');
-  expect(auditQuery({ ...filters, device: 'none' }, 1).get('device')).toBe('none');
-  expect(auditQuery({ ...filters, device: 'forgotten' }, 1).get('device')).toBe('forgotten');
+  expect(auditQuery({ ...filters, devices: ['none'] }, 1).get('device')).toBe('none');
+  expect(auditQuery({ ...filters, devices: ['forgotten'] }, 1).get('device')).toBe('forgotten');
+});
+
+test('journal active filter count and clearing keep search and period', () => {
+  const filters: AuditFilterState = {
+    ...defaultAuditFilters,
+    q: 'ip',
+    categories: ['operations'],
+    portfolios: ['00000000-0000-0000-0000-000000000001'],
+    devices: ['none'],
+    period: { mode: 'dates', from: '2026-12-01', to: '2026-12-21' },
+  };
+  expect(activeAuditFilterCount(filters)).toBe(3);
+  expect(hasAuditFilters(filters)).toBe(true);
+  const cleared = clearAuditSelection(filters);
+  expect(activeAuditFilterCount(cleared)).toBe(0);
+  expect(cleared.q).toBe('ip');
+  expect(cleared.period).toEqual(filters.period);
+  expect(hasAuditFilters(defaultAuditFilters)).toBe(false);
+});
+
+test('period text accepts pasted single dates and ranges in common formats', () => {
+  expect(parsePeriodText('01.12.2026')).toEqual({
+    mode: 'dates',
+    from: '2026-12-01',
+    to: '2026-12-01',
+  });
+  expect(parsePeriodText('2026-12-01 — 2026-12-21')).toEqual({
+    mode: 'dates',
+    from: '2026-12-01',
+    to: '2026-12-21',
+  });
+  expect(parsePeriodText('21.12.26 по 01.12.26')).toEqual({
+    mode: 'dates',
+    from: '2026-12-01',
+    to: '2026-12-21',
+  });
+  expect(parsePeriodText('31.02.2026')).toBeNull();
+  expect(parsePeriodText('завтра')).toBeNull();
+  expect(parsePeriodText('01.12.2026 31.12.2026 01.01.2027')).toBeNull();
 });
 
 test('journal device label shows platform, browser, custom name, forgotten and empty device', () => {

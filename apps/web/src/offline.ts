@@ -709,6 +709,23 @@ export async function removeOfflineBiometric(credentialId?: string) {
   return true;
 }
 
+export async function updateOfflineTrust(trustedUntil?: string, idleMinutes?: number) {
+  if (!runtime) return false;
+  try {
+    const state = await readState();
+    if (!state?.enabled || runtime.userId !== state.userId) return false;
+    if (trustedUntil) state.trustedUntil = trustedUntil;
+    if (idleMinutes) state.idleMinutes = idleMinutes;
+    await writeState(state);
+    runtime.state = state;
+    runtime.trustedUntil = state.trustedUntil;
+    runtime.idleMinutes = state.idleMinutes;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function updateOfflinePin(newPin: string, trustedUntil?: string, idleMinutes?: number) {
   if (!runtime || !/^\d{6}$/.test(newPin)) return false;
   try {

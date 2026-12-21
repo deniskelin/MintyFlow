@@ -92,6 +92,45 @@ export function formatDmy(date: string) {
   return date.split('-').reverse().join('.');
 }
 
+function validIso(year: number, month: number, day: number) {
+  if (year < 1900 || year > 2999 || month < 1 || month > 12 || day < 1) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null;
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseDateToken(token: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(token)) {
+    const [year, month, day] = token.split('-').map(Number);
+    return validIso(year!, month!, day!);
+  }
+  const match = /^(\d{1,2})[./](\d{1,2})[./](\d{2,4})$/.exec(token);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  let year = Number(match[3]);
+  if (year < 100) year += 2000;
+  return validIso(year, month, day);
+}
+
+// Пользователь может вставить одну дату или диапазон в формате ДД.ММ.ГГГГ / ГГГГ-ММ-ДД.
+export function parsePeriodText(raw: string): PeriodRange | null {
+  const input = raw.trim();
+  if (!input) return null;
+  const tokens = input.match(/\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{2,4}/g);
+  if (!tokens || tokens.length < 1 || tokens.length > 2) return null;
+  const rest = input
+    .replace(/\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{2,4}/g, ' ')
+    .replace(/[\s—–\-.,;]+/g, '')
+    .replace(/по/gi, '');
+  if (rest) return null;
+  const dates = tokens.map(parseDateToken);
+  if (dates.some((date) => !date)) return null;
+  return canonicalRange('dates', dates[0]!, dates[dates.length - 1]!);
+}
+
 export function formatMonthSentence(date: string) {
   return formatMonth(date).toLowerCase() + ' ' + date.slice(0, 4);
 }

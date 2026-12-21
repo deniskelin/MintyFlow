@@ -2,11 +2,16 @@ import { loanAmendmentTests } from './loan-amendments';
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
 import {
+  DEFAULT_DEVICE_IDLE_MINUTES,
+  DEFAULT_TRUST_DAYS,
+  MAX_DEVICE_IDLE_MINUTES,
+  MAX_TRUST_DAYS,
   deviceListSchema,
   preferencesResponseSchema,
   grantSchema,
   recoveryCodesResponseSchema,
   registerResponseSchema,
+  renewResponseSchema,
   securityResponseSchema,
   sessionSchema,
   timezoneResponseSchema,
@@ -237,6 +242,21 @@ function cookies(response: Response) {
     .join('; ');
 }
 
+test('an untrusted session lives seven days and is not renewed through the trusted route', async () => {
+  const cookie = sessionCookie(responses.find((r) => r.ok)!);
+  const current = await session(cookie);
+  expect(current.user).toEqual(admin);
+  const expiresAt = 'expiresAt' in current ? current.expiresAt : undefined;
+  expect(Math.round((Date.parse(expiresAt!) - Date.now()) / 86400000)).toBe(7);
+  const renewed = await post('session/renew', {}, cookie);
+  expect(renewed.status).toBe(200);
+  const { expiresAt: next } = await json(renewed, renewResponseSchema);
+  expect(Math.round((Date.parse(next) - Date.now()) / 86400000)).toBe(7);
+  expect(sessionCookie(renewed)).toBe(cookie);
+  expect((await session(cookie)).user).toEqual(admin);
+  expect((await post('devices/renew', {}, cookie)).status).toBe(401);
+});
+
 test('revoking a different device prevents access, renewal and PIN unlock', async () => {
   const first = sessionCookie(responses.find((r) => r.ok)!);
   const second = sessionCookie(await post('login', { email: admin.email, password }));
@@ -248,6 +268,7 @@ test('revoking a different device prevents access, renewal and PIN unlock', asyn
   const renewed = await post('devices/renew', {}, device);
   expect(renewed.status).toBe(200);
   expect(sessionCookie(renewed)).toBe(sessionCookie(trusted));
+  expect((await post('session/renew', {}, device)).status).toBe(401);
   const result = await fetch(origin + '/api/auth/devices', { headers: { cookie: first } });
   const { devices } = await json(result, deviceListSchema);
   const laptop = devices.find((d) => d.deviceName === settings.name)!;
@@ -266,15 +287,19 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   const settings = { password, pin, name: 'Test phone' };
   expect((await fetch(origin + '/api/portfolios/offline', { headers: { cookie: first } })).status).toBe(401);
   expect((await post('devices/trust', { ...settings, pin: '12345' }, first)).status).toBe(400);
+  expect((await post('devices/trust', { ...settings, days: MAX_TRUST_DAYS + 1 }, first)).status).toBe(400);
+  expect(
+    (await post('devices/trust', { ...settings, idleMinutes: MAX_DEVICE_IDLE_MINUTES + 1 }, first)).status,
+  ).toBe(400);
   const result = await post('devices/trust', settings, first);
   expect(result.status).toBe(200);
   const state = await json(result, trustedSessionSchema);
-  expect(state.idleMinutes).toBe(15);
-  expect(Math.round((Date.parse(state.trustedUntil) - Date.now()) / 86400000)).toBe(90);
+  expect(state.idleMinutes).toBe(DEFAULT_DEVICE_IDLE_MINUTES);
+  expect(Math.round((Date.parse(state.trustedUntil) - Date.now()) / 86400000)).toBe(DEFAULT_TRUST_DAYS);
   const cookie = cookies(result);
   const offline = await post('devices/offline', { password, pin }, cookie);
   expect(offline.status).toBe(200);
-  expect(await offline.json()).toMatchObject({ idleMinutes: 15 });
+  expect(await offline.json()).toMatchObject({ idleMinutes: DEFAULT_DEVICE_IDLE_MINUTES });
   const snapshotResponse = await fetch(origin + '/api/portfolios/offline?today=2026-12-12', {
     headers: { cookie },
   });

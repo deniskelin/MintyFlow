@@ -4,6 +4,7 @@ import { formValues } from './api';
 import { ru } from './ru';
 import {
   clearOfflineRuntime,
+  OFFLINE_READ_TTL,
   offlineRuntimeMeta,
   readOfflineStatus,
   unlockOffline,
@@ -96,7 +97,7 @@ export function OfflineLock({
               {ru.offlineBlocked}
             </p>
           )}
-          {status.lastSyncAt && Date.now() - status.lastSyncAt > 30 * 86400000 && (
+          {status.lastSyncAt && Date.now() - status.lastSyncAt > OFFLINE_READ_TTL && (
             <p role="alert" className="error">
               {ru.offlineExpired}
             </p>

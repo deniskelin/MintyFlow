@@ -12,9 +12,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import {
+  DEFAULT_DEVICE_IDLE_MINUTES,
+  DEFAULT_TRUST_DAYS,
+  type ConfirmBody,
+  type RevokeDeviceInput,
+  type TrustDeviceInput,
+  type UnlockInput,
+} from '@mintyflow/contracts';
 import { createHmac, randomBytes } from 'node:crypto';
-import { audit, clientOf } from './audit.js';
 import { readFileSync } from 'node:fs';
+import { audit, clientOf } from './audit.js';
 import {
   Access,
   AuthGuard,
@@ -30,10 +38,13 @@ import {
 } from './access.js';
 import { Database } from './database.js';
 import { hashPassword, verifyPassword } from './password.js';
-import type { ConfirmBody, RevokeDeviceInput, TrustDeviceInput, UnlockInput } from '@mintyflow/contracts';
 
 const key = readFileSync(process.env.PIN_KEY_FILE!);
 if (key.length !== 32) throw new Error('Invalid PIN key');
+
+// Браузеры ограничивают срок постоянных cookie 400 днями, поэтому токен устройства
+// периодически перевыпускается в пределах срока доверия.
+const DEVICE_COOKIE_REFRESH_MS = 300 * 86400000;
 
 function pinInput(body: { pin?: string }, id: string) {
   const pin = body.pin ?? '';
@@ -75,8 +86,8 @@ export class DevicesController {
   ) {
     const name = (body.name ?? '').trim();
     if (!name || name.length > 64 || name.includes('\0')) throw new BadRequestException();
-    const days = body.days ?? 90;
-    const idleMinutes = body.idleMinutes ?? 15;
+    const days = body.days ?? DEFAULT_TRUST_DAYS;
+    const idleMinutes = body.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES;
     const current = await this.access.confirm(cookie, body);
     const pinHash = await hashPassword(pinInput(body, current.id));
     const trustedUntil = new Date(Date.now() + days * 86400000);
@@ -88,6 +99,7 @@ export class DevicesController {
         data: {
           ...session.data,
           deviceHash: tokenHash(device),
+          deviceIssuedAt: new Date(),
           deviceName: name,
           pinHash,
           pinFailures: 0,
@@ -175,7 +187,7 @@ export class DevicesController {
       const device = randomBytes(32).toString('base64url');
       const status = await tx.session.update({
         where: { id: row.id },
-        data: { ...session.data, deviceHash: tokenHash(device), pinFailures: 0 },
+        data: { ...session.data, deviceHash: tokenHash(device), deviceIssuedAt: new Date(), pinFailures: 0 },
         select: state,
       });
       await audit(tx, {
@@ -207,12 +219,18 @@ export class DevicesController {
     const expiresAt = new Date(
       Math.min(now.getTime() + current.idleMinutes * 60000, current.trustedUntil.getTime()),
     );
+    const refreshDevice = now.getTime() - current.deviceIssuedAt.getTime() > DEVICE_COOKIE_REFRESH_MS;
+    const device = refreshDevice ? randomBytes(32).toString('base64url') : null;
     const updated = await this.db.session.updateMany({
       where: { tokenHash: current.tokenHash, deviceHash, expiresAt: { gt: now }, trustedUntil: { gt: now } },
-      data: { expiresAt },
+      data: {
+        expiresAt,
+        ...(device ? { deviceHash: tokenHash(device), deviceIssuedAt: now } : {}),
+      },
     });
     if (!updated.count) throw new UnauthorizedException();
     res.cookie(cookieName, cookieToken(cookie)!, { ...cookieOptions, expires: expiresAt });
+    if (device) res.cookie(deviceCookie, device, { ...cookieOptions, expires: current.trustedUntil });
     return { expiresAt };
   }
 

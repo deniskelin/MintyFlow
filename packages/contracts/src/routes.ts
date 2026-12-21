@@ -183,6 +183,7 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     response: preferencesResponseSchema,
   },
   { method: 'GET', path: '/api/auth/session', response: sessionSchema },
+  { method: 'POST', path: '/api/auth/session/renew', body: emptyBodySchema, response: renewResponseSchema },
   { method: 'POST', path: '/api/auth/register', body: registerInputSchema, response: registerResponseSchema },
   { method: 'POST', path: '/api/auth/login', body: loginInputSchema, response: grantSchema },
   { method: 'POST', path: '/api/auth/timezone', body: timezoneInputSchema, response: timezoneResponseSchema },

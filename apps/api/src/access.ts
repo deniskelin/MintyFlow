@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
+import { DEFAULT_SESSION_MINUTES } from '@mintyflow/contracts';
 import type { User } from './generated/prisma/client.js';
 import { audit, type AuditInput } from './audit.js';
 import { Database } from './database.js';
@@ -64,7 +65,7 @@ export function sessionHash(cookie = '', name = cookieName) {
   return token ? tokenHash(token) : null;
 }
 
-export function newSession(minutes = 15, until?: Date) {
+export function newSession(minutes = DEFAULT_SESSION_MINUTES, until?: Date) {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Math.min(Date.now() + minutes * 60_000, until?.getTime() ?? Infinity));
   return { token, data: { tokenHash: tokenHash(token), expiresAt } };
@@ -226,7 +227,7 @@ export class Access {
         const device = randomBytes(32).toString('base64url');
         await tx.session.update({
           where: { id: current.id, deviceHash },
-          data: { ...session.data, deviceHash: tokenHash(device), pinFailures: 0 },
+          data: { ...session.data, deviceHash: tokenHash(device), deviceIssuedAt: new Date(), pinFailures: 0 },
         });
         if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
         return { session, device, trustedUntil: current.trustedUntil, idleMinutes: current.idleMinutes };

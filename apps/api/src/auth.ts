@@ -12,10 +12,17 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import type { PreferencesInput, LoginInput, RegisterInput, TimezoneInput } from '@mintyflow/contracts';
+import {
+  DEFAULT_SESSION_MINUTES,
+  type PreferencesInput,
+  type LoginInput,
+  type RegisterInput,
+  type TimezoneInput,
+} from '@mintyflow/contracts';
 import { audit, clientOf } from './audit.js';
 import { Database } from './database.js';
 import { join } from './portfolio-access.js';
@@ -26,6 +33,7 @@ import {
   AuthGuard,
   cookieName,
   cookieOptions,
+  cookieToken,
   deviceCookie,
   newSession,
   publicFields,
@@ -103,6 +111,23 @@ export class AuthController {
       return { user: null, locked: true, registrationOpen: false };
     const { registrationOpen } = await this.db.installation.findUniqueOrThrow({ where: { id: 1 } });
     return { user: null, registrationOpen };
+  }
+
+  @Post('session/renew')
+  @HttpCode(200)
+  async renew(@Headers('cookie') cookie: string, @Res({ passthrough: true }) response: Response) {
+    const current = await this.access.require(cookie);
+    // Доверенное устройство продлевает сессию только парой cookie через devices/renew.
+    if (current.trustedUntil || current.deviceHash) throw new UnauthorizedException();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + DEFAULT_SESSION_MINUTES * 60_000);
+    const updated = await this.db.session.updateMany({
+      where: { tokenHash: current.tokenHash, expiresAt: { gt: now } },
+      data: { expiresAt },
+    });
+    if (!updated.count) throw new UnauthorizedException();
+    response.cookie(cookieName, cookieToken(cookie)!, { ...cookieOptions, expires: expiresAt });
+    return { expiresAt };
   }
 
   @Post('register')

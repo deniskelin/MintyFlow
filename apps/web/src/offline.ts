@@ -18,7 +18,8 @@ const DB_NAME = 'mintyflow-offline';
 const DB_VERSION = 2;
 const SCHEMA_VERSION = 1;
 const PIN_ITERATIONS = 310_000;
-const READ_TTL = 30 * 86400000;
+export const OFFLINE_READ_TTL = 180 * 86400000;
+export const OFFLINE_WRITE_TTL = 60 * 86400000;
 const SYNC_THROTTLE = 20_000;
 const LOGOUT_PENDING_KEY = 'mintyflow-offline-logout-pending';
 
@@ -477,7 +478,7 @@ export async function unlockOffline(
   if (state.schemaVersion !== SCHEMA_VERSION) return { ok: false, reason: 'missing' };
   if (state.blocked || state.pinFailures >= 5) return { ok: false, reason: 'blocked' };
   const now = Date.now();
-  if (Date.parse(state.trustedUntil) <= now || !state.lastSyncAt || now - state.lastSyncAt > READ_TTL)
+  if (Date.parse(state.trustedUntil) <= now || !state.lastSyncAt || now - state.lastSyncAt > OFFLINE_READ_TTL)
     return { ok: false, reason: 'expired' };
   const db = await openDb();
   let snapshot: EncryptedSnapshot | undefined;
@@ -588,7 +589,7 @@ export async function unlockOfflineBiometric(
   if (state.schemaVersion !== SCHEMA_VERSION) return { ok: false, reason: 'missing' };
   if ((state.blocked || state.pinFailures >= 5) && !allowBlocked) return { ok: false, reason: 'blocked' };
   const now = Date.now();
-  if (Date.parse(state.trustedUntil) <= now || !state.lastSyncAt || now - state.lastSyncAt > READ_TTL)
+  if (Date.parse(state.trustedUntil) <= now || !state.lastSyncAt || now - state.lastSyncAt > OFFLINE_READ_TTL)
     return { ok: false, reason: 'expired' };
   const output = await prfAssertion(
     state.biometric.credentialId,
@@ -748,7 +749,7 @@ function projectedRuntimeSnapshot(current: OfflineRuntime) {
 export function offlineRuntimeSnapshot() {
   if (!runtime?.active) return null;
   const now = Date.now();
-  if (Date.parse(runtime.trustedUntil) <= now || now - runtime.lastSyncAt > READ_TTL) {
+  if (Date.parse(runtime.trustedUntil) <= now || now - runtime.lastSyncAt > OFFLINE_READ_TTL) {
     runtime = null;
     lastData = undefined;
     return null;

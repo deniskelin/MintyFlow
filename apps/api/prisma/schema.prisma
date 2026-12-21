@@ -596,9 +596,10 @@ model Session {
   deviceName   String?
   pinHash      String?
   pinFailures  Int       @default(0)
-  idleMinutes  Int       @default(15)
-  trustedUntil DateTime? @db.Timestamptz(3)
-  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  idleMinutes    Int       @default(240)
+  trustedUntil   DateTime? @db.Timestamptz(3)
+  deviceIssuedAt DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   tokenHash String   @id
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

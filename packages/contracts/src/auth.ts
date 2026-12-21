@@ -2,6 +2,12 @@ import { z } from 'zod';
 import { idSchema, isoDateTimeSchema, lowerIdSchema } from './primitives.js';
 import { publicUserSchema } from './models.js';
 
+export const DEFAULT_SESSION_MINUTES = 7 * 24 * 60;
+export const DEFAULT_TRUST_DAYS = 3650;
+export const MAX_TRUST_DAYS = 3650;
+export const DEFAULT_DEVICE_IDLE_MINUTES = 240;
+export const MAX_DEVICE_IDLE_MINUTES = 7 * 24 * 60;
+
 export const grantSchema = z.object({
   user: publicUserSchema,
   expiresAt: isoDateTimeSchema,
@@ -117,8 +123,8 @@ export const deviceListSchema = z.object({
 export type DeviceList = z.infer<typeof deviceListSchema>;
 export const trustDeviceInputSchema = confirmBodySchema.extend({
   name: z.string(),
-  days: z.number().int().min(1).max(365).optional(),
-  idleMinutes: z.number().int().min(1).max(60).optional(),
+  days: z.number().int().min(1).max(MAX_TRUST_DAYS).optional(),
+  idleMinutes: z.number().int().min(1).max(MAX_DEVICE_IDLE_MINUTES).optional(),
   pin: z.string().regex(/^\d{6}$/),
 });
 export const trustedSessionSchema = z.object({

@@ -1,5 +1,6 @@
 import {
   getOfflineSyncMeta,
+  OFFLINE_WRITE_TTL,
   offlineRuntimeForSync,
   offlineRuntimeSnapshot,
   offlineToday,
@@ -207,7 +208,7 @@ type ParsedCommand = {
 
 function parseOfflineCommand(runtime: OfflineRuntime, path: string, data: object): ParsedCommand {
   const snapshot = offlineRuntimeSnapshot();
-  if (!snapshot || Date.now() - runtime.lastSyncAt > 7 * 86400000) throw new Error(ru.offlineNeedConnection);
+  if (!snapshot || Date.now() - runtime.lastSyncAt > OFFLINE_WRITE_TTL) throw new Error(ru.offlineNeedConnection);
   const body = { ...(data as Record<string, unknown>) };
   const portfolioMatch = new RegExp('^/(' + UUID_PATTERN + ')/operations$', 'i').exec(path);
   if (portfolioMatch) {

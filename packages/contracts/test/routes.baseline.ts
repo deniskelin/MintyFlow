@@ -59,6 +59,7 @@ export const routeBaseline: string[] = [
   'POST /api/auth/recovery-codes',
   'POST /api/auth/register',
   'POST /api/auth/reset-password',
+  'POST /api/auth/session/renew',
   'POST /api/auth/telegram/start',
   'POST /api/auth/telegram/status',
   'POST /api/auth/telegram/webapp',

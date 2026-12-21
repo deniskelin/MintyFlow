@@ -6,7 +6,14 @@ import { Locked } from './devices';
 import { Workspace } from './workspace';
 import { clearInvite } from './finance';
 import { parseResponse } from './api';
-import { grantSchema, registerResponseSchema, renewResponseSchema, sessionSchema, type Session } from './contracts';
+import {
+  DEFAULT_DEVICE_IDLE_MINUTES,
+  grantSchema,
+  registerResponseSchema,
+  renewResponseSchema,
+  sessionSchema,
+  type Session,
+} from './contracts';
 import { Settings, type Section } from './settings';
 import { setUserTimezone } from './timezone';
 import {
@@ -451,7 +458,7 @@ export function Access() {
     const timer = window.setInterval(() => {
       const meta = offlineRuntimeMeta();
       const active = offlineRuntimeSnapshot();
-      const limit = (meta?.idleMinutes ?? 15) * 60000;
+      const limit = (meta?.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES) * 60000;
       if (!active || !meta || offlineRuntimeIdleMs() >= limit) {
         clearOfflineRuntime();
         setOffline(null);
@@ -492,17 +499,19 @@ export function Access() {
     };
   }, [session]);
 
-  const trust = session?.user && session.trustedUntil;
+  const signedIn = !!session?.user;
+  const trust = session?.user ? session.trustedUntil : undefined;
   useEffect(() => {
-    if (!trust) return;
+    if (!signedIn) return;
     let timer: number | undefined;
     let last = 0;
+    const throttle = trust ? 10_000 : 60_000;
     async function renew() {
       timer = undefined;
       last = Date.now();
       if (document.hidden || signingOut.current) return;
       try {
-        const { expiresAt } = await request('devices/renew', renewResponseSchema, {});
+        const { expiresAt } = await request(trust ? 'devices/renew' : 'session/renew', renewResponseSchema, {});
         setSession((previous) =>
           previous?.user && previous.trustedUntil === trust ? { ...previous, expiresAt } : previous,
         );
@@ -517,7 +526,7 @@ export function Access() {
         () => {
           void renew();
         },
-        Math.max(0, last + 10000 - Date.now()),
+        Math.max(0, last + throttle - Date.now()),
       );
     }
     const events = ['keydown', 'pointerdown', 'wheel', 'touchmove'];
@@ -526,7 +535,7 @@ export function Access() {
       clearTimeout(timer);
       events.forEach((event) => window.removeEventListener(event, activity));
     };
-  }, [trust]);
+  }, [signedIn, trust]);
 
   async function lock() {
     setSettingsOpen(false);

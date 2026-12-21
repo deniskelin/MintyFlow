@@ -3,7 +3,16 @@ import { canUseKey, keyLogin, request } from './security';
 import { ru } from './ru';
 import { formatDateTime } from './timezone';
 import { formValues, parseResponse } from './api';
-import { deviceListSchema, trustedSessionSchema, unlockErrorSchema, type DeviceList } from './contracts';
+import {
+  DEFAULT_DEVICE_IDLE_MINUTES,
+  DEFAULT_TRUST_DAYS,
+  deviceListSchema,
+  MAX_DEVICE_IDLE_MINUTES,
+  MAX_TRUST_DAYS,
+  trustedSessionSchema,
+  unlockErrorSchema,
+  type DeviceList,
+} from './contracts';
 import {
   enableOffline,
   offlineClientSupported,
@@ -336,11 +345,25 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
         </div>
         <label>
           {ru.trustDays}
-          <input type="number" min={1} max={365} defaultValue={90} required name="days" />
+          <input
+            type="number"
+            min={1}
+            max={MAX_TRUST_DAYS}
+            defaultValue={DEFAULT_TRUST_DAYS}
+            required
+            name="days"
+          />
         </label>
         <label>
           {ru.idle}
-          <input type="number" min={1} max={60} defaultValue={15} required name="idleMinutes" />
+          <input
+            type="number"
+            min={1}
+            max={MAX_DEVICE_IDLE_MINUTES}
+            defaultValue={DEFAULT_DEVICE_IDLE_MINUTES}
+            required
+            name="idleMinutes"
+          />
         </label>
         <label>
           {ru.password}

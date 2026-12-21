@@ -1,5 +1,5 @@
-import { uniqueEmail, uniquePassword } from './config.mjs';
-import { goToSection, button, expect, fill, test } from './fixtures.mjs';
+import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
+import { goToSection, button, expect, fill, getPortfolio, test } from './fixtures.mjs';
 
 test('combines portfolios, archives, restores and deletes an empty test portfolio', async ({
   page,
@@ -57,7 +57,7 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
   await expect(button(page, 'Корзина (1)')).toHaveCount(0);
 });
 
-test('shares with a viewer, promotes and revokes', async ({ page, browser, portfolio }) => {
+test('shares with a viewer, promotes, demotes and revokes', async ({ page, browser, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
@@ -89,6 +89,26 @@ test('shares with a viewer, promotes and revokes', async ({ page, browser, portf
     await guest.reload();
     await guest.locator('.choices').getByText('Семья').click();
     await expect(guest.getByText('Настройки портфеля')).toBeVisible();
+    const addCategory = (name) =>
+      guest.request.post('/api/portfolios/' + portfolio.id + '/categories', {
+        headers: { origin: BASE_URL },
+        data: { name },
+      });
+    expect((await addCategory('Семейный отдых')).ok()).toBe(true);
+    await button(page, 'Участники').click();
+    await page.getByLabel('Роль участника ' + guestEmail).selectOption('VIEWER');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // У гостя ещё открыт экран управляющего. Сервер уже должен запретить запись.
+    expect((await addCategory('Семейные поездки')).status()).toBe(403);
+    await guest.reload();
+    await guest.locator('.choices').getByText('Семья').click();
+    await expect(guest.getByRole('heading', { name: 'Семья' })).toBeVisible();
+    await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
+    const shared = await getPortfolio(guest.request, portfolio.id);
+    expect(shared.role).toBe('VIEWER');
+    const names = shared.categories.map((category) => category.name);
+    expect(names).toContain('Семейный отдых');
+    expect(names).not.toContain('Семейные поездки');
     await button(page, 'Участники').click();
     await button(page, 'Отозвать доступ').click();
     await button(page, 'Подтвердить').click();

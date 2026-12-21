@@ -1,0 +1,83 @@
+name: mf262-data
+
+x-db: &db
+  PGHOST: ${MF_DB:-source}
+  PGUSER: mintyflow
+  PGDATABASE: mintyflow
+  PGPASSWORD_FILE: /credentials/pg-password
+
+x-health: &health
+  test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'mintyflow']
+  interval: 1s
+  retries: 45
+
+services:
+  source:
+    image: postgres:17
+    entrypoint: [bash, -ec]
+    command:
+      - |
+        openssl rand -hex 32 > /credentials/pg-password
+        openssl rand 32 > /security/totp-key
+        openssl rand 32 > /security/pin-key
+        exec docker-entrypoint.sh postgres
+    environment:
+      POSTGRES_USER: mintyflow
+      POSTGRES_PASSWORD_FILE: /credentials/pg-password
+    volumes:
+      - credentials:/credentials
+      - security:/security
+    healthcheck: *health
+
+  migrate:
+    build: { context: '${MF_BUILD:?}', target: migration }
+    environment: *db
+    volumes: [credentials:/credentials:ro]
+
+  api:
+    build: { context: '${MF_BUILD:?}', target: api }
+    environment:
+      <<: *db
+      APP_ORIGIN: http://127.0.0.1:16410
+      TOTP_KEY_FILE: /security/totp-key
+      PIN_KEY_FILE: /security/pin-key
+    volumes:
+      - ${MF_PREFIX:-}credentials:/credentials:ro
+      - ${MF_PREFIX:-}security:/security:ro
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 1s
+      retries: 45
+
+  web:
+    build: { context: '${MF_BUILD:?}', target: web }
+    ports: ['127.0.0.1:16410:8080']
+
+  backup:
+    build: ../backup
+    entrypoint: [bash, -ec]
+    command:
+      - |
+        mkdir /run/backup /owner /backups /work
+        bash key.sh
+        name=$$(bash backup.sh manual)
+        KEEP_RESTORED=yes bash restore.sh "$$name"
+    environment: *db
+    volumes:
+      - credentials:/credentials:ro
+      - security:/run/security:ro
+      - copy-db:/target/database
+      - copy-credentials:/target/credentials
+      - copy-security:/target/security
+
+  restored:
+    image: postgres:17
+    volumes: [copy-db:/var/lib/postgresql/data]
+    healthcheck: *health
+
+volumes:
+  credentials:
+  security:
+  copy-db:
+  copy-credentials:
+  copy-security:

@@ -1,3 +1,4 @@
+import { isTelegramWebApp } from './system-info';
 import {
   analyticsReport,
   balanceView,
@@ -158,12 +159,7 @@ let lastRefreshAttempt = 0;
 let lastData: { snapshot: OfflineSnapshot; date: string; today: string; data: Data } | undefined;
 
 export function offlineClientSupported() {
-  if (typeof window === 'undefined') return false;
-  return !(
-    location.hash.includes('tgWebApp') ||
-    'TelegramWebviewProxy' in window ||
-    navigator.userAgent.includes('Telegram')
-  );
+  return typeof window !== 'undefined' && !isTelegramWebApp();
 }
 
 export function offlineCryptoSupported() {

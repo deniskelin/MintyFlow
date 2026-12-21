@@ -1,13 +1,6 @@
 import { goToSection, button, expect, fill, fillDate, openSettingsSection, test } from './fixtures.mjs';
 
-test('trusted device stores an encrypted offline snapshot and opens it with PIN without a network', async ({
-  page,
-  context,
-  user,
-  portfolio,
-}) => {
-  expect(portfolio.account('Зарплатный')).toBeTruthy();
-  const pin = '012345';
+async function enableOffline(page, user, pin) {
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
@@ -30,7 +23,38 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await button(page, 'К портфелям').click();
   await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+}
 
+test('Telegram Web App SDK cannot open an existing trusted browser snapshot', async ({
+  page,
+  context,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await enableOffline(page, user, '012345');
+  await page.addInitScript(() => {
+    globalThis.Telegram = { WebApp: { initData: 'query_id=test' } };
+  });
+  await page.reload();
+  await openSettingsSection(page, 'Устройства и PIN');
+  await expect(page.getByText('В Telegram Web App офлайн-режим недоступен.')).toBeVisible();
+  await expect(button(page, 'Включить офлайн-режим')).toHaveCount(0);
+  await expect(button(page, 'Отключить и удалить офлайн-данные')).toHaveCount(0);
+  await context.setOffline(true);
+  await expect(page.getByRole('alert')).toContainText('Нет подключения к серверу');
+  await expect(button(page, 'Открыть офлайн-данные')).toHaveCount(0);
+});
+
+test('trusted device stores an encrypted offline snapshot and opens it with PIN without a network', async ({
+  page,
+  context,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  const pin = '012345';
+  await enableOffline(page, user, pin);
   const stored = await page.evaluate(async () => {
     const databases = await indexedDB.databases();
     return databases.some((item) => item.name === 'mintyflow-offline');

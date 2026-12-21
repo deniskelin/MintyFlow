@@ -94,14 +94,24 @@ export function detectAppMode(input: { telegram: boolean; standalone: boolean })
   return input.standalone ? 'pwa' : 'browser';
 }
 
+// После обработки приглашения приложение может очистить фрагмент URL.
+const launchedFromTelegram = typeof window !== 'undefined' && location.hash.includes('tgWebApp');
+
+export function isTelegramWebApp() {
+  return (
+    typeof window !== 'undefined' &&
+    (launchedFromTelegram ||
+      !!window.Telegram?.WebApp?.initData ||
+      location.hash.includes('tgWebApp') ||
+      'TelegramWebviewProxy' in window ||
+      navigator.userAgent.includes('Telegram'))
+  );
+}
+
 export function currentAppMode(): AppMode {
   if (typeof window === 'undefined') return 'browser';
-  const telegram =
-    location.hash.includes('tgWebApp') ||
-    'TelegramWebviewProxy' in window ||
-    navigator.userAgent.includes('Telegram');
   return detectAppMode({
-    telegram,
+    telegram: isTelegramWebApp(),
     standalone: window.matchMedia('(display-mode: standalone)').matches,
   });
 }

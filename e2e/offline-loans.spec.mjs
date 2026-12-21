@@ -148,10 +148,8 @@ async function pay(page) {
   await expect(button(page, 'Центр синхронизации')).toContainText('1');
 }
 
-test('partial loan payment survives unlock and duplicate delivery', async ({ page, user, portfolio, context }) => {
-  await setup({ page, user, portfolio, context }, true);
-  await pay(page);
-  const records = await page.evaluate(async () => {
+async function offlineRecords(page) {
+  return page.evaluate(async () => {
     const db = await new Promise((resolve) => {
       const open = indexedDB.open('mintyflow-offline');
       open.onsuccess = () => resolve(open.result);
@@ -168,6 +166,39 @@ test('partial loan payment survives unlock and duplicate delivery', async ({ pag
     db.close();
     return result;
   });
+}
+
+test('revoking a trusted device wipes its pending payment and snapshot on reconnect', async ({
+  page,
+  context,
+  user,
+  portfolio,
+}) => {
+  const { path } = await setup({ page, user, portfolio, context }, true);
+  await pay(page);
+  const remote = await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { origin: BASE_URL } });
+  try {
+    await apiPost(remote, '/api/auth/login', { email: user.email, password: user.password });
+    const { devices } = await apiGet(remote, '/api/auth/devices');
+    const device = devices.find((item) => item.deviceName === 'Офлайн-тест');
+    expect(device).toBeDefined();
+    await apiPost(remote, '/api/auth/devices/revoke', { id: device.id });
+    await context.setOffline(false);
+    await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
+    await expect.poll(() => offlineRecords(page)).toEqual([undefined, undefined]);
+    expect((await apiGet(remote, path)).rows[0].locked).toBe(false);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('alert')).toContainText('Нет подключения к серверу');
+  } finally {
+    await remote.dispose();
+  }
+});
+
+test('partial loan payment survives unlock and duplicate delivery', async ({ page, user, portfolio, context }) => {
+  await setup({ page, user, portfolio, context }, true);
+  await pay(page);
+  const records = await offlineRecords(page);
   for (const record of records) {
     expect(record).toMatchObject({
       data: expect.any(String),
@@ -231,49 +262,51 @@ test('a change to contract priority alone requires an explicit comparison', asyn
   expect((await apiGet(context.request, path)).rows[0].locked).toBe(false);
 });
 
-test('loss of write access removes the payment and tells the user to reconcile', async ({
-  page,
-  user,
-  portfolio,
-  context,
-}) => {
-  const manager = await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { origin: BASE_URL } });
-  try {
-    const { token } = await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/invitations', {
-      role: 'MANAGER',
-    });
-    const password = uniquePassword();
-    const registered = await apiPost(manager, '/api/auth/register', {
-      email: uniqueEmail('loan-manager'),
-      password,
-      invite: token,
-    });
-    await context.clearCookies();
-    await context.addCookies((await manager.storageState()).cookies);
-    const { path } = await setup(
-      { page, user: { api: user.api, password }, portfolio, context, invited: true },
-      true,
-    );
-    await pay(page);
-    await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/members/' + registered.user.id, {
-      action: 'VIEWER',
-    });
-    const sent = [];
-    page.on('request', (req) => {
-      if (req.url().endsWith('/confirm')) sent.push(req.url());
-    });
-    await context.setOffline(false);
-    await expect(page.getByText(/Сверьте платежи с сервером/)).toBeVisible();
-    expect(sent).toEqual([]);
-    expect((await apiGet(user.api, path)).rows[0].locked).toBe(false);
-    await context.setOffline(true);
-    await page.reload();
-    await fill(page, 'pin', '012345');
-    await button(page, 'Открыть офлайн-данные').click();
-    await expect(page.locator('.offline-banner')).toBeVisible();
-    await expect(button(page, 'Центр синхронизации')).toHaveCount(0);
-    await expect(page.getByText('Семья', { exact: true })).toHaveCount(0);
-  } finally {
-    await manager.dispose();
-  }
-});
+for (const action of ['VIEWER', 'REVOKE']) {
+  test(`loss of write access (${action}) removes the payment and tells the user to reconcile`, async ({
+    page,
+    user,
+    portfolio,
+    context,
+  }) => {
+    const manager = await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { origin: BASE_URL } });
+    try {
+      const { token } = await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/invitations', {
+        role: 'MANAGER',
+      });
+      const password = uniquePassword();
+      const registered = await apiPost(manager, '/api/auth/register', {
+        email: uniqueEmail('loan-manager'),
+        password,
+        invite: token,
+      });
+      await context.clearCookies();
+      await context.addCookies((await manager.storageState()).cookies);
+      const { path } = await setup(
+        { page, user: { api: user.api, password }, portfolio, context, invited: true },
+        true,
+      );
+      await pay(page);
+      await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/members/' + registered.user.id, {
+        action,
+      });
+      const sent = [];
+      page.on('request', (req) => {
+        if (req.url().endsWith('/confirm')) sent.push(req.url());
+      });
+      await context.setOffline(false);
+      await expect(page.getByText(/Сверьте платежи с сервером/)).toBeVisible();
+      expect(sent).toEqual([]);
+      expect((await apiGet(user.api, path)).rows[0].locked).toBe(false);
+      await context.setOffline(true);
+      await page.reload();
+      await fill(page, 'pin', '012345');
+      await button(page, 'Открыть офлайн-данные').click();
+      await expect(page.locator('.offline-banner')).toBeVisible();
+      await expect(button(page, 'Центр синхронизации')).toHaveCount(0);
+      await expect(page.getByText('Семья', { exact: true })).toHaveCount(0);
+    } finally {
+      await manager.dispose();
+    }
+  });
+}

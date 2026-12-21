@@ -1,54 +1,93 @@
 import { ru } from '../ru';
-import { journalDateTime } from './labels';
-import type { JournalTableProps } from './types';
+import { journalDateTime, withoutFullIds } from './labels';
+import type { JournalEventView, JournalTableProps } from './types';
 import './journal-table.css';
+
+function metaSummary(event: JournalEventView) {
+  const parts: string[] = [];
+  if (event.target) parts.push(event.target.label);
+  const targetIsPortfolio =
+    event.target?.type === ru.journalUi.targetTypes.portfolio &&
+    event.portfolios.some((portfolio) => portfolio.id === event.target?.id);
+  const portfolioNames = event.portfolios
+    .filter((portfolio) => !(targetIsPortfolio && portfolio.id === event.target?.id))
+    .map((portfolio) => portfolio.name);
+  if (portfolioNames.length > 0) {
+    const label = portfolioNames.length === 1 ? ru.adminPanel.portfolioFilter : ru.adminPanel.portfoliosIds;
+    parts.push(label + ': ' + portfolioNames.join(', '));
+  }
+  return withoutFullIds(parts.join(' · '));
+}
 
 export function JournalTable({ events, onOpen }: JournalTableProps) {
   return (
     <div className="journal-table" data-testid="journal-table">
-      <div className="journal-row journal-table-head" aria-hidden="true">
-        <span />
-        <span>{ru.adminPanel.dateHeading}</span>
-        <span>{ru.adminPanel.actionHeading}</span>
-        <span>{ru.adminPanel.category}</span>
-        <span>{ru.adminPanel.deviceFilter}</span>
-        <span>{ru.adminPanel.actor}</span>
-        <span>{ru.adminPanel.resultHeading}</span>
-      </div>
-      <ol className="admin-events">
-        {events.map((event) => {
-          const metaSummary = [
-            event.target ? ru.adminPanel.entity + ': ' + event.target.id : '',
-            event.portfolios.length > 0
-              ? ru.adminPanel.portfoliosIds + ': ' + event.portfolios.map((portfolio) => portfolio.name).join(', ')
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' · ');
-          return (
-            <li key={event.id} className="admin-event" data-testid="journal-row">
-              <button type="button" className="journal-row journal-event-main" onClick={() => onOpen(event)}>
-                <span className="journal-chevron" aria-hidden="true">
-                  ›
-                </span>
-                <time dateTime={event.occurredAt}>{journalDateTime(event.occurredAt)}</time>
-                <span className="journal-action-cell">
+      <table className="journal-grid" aria-label={ru.adminPanel.journalTitle}>
+        <colgroup>
+          <col className="journal-col-date" />
+          <col className="journal-col-action" />
+          <col className="journal-col-category" />
+          <col className="journal-col-device" />
+          <col className="journal-col-actor" />
+          <col className="journal-col-result" />
+          <col className="journal-col-details" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">{ru.adminPanel.dateHeading}</th>
+            <th scope="col">{ru.adminPanel.actionHeading}</th>
+            <th scope="col">{ru.adminPanel.category}</th>
+            <th scope="col">{ru.adminPanel.deviceFilter}</th>
+            <th scope="col">{ru.adminPanel.actor}</th>
+            <th scope="col">{ru.adminPanel.resultHeading}</th>
+            <th scope="col" className="journal-head-details">
+              <span className="visually-hidden">{ru.journalUi.detailsColumn}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="admin-events">
+          {events.map((event) => {
+            const summary = metaSummary(event);
+            return (
+              <tr key={event.id} className="admin-event" data-testid="journal-row">
+                <td className="journal-cell journal-cell-date" data-label={ru.adminPanel.dateHeading}>
+                  <time dateTime={event.occurredAt}>{journalDateTime(event.occurredAt)}</time>
+                </td>
+                <td className="journal-cell journal-cell-action" data-label={ru.adminPanel.actionHeading}>
                   <strong>{event.action.label}</strong>
-                  {metaSummary && <small>{metaSummary}</small>}
-                </span>
-                <span className="journal-category-cell">{event.category.label}</span>
-                <span className="journal-device-cell">{event.device.label}</span>
-                <span className="journal-actor-cell">{event.actor.label}</span>
-                <span className="journal-result-cell">
+                  {summary && <small>{summary}</small>}
+                </td>
+                <td className="journal-cell journal-cell-category" data-label={ru.adminPanel.category}>
+                  {event.category.label}
+                </td>
+                <td className="journal-cell journal-cell-device" data-label={ru.adminPanel.deviceFilter}>
+                  {withoutFullIds(event.device.label)}
+                </td>
+                <td className="journal-cell journal-cell-actor" data-label={ru.adminPanel.actor}>
+                  {event.actor.label}
+                </td>
+                <td className="journal-cell journal-cell-result" data-label={ru.adminPanel.resultHeading}>
                   <span className={'admin-badge admin-result-' + event.result.code.toLowerCase()}>
                     {event.result.label}
                   </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+                </td>
+                <td className="journal-cell journal-cell-details">
+                  <button
+                    type="button"
+                    className="journal-details-button"
+                    data-testid="journal-details-button"
+                    aria-label={ru.journalUi.openDetails + ': ' + event.action.label}
+                    aria-haspopup="dialog"
+                    onClick={() => onOpen(event)}
+                  >
+                    {ru.adminPanel.expandEvent}
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

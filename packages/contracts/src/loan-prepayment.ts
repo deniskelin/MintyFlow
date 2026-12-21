@@ -6,12 +6,7 @@ export const prepaymentApplySchema = prepaymentSchema.extend({
   token: z.string().length(64),
   strategy: z.enum(['term', 'payment']),
 });
-const outcome = z.object({
-  payment: moneySchema,
-  count: z.number(),
-  end: dateSchema,
-  overpayment: moneySchema,
-  saving: moneySchema,
+export const repaymentForecastSchema = z.object({
   free: moneySchema,
   low: moneySchema,
   savings: moneySchema,
@@ -19,6 +14,13 @@ const outcome = z.object({
   goals: z.array(
     z.object({ name: z.string(), target: moneySchema, date: dateSchema, projected: moneySchema.nullable() }),
   ),
+});
+const outcome = repaymentForecastSchema.extend({
+  payment: moneySchema,
+  count: z.number(),
+  end: dateSchema,
+  overpayment: moneySchema,
+  saving: moneySchema,
 });
 export const prepaymentReviewSchema = z.object({
   token: z.string(),

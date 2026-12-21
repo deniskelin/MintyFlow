@@ -416,6 +416,11 @@ export function telegramTests(adminCookie: () => string) {
     const created = await json(createdResponse, grantSchema);
     expect(created.user).toMatchObject({ email: null });
     const newCookie = cookieFrom(createdResponse);
+    expect(await json(await api(newCookie), workspaceDataSchema)).toMatchObject({
+      welcomeId: portfolio.id,
+      onboarded: true,
+      portfolios: [{ role: 'MANAGER' }],
+    });
     expect((await telegramCall(newCookie, '/unlink', {})).status).toBe(409);
     const newEmail = `tg-${randomUUID().slice(0, 8)}@example.test`;
     const badCredential = await fetch(origin + '/api/auth/credentials', {
@@ -524,6 +529,11 @@ export function telegramTests(adminCookie: () => string) {
     const created = await json(creation, grantSchema);
     expect(created.user).toMatchObject({ email: null });
     const cookie = cookieFrom(creation);
+    expect(await json(await api(cookie), workspaceDataSchema)).toMatchObject({
+      welcomeId: adminPortfolio.id,
+      onboarded: true,
+      portfolios: [{ role: 'VIEWER' }],
+    });
     const call = (path = '', data?: object) => api(cookie, path, data);
     const portfolio = await json(await call('', { name: 'Уведомления' }), portfolioPresentSchema);
     const root = '/' + portfolio.id;

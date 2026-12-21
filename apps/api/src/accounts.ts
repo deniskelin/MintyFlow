@@ -9,6 +9,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { createIntroLoan } from './intro-loan.js';
 import { linkIntro } from './intro.js';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
 import { balanceView, toDateOnly, type DateOnly, type Envelope } from '@mintyflow/core';
@@ -98,6 +99,7 @@ export class AccountsController {
     @Body() body: AccountInput,
   ) {
     const { tx, portfolioId } = ctx;
+    if (body.introLoan && (id || body.introRevision === undefined)) throw new BadRequestException();
     const name = nameOf(body);
     const creditMode: CreditMode = body.creditMode ?? 'OWN';
     if (!Object.values(CreditMode).includes(creditMode)) throw new BadRequestException();
@@ -138,6 +140,8 @@ export class AccountsController {
     const balance = amount(body.balance ?? '');
     const limit = body.limit === undefined ? 0n : amount(body.limit);
     if (
+      (body.introLoan && type.base !== 'LOAN') ||
+      (type.base === 'LOAN' && body.introRevision !== undefined && balance === 0n) ||
       limit < 0n ||
       (type.base !== 'CREDIT' && limit !== 0n) ||
       (type.base === 'LOAN' && balance > 0n) ||
@@ -147,6 +151,7 @@ export class AccountsController {
     const account = await tx.account.create({
       data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },
     });
+    if (body.introLoan) await createIntroLoan(ctx, account.id, opening, balance, body.introLoan);
     if (body.introRevision !== undefined)
       await linkIntro(ctx, body.introRevision, type.base === 'LOAN' ? 'loan' : 'account', account.id);
   }

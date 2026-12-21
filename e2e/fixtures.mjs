@@ -7,7 +7,7 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const fill = (page, name, value) => page.locator('input[name="' + name + '"]').fill(value);
 
 export async function openSettingsSection(page, name) {
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
   const back = page.getByRole('button', { name: 'К разделам', exact: true });
   if (await back.isVisible()) await back.click();
@@ -335,12 +335,13 @@ async function createInvitedUser(prefix) {
   }
 }
 
-function telegramInitData(user, token = '123456:TEST-bot-token') {
+export function telegramInitData(user, token = '123456:TEST-bot-token', startParam) {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
     query_id: 'AAEAAQ',
     user: JSON.stringify(user),
   });
+  if (startParam) params.set('start_param', startParam);
   const check = [...params.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([key, value]) => `${key}=${value}`)

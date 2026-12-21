@@ -1,3 +1,4 @@
+import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
 import { json, Router } from 'express';
 import { readFileSync } from 'node:fs';
@@ -83,6 +84,7 @@ class HealthController {
     SnapshotsController,
     LoanPlanController,
     LoanPrepaymentController,
+    DebtStrategiesController,
     ScenariosController,
     EnvelopesController,
     GoalsController,

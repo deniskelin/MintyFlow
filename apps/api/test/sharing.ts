@@ -47,6 +47,20 @@ export function sharingTests(cookie: () => string) {
     const shared = async () => (await json(await api(guest), workspaceDataSchema)).portfolios;
     expect(await shared()).toEqual([expect.objectContaining({ id, role: 'VIEWER' })]);
     const intro = (body: object) => api(guest, '/intro', body);
+
+    async function workspace() {
+      return json(await api(guest), workspaceDataSchema);
+    }
+    expect(await workspace()).toMatchObject({ welcomeId: id, onboarded: true, seenHints: [] });
+    expect((await intro({ action: 'welcome', id: initial.id })).status).toBe(204);
+    expect((await workspace()).welcomeId).toBe(id);
+    expect((await intro({ action: 'welcome', id })).status).toBe(204);
+    expect((await workspace()).welcomeId).toBeUndefined();
+    expect(await shared()).toHaveLength(1);
+    expect((await intro({ action: 'hint', hint: 'unknown' })).status).toBe(400);
+    await Promise.all(['accounts', 'accounts', 'disabled'].map((hint) => intro({ action: 'hint', hint })));
+    expect((await workspace()).seenHints?.sort()).toEqual(['accounts', 'disabled']);
+    expect((await json(await api(owner), workspaceDataSchema)).seenHints).toEqual([]);
     expect((await intro({ action: 'start', revision: 0 })).status).toBe(204);
     expect((await intro({ action: 'goals', goals: ['family'], revision: 1 })).status).toBe(204);
     const choose = { action: 'portfolio', family: true, id, revision: 2 };
@@ -90,10 +104,12 @@ export function sharingTests(cookie: () => string) {
     const second = await invite('MANAGER');
     const accept = () => api(guest, '/accept', { token: second.token });
     expect((await Promise.all([accept(), accept()])).map((r) => r.status).sort()).toEqual([201, 410]);
+    expect(await workspace()).toMatchObject({ welcomeId: id, portfolios: [{ role: 'MANAGER' }] });
     expect((await api(owner, member, { action: 'TRANSFER', password: 'incorrect' })).status).toBe(401);
     const stale = await invite('VIEWER');
     expect((await api(owner, member, { action: 'TRANSFER', password })).ok).toBe(true);
     expect((await shared())[0]!.role).toBe('OWNER');
+    expect((await workspace()).welcomeId).toBeUndefined();
     expect(
       (await post('/api/auth/register', { email: 'c@family.test', password, invite: stale.token })).status,
     ).toBe(410);

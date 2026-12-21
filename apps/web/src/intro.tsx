@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   introStep,
   introSteps,
@@ -15,6 +15,7 @@ import { ru } from './ru';
 import './intro.css';
 
 const t = ru.intro;
+const IntroLoan = lazy(() => import('./intro-loan'));
 type Step = Intro['completed'][number];
 type Goal = Intro['goals'][number];
 function FirstForecast({ id }: { id: string }) {
@@ -187,6 +188,10 @@ function Fields({
             {t.another}
           </button>
         </>
+      ) : loan ? (
+        <Suspense fallback={<p role="status">{ru.wait}</p>}>
+          <IntroLoan accounts={active} preferred={state.links.account} />
+        </Suspense>
       ) : (
         <>
           <label>
@@ -195,7 +200,7 @@ function Fields({
               required
               maxLength={80}
               name="name"
-              defaultValue={account ? t.debit : loan ? t.loan : income ? ru.salary : t.rent}
+              defaultValue={account ? t.debit : income ? ru.salary : t.rent}
             />
           </label>
           {account && (
@@ -209,10 +214,10 @@ function Fields({
             </label>
           )}
           <label>
-            {account ? ru.balance : loan ? t.debt : ru.opAmount}
+            {account ? ru.balance : ru.opAmount}
             <input name="amount" required inputMode="decimal" />
           </label>
-          {!account && !loan && (
+          {!account && (
             <>
               <label>
                 {ru.opAccount}
@@ -262,7 +267,21 @@ async function submitStep(fields: FormData, state: Intro, step: Step, item: Port
     amount = kopecks(field('amount'), step === 'account');
   if (step === 'account' || step === 'loan') {
     const base = step === 'loan' ? 'LOAN' : field('base');
+    const scheduled = step === 'loan' && fields.has('sourceId');
+    if (scheduled && field('reviewed') !== today()) throw Error(t.checkLoan);
+    if (step === 'loan' && amount === '0') throw Error(t.positiveDebt);
     return client.saveAccount(item.id, undefined, {
+      ...(scheduled
+        ? {
+            introLoan: {
+              sourceId: field('sourceId'),
+              firstDue: field('firstDue'),
+              months: Number(field('months')),
+              ...(field('annual').trim() ? { annualBp: Number(kopecks(field('annual'))) } : {}),
+              ...(field('payment').trim() ? { payment: kopecks(field('payment')) } : {}),
+            },
+          }
+        : {}),
       introRevision: revision,
       name,
       typeId: item.types.find((type) => type.base === base)?.id,

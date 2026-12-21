@@ -1,3 +1,4 @@
+import { offlineRuntimeSnapshot } from './offline';
 import { actions, Navigation, Icon, type Section, type QuickAction } from './navigation';
 import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
@@ -702,8 +703,10 @@ export function PortfolioNavigation({
   );
 }
 export function Journal({
+  hint,
   viewerId,
-  initialPage,
+  page,
+  changePage,
   jump,
   data,
   initial,
@@ -716,9 +719,11 @@ export function Journal({
   applyPeriod,
   resetPeriod,
 }: {
+  hint: React.ReactNode;
   data: Data;
   viewerId: string;
-  initialPage: 'operations' | 'forecast';
+  page: 'operations' | 'forecast';
+  changePage: (page: 'operations' | 'forecast') => void;
   jump?: { date: string; entry?: Entry } | undefined;
   initial: string;
   date: string;
@@ -732,7 +737,7 @@ export function Journal({
 }) {
   const [id, select] = useState(initial);
   const [hideLoanPlans, hideLoans] = useState(false);
-  const [forecast, setForecast] = useState(initialPage === 'forecast');
+  const forecast = page === 'forecast';
   const journalDefault = singleMonth(date);
   const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
     jump?.date ? singleMonth(jump.date) : journalDefault,
@@ -820,9 +825,9 @@ export function Journal({
             analytics: () => exit('analytics'),
             overview: () => exit('overview'),
             accounts: () => exit(single?.id ?? scope[0]?.id ?? ''),
-            forecast: () => setForecast(true),
+            forecast: () => changePage('forecast'),
             operations: () => {
-              setForecast(false);
+              changePage('operations');
               choose('all');
               search('');
             },
@@ -836,6 +841,7 @@ export function Journal({
           bin={bin}
         />
         <section className="ledger">
+          {!forecast && hint}
           <div className="line">
             <div>
               <h1>{forecast ? ru.forecast : ru.operations}</h1>
@@ -844,7 +850,7 @@ export function Journal({
             </div>
             {newButton}
           </div>
-          {single && <CalendarNotice key={single.id} item={single} reload={reload} />}
+          {single && <CalendarNotice key={'calendar-' + single.id} item={single} reload={reload} />}
           {forecast ? (
             <Forecast
               key={single?.id ?? 'all'}
@@ -937,7 +943,12 @@ export function Journal({
                   </button>
                 )}
                 {single && canWrite(single) && visible.some((r) => !r.actual) && (
-                  <button className="secondary" onClick={() => tool('batch')}>
+                  <button
+                    disabled={!!offlineRuntimeSnapshot()}
+                    title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+                    className="secondary"
+                    onClick={() => tool('batch')}
+                  >
                     {ru.batchTitle}
                   </button>
                 )}
@@ -1008,6 +1019,7 @@ export function Journal({
               )}
             </>
           )}
+          {forecast && hint}
         </section>
       </div>
       {single && tools === 'series' && (

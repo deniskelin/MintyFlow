@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Introduction } from './intro';
+import { ContextHint, InvitedWelcome } from './guidance';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
-import type { Category, Portfolio, WorkspaceData } from '@mintyflow/contracts';
+import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
 import { Accounts, Metrics, today } from './accounts';
@@ -122,6 +123,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
 }
 
 function Details({
+  hint,
   item,
   edit,
   reload,
@@ -129,6 +131,7 @@ function Details({
   date,
   changeDate,
 }: {
+  hint: React.ReactNode;
   item: Portfolio;
   edit: (editor: Editor) => void;
   reload: () => void;
@@ -156,6 +159,7 @@ function Details({
     );
   return (
     <section className="detail">
+      {hint}
       <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
@@ -263,6 +267,7 @@ function WorkspaceContent({
   openSettings,
 }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
+  const [localHints] = useState(() => new Set<Hint>());
   const [error, setError] = useState('');
 
   const working = useWorkingPeriod(viewerId);
@@ -282,6 +287,17 @@ function WorkspaceContent({
   const [editor, edit] = useState<Editor>();
   const revision = useRef(0);
   const section = journal ?? current;
+  const [welcomeId, showWelcome] = useState<string>();
+  const pendingWelcome = data?.welcomeId;
+  useEffect(() => {
+    if (invite || !pendingWelcome || offline) return;
+    showWelcome(pendingWelcome);
+    select(pendingWelcome);
+    setJournal(undefined);
+  }, [invite, pendingWelcome, offline]);
+  useEffect(() => {
+    if (welcomeId && section !== welcomeId) showWelcome(undefined);
+  }, [section, welcomeId]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [section]);
@@ -397,7 +413,23 @@ function WorkspaceContent({
       </section>
     );
   if (!data) return <p role="status">{ru.wait}</p>;
+  const invited =
+    selected &&
+    selected.id === welcomeId &&
+    !selected.archived &&
+    selected.role !== 'OWNER' &&
+    !journal &&
+    current === welcomeId;
+  const topic = journal ?? (current === 'analytics' ? current : 'accounts');
   const overview = current === 'analytics' || current === 'overview' || (!current && data.portfolios.length > 1);
+  const hint = !offline &&
+    !invite &&
+    selected &&
+    !selected.archived &&
+    (journal || current !== 'overview') &&
+    !invited && (
+      <ContextHint key={topic} hint={topic} seen={data.seenHints ?? []} local={localHints} reload={reload} />
+    );
   const bin = <Bin trash={data.trash} reload={reload} />;
   function visit(target: Destination, id: string) {
     if (target === 'security' || target === 'telegram') {
@@ -426,6 +458,9 @@ function WorkspaceContent({
         complete: () => requestDestination(undefined),
       }}
     >
+      {!offline && !invite && invited && (
+        <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />
+      )}
       {!offline && !invite && (
         <Introduction
           data={data}
@@ -441,9 +476,11 @@ function WorkspaceContent({
       )}
       {selected && journal ? (
         <Journal
+          hint={hint}
           key={journalKey}
           viewerId={viewerId}
-          initialPage={journal}
+          page={journal}
+          changePage={setJournal}
           jump={jump}
           data={data}
           date={loadedDate}
@@ -475,6 +512,7 @@ function WorkspaceContent({
           />
           {overview ? (
             <Overview
+              hint={hint}
               analytics={current === 'analytics'}
               home={home}
               go={(target) => {
@@ -492,6 +530,7 @@ function WorkspaceContent({
             />
           ) : (
             <Details
+              hint={hint}
               key={selected.id + selected.role + selected.archived}
               item={selected}
               edit={edit}

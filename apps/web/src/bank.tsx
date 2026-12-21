@@ -1,3 +1,4 @@
+import { offlineRuntimeSnapshot } from './offline';
 import { cardRu as text } from './card-ru';
 import { useState, type FormEvent } from 'react';
 import { today, type Account } from './accounts';
@@ -110,7 +111,12 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
         </small>
       </p>
       {!item.archived && item.role !== 'VIEWER' && (
-        <button className="secondary" onClick={() => show(true)}>
+        <button
+          disabled={!!offlineRuntimeSnapshot()}
+          title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+          className="secondary"
+          onClick={() => show(true)}
+        >
           {ru.bankTitle}
         </button>
       )}

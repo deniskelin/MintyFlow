@@ -13,6 +13,8 @@ import {
   type OutboxAction,
   type OutboxCommand,
 } from './offline';
+import { loanPlanRu } from './loan-plan-ru';
+import { loanSettlement } from './offline-loan';
 import { ru } from './ru';
 
 const UUID_PATTERN = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
@@ -90,6 +92,15 @@ function stringValue(value: unknown) {
 function labelForAction(action: OutboxAction, body: Record<string, unknown>, sourceName = '') {
   const amount = formatAmount(body.amount);
   const date = typeof body.date === 'string' ? body.date.split('-').reverse().join('.') : '';
+  if (body.transfer === 'LOAN_PAYMENT' || body.loanRevision !== undefined)
+    return [
+      ru.transferTypes.LOAN_PAYMENT,
+      amount,
+      date,
+      typeof body.loanRevision === 'number' ? loanPlanRu.version + body.loanRevision : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   if (action === 'create') {
     const kind = body.kind === 'INCOME' ? 'Доход' : 'Расход';
     const name = typeof body.name === 'string' && body.name.trim() ? '«' + body.name.trim() + '»' : '';
@@ -195,7 +206,8 @@ type ParsedCommand = {
 };
 
 function parseOfflineCommand(runtime: OfflineRuntime, path: string, data: object): ParsedCommand {
-  const snapshot = offlineRuntimeSnapshot() ?? runtime.baseSnapshot;
+  const snapshot = offlineRuntimeSnapshot();
+  if (!snapshot || Date.now() - runtime.lastSyncAt > 7 * 86400000) throw new Error(ru.offlineNeedConnection);
   const body = { ...(data as Record<string, unknown>) };
   const portfolioMatch = new RegExp('^/(' + UUID_PATTERN + ')/operations$', 'i').exec(path);
   if (portfolioMatch) {
@@ -318,7 +330,21 @@ function parseOfflineCommand(runtime: OfflineRuntime, path: string, data: object
     const portfolio = snapshot.portfolios.find((item) => item.id === firstRow.portfolioId);
     if (!portfolio) throw new Error(ru.offlineQueueInvalid);
     if (replacement && !accountExists(portfolio, replacement)) throw new Error(ru.offlineQueueInvalid);
+    if (rows.some((r) => r.operation.transfer === 'LOAN_PAYMENT')) {
+      try {
+        body.loanRevision = loanSettlement(
+          portfolio,
+          rows.map((r) => r.operation),
+          body,
+        ).revision;
+      } catch (error) {
+        if (error instanceof RangeError) throw new Error(ru.badData, { cause: error });
+        throw error;
+      }
+    }
     const prior = findPriorCommand(runtime.outbox, [], group);
+    if (prior && body.loanRevision !== undefined && prior.status !== 'pending')
+      throw new Error(ru.offlineLoanConflict);
     const baseRevisions = prior ? undefined : baseRevisionsFor(runtime.baseSnapshot, [], group);
     return {
       action: 'transfer-confirm',
@@ -379,7 +405,7 @@ export async function retryOfflineCommand(id: string) {
   const runtime = offlineRuntimeForSync();
   if (!runtime) return;
   const outbox = runtime.outbox.map((command): OutboxCommand => {
-    if (command.id !== id) return command;
+    if (command.id !== id || command.body.loanRevision !== undefined) return command;
     const body = refreshBaseRevisions(command, runtime.baseSnapshot);
     return {
       ...command,
@@ -426,7 +452,7 @@ export async function editOfflineCommand(
   const runtime = offlineRuntimeForSync();
   if (!runtime) return;
   const target = runtime.outbox.find((command) => command.id === id);
-  if (!target) return;
+  if (!target || target.body.loanRevision !== undefined) return;
   const body = { ...target.body };
   if (patch.amount !== undefined) body.amount = patch.amount;
   if (patch.name !== undefined && target.action === 'create') body.name = patch.name;
@@ -469,6 +495,20 @@ export function describeServerState(command: OutboxCommand, snapshot: OfflineSna
   };
   if (command.targetGroup) {
     const rows = groupOperations(snapshot, command.targetGroup);
+    if (command.body.loanRevision !== undefined) {
+      const incoming = rows.find((r) => r.operation.kind === 'TRANSFER_IN');
+      const id = incoming?.operation.accountId;
+      if (!id) return ru.offlineSyncNoServerState;
+      const plan = snapshot.portfolios.find((p) => p.id === incoming.portfolioId)?.loanPlans?.[id];
+      const legs = rows.map((r) => r.operation).filter((o) => o.kind !== 'TRANSFER_IN');
+      const paid = legs.reduce((s, l) => s + (l.payments ?? []).reduce((a, p) => a + BigInt(p.amount), 0n), 0n);
+      return [
+        loanPlanRu.version + (plan?.revision ?? 0),
+        incoming.operation.due,
+        formatAmount(legs.reduce((s, l) => s + BigInt(l.amount), 0n)),
+        ru.paidAmount + ' ' + formatAmount(paid),
+      ].join(' · ');
+    }
     if (rows.length)
       return rows
         .map((item) => describe(item.operation.id))
@@ -498,40 +538,40 @@ async function runSync(): Promise<boolean> {
   const runtime = offlineRuntimeForSync();
   if (!runtime || !navigator.onLine) return false;
   const meta = await getOfflineSyncMeta();
-  if (!meta) return false;
+  if (!meta || meta.userId !== runtime.userId) return false;
   syncing = true;
   emit(true);
   try {
     let snapshot = runtime.baseSnapshot;
-    let etag = meta.etag;
+    let etag = runtime.state.etag;
     const fresh = await fetch('/api/portfolios/offline?today=' + encodeURIComponent(offlineToday()), {
       headers: etag ? { 'If-None-Match': etag } : {},
       signal: AbortSignal.timeout(15000),
     });
-    if (fresh.status === 401 || fresh.status === 403) return false;
-    if (fresh.ok) {
-      if (fresh.status === 200) {
-        snapshot = (await fresh.json()) as OfflineSnapshot;
-        etag = fresh.headers.get('etag') ?? undefined;
-      }
-      await saveServerSnapshot(snapshot, etag);
-      snapshot = offlineRuntimeForSync()?.baseSnapshot ?? snapshot;
+    if (fresh.status === 200) {
+      snapshot = (await fresh.json()) as OfflineSnapshot;
+      if (snapshot.userId !== runtime.userId) return false;
+      etag = fresh.headers.get('etag') ?? undefined;
     } else if (fresh.status !== 304) return false;
-    else {
-      await saveServerSnapshot(snapshot, etag);
-      snapshot = offlineRuntimeForSync()?.baseSnapshot ?? snapshot;
-    }
+    if (!(await saveServerSnapshot(snapshot, etag)) || offlineRuntimeForSync() !== runtime) return false;
+    snapshot = runtime.baseSnapshot;
 
-    const available = new Map(snapshot.portfolios.map((portfolio) => [portfolio.id, portfolio]));
-    const dropped = runtime.outbox.filter((command) => {
-      const portfolio = available.get(command.portfolioId);
-      return !portfolio || portfolio.archived || portfolio.role === 'VIEWER';
-    }).length;
-    let outbox = runtime.outbox.filter((command) => {
-      const portfolio = available.get(command.portfolioId);
-      return !!portfolio && !portfolio.archived && portfolio.role !== 'VIEWER';
-    });
-    if (dropped) setOfflineQueueNotice(ru.offlineQueueNoticeDropped);
+    function permitted(commands: OutboxCommand[], source: OfflineSnapshot) {
+      const available = new Set(
+        source.portfolios.filter((p) => !p.archived && p.role !== 'VIEWER').map((p) => p.id),
+      );
+      const keep = commands.filter(
+        (c) =>
+          available.has(c.portfolioId) &&
+          c.userId === source.userId &&
+          (c.body.transfer !== 'LOAN_PAYMENT' ||
+            c.action !== 'transfer-create' ||
+            available.has(findPortfolioByAccount(source, stringValue(c.body.to))?.id ?? '')),
+      );
+      if (keep.length !== commands.length) setOfflineQueueNotice(ru.offlineQueueNoticeDropped);
+      return keep;
+    }
+    let outbox = permitted(runtime.outbox, snapshot);
     const remaining = new Map<string, OutboxCommand>(
       outbox.map((command) => {
         if (
@@ -544,8 +584,10 @@ async function runSync(): Promise<boolean> {
       }),
     );
     const failed = new Set<string>();
-    const sorted = [...outbox].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    // При одинаковом времени сохраняем порядок зависимых платежей в очереди.
+    const sorted = [...outbox].sort((a, b) => a.createdAt - b.createdAt);
     let stop = false;
+    let applied = false;
     for (const item of sorted) {
       if (stop) break;
       let command: OutboxCommand | undefined = remaining.get(item.id);
@@ -582,6 +624,7 @@ async function runSync(): Promise<boolean> {
         continue;
       }
       if (response.ok) {
+        applied = true;
         remaining.delete(command.id);
         continue;
       }
@@ -591,11 +634,14 @@ async function runSync(): Promise<boolean> {
       } catch {
         responseBody = undefined;
       }
-      if (response.status === 409) {
+      if (
+        response.status === 409 ||
+        (command.body.loanRevision !== undefined && [403, 404].includes(response.status))
+      ) {
         remaining.set(command.id, {
           ...command,
           status: 'conflict',
-          error: ru.opConflict,
+          error: command.body.loanRevision !== undefined ? ru.offlineLoanConflict : ru.opConflict,
           conflict: responseBody,
         });
         failed.add(command.id);
@@ -623,12 +669,16 @@ async function runSync(): Promise<boolean> {
       });
       if (final.ok && final.status === 200) {
         const latest = (await final.json()) as OfflineSnapshot;
+        if (latest.userId !== runtime.userId) return false;
         await saveServerSnapshot(latest, final.headers.get('etag') ?? undefined);
+        const allowed = permitted(outbox, latest);
+        if (allowed.length !== outbox.length) await persistOfflineOutbox(allowed);
       }
     } catch {
       /* Финальный снимок догоним при следующей синхронизации. */
     }
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('mintyflow-sync'));
+    // Обновление рабочего пространства само вызывает синхронизацию после GET.
+    if (applied && typeof window !== 'undefined') window.dispatchEvent(new Event('mintyflow-sync'));
     emit(true);
     return true;
   } finally {
@@ -638,7 +688,7 @@ async function runSync(): Promise<boolean> {
 }
 
 export async function syncOfflineOutbox() {
-  if (syncing || !navigator.onLine || !offlineRuntimeForSync()) return false;
+  if (syncing || !navigator.onLine || !offlineRuntimeForSync()?.outbox.length) return false;
   const lockManager = (navigator as Navigator & { locks?: LockManager }).locks;
   if (lockManager) {
     const result = await lockManager.request('mintyflow-offline-sync', { ifAvailable: true }, async (lock) =>

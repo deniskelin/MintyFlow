@@ -8,6 +8,8 @@ import {
   type ReadOperation,
   type ReadType,
 } from '@mintyflow/core';
+import type { LoanPlanView, LoanRow } from '@mintyflow/contracts';
+import { loanSettlement } from './offline-loan';
 import { ru } from './ru';
 import type { Data, Portfolio } from './workspace';
 
@@ -50,6 +52,12 @@ export type OfflinePortfolio = Omit<
   types: ReadType[];
   operations: ReadOperation[];
   credits: unknown[];
+  loanPlans?: Record<
+    string,
+    Pick<LoanPlanView, 'terms' | 'sourceId' | 'revision'> & {
+      rows: (LoanRow & { group: string; prepaymentSource?: string })[];
+    }
+  >;
 };
 
 export type OfflineSnapshot = {
@@ -774,6 +782,7 @@ export function offlineRuntimeIdleMs() {
 
 export async function syncOfflineCache(force = false) {
   if (!offlineClientSupported() || !navigator.onLine || !offlineCryptoSupported()) return false;
+  if (!force && runtime?.outbox.length) return false;
   if (!force && Date.now() - lastRefreshAttempt < SYNC_THROTTLE) return false;
   lastRefreshAttempt = Date.now();
   let state: OfflineState | undefined;
@@ -872,7 +881,7 @@ function cacheableSnapshot(snapshot: OfflineSnapshot): OfflineSnapshot {
 
 export async function saveServerSnapshot(input: OfflineSnapshot, etag?: string) {
   const state = await readState();
-  if (!state?.enabled) return false;
+  if (!state?.enabled || input.userId !== state.userId) return false;
   const snapshot = cacheableSnapshot(input);
   const encrypted = await encryptSnapshot(snapshot, state);
   const db = await openDb();
@@ -883,7 +892,7 @@ export async function saveServerSnapshot(input: OfflineSnapshot, etag?: string) 
   }
   state.lastSyncAt = Date.now();
   state.version = snapshot.version;
-  if (etag !== undefined) state.etag = etag;
+  state.etag = etag;
   await writeState(state);
   if (runtime) {
     runtime.baseSnapshot = snapshot;
@@ -1142,6 +1151,22 @@ function applyOptimisticCommand(snapshot: OfflineSnapshot, command: OutboxComman
     const group = command.targetGroup ?? command.targetIds[0];
     const rows = snapshot.portfolios.flatMap((item) => item.operations).filter((op) => op.group === group);
     if (!rows.length) return;
+    if (rows.some((r) => r.transfer === 'LOAN_PAYMENT')) {
+      try {
+        const { payments } = loanSettlement(portfolio, rows, body);
+        for (const { row, amount, accountId, closed } of payments) {
+          row.closed = closed;
+          if (amount)
+            row.payments = [
+              ...(row.payments ?? []),
+              { accountId, amount: String(amount), date, batch: command.id },
+            ];
+        }
+      } catch {
+        // До сверки оставляем серверное состояние без повторного списания.
+      }
+      return;
+    }
     if (body.cancelRemainder === true) {
       for (const row of rows) if (!row.closed) row.cancelled = true;
       return;
@@ -1167,7 +1192,7 @@ export function projectOfflineSnapshot(base: OfflineSnapshot, outbox: OutboxComm
   const snapshot = JSON.parse(JSON.stringify(base)) as OfflineSnapshot;
   const commands = [...outbox]
     .filter((command) => command.status === 'pending' || command.status === 'sending')
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    .sort((a, b) => a.createdAt - b.createdAt);
   for (const command of commands) applyOptimisticCommand(snapshot, command);
   return snapshot;
 }
@@ -1189,6 +1214,15 @@ export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today:
     const meta: Record<string, unknown> = { ...portfolio };
     delete meta.types;
     delete meta.operations;
+    delete meta.loanPlans;
+    meta.loanRules = Object.fromEntries(
+      Object.entries(portfolio.loanPlans ?? {}).map(([id, { terms }]) => [
+        id,
+        'annual' in terms
+          ? { priority: terms.priority, flatPenalty: terms.flatPenalty, dailyPenalty: terms.dailyPenalty }
+          : {},
+      ]),
+    );
     return { ...meta, ...view } as unknown as Portfolio;
   });
   const data = {
@@ -1247,6 +1281,20 @@ export function offlineFinance(path = '', data?: object): unknown {
     const date = query.get('date') ? validDate(query.get('date')!) : offlineToday();
     const today = query.get('today') ? validDate(query.get('today')!) : offlineToday();
     return buildOfflineData(snapshot, date, today);
+  }
+  const loan = /^\/([^/]+)\/loans\/([^/]+)$/.exec(pathname);
+  if (loan) {
+    const portfolio = snapshot.portfolios.find((p) => p.id === loan[1]);
+    const id = loan[2]!;
+    if (!portfolio?.types.some((t) => t.base === 'LOAN' && t.accounts.some((a) => a.id === id)))
+      throw new Error(ru.denied);
+    if (!portfolio.loanPlans) throw new Error(ru.offlineNeedConnection);
+    const plan = portfolio.loanPlans[id];
+    if (!plan) return { revision: 0, sourceId: null, terms: {}, rows: [], history: [] };
+    const locked = new Set(
+      portfolio.operations.filter((o) => o.closed || o.cancelled || o.payments?.length).map((o) => o.group),
+    );
+    return { ...plan, history: [], rows: plan.rows.map((r) => ({ ...r, locked: locked.has(r.group) })) };
   }
   if (pathname === '/forecast') {
     const start = validDate(query.get('start') ?? offlineToday().slice(0, 7) + '-01');

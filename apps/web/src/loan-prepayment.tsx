@@ -23,6 +23,35 @@ type Props = {
 };
 type Strategy = PrepaymentApply['strategy'];
 
+type Forecast = Pick<PrepaymentReview['before'], 'goals'>;
+export function RepaymentGoals({ before, after }: { before: Forecast; after: Forecast }) {
+  return (
+    <>
+      {' '}
+      <strong>{copy.goals}</strong>
+      {!after.goals.length && copy.none}
+      {after.goals.map((goal, i) => {
+        const previous = before.goals[i]!.projected;
+        return (
+          <p key={i}>
+            {goal.name} · {format(goal.date)}
+            <br />
+            {goal.projected === null || previous === null ? (
+              copy.outside
+            ) : (
+              <>
+                {rubles(previous)} → {rubles(goal.projected)}
+                {copy.of}
+                {rubles(goal.target)}
+              </>
+            )}
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
 function Results({ review, strategy }: { review: PrepaymentReview; strategy: Strategy }) {
   const { before } = review,
     after = review[strategy];
@@ -72,26 +101,7 @@ function Results({ review, strategy }: { review: PrepaymentReview; strategy: Str
           {after.gaps.map(format).join(', ')}
         </details>
       )}
-      <strong>{copy.goals}</strong>
-      {!after.goals.length && copy.none}
-      {after.goals.map((goal, i) => {
-        const previous = before.goals[i]!.projected;
-        return (
-          <p key={i}>
-            {goal.name} · {format(goal.date)}
-            <br />
-            {goal.projected === null || previous === null ? (
-              copy.outside
-            ) : (
-              <>
-                {rubles(previous)} → {rubles(goal.projected)}
-                {copy.of}
-                {rubles(goal.target)}
-              </>
-            )}
-          </p>
-        );
-      })}
+      <RepaymentGoals before={before} after={after} />
     </>
   );
 }

@@ -31,6 +31,8 @@ import {
   parseKopeks,
   type LoanContract,
   type Operation,
+  type DateOnly,
+  type LedgerAccount,
 } from '@mintyflow/core';
 import { AuthGuard } from './access.js';
 import { operationQuery, typeQuery } from './accounts.js';
@@ -50,7 +52,7 @@ function rate(text: string) {
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
-function calculate(terms: LoanDraft, rows: StoredRow[], input: Prepayment) {
+export function preparePrepayment(terms: LoanDraft, rows: StoredRow[], date: string) {
   const principal = kopeks(rows.reduce((sum, r) => sum + BigInt(r.principal), 0n));
   const firstDue = day(terms.firstDue);
   const contract: LoanContract = {
@@ -82,7 +84,57 @@ function calculate(terms: LoanDraft, rows: StoredRow[], input: Prepayment) {
     remaining = kopeks(remaining - principal);
     return { scheduled, due, principal, interest, balance: remaining, payment: kopeks(principal + interest) };
   });
-  return loanPrepayment(contract, day(input.date), parseKopeks(input.amount), schedule);
+  return {
+    annual: contract.rates?.filter((r) => r.from <= date).at(-1)?.annual ?? contract.annual,
+    calculate: (amount: bigint) => loanPrepayment(contract, day(date), kopeks(amount), schedule),
+  };
+}
+function calculate(terms: LoanDraft, rows: StoredRow[], input: Prepayment) {
+  return preparePrepayment(terms, rows, input.date).calculate(parseKopeks(input.amount));
+}
+
+export function repaymentForecast(
+  accounts: LedgerAccount[],
+  portfolio: {
+    minimum: bigint;
+    goals: Parameters<typeof present>[0][];
+    envelopes: Parameters<typeof coreEnvelopes>[0];
+  },
+  now: DateOnly,
+  through: DateOnly,
+  date: string,
+) {
+  const envelopes = coreEnvelopes(portfolio.envelopes);
+  return (ops: Operation[]) => {
+    const days = project(accounts, ops, now, 37, now, 'savings', envelopes).filter((d) => d.date <= through);
+    const onDate = days.find((d) => d.date === date)!;
+    const low = days.reduce((min, d) => (d.freeLow < min ? d.freeLow : min), onDate.freeLow);
+    const gaps = new Set(days.filter((d) => d.freeLow < portfolio.minimum).map((d) => d.date));
+    for (const row of ledger(accounts, ops, now).rows)
+      if (row.included && row.at >= now && row.at <= through && row.shortfalls.length) gaps.add(row.at);
+    const goals = portfolio.goals.map(present).map((goal) => {
+      const balances = days.find((d) => d.date === goal.targetDate)?.balances;
+      const projected = balances
+        ? goal.accountIds.reduce(
+            (s, id) => s + (balances[accountId(id)] ?? 0n),
+            contributionSum(goal.contributions, now, goal.targetDate),
+          )
+        : null;
+      return {
+        name: goal.name,
+        target: goal.targetAmount,
+        date: goal.targetDate,
+        projected: projected === null ? null : String(projected),
+      };
+    });
+    return {
+      free: String(onDate.steps.at(-1)?.free ?? onDate.freeOpen),
+      low: String(low),
+      savings: String(onDate.close),
+      gaps: [...gaps].sort(),
+      goals,
+    };
+  };
 }
 
 async function compare(ctx: WritePortfolioRequest, id: string, input: Prepayment, apply?: PrepaymentApply) {
@@ -201,31 +253,10 @@ async function compare(ctx: WritePortfolioRequest, id: string, input: Prepayment
     });
     return;
   }
-  const envelopes = coreEnvelopes(portfolio.envelopes);
+  const forecast = repaymentForecast(accounts, portfolio, now, through, input.date);
   const cost = (rows: StoredRow[]) => rows.reduce((sum, r) => sum + BigInt(r.interest) + BigInt(r.fee), 0n);
   const previous = cost(future);
   function outcome(ops: Operation[], regular: StoredRow[], overpayment: bigint) {
-    const days = project(accounts, ops, now, 37, now, 'savings', envelopes).filter((d) => d.date <= through);
-    const onDate = days.find((d) => d.date === input.date)!;
-    const low = days.reduce((min, d) => (d.freeLow < min ? d.freeLow : min), onDate.freeLow);
-    const gaps = new Set(days.filter((d) => d.freeLow < portfolio.minimum).map((d) => d.date));
-    for (const row of ledger(accounts, ops, now).rows)
-      if (row.included && row.at >= now && row.at <= through && row.shortfalls.length) gaps.add(row.at);
-    const goals = portfolio.goals.map(present).map((goal) => {
-      const balances = days.find((d) => d.date === goal.targetDate)?.balances;
-      const projected = balances
-        ? goal.accountIds.reduce(
-            (s, id) => s + (balances[accountId(id)] ?? 0n),
-            contributionSum(goal.contributions, now, goal.targetDate),
-          )
-        : null;
-      return {
-        name: goal.name,
-        target: goal.targetAmount,
-        date: goal.targetDate,
-        projected: projected === null ? null : String(projected),
-      };
-    });
     const first = regular[0];
     return {
       payment: first ? String(BigInt(first.principal) + BigInt(first.interest) + BigInt(first.fee)) : '0',
@@ -233,11 +264,7 @@ async function compare(ctx: WritePortfolioRequest, id: string, input: Prepayment
       end: regular.at(-1)?.due ?? input.date,
       overpayment: String(overpayment),
       saving: String(previous - overpayment),
-      free: String(onDate.steps.at(-1)?.free ?? onDate.freeOpen),
-      low: String(low),
-      savings: String(onDate.close),
-      gaps: [...gaps].sort(),
-      goals,
+      ...forecast(ops),
     };
   }
   const position = portfolio.operations.at(-1)?.position ?? 0n;

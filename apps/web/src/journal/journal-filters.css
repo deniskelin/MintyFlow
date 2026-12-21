@@ -50,6 +50,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: auto;
   height: var(--journal-control-height);
   min-height: var(--journal-control-height);
   margin: 0;

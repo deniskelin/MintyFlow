@@ -21,8 +21,8 @@ function metaSummary(event: JournalEventView) {
 
 export function JournalTable({ events, onOpen }: JournalTableProps) {
   return (
-    <div className="journal-table" data-testid="journal-table">
-      <table className="journal-grid" aria-label={ru.adminPanel.journalTitle}>
+    <div className="journal-table">
+      <table className="journal-grid" data-testid="journal-table" aria-label={ru.adminPanel.journalTitle}>
         <colgroup>
           <col className="journal-col-date" />
           <col className="journal-col-action" />

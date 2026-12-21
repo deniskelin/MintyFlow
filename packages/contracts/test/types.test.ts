@@ -99,8 +99,10 @@ describe('audit device contract', () => {
       total: 1,
       totalPages: 1,
       availableRange: null,
+      fullRange: { from: '2026-12-21', to: '2026-12-21' },
     };
     expect(auditOwnResponseSchema.safeParse({ ...page, portfolios: [] }).success).toBe(true);
+    expect(auditOwnResponseSchema.safeParse({ ...page, portfolios: [], fullRange: undefined }).success).toBe(false);
     expect(auditOwnResponseSchema.safeParse({ ...page, devices: undefined, portfolios: [] }).success).toBe(false);
   });
 });

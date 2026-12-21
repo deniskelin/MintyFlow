@@ -17,9 +17,11 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
 import type { AdminBlockInput, AdminRoleChangeInput, AdminRegistrationInput } from '@mintyflow/contracts';
 import { Access, AuthGuard, clearedDeviceTrust, field, tokenHash } from './access.js';
 import { audit, auditDeviceSelect, auditDeviceView, auditView, clientOf } from './audit.js';
+import { auditRangeFromBounds, auditTimezone, startOfLocalDay, startOfNextLocalDay } from './audit-time.js';
 import { Database } from './database.js';
 import { dateOnly } from './accounts.js';
 import { Prisma, type BotState } from './generated/prisma/client.js';
@@ -62,17 +64,17 @@ function pagination(page?: string, limit?: string) {
   return { page: p, limit: l };
 }
 
-function dateRange(from?: string, to?: string) {
-  const result: { gte?: Date; lte?: Date } = {};
+function dateRange(from: string | undefined, to: string | undefined, timezone: string) {
+  const result: { gte?: Date; lt?: Date } = {};
   if (from) {
     dateOnly(from);
-    result.gte = new Date(from + 'T00:00:00.000Z');
+    result.gte = startOfLocalDay(from, timezone);
   }
   if (to) {
     dateOnly(to);
-    result.lte = new Date(Date.parse(to + 'T00:00:00.000Z') + 86400000 - 1);
+    result.lt = startOfNextLocalDay(to, timezone);
   }
-  if (result.gte && result.lte && result.gte > result.lte) throw new BadRequestException();
+  if (from && to && from > to) throw new BadRequestException();
   return result;
 }
 
@@ -130,23 +132,33 @@ function auditResultClause(value: string): Prisma.AuditEventWhereInput {
 function auditSearchFilter(q: string): Prisma.AuditEventWhereInput | null {
   if (!q) return null;
   if (q.length > 200) throw new BadRequestException();
-  return {
-    OR: [
-      { action: { contains: q, mode: 'insensitive' } },
-      { category: { contains: q, mode: 'insensitive' } },
-      { entityId: { contains: q, mode: 'insensitive' } },
-      { ip: { contains: q, mode: 'insensitive' } },
-      { userAgent: { contains: q, mode: 'insensitive' } },
-      { device: { is: { name: { contains: q, mode: 'insensitive' } } } },
-    ],
-  };
+  const needle = q.toLocaleLowerCase('ru-RU');
+  const actions = Object.entries(auditActionLabels)
+    .filter(([, label]) => label.toLocaleLowerCase('ru-RU').includes(needle))
+    .map(([action]) => action);
+  const categories = Object.entries(auditCategoryLabels)
+    .filter(([, label]) => label.toLocaleLowerCase('ru-RU').includes(needle))
+    .map(([category]) => category);
+  const clauses: Prisma.AuditEventWhereInput[] = [
+    ...(actions.length ? [{ action: { in: actions } }] : []),
+    ...(categories.length ? [{ category: { in: categories } }] : []),
+    { action: { contains: q, mode: 'insensitive' } },
+    { category: { contains: q, mode: 'insensitive' } },
+    { entityId: { contains: q, mode: 'insensitive' } },
+    { ip: { contains: q, mode: 'insensitive' } },
+    { userAgent: { contains: q, mode: 'insensitive' } },
+    { device: { is: { name: { contains: q, mode: 'insensitive' } } } },
+  ];
+  return { OR: clauses };
 }
 
-function utcDate(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-
-async function auditPage(db: Database, ownerId: string, query: Record<string, unknown>, ownDeviceOwnerId?: string) {
+async function auditPage(
+  db: Database,
+  ownerId: string,
+  query: Record<string, unknown>,
+  options: { timezone: string | null | undefined; ownDeviceOwnerId?: string },
+) {
+  const timezone = auditTimezone(options.timezone);
   const { page, limit } = pagination(
     typeof query.page === 'string' ? query.page : undefined,
     typeof query.limit === 'string' ? query.limit : undefined,
@@ -180,10 +192,14 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
   const dates = dateRange(
     typeof query.from === 'string' ? query.from : undefined,
     typeof query.to === 'string' ? query.to : undefined,
+    timezone,
   );
+  const ownerWhere: Prisma.AuditEventWhereInput = {
+    OR: [{ actorId: ownerId }, { targetUserId: ownerId }],
+  };
   const baseWhere: Prisma.AuditEventWhereInput = {
     AND: [
-      { OR: [{ actorId: ownerId }, { targetUserId: ownerId }] },
+      ownerWhere,
       ...(categoryWhere ? [categoryWhere] : []),
       ...(portfolioWhere ? [portfolioWhere] : []),
       ...(resultWhere ? [resultWhere] : []),
@@ -193,9 +209,9 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
     AND: [baseWhere, ...(searchWhere ? [searchWhere] : []), ...(deviceWhere ? [deviceWhere] : [])],
   };
   const where: Prisma.AuditEventWhereInput = {
-    AND: [scopeWhere, ...(dates.gte || dates.lte ? [{ createdAt: dates }] : [])],
+    AND: [scopeWhere, ...(dates.gte || dates.lt ? [{ createdAt: dates }] : [])],
   };
-  const [total, events, bounds, deviceGroups] = await Promise.all([
+  const [total, events, bounds, fullBounds, deviceGroups] = await Promise.all([
     db.auditEvent.count({ where }),
     db.auditEvent.findMany({
       where,
@@ -209,17 +225,23 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
       _min: { createdAt: true },
       _max: { createdAt: true },
     }),
+    db.auditEvent.aggregate({
+      where: ownerWhere,
+      _min: { createdAt: true },
+      _max: { createdAt: true },
+    }),
     db.auditEvent.groupBy({
       by: ['deviceId'],
-      where: {
-        AND: [baseWhere, ...(searchWhere ? [searchWhere] : []), { deviceId: { not: null } }],
-      },
+      where: { AND: [ownerWhere, { deviceId: { not: null } }] },
     }),
   ]);
   const deviceIds = deviceGroups.flatMap((item) => (item.deviceId ? [item.deviceId] : []));
   const deviceRows = deviceIds.length
     ? await db.device.findMany({
-        where: { id: { in: deviceIds }, ...(ownDeviceOwnerId ? { userId: ownDeviceOwnerId } : {}) },
+        where: {
+          id: { in: deviceIds },
+          ...(options.ownDeviceOwnerId ? { userId: options.ownDeviceOwnerId } : {}),
+        },
         select: auditDeviceSelect,
       })
     : [];
@@ -229,10 +251,6 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
       b.lastSeenAt.getTime() - a.lastSeenAt.getTime() ||
       a.id.localeCompare(b.id),
   );
-  const availableRange =
-    bounds._min.createdAt && bounds._max.createdAt
-      ? { from: utcDate(bounds._min.createdAt), to: utcDate(bounds._max.createdAt) }
-      : null;
   return {
     events: events.map(auditView),
     devices: deviceRows.map(auditDeviceView),
@@ -240,7 +258,8 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
     limit,
     total,
     totalPages: Math.max(1, Math.ceil(total / limit)),
-    availableRange,
+    availableRange: auditRangeFromBounds(bounds._min.createdAt, bounds._max.createdAt, timezone),
+    fullRange: auditRangeFromBounds(fullBounds._min.createdAt, fullBounds._max.createdAt, timezone),
   };
 }
 
@@ -269,7 +288,7 @@ export class AuditController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    const { userId } = await this.access.require(cookie);
+    const { userId, user } = await this.access.require(cookie);
     const [resultPage, portfolios] = await Promise.all([
       auditPage(
         this.db,
@@ -289,7 +308,7 @@ export class AuditController {
           from,
           to,
         },
-        userId,
+        { timezone: user.timezone, ownDeviceOwnerId: userId },
       ),
       this.db.portfolio.findMany({
         where: { OR: [{ ownerId: userId }, { members: { some: { userId } } }], purgeAt: null },
@@ -580,23 +599,28 @@ export class AdminPanelController {
     @Query('to') to?: string,
   ) {
     await this.requireAdmin(cookie);
-    const exists = await this.db.user.count({ where: { id } });
-    if (!exists) throw new NotFoundException();
-    return auditPage(this.db, id, {
-      page,
-      limit,
-      category,
-      portfolio,
-      device,
-      result,
-      q,
-      categoryMatch,
-      portfolioMatch,
-      deviceMatch,
-      resultMatch,
-      from,
-      to,
-    });
+    const target = await this.db.user.findUnique({ where: { id }, select: { timezone: true } });
+    if (!target) throw new NotFoundException();
+    return auditPage(
+      this.db,
+      id,
+      {
+        page,
+        limit,
+        category,
+        portfolio,
+        device,
+        result,
+        q,
+        categoryMatch,
+        portfolioMatch,
+        deviceMatch,
+        resultMatch,
+        from,
+        to,
+      },
+      { timezone: target.timezone },
+    );
   }
 
   @Post('users/:id/block')

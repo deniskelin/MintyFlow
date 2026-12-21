@@ -13,23 +13,86 @@ import {
   type Kopeks,
 } from './domain.js';
 
-export type PaymentMode = 'MANUAL' | 'CYCLE' | 'FIRST' | 'EACH';
+export type PaymentMode = 'MANUAL' | 'CYCLE' | 'CALENDAR' | 'FIRST' | 'EACH';
 export type Strategy = 'GRACE' | 'MIN' | 'FULL' | 'FIXED' | 'PERCENT';
 export type Terms = {
   mode: PaymentMode;
-  manual: { due: DateOnly; amount: string }[];
+  manual: { due: DateOnly; amount: string; minimum?: string; asOf?: DateOnly }[];
   start: DateOnly;
   cycle: number;
   grace: number;
+  closingDay: number;
+  paymentDay: number;
   eligible: string[];
   strategy: Strategy;
   minimum: string;
   rate: number;
+  minimumCap: number;
+  minimumStep: string;
   percent: number;
   fixed: string;
+  leadDays: number;
 };
+
+function calendarDate(year: number, month: number, day: number): DateOnly {
+  const value = new Date(0);
+  value.setUTCHours(0, 0, 0, 0);
+  value.setUTCFullYear(year, month - 1, day);
+  return toDateOnly(value.toISOString().slice(0, 10));
+}
+function shiftCalendarMonth(year: number, month: number, offset: number) {
+  const value = year * 12 + (month - 1) + offset;
+  return [Math.floor(value / 12), (((value % 12) + 12) % 12) + 1] as const;
+}
+function calendarDay(year: number, month: number, day: number) {
+  const last = calendarDate(year, month + 1, 0);
+  return Math.min(day, Number(last.slice(8, 10)));
+}
+function calendarClosing(date: DateOnly, closingDay: number): DateOnly {
+  const [year, month] = date.split('-').map(Number) as [number, number];
+  const candidate = calendarDate(year, month, calendarDay(year, month, closingDay));
+  if (date < candidate) return candidate;
+  const [nextYear, nextMonth] = shiftCalendarMonth(year, month, 1);
+  return calendarDate(nextYear, nextMonth, calendarDay(nextYear, nextMonth, closingDay));
+}
+function calendarPayment(after: DateOnly, paymentDay: number): DateOnly {
+  const [year, month] = after.split('-').map(Number) as [number, number];
+  const candidate = calendarDate(year, month, calendarDay(year, month, paymentDay));
+  if (candidate > after) return candidate;
+  const [nextYear, nextMonth] = shiftCalendarMonth(year, month, 1);
+  return calendarDate(nextYear, nextMonth, calendarDay(nextYear, nextMonth, paymentDay));
+}
+export function calendarDue(date: DateOnly, closingDay: number, paymentDay: number): DateOnly {
+  return calendarPayment(calendarClosing(date, closingDay), paymentDay);
+}
+export function addCalendarMonths(date: DateOnly, months: number): DateOnly {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const [nextYear, nextMonth] = shiftCalendarMonth(year, month, months);
+  return calendarDate(nextYear, nextMonth, calendarDay(nextYear, nextMonth, day));
+}
+export function monthDayDate(date: DateOnly, day: number): DateOnly {
+  const [year, month] = date.split('-').map(Number) as [number, number];
+  return calendarDate(year, month, calendarDay(year, month, day));
+}
+export function previousPaymentDate(date: DateOnly, paymentDay: number): DateOnly {
+  const [year, month] = date.split('-').map(Number) as [number, number];
+  const candidate = calendarDate(year, month, calendarDay(year, month, paymentDay));
+  if (candidate < date) return candidate;
+  const [prevYear, prevMonth] = shiftCalendarMonth(year, month, -1);
+  return calendarDate(prevYear, prevMonth, calendarDay(prevYear, prevMonth, paymentDay));
+}
 export type CreditEvent = { date: DateOnly; amount: Kopeks; kind: string; planned: boolean; target?: string };
 export const portion = (amount: Kopeks, rate: number): Kopeks => percent(amount, rate);
+
+function minimumFor(debt: Kopeks, t: Terms) {
+  let value = portion(debt, t.rate ?? 0);
+  const cap = t.minimumCap ?? 0;
+  if (cap > 0) value = min(value, portion(debt, cap));
+  value = max(kopeks(BigInt(t.minimum)), value);
+  const step = BigInt(t.minimumStep ?? '0');
+  if (step > 0n) value = kopeks(((value + step - 1n) / step) * step);
+  return value;
+}
 
 export function obligations(
   t: Terms | (Terms & Limits),
@@ -37,17 +100,17 @@ export function obligations(
   events: CreditEvent[],
   reconciled = false,
 ) {
-  const bills: { due: DateOnly; amount: Kopeks; paid: Kopeks; covered: Kopeks }[] = [];
+  const bills: { due: DateOnly; amount: Kopeks; paid: Kopeks; covered: Kopeks; late: boolean }[] = [];
   const charge = (due: DateOnly, value: Kopeks) => {
     const found = bills.find((b) => b.due === due);
     if (found) found.amount = add(found.amount, value);
     else {
-      bills.push({ due, amount: value, paid: ZERO, covered: ZERO });
+      bills.push({ due, amount: value, paid: ZERO, covered: ZERO, late: false });
       bills.sort((a, b) => a.due.localeCompare(b.due));
     }
   };
   const manual = t.mode === 'MANUAL';
-  if (manual || reconciled) for (const m of t.manual) charge(m.due, kopeks(BigInt(m.amount)));
+  for (const m of t.manual) charge(m.due, kopeks(BigInt(m.amount)));
   let first: DateOnly | '' = '',
     credit = ZERO;
   const stream = [...events].sort((a, b) => a.date.localeCompare(b.date));
@@ -68,6 +131,7 @@ export function obligations(
         if (e.planned) bill.covered = add(bill.covered, take);
         else {
           bill.paid = add(bill.paid, take);
+          if (e.date > bill.due) bill.late = true;
           bill.covered = min(bill.covered, sub(bill.amount, bill.paid));
         }
         left = sub(left, take);
@@ -99,23 +163,30 @@ export function obligations(
         if (t.mode === 'CYCLE') {
           const n = Math.floor(daysBetween(t.start, e.date) / t.cycle);
           due = plusDays(t.start, (n + 1) * t.cycle - 1 + t.grace);
+        } else if (t.mode === 'CALENDAR') {
+          due = calendarDue(e.date, t.closingDay, t.paymentDay);
         } else if (t.mode === 'EACH') due = plusDays(e.date, t.grace - 1);
         else {
           first ||= e.date;
           due = plusDays(first, t.grace - 1);
         }
       }
+      const covered = t.manual.find((m) => m.due === due && (m.asOf === undefined ? !reconciled : e.date < m.asOf));
+      if (covered) continue;
       charge(due, value);
     }
   }
   let debt = bills.reduce((total, b) => add(total, sub(b.amount, b.paid)), ZERO);
+  const totalDebt = debt;
   return bills.map((b) => {
-    const minimum = min(
-      b.amount,
-      reconciled && b.due === t.manual[0]?.due
-        ? kopeks(BigInt(t.minimum))
-        : max(kopeks(BigInt(t.minimum)), portion(b.amount, t.rate)),
-    );
+    const override = t.manual.find((m) => m.due === b.due);
+    const minimum =
+      override?.minimum !== undefined
+        ? min(b.amount, kopeks(BigInt(override.minimum)))
+        : min(
+            b.amount,
+            reconciled && b.due === t.manual[0]?.due ? kopeks(BigInt(t.minimum)) : minimumFor(totalDebt, t),
+          );
     const targets: Record<Strategy, Kopeks> = {
       GRACE: b.amount,
       MIN: minimum,
@@ -131,15 +202,17 @@ export function obligations(
 }
 export type WithdrawalLimit = Pick<
   Limits,
-  'start' | 'cycle' | 'period' | 'days' | 'cap' | 'reset' | 'used' | 'applies'
+  'start' | 'cycle' | 'period' | 'days' | 'monthDay' | 'cap' | 'reset' | 'used' | 'applies'
 >;
 export type Limits = {
   interestLimit?: WithdrawalLimit | 'LINKED';
   start: DateOnly;
   cycle: number;
-  period: 'MONTH' | 'CYCLE' | 'DAYS' | 'YEAR' | 'MANUAL' | 'ONCE';
+  period: 'MONTH' | 'YEAR' | 'CYCLE' | 'MONTH_DAY' | 'DAYS' | 'MANUAL' | 'ONCE';
   days: number;
+  monthDay: number;
   cap: string;
+  paidCap: string;
   feeRate: number;
   low: string;
   high: string;
@@ -162,7 +235,20 @@ export type Draw = {
 function windowFor(t: WithdrawalLimit, date: DateOnly) {
   let start = t.start,
     next: DateOnly | '' = '';
-  if (t.period === 'MONTH' || t.period === 'YEAR') {
+  if (t.period === 'MONTH_DAY') {
+    const day = t.monthDay ?? 1;
+    const [year, month] = date.split('-').map(Number) as [number, number];
+    const current = calendarDate(year, month, calendarDay(year, month, day));
+    if (date >= current) {
+      const [nextYear, nextMonth] = shiftCalendarMonth(year, month, 1);
+      start = current;
+      next = calendarDate(nextYear, nextMonth, calendarDay(nextYear, nextMonth, day));
+    } else {
+      const [prevYear, prevMonth] = shiftCalendarMonth(year, month, -1);
+      start = calendarDate(prevYear, prevMonth, calendarDay(prevYear, prevMonth, day));
+      next = current;
+    }
+  } else if (t.period === 'MONTH' || t.period === 'YEAR') {
     const month = t.period === 'MONTH';
     start = toDateOnly(month ? date.slice(0, 7) + '-01' : date.slice(0, 4) + '-01-01');
     const d = new Date(start);
@@ -211,14 +297,20 @@ type DrawConditions = {
   eligible: readonly string[];
   interestLimit?: 'LINKED' | { applies: readonly string[] } | undefined;
 };
-export function hasInterestAllowance(t: DrawConditions) {
+export type DrawKind = 'WITHDRAW' | 'TRANSFER';
+export function hasInterestAllowance(t: DrawConditions, kind: DrawKind = 'WITHDRAW') {
   const limit = t.interestLimit === 'LINKED' ? t : t.interestLimit;
-  return t.mode !== 'MANUAL' && t.eligible.includes('WITHDRAW') && !!limit?.applies.includes('WITHDRAW');
+  return t.mode !== 'MANUAL' && t.eligible.includes(kind) && !!limit?.applies.includes(kind);
 }
 export function defaultDrawKind(t: DrawConditions) {
   return hasInterestAllowance(t) && t.applies.includes('WITHDRAW') ? 'BOTH' : 'FIXED';
 }
-export function drawAllowances(t: Terms & Limits, date: DateOnly, events: CreditEvent[]) {
+export function drawAllowances(
+  t: Terms & Limits,
+  date: DateOnly,
+  events: CreditEvent[],
+  kind: DrawKind = 'WITHDRAW',
+) {
   const usage = withdrawalUsage(
     t,
     date,
@@ -226,7 +318,7 @@ export function drawAllowances(t: Terms & Limits, date: DateOnly, events: Credit
   );
   const free = usage.fee.after;
   const limit = t.interestLimit === 'LINKED' ? t : t.interestLimit;
-  return hasInterestAllowance(t) && limit && usage.interest && date >= limit.start
+  return hasInterestAllowance(t, kind) && limit && usage.interest && date >= limit.start
     ? { free, interestFree: usage.interest.after }
     : { free };
 }

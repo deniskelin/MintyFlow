@@ -41,15 +41,22 @@ function creditResponse(ctx: CreditContext, draws: DrawsReport, account: Account
   };
 }
 async function calculate(tx: Tx, portfolioId: string, account: Account, now = today()) {
-  const ctx = await creditContext(tx, portfolioId, account, now);
-  await ctx.writes.apply(tx);
-  const plan = await planDraws(tx, portfolioId, account, ctx.t, now);
-  await plan.writes.apply(tx);
-  return creditResponse(ctx, plan.report, account);
+  let ctx: CreditContext | undefined;
+  let plan: Awaited<ReturnType<typeof planDraws>> | undefined;
+  for (let iteration = 0; iteration < 24; iteration++) {
+    ctx = await creditContext(tx, portfolioId, account, now);
+    const contextWrites = ctx.writes.size;
+    await ctx.writes.apply(tx);
+    plan = await planDraws(tx, portfolioId, account, ctx.t, now, ctx.bills);
+    const planWrites = plan.writes.size;
+    await plan.writes.apply(tx);
+    if (!contextWrites && !planWrites) break;
+  }
+  return creditResponse(ctx!, plan!.report, account);
 }
 async function creditReport(tx: Tx, portfolioId: string, account: Account, now = today()) {
   const ctx = await creditContext(tx, portfolioId, account, now);
-  const plan = await planDraws(tx, portfolioId, account, ctx.t, now);
+  const plan = await planDraws(tx, portfolioId, account, ctx.t, now, ctx.bills);
   return creditResponse(ctx, plan.report, account);
 }
 async function actualizeCredits(tx: Tx, portfolioId: string) {
@@ -80,7 +87,13 @@ async function saveCredit(tx: Tx, portfolioId: string, id: string, body: CreditS
   });
   if (!account) throw new NotFoundException();
   if (account.creditRevision !== body.revision) throw new ConflictException();
-  const credit = CreditPolicyStore.fromInput(body, userId);
+  const credit = CreditPolicyStore.fromInput(
+    {
+      ...body,
+      ...(body.manual ? { manual: body.manual.map((item) => ({ ...item, asOf: item.asOf || today() })) } : {}),
+    },
+    userId,
+  );
   if (credit.start < account.opening) throw new BadRequestException();
   if (
     credit.source &&
@@ -117,7 +130,13 @@ async function reconcileStatement(
   const report = await calculate(tx, portfolioId, account);
   const t = CreditPolicyStore.decode(account.credit, userId);
   const date = dateOnly(today());
-  const bill = report.bills.find((b) => BigInt(b.paid) < BigInt(b.amount));
+  const open = report.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
+  const previousBills = open.map((b) => ({
+    due: b.due,
+    grace: String(BigInt(b.amount) - BigInt(b.paid)),
+    minimum: String(BigInt(b.minimum) > BigInt(b.paid) ? BigInt(b.minimum) - BigInt(b.paid) : 0n),
+  }));
+  const bill = open[0];
   const previous = {
     debt: report.debt,
     available: report.available,
@@ -125,23 +144,46 @@ async function reconcileStatement(
     interest: report.interest,
     free: report.usage.free,
     due: bill?.due ?? date,
-    grace: bill ? String(BigInt(bill.amount) - BigInt(bill.paid)) : '0',
+    grace: previousBills[0]?.grace ?? '0',
+    bills: previousBills,
   };
+  const submitted = body.bills?.length
+    ? body.bills
+    : body.due && body.grace !== undefined
+      ? [{ due: body.due, grace: body.grace, minimum: body.minimum ?? '0' }]
+      : [];
+  const currentBills = submitted
+    .map((b) => ({ due: toDateOnly(b.due), grace: b.grace, minimum: b.minimum }))
+    .sort((a, b) => a.due.localeCompare(b.due));
   const current = {
     debt: body.debt,
     available: body.available,
-    minimum: body.minimum,
+    minimum: currentBills[0]?.minimum ?? body.minimum ?? '0',
     interest: body.interest,
     free: body.free,
-    due: toDateOnly(body.due),
-    grace: body.grace,
+    due: currentBills[0]?.due ?? date,
+    grace: currentBills[0]?.grace ?? '0',
+    bills: currentBills,
   };
+  const dues = new Set<string>();
+  let totalGrace = 0n;
+  for (const b of currentBills) {
+    const grace = BigInt(b.grace);
+    if (
+      b.due < account.opening ||
+      grace > BigInt(current.debt) ||
+      BigInt(b.minimum) > BigInt(current.debt) ||
+      dues.has(b.due)
+    )
+      throw new BadRequestException();
+    dues.add(b.due);
+    totalGrace += grace;
+  }
   if (
     date < account.opening ||
     BigInt(current.free) > BigInt(t.cap) ||
-    BigInt(current.grace) > BigInt(current.debt) ||
-    BigInt(current.minimum) > BigInt(current.debt) ||
-    current.due < account.opening
+    totalGrace > BigInt(current.debt) ||
+    BigInt(current.minimum) > BigInt(current.debt)
   )
     throw new BadRequestException();
   const charged = body.charged === true;
@@ -177,7 +219,6 @@ async function reconcileStatement(
   const credit: Policy = {
     ...t,
     authorId: userId,
-    minimum: current.minimum,
     interest: current.interest,
     // After reconciliation obligations only see events newer than the bank statement.
     // Carry forward the independent counter separately from the bank's fee allowance.
@@ -189,10 +230,14 @@ async function reconcileStatement(
       : {}),
     reset: date,
     used: String(BigInt(t.cap) - BigInt(current.free)),
-    manual: [
-      ...(BigInt(current.grace) ? [{ due: current.due, amount: current.grace }] : []),
-      ...t.manual.filter((b) => b.due !== previous.due && b.due !== current.due && b.due > date),
-    ],
+    manual: currentBills
+      .filter((b) => BigInt(b.grace) > 0n)
+      .map((b) => ({
+        due: b.due,
+        amount: b.grace,
+        ...(BigInt(b.minimum) > 0n ? { minimum: b.minimum } : {}),
+        asOf: date,
+      })),
   };
   const updated = await tx.account.update({
     where: { id },

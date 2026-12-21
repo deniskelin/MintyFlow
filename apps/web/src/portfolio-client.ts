@@ -15,6 +15,7 @@ import {
   acceptResponse,
   analyticsReportSchema,
   creditReportSchema,
+  creditSpendResponseSchema,
   creditStatementResponseSchema,
   detailedProjectionDayListSchema,
   envelopeSchema,
@@ -61,6 +62,7 @@ import {
   type SnapshotCompare,
   type SpendingResult,
   type StatementComparison,
+  type CreditSpendResponse,
   type IntroInput,
   type WorkspaceData,
 } from '@mintyflow/contracts';
@@ -414,6 +416,14 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/statement',
         body: input,
         schema: creditStatementResponseSchema,
+        conflict: 'card',
+      }),
+
+    spendCredit: (portfolioId: string, cardId: string, input: object) =>
+      request<CreditSpendResponse>({
+        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/spend',
+        body: input,
+        schema: creditSpendResponseSchema,
         conflict: 'card',
       }),
 

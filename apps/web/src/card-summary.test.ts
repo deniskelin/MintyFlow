@@ -19,6 +19,7 @@ test('only applicable active withdrawal rules contribute, with no negative credi
         period: 'ONCE' as const,
         cycle: 30,
         days: 30,
+        monthDay: 1,
       },
     },
     report: { available: '400', withdrawalUsage: { fee: usage, interest: usage } },
@@ -62,6 +63,7 @@ test('personal templates keep independent rules but neither counter nor card his
     applies: ['WITHDRAW'],
     days: 30,
     cycle: 30,
+    monthDay: 1,
     period: 'MONTH',
     start: '2026-01-01',
     reset: '2026-01-02',
@@ -76,7 +78,9 @@ test('personal templates keep independent rules but neither counter nor card his
     low: '0',
     high: '0',
     basis: 'ALL',
-    mode: 'EACH',
+    mode: 'CALENDAR',
+    closingDay: 18,
+    paymentDay: 11,
     grace: 50,
     eligible: ['WITHDRAW'],
     strategy: 'GRACE',
@@ -93,12 +97,16 @@ test('personal templates keep independent rules but neither counter nor card his
   });
   const saved = preferencesSchema.parse({ cardTemplates: [template], cardLimits: true });
   expect(saved.cardTemplates).toEqual([template]);
+  expect(template).toMatchObject({ mode: 'CALENDAR', closingDay: 18, paymentDay: 11 });
   const next = creditSaveInputSchema.parse(applyCardTemplate(template, '2026-12-01', 2));
   expect(next).toMatchObject({
     revision: 2,
     cap: '10000000',
     start: '2026-12-01',
     planning: 'ONLY',
+    mode: 'CALENDAR',
+    closingDay: 18,
+    paymentDay: 11,
     interestLimit: { period: 'YEAR', start: '2026-12-01', cap: '10000000' },
   });
   for (const field of ['used', 'reset', 'manual', 'interest', 'draws', 'source', 'targets', 'paymentDue']) {

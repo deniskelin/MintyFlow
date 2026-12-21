@@ -3,11 +3,12 @@ import {
   interestLimitSchema,
   drawTypeSchema,
   creditReportSchema,
+  recurringDrawSchema,
   statementComparisonSchema,
   statementSchema,
   statementValuesSchema,
 } from './models.js';
-import { amountInputSchema, dateSchema, idSchema, unsignedAmountInputSchema } from './primitives.js';
+import { amountInputSchema, dateSchema, idSchema, moneySchema, unsignedAmountInputSchema } from './primitives.js';
 
 export const creditAlertValues = [
   'PAYMENT',
@@ -44,12 +45,16 @@ const creditPolicyObject = z.object({
   source: optionalNullable().optional(),
   planning: z.enum(['AUTO', 'OFFER', 'ONLY']).optional(),
   interestLimit: interestLimitSchema.optional(),
-  mode: z.enum(['MANUAL', 'CYCLE', 'FIRST', 'EACH']).optional(),
+  mode: z.enum(['MANUAL', 'CYCLE', 'CALENDAR', 'FIRST', 'EACH']).optional(),
+  closingDay: z.number().int().min(1).max(31).optional(),
+  paymentDay: z.number().int().min(1).max(31).optional(),
   manual: z
     .array(
       z.object({
         due: dateSchema,
         amount: amountInputSchema,
+        minimum: creditMoneySchema.optional(),
+        asOf: dateSchema.optional(),
       }),
     )
     .max(120)
@@ -57,15 +62,18 @@ const creditPolicyObject = z.object({
   start: dateSchema.refine((value) => value <= '9900-01-01', { message: 'start' }),
   targets: z.record(idSchema, dateSchema).optional(),
   draws: z.array(drawInputSchema).max(100).optional(),
+  recurringDraw: recurringDrawSchema.nullable().optional(),
   annual: z.number().int().min(0).max(100000).optional(),
   interest: z.union([creditMoneySchema, z.literal(''), z.null()]).optional(),
   paymentDue: z.union([dateSchema, z.literal(''), z.null()]).optional(),
   reminders: z.array(z.number().int().min(0).max(365)).max(60).optional(),
   graceDays: z.array(z.number().int().min(0).max(365)).max(60).optional(),
   alerts: z.array(z.enum(creditAlertValues)).max(creditAlertValues.length).optional(),
-  period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'DAYS', 'MANUAL', 'ONCE']).optional(),
+  period: z.enum(['MONTH', 'YEAR', 'CYCLE', 'MONTH_DAY', 'DAYS', 'MANUAL', 'ONCE']).optional(),
   days: z.number().int().min(1).max(3660).optional(),
+  monthDay: z.number().int().min(1).max(31).optional(),
   cap: creditMoneySchema.optional(),
+  paidCap: creditMoneySchema.optional(),
   feeRate: z.number().int().min(0).max(10000).optional(),
   low: creditMoneySchema.optional(),
   high: creditMoneySchema.optional(),
@@ -86,6 +94,9 @@ const creditPolicyObject = z.object({
   rate: z.number().int().min(0).max(10000).optional(),
   percent: z.number().int().min(0).max(10000).optional(),
   minimum: creditMoneySchema.optional(),
+  minimumCap: z.number().int().min(0).max(10000).optional(),
+  minimumStep: creditMoneySchema.optional(),
+  leadDays: z.number().int().min(0).max(730).optional(),
   fixed: creditMoneySchema.optional(),
 });
 export type CreditPolicyInput = z.infer<typeof creditPolicyObject>;
@@ -118,21 +129,60 @@ export const creditSaveInputSchema = creditPolicyObject
   .superRefine(refineCreditPolicy);
 export type CreditSaveInput = z.infer<typeof creditSaveInputSchema>;
 
-export const creditStatementInputSchema = z.object({
-  debt: creditMoneySchema,
-  available: creditMoneySchema,
-  minimum: creditMoneySchema,
-  interest: creditMoneySchema,
-  free: creditMoneySchema,
+const statementBillInputSchema = z.object({
   due: dateSchema,
   grace: creditMoneySchema,
-  revision: z.number(),
-  charged: z.boolean().optional(),
-  confirm: z.boolean().optional(),
-  expected: z.unknown().optional(),
+  minimum: creditMoneySchema,
 });
+
+export const creditStatementInputSchema = z
+  .object({
+    debt: creditMoneySchema,
+    available: creditMoneySchema,
+    minimum: creditMoneySchema.optional(),
+    interest: creditMoneySchema,
+    free: creditMoneySchema,
+    due: z.union([dateSchema, z.literal('')]).optional(),
+    grace: creditMoneySchema.optional(),
+    bills: z.array(statementBillInputSchema).max(120).optional(),
+    revision: z.number(),
+    charged: z.boolean().optional(),
+    confirm: z.boolean().optional(),
+    expected: z.unknown().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.bills && (!value.due || value.grace === undefined))
+      ctx.addIssue({ code: 'custom', path: ['grace'], message: 'grace' });
+  });
 export type CreditStatementInput = z.infer<typeof creditStatementInputSchema>;
 
 export const creditStatementResponseSchema = z.union([statementComparisonSchema, creditReportSchema]);
+
+export const creditSpendKindSchema = z.enum(['EXPENSE', 'FEE', 'INTEREST', 'TRANSFER', 'CORRECTION', 'REFUND']);
+export const creditSpendInputSchema = z.object({
+  date: dateSchema,
+  available: creditMoneySchema,
+  kind: creditSpendKindSchema.optional(),
+  categoryId: optionalNullable().optional(),
+  destination: optionalNullable().optional(),
+  sourceId: optionalNullable().optional(),
+  creditTransfer: z.boolean().optional(),
+  name: z.string().trim().max(120).optional(),
+  confirm: z.boolean().optional(),
+  expected: z.union([creditMoneySchema, z.null()]).optional(),
+});
+export type CreditSpendInput = z.infer<typeof creditSpendInputSchema>;
+
+export const creditSpendPreviewSchema = z.object({
+  date: dateSchema,
+  expected: unsignedAmountInputSchema,
+  actual: unsignedAmountInputSchema,
+  difference: moneySchema,
+  action: z.enum(['SPEND', 'INCREASE', 'NONE']),
+  options: z.array(creditSpendKindSchema),
+});
+export const creditSpendResponseSchema = creditSpendPreviewSchema.extend({ id: idSchema.optional() });
+export type CreditSpendPreview = z.infer<typeof creditSpendPreviewSchema>;
+export type CreditSpendResponse = z.infer<typeof creditSpendResponseSchema>;
 
 export { creditReportSchema, statementComparisonSchema, statementSchema, statementValuesSchema };

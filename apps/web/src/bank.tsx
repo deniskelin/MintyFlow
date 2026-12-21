@@ -8,37 +8,101 @@ import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { CreditReport, Policy } from './credit';
 import type { Portfolio } from './workspace';
-import { PeriodPicker } from './date-picker';
+import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
-import { formValues } from './api';
 import { CardSummary } from './card-limits';
 import { availableCredit } from './card-summary';
+import type { CreditSpendResponse } from '@mintyflow/contracts';
 
 type Key = keyof typeof ru.bankFields;
-type Values = Record<Key, string>;
+type BillValue = { due: string; grace: string; minimum: string };
+type Values = {
+  debt: string;
+  available: string;
+  minimum: string;
+  interest: string;
+  free: string;
+  due: string;
+  grace: string;
+  bills?: BillValue[] | undefined;
+};
 type Comparison = { previous: Values; current: Values; charged: boolean };
 export type Statement = Comparison & { date: string; at: string };
 type Props = { item: Portfolio; card: Account; report: CreditReport };
-const keys = Object.keys(ru.bankFields) as Key[];
+const scalarKeys = ['debt', 'available', 'interest', 'free'] as const;
 const label = (s: string) => s.split('-').reverse().join('.');
 const format = (key: Key, value: string) => (key === 'due' ? label(value) : rubles(value));
 
+function billsOf(values: Values): BillValue[] {
+  return values.bills ?? (values.due ? [{ due: values.due, grace: values.grace, minimum: values.minimum }] : []);
+}
+
 function Differences({ previous, current, charged }: Comparison) {
-  const changes = keys.filter((k) => previous[k] !== current[k]);
+  const scalarChanges = scalarKeys.filter((k) => previous[k] !== current[k]);
+  const prevBills = billsOf(previous);
+  const currBills = billsOf(current);
+  const dues = [...new Set([...prevBills.map((b) => b.due), ...currBills.map((b) => b.due)])].sort();
+  const billRows = dues.filter((due) => {
+    const a = prevBills.find((b) => b.due === due);
+    const b = currBills.find((x) => x.due === due);
+    return JSON.stringify(a) !== JSON.stringify(b);
+  });
+  const changed = scalarChanges.length > 0 || billRows.length > 0;
   return (
     <div className="plan-info">
-      {changes.length ? (
+      {changed ? (
         <>
           <small>
             {ru.bankBefore} → {ru.bankAfter}
           </small>
-          {changes.map((k) => (
+          {scalarChanges.map((k) => (
             <p key={k}>
               {ru.bankFields[k]}
               <br />
               {format(k, previous[k])} → <strong>{format(k, current[k])}</strong>
             </p>
           ))}
+          {billRows.length > 0 && (
+            <>
+              <small>{ru.bankBills}</small>
+              {billRows.map((due) => {
+                const before = prevBills.find((b) => b.due === due);
+                const after = currBills.find((b) => b.due === due);
+                if (!before && after)
+                  return (
+                    <p key={due}>
+                      {ru.bankBillAdded} · {label(due)} · {text.grace} {rubles(after.grace)} · {text.minimum}{' '}
+                      {rubles(after.minimum)}
+                    </p>
+                  );
+                if (before && !after)
+                  return (
+                    <p key={due}>
+                      {ru.bankBillRemoved} · {label(due)} · {text.grace} {rubles(before.grace)} · {text.minimum}{' '}
+                      {rubles(before.minimum)}
+                    </p>
+                  );
+                if (!before || !after) return null;
+                return (
+                  <p key={due}>
+                    {label(due)}
+                    {before.grace !== after.grace && (
+                      <>
+                        {' · '}
+                        {text.grace} {rubles(before.grace)} → <strong>{rubles(after.grace)}</strong>
+                      </>
+                    )}
+                    {before.minimum !== after.minimum && (
+                      <>
+                        {' · '}
+                        {text.minimum} {rubles(before.minimum)} → <strong>{rubles(after.minimum)}</strong>
+                      </>
+                    )}
+                  </p>
+                );
+              })}
+            </>
+          )}
         </>
       ) : (
         ru.bankSame
@@ -56,31 +120,48 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
     [preview, set] = useState<Comparison>(),
     [busy, wait] = useState(false),
     [error, fail] = useState('');
-  const bill = report.bills.find((b) => BigInt(b.amount) > BigInt(b.paid));
-  const initial: Values = {
+  const initialBills: BillValue[] = report.bills
+    .filter((b) => BigInt(b.amount) > BigInt(b.paid))
+    .map((b) => ({
+      due: b.due,
+      grace: rubles(String(BigInt(b.amount) - BigInt(b.paid)), false),
+      minimum: rubles(String(BigInt(b.minimum) > BigInt(b.paid) ? BigInt(b.minimum) - BigInt(b.paid) : 0n), false),
+    }));
+  const [bills, setBills] = useState<BillValue[]>(initialBills);
+  const initial = {
     debt: report.debt,
     available: report.available,
     interest: report.interest,
-    minimum: report.minimum,
     free: report.usage.free,
-    due: bill?.due ?? today(),
-    grace: bill ? String(BigInt(bill.amount) - BigInt(bill.paid)) : '0',
   };
+  function openDialog() {
+    setBills(initialBills);
+    show(true);
+  }
   function close() {
     show(false);
     set(undefined);
     fail('');
   }
+  function editBill(index: number, patch: Partial<BillValue>) {
+    setBills(bills.map((b, i) => (i === index ? { ...b, ...patch } : b)));
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const form_ = Object.fromEntries(form) as Record<string, string>;
     try {
       wait(true);
       fail('');
-      const form_ = formValues(form);
-      const values = Object.fromEntries(
-        keys.map((k) => [k, k === 'due' ? (form_[k] ?? '') : kopecks(form_[k] ?? '')]),
-      );
+      const values = {
+        debt: kopecks(form_.debt ?? ''),
+        available: kopecks(form_.available ?? ''),
+        interest: kopecks(form_.interest ?? ''),
+        free: kopecks(form_.free ?? ''),
+        bills: bills
+          .filter((b) => b.due)
+          .map((b) => ({ due: b.due, grace: kopecks(b.grace || '0'), minimum: kopecks(b.minimum || '0') })),
+      };
       const response = await portfolioClient.reconcileCredit(item.id, card.id, {
         ...values,
         charged: form.has('charged'),
@@ -116,7 +197,7 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
           disabled={!!offlineRuntimeSnapshot()}
           title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
           className="secondary"
-          onClick={() => show(true)}
+          onClick={openDialog}
         >
           {ru.bankTitle}
         </button>
@@ -142,19 +223,59 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
               {card.name} · {label(today())}
             </strong>
             <div hidden={!!preview}>
-              {keys.map((k) =>
-                k === 'due' ? (
-                  <label key={k}>
-                    {ru.bankFields[k]}
-                    <input name={k} required type="date" defaultValue={initial[k]} />
+              {scalarKeys.map((k) => (
+                <label key={k}>
+                  {ru.bankFields[k]}, ₽
+                  <MoneyInput name={k} required defaultValue={rubles(initial[k], false)} />
+                </label>
+              ))}
+              {bills.map((b, i) => (
+                <div className="credit-pair" key={i}>
+                  <label>
+                    {ru.bankFields.due}
+                    <input
+                      name={'billDue' + i}
+                      required
+                      type="date"
+                      value={b.due}
+                      onChange={(e) => editBill(i, { due: e.target.value })}
+                    />
                   </label>
-                ) : (
-                  <label key={k}>
-                    {ru.bankFields[k]}, ₽
-                    <MoneyInput name={k} required defaultValue={rubles(initial[k], false)} />
+                  <label>
+                    {ru.bankFields.grace}, ₽
+                    <MoneyInput
+                      name={'billGrace' + i}
+                      required
+                      value={b.grace}
+                      onValueChange={(grace) => editBill(i, { grace })}
+                    />
                   </label>
-                ),
-              )}
+                  <label>
+                    {ru.bankFields.minimum}, ₽
+                    <MoneyInput
+                      name={'billMinimum' + i}
+                      required
+                      value={b.minimum}
+                      onValueChange={(minimum) => editBill(i, { minimum })}
+                    />
+                  </label>
+                  <button
+                    className="plain"
+                    type="button"
+                    aria-label={ru.deleteBill}
+                    onClick={() => setBills(bills.filter((_, j) => j !== i))}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setBills([...bills, { due: today(), grace: '0', minimum: '0' }])}
+              >
+                {ru.addBill}
+              </button>
               <label className="credit-check">
                 <input type="checkbox" name="charged" />
                 {ru.bankPaid}
@@ -171,6 +292,186 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
             )}
             {error && <p role="alert">{error}</p>}
             <button disabled={busy}>{preview ? ru.bankApply : ru.bankCompare}</button>
+          </form>
+        </Dialog>
+      )}
+    </>
+  );
+}
+export function BalanceSpend({ item, card, report, reload }: Props & { reload: () => void }) {
+  const [open, show] = useState(false),
+    [preview, setPreview] = useState<CreditSpendResponse>(),
+    [available, setAvailable] = useState(''),
+    [date, setDate] = useState(today()),
+    [kind, setKind] = useState('EXPENSE'),
+    [categoryId, setCategoryId] = useState(''),
+    [destination, setDestination] = useState(''),
+    [busy, wait] = useState(false),
+    [error, fail] = useState('');
+  const spendKinds = ['EXPENSE', 'FEE', 'INTEREST', 'TRANSFER', 'CORRECTION'] as const;
+  const increaseKinds = ['CORRECTION', 'REFUND'] as const;
+  const destinations = item.accounts.filter(
+    (a) =>
+      !a.archivedOn &&
+      a.id !== card.id &&
+      item.types.some((t) => t.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'].includes(t.base)),
+  );
+  const categories = item.categories.filter((c) => !c.archived);
+  function openDialog() {
+    setAvailable(rubles(report.available, false));
+    setDate(today());
+    setPreview(undefined);
+    setKind('EXPENSE');
+    setCategoryId('');
+    setDestination(destinations[0]?.id ?? '');
+    fail('');
+    show(true);
+  }
+  function close() {
+    show(false);
+    setPreview(undefined);
+    fail('');
+  }
+  async function compare(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    try {
+      wait(true);
+      fail('');
+      const response = await portfolioClient.spendCredit(item.id, card.id, {
+        date,
+        available: kopecks(available),
+        confirm: false,
+      });
+      setPreview(response);
+      setKind(response.action === 'INCREASE' ? 'CORRECTION' : response.action === 'SPEND' ? 'EXPENSE' : 'EXPENSE');
+    } catch (err) {
+      fail((err as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function confirm() {
+    if (!preview || preview.action === 'NONE') return;
+    try {
+      wait(true);
+      fail('');
+      await portfolioClient.spendCredit(item.id, card.id, {
+        date,
+        available: kopecks(available),
+        kind,
+        ...(kind === 'EXPENSE' && categoryId ? { categoryId } : {}),
+        ...(kind === 'TRANSFER' ? { destination } : {}),
+        confirm: true,
+        expected: preview.expected,
+      });
+      close();
+      reload();
+    } catch (err) {
+      fail((err as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  if (item.archived || item.role === 'VIEWER') return null;
+  const options = preview?.action === 'INCREASE' ? increaseKinds : spendKinds;
+  return (
+    <>
+      <button
+        disabled={!!offlineRuntimeSnapshot()}
+        title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+        className="secondary"
+        onClick={openDialog}
+      >
+        {ru.balanceSpendButton}
+      </button>
+      {open && (
+        <Dialog close={close}>
+          <form className="operation-form credit-form" onSubmit={compare}>
+            <h2>{ru.balanceSpendTitle}</h2>
+            <strong>
+              {card.name} · {label(date)}
+            </strong>
+            <div hidden={!!preview}>
+              <label>
+                {ru.balanceSpendAvailable}
+                <MoneyInput name="balanceAvailable" required value={available} onValueChange={setAvailable} />
+              </label>
+              <label>
+                {ru.opDate}
+                <DatePicker name="balanceDate" required value={date} onChange={setDate} ariaLabel={ru.opDate} />
+              </label>
+            </div>
+            {preview && (
+              <>
+                <div className="plan-info">
+                  <p>
+                    {ru.balanceSpendExpected} · {rubles(preview.expected)}
+                  </p>
+                  <p>
+                    {ru.balanceSpendActual} · {rubles(preview.actual)}
+                  </p>
+                  {preview.action === 'NONE' ? (
+                    <p>{ru.balanceSpendSame}</p>
+                  ) : (
+                    <>
+                      <p>
+                        {ru.balanceSpendDifference} · {rubles(preview.difference)}
+                      </p>
+                      {preview.action === 'INCREASE' && <p role="status">{ru.balanceSpendIncrease}</p>}
+                      <label>
+                        {ru.balanceSpendKind}
+                        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                          {options.map((item) => (
+                            <option key={item} value={item}>
+                              {ru.balanceSpendKinds[item]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {preview.action === 'SPEND' && kind === 'EXPENSE' && (
+                        <label>
+                          {ru.balanceSpendCategory}
+                          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                            <option value="">{ru.balanceSpendNoCategory}</option>
+                            {categories.map((category) => (
+                              <option key={category.id} value={category.id}>
+                                {category.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {preview.action === 'SPEND' && kind === 'TRANSFER' && (
+                        <label>
+                          {ru.balanceSpendDestination}
+                          <select value={destination} onChange={(e) => setDestination(e.target.value)} required>
+                            <option value="">{ru.noAccount}</option>
+                            {destinations.map((account) => (
+                              <option key={account.id} value={account.id}>
+                                {account.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </>
+                  )}
+                </div>
+                <button type="button" className="plain" onClick={() => setPreview(undefined)}>
+                  {ru.back}
+                </button>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {preview ? (
+              preview.action !== 'NONE' && (
+                <button type="button" disabled={busy} onClick={() => void confirm()}>
+                  {ru.balanceSpendCreate}
+                </button>
+              )
+            ) : (
+              <button disabled={busy}>{ru.bankCompare}</button>
+            )}
           </form>
         </Dialog>
       )}

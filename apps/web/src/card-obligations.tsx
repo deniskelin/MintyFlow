@@ -35,10 +35,13 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
         {text.minimum} {rubles(report.minimum)}
         {(policy.paymentDue || first) && ' ' + text.until + ' ' + label(policy.paymentDue || first!.due)}
       </p>
-      {open.map((bill, index) => {
+      {open.map((bill) => {
         const due = BigInt(bill.amount) - BigInt(bill.paid);
         const auto = policy.planning === 'AUTO' ? BigInt(bill.remaining) : 0n;
         const gap = due - BigInt(bill.covered) - auto;
+        const minimumLeft =
+          BigInt(bill.minimum) > BigInt(bill.paid) ? BigInt(bill.minimum) - BigInt(bill.paid) : 0n;
+        const minimumDone = BigInt(bill.paid) >= BigInt(bill.minimum) && BigInt(bill.paid) > 0n;
         return (
           <div className="card-obligation" key={bill.due}>
             <strong>
@@ -47,14 +50,16 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
             <p>
               {text.grace} {rubles(String(due))}
             </p>
-            {index > 0 && (
-              <p>
-                {text.minimum}{' '}
-                {rubles(
-                  String(BigInt(bill.minimum) > BigInt(bill.paid) ? BigInt(bill.minimum) - BigInt(bill.paid) : 0n),
-                )}
+            <p>
+              {text.minimum} {rubles(String(minimumLeft))}
+            </p>
+            {minimumDone && due > 0n && (
+              <p role="alert">
+                {text.minimumDoneGraceLost}
+                {BigInt(report.interest) > 0n ? ` · ${ru.interestEstimate} ${rubles(report.interest)}` : ''}
               </p>
             )}
+            {!minimumDone && BigInt(bill.paid) > 0n && <p>{text.minimumPending}</p>}
             <p>
               {text.gap} {rubles(String(gap > 0n ? gap : 0n))}
             </p>
@@ -76,6 +81,13 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
           </div>
         );
       })}
+      {report.bills
+        .filter((bill) => bill.late)
+        .map((bill) => (
+          <p role="alert" key={'late-' + bill.due}>
+            {text.latePayment} · {label(bill.due)}
+          </p>
+        ))}
       {editable && (first || BigInt(report.debt) > 0n) && (
         <div>
           <button className="secondary" onClick={() => setPay(true)}>

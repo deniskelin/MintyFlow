@@ -136,9 +136,11 @@ describe('storage adapters', () => {
 test('credit policy preserves independent, linked and unset interest limits', () => {
   const base = { start: '2026-01-01', mode: 'EACH', planning: 'ONLY' };
   const limit = { start: base.start, period: 'DAYS', days: 30, cycle: 30, cap: '0', applies: ['WITHDRAW'] };
-  for (const interestLimit of [limit, 'LINKED']) {
+  for (const interestLimit of [limit, 'LINKED'] as const) {
     const decoded = CreditPolicyStore.decode({ ...base, interestLimit });
-    expect(CreditPolicyStore.decode(CreditPolicyStore.encode(decoded)).interestLimit).toEqual(interestLimit);
+    expect(CreditPolicyStore.decode(CreditPolicyStore.encode(decoded)).interestLimit).toEqual(
+      interestLimit === 'LINKED' ? interestLimit : { ...interestLimit, monthDay: 1 },
+    );
   }
   expect(CreditPolicyStore.decode(base).interestLimit).toBeUndefined();
   expect(() => CreditPolicyStore.decode({ ...base, interestLimit: { ...limit, days: 0 } })).toThrow(

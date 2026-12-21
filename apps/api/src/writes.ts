@@ -5,6 +5,9 @@ type Tx = Prisma.TransactionClient;
 export function deferredWrites() {
   const pending: ((tx: Tx) => Promise<void>)[] = [];
   return {
+    get size() {
+      return pending.length;
+    },
     add(write: (tx: Tx) => Promise<void>) {
       pending.push(write);
     },

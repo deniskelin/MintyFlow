@@ -5,6 +5,8 @@ import {
   apiContracts,
   createOperationInputSchema,
   creditSaveInputSchema,
+  creditSpendInputSchema,
+  creditStatementInputSchema,
   dateSchema,
   entrySchema,
   exportInputSchema,
@@ -111,6 +113,56 @@ describe('primitives', () => {
 
     const credit = { revision: 0, source: id, start: '2026-12-01' };
     expect(creditSaveInputSchema.safeParse(credit).success).toBe(true);
+    expect(
+      creditSaveInputSchema.safeParse({ ...credit, mode: 'CALENDAR', closingDay: 18, paymentDay: 11 }).success,
+    ).toBe(true);
+    expect(creditSaveInputSchema.safeParse({ ...credit, closingDay: 0 }).success).toBe(false);
+    expect(creditSaveInputSchema.safeParse({ ...credit, paymentDay: 32 }).success).toBe(false);
+    expect(
+      creditSaveInputSchema.safeParse({ ...credit, recurringDraw: { day: 18, destination: id } }).success,
+    ).toBe(true);
+    expect(
+      creditSaveInputSchema.safeParse({ ...credit, recurringDraw: { day: 32, destination: id } }).success,
+    ).toBe(false);
+    expect(
+      creditStatementInputSchema.safeParse({
+        debt: '100',
+        available: '50',
+        interest: '0',
+        free: '20',
+        bills: [{ due: '2027-01-11', grace: '100', minimum: '10' }],
+        revision: 0,
+      }).success,
+    ).toBe(true);
+    expect(
+      creditSpendInputSchema.safeParse({ date: '2026-12-12', available: '2500000', kind: 'EXPENSE' }).success,
+    ).toBe(true);
+    expect(
+      creditSpendInputSchema.safeParse({ date: '2026-12-12', available: '2500000', kind: 'INCOME' }).success,
+    ).toBe(false);
+    expect(
+      creditSaveInputSchema.safeParse({
+        ...credit,
+        mode: 'CALENDAR',
+        period: 'MONTH_DAY',
+        monthDay: 18,
+        paidCap: '100000',
+        minimumCap: 800,
+        minimumStep: '10000',
+        leadDays: 1,
+        manual: [
+          {
+            due: '2027-01-11',
+            amount: '32200000',
+            minimum: '550000',
+            asOf: '2026-12-12',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(creditSaveInputSchema.safeParse({ ...credit, period: 'MONTH_DAY', monthDay: 0 }).success).toBe(false);
+    expect(creditSaveInputSchema.safeParse({ ...credit, minimumCap: 10001 }).success).toBe(false);
+    expect(creditSaveInputSchema.safeParse({ ...credit, leadDays: -1 }).success).toBe(false);
     expect(creditSaveInputSchema.safeParse({ ...credit, start: 'bad' }).success).toBe(false);
     expect(creditSaveInputSchema.safeParse({ ...credit, planning: 'AUTO', source: '' }).success).toBe(false);
     expect(creditSaveInputSchema.safeParse({ ...credit, low: '2', high: '1' }).success).toBe(false);

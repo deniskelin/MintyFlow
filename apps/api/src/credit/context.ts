@@ -5,6 +5,7 @@ import {
   signed,
   type CreditEvent,
   kopeks,
+  plusDays,
   toDateOnly,
   sub,
   neg,
@@ -51,8 +52,9 @@ function eventsFor(account: Account, t: Policy, rows: Row[], snapshot: StoredSta
           ...(target ? { target } : {}),
         });
     const { outstanding } = progressOf(o);
+    const derivedRepayment = o.creditKey?.startsWith(account.id + '/');
     if (
-      !o.creditKey &&
+      !derivedRepayment &&
       outstanding &&
       o.accountId === account.id &&
       o.due >= t.start &&
@@ -206,7 +208,8 @@ export async function creditContext(tx: Tx, portfolioId: string, account: Accoun
         !o.cancelled,
     );
     if (previous && bill && progressOf(previous).outstanding !== bill.remaining) changed = true;
-    const paymentDate = t.strategy === 'MIN' && active?.due === due && t.paymentDue ? t.paymentDue : due;
+    const deadline = t.strategy === 'MIN' && active?.due === due && t.paymentDue ? t.paymentDue : due;
+    const paymentDate = plusDays(deadline, -t.leadDays);
     schedulePaymentWrites(
       writes,
       portfolioId,

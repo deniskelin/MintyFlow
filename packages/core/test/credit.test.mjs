@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { obligations } from '../dist/index.js';
+import { addCalendarMonths, calendarDue, monthDayDate, obligations, previousPaymentDate } from '../dist/index.js';
 const config = {
   mode: 'MANUAL',
   manual: [{ due: '2026-12-11', amount: '26000000' }],
@@ -26,8 +26,172 @@ test('a manual plan converted into a payment leaves the same automatic remainder
   }
 });
 const spend = (date, amount, kind = 'PURCHASE') => ({ date, amount: BigInt(amount), kind, planned: false });
+test('calendar periods group operations by closing day and derive the next payment deadline', () => {
+  assert.equal(calendarDue('2026-11-17', 18, 11), '2026-12-11');
+  assert.equal(calendarDue('2026-11-18', 18, 11), '2027-01-11');
+  assert.equal(calendarDue('2026-12-17', 18, 11), '2027-01-11');
+  assert.equal(calendarDue('2026-12-18', 18, 11), '2027-02-11');
+  assert.equal(calendarDue('2027-01-17', 18, 11), '2027-02-11');
+  assert.equal(calendarDue('2027-01-18', 18, 11), '2027-03-11');
+  assert.equal(calendarDue('2026-12-04', 5, 25), '2026-12-25');
+  assert.equal(calendarDue('2026-12-05', 5, 25), '2027-01-25');
+  assert.equal(calendarDue('2026-12-05', 5, 5), '2027-02-05');
+  assert.equal(calendarDue('2026-12-30', 31, 30), '2027-01-30');
+  assert.equal(calendarDue('2026-12-31', 31, 30), '2027-02-28');
+  assert.equal(calendarDue('2027-02-27', 31, 31), '2027-03-31');
+  assert.equal(calendarDue('2027-02-28', 31, 31), '2027-04-30');
+  const t = { ...config, mode: 'CALENDAR', manual: [], closingDay: 18, paymentDay: 11 };
+  const bills = obligations(t, 0n, [
+    spend('2026-11-17', 100),
+    spend('2026-11-18', 200),
+    spend('2026-12-17', 300),
+    spend('2026-12-18', 400),
+    spend('2027-01-18', 500),
+  ]);
+  assert.deepEqual(
+    bills.map((b) => [b.due, b.amount]),
+    [
+      ['2026-12-11', 100n],
+      ['2027-01-11', 500n],
+      ['2027-02-11', 400n],
+      ['2027-03-11', 500n],
+    ],
+  );
+  assert.equal(
+    obligations({ ...t, start: '2027-02-28', closingDay: 31, paymentDay: 31 }, 700n, [])[0].due,
+    '2027-04-30',
+  );
+});
+test('monthly limits reset on a chosen calendar day including short months', () => {
+  const t = { ...policy, period: 'MONTH_DAY', monthDay: 18, start: '2026-11-01', cap: '200000' };
+  const events = [
+    draw('2026-12-17', 50000),
+    draw('2026-12-18', 60000),
+    draw('2026-12-19', 10000, true),
+    draw('2027-01-17', 20000, true),
+    draw('2027-01-18', 30000, true),
+  ];
+  assert.deepEqual(withdrawalUsage(t, '2026-12-18', events).fee, {
+    used: 60000n,
+    free: 140000n,
+    next: '2027-01-18',
+    planned: 30000n,
+    after: 110000n,
+  });
+  assert.deepEqual(withdrawalUsage(t, '2026-12-17', events).fee, {
+    used: 50000n,
+    free: 150000n,
+    next: '2026-12-18',
+    planned: 0n,
+    after: 150000n,
+  });
+  const february = { ...t, monthDay: 31 };
+  assert.equal(allowance(february, '2027-02-27', []).next, '2027-02-28');
+  assert.equal(allowance(february, '2027-02-28', []).next, '2027-03-31');
+  assert.equal(
+    allowance(february, '2027-02-27', [
+      { date: '2027-02-27', amount: 10n },
+      { date: '2027-02-28', amount: 20n },
+    ]).used,
+    10n,
+  );
+  assert.equal(
+    allowance(february, '2027-02-28', [
+      { date: '2027-02-27', amount: 10n },
+      { date: '2027-02-28', amount: 20n },
+    ]).used,
+    20n,
+  );
+});
+test('configured minimum payment uses total debt, cap, rounding and manual overrides', () => {
+  const t = {
+    ...config,
+    manual: [],
+    mode: 'CALENDAR',
+    closingDay: 18,
+    paymentDay: 11,
+    eligible: ['PURCHASE'],
+    minimum: '500000',
+    rate: 100,
+    minimumCap: 800,
+    minimumStep: '10000',
+  };
+  assert.equal(obligations(t, 54100000n, [])[0].minimum, 550000n);
+  assert.equal(
+    obligations({ ...t, start: '2027-02-01', manual: [{ due: '2027-02-28', amount: '21900000' }] }, 0n, [])[0]
+      .minimum,
+    500000n,
+  );
+  assert.equal(obligations({ ...t, rate: 1000, minimum: '0' }, 10000000n, [])[0].minimum, 800000n);
+  assert.equal(
+    obligations({ ...t, manual: [{ due: '2027-01-11', amount: '21900000', minimum: '123450' }] }, 0n, [])[0]
+      .minimum,
+    123450n,
+  );
+});
+test('manual obligations cover earlier operations, add later ones and mark late payments', () => {
+  const t = {
+    ...config,
+    mode: 'CALENDAR',
+    manual: [
+      { due: '2027-01-11', amount: '32200000', minimum: '550000', asOf: '2026-12-12' },
+      { due: '2027-02-11', amount: '21900000', minimum: '500000', asOf: '2026-12-12' },
+    ],
+    closingDay: 18,
+    paymentDay: 11,
+    eligible: ['PURCHASE'],
+    minimum: '0',
+    rate: 0,
+  };
+  const events = [
+    spend('2026-12-05', 100000),
+    spend('2026-12-21', 400000),
+    spend('2027-01-10', 300000),
+    spend('2027-01-18', 500000),
+  ];
+  const bills = obligations(t, 0n, events);
+  assert.deepEqual(
+    bills.map((b) => [b.due, b.amount, b.minimum]),
+    [
+      ['2027-01-11', 32200000n, 550000n],
+      ['2027-02-11', 22600000n, 500000n],
+      ['2027-03-11', 500000n, 0n],
+    ],
+  );
+  const onTime = obligations(t, 0n, [...events, pay(32200000, '2027-01-10')]);
+  assert.equal(onTime.find((b) => b.due === '2027-01-11').late, false);
+  const late = obligations(t, 0n, [...events, pay(32200000, '2027-01-12')]);
+  assert.equal(late.find((b) => b.due === '2027-01-11').late, true);
+  assert.deepEqual(
+    obligations({ ...t, manual: [] }, 0n, events).map((b) => b.amount),
+    [100000n, 700000n, 500000n],
+  );
+});
+test('calendar helpers find the previous payment deadline and monthly occurrence date', () => {
+  assert.equal(previousPaymentDate('2027-01-18', 11), '2027-01-11');
+  assert.equal(previousPaymentDate('2027-01-11', 11), '2026-12-11');
+  assert.equal(previousPaymentDate('2027-01-05', 25), '2026-12-25');
+  assert.equal(monthDayDate('2027-02-10', 31), '2027-02-28');
+  assert.equal(addCalendarMonths('2027-01-31', 1), '2027-02-28');
+  assert.equal(addCalendarMonths('2026-12-12', 1), '2027-01-12');
+});
+test('transfer draw allowances respect transfer eligibility and limits', () => {
+  const t = {
+    ...cardTerms,
+    applies: ['TRANSFER'],
+    eligible: ['TRANSFER'],
+    interestLimit: { ...cardTerms.interestLimit, applies: ['TRANSFER'] },
+  };
+  const events = [{ date: '2026-12-10', amount: 1000n, kind: 'TRANSFER', planned: true }];
+  assert.deepEqual(drawAllowances(t, '2026-12-11', events, 'TRANSFER'), {
+    free: 19000n,
+    interestFree: 59000n,
+  });
+  assert.equal(hasInterestAllowance(t, 'TRANSFER'), true);
+  assert.equal(hasInterestAllowance(t, 'WITHDRAW'), false);
+});
 test('cycles allocate payments by due date, a chosen due date takes priority, first spend resets', () => {
-  const t = { ...config, mode: 'CYCLE' };
+  const t = { ...config, mode: 'CYCLE', manual: [] };
   const events = [
     spend('2026-12-01', 100),
     spend('2027-01-01', 80),
@@ -61,7 +225,7 @@ test('cycles allocate payments by due date, a chosen due date takes priority, fi
 });
 test('five strategies cap at debt and deduct factual payments once', () => {
   for (const [strategy, expected] of Object.entries({
-    MIN: 1300000,
+    MIN: 1299750,
     GRACE: 26000000,
     FULL: 26000000,
     FIXED: 6000000,
@@ -160,11 +324,11 @@ test('the bank minimum replaces the formula for the reconciled deadline only', (
   };
   assert.deepEqual(
     obligations(t, 0n, [], true).map((b) => b.minimum),
-    [50n, 500n],
+    [50n, 1000n],
   );
 });
 test('each eligible purchase has its own grace deadline', () => {
-  const bills = obligations({ ...config, mode: 'EACH' }, 0n, [
+  const bills = obligations({ ...config, mode: 'EACH', manual: [] }, 0n, [
     spend('2026-12-01', 100),
     spend('2026-12-05', 75),
     spend('2026-12-06', 30, 'TRANSFER'),
@@ -181,6 +345,7 @@ test('each eligible purchase has its own grace deadline', () => {
 import { withdrawalUsage } from '../dist/index.js';
 const policy = {
   ...config,
+  manual: [],
   period: 'MONTH',
   cap: '100000',
   applies: ['WITHDRAW'],
@@ -281,7 +446,7 @@ test('interest-free maximum reserves commission and blocks unknown terms', () =>
   assert.equal(drawPlan(fees, { ...interest, applyFee: false }, funds).value, 10300n);
   assert.equal(drawPlan(fees, interest, { ...funds, interestFree: undefined }).blocked, true);
 });
-import { drawAllowances, defaultDrawKind } from '../dist/index.js';
+import { drawAllowances, defaultDrawKind, hasInterestAllowance } from '../dist/index.js';
 const cardTerms = {
   ...policy,
   mode: 'EACH',

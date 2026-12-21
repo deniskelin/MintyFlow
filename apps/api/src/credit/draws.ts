@@ -1,7 +1,12 @@
 import { ConflictException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  addCalendarMonths,
   drawAllowances,
+  hasInterestAllowance,
+  min,
+  monthDayDate,
+  previousPaymentDate,
   withdrawalUsage,
   type CreditEvent,
   drawPlan,
@@ -90,40 +95,92 @@ export async function checkDraw(tx: Tx, row: Row, date: string, value: bigint) {
   )
     throw new ConflictException();
 }
-function limitsFor(t: Policy, date: DateOnly, events: CreditEvent[], limit: bigint) {
-  const amounts = drawAllowances(t, date, events);
-  return t.applies.includes('WITHDRAW') ? amounts : { ...amounts, free: kopeks(limit) };
+function limitsFor(
+  t: Policy,
+  date: DateOnly,
+  events: CreditEvent[],
+  limit: bigint,
+  kind: 'WITHDRAW' | 'TRANSFER' = 'WITHDRAW',
+) {
+  const amounts = drawAllowances(t, date, events, kind);
+  return t.applies.includes(kind) ? amounts : { ...amounts, free: kopeks(limit) };
 }
-export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: Policy, now: string) {
+type PlanBill = {
+  due: DateOnly;
+  amount: Kopeks;
+  paid: Kopeks;
+  covered: Kopeks;
+  late: boolean;
+};
+function recurringCovered(bill: PlanBill, cardId: string, rows: Row[]) {
+  if (bill.late) return false;
+  let covered = bill.paid + bill.covered;
+  const auto = rows.find(
+    (o) =>
+      o.accountId === cardId &&
+      o.kind === 'TRANSFER_IN' &&
+      o.transfer === 'REPAY' &&
+      o.creditKey === cardId + '/' + bill.due &&
+      !o.cancelled &&
+      !o.suspended &&
+      !o.closed &&
+      !o.purgeAt,
+  );
+  if (auto && toDateOnly(auto.due) <= bill.due) covered += progressOf(auto).outstanding;
+  return covered >= bill.amount;
+}
+export async function planDraws(
+  tx: Tx,
+  portfolioId: string,
+  card: Account,
+  t: Policy,
+  now: string,
+  bills: readonly PlanBill[] = [],
+) {
   const prefix = card.id + ':draw/';
+  const recurringPrefix = card.id + ':recurring/';
   const rows = await tx.operation.findMany({
     where: {
       portfolioId,
       purgeAt: null,
-      OR: [{ accountId: card.id, suspended: false }, { creditKey: { startsWith: prefix } }],
+      OR: [
+        { accountId: card.id, suspended: false },
+        { creditKey: { startsWith: prefix } },
+        { creditKey: { startsWith: recurringPrefix } },
+      ],
     },
     include: { payments: true },
     orderBy: { position: 'asc' },
   });
   const outgoing = rows.filter((o) => o.kind === 'TRANSFER_OUT' && o.creditKey?.startsWith(prefix));
+  const recurringOutgoing = rows.filter(
+    (o) => o.kind === 'TRANSFER_OUT' && o.creditKey?.startsWith(recurringPrefix),
+  );
   const payments = rows.filter((o) => o.accountId === card.id && o.transfer === 'REPAY' && o.group && !o.cancelled);
-  type Ordered = { position?: bigint };
+  type Ordered = { position?: bigint; key?: string | undefined };
   const withdrawals: (CreditEvent & Ordered)[] = [];
   const charges: ({ date: DateOnly; amount: Kopeks; planned: boolean } & Ordered)[] = [];
   for (const o of rows.filter((r) => !r.suspended && r.accountId === card.id)) {
     const record = (date: DateOnly, amount: Kopeks, planned = false) => {
-      charges.push({ date, amount: signed(o.kind, amount), planned, position: o.position });
+      charges.push({
+        date,
+        amount: signed(o.kind, amount),
+        planned,
+        position: o.position,
+        key: o.creditKey ?? undefined,
+      });
       if (o.kind === 'TRANSFER_OUT' && amount)
         withdrawals.push({
           date,
           amount,
           planned,
           position: o.position,
+          key: o.creditKey ?? undefined,
           kind: o.creditTransfer ? 'TRANSFER' : 'WITHDRAW',
         });
     };
     for (const p of o.payments) if (p.accountId === card.id) record(toDateOnly(p.date), kopeks(p.amount));
-    if (!o.creditKey?.startsWith(prefix) || o.payments.length)
+    if ((!o.creditKey?.startsWith(prefix) && !o.creditKey?.startsWith(recurringPrefix)) || o.payments.length)
       record(toDateOnly(o.due), progressOf(o).outstanding, true);
   }
   const draws = [];
@@ -218,7 +275,100 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
       }
     }
   }
-  for (const o of outgoing)
+  if (t.recurringDraw) {
+    let blockedReported = false;
+    const rule = t.recurringDraw;
+    const destination = await tx.account.findFirst({
+      where: {
+        id: rule.destination,
+        type: { portfolioId, base: { notIn: ['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'] } },
+        archivedOn: null,
+      },
+    });
+    const start = toDateOnly(now);
+    for (let offset = 0; offset <= 12; offset++) {
+      const date = monthDayDate(addCalendarMonths(start, offset), rule.day);
+      if (date < start) continue;
+      const key = recurringPrefix + date;
+      const old = recurringOutgoing.find((o) => o.creditKey === key);
+      if (old && (old.cancelled || old.closed || old.payments.length)) continue;
+      const deadline = previousPaymentDate(date, t.paymentDay);
+      const dueBills = bills.filter((b) => b.due === deadline);
+      const past = bills.filter(
+        (b) => b.due < deadline && b.amount > b.paid && !recurringCovered(b, card.id, rows),
+      );
+      if (!dueBills.length && !past.length) continue;
+      const condition =
+        dueBills.length > 0 && dueBills.every((b) => recurringCovered(b, card.id, rows)) && !past.length;
+      const available = kopeks(
+        charges.reduce(
+          (sum, c) => sum + (c.key !== key && c.date <= date ? c.amount : 0n),
+          card.limit + card.balance,
+        ),
+      );
+      const limits = limitsFor(
+        t,
+        date,
+        withdrawals.filter((w) => w.key !== key && w.date <= date),
+        card.limit,
+        'TRANSFER',
+      );
+      const interestFree = 'interestFree' in limits ? limits.interestFree : undefined;
+      const hasBoth =
+        hasInterestAllowance(t, 'TRANSFER') && t.applies.includes('TRANSFER') && interestFree !== undefined;
+      const value = hasBoth
+        ? min(min(kopeks(available > ZERO ? available : ZERO), limits.free), interestFree)
+        : ZERO;
+      const blocked =
+        !condition || !destination || destination.opening > date || date < card.opening || value <= ZERO;
+      if (!blocked || !blockedReported) {
+        draws.push({ date, blocked, group: old?.group ?? card.id, value: String(value), fee: '0', over: false });
+        if (blocked) blockedReported = true;
+      }
+      if (blocked) continue;
+      keep.add(key);
+      charges.push({ date, planned: true, amount: kopeks(-(value as bigint)), key });
+      withdrawals.push({ date, amount: value, planned: true, kind: 'TRANSFER', key });
+      const group = old?.group ?? randomUUID();
+      const common = {
+        portfolioId,
+        group,
+        creditKey: key,
+        authorId: t.authorId,
+        transfer: 'WITHDRAW',
+        creditTransfer: true,
+        name: '',
+        comment: '',
+      };
+      let position = old?.position;
+      for (const kind of ['TRANSFER_OUT', 'TRANSFER_IN'] as const) {
+        const existing = rows.find((o) => o.group === group && o.kind === kind);
+        const accountId = kind === 'TRANSFER_IN' ? rule.destination : card.id;
+        const data = { accountId, amount: value, planned: date, due: date, suspended: false, creditTransfer: true };
+        if (existing) {
+          if (
+            existing.suspended ||
+            existing.due !== date ||
+            existing.amount !== value ||
+            existing.accountId !== accountId ||
+            !existing.creditTransfer
+          )
+            writes.add(async (tx) => {
+              await tx.operation.update({ where: { id: existing.id }, data });
+            });
+        } else {
+          writes.add(async (tx) => {
+            const created: { position: bigint } = await tx.operation.create({
+              data: { ...common, ...data, ...(position !== undefined ? { position } : {}), kind },
+              select: { position: true },
+            });
+            position = created.position;
+          });
+        }
+      }
+    }
+  }
+  for (const o of [...outgoing, ...recurringOutgoing])
     if (!o.suspended && !o.closed && !o.payments.length && !keep.has(o.creditKey!))
       writes.add(async (tx) => {
         await tx.operation.updateMany({ where: { group: o.group }, data: { suspended: true } });
@@ -235,6 +385,17 @@ export async function planDraws(tx: Tx, portfolioId: string, card: Account, t: P
 }
 export async function validateDraws(tx: Tx, portfolioId: string, id: string, t: Policy) {
   if (new Set(t.draws.map((d) => d.group)).size !== t.draws.length) throw new BadRequestException();
+  if (
+    t.recurringDraw &&
+    !(await tx.account.findFirst({
+      where: {
+        id: t.recurringDraw.destination,
+        archivedOn: null,
+        type: { portfolioId, base: { notIn: ['LOAN', 'CREDIT', 'BROKERAGE', 'RECEIVABLE'] } },
+      },
+    }))
+  )
+    throw new BadRequestException();
   for (const d of t.draws) {
     if (
       !(await tx.operation.findFirst({

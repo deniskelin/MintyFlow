@@ -129,7 +129,9 @@ export const cardTemplateSchema = creditPolicySchema
     annual: true,
     period: true,
     days: true,
+    monthDay: true,
     cap: true,
+    paidCap: true,
     feeRate: true,
     low: true,
     high: true,
@@ -138,11 +140,16 @@ export const cardTemplateSchema = creditPolicySchema
     mode: true,
     cycle: true,
     grace: true,
+    closingDay: true,
+    paymentDay: true,
     eligible: true,
     strategy: true,
     minimum: true,
     rate: true,
+    minimumCap: true,
+    minimumStep: true,
     percent: true,
+    leadDays: true,
     fixed: true,
   })
   .extend({
@@ -150,7 +157,14 @@ export const cardTemplateSchema = creditPolicySchema
     interestLimit: z
       .union([
         z.literal('LINKED'),
-        interestLimitSchema.options[1].pick({ period: true, days: true, cycle: true, cap: true, applies: true }),
+        interestLimitSchema.options[1].pick({
+          period: true,
+          days: true,
+          cycle: true,
+          monthDay: true,
+          cap: true,
+          applies: true,
+        }),
       ])
       .optional(),
   });

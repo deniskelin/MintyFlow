@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/deniskelin/MintyFlow/compare/v2.1.0...v2.2.0) (2026-12-21)
+
+
+### Features
+
+* **credit:** добавить календарные условия, повторяемое снятие и сверку трат ([#301](https://github.com/deniskelin/MintyFlow/issues/301)) ([b231d24](https://github.com/deniskelin/MintyFlow/commit/b231d2475136ad1d4a9170afc7cd95d28a5ff637))
+
 ## [2.1.0](https://github.com/deniskelin/MintyFlow/compare/v2.0.0...v2.1.0) (2026-12-21)
 
 

@@ -1,12 +1,8 @@
 import { goToSection } from './fixtures.mjs';
 import { expect } from '@playwright/test';
 
-export async function december(page) {
+export async function seedDecember(page) {
   const origin = new URL(page.url()).origin;
-  const viewport = page.viewportSize();
-  const pageErrors = [];
-  const onPageError = (error) => pageErrors.push(String(error));
-  page.on('pageerror', onPageError);
   const api = async (path = '', data) => {
     const response = await page.request.fetch('/api/portfolios' + path, {
       headers: { origin },
@@ -59,6 +55,14 @@ export async function december(page) {
   const result = await api('/forecast?portfolio=' + p.id + '&start=2026-12-01&today=2026-12-12&months=1');
   expect(result[12]).toMatchObject({ low: '-5000000', close: '5000000' });
   expect(result[17].close).toBe('25000000');
+}
+
+export async function december(page) {
+  const viewport = page.viewportSize();
+  const pageErrors = [];
+  const onPageError = (error) => pageErrors.push(String(error));
+  page.on('pageerror', onPageError);
+  await seedDecember(page);
   for (const [width, height] of [
     [1440, 940],
     [390, 844],

@@ -1,3 +1,4 @@
+import { contrastOf } from './contrast.mjs';
 import { apiPost, goToSection, button, expect, seedSalaryHistory, test } from './fixtures.mjs';
 
 // Keep the visible part of the email stable while each registration stays unique.
@@ -11,50 +12,6 @@ const viewports = [
 ];
 
 const themes = ['light', 'dark'];
-
-async function contrastOf(locator) {
-  return locator.evaluate((element) => {
-    const parse = (value) => {
-      const match = value.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
-      if (!match) return null;
-      return {
-        r: Number(match[1]),
-        g: Number(match[2]),
-        b: Number(match[3]),
-        a: match[4] === undefined ? 1 : Number(match[4]),
-      };
-    };
-    const blend = (foreground, background) => ({
-      r: foreground.r * foreground.a + background.r * (1 - foreground.a),
-      g: foreground.g * foreground.a + background.g * (1 - foreground.a),
-      b: foreground.b * foreground.a + background.b * (1 - foreground.a),
-      a: 1,
-    });
-    const luminance = ({ r, g, b }) => {
-      const channel = (value) => {
-        const normalized = value / 255;
-        return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-      };
-      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-    };
-    const style = getComputedStyle(element);
-    const foreground = parse(style.color);
-    const layers = [];
-    for (let node = element; node; node = node.parentElement) {
-      const background = parse(getComputedStyle(node).backgroundColor);
-      if (background && background.a > 0) {
-        layers.push(background);
-        if (background.a === 1) break;
-      }
-    }
-    let background = { r: 255, g: 255, b: 255, a: 1 };
-    for (const layer of layers.reverse()) background = blend(layer, background);
-    const finalForeground = blend(foreground, background);
-    const left = luminance(finalForeground);
-    const right = luminance(background);
-    return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
-  });
-}
 
 async function openOverview(page, viewport, theme) {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));

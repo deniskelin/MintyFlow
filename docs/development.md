@@ -185,6 +185,8 @@ pnpm exec playwright test e2e/telegram.spec.mjs
 
 `e2e/journal-visual.spec.mjs` снимает Журнал действий в светлой и тёмной темах на 1440×900, 1024×768 и 390×844; его эталоны лежат в `e2e/journal-visual.spec.mjs-snapshots/`. Перед снимком тест стабилизирует даты, диапазоны периода, идентификаторы и устройство в ответе `/api/audit`, поэтому эталоны не зависят от даты запуска.
 
+`e2e/settings-visual.spec.mjs` снимает раздел «Аккаунт» настроек в светлой и тёмной темах на 1440×900 и 390×844 (`e2e/settings-visual.spec.mjs-snapshots/`), а `e2e/settings-ui.spec.mjs` проверяет геометрию контролов и отсутствие переполнения во всех разделах настроек.
+
 Запуск и обновление эталонов на своей платформе:
 
 ```sh
@@ -192,6 +194,8 @@ pnpm run visual
 pnpm run visual:update
 pnpm exec playwright test e2e/journal-visual.spec.mjs
 pnpm exec playwright test e2e/journal-visual.spec.mjs --update-snapshots
+pnpm exec playwright test e2e/settings-visual.spec.mjs
+pnpm exec playwright test e2e/settings-visual.spec.mjs --update-snapshots
 ```
 
 Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`:
@@ -204,6 +208,7 @@ rm -rf .local/visual-baselines
 gh run download "$run" -n visual-linux-snapshots -D .local/visual-baselines
 cp .local/visual-baselines/visual.spec.mjs-snapshots/*-linux.png e2e/visual.spec.mjs-snapshots/
 cp .local/visual-baselines/journal-visual.spec.mjs-snapshots/*-linux.png e2e/journal-visual.spec.mjs-snapshots/
+cp .local/visual-baselines/settings-visual.spec.mjs-snapshots/*-linux.png e2e/settings-visual.spec.mjs-snapshots/
 ```
 
 Перед обновлением эталонов просмотрите различия `git diff --stat` и изменённые PNG: обновляйте снимки только после осознанного изменения интерфейса или шрифтов, а не для маскировки регрессии. Для одного размера или темы используйте `-g`, например `pnpm exec playwright test e2e/visual.spec.mjs -g "390x844 dark"`.

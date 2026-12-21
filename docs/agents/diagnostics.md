@@ -29,6 +29,8 @@
 - В Git Bash и PowerShell указывайте пути в кавычках, если в них есть пробелы. В Bash-скриптах используйте прямые слеши. Примеры с `export` из документации выполняйте в Bash; в PowerShell переменные задаются через `$env:ИМЯ = "значение"`. В PowerShell нет `grep`: используйте `git grep`, `Select-String` или встроенный инструмент поиска агента.
 - При ошибке `Filename too long` включите длинные пути (`git config --system core.longpaths true` или `git config core.longpaths true` в репозитории) и по возможности размещайте worktree по более короткому пути.
 - При ошибке `Directory not empty` или занятых файлах закройте редактор, Node.js и Docker-процессы. Чистый статус Git не гарантирует отсутствия важных игнорируемых файлов. Для новых временных копий есть [управляемая очистка после squash merge](../ops/p0-worktrees.md) с dry-run и сохранением каталогов с pnpm junctions. В новой worktree при необходимости подтвердите доверие к `mise.toml` через `mise trust mise.toml`.
+- Не запускайте `gh pr merge --delete-branch` изнутри worktree, которую этот merge должен удалить: gh/Git может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды (`not a git repository`). Мержите PR из основной копии или другой worktree, либо без `--delete-branch`, а затем удалите worktree и ветку отдельно; сломанный остаток удалите вручную и выполните `git worktree prune`.
+- В свежей worktree перед прямым `pnpm lint` корневой `prelint` сам генерирует Prisma-клиент и собирает `@mintyflow/core` и `@mintyflow/contracts`; если запускаете ESLint/TypeScript вручную в обход `pnpm lint`, сначала выполните `pnpm check:fast` или сборку этих пакетов.
 
 ## Перед открытием Pull Request
 

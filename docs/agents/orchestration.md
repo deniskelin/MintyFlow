@@ -19,21 +19,29 @@
 & $env:ORCA_CLI_COMMAND skills get orchestration
 ```
 
-3. Запускайте воркеров через `orchestration worker-start` с `--environment local` для локальной машины:
+3. Определите id агента, который реально доступен в этом Orca (не угадывайте его по имени CLI):
+
+```powershell
+& $env:ORCA_CLI_COMMAND agent list --json
+```
+
+В этом окружении рабочий id — `opencode2`; `--agent opencode` может вернуть `agent_unconfigured`, если такой launcher отключён. Если запускаете воркера того же агента, что и текущая сессия, берите его id из списка/текущей сессии.
+
+4. Запускайте воркеров через `orchestration worker-start` с `--environment local` для локальной машины:
 
 ```powershell
 & $env:ORCA_CLI_COMMAND orchestration worker-start `
   --environment local `
   --worktree current `
-  --agent opencode `
+  --agent opencode2 `
   --spec "Самостоятельное описание задачи: цель, что менять, ограничения, критерии готовности и проверки"
 ```
 
-Для отдельной worktree используйте `--worktree new-child --name <короткое-имя>` (вложенная worktree) или `--worktree new-top-level` / существующий селектор по правилам Orca. Тип агента указывайте тот, который реально запущен/нужен (`opencode`, `codex`, `claude` и т. п.); `--model` — только если модель названа явно.
+Для отдельной worktree используйте `--worktree new-child --name <короткое-имя>` (вложенная worktree) или `--worktree new-top-level` / существующий селектор по правилам Orca. `--model` — только если модель названа явно.
 
-4. Независимые задачи можно запускать пачкой (ориентир — до 4 одновременно). После запуска завершите ход: Orca сама разбудит координатора сообщениями `worker_done`, `question`, `escalation`.
+5. Независимые задачи можно запускать пачкой (ориентир — до 4 одновременно). После запуска завершите ход: Orca сама разбудит координатора сообщениями `worker_done`, `question`, `escalation`.
 
-5. Управление и чтение результата — только через Orca:
+6. Управление и чтение результата — только через Orca:
    - отправить сообщение/уточнение: `orchestration send --to dispatch:<dispatch_id> ...`;
    - прочитать вывод: `orchestration worker-read --dispatch <dispatch_id>`;
    - статус: `orchestration worker-list`;
@@ -43,11 +51,22 @@
 
 Встроенный subagent/поиск по коду самого харнесса допустим для обычных read-only исследований и поиска в текущем workspace, если пользователь **не** просит Orca-воркеров и работа не должна отображаться в Orca как дочерняя. Для параллельной реализации кода, отдельных worktree и задач, которые пользователь хочет видеть в Orca как дочерние, — только `orca orchestration worker-start`.
 
+## Завершение работы и уборка
+
+- После `worker_done` проверьте отчёт и влейте изменения по правилам репозитория.
+- **Не запускайте `gh pr merge --delete-branch` изнутри удаляемой worktree:** Git/gh может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды в нём. Мержите из основной копии/другой worktree или без `--delete-branch`, а worktree удаляйте отдельно.
+- Удаляйте временные worktree и ветки после merge: `git worktree remove <путь>`, `git branch -D <ветка>` (или штатное удаление Orca- worktree), затем проверьте `git worktree list`; осиротевшие записи очистите через `git worktree prune`.
+- Завершившиеся retained-воркеры при необходимости освобождайте через `orchestration worker-release --dispatch <dispatch_id>` и проверяйте `orchestration worker-list --environment local`.
+
+Подробности по Windows/worktree — в [диагностике](diagnostics.md#windows-git-и-worktree).
+
 ## Чек-лист
 
 - [ ] Задача реально требует отдельного воркера/параллельной реализации, а не короткого read-only поиска.
 - [ ] Сессия запущена в Orca / пользователь просит Orca-воркеров.
 - [ ] Загружен `skills get orchestration` из актуального Orca CLI.
+- [ ] Id агента взят из `orca agent list --json` / текущей сессии (в этом окружении `opencode2`), а не угадан.
 - [ ] Воркер запущен через `worker-start --environment local` с корректным `--worktree` и `--agent`.
 - [ ] Не использован встроенный `subagent` для Orca-видимых дочерних сессий.
 - [ ] После запуска ход завершён; результаты приходят через Orca-уведомления.
+- [ ] После завершения worktree/ветки/воркеры убраны, `git worktree list` и `worker-list` проверены.

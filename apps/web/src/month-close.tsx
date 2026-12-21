@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { AnalyticsStats, Entry, PlanSnapshot, Portfolio } from './contracts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { formatDayLong, formatMonthTitle, monthEnd, monthStart } from './period';
 import { ru } from './ru';
@@ -213,14 +214,13 @@ export function MonthClose({
                                 {text.bookBalance}: {rubles(account.balance)}
                               </small>
                             </span>
-                            <input
-                              inputMode="decimal"
+                            <MoneyInput
                               value={inputs[account.id] ?? ''}
+                              onValueChange={(value) =>
+                                setInputs((current) => ({ ...current, [account.id]: value }))
+                              }
                               placeholder={text.actualPlaceholder}
                               aria-label={text.actualBalance + ': ' + account.name}
-                              onChange={(event) =>
-                                setInputs((current) => ({ ...current, [account.id]: event.target.value }))
-                              }
                             />
                             <small className={value === null ? 'error' : diff ? 'snapshot-negative' : ''}>
                               {value === null

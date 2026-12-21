@@ -105,7 +105,7 @@ test('reschedules a balance, cancels it and confirms a linked refund', async ({ 
   await expect(pending).toContainText('20 000 ₽');
   await expect(pending).toContainText('19 дек');
   await pending.click();
-  await expect(page.locator('input[name=amount]')).toHaveValue('20000');
+  await expect(page.locator('input[name=amount]')).toHaveValue('20 000');
   await button(page, 'Отменить остаток').click();
   await button(page, 'Подтвердить отмену').click();
   await expect(food).toHaveCount(1);
@@ -161,7 +161,7 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
   await purchase.first().click();
   await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Дублировать').click();
-  await expect(page.locator('input[name=amount]')).toHaveValue('8500');
+  await expect(page.locator('input[name=amount]')).toHaveValue('8 500');
   await button(page, 'Закрыть').click();
   await button(page, 'Выбрать планы').click();
   await page.locator('select[name=action]').selectOption('CONFIRM');

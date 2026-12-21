@@ -22,7 +22,7 @@ test('anonymous mortgage comparison includes purchases and resets without reques
   await expect(comparison).toBeHidden();
   await expect(dialog.getByRole('status')).toContainText('Минимальный остаток 15 000 ₽');
   await button(dialog, 'Досрочное погашение').click();
-  await expect(comparison.getByRole('textbox')).toHaveValue('50000');
+  await expect(comparison.getByRole('textbox')).toHaveValue('50 000');
   await page.keyboard.press('Escape');
   expect(requests).toEqual([]);
 });

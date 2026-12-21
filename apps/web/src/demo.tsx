@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { abs, parseDateOnly, parseKopeks } from '@mintyflow/core';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { prepaymentRu as pay } from './loan-prepayment-ru';
 import {
   compareMortgage,
@@ -54,7 +55,7 @@ function MortgageComparison({
       <p>{t.terms}</p>
       <label>
         {t.extra}
-        <input autoComplete="off" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <MoneyInput autoComplete="off" value={amount} onValueChange={setAmount} />
       </label>
       {comparison && low ? (
         <>
@@ -229,12 +230,7 @@ function EntryForm({
       </label>
       <label>
         {t.amount}
-        <input
-          name="amount"
-          required
-          inputMode="decimal"
-          defaultValue={entry && rubles(String(entry.amount), false)}
-        />
+        <MoneyInput name="amount" required defaultValue={entry && rubles(String(entry.amount), false)} />
       </label>
       {invalid && (
         <p className="error" role="alert">

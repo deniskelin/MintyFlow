@@ -4,6 +4,7 @@ import { navRu } from './navigation.ru';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { today } from './accounts';
 import type { Entry } from './journal';
@@ -233,10 +234,9 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             )}
             <label>
               {loanPayment ? pay.total : transfer === 'LOAN_PAYMENT' ? ru.principal : ru.opAmount}
-              <input
+              <MoneyInput
                 name="amount"
                 required
-                inputMode="decimal"
                 defaultValue={row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : ''}
               />
             </label>
@@ -255,17 +255,13 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                 {transfer === 'LOAN_PAYMENT' && (
                   <label>
                     {ru.interest}
-                    <input
-                      name="interest"
-                      inputMode="decimal"
-                      defaultValue={rubles(seed?.interest ?? '0', false)}
-                    />
+                    <MoneyInput name="interest" defaultValue={rubles(seed?.interest ?? '0', false)} />
                   </label>
                 )}
                 <div className="pin-row">
                   <label>
                     {ru.fee}
-                    <input name="fee" inputMode="decimal" defaultValue={rubles(seed?.fee ?? '0', false)} />
+                    <MoneyInput name="fee" defaultValue={rubles(seed?.fee ?? '0', false)} />
                   </label>
                   <label>
                     {ru.feeRate}
@@ -308,7 +304,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                 {!offlineRuntimeSnapshot() && row.loanPenalty === undefined && row.date < today() && (
                   <label>
                     {pay.penalty}
-                    <input name="bankPenalty" inputMode="decimal" />
+                    <MoneyInput name="bankPenalty" />
                   </label>
                 )}
                 <small>{offlineRuntimeSnapshot() ? pay.offline : pay.hint}</small>
@@ -328,15 +324,15 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                   <>
                     <label>
                       {pay.principal}
-                      <input name="principalPart" inputMode="decimal" />
+                      <MoneyInput name="principalPart" />
                     </label>
                     <label>
                       {pay.interest}
-                      <input name="interestPart" inputMode="decimal" />
+                      <MoneyInput name="interestPart" />
                     </label>
                     <label>
                       {pay.fee}
-                      <input name="feePart" inputMode="decimal" />
+                      <MoneyInput name="feePart" />
                     </label>
                   </>
                 )}

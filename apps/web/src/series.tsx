@@ -2,6 +2,7 @@ import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
 import { today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
@@ -396,7 +397,7 @@ function Details({ item, plan }: { item: Portfolio; plan?: Plan }) {
     <>
       <label>
         {ru.opAmount}
-        <input required name="amount" inputMode="decimal" defaultValue={plan && rubles(plan.amount, false)} />
+        <MoneyInput required name="amount" defaultValue={plan && rubles(plan.amount, false)} />
       </label>
       <label>
         {ru.opAccount}

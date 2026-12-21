@@ -6,6 +6,7 @@ import {
   type PrepaymentApply,
 } from '@mintyflow/contracts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { prepaymentRu as copy } from './loan-prepayment-ru';
@@ -194,13 +195,7 @@ export function LoanPrepayment(props: Props) {
             <p>{copy.hint}</p>
             <label>
               {copy.amount}
-              <input
-                required
-                disabled={busy}
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
+              <MoneyInput required disabled={busy} value={amount} onValueChange={setAmount} />
             </label>
             <label>
               {copy.date}

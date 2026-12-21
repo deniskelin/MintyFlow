@@ -5,6 +5,7 @@ import { FormSection } from './form-section';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, rubles, kopecks, selectionLabel } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
@@ -326,14 +327,7 @@ function OperationForm({
             )}
             <label>
               {ru.opAmount}
-              <input
-                autoFocus
-                required
-                name="amount"
-                inputMode="decimal"
-                value={amountText}
-                onChange={(e) => setAmountText(e.target.value)}
-              />
+              <MoneyInput autoFocus required name="amount" value={amountText} onValueChange={setAmountText} />
             </label>
             <label>
               {repeat ? ru.startSeries : ru.opDate}

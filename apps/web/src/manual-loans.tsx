@@ -5,6 +5,7 @@ import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { portfolioClient } from './portfolio-client';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
@@ -150,7 +151,7 @@ function LoanDialog({
             </label>
             <label>
               {ru.opAmount}
-              <input name="amount" required inputMode="decimal" defaultValue={rubles(loan.balance, false)} />
+              <MoneyInput name="amount" required defaultValue={rubles(loan.balance, false)} />
             </label>
             <label>
               {ru.loanDate}

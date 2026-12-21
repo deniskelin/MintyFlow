@@ -3,6 +3,7 @@ import { Introduction } from './intro';
 import { ContextHint, InvitedWelcome } from './guidance';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
@@ -87,12 +88,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
           <>
             <label>
               {ru.minimum}
-              <input
-                name="minimum"
-                required
-                inputMode="decimal"
-                defaultValue={rubles(editor.item?.minimum ?? '0', false)}
-              />
+              <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
             </label>
             <small>{ru.minimumHint}</small>
             <label className="color">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Portfolio } from '@mintyflow/contracts';
 import { kopecks } from './finance';
+import { MoneyInput, normalizeMoneyInput } from './money-input';
 import { initialDraft, reviewDraft, type Review } from './loan-draft';
 import { Summary } from './loan-input';
 import { loanInputRu as copy } from './loan-input-ru';
@@ -33,7 +34,7 @@ export default function IntroLoan({
       const draft = {
         ...initialDraft(debt, start),
         annual: value('annual'),
-        payment: value('payment'),
+        payment: normalizeMoneyInput(value('payment')),
         firstDue: value('firstDue'),
         months: value('months'),
       };
@@ -56,7 +57,7 @@ export default function IntroLoan({
       </label>
       <label>
         {t.debt}
-        <input name="amount" required inputMode="decimal" />
+        <MoneyInput name="amount" required />
       </label>
       {sources.length > 0 && (
         <label className="toggle">
@@ -91,7 +92,7 @@ export default function IntroLoan({
           </label>
           <label>
             {copy.payment}
-            <input name="payment" inputMode="decimal" />
+            <MoneyInput name="payment" />
           </label>
           {error && <span role="alert">{error}</span>}
           {review && <Summary review={review} />}

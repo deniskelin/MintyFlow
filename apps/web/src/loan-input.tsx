@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { loanDraftSchema, type LoanDraft } from '@mintyflow/contracts';
 import type { Portfolio } from './workspace';
 import { Dialog, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { FormSection } from './form-section';
 import { useHomeContext } from './home-context';
@@ -162,7 +163,13 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
     if (!canEdit || reading) return;
     setReview(reviewDraft(draft, local ? undefined : debt, loan.opening, source));
   }
-  const field = (key: 'payment' | 'annual' | 'amount' | 'months' | 'original', label: string) => (
+  const moneyField = (key: 'payment' | 'amount' | 'original', label: string) => (
+    <label>
+      {label}
+      <MoneyInput value={draft[key] ?? ''} onValueChange={(value) => update({ [key]: value })} />
+    </label>
+  );
+  const field = (key: 'annual' | 'months', label: string) => (
     <label>
       {label}
       <input
@@ -223,7 +230,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
             detail: copy.detail,
             ...(!local ? { import: copy.bank } : {}),
           })}
-          {field('amount', copy.balance)}
+          {moneyField('amount', copy.balance)}
           {draft.mode === 'import' ? (
             <>
               <p>{copy.csvHint}</p>
@@ -261,7 +268,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
               {draft.mode === 'detail' && (
                 <>
                   {day('issued', copy.issued)}
-                  {field('original', copy.original)}
+                  {moneyField('original', copy.original)}
                   <label>
                     {copy.history}
                     <textarea
@@ -276,7 +283,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
                 </>
               )}
               {field('annual', copy.annual)}
-              {field('payment', copy.payment)}
+              {moneyField('payment', copy.payment)}
               {day('firstDue', draft.method === 'BULLET' ? copy.maturity : copy.next)}
               {draft.method !== 'BULLET' && field('months', copy.months)}
               {list('method', copy.method, {
@@ -326,20 +333,16 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
             </label>
             <label>
               {pay.flat}
-              <input
-                inputMode="decimal"
-                pattern="[0-9]{1,12}([,.][0-9]{1,2})?"
+              <MoneyInput
                 value={draft.flatPenalty ?? ''}
-                onChange={(e) => update({ flatPenalty: e.target.value })}
+                onValueChange={(value) => update({ flatPenalty: value })}
               />
             </label>
             <label>
               {pay.daily}
-              <input
-                inputMode="decimal"
-                pattern="[0-9]{1,12}([,.][0-9]{1,2})?"
+              <MoneyInput
                 value={draft.dailyPenalty ?? ''}
-                onChange={(e) => update({ dailyPenalty: e.target.value })}
+                onValueChange={(value) => update({ dailyPenalty: value })}
               />
             </label>
             <small>{pay.unknown}</small>

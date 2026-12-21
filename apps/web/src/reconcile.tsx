@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { today } from './accounts';
@@ -87,13 +88,7 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
         </label>
         <label>
           {ru.bankBalance}
-          <input
-            name="actualBalance"
-            required
-            inputMode="text"
-            value={amount}
-            onChange={(e) => enter(e.target.value)}
-          />
+          <MoneyInput name="actualBalance" required value={amount} onValueChange={enter} />
         </label>
         <div className="plan-info">
           <p>

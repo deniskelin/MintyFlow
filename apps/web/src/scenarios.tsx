@@ -2,6 +2,7 @@ import { useDestination } from './navigation-context';
 import { useState, type FormEvent } from 'react';
 import type { Entry, PlanScenario, Portfolio, ScenarioChange, ScenarioCompare } from './contracts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { formatDateTime, today } from './timezone';
@@ -552,11 +553,7 @@ export function Scenarios({ item }: { item: Portfolio }) {
                     </label>
                     <label>
                       {text.addAmount}
-                      <input
-                        inputMode="decimal"
-                        value={opAmount}
-                        onChange={(event) => setOpAmount(event.target.value)}
-                      />
+                      <MoneyInput value={opAmount} onValueChange={setOpAmount} />
                     </label>
                     <label>
                       {text.addDate}
@@ -623,13 +620,10 @@ export function Scenarios({ item }: { item: Portfolio }) {
                               <div className="scenario-edit-row">
                                 <label>
                                   {text.newAmount}
-                                  <input
-                                    inputMode="decimal"
+                                  <MoneyInput
                                     aria-label={text.newAmount + ': ' + title}
                                     value={overlay.amount}
-                                    onChange={(event) =>
-                                      setOverlay(row.id, { ...overlay, amount: event.target.value })
-                                    }
+                                    onValueChange={(amount) => setOverlay(row.id, { ...overlay, amount })}
                                   />
                                 </label>
                                 <label>

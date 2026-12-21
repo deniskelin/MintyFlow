@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Envelope, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { formatMonthTitle } from './period';
 import { ru } from './ru';
@@ -177,13 +178,7 @@ export function Envelopes({ item, reload }: { item: Portfolio; reload: () => voi
           </label>
           <label>
             {text.amount}
-            <input
-              inputMode="decimal"
-              required
-              placeholder={text.amountPlaceholder}
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
+            <MoneyInput required placeholder={text.amountPlaceholder} value={amount} onValueChange={setAmount} />
           </label>
           <div className="envelopes-form-actions">
             <button type="submit" disabled={busy || !categoryId || !month}>

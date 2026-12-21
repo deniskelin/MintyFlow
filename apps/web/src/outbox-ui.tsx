@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import {
   deleteOfflineCommand,
   describeServerState,
@@ -150,12 +151,7 @@ function SyncPanel({ close }: { close: () => void }) {
             <form onSubmit={(event) => void saveEdit(event, command)}>
               <label>
                 {ru.opAmount}
-                <input
-                  name="amount"
-                  required
-                  defaultValue={rubles(text(command.body.amount, '0'), false)}
-                  inputMode="decimal"
-                />
+                <MoneyInput name="amount" required defaultValue={rubles(text(command.body.amount, '0'), false)} />
               </label>
               {command.action === 'create' && (
                 <>

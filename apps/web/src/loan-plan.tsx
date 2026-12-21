@@ -13,6 +13,7 @@ import {
   type LoanRow,
 } from '@mintyflow/contracts';
 import { Dialog, rubles, kopecks } from './finance';
+import { MoneyInput } from './money-input';
 import { formValues } from './api';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { DatePicker } from './date-picker';
@@ -105,15 +106,15 @@ function EditRow({ row, save, cancel }: { row: Row; save: (r: Row) => void; canc
         </label>
         <label>
           {copy.principal}
-          <input name="principal" required inputMode="decimal" defaultValue={rubles(row.principal, false)} />
+          <MoneyInput name="principal" required defaultValue={rubles(row.principal, false)} />
         </label>
         <label>
           {copy.interest}
-          <input name="interest" required inputMode="decimal" defaultValue={rubles(row.interest, false)} />
+          <MoneyInput name="interest" required defaultValue={rubles(row.interest, false)} />
         </label>
         <label>
           {copy.fee}
-          <input name="fee" required inputMode="decimal" defaultValue={rubles(row.fee, false)} />
+          <MoneyInput name="fee" required defaultValue={rubles(row.fee, false)} />
         </label>
         <label className="toggle">
           <input type="checkbox" name="pin" defaultChecked={row.pinned ?? true} />

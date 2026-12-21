@@ -1,6 +1,7 @@
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { Entry } from './journal';
@@ -85,11 +86,10 @@ export function Classification({
               </label>
               <label>
                 {ru.opAmount}
-                <input
+                <MoneyInput
                   name="splitAmount"
                   required={!recurring}
                   disabled={recurring}
-                  inputMode="decimal"
                   defaultValue={seed?.splits[i] ? rubles(seed.splits[i].amount, false) : ''}
                 />
               </label>

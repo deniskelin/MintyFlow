@@ -3,6 +3,7 @@ import { loanAmendmentSchema, type LoanAmendment, type LoanPlanView } from '@min
 import { formValues } from './api';
 import { DatePicker } from './date-picker';
 import { kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { amendmentsRu as copy } from './loan-amendments-ru';
 import { loanInputRu as fields } from './loan-input-ru';
 import './loan-input.css';
@@ -111,7 +112,7 @@ export function LoanAmendments({
       {charge && (
         <label>
           {copy.amount}
-          <input required name="amount" inputMode="decimal" />
+          <MoneyInput required name="amount" />
         </label>
       )}
       {kind === 'MOVE' && day('due', copy.due)}

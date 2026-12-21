@@ -3,6 +3,7 @@ import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ManualLoans } from './manual-loans';
 import { CardSummary, WithdrawalLimits } from './card-limits';
@@ -34,7 +35,7 @@ function Money({ name, title, value = '0' }: { name: string; title: string; valu
   return (
     <label>
       {title}
-      <input name={name} inputMode="decimal" required defaultValue={rubles(value, false)} />
+      <MoneyInput name={name} required defaultValue={rubles(value, false)} />
     </label>
   );
 }
@@ -172,12 +173,11 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 </label>
                 <label>
                   {ru.creditAmount}
-                  <input
+                  <MoneyInput
                     name={'bill' + i}
                     required
-                    inputMode="decimal"
                     value={b.amount}
-                    onChange={(e) => edit(manual.map((m, j) => (j === i ? { ...m, amount: e.target.value } : m)))}
+                    onValueChange={(amount) => edit(manual.map((m, j) => (j === i ? { ...m, amount } : m)))}
                   />
                 </label>
                 <button
@@ -256,7 +256,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         <Money name="annual" title={ru.annualRate} value={String(t?.annual ?? 0)} />
         <label>
           {ru.interestCorrection}
-          <input name="interest" inputMode="decimal" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
+          <MoneyInput name="interest" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
         </label>
         <small>{ru.interestHint}</small>
         <AlertFields policy={t} />

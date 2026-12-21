@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Entry } from './journal';
 import { ru } from './ru';
@@ -137,9 +138,8 @@ export function RefundForm({
         </p>
         <label>
           {ru.opAmount}
-          <input
+          <MoneyInput
             name="amount"
-            inputMode="decimal"
             defaultValue={rubles(
               duplicate && BigInt(duplicate.amount) < BigInt(available) ? duplicate.amount : available,
               false,

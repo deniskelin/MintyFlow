@@ -3,6 +3,7 @@ import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
 import { ArchiveAccount, Reconcile } from './reconcile';
@@ -175,14 +176,14 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
             <>
               <label>
                 {ru.balance}
-                <input name="balance" required inputMode="text" defaultValue="0" />
+                <MoneyInput name="balance" required defaultValue="0" />
               </label>
               {['CREDIT', 'LOAN'].includes(selected.base) && <small>{ru.debtHint}</small>}
               {selected.base === 'RECEIVABLE' && <small>{ru.loanHint}</small>}
               {selected.base === 'CREDIT' && (
                 <label>
                   {ru.limit}
-                  <input name="limit" inputMode="decimal" defaultValue="0" required />
+                  <MoneyInput name="limit" defaultValue="0" required />
                 </label>
               )}
             </>

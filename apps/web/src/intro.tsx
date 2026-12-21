@@ -9,6 +9,7 @@ import {
 } from '@mintyflow/contracts';
 import { today } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient as client } from './portfolio-client';
 import { useNavigation, type Destination } from './navigation-context';
 import { ru } from './ru';
@@ -215,7 +216,7 @@ function Fields({
           )}
           <label>
             {account ? ru.balance : ru.opAmount}
-            <input name="amount" required inputMode="decimal" />
+            <MoneyInput name="amount" required />
           </label>
           {!account && (
             <>

@@ -3,6 +3,7 @@ import { cardRu as text } from './card-ru';
 import { useState, type FormEvent } from 'react';
 import { today, type Account } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import type { CreditReport, Policy } from './credit';
@@ -141,19 +142,19 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
               {card.name} · {label(today())}
             </strong>
             <div hidden={!!preview}>
-              {keys.map((k) => (
-                <label key={k}>
-                  {ru.bankFields[k]}
-                  {k === 'due' ? '' : ', ₽'}
-                  <input
-                    name={k}
-                    required
-                    type={k === 'due' ? 'date' : 'text'}
-                    inputMode={k === 'due' ? undefined : 'decimal'}
-                    defaultValue={k === 'due' ? initial[k] : rubles(initial[k], false)}
-                  />
-                </label>
-              ))}
+              {keys.map((k) =>
+                k === 'due' ? (
+                  <label key={k}>
+                    {ru.bankFields[k]}
+                    <input name={k} required type="date" defaultValue={initial[k]} />
+                  </label>
+                ) : (
+                  <label key={k}>
+                    {ru.bankFields[k]}, ₽
+                    <MoneyInput name={k} required defaultValue={rubles(initial[k], false)} />
+                  </label>
+                ),
+              )}
               <label className="credit-check">
                 <input type="checkbox" name="charged" />
                 {ru.bankPaid}

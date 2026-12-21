@@ -2,6 +2,7 @@ import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { GoalContribution, GoalView, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { today } from './timezone';
@@ -288,12 +289,7 @@ export function Goals({ item }: { item: Portfolio }) {
             </label>
             <label>
               {text.target}
-              <input
-                inputMode="decimal"
-                required
-                value={targetAmount}
-                onChange={(event) => setTargetAmount(event.target.value)}
-              />
+              <MoneyInput required value={targetAmount} onValueChange={setTargetAmount} />
             </label>
             <label>
               {text.date}
@@ -355,11 +351,7 @@ export function Goals({ item }: { item: Portfolio }) {
               <div className="goals-contrib-form">
                 <label>
                   {text.contributionAmount}
-                  <input
-                    inputMode="decimal"
-                    value={contribAmount}
-                    onChange={(event) => setContribAmount(event.target.value)}
-                  />
+                  <MoneyInput value={contribAmount} onValueChange={setContribAmount} />
                 </label>
                 <label>
                   {text.contributionDate}

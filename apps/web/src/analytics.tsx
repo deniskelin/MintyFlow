@@ -2,6 +2,7 @@ import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
 import { today } from './accounts';
 import { kopecks, rubles, Dialog } from './finance';
+import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
@@ -343,7 +344,7 @@ function Goal({ data }: { data: Data }) {
     <section className="sheet">
       <label>
         {ru.capitalTarget}
-        <input inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} />
+        <MoneyInput value={value} onValueChange={set} />
       </label>
       {value && (
         <p>

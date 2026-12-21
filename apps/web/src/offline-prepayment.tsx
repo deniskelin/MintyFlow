@@ -4,6 +4,7 @@ import { loanDraftSchema, type LoanPlanView } from '@mintyflow/contracts';
 import { draftContract, totals } from './loan-draft';
 import { DatePicker } from './date-picker';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { prepaymentRu as copy } from './loan-prepayment-ru';
 import { loanPlanRu } from './loan-plan-ru';
 import { offlineToday } from './offline';
@@ -91,7 +92,7 @@ export default function Simulation({
             <p>{copy.hint}</p>
             <label>
               {copy.amount}
-              <input required inputMode="decimal" value={amount} onChange={(e) => enter(e.target.value)} />
+              <MoneyInput required value={amount} onValueChange={enter} />
             </label>
             <label>
               {copy.date}

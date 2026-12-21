@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { debtInputSchema, type DebtInput, type DebtReview, type DebtApply } from '@mintyflow/contracts';
 import { Dialog, kopecks, rubles } from './finance';
+import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { offlineRuntimeSnapshot } from './offline';
@@ -218,13 +219,7 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
             <p>{ru.hint}</p>
             <label>
               {ru.amount}
-              <input
-                required
-                inputMode="decimal"
-                disabled={busy}
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
+              <MoneyInput required disabled={busy} value={amount} onValueChange={setAmount} />
             </label>
             <label>
               {ru.date}

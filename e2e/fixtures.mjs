@@ -335,12 +335,13 @@ async function createInvitedUser(prefix) {
   }
 }
 
-function telegramInitData(user, token = '123456:TEST-bot-token') {
+export function telegramInitData(user, token = '123456:TEST-bot-token', startParam) {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
     query_id: 'AAEAAQ',
     user: JSON.stringify(user),
   });
+  if (startParam) params.set('start_param', startParam);
   const check = [...params.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([key, value]) => `${key}=${value}`)

@@ -84,6 +84,21 @@ export async function updateIntro(
   input: IntroInput | undefined,
   create: (name: string) => Promise<{ id: string }>,
 ) {
+  // Эти действия не меняют ревизию и прогресс самостоятельной настройки.
+  if (input?.action === 'welcome') {
+    await tx.membership.updateMany({
+      where: { userId, portfolioId: input.id },
+      data: { welcomePending: false },
+    });
+    return;
+  }
+  if (input?.action === 'hint') {
+    await tx.user.updateMany({
+      where: { id: userId, NOT: { seenHints: { has: input.hint } } },
+      data: { seenHints: { push: input.hint } },
+    });
+    return;
+  }
   if (input?.action === 'portfolio' && input.id) await writable(tx, input.id, userId);
   const state = await current(tx, userId, input?.revision);
   const step = introStep(state);

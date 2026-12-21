@@ -33,6 +33,7 @@ import {
   suppressTelegramAutoAuth,
   TelegramLoginButton,
   telegramWebAppAuth,
+  telegramInvite,
 } from './telegram';
 
 function remember(next: Session): Session {
@@ -97,8 +98,10 @@ function Credentials({
     try {
       const result = await telegramWebAppAuth(true, invite);
       if (!result) return setTgState('form');
-      if (result.response.ok && result.data && 'user' in result.data) onSession(result.data);
-      else if (result.response.status === 403 && result.blockedReason !== null)
+      if (result.response.ok && result.data && 'user' in result.data) {
+        if (invite) clearInvite();
+        onSession(result.data);
+      } else if (result.response.status === 403 && result.blockedReason !== null)
         setError(blockedMessage(result.blockedReason));
       else if (result.response.status === 409) setError(ru.telegramClosed);
       else if (result.response.status === 410) setError(ru.expiredInvite);
@@ -324,8 +327,9 @@ function Credentials({
 }
 
 export function Access() {
-  const readInvite = () => /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] ?? '';
-  const [invite, setInvite] = useState(readInvite);
+  const readInvite = () =>
+    /^([\w-]{43})$/.exec(new URLSearchParams(location.hash.slice(1)).get('invite') ?? '')?.[1] ?? '';
+  const [invite, setInvite] = useState(() => readInvite() || telegramInvite());
   useEffect(() => {
     const changed = () => setInvite(readInvite());
     window.addEventListener('hashchange', changed);

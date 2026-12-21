@@ -50,6 +50,11 @@ export function telegramWebApp() {
   return capturedInitData ? { initData: capturedInitData } : null;
 }
 
+export function telegramInvite() {
+  const start = new URLSearchParams(capturedInitData).get('start_param');
+  return /^invite_([\w-]{43})$/.exec(start ?? '')?.[1] ?? '';
+}
+
 export async function telegramWebAppAuth(create = false, invite = '') {
   const app = telegramWebApp();
   if (!app?.initData) return null;
@@ -85,6 +90,9 @@ export function TelegramWebAppBoot() {
 }
 
 type TelegramSettings = TelegramSettingsView;
+export function loadTelegramSettings() {
+  return telegramApi('', telegramSettingsViewSchema);
+}
 type Events = TelegramSettings['settings']['events'];
 
 async function telegramApi<T>(path: string, schema: ResponseSchema<T>, data?: object): Promise<T>;
@@ -365,7 +373,7 @@ export function TelegramSettingsPanel({
 
   async function load() {
     try {
-      const result = await telegramApi('', telegramSettingsViewSchema);
+      const result = await loadTelegramSettings();
       if (result.account) setLink(undefined);
       setData(result);
       setError('');
@@ -383,7 +391,7 @@ export function TelegramSettingsPanel({
       if (!active) return;
       if (Date.parse(link.expiresAt) <= Date.now()) return;
       try {
-        const result = await telegramApi('', telegramSettingsViewSchema);
+        const result = await loadTelegramSettings();
         if (!active || !result.account) return;
         active = false;
         setData(result);

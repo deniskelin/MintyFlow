@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0](https://github.com/deniskelin/MintyFlow/compare/v1.20.0...v2.0.0) (2026-12-21)
+
+
+### Bug Fixes
+
+* **web:** сохранить ограничения Telegram Web App и проверить готовность MintyFlow 2.0 ([#283](https://github.com/deniskelin/MintyFlow/issues/283)) ([5763977](https://github.com/deniskelin/MintyFlow/commit/5763977bddaf9e1b60a98b0b1d8ab991f151e7c8))
+
 ## [1.20.0](https://github.com/deniskelin/MintyFlow/compare/v1.19.0...v1.20.0) (2026-12-21)
 
 

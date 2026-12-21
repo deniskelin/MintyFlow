@@ -36,17 +36,27 @@ function addList(params: URLSearchParams, name: string, values: string[], match:
   if (values.length > 1 && match === 'all') params.set(name + 'Match', 'all');
 }
 
+export function normalizeAuditFilters(filters: AuditFilterState): AuditFilterState {
+  return {
+    ...filters,
+    q: filters.q.trim(),
+    categoryMatch: 'any',
+    deviceMatch: 'any',
+    resultMatch: 'any',
+  };
+}
+
 export function auditQuery(filters: AuditFilterState, page: number, limit = auditPageLimit) {
+  const normalized = normalizeAuditFilters(filters);
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-  const query = filters.q.trim();
-  if (query) params.set('q', query);
-  addList(params, 'category', filters.categories, filters.categoryMatch);
-  addList(params, 'portfolio', filters.portfolios, filters.portfolioMatch);
-  addList(params, 'device', filters.devices, filters.deviceMatch);
-  addList(params, 'result', filters.results, filters.resultMatch);
-  if (filters.period) {
-    params.set('from', filters.period.from);
-    params.set('to', filters.period.to);
+  if (normalized.q) params.set('q', normalized.q);
+  addList(params, 'category', normalized.categories, 'any');
+  addList(params, 'portfolio', normalized.portfolios, normalized.portfolioMatch);
+  addList(params, 'device', normalized.devices, 'any');
+  addList(params, 'result', normalized.results, 'any');
+  if (normalized.period) {
+    params.set('from', normalized.period.from);
+    params.set('to', normalized.period.to);
   }
   return params;
 }
@@ -60,7 +70,7 @@ export function hasAuditFilters(filters: AuditFilterState) {
 }
 
 export function clearAuditSelection(filters: AuditFilterState): AuditFilterState {
-  return {
+  return normalizeAuditFilters({
     ...filters,
     categories: [],
     categoryMatch: 'any',
@@ -70,7 +80,7 @@ export function clearAuditSelection(filters: AuditFilterState): AuditFilterState
     deviceMatch: 'any',
     results: [],
     resultMatch: 'any',
-  };
+  });
 }
 
 export function allTimeRange(available: AuditRange | null | undefined, fallbackDate: string): PeriodRange {

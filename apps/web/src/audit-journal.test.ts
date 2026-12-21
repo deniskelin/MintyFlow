@@ -9,6 +9,7 @@ import {
   clearAuditSelection,
   defaultAuditFilters,
   hasAuditFilters,
+  normalizeAuditFilters,
   periodFromPicker,
   splitAuditDevices,
   type AuditFilterState,
@@ -45,17 +46,55 @@ test('journal filters serialize multi-select values, match modes, search and exp
   expect(params.get('page')).toBe('3');
   expect(params.get('q')).toBe('операция');
   expect(params.get('category')).toBe('operations,security');
-  expect(params.get('categoryMatch')).toBe('all');
+  expect(params.has('categoryMatch')).toBe(false);
   expect(params.get('portfolio')).toBe(filters.portfolios[0]);
   expect(params.has('portfolioMatch')).toBe(false);
   expect(params.get('device')).toBe(filters.devices.join(','));
-  expect(params.get('deviceMatch')).toBe('all');
+  expect(params.has('deviceMatch')).toBe(false);
   expect(params.get('result')).toBe('FAILED,DENIED');
   expect(params.has('resultMatch')).toBe(false);
   expect(params.get('from')).toBe('2026-12-01');
   expect(params.get('to')).toBe('2026-12-21');
   expect(auditQuery({ ...filters, devices: ['none'] }, 1).get('device')).toBe('none');
   expect(auditQuery({ ...filters, devices: ['forgotten'] }, 1).get('device')).toBe('forgotten');
+
+  const multiPortfolio = {
+    ...filters,
+    portfolios: ['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'],
+    portfolioMatch: 'all' as const,
+  };
+  expect(auditQuery(multiPortfolio, 1).get('portfolioMatch')).toBe('all');
+  expect(
+    auditQuery({ ...multiPortfolio, portfolios: [multiPortfolio.portfolios[0]!] }, 1).has('portfolioMatch'),
+  ).toBe(false);
+});
+
+test('journal filter normalization keeps match mode only for portfolios and trims search', () => {
+  const normalized = normalizeAuditFilters({
+    ...defaultAuditFilters,
+    q: '  операция  ',
+    categories: ['operations', 'security'],
+    categoryMatch: 'all',
+    portfolios: ['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'],
+    portfolioMatch: 'all',
+    devices: ['none', 'forgotten'],
+    deviceMatch: 'all',
+    results: ['FAILED'],
+    resultMatch: 'all',
+  });
+  expect(normalized.q).toBe('операция');
+  expect(normalized.categoryMatch).toBe('any');
+  expect(normalized.deviceMatch).toBe('any');
+  expect(normalized.resultMatch).toBe('any');
+  expect(normalized.portfolioMatch).toBe('all');
+  expect(
+    clearAuditSelection({
+      ...defaultAuditFilters,
+      categoryMatch: 'all',
+      deviceMatch: 'all',
+      resultMatch: 'all',
+    }),
+  ).toMatchObject({ categoryMatch: 'any', deviceMatch: 'any', resultMatch: 'any' });
 });
 
 test('journal active filter count and clearing keep search and period', () => {

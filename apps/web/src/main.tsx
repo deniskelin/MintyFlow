@@ -1,3 +1,4 @@
+import { isTelegramWebApp } from './system-info';
 import { createRoot } from 'react-dom/client';
 import { ru } from './ru';
 import { Access } from './access';
@@ -58,11 +59,7 @@ function applyTheme() {
 theme.addEventListener('change', applyTheme);
 applyTheme();
 captureTelegramWebApp();
-if (
-  location.hash.includes('tgWebApp') ||
-  'TelegramWebviewProxy' in window ||
-  navigator.userAgent.includes('Telegram')
-) {
+if (isTelegramWebApp() && !window.Telegram?.WebApp?.initData) {
   const script = document.createElement('script');
   script.src = 'https://telegram.org/js/telegram-web-app.js';
   script.onload = () => {

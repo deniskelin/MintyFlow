@@ -73,6 +73,40 @@ export function creditTests(cookie: () => string) {
       planned: '4000000',
       after: '0',
     });
+    const tomorrow = '2026-12-13';
+    const moved = draws.map((draw) => (draw.kind === 'INTEREST_FREE' ? { ...draw, date: tomorrow } : draw));
+    expect((await call(path, { ...terms, draws: moved, revision: 3 })).status).toBe(201);
+    const monthly = await state();
+    expect(monthly.credits[0]!.withdrawalUsage?.interest).toMatchObject({
+      used: '1000000',
+      planned: '4000000',
+      next: '2027-01-01',
+    });
+    const interestLimit = { ...terms.interestLimit, period: 'DAYS', days: 12 };
+    expect((await call(path, { ...terms, interestLimit, draws: moved, revision: 4 })).status).toBe(201);
+    const changed = await state();
+    expect(changed.credits[0]!.withdrawalUsage?.interest).toMatchObject({
+      used: '1000000',
+      planned: '0',
+      after: '4000000',
+      next: tomorrow,
+    });
+    expect(changed.credits[0]!.withdrawalUsage?.fee).toMatchObject({
+      used: '1000000',
+      planned: '5000000',
+      free: '0',
+      next: '2027-01-01',
+    });
+    expect(changed.rows.filter((r) => r.transfer === 'WITHDRAW' && r.actual)).toEqual(
+      monthly.rows.filter((r) => r.transfer === 'WITHDRAW' && r.actual),
+    );
+    const planned = (portfolio: typeof changed) =>
+      portfolio.rows.filter((r) => r.transfer === 'WITHDRAW' && !r.actual).map((r) => [r.date, r.amount]);
+    expect(planned(changed)).toEqual([[tomorrow, '5000000']]);
+    expect((await call(path, { ...terms, draws: moved, revision: 5 })).status).toBe(201);
+    const restored = await state();
+    expect(restored.credits[0]!.withdrawalUsage).toEqual(monthly.credits[0]!.withdrawalUsage);
+    expect(planned(restored)).toEqual([[tomorrow, '4000000']]);
   });
   test('an automatic repayment covers only the missing amount across refresh and confirmation', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);

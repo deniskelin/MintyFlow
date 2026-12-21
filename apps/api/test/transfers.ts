@@ -139,7 +139,7 @@ export function transferTests(cookie: () => string) {
     };
     const from = await add(a, 'DEBIT', '30000000');
     const to = await add(b, 'CREDIT', '-20000000', '50000000');
-    const loan = await add(a, 'LOAN', '-10000000');
+    const loan = await add(a, 'LOAN', '-1000000');
     const data = { from, to, date, amount: '20000000', transfer: 'REPAY', fee: '30000', rate: '100' };
     const { token } = await json(await call('/' + a.id + '/invitations', { role: 'MANAGER' }), invitationResponse);
     const registration = await post('/api/auth/register', {
@@ -182,18 +182,25 @@ export function transferTests(cookie: () => string) {
           from,
           to: loan,
           date,
-          amount: '2500000',
-          interest: '1000000',
+          amount: '200000',
+          interest: '30000',
           transfer: 'LOAN_PAYMENT',
           done: true,
         })
       ).ok,
     ).toBe(true);
-    expect((await at(a.id)).totals.net).toBe('8770000');
+    const paid = await at(a.id);
+    expect(paid.accounts.find((account) => account.id === loan)?.balance).toBe('-800000');
+    expect(paid.rows.find((row) => row.transfer === 'LOAN_PAYMENT')).toMatchObject({
+      actual: true,
+      delta: '-230000',
+      expense: '30000',
+    });
+    expect(paid.totals).toMatchObject({ free: '19540000', net: '18740000' });
     expect((await call('/transfers', data)).ok).toBe(true);
     await call('/' + b.id + '/lifecycle', { action: 'TRASH', name: b.name });
     const remaining = await at(a.id);
-    expect(remaining.totals.net).toBe('8770000');
+    expect(remaining.totals.net).toBe('18740000');
     expect(remaining.rows.length).toBe(3);
     expect(remaining.rows[0]!.detached).toBe(true);
   });

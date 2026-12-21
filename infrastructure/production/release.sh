@@ -65,26 +65,25 @@ previous_schema_ready() {
   "${previous[@]}" run --rm --no-deps -T migrate node node_modules/prisma/build/index.js migrate status
 }
 
-pause_for_backup() {
-  local running=''
-  if [[ -f current.env ]]; then
-    load_previous
-    running=$("${previous[@]}" ps --status running -q api)
-    if [[ -n "$running" ]]; then "${previous[@]}" stop api; fi
-  fi
-  if ! ./backup.sh "before-$1"; then
-    # После несовместимой миграции при повторном деплое API мог уже быть остановлен.
-    if [[ -n "$running" ]] && previous_schema_ready; then
-      "${previous[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 api
-    fi
-    return 1
-  fi
+fingerprint() {
+  local image
+  image=$(migration_image "$1") || return 1
+  docker run --pull never --rm --network none --entrypoint sh "$image" \
+    -ec 'sha256sum prisma/schema.prisma prisma/migrations/*/migration.sql' | sha256sum
+}
+
+slot_command() {
+  local slot=$1 env=$2 config=$3
+  [[ "$slot" == blue || "$slot" == green ]] || return 1
+  slot_compose=(docker compose -p "$EDGE_PROJECT-$slot" --project-directory .
+    -f "$config" -f slot.yaml --env-file "$env" --profile telegram)
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case ${1:-} in
     seed) save_release current.env ;;
-    pause) pause_for_backup "$2" ;;
+    # Сохраняем интерфейс deploy.sh. pg_dump получает согласованный снимок онлайн.
+    pause) ./backup.sh "before-$2" ;;
     *) exit 1 ;;
   esac
 fi

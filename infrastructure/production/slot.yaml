@@ -1,0 +1,15 @@
+# Применяется и к архивным релизам, где web сам публиковал HTTPS.
+services:
+  web:
+    ports: !reset []
+    volumes: !reset []
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 4s
+      retries: 12
+volumes:
+  telegram-state:
+    external: true
+    name: ${EDGE_PROJECT:?}_telegram-state

@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.1.0](https://github.com/deniskelin/MintyFlow/compare/v2.0.0...v2.1.0) (2026-12-21)
+
+
+### Features
+
+* **audit:** привязать действия к устройству и добавить фильтр журнала ([9e34076](https://github.com/deniskelin/MintyFlow/commit/9e34076991b6c199deb0be80f99de3b3e2377998))
+* **auth:** ввести постоянное устройство и список устройств ([8d150ba](https://github.com/deniskelin/MintyFlow/commit/8d150bae4bb1682fe6dd4f60c54126d8f3874ac6))
+* **auth:** добавить смену PIN и забывание устройства ([76ca4b0](https://github.com/deniskelin/MintyFlow/commit/76ca4b0da676b4c1a6f7c38cc339448e07c0bdfb))
+* **auth:** ослабить лимиты сессий и офлайн-режима ([da5afbb](https://github.com/deniskelin/MintyFlow/commit/da5afbbbbe6d4b9e80ef4a9f2ba83a13db594885))
+* **web:** группировать разряды в полях ввода сумм ([320a548](https://github.com/deniskelin/MintyFlow/commit/320a5485bbc862fee97f652346f0331617933a41))
+* **web:** обновить журнал действий периодом и мгновенными фильтрами ([15e7809](https://github.com/deniskelin/MintyFlow/commit/15e7809245a1c2f8b0e0c7a701bd69a244120971))
+* **web:** объединить устройства и действия в один раздел ([3d4e650](https://github.com/deniskelin/MintyFlow/commit/3d4e6504128de94e00c9274d99be9e3997d91357))
+
+### Примечания к обновлению
+
+* Миграции отзывают все существующие сеансы, PIN и доверия: после обновления нужно войти заново и при необходимости снова настроить PIN.
+* Старые записи журнала действий остаются без привязки к устройству и отображаются как «Без устройства».
+* После применения миграций для возврата к версии 2.0.0 потребуется восстановить резервную копию, созданную до обновления.
+
 ## [2.0.0](https://github.com/deniskelin/MintyFlow/compare/v1.20.0...v2.0.0) (2026-12-21)
 
 

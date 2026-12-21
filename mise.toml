@@ -16,7 +16,7 @@ run = "docker compose up --detach --wait --wait-timeout 120"
 
 [tasks.build]
 description = "Пересобрать образы после изменения исходного кода"
-run = "docker compose build"
+run = "node infrastructure/checks/docker-build.mjs"
 
 [tasks.status]
 description = "Показать состояние сервисов"

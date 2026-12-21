@@ -6,20 +6,11 @@ services:
   web:
     networks: [app, data]
   browser:
+    extends: { file: compose.build.yaml, service: workspace }
     build:
-      context: .
       target: linux-e2e
       args:
         PLAYWRIGHT_VERSION: ${PLAYWRIGHT_VERSION:?}
-        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
-        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
-        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-https://binaries.prisma.sh}
-        HTTP_PROXY: ${HTTP_PROXY:-${http_proxy:-}}
-        HTTPS_PROXY: ${HTTPS_PROXY:-${https_proxy:-}}
-        NO_PROXY: ${NO_PROXY:-${no_proxy:-}}
-        http_proxy: ${http_proxy:-${HTTP_PROXY:-}}
-        https_proxy: ${https_proxy:-${HTTPS_PROXY:-}}
-        no_proxy: ${no_proxy:-${NO_PROXY:-}}
     network_mode: service:web
     shm_size: 1gb
     environment:

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { build } from './docker-build.mjs';
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PROJECT_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
@@ -23,7 +25,11 @@ export function composeTaskArgs(project, ...args) {
 }
 
 export function taskSteps(name, project) {
-  if (name === 'lint') return [composeTaskArgs(project, 'run', '--build', '--rm', '--no-deps', 'checks')];
+  if (name === 'lint')
+    return [
+      composeTaskArgs(project, 'build', 'checks'),
+      composeTaskArgs(project, 'run', '--rm', '--no-deps', 'checks'),
+    ];
   if (name === 'test') {
     const compose = (...args) => composeTaskArgs(project, ...args);
     return [
@@ -53,12 +59,21 @@ export function taskSteps(name, project) {
   throw new Error(`Неизвестная задача Compose: ${name}`);
 }
 
-function main() {
+async function main() {
   const name = process.argv[2];
   const project = testProjectName(root, process.env);
   const steps = taskSteps(name, project);
   console.log(`Проект Compose: ${project}`);
   for (const args of steps) {
+    const prefix = composeTaskArgs(project);
+    if (args[prefix.length] === 'build') {
+      const status = await build(prefix, args.slice(prefix.length + 1));
+      if (status !== 0) {
+        process.exitCode = status;
+        return;
+      }
+      continue;
+    }
     const result = spawnSync('docker', args, { cwd: root, stdio: 'inherit', env: process.env });
     if (result.error) throw result.error;
     if (result.status !== 0) {
@@ -71,7 +86,7 @@ function main() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(`Ошибка задачи Compose: ${error.message}`);
     process.exitCode = 1;

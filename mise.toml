@@ -40,20 +40,11 @@ run = "docker compose -p mintyflow-dev -f compose.yaml -f compose.dev.yaml up --
 
 [tasks.lint]
 description = "Проверить форматирование, ESLint и типы в контейнере"
-run = "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --build --rm --no-deps checks"
+run = "node infrastructure/checks/test-compose.mjs lint"
 
 [tasks.test]
 description = "Проверить финансовое ядро, API и PWA с временной базой PostgreSQL"
-run = [
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml build",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps checks pnpm --filter @mintyflow/core test",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps checks pnpm --filter @mintyflow/contracts test",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps checks pnpm --filter @mintyflow/web test",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm test",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml run --rm --no-deps migrate node node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
-  "docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down",
-]
+run = "node infrastructure/checks/test-compose.mjs test"
 
 [tasks.doctor]
 description = "Проверить Git, Docker, Compose, Node.js, gh, диск и конфигурацию"

@@ -7,6 +7,12 @@ x-build: &build
     CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2-alpine}
     NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-https://binaries.prisma.sh}
+    HTTP_PROXY: ${HTTP_PROXY:-${http_proxy:-}}
+    HTTPS_PROXY: ${HTTPS_PROXY:-${https_proxy:-}}
+    NO_PROXY: ${NO_PROXY:-${no_proxy:-}}
+    http_proxy: ${http_proxy:-${HTTP_PROXY:-}}
+    https_proxy: ${https_proxy:-${HTTPS_PROXY:-}}
+    no_proxy: ${no_proxy:-${NO_PROXY:-}}
 
 x-pg: &pg
   PGHOST: db
@@ -177,7 +183,7 @@ services:
     ports:
       - "127.0.0.1:${MINTYFLOW_PORT:-4173}:8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      test: ["CMD", "wget", "-q", "-Y", "off", "--spider", "http://127.0.0.1:8080/"]
       interval: 10s
       start_period: 10s
       start_interval: 2s

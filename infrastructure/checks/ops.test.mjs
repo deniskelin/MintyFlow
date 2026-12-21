@@ -6,7 +6,8 @@ import { strict as assert } from 'node:assert';
 import { atLeastVersion, parseVersion } from './doctor.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
 import { renderReleaseStatus } from './release-status.mjs';
-import { worktreePlan } from './worktree.mjs';
+import { testProjectName, taskSteps } from './test-compose.mjs';
+import { workspaceRoot, worktreePlan } from './worktree.mjs';
 
 const directories = [];
 afterEach(() => {
@@ -29,6 +30,31 @@ describe('ops helpers', () => {
     assert.equal(target.path, join(repoRoot, '.worktrees', 'offline-mode'));
     assert.throws(() => worktreePlan('lionfish', repoRoot), /префиксом харнесса/);
     assert.throws(() => worktreePlan('opencode/bad name', repoRoot), /префиксом харнесса/);
+  });
+
+  test('resolves the workspace root for nested linked worktrees', () => {
+    const workspace = resolve(tmpdir(), 'mintyflow-workspace-root');
+    assert.equal(workspaceRoot(workspace), workspace);
+    assert.equal(workspaceRoot(join(workspace, '.worktrees', 'task-a')), workspace);
+    assert.equal(workspaceRoot(join(workspace, '.worktrees', 'task-a', '.worktrees', 'task-b')), workspace);
+  });
+
+  test('derives a unique compose project and allows an explicit override', () => {
+    const first = testProjectName(resolve('worktree-a'), {});
+    const second = testProjectName(resolve('worktree-b'), {});
+    assert.match(first, /^mintyflow-test-[0-9a-f]{8}$/);
+    assert.notEqual(first, second);
+    assert.equal(
+      testProjectName(resolve('worktree-a'), { MINTYFLOW_TEST_PROJECT: 'mintyflow-test' }),
+      'mintyflow-test',
+    );
+    assert.throws(
+      () => testProjectName(resolve('worktree-a'), { MINTYFLOW_TEST_PROJECT: 'Bad Project' }),
+      /MINTYFLOW_TEST_PROJECT/,
+    );
+    const steps = taskSteps('test', 'my-project');
+    assert(steps.every((args) => args.includes('my-project')));
+    assert.match(steps.at(-1).join(' '), /down$/);
   });
 
   test('selects the newest valid backup and rejects an empty directory', () => {

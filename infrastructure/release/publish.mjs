@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,6 +14,22 @@ const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const MANIFEST_LINE_PATTERN = /^ghcr\.io\/deniskelin\/mintyflow-(api|web|migrate)@(sha256:[0-9a-f]{64})$/;
 const PUSH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 5000;
+
+export function releaseNotesFromChangelog(markdown, version) {
+  const label = String(version ?? '').replace(/^v/, '');
+  if (!label) return null;
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const heading = new RegExp(`^## \\[?${escaped}\\]?(?:\\(|\\s|$)`);
+  const lines = String(markdown ?? '')
+    .replace(/\r\n/g, '\n')
+    .split('\n');
+  const start = lines.findIndex((line) => heading.test(line));
+  if (start < 0) return null;
+  let end = lines.findIndex((line, index) => index > start && /^## /.test(line));
+  if (end < 0) end = lines.length;
+  const notes = lines.slice(start, end).join('\n').trim();
+  return notes ? `${notes}\n` : null;
+}
 
 class FatalError extends Error {}
 
@@ -234,6 +250,16 @@ export async function publishRelease(options = {}) {
     if (!release.isDraft || release.tagName !== version) {
       throw new FatalError(`Релиз ${version} должен быть черновиком с тем же тегом.`);
     }
+    const changelogPath = options.changelogPath ?? resolve('CHANGELOG.md');
+    const notesPath = join(workdir, 'release-notes.md');
+    let notesFile = null;
+    if (existsSync(changelogPath)) {
+      const notes = releaseNotesFromChangelog(readFileSync(changelogPath, 'utf8'), version);
+      if (notes) {
+        writeFileSync(notesPath, notes);
+        notesFile = notesPath;
+      }
+    }
     let manifest = new Map();
     if (release.assets.some((asset) => asset.name === MANIFEST)) {
       run('gh', ['release', 'download', version, '--repo', repo, '-p', MANIFEST, '-D', workdir]);
@@ -339,7 +365,17 @@ export async function publishRelease(options = {}) {
     }
     writeFileSync(join(workdir, MANIFEST), finalManifest);
     run('gh', ['release', 'upload', version, join(workdir, MANIFEST), '--repo', repo, '--clobber']);
-    run('gh', ['release', 'edit', version, '--repo', repo, '--draft=false', '--latest', '--verify-tag']);
+    run('gh', [
+      'release',
+      'edit',
+      version,
+      '--repo',
+      repo,
+      '--draft=false',
+      '--latest',
+      '--verify-tag',
+      ...(notesFile ? ['--notes-file', notesFile] : []),
+    ]);
     diagnostics.status = 'published';
     console.log(`Релиз ${version} опубликован.`);
     return diagnostics;

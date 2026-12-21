@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { publishRelease } from './publish.mjs';
+import { publishRelease, releaseNotesFromChangelog } from './publish.mjs';
 
 const SERVICES = ['api', 'web', 'migrate'];
 const VERSION = 'v1.2.3';
@@ -103,6 +103,8 @@ function fixture(options = {}) {
         if ((state.manifest?.trim().split('\n') ?? []).length !== 3) {
           throw new Error('Incomplete release manifest');
         }
+        const notesIndex = args.indexOf('--notes-file');
+        if (notesIndex >= 0) state.notes = readFileSync(args[notesIndex + 1], 'utf8');
         state.published = true;
         return '';
       }
@@ -185,6 +187,49 @@ test('publishes all three images once and undrafts only the complete release', a
     ['pushed', 'pushed', 'pushed'],
   );
   assert(!JSON.stringify(diagnostics).includes(SECRET));
+});
+
+test('syncs release notes from the version section of CHANGELOG.md', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'mintyflow-notes-'));
+  const changelogPath = join(directory, 'CHANGELOG.md');
+  const changelog = [
+    '# Changelog',
+    '',
+    '## [1.2.4](https://example.test/1.2.4) (2026-12-22)',
+    '',
+    '* Будущее изменение',
+    '',
+    '## [1.2.3](https://example.test/1.2.3) (2026-12-21)',
+    '',
+    '### Features',
+    '',
+    '* Основное изменение',
+    '',
+    '### Примечания к обновлению',
+    '',
+    '* Нужно войти заново',
+    '',
+    '## [1.2.2](https://example.test/1.2.2) (2026-12-20)',
+    '',
+  ].join('\n');
+  writeFileSync(changelogPath, changelog);
+  const f = fixture();
+  t.after(() => {
+    rmSync(directory, { recursive: true, force: true });
+    f.cleanup();
+  });
+  await f.start({ changelogPath });
+  assert.equal(f.state.published, true);
+  assert.match(f.state.notes, /^## \[1\.2\.3\]/);
+  assert.match(f.state.notes, /Примечания к обновлению/);
+  assert.match(f.state.notes, /Нужно войти заново/);
+  assert.doesNotMatch(f.state.notes, /1\.2\.4|1\.2\.2/);
+  assert.match(f.calls.at(-1), /gh release edit v1\.2\.3 .*--notes-file /);
+  assert.equal(
+    releaseNotesFromChangelog(changelog, 'v1.2.4').trim(),
+    '## [1.2.4](https://example.test/1.2.4) (2026-12-22)\n\n* Будущее изменение',
+  );
+  assert.equal(releaseNotesFromChangelog(changelog, 'v9.9.9'), null);
 });
 
 test('reuses confirmed digests on rerun without pushing images again', async (t) => {

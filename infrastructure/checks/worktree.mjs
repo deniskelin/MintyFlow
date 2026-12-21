@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -16,6 +16,18 @@ export function worktreePlan(branch, repoRoot = root) {
     branch: `${match[1]}/${match[2]}`,
     path: resolve(repoRoot, '.worktrees', match[2]),
   };
+}
+
+export function workspaceRoot(repoRoot = root) {
+  const absolute = resolve(repoRoot);
+  const parsed = parse(absolute);
+  const segments = absolute
+    .slice(parsed.root.length)
+    .split(/[\\/]+/)
+    .filter(Boolean);
+  const marker = segments.indexOf('.worktrees');
+  if (marker >= 0) return resolve(parsed.root, ...segments.slice(0, marker));
+  return absolute;
 }
 
 function git(args, options = {}) {
@@ -39,7 +51,9 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  const target = worktreePlan(branch);
+  const current = git(['rev-parse', '--show-toplevel']);
+  if (!current.ok) throw new Error('Не удалось определить корень текущей worktree.');
+  const target = worktreePlan(branch, workspaceRoot(current.stdout));
   const fetched = git(['fetch', 'origin', 'main'], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (!fetched.ok) {
     throw new Error('Не удалось обновить origin/main. Проверьте сеть или прокси из AGENTS.md и повторите команду.');

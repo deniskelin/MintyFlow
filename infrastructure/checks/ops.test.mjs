@@ -4,8 +4,10 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { atLeastVersion, parseVersion } from './doctor.mjs';
+import { adrNumberingIssues, LEGACY_ADR_DUPLICATES } from './adr.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
-import { renderReleaseStatus } from './release-status.mjs';
+import { markPrismaGenerated, prismaClientState } from './prepare-api.mjs';
+import { localUpdateHint, renderReleaseStatus } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { workspaceRoot, worktreePlan } from './worktree.mjs';
 
@@ -74,15 +76,58 @@ describe('ops helpers', () => {
     assert.equal(formatAge(2.5), '2.5 ч.');
   });
 
+  test('regenerates the Prisma client when schema, migrations or config change', () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), 'mintyflow-prisma-'));
+    directories.push(repoRoot);
+    const apiRoot = join(repoRoot, 'apps/api');
+    const prismaRoot = join(apiRoot, 'prisma');
+    mkdirSync(join(prismaRoot, 'migrations/202612210001_test'), { recursive: true });
+    writeFileSync(join(prismaRoot, 'schema.prisma'), 'model A {}');
+    writeFileSync(join(prismaRoot, 'migrations/202612210001_test/migration.sql'), 'sql');
+    writeFileSync(join(prismaRoot, 'migrations/migration_lock.toml'), 'provider = "postgresql"');
+    writeFileSync(join(apiRoot, 'prisma.config.ts'), 'export default {}');
+    writeFileSync(join(apiRoot, 'package.json'), '{}');
+
+    const initial = prismaClientState(repoRoot);
+    assert.equal(initial.upToDate, false);
+    mkdirSync(join(apiRoot, 'src/generated/prisma'), { recursive: true });
+    writeFileSync(join(apiRoot, 'src/generated/prisma/client.ts'), '');
+    markPrismaGenerated(repoRoot, initial.digest);
+    assert.equal(prismaClientState(repoRoot).upToDate, true);
+
+    writeFileSync(join(prismaRoot, 'migrations/202612210001_test/migration.sql'), 'sql-changed');
+    const migrationChanged = prismaClientState(repoRoot);
+    assert.equal(migrationChanged.upToDate, false);
+    markPrismaGenerated(repoRoot, migrationChanged.digest);
+    assert.equal(prismaClientState(repoRoot).upToDate, true);
+
+    writeFileSync(join(prismaRoot, 'schema.prisma'), 'model B {}');
+    assert.equal(prismaClientState(repoRoot).upToDate, false);
+  });
+
+  test('rejects new duplicate or malformed ADR numbers while keeping the legacy baseline', () => {
+    const legacyFiles = [
+      ...Object.values(LEGACY_ADR_DUPLICATES).flat(),
+      '0001-self-hosted-monolith.md',
+      '0004-new.md',
+    ];
+    assert.deepEqual(adrNumberingIssues(legacyFiles), []);
+    assert.match(adrNumberingIssues([...legacyFiles, '0002-new.md']).join('\n'), /0002.*дублируются/);
+    assert.match(adrNumberingIssues([...legacyFiles, 'notes.md']).join('\n'), /NNNN-название\.md/);
+  });
+
   test('renders release status and warns about mismatches', () => {
-    const lines = renderReleaseStatus({
+    const status = {
       repository: 'deniskelin/MintyFlow',
       release: { tag_name: 'v1.3.0', published_at: '2026-12-17T05:59:27Z', assets: [{ name: 'images.txt' }] },
       drafts: [],
       releasePullRequest: { number: 42, title: 'chore(main): release 1.4.0', draft: false },
       releaseRuns: [{ conclusion: 'success', head_sha: 'abcdef123456', created_at: '2026-12-17T05:51:04Z' }],
       productionRuns: [{ conclusion: 'failure', head_sha: 'abcdef123456', created_at: '2026-12-17T05:59:33Z' }],
-      local: { head: '1111111', describe: 'v1.2.0', version: '1.2.0' },
+    };
+    const lines = renderReleaseStatus({
+      ...status,
+      local: { head: '1111111', describe: 'v1.2.0', branch: 'main', linkedWorktree: false, version: '1.2.0' },
     });
     const text = lines.join('\n');
     assert.match(text, /v1\.3\.0/);
@@ -91,5 +136,20 @@ describe('ops helpers', () => {
     assert.match(text, /отличается от релиза 1\.3\.0/);
     assert.match(text, /git pull --ff-only origin main/);
     assert.match(text, /статусом failure/);
+
+    const linkedText = renderReleaseStatus({
+      ...status,
+      local: {
+        head: '2222222',
+        describe: 'v1.2.0',
+        branch: 'opencode/retro-fixes-2',
+        linkedWorktree: true,
+        version: '1.2.0',
+      },
+    }).join('\n');
+    assert.match(linkedText, /связанная worktree на ветке opencode\/retro-fixes-2/);
+    assert.match(linkedText, /удалите её и обновите основную рабочую копию main/);
+    assert.doesNotMatch(linkedText, /git pull --ff-only origin main/);
+    assert.match(localUpdateHint({ branch: 'feature/task' }), /переключитесь на main/);
   });
 });

@@ -28,6 +28,7 @@
 - Общий каталог скиллов — `~/.codex/skills`. В нём установлены `ask-matt`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `grill-with-docs`, `implement`, `implement-spec`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `retro`, `setup-matt-pocock-skills`, `tdd`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `wizard`, `writing-for-agents` и другие скиллы набора.
 - `writing-for-agents` установлен в `~/.codex/skills/writing-for-agents` из `mattpocock/skills` (commit `6634aff`, файлы `SKILL.md`, `SKILL-MECHANICS.md`, `agents/openai.yaml`) и не копируется в репозиторий.
 - В `~/.config/opencode/opencode.json` тот же каталог подключён как `"skills": ["~/.codex/skills"]`; команда `/retro` вызывает скилл `retro`. В скилле `retro` снят флаг `disable-model-invocation`, иначе OpenCode скрывает его от Skill tool и шаг вызова `writing-for-agents` невозможен.
+- Скиллы с `disable-model-invocation: true` (`grill-with-docs`, `to-tickets`, `triage`, `wayfinder`, `to-spec` и другие) недоступны через Skill tool, поэтому обёртки слэш-команд в `~/.config/opencode/commands/` должны читать `~/.codex/skills/<id>/SKILL.md` через инструмент чтения и сразу выполнять инструкцию, а не вызывать Skill tool по id скрытого скилла. Иначе команда завершается без применения скилла.
 - В `~/.claude/skills` установлен только `graphify`; правил `docs/agents/*.md` он не заменяет.
 
 ## Требование для `writing-for-agents`

@@ -27,7 +27,9 @@ export default async function setup() {
   }
   compose('down');
   try {
-    compose('up', '--build', '--detach', '--wait', '--wait-timeout', '120', 'web');
+    // Пересобираем все сервисы приложения, чтобы e2e не подхватил старые образы api/web/migrate.
+    compose('build', 'setup', 'migrate', 'api', 'web');
+    compose('up', '--no-build', '--detach', '--wait', '--wait-timeout', '120', 'web');
   } catch (error) {
     compose('down');
     throw error;

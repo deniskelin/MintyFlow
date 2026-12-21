@@ -26,6 +26,23 @@ export function localVersion() {
   }
 }
 
+function isLinkedWorktree() {
+  const gitDir = git('rev-parse', '--git-dir');
+  const commonDir = git('rev-parse', '--git-common-dir');
+  return Boolean(gitDir && commonDir && resolve(root, gitDir) !== resolve(root, commonDir));
+}
+
+export function localUpdateHint(local = {}) {
+  const branch = local.branch || 'main';
+  if (local.linkedWorktree) {
+    return `текущая копия — связанная worktree на ветке ${branch}; после слияния PR удалите её и обновите основную рабочую копию main из origin/main`;
+  }
+  if (branch !== 'main') {
+    return `текущая ветка ${branch}, а не main; переключитесь на main и обновите её из origin/main`;
+  }
+  return 'обновите рабочую копию: git pull --ff-only origin main';
+}
+
 export function collectReleaseStatus() {
   const release = latestRelease();
   const drafts = releaseDrafts();
@@ -49,6 +66,8 @@ export function collectReleaseStatus() {
     local: {
       head: git('rev-parse', '--short', 'HEAD'),
       describe: git('describe', '--tags', '--always', '--dirty'),
+      branch: git('rev-parse', '--abbrev-ref', 'HEAD'),
+      linkedWorktree: isLinkedWorktree(),
       version: localVersion(),
       remaining: git('log', '--oneline', '--max-count=5'),
     },
@@ -89,7 +108,7 @@ export function renderReleaseStatus(status) {
     const latest = status.release.tag_name.replace(/^v/, '');
     if (latest !== status.local.version) {
       lines.push(
-        `Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}; обновите рабочую копию: git pull --ff-only origin main`,
+        `Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}; ${localUpdateHint(status.local)}`,
       );
     }
   }

@@ -17,7 +17,7 @@ try {
   const proxyArgs = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY']
     .filter((key) => env[key])
     .flatMap((key) => ['--build-arg', key]);
-  compose('build', ...proxyArgs, 'api', 'web', 'migrate', 'browser');
+  compose('build', ...proxyArgs, 'setup', 'api', 'web', 'migrate', 'browser');
   compose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
   compose('run', '--rm', '--no-deps', '-T', 'browser', '--reporter=list', ...process.argv.slice(2));
 } catch (error) {

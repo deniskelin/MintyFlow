@@ -1,3 +1,4 @@
+import { loanAmendmentTests } from './loan-amendments';
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
 import {
@@ -22,6 +23,7 @@ import { accountTests } from './accounts';
 import { archiveTests } from './archive';
 import { operationTests } from './operations';
 import { loanLoadTests } from './loan-load';
+import { prepaymentTests } from './loan-prepayment';
 import { loanPlanTests } from './loan-plan';
 import { transferTests } from './transfers';
 import { partialTests } from './partial';
@@ -105,6 +107,8 @@ accountTests(() => sessionCookie(responses.find((r) => r.ok)!));
 archiveTests(() => sessionCookie(responses.find((r) => r.ok)!));
 operationTests(() => sessionCookie(responses.find((r) => r.ok)!));
 loanLoadTests(() => sessionCookie(responses.find((r) => r.ok)!));
+prepaymentTests(() => sessionCookie(responses.find((r) => r.ok)!));
+loanAmendmentTests(() => sessionCookie(responses.find((r) => r.ok)!));
 loanPlanTests(() => sessionCookie(responses.find((r) => r.ok)!));
 transferTests(() => sessionCookie(responses.find((r) => r.ok)!));
 partialTests(() => sessionCookie(responses.find((r) => r.ok)!));

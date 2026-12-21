@@ -1,6 +1,8 @@
+import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
 import { loanPlanSchema, loanProposalSchema, loanImpactSchema, loanApplySchema } from './loan-plan.js';
 import { z } from 'zod';
 import {
+  introInputSchema,
   acceptInputSchema,
   accountInputSchema,
   analyticsQuerySchema,
@@ -283,6 +285,7 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     query: workspaceQuerySchema,
     response: portfolioPresentSchema,
   },
+  { method: 'POST', path: '/api/portfolios/intro', body: introInputSchema },
   { method: 'POST', path: '/api/portfolios/skip', body: emptyBodySchema },
   { method: 'POST', path: '/api/portfolios', body: portfolioSettingsInputSchema, response: portfolioPresentSchema },
   { method: 'POST', path: '/api/portfolios/:id/settings', body: portfolioSettingsInputSchema },
@@ -421,6 +424,13 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     query: analyticsQuerySchema,
     response: analyticsReportSchema,
   },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/loans/:id/prepayment/preview',
+    body: prepaymentSchema,
+    response: prepaymentReviewSchema,
+  },
+  { method: 'POST', path: '/api/portfolios/:portfolioId/loans/:id/prepayment/apply', body: prepaymentApplySchema },
   { method: 'GET', path: '/api/portfolios/:portfolioId/loans/:id', response: loanPlanSchema },
   {
     method: 'POST',

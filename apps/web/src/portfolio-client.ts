@@ -1,4 +1,8 @@
 import {
+  prepaymentReviewSchema,
+  type Prepayment,
+  type PrepaymentReview,
+  type PrepaymentApply,
   loanPlanSchema,
   loanImpactSchema,
   type LoanPlanView,
@@ -53,6 +57,7 @@ import {
   type SnapshotCompare,
   type SpendingResult,
   type StatementComparison,
+  type IntroInput,
   type WorkspaceData,
 } from '@mintyflow/contracts';
 import type { ResponseSchema } from './api';
@@ -297,6 +302,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         conflict: 'archive',
       }),
 
+    intro: (body: IntroInput) => request<void>({ path: '/intro', body, schema: null }),
     skipOnboarding: () => request<void>({ path: '/skip', body: {}, schema: null }),
 
     selectPortfolios: (ids: string[] | undefined) =>
@@ -568,6 +574,20 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: snapshotCompareSchema,
       }),
 
+    previewPrepayment: (portfolioId: string, id: string, body: Prepayment) =>
+      request<PrepaymentReview>({
+        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/preview',
+        body,
+        schema: prepaymentReviewSchema,
+        conflict: 'operation',
+      }),
+    applyPrepayment: (portfolioId: string, id: string, body: PrepaymentApply) =>
+      request<void>({
+        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/apply',
+        body,
+        schema: null,
+        conflict: 'operation',
+      }),
     loanPlan: (portfolioId: string, id: string) =>
       request<LoanPlanView>({ path: '/' + encode(portfolioId) + '/loans/' + encode(id), schema: loanPlanSchema }),
     previewLoan: (portfolioId: string, id: string, body: LoanProposal) =>

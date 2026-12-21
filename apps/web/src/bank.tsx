@@ -1,3 +1,4 @@
+import { cardRu as text } from './card-ru';
 import { useState, type FormEvent } from 'react';
 import { today, type Account } from './accounts';
 import { Dialog, kopecks, rubles } from './finance';
@@ -8,6 +9,8 @@ import type { Portfolio } from './workspace';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
 import { formValues } from './api';
+import { CardSummary } from './card-limits';
+import { availableCredit } from './card-summary';
 
 type Key = keyof typeof ru.bankFields;
 type Values = Record<Key, string>;
@@ -98,10 +101,13 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
   return (
     <>
       <p>
-        {ru.bankFields.minimum} · {rubles(report.minimum)}
-        {card.credit?.paymentDue && ' · ' + label(card.credit.paymentDue)}
-        <br />
         {ru.interestEstimate} · {rubles(report.interest)}
+        <br />
+        <small>
+          {card.credit?.interest
+            ? text.manual
+            : text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual + ru.interestHint}
+        </small>
       </p>
       {!item.archived && item.role !== 'VIEWER' && (
         <button className="secondary" onClick={() => show(true)}>
@@ -270,7 +276,7 @@ export function CreditSummary({ items, date }: { items: Portfolio[]; date: strin
           [ru.totalLimit, rubles(String(limit))],
           [ru.cardDebt, rubles(String(debt))],
           [ru.cardUsage, limit ? String((debt * 100n) / limit) + '%' : '—'],
-          [ru.cardAvailable, rubles(String(limit - debt))],
+          [ru.cardAvailable, rubles(String(cards.reduce((sum, c) => sum + availableCredit(c), 0n)))],
           [ru.nearest, bills.length ? label(bills[0]!.due) : '—'],
           [ru.cardNext, rubles(String(next))],
         ].map(([k, v]) => (
@@ -280,6 +286,7 @@ export function CreditSummary({ items, date }: { items: Portfolio[]; date: strin
           </span>
         ))}
       </div>
+      <CardSummary items={items} />
       <Costs reports={reports} date={date} />
     </section>
   );

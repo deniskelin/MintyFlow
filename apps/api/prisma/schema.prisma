@@ -54,6 +54,7 @@ model User {
   reset        PasswordReset?
   preferences Json?
   preferencesRevision Int @default(0)
+  intro        Json      @default("{}")
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
   operations   Operation[]
@@ -618,6 +619,8 @@ model LoanPlan {
 }
 
 model LoanRevision {
+  amendment Json?
+  refinancing Json?
   accountId String @db.Uuid
   plan LoanPlan @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
   revision Int

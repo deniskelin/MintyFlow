@@ -11,3 +11,5 @@ export * from './settings.js';
 export * from './admin.js';
 export * from './routes.js';
 export * from './loan-plan.js';
+export * from './loan-prepayment.js';
+export * from './loan-amendments.js';

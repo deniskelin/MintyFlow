@@ -3,8 +3,8 @@ import { loanRowSchema, idSchema, type LoanRow } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
 import { horizon } from './schedule.js';
 
-export const storedRows = loanRowSchema.extend({ group: idSchema }).array();
-export type StoredRow = LoanRow & { group: string };
+export const storedRows = loanRowSchema.extend({ group: idSchema, prepaymentSource: idSchema.optional() }).array();
+export type StoredRow = LoanRow & { group: string; prepaymentSource?: string | undefined };
 export function paymentLegs(
   portfolioId: string,
   accountId: string,
@@ -12,6 +12,7 @@ export function paymentLegs(
   row: StoredRow,
   authorId: string | null,
 ) {
+  sourceId = row.prepaymentSource ?? sourceId;
   const base = {
     portfolioId,
     authorId,
@@ -28,7 +29,14 @@ export function paymentLegs(
     { kind: 'INTEREST', accountId: sourceId, amount: BigInt(row.interest) },
     { kind: 'FEE', accountId: sourceId, amount: BigInt(row.fee) },
   ] as const;
-  return legs.filter((l) => l.amount > 0n).map((l) => ({ ...base, ...l, id: randomUUID() }));
+  return legs
+    .filter((l) => l.amount > 0n)
+    .map((l) => ({
+      ...base,
+      ...l,
+      loanPenalty: l.kind === 'TRANSFER_OUT' ? (row.penalty ?? null) : null,
+      id: randomUUID(),
+    }));
 }
 
 // Блокировка портфеля защищает границу горизонта от одновременного продления.

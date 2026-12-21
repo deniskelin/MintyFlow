@@ -1,4 +1,5 @@
 import { LoanOverdue } from './loan-overdue';
+import { CardSummary, widgetTitle } from './card-limits';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
 import { request } from './security';
 import { accountPreferences, asAccountSettings } from './preferences';
@@ -219,10 +220,30 @@ export function Dashboard({
       ),
     ),
   };
-  const visible = (key: Section) => visibility[key] === 'show' || (visibility[key] !== 'hide' && !!targets[key]);
+  const interests = data.intro?.status === 'finished' ? data.intro.goals : [];
+  const suggested: Record<Section, boolean> = {
+    accounts: true,
+    loans: interests.includes('loans'),
+    goals: interests.includes('savings'),
+    envelopes: interests.includes('family') || interests.includes('expenses'),
+  };
+  const visible = (key: Section) =>
+    visibility[key] === 'show' ||
+    (visibility[key] !== 'hide' && (!!targets[key] || (interests.length > 0 && suggested[key])));
+  const emphasis: Record<(typeof interests)[number], Key> = {
+    loans: 'debt',
+    savings: 'savings',
+    planning: 'end',
+    expenses: 'room',
+    family: 'next',
+    analytics: 'chart',
+  };
+  const priority = interests.map((g) => emphasis[g]);
   const cards = s.order.filter(
     (k) => !s.hidden.includes(k) && (!['debt', 'limit'].includes(k) || visible('loans')),
   );
+  if (!preferences.desktop && !preferences.mobile)
+    cards.sort((a, b) => Number(priority.includes(b)) - Number(priority.includes(a)));
   const links = sectionKeys.filter(visible);
   const shortcuts = scope.length > 0 && links.length > 0 && (
     <section aria-label={ru.homeLinks} className="daily-actions home-links">
@@ -505,6 +526,7 @@ export function Dashboard({
             {i === Math.max(0, ...['next', 'gap', 'attention'].map((v) => cards.indexOf(v as Key))) && shortcuts}
           </Fragment>
         ))}
+        {preferences.cardLimits && visible('loans') && <CardSummary items={scope} widget />}
       </div>
       {modal && (
         <Dialog close={() => open(undefined)}>
@@ -551,6 +573,14 @@ export function Dashboard({
                   </label>
                 ))}
               </fieldset>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={preferences.cardLimits ?? false}
+                  onChange={(event) => patchPreferences({ cardLimits: event.target.checked })}
+                />
+                {widgetTitle}
+              </label>
               {s.order.map((key, i) => (
                 <div className="widget-option" key={key}>
                   <label className="toggle">
@@ -589,7 +619,10 @@ export function Dashboard({
               ))}
               <button
                 className="secondary"
-                onClick={() => patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period })}
+                onClick={() => {
+                  patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period });
+                  patchPreferences({ cardLimits: false });
+                }}
               >
                 {ru.homeReset}
               </button>

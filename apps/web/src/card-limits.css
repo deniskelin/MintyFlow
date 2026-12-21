@@ -1,0 +1,100 @@
+.card-summary {
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 12px;
+}
+.card-table {
+  overflow-x: auto;
+}
+.card-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.card-table caption {
+  text-align: left;
+  padding-block: 8px;
+}
+.card-table th,
+.card-table td {
+  text-align: right;
+  padding: 10px 8px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  min-width: 110px;
+}
+.card-table th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.card-table small {
+  display: block;
+  margin-top: 4px;
+}
+.card-table tfoot {
+  font-weight: 600;
+}
+.card-allowances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.card-allowance {
+  display: grid;
+  gap: 6px;
+  border-left: 3px solid var(--accent);
+  padding-left: 12px;
+  align-content: start;
+}
+.card-allowances small {
+  display: block;
+  margin-top: 6px;
+}
+.card-obligation {
+  border-top: 1px solid var(--border);
+  padding-block: 10px;
+}
+.card-obligation p {
+  margin-block: 6px;
+}
+
+.card-summary {
+  container: limits / inline-size;
+}
+@container limits (max-width: 610px) {
+  .card-table :is(table, caption, tbody, tfoot, tr, th, td) {
+    display: block;
+    min-width: 0;
+  }
+  .card-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .card-table tr {
+    padding-block: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .card-table :is(th, td) {
+    padding: 5px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .card-table td::before {
+    content: attr(data-label);
+    float: left;
+    text-align: left;
+    width: 45%;
+    font-weight: normal;
+  }
+  .card-table td {
+    display: flow-root;
+  }
+  .card-table td:empty {
+    display: none;
+  }
+}

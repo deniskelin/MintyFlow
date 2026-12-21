@@ -27,7 +27,7 @@ import {
 import { GoalStore } from './storage/collections.js';
 import type { Prisma } from './generated/prisma/client.js';
 
-const goalSelect = {
+export const goalSelect = {
   id: true,
   portfolioId: true,
   name: true,
@@ -41,7 +41,7 @@ const goalSelect = {
 
 type GoalRow = Prisma.PlanGoalGetPayload<{ select: typeof goalSelect }>;
 
-function present(row: GoalRow): PlanGoal {
+export function present(row: GoalRow): PlanGoal {
   return {
     id: row.id,
     portfolioId: row.portfolioId,
@@ -78,7 +78,7 @@ function monthlyDates(start: string, through: string) {
   return dates;
 }
 
-function contributionSum(contributions: PlanGoal['contributions'], today: string, targetDate: string) {
+export function contributionSum(contributions: PlanGoal['contributions'], today: string, targetDate: string) {
   if (targetDate < today) return 0n;
   let total = 0n;
   for (const contribution of contributions) {

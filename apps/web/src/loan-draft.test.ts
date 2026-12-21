@@ -21,8 +21,11 @@ test('quick entry is an explicit estimate while the annual rate and payment are 
 
 test('terms are loan-specific and accrual is independent of payment shifts', () => {
   const first = check({ basis: '360', annual: '12', weekend: 'NEXT', method: 'BULLET', payment: '10100' });
-  expect(first.rows).toEqual([{ due: '2026-02-02', principal: debt, interest: '10000', fee: '0' }]);
+  expect(first.rows).toEqual([
+    { due: '2026-02-02', scheduled: '2026-01-31', principal: debt, interest: '10000', fee: '0' },
+  ]);
   expect(initialDraft(debt, start, first.terms)).toEqual(first.terms);
+  expect(initialDraft(debt, '2026-02-01', { ...first.terms, amount: '10000.00' }).start).toBe(start);
   expect(check({ annual: '12', method: 'BULLET' }).rows[0]?.interest).toBe('9863');
   expect(check({ annual: '12', method: 'BULLET', rates: '16.01.2026;0', basis: '360' }).rows[0]?.interest).toBe(
     '5000',

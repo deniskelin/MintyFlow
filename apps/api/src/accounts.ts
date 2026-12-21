@@ -9,6 +9,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { linkIntro } from './intro.js';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
 import { balanceView, toDateOnly, type DateOnly, type Envelope } from '@mintyflow/core';
 import { AuthGuard, nameOf } from './access.js';
@@ -143,8 +144,10 @@ export class AccountsController {
       (type.base === 'RECEIVABLE' && balance < 0n)
     )
       throw new BadRequestException();
-    await tx.account.create({
+    const account = await tx.account.create({
       data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },
     });
+    if (body.introRevision !== undefined)
+      await linkIntro(ctx, body.introRevision, type.base === 'LOAN' ? 'loan' : 'account', account.id);
   }
 }

@@ -163,7 +163,7 @@ export class TransfersController {
 }
 
 type TransferSettlementInput = RemainderInput &
-  Pick<TransferConfirmInput, 'allocation' | 'bankPenalty'> & {
+  Pick<TransferConfirmInput, 'allocation' | 'bankPenalty' | 'loanRevision'> & {
     cancelRemainder?: boolean | undefined;
     from?: string | null | undefined;
     allowNegative?: boolean | undefined;
@@ -236,7 +236,11 @@ async function settleLoan(
     interest: interest ? progressOf(interest).outstanding : 0n,
     fee: fee ? progressOf(fee).outstanding : 0n,
   };
-  const plan = await tx.loanPlan.findUnique({ where: { accountId: incoming.accountId! }, select: { terms: true } });
+  const plan = await tx.loanPlan.findUnique({
+    where: { accountId: incoming.accountId! },
+    select: { terms: true, revision: true },
+  });
+  if (body.loanRevision !== undefined && body.loanRevision !== (plan?.revision ?? 0)) throw new ConflictException();
   const priority = loanDraftSchema.safeParse(plan?.terms).data?.priority;
   const a = body.allocation;
   const manual = a

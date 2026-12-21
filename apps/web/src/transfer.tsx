@@ -120,7 +120,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
         done: !!values.done,
         allowNegative: error === ru.negativeWarning,
       };
-      if (loanPayment && offlineRuntimeSnapshot()) throw new Error(pay.offline);
+
       if (row) await portfolioClient.confirmTransfer(row.group ?? '', body);
       else await portfolioClient.createTransfer(body);
       saved(String(values.date));
@@ -305,13 +305,13 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             {row && !loanPayment && <RemainderOptions row={row} />}
             {loanPayment && (
               <>
-                {row.loanPenalty === undefined && row.date < today() && (
+                {!offlineRuntimeSnapshot() && row.loanPenalty === undefined && row.date < today() && (
                   <label>
                     {pay.penalty}
                     <input name="bankPenalty" inputMode="decimal" />
                   </label>
                 )}
-                <small>{pay.hint}</small>
+                <small>{offlineRuntimeSnapshot() ? pay.offline : pay.hint}</small>
                 <small>
                   {pay.priority} ·{' '}
                   {contract?.priority === 'INTEREST'
@@ -350,7 +350,9 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             <button disabled={busy}>
               {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
             </button>
-            {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
+            {row && !(loanPayment && offlineRuntimeSnapshot()) && (
+              <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />
+            )}
           </>
         )}
         {row && original && recipient && parts.every((p) => !!p.accountId && lookup(p.accountId)?.editable) && (

@@ -16,9 +16,11 @@ import { Dialog, rubles, kopecks } from './finance';
 import { formValues } from './api';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { DatePicker } from './date-picker';
-import { offlineRuntimeSnapshot } from './offline';
+import { ru } from './ru';
+import { offlineRuntimeMeta, offlineRuntimeSnapshot } from './offline';
 import type { Portfolio } from './workspace';
 
+const Simulation = lazy(() => import('./offline-prepayment'));
 const Summary = lazy(async () => ({ default: (await import('./loan-input')).Summary }));
 const LoanInput = lazy(async () => ({ default: (await import('./loan-input')).LoanInput }));
 type Props = { item: Portfolio; loan: Portfolio['accounts'][number]; date: string; reload: () => void };
@@ -138,7 +140,8 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [stale, expired] = useState(false);
-  const editable = !item.archived && item.role !== 'VIEWER';
+  const offline = offlineRuntimeMeta();
+  const editable = !offline && !item.archived && item.role !== 'VIEWER';
   const sources = item.accounts.filter(
     (a) =>
       !a.archivedOn &&
@@ -149,8 +152,8 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
     fail(copy.offline);
     return false;
   }
-  async function run(fn: () => Promise<void>) {
-    if (!online()) return;
+  async function run(fn: () => Promise<void>, read = false) {
+    if (!read && !online()) return;
     wait(true);
     fail('');
     try {
@@ -176,7 +179,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
       expired(false);
       compare(undefined);
       note(data.revision ? copy.update : copy.manualStart);
-    });
+    }, true);
   }
   function close() {
     if (!busy) {
@@ -235,6 +238,12 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
         {error && <p role="alert">{error}</p>}
       </>
     );
+  if (prepay && offline)
+    return (
+      <Suspense fallback={<p>{copy.loading}</p>}>
+        <Simulation plan={plan} date={date} close={() => setPrepay(false)} />
+      </Suspense>
+    );
   if (prepay)
     return (
       <LoanPrepayment
@@ -258,6 +267,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
           item={item}
           loan={loan}
           date={date}
+          local={!!offline}
           terms={terms}
           close={() => enter(false)}
           onSchedule={(incoming, nextTerms) => {
@@ -326,6 +336,25 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
           </>
         ) : (
           <>
+            {offline && (
+              <>
+                <p>
+                  {ru.offlineLastSync} · {new Date(offline.lastSyncAt).toLocaleString('ru-RU')}
+                </p>
+                <p>{copy.local}</p>
+                <p>
+                  {copy.source} · {item.accounts.find((a) => a.id === plan.sourceId)?.name ?? '—'}
+                </p>
+                <button type="button" className="secondary" onClick={() => enter(true)}>
+                  {copy.calculator}
+                </button>
+                {'annual' in plan.terms && plan.terms.annual && plan.terms.mode !== 'import' && (
+                  <button className="secondary" type="button" onClick={() => setPrepay(true)}>
+                    {prepaymentRu.title}
+                  </button>
+                )}
+              </>
+            )}
             <ContractHistory history={plan.history} />
             <p>
               {plan.revision ? copy.version + plan.revision : copy.manual} · {rows.length}

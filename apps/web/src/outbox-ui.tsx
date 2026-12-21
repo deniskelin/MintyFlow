@@ -7,6 +7,7 @@ import {
   getOfflineQueueState,
   retryOfflineCommand,
   subscribeOfflineQueue,
+  setOfflineQueueNotice,
   syncOfflineOutbox,
   unlockOfflineQueue,
 } from './offline-queue';
@@ -186,17 +187,21 @@ function SyncPanel({ close }: { close: () => void }) {
             </form>
           ) : (
             <div className="line">
-              {command.status !== 'sending' && (
+              {command.status !== 'sending' && command.body.loanRevision === undefined && (
                 <button className="secondary" disabled={busy} onClick={() => void retry(command.id)}>
                   {ru.offlineSyncRetry}
                 </button>
               )}
-              {command.status !== 'sending' && (
+              {command.status !== 'sending' && command.body.loanRevision === undefined && (
                 <button className="plain" disabled={busy} onClick={() => setEditing(command.id)}>
                   {ru.offlineSyncEdit}
                 </button>
               )}
-              <button className="plain error" disabled={busy} onClick={() => void remove(command.id)}>
+              <button
+                className="plain error"
+                disabled={busy || queue.syncing}
+                onClick={() => void remove(command.id)}
+              >
                 {ru.offlineSyncDelete}
               </button>
             </div>
@@ -234,7 +239,15 @@ export function SyncIndicator() {
   }, [queue.commands.length, open]);
 
   const pending = queue.commands.length || lockedPending;
-  if (!pending && !queue.syncing) return null;
+  if (!pending && !queue.syncing)
+    return queue.notice ? (
+      <span role="alert">
+        {queue.notice}{' '}
+        <button type="button" className="plain" onClick={() => setOfflineQueueNotice('')}>
+          {ru.close}
+        </button>
+      </span>
+    ) : null;
   const conflicts = queue.commands.filter((command) => command.status === 'conflict').length;
   const errors = queue.commands.filter(
     (command) => command.status === 'error' || command.status === 'blocked',

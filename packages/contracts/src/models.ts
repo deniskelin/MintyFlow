@@ -718,6 +718,7 @@ export const transferInputSchema = z.object({
 });
 
 export const transferConfirmInputSchema = remainderSchema.extend({
+  loanRevision: z.number().int().nonnegative().optional(),
   allocation: z.object({ principal: moneySchema, interest: moneySchema, fee: moneySchema }).optional(),
   bankPenalty: moneySchema.optional(),
   date: z.string(),

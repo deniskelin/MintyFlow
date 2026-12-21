@@ -1467,7 +1467,8 @@ export const ru = {
   offlineQueueDependencyDeleted: 'Зависимость удалена.',
   offlineQueueInvalid: 'Проверьте поля операции: действие недоступно без сети.',
   offlineQueueLocked: 'Очередь зашифрована. Введите PIN, чтобы её синхронизировать.',
-  offlineQueueNoticeDropped: 'Команды отозванных портфелей удалены из очереди.',
+  offlineQueueNoticeDropped:
+    'Права изменились. Команды удалены из очереди. Сверьте платежи с сервером перед повторным вводом.',
   offlineSyncTitle: 'Синхронизация',
   offlineSyncPanel: 'Центр синхронизации',
   offlineSyncEmpty: 'Нет несинхронизированных изменений.',
@@ -1479,6 +1480,8 @@ export const ru = {
   offlineSyncPending: 'Ожидает синхронизации',
   offlineSyncSending: 'Отправляется',
   offlineSyncStatusError: 'Ошибка',
+  offlineLoanConflict:
+    'Сверьте платёж с сервером. Удалите команду и при необходимости заново подтвердите остаток в журнале.',
   offlineSyncConflict: 'Конфликт',
   offlineSyncBlocked: 'Заблокирована',
   offlineSyncLocal: 'Моё действие',

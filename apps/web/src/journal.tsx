@@ -1,3 +1,4 @@
+import { offlineRuntimeSnapshot } from './offline';
 import { actions, Navigation, Icon, type Section, type QuickAction } from './navigation';
 import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
@@ -937,7 +938,12 @@ export function Journal({
                   </button>
                 )}
                 {single && canWrite(single) && visible.some((r) => !r.actual) && (
-                  <button className="secondary" onClick={() => tool('batch')}>
+                  <button
+                    disabled={!!offlineRuntimeSnapshot()}
+                    title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+                    className="secondary"
+                    onClick={() => tool('batch')}
+                  >
                     {ru.batchTitle}
                   </button>
                 )}

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { kopeks, parseDateOnly } from '@mintyflow/core';
-import { demoForecast, family, purchase } from './demo-model';
+import { compareMortgage, demoForecast, family, purchase } from './demo-model';
 
 test('purchase creates a shortfall before payday without changing the original family', () => {
   const initial = family();
@@ -16,4 +16,18 @@ test('purchase creates a shortfall before payday without changing the original f
   initial.splice(0);
   expect(demoForecast(initial).closing).toBe(baseline.opening);
   expect(demoForecast(family())).toEqual(baseline);
+});
+
+test('extra principal is charged once alongside the instalment, including after a purchase', () => {
+  const entries = family();
+  const result = compareMortgage(entries, kopeks(5000000n))!;
+  expect(result.term.count).toBe(48);
+  expect(result.payment.count).toBe(49);
+  expect(result.term.next).toBeGreaterThan(result.payment.next);
+  expect(result.term.saving).toBeGreaterThan(result.payment.saving);
+  expect(result.payment.saving).toBeGreaterThan(0n);
+  expect(result.lowest.free).toBe(-3500000n);
+  expect(compareMortgage([...entries, purchase], kopeks(5000000n))?.lowest.free).toBe(-5500000n);
+  expect(compareMortgage(entries.slice(1), kopeks(5000000n))).toBeUndefined();
+  expect(demoForecast(entries).lowest.free).toBe(1500000n);
 });

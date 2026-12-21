@@ -608,6 +608,15 @@ export const typeFlagsInputSchema = z.object({
 
 export const accountRuleChoiceSchema = z.boolean().nullable().optional();
 export const accountInputSchema = z.object({
+  introLoan: z
+    .object({
+      sourceId: idSchema,
+      firstDue: dateSchema,
+      months: z.number().int().min(1).max(1200),
+      annualBp: z.number().int().min(0).max(99999999).optional(),
+      payment: amountInputSchema.optional(),
+    })
+    .optional(),
   introRevision: revision.optional(),
   name: z.string(),
   creditMode: creditModeSchema.nullable().optional(),

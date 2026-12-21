@@ -1,7 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { abs, parseDateOnly, parseKopeks } from '@mintyflow/core';
 import { Dialog, kopecks, rubles } from './finance';
-import { demoForecast, end, family, purchase, start, type DemoEntry } from './demo-model';
+import { prepaymentRu as pay } from './loan-prepayment-ru';
+import {
+  compareMortgage,
+  mortgage,
+  demoForecast,
+  end,
+  family,
+  purchase,
+  start,
+  type DemoEntry,
+} from './demo-model';
 import { demoText as t } from './demo-ru';
 import { ru } from './ru';
 import './demo.css';
@@ -22,7 +32,71 @@ export function DemoLauncher({ disabled }: { disabled: boolean }) {
   );
 }
 
+function MortgageComparison({
+  entries,
+  amount,
+  setAmount,
+}: {
+  entries: DemoEntry[];
+  amount: string;
+  setAmount: (value: string) => void;
+}) {
+  if (!entries.includes(mortgage)) return <p>{t.restore}</p>;
+  let comparison: ReturnType<typeof compareMortgage>;
+  try {
+    comparison = compareMortgage(entries, parseKopeks(kopecks(amount)));
+  } catch {
+    // Incomplete amount while typing.
+  }
+  const low = comparison?.lowest;
+  return (
+    <section aria-label={pay.title}>
+      <p>{t.terms}</p>
+      <label>
+        {t.extra}
+        <input autoComplete="off" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </label>
+      {comparison && low ? (
+        <>
+          <p>
+            {pay.total}
+            {rubles(String(comparison.total))}
+          </p>
+          <strong aria-live="polite" className={low.free < 0n ? 'error' : 'success'}>
+            {low.free < 0n ? t.gap : t.minimum} {rubles(String(abs(low.free)))} · {low.date.slice(8)}.12
+          </strong>
+          {(['before', 'term', 'payment'] as const).map((key) => {
+            const option = comparison[key];
+            return (
+              <p key={key}>
+                <strong>{pay[key]}</strong>
+                <br />
+                {pay.regular} · {rubles(String(option.next))}
+                <br />
+                {pay.count} · {option.count}
+                <br />
+                {pay.cost} · {rubles(String(option.cost))}
+                <br />
+                {key !== 'before' && (
+                  <>
+                    {pay.saving} · {rubles(String(option.saving))}
+                  </>
+                )}
+              </p>
+            );
+          })}
+        </>
+      ) : (
+        <p role="alert">{t.range}</p>
+      )}
+    </section>
+  );
+}
+
+const defaultExtra = '50000';
 function Demo() {
+  const [amount, setAmount] = useState(defaultExtra);
+  const [compare, setCompare] = useState(false);
   const [entries, setEntries] = useState(family);
   const [editing, setEditing] = useState<number | null>(null);
   if (editing !== null)
@@ -61,10 +135,21 @@ function Demo() {
         <button className="secondary" onClick={() => setEditing(entries.length)}>
           {t.add}
         </button>
-        <button className="plain" onClick={() => setEntries(family())}>
+        <button
+          className="plain"
+          onClick={() => {
+            setEntries(family());
+            setCompare(false);
+            setAmount(defaultExtra);
+          }}
+        >
           {t.reset}
         </button>
       </div>
+      <button className="secondary" aria-expanded={compare} onClick={() => setCompare(!compare)}>
+        {pay.title}
+      </button>
+      {compare && <MortgageComparison entries={entries} amount={amount} setAmount={setAmount} />}
       {rows.map((row) => {
         const index = Number(row.id);
         const entry = entries[index]!;

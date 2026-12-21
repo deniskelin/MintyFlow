@@ -183,11 +183,15 @@ pnpm exec playwright test e2e/telegram.spec.mjs
 
 `e2e/visual.spec.mjs` проверяет главный экран, операции, счета, календарь, аналитику и форму операции в светлой и тёмной темах для размеров 375×812, 390×844, 768×1024 и 1440×900. Кроме сравнения снимков тест проверяет доступность навигации и основных действий, активацию вкладок с клавиатуры, контраст текста в обычном и наведённом состоянии и отсутствие горизонтального переполнения. Эталоны лежат в `e2e/visual.spec.mjs-snapshots/` и зависят от платформы, поэтому для CI их нужно обновлять в Linux-окружении, а не сравнивать снимки, снятые в Windows.
 
+`e2e/journal-visual.spec.mjs` снимает Журнал действий в светлой и тёмной темах на 1440×900, 1024×768 и 390×844; его эталоны лежат в `e2e/journal-visual.spec.mjs-snapshots/`. Перед снимком тест стабилизирует даты, диапазоны периода, идентификаторы и устройство в ответе `/api/audit`, поэтому эталоны не зависят от даты запуска.
+
 Запуск и обновление эталонов на своей платформе:
 
 ```sh
 pnpm run visual
 pnpm run visual:update
+pnpm exec playwright test e2e/journal-visual.spec.mjs
+pnpm exec playwright test e2e/journal-visual.spec.mjs --update-snapshots
 ```
 
 Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`:
@@ -198,7 +202,8 @@ run=$(gh run list --workflow visual-baselines.yml --limit 1 --json databaseId --
 gh run watch "$run" --exit-status
 rm -rf .local/visual-baselines
 gh run download "$run" -n visual-linux-snapshots -D .local/visual-baselines
-cp .local/visual-baselines/*-linux.png e2e/visual.spec.mjs-snapshots/
+cp .local/visual-baselines/visual.spec.mjs-snapshots/*-linux.png e2e/visual.spec.mjs-snapshots/
+cp .local/visual-baselines/journal-visual.spec.mjs-snapshots/*-linux.png e2e/journal-visual.spec.mjs-snapshots/
 ```
 
 Перед обновлением эталонов просмотрите различия `git diff --stat` и изменённые PNG: обновляйте снимки только после осознанного изменения интерфейса или шрифтов, а не для маскировки регрессии. Для одного размера или темы используйте `-g`, например `pnpm exec playwright test e2e/visual.spec.mjs -g "390x844 dark"`.

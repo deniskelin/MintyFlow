@@ -1,7 +1,7 @@
 import { addOperation, expect, openSettingsSection, test } from './fixtures.mjs';
 
 // Keep the visible part of the email stable while each registration stays unique.
-test.use({ userPrefix: 'user-12345678' });
+test.use({ userPrefix: 'user-12345678', locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
 
 const viewports = [
   { name: '1440x900', width: 1440, height: 900 },
@@ -10,6 +10,59 @@ const viewports = [
 ];
 
 const themes = ['light', 'dark'];
+const fixedDate = '2026-12-12';
+const fixedRange = { from: fixedDate, to: fixedDate };
+const fixedTime = Date.parse(`${fixedDate}T12:00:00Z`);
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function stableUuid(index) {
+  const hex = 'ff' + index.toString(16).padStart(6, '0');
+  return `${hex}-0000-4000-8000-${hex}0000`;
+}
+
+function stabilizeMetadata(value, stableId) {
+  if (typeof value === 'string') return uuidPattern.test(value) ? stableId(value) : value;
+  if (Array.isArray(value)) return value.map((item) => stabilizeMetadata(item, stableId));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, stabilizeMetadata(item, stableId)]));
+  }
+  return value;
+}
+
+// Replace values that differ between runs (time, UUIDs, parsed device) with stable equivalents.
+function stabilizeAudit(body) {
+  const ids = new Map();
+  const stableId = (value) => {
+    if (typeof value !== 'string' || !uuidPattern.test(value)) return value;
+    if (!ids.has(value)) ids.set(value, stableUuid(ids.size + 1));
+    return ids.get(value);
+  };
+  const stableDevice = { platform: 'Linux', browser: 'Chrome', name: null, forgotten: false };
+  if (Array.isArray(body.portfolios)) {
+    body.portfolios = body.portfolios.map((portfolio) => ({ ...portfolio, id: stableId(portfolio.id) }));
+  }
+  if (Array.isArray(body.devices)) {
+    body.devices = body.devices.map((device) => ({
+      ...device,
+      id: stableId(device.id),
+      ...stableDevice,
+    }));
+  }
+  if (Array.isArray(body.events)) {
+    body.events = body.events.map((event, index) => ({
+      ...event,
+      createdAt: new Date(fixedTime - index * 60_000).toISOString(),
+      portfolioIds: (event.portfolioIds ?? []).map(stableId),
+      entityId: event.entityId ? stableId(event.entityId) : event.entityId,
+      deviceId: event.deviceId ? stableId(event.deviceId) : event.deviceId,
+      device: event.device ? { ...event.device, id: stableId(event.device.id), ...stableDevice } : event.device,
+      metadata: event.metadata ? stabilizeMetadata(event.metadata, stableId) : event.metadata,
+    }));
+  }
+  body.availableRange = fixedRange;
+  body.fullRange = fixedRange;
+  return body;
+}
 
 async function openJournal(page, viewport, theme) {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
@@ -17,15 +70,7 @@ async function openJournal(page, viewport, theme) {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
   await page.route('**/api/audit?*', async (route) => {
     const response = await route.fetch();
-    const body = await response.json();
-    const base = Date.parse('2026-12-12T12:00:00Z');
-    if (Array.isArray(body.events)) {
-      body.events = body.events.map((event, index) => ({
-        ...event,
-        createdAt: new Date(base - index * 60_000).toISOString(),
-      }));
-    }
-    if (body.availableRange) body.availableRange = { from: '2026-12-12', to: '2026-12-12' };
+    const body = stabilizeAudit(await response.json());
     await route.fulfill({
       status: response.status(),
       contentType: 'application/json',

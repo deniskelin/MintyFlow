@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/deniskelin/MintyFlow/compare/v2.2.1...v2.3.0) (2026-12-21)
+
+
+### Features
+
+* **web:** доработать устройства и журнал действий ([#305](https://github.com/deniskelin/MintyFlow/issues/305)) ([4e24b28](https://github.com/deniskelin/MintyFlow/commit/4e24b28f42f723fa1ee6ee28f199bb374499b153))
+
 ## [2.2.1](https://github.com/deniskelin/MintyFlow/compare/v2.2.0...v2.2.1) (2026-12-21)
 
 

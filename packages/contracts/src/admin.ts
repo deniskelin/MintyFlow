@@ -216,6 +216,7 @@ export const auditPageSchema = z.object({
   total: z.number().int().min(0),
   totalPages: z.number().int().min(1),
   availableRange: auditRangeSchema.nullable(),
+  fullRange: auditRangeSchema.nullable(),
 });
 export type AuditPage = z.infer<typeof auditPageSchema>;
 

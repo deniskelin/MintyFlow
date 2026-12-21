@@ -9,6 +9,7 @@ export * from './envelopes.js';
 export * from './goals.js';
 export * from './settings.js';
 export * from './admin.js';
+export * from './audit-labels.js';
 export * from './routes.js';
 export * from './loan-plan.js';
 export * from './loan-prepayment.js';

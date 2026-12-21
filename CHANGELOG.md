@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.19.0](https://github.com/deniskelin/MintyFlow/compare/v1.18.0...v1.19.0) (2026-12-21)
+
+
+### Features
+
+* добавить мастер знакомства, демо, изменение договоров, досрочное погашение и лимиты карт ([#279](https://github.com/deniskelin/MintyFlow/issues/279)) ([8a5427d](https://github.com/deniskelin/MintyFlow/commit/8a5427d00698e60aa6b36e837b586548fbfd62a0))
+
 ## [1.18.0](https://github.com/deniskelin/MintyFlow/compare/v1.17.2...v1.18.0) (2026-12-20)
 
 

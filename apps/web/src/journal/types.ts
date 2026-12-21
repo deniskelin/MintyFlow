@@ -1,0 +1,95 @@
+import type { AuditDevice, AuditOwnResponse, AuditPage, AuditRange } from '../contracts';
+import type { AuditFilterState } from '../audit-journal';
+import type { PeriodRange } from '../period';
+
+export type JournalActorType = 'self' | 'admin' | 'system';
+
+export type JournalEventActor = {
+  type: JournalActorType;
+  label: string;
+};
+
+export type JournalEventAction = {
+  code: string;
+  label: string;
+};
+
+export type JournalEventCategory = {
+  code: string;
+  label: string;
+};
+
+export type JournalEventTarget = {
+  type: string;
+  label: string;
+  id: string;
+};
+
+export type JournalEventPortfolio = {
+  id: string;
+  name: string;
+};
+
+export type JournalEventDevice = {
+  label: string;
+  forgotten: boolean;
+};
+
+export type JournalEventResult = {
+  code: string;
+  label: string;
+};
+
+export type JournalEventView = {
+  id: string;
+  occurredAt: string;
+  actor: JournalEventActor;
+  action: JournalEventAction;
+  category: JournalEventCategory;
+  target: JournalEventTarget | null;
+  portfolios: JournalEventPortfolio[];
+  device: JournalEventDevice;
+  result: JournalEventResult;
+  ip: string | null;
+  userAgent: string | null;
+  metadata: Record<string, unknown> | null;
+};
+
+export type JournalPortfolioInput = {
+  id: string;
+  name: string;
+};
+
+export type JournalPortfolio = JournalPortfolioInput & {
+  archived: boolean;
+};
+
+export type JournalProps = {
+  userId: string;
+  admin?: boolean;
+  portfolios?: JournalPortfolioInput[];
+  title?: string;
+  hint?: string;
+  reloadKey?: number | undefined;
+};
+
+export type JournalLabelContext = {
+  userId: string;
+  portfolios: readonly JournalPortfolioInput[];
+  devices: readonly AuditDevice[];
+};
+
+export type JournalTableProps = {
+  events: JournalEventView[];
+  onOpen: (event: JournalEventView) => void;
+};
+
+export type JournalDetailsProps = {
+  event: JournalEventView | undefined;
+  onClose: () => void;
+};
+
+export type JournalFilterState = AuditFilterState;
+export type JournalData = AuditOwnResponse | AuditPage;
+export type JournalRange = AuditRange | null | undefined;
+export type JournalPeriod = PeriodRange;

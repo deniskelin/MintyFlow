@@ -1,0 +1,53 @@
+.journal-details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.journal-event-details {
+  padding: 4px 12px 14px 44px;
+  border-top: 1px dashed var(--border);
+  background: var(--background);
+}
+.journal-event-details .admin-dl {
+  margin: 8px 0;
+}
+.admin-agent {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-event-details {
+  margin-top: 6px;
+  font-size: var(--text-small);
+}
+.admin-event-details summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.admin-event-details dl {
+  margin: 6px 0 0;
+  display: grid;
+  gap: 4px;
+}
+.admin-event-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) 1fr;
+  gap: 8px;
+}
+.admin-event-details dt {
+  color: var(--text-muted);
+}
+.admin-event-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 980px) {
+  .journal-event-details {
+    padding: 8px 12px 12px;
+  }
+}

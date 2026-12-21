@@ -141,6 +141,9 @@ for (const viewport of viewports) {
       await verifyAccessibilityAndLayout(page, nav);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('.tile-free')).toBeVisible();
+      const limits = page.locator('.card-table:visible');
+      await expect(limits).toBeVisible();
+      expect(await limits.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await expect(page).toHaveScreenshot(`overview-${viewport.name}-${theme}.png`, {
         fullPage: true,
         animations: 'disabled',

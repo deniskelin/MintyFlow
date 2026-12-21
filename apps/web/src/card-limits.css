@@ -59,3 +59,42 @@
 .card-obligation p {
   margin-block: 6px;
 }
+
+.card-summary {
+  container: limits / inline-size;
+}
+@container limits (max-width: 610px) {
+  .card-table :is(table, caption, tbody, tfoot, tr, th, td) {
+    display: block;
+    min-width: 0;
+  }
+  .card-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .card-table tr {
+    padding-block: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .card-table :is(th, td) {
+    padding: 5px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .card-table td::before {
+    content: attr(data-label);
+    float: left;
+    text-align: left;
+    width: 45%;
+    font-weight: normal;
+  }
+  .card-table td {
+    display: flow-root;
+  }
+  .card-table td:empty {
+    display: none;
+  }
+}

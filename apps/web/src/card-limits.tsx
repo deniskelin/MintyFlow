@@ -146,8 +146,8 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
                       {items.length > 1 && card.portfolio + ' · '}
                       {card.name}
                     </th>
-                    <td>{money(available)}</td>
-                    <td>
+                    <td data-label={text.available}>{money(available)}</td>
+                    <td data-label={titles.interest}>
                       {money(interest)}
                       {usage?.interest?.next && (
                         <small>
@@ -155,7 +155,7 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
                         </small>
                       )}
                     </td>
-                    <td>
+                    <td data-label={titles.fee}>
                       {money(fee)}
                       {usage?.fee.next && (
                         <small>
@@ -163,7 +163,7 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
                         </small>
                       )}
                     </td>
-                    <td>
+                    <td data-label={text.grace}>
                       {bills?.length
                         ? bills.map((b) => (
                             <div key={b.due}>
@@ -181,9 +181,9 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
             <tfoot>
               <tr>
                 <th scope="row">{text.total}</th>
-                <td>{money(summary.available)}</td>
-                <td>{total(summary.interest)}</td>
-                <td>{total(summary.fee)}</td>
+                <td data-label={text.available}>{money(summary.available)}</td>
+                <td data-label={titles.interest}>{total(summary.interest)}</td>
+                <td data-label={titles.fee}>{total(summary.fee)}</td>
                 <td />
               </tr>
             </tfoot>

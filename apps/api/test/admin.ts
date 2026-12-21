@@ -131,6 +131,23 @@ export function adminTests(adminCookie: () => string) {
     expect(opEvent!.portfolioIds).toContain(targetSelf.id);
     expect(JSON.stringify(opEvent!.metadata)).not.toContain('Secret Coffee');
     expect(JSON.stringify(opEvent!.metadata)).not.toContain('12345');
+    expect(ownAudit.availableRange).toEqual({
+      from: ownAudit.events.at(-1)!.createdAt.slice(0, 10),
+      to: ownAudit.events[0]!.createdAt.slice(0, 10),
+    });
+    const outOfRangeAudit = await json(
+      await fetch(origin + '/api/audit?from=2999-01-01&to=2999-01-02', { headers: { cookie: targetCookie } }),
+      auditOwnResponseSchema,
+    );
+    expect(outOfRangeAudit.events).toHaveLength(0);
+    expect(outOfRangeAudit.availableRange).toEqual(ownAudit.availableRange);
+    expect(
+      (
+        await fetch(origin + '/api/audit?from=2026-12-20&to=2026-12-19', {
+          headers: { cookie: targetCookie },
+        })
+      ).status,
+    ).toBe(400);
 
     // Повтор офлайн-команды с тем же ключом возвращает сохранённый ответ и не дублирует журнал.
     const offlineId = randomUUID();
@@ -219,6 +236,7 @@ export function adminTests(adminCookie: () => string) {
     });
     expect(blockEvent!.ip).toBeTruthy();
     expect(blockEvent!.userAgent).toBeTruthy();
+    expect(blockedAudit.availableRange).not.toBeNull();
 
     expect(
       (await adminCall(admin, '/users/' + row.id + '/reset-password', { password: adminPassword })).status,
@@ -330,5 +348,15 @@ export function adminTests(adminCookie: () => string) {
       ),
     ).toBe(true);
     expect(filtered.events.some((event) => event.action === 'operation.create')).toBe(true);
+    expect(filtered.availableRange).not.toBeNull();
+    const adminAuditScope = await json(
+      await adminCall(
+        admin,
+        `/users/${row.id}/audit?from=2999-01-01&to=2999-01-02&portfolio=${targetSelf.id}&category=operations`,
+      ),
+      auditPageSchema,
+    );
+    expect(adminAuditScope.events).toHaveLength(0);
+    expect(adminAuditScope.availableRange).toEqual(filtered.availableRange);
   });
 }

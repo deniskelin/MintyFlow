@@ -164,12 +164,19 @@ export const auditEventSchema = z.object({
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 
+export const auditRangeSchema = z.object({
+  from: dateSchema,
+  to: dateSchema,
+});
+export type AuditRange = z.infer<typeof auditRangeSchema>;
+
 export const auditPageSchema = z.object({
   events: z.array(auditEventSchema),
   page: z.number().int().min(1),
   limit: z.number().int().min(1),
   total: z.number().int().min(0),
   totalPages: z.number().int().min(1),
+  availableRange: auditRangeSchema.nullable(),
 });
 export type AuditPage = z.infer<typeof auditPageSchema>;
 

@@ -76,12 +76,7 @@ function dateRange(from?: string, to?: string) {
   return result;
 }
 
-function auditFilters(
-  category?: string,
-  portfolio?: string,
-  from?: string,
-  to?: string,
-): Prisma.AuditEventWhereInput[] {
+function auditScopeFilters(category?: string, portfolio?: string): Prisma.AuditEventWhereInput[] {
   const filters: Prisma.AuditEventWhereInput[] = [];
   if (category && category !== 'ALL') {
     if (!categories.some((item) => item === category)) throw new BadRequestException();
@@ -91,9 +86,11 @@ function auditFilters(
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(portfolio)) throw new BadRequestException();
     filters.push({ portfolioIds: { has: portfolio } });
   }
-  const dates = dateRange(from, to);
-  if (dates.gte || dates.lte) filters.push({ createdAt: dates });
   return filters;
+}
+
+function utcDate(date: Date) {
+  return date.toISOString().slice(0, 10);
 }
 
 async function auditPage(db: Database, ownerId: string, query: Record<string, unknown>) {
@@ -101,18 +98,19 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
     typeof query.page === 'string' ? query.page : undefined,
     typeof query.limit === 'string' ? query.limit : undefined,
   );
-  const where: Prisma.AuditEventWhereInput = {
-    AND: [
-      { OR: [{ actorId: ownerId }, { targetUserId: ownerId }] },
-      ...auditFilters(
-        typeof query.category === 'string' ? query.category : undefined,
-        typeof query.portfolio === 'string' ? query.portfolio : undefined,
-        typeof query.from === 'string' ? query.from : undefined,
-        typeof query.to === 'string' ? query.to : undefined,
-      ),
-    ],
+  const category = typeof query.category === 'string' ? query.category : undefined;
+  const portfolio = typeof query.portfolio === 'string' ? query.portfolio : undefined;
+  const dates = dateRange(
+    typeof query.from === 'string' ? query.from : undefined,
+    typeof query.to === 'string' ? query.to : undefined,
+  );
+  const scopeWhere: Prisma.AuditEventWhereInput = {
+    AND: [{ OR: [{ actorId: ownerId }, { targetUserId: ownerId }] }, ...auditScopeFilters(category, portfolio)],
   };
-  const [total, events] = await Promise.all([
+  const where: Prisma.AuditEventWhereInput = {
+    AND: [scopeWhere, ...(dates.gte || dates.lte ? [{ createdAt: dates }] : [])],
+  };
+  const [total, events, bounds] = await Promise.all([
     db.auditEvent.count({ where }),
     db.auditEvent.findMany({
       where,
@@ -120,13 +118,23 @@ async function auditPage(db: Database, ownerId: string, query: Record<string, un
       skip: (page - 1) * limit,
       take: limit,
     }),
+    db.auditEvent.aggregate({
+      where: scopeWhere,
+      _min: { createdAt: true },
+      _max: { createdAt: true },
+    }),
   ]);
+  const availableRange =
+    bounds._min.createdAt && bounds._max.createdAt
+      ? { from: utcDate(bounds._min.createdAt), to: utcDate(bounds._max.createdAt) }
+      : null;
   return {
     events: events.map(auditView),
     page,
     limit,
     total,
     totalPages: Math.max(1, Math.ceil(total / limit)),
+    availableRange,
   };
 }
 

@@ -558,6 +558,7 @@ export function PeriodPicker({
   maxMonths,
   allowAllTime,
   allTime,
+  allTimeSelected,
   className = '',
 }: {
   value: PeriodRange;
@@ -569,6 +570,7 @@ export function PeriodPicker({
   maxMonths?: number | undefined;
   allowAllTime?: boolean | undefined;
   allTime?: PeriodRange | null | undefined;
+  allTimeSelected?: boolean | undefined;
   className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -579,7 +581,7 @@ export function PeriodPicker({
   const [viewMonth, setViewMonth] = useState(() => value.from.slice(0, 7));
   const [cleared, setCleared] = useState(false);
   const labelText = ariaLabel ?? ru.period;
-  const display = formatPeriod(value);
+  const display = allowAllTime && allTimeSelected ? ru.presetAllTime : formatPeriod(value);
   const resetView = (range: PeriodRange) => {
     setViewYear(Number(range.from.slice(0, 4)));
     setViewMonth(range.from.slice(0, 7));
@@ -614,6 +616,15 @@ export function PeriodPicker({
           <button
             type="button"
             className="plain picker-all-time"
+            aria-pressed={
+              allTimeSelected &&
+              allTime &&
+              draft.mode === 'dates' &&
+              draft.from === allTime.from &&
+              draft.to === allTime.to
+                ? true
+                : undefined
+            }
             onClick={() => {
               const next: PeriodRange = { mode: 'dates', from: allTime.from, to: allTime.to };
               setDraft(next);
@@ -659,7 +670,10 @@ export function PeriodPicker({
           aria-expanded={open}
           aria-label={`${labelText}: ${display}`}
           onClick={() => {
-            const next: PeriodRange = { mode: value.mode, from: value.from, to: value.to };
+            const next: PeriodRange =
+              allowAllTime && allTimeSelected && allTime
+                ? { mode: 'dates', from: allTime.from, to: allTime.to }
+                : { mode: value.mode, from: value.from, to: value.to };
             setDraft(next);
             setSelecting(false);
             setHoverValue(null);

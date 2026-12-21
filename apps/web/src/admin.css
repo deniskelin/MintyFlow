@@ -129,6 +129,23 @@
 .admin-filters select {
   margin-top: 4px;
 }
+.admin-period {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--text-small);
+}
+.admin-period .period-field,
+.admin-period .period-control,
+.admin-period .period-trigger {
+  width: 100%;
+}
+.admin-period .period-trigger {
+  margin-top: 4px;
+  justify-content: flex-start;
+}
 .admin-filter-buttons {
   display: flex;
   gap: 8px;
@@ -137,6 +154,10 @@
 }
 .admin-filter-buttons .plain {
   margin: 0;
+}
+.admin-journal .admin-filter-buttons button {
+  margin: 0;
+  width: auto;
 }
 .admin-table-wrap {
   overflow-x: auto;

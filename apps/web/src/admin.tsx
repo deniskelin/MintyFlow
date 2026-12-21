@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog } from './finance';
 import { formValues, type ResponseSchema } from './api';
 import {
@@ -14,11 +14,21 @@ import {
   type AdminUserRow,
   type AdminUsersPage,
   type AuditEvent,
-  type AuditPage,
   type AuditOwnResponse,
+  type AuditPage,
   type BotState,
   type UserStatus,
 } from './contracts';
+import { PeriodPicker } from './date-picker';
+import {
+  allTimeRange,
+  auditQuery,
+  clampedAuditPage,
+  defaultAuditFilters,
+  periodFromPicker,
+  type AuditFilterState,
+} from './audit-journal';
+import { today } from './timezone';
 import { ru } from './ru';
 import './admin.css';
 
@@ -29,7 +39,6 @@ type FilterState = {
   telegram: string;
   botState: string;
 };
-type AuditFilterState = { category: string; from: string; to: string; portfolio: string };
 
 export function errorMessage(payload: unknown, fallback: string) {
   if (payload && typeof payload === 'object' && 'message' in payload) {
@@ -192,40 +201,50 @@ export function Journal({
   title?: string;
   hint?: string;
 }) {
-  const [filters, setFilters] = useState<AuditFilterState>({ category: '', from: '', to: '', portfolio: '' });
-  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState<AuditFilterState>(defaultAuditFilters);
   const [data, setData] = useState<AuditOwnResponse | AuditPage>();
   const [portfolios, setPortfolios] = useState<{ id: string; name: string; archived: boolean }[]>(
     (providedPortfolios ?? []).map((item) => ({ ...item, archived: false })),
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const requestRef = useRef(0);
 
   useEffect(() => {
     if (providedPortfolios) setPortfolios(providedPortfolios.map((item) => ({ ...item, archived: false })));
   }, [providedPortfolios]);
 
-  async function load(targetPage = page, targetFilters = filters) {
+  async function fetchAudit(targetPage: number, targetFilters: AuditFilterState) {
+    const params = auditQuery(targetFilters, targetPage);
+    if (admin) return auditRequest('/api/admin/users/' + userId + '/audit', auditPageSchema, params);
+    return auditRequest('/api/audit', auditOwnResponseSchema, params);
+  }
+
+  async function load(targetPage = data?.page ?? 1, targetFilters = filters) {
+    const request = ++requestRef.current;
     setBusy(true);
     setError('');
     try {
-      const params = new URLSearchParams({ page: String(targetPage), limit: '50' });
-      if (targetFilters.category) params.set('category', targetFilters.category);
-      if (targetFilters.from) params.set('from', targetFilters.from);
-      if (targetFilters.to) params.set('to', targetFilters.to);
-      if (targetFilters.portfolio) params.set('portfolio', targetFilters.portfolio);
-      if (admin) {
-        setData(await auditRequest('/api/admin/users/' + userId + '/audit', auditPageSchema, params));
-      } else {
-        const result = await auditRequest('/api/audit', auditOwnResponseSchema, params);
-        setData(result);
-        setPortfolios(result.portfolios);
+      let result = await fetchAudit(targetPage, targetFilters);
+      if (request !== requestRef.current) return;
+      const page = clampedAuditPage(targetPage, result.totalPages);
+      if (page !== targetPage) {
+        result = await fetchAudit(page, targetFilters);
+        if (request !== requestRef.current) return;
       }
-      setPage(targetPage);
+      setData(result);
+      if (!admin) setPortfolios((result as AuditOwnResponse).portfolios);
     } catch (e) {
-      setError(e instanceof Error ? e.message : ru.connectionError);
+      if (request !== requestRef.current) return;
+      setError(
+        e instanceof TypeError
+          ? ru.connectionError
+          : e instanceof Error && e.message
+            ? e.message
+            : ru.connectionError,
+      );
     } finally {
-      setBusy(false);
+      if (request === requestRef.current) setBusy(false);
     }
   }
 
@@ -233,24 +252,18 @@ export function Journal({
     void load(1, filters);
   }, [userId, admin]);
 
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = formValues(new FormData(event.currentTarget));
-    const next: AuditFilterState = {
-      category: values.category ?? '',
-      from: values.from ?? '',
-      to: values.to ?? '',
-      portfolio: values.portfolio ?? '',
-    };
+  function updateFilters(next: AuditFilterState) {
     setFilters(next);
     void load(1, next);
   }
 
   function resetFilters() {
-    const next: AuditFilterState = { category: '', from: '', to: '', portfolio: '' };
+    const next = { ...defaultAuditFilters };
     setFilters(next);
     void load(1, next);
   }
+
+  const periodValue = filters.period ?? allTimeRange(data?.availableRange, today());
 
   const actorLabel = (event: AuditEvent) => {
     if (!event.actorId) return ru.adminPanel.actorSystem;
@@ -261,16 +274,19 @@ export function Journal({
   const categoryLabel = (category: string) => labelFrom(categoryEntries, category);
 
   return (
-    <div className="admin-journal">
+    <div className="admin-journal" aria-busy={busy}>
       {title && <h2>{title}</h2>}
       {hint && <p className="tg-hint">{hint}</p>}
-      <form className="admin-filters" onSubmit={apply}>
+      <div className="admin-filters" role="search" aria-label={ru.adminPanel.filters}>
         <label>
           {ru.adminPanel.category}
           <select
             name="category"
             value={filters.category}
-            onChange={(event) => setFilters({ ...filters, category: event.currentTarget.value })}
+            onChange={(event) => {
+              const category = event.currentTarget.value;
+              updateFilters({ ...filters, category });
+            }}
           >
             <option value="">{ru.adminPanel.all}</option>
             {categoryEntries.map(([value, label]) => (
@@ -285,7 +301,10 @@ export function Journal({
           <select
             name="portfolio"
             value={filters.portfolio}
-            onChange={(event) => setFilters({ ...filters, portfolio: event.currentTarget.value })}
+            onChange={(event) => {
+              const portfolio = event.currentTarget.value;
+              updateFilters({ ...filters, portfolio });
+            }}
           >
             <option value="">{ru.adminPanel.allPortfolios}</option>
             {portfolios.map((portfolio) => (
@@ -295,39 +314,52 @@ export function Journal({
             ))}
           </select>
         </label>
-        <label>
-          {ru.adminPanel.periodFrom}
-          <input
-            type="date"
-            name="from"
-            value={filters.from}
-            onChange={(event) => setFilters({ ...filters, from: event.currentTarget.value })}
+        <div className="admin-period">
+          <span>{ru.period}</span>
+          <PeriodPicker
+            value={periodValue}
+            onApply={(next) => updateFilters({ ...filters, period: periodFromPicker(next, data?.availableRange) })}
+            onReset={() => updateFilters({ ...filters, period: null })}
+            canReset={filters.period !== null}
+            ariaLabel={ru.period}
+            allowAllTime
+            allTime={allTimeRange(data?.availableRange, today())}
+            allTimeSelected={filters.period === null}
           />
-        </label>
-        <label>
-          {ru.adminPanel.periodTo}
-          <input
-            type="date"
-            name="to"
-            value={filters.to}
-            onChange={(event) => setFilters({ ...filters, to: event.currentTarget.value })}
-          />
-        </label>
+        </div>
         <div className="admin-filter-buttons">
-          <button className="secondary" disabled={busy}>
-            {ru.adminPanel.apply}
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            aria-busy={busy}
+            aria-label={busy ? ru.adminPanel.refreshing : ru.adminPanel.refresh}
+            onClick={() => void load(data?.page ?? 1, filters)}
+          >
+            {busy ? ru.adminPanel.refreshing : ru.adminPanel.refresh}
           </button>
-          <button type="button" className="plain" disabled={busy} onClick={resetFilters}>
+          <button
+            type="button"
+            className="plain"
+            disabled={busy}
+            aria-label={ru.adminPanel.reset}
+            onClick={resetFilters}
+          >
             {ru.adminPanel.reset}
           </button>
         </div>
-      </form>
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {busy && !data && <p role="status">{ru.wait}</p>}
+      {busy && !data && <p role="status">{ru.adminPanel.journalLoading}</p>}
+      {busy && data && (
+        <p className="visually-hidden" role="status">
+          {ru.adminPanel.refreshing}
+        </p>
+      )}
       {data && (
         <>
           {!data.events.length ? (
@@ -393,7 +425,7 @@ export function Journal({
               type="button"
               className="secondary"
               disabled={busy || data.page <= 1}
-              onClick={() => void load(data.page - 1)}
+              onClick={() => void load(data.page - 1, filters)}
             >
               {ru.adminPanel.prev}
             </button>
@@ -404,7 +436,7 @@ export function Journal({
               type="button"
               className="secondary"
               disabled={busy || data.page >= data.totalPages}
-              onClick={() => void load(data.page + 1)}
+              onClick={() => void load(data.page + 1, filters)}
             >
               {ru.adminPanel.next}
             </button>

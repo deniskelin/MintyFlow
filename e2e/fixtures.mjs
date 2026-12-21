@@ -7,7 +7,7 @@ export const button = (page, name) => page.getByRole('button', { name, exact: tr
 export const fill = (page, name, value) => page.locator('input[name="' + name + '"]').fill(value);
 
 export async function openSettingsSection(page, name) {
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
   const back = page.getByRole('button', { name: 'К разделам', exact: true });
   if (await back.isVisible()) await back.click();

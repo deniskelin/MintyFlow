@@ -12,7 +12,7 @@ import {
   test,
 } from './fixtures.mjs';
 
-async function setup({ user, portfolio, page, context }, payment = false) {
+async function setup({ user, portfolio, page, context, invited = false }, payment = false) {
   const loan = await addAccount(user.api, portfolio.id, { name: 'Заём', base: 'LOAN', balance: '-1200' });
   const path = '/api/portfolios/' + portfolio.id + '/loans/' + loan.id;
   const sourceId = portfolio.account('Зарплатный').id;
@@ -53,7 +53,14 @@ async function setup({ user, portfolio, page, context }, payment = false) {
   const pin = '012345';
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  if (invited) {
+    const welcome = page.getByRole('region', { name: 'Вас пригласили в портфель' });
+    await expect(welcome).toContainText('Управляющий');
+    await button(welcome, 'Открыть портфель').click();
+    await expect(welcome).toHaveCount(0);
+  } else {
+    await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  }
   await openSettingsSection(page, 'Устройства и PIN');
   await button(page, 'Настроить PIN').click();
   await fill(page, 'name', 'Офлайн-тест');
@@ -243,7 +250,10 @@ test('loss of write access removes the payment and tells the user to reconcile',
     });
     await context.clearCookies();
     await context.addCookies((await manager.storageState()).cookies);
-    const { path } = await setup({ page, user: { api: user.api, password }, portfolio, context }, true);
+    const { path } = await setup(
+      { page, user: { api: user.api, password }, portfolio, context, invited: true },
+      true,
+    );
     await pay(page);
     await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/members/' + registered.user.id, {
       action: 'VIEWER',

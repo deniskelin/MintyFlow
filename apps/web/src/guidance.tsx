@@ -145,7 +145,7 @@ export function ContextHint({
     }
   }
   return (
-    <aside className="sheet intro-card">
+    <div role="note" className="sheet intro-card">
       {ru.hints[hint]}
       <button className="secondary" onClick={() => show(false)}>
         {ru.hints.dismiss}
@@ -154,6 +154,6 @@ export function ContextHint({
         {ru.hints.disable}
       </button>
       {failed && <p role="alert">{ru.connectionError}</p>}
-    </aside>
+    </div>
   );
 }

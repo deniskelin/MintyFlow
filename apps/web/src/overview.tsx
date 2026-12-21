@@ -11,6 +11,7 @@ import { DatePicker } from './date-picker';
 import type { PeriodRange } from './period';
 
 export function Overview({
+  hint,
   analytics,
   home,
   go,
@@ -23,6 +24,7 @@ export function Overview({
   applyWorkingPeriod,
   resetWorkingPeriod,
 }: {
+  hint: React.ReactNode;
   analytics: boolean;
   home: HomeProps['home'];
   go: HomeProps['go'];
@@ -54,6 +56,7 @@ export function Overview({
   }
   return (
     <div>
+      {hint}
       <section className="sheet home-title">
         <div className="line">
           <h1>{analytics ? ru.analytics : ru.home}</h1>

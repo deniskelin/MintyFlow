@@ -703,6 +703,7 @@ export function PortfolioNavigation({
   );
 }
 export function Journal({
+  hint,
   viewerId,
   page,
   changePage,
@@ -718,6 +719,7 @@ export function Journal({
   applyPeriod,
   resetPeriod,
 }: {
+  hint: React.ReactNode;
   data: Data;
   viewerId: string;
   page: 'operations' | 'forecast';
@@ -839,6 +841,7 @@ export function Journal({
           bin={bin}
         />
         <section className="ledger">
+          {!forecast && hint}
           <div className="line">
             <div>
               <h1>{forecast ? ru.forecast : ru.operations}</h1>
@@ -847,7 +850,7 @@ export function Journal({
             </div>
             {newButton}
           </div>
-          {single && <CalendarNotice key={single.id} item={single} reload={reload} />}
+          {single && <CalendarNotice key={'calendar-' + single.id} item={single} reload={reload} />}
           {forecast ? (
             <Forecast
               key={single?.id ?? 'all'}
@@ -1016,6 +1019,7 @@ export function Journal({
               )}
             </>
           )}
+          {forecast && hint}
         </section>
       </div>
       {single && tools === 'series' && (

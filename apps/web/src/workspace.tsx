@@ -123,6 +123,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
 }
 
 function Details({
+  hint,
   item,
   edit,
   reload,
@@ -130,6 +131,7 @@ function Details({
   date,
   changeDate,
 }: {
+  hint: React.ReactNode;
   item: Portfolio;
   edit: (editor: Editor) => void;
   reload: () => void;
@@ -157,6 +159,7 @@ function Details({
     );
   return (
     <section className="detail">
+      {hint}
       <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
@@ -419,6 +422,14 @@ function WorkspaceContent({
     current === welcomeId;
   const topic = journal ?? (current === 'analytics' ? current : 'accounts');
   const overview = current === 'analytics' || current === 'overview' || (!current && data.portfolios.length > 1);
+  const hint = !offline &&
+    !invite &&
+    selected &&
+    !selected.archived &&
+    (journal || current !== 'overview') &&
+    !invited && (
+      <ContextHint key={topic} hint={topic} seen={data.seenHints ?? []} local={localHints} reload={reload} />
+    );
   const bin = <Bin trash={data.trash} reload={reload} />;
   function visit(target: Destination, id: string) {
     if (target === 'security' || target === 'telegram') {
@@ -450,9 +461,6 @@ function WorkspaceContent({
       {!offline && !invite && invited && (
         <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />
       )}
-      {!offline && !invite && selected && !selected.archived && (journal || current !== 'overview') && !invited && (
-        <ContextHint key={topic} hint={topic} seen={data.seenHints ?? []} local={localHints} reload={reload} />
-      )}
       {!offline && !invite && (
         <Introduction
           data={data}
@@ -468,6 +476,7 @@ function WorkspaceContent({
       )}
       {selected && journal ? (
         <Journal
+          hint={hint}
           key={journalKey}
           viewerId={viewerId}
           page={journal}
@@ -503,6 +512,7 @@ function WorkspaceContent({
           />
           {overview ? (
             <Overview
+              hint={hint}
               analytics={current === 'analytics'}
               home={home}
               go={(target) => {
@@ -520,6 +530,7 @@ function WorkspaceContent({
             />
           ) : (
             <Details
+              hint={hint}
               key={selected.id + selected.role + selected.archived}
               item={selected}
               edit={edit}

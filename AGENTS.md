@@ -8,6 +8,10 @@
 
 Запускайте сессию агента из корня репозитория или worktree, чтобы `AGENTS.md` и `docs/agents/*` читались автоматически; проверьте `git rev-parse --show-toplevel`. Размещайте worktree в `.worktrees/<название-задачи>` (каталог игнорируется Git) или вне репозитория, например в соседнем каталоге. После слияния Pull Request удалите временную worktree и ветку. Особенности Windows Git и разбор сбоев — в [диагностике](docs/agents/diagnostics.md#windows-git-и-worktree).
 
+### Оркестрация в Orca
+
+Если сессия запущена под управлением Orca (`ORCA_CLI_COMMAND` / `ORCA_TERMINAL_HANDLE`) и нужны параллельные дочерние агенты, запускайте их через **Orca orchestration** (`orca orchestration worker-start --environment local ...`), а не через встроенный `subagent` харнесса. Встроенные сабагенты не видны Orca как дочерние воркеры: у них нет статуса, `dispatch_id` и `worker_done`. Подробная инструкция и команды — в [docs/agents/orchestration.md](docs/agents/orchestration.md).
+
 ### Навигация
 
 - Разработка, соглашения, локальные команды и TDD: [docs/development.md](docs/development.md).

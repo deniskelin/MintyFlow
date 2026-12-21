@@ -143,6 +143,7 @@ export const portfolioSelection = () =>
       select: {
         userId: true,
         role: true,
+        welcomePending: true,
         user: { select: { email: true, telegramAccount: { select: { username: true } } } },
       },
     },
@@ -411,6 +412,10 @@ export class PortfoliosController {
       coreEnvelopes(active.flatMap((p) => p.envelopes)),
     );
     return {
+      welcomeId: portfolios.find(
+        (p) => !p.archived && p.members.some((m) => m.userId === user.id && m.welcomePending),
+      )?.id,
+      seenHints: user.seenHints,
       intro: readIntro(
         user.intro,
         portfolios.filter(

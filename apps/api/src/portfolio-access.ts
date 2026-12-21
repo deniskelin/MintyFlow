@@ -62,7 +62,7 @@ export async function join(tx: Tx, userId: string, token: string) {
     (await tx.membership.findUnique({ where: { portfolioId_userId: { portfolioId, userId } } }))
   )
     throw new ConflictException();
-  await tx.membership.create({ data: { portfolioId, userId, role } });
+  await tx.membership.create({ data: { portfolioId, userId, role, welcomePending: true } });
   await tx.user.update({ where: { id: userId }, data: { onboarded: true } });
   return { portfolioId };
 }

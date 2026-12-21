@@ -54,6 +54,7 @@ model User {
   reset        PasswordReset?
   preferences Json?
   preferencesRevision Int @default(0)
+  seenHints    String[]  @default([])
   intro        Json      @default("{}")
   onboarded    Boolean   @default(false)
   owned        Portfolio[]
@@ -340,6 +341,7 @@ model Membership {
   userId      String     @db.Uuid
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   role        MemberRole
+  welcomePending Boolean @default(false)
 
   @@id([portfolioId, userId])
   @@index([userId])

@@ -703,7 +703,8 @@ export function PortfolioNavigation({
 }
 export function Journal({
   viewerId,
-  initialPage,
+  page,
+  changePage,
   jump,
   data,
   initial,
@@ -718,7 +719,8 @@ export function Journal({
 }: {
   data: Data;
   viewerId: string;
-  initialPage: 'operations' | 'forecast';
+  page: 'operations' | 'forecast';
+  changePage: (page: 'operations' | 'forecast') => void;
   jump?: { date: string; entry?: Entry } | undefined;
   initial: string;
   date: string;
@@ -732,7 +734,7 @@ export function Journal({
 }) {
   const [id, select] = useState(initial);
   const [hideLoanPlans, hideLoans] = useState(false);
-  const [forecast, setForecast] = useState(initialPage === 'forecast');
+  const forecast = page === 'forecast';
   const journalDefault = singleMonth(date);
   const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
     jump?.date ? singleMonth(jump.date) : journalDefault,
@@ -820,9 +822,9 @@ export function Journal({
             analytics: () => exit('analytics'),
             overview: () => exit('overview'),
             accounts: () => exit(single?.id ?? scope[0]?.id ?? ''),
-            forecast: () => setForecast(true),
+            forecast: () => changePage('forecast'),
             operations: () => {
-              setForecast(false);
+              changePage('operations');
               choose('all');
               search('');
             },

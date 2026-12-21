@@ -1,4 +1,4 @@
-import { goToSection, button, expect, seedSalaryHistory, test } from './fixtures.mjs';
+import { apiPost, goToSection, button, expect, seedSalaryHistory, test } from './fixtures.mjs';
 
 // Keep the visible part of the email stable while each registration stays unique.
 test.use({ userPrefix: 'user-12345678' });
@@ -154,6 +154,8 @@ for (const viewport of viewports) {
 
     test(`visual screens ${viewport.name} ${theme}`, async ({ page, user, portfolio }) => {
       expect(portfolio.account('Зарплатный')).toBeTruthy();
+      // Эталоны рабочих экранов сняты без разовых подсказок первого посещения.
+      await apiPost(user.api, '/api/portfolios/intro', { action: 'hint', hint: 'disabled' });
       await seedSalaryHistory(user.api, portfolio);
       const screens = [
         {

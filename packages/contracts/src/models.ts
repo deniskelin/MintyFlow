@@ -547,7 +547,11 @@ export const introSchema = z.object({
   family: z.boolean(),
 });
 export type Intro = z.infer<typeof introSchema>;
+const hintSchema = z.enum(['accounts', 'operations', 'forecast', 'analytics', 'disabled']);
+export type Hint = z.infer<typeof hintSchema>;
 export const introInputSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('welcome'), id: idSchema }),
+  z.object({ action: z.literal('hint'), hint: hintSchema }),
   z.object({ revision, action: z.enum(['start', 'later', 'skip', 'next', 'finish', 'hide']) }),
   z.object({ revision, action: z.literal('goals'), goals: interests }),
   z.object({ revision, action: z.literal('portfolio'), id: idSchema.optional(), family: z.boolean() }),
@@ -567,6 +571,8 @@ export function introStep(state: Intro) {
 }
 
 export const workspaceDataSchema = z.object({
+  welcomeId: idSchema.optional(),
+  seenHints: z.array(hintSchema).optional(),
   intro: introSchema.optional(),
   onboarded: z.boolean(),
   trash: z.array(z.object({ id: idSchema, name: z.string(), purgeAt: isoDateTimeSchema })),

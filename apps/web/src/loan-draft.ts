@@ -1,5 +1,5 @@
 import { loanInputRu as copy } from './loan-input-ru';
-import { loanSchedule, parseDateOnly, parseKopeks, type DateOnly } from '@mintyflow/core';
+import { loanSchedule, parseDateOnly, parseKopeks, type LoanContract, type DateOnly } from '@mintyflow/core';
 import {
   loanDraftSchema,
   loanTemplateSchema,
@@ -104,7 +104,39 @@ export function totals(rows: PaymentRow[]) {
   return { principal, interest, fee, total: principal + interest + fee };
 }
 
-export function reviewDraft(draft: LoanDraft, debt: string, opening: string, source = ''): Review {
+export function draftContract(
+  terms: LoanDraft,
+  principal: ReturnType<typeof parseKopeks>,
+  start = day(terms.start),
+  firstDue = day(terms.firstDue),
+) {
+  const rates = terms.rates
+    .split(/\r?\n/)
+    .filter((s) => s.trim())
+    .map((line, i) => {
+      const [from, value, ...rest] = line.trim().split(/[;\t]/);
+      if (!from || !value || rest.length) throw Error(copy.rateChange + (i + 1) + copy.rateHint);
+      return { from: day(from.trim()), annual: rate(value) };
+    });
+  const months = Number(terms.months);
+  if (terms.method !== 'BULLET' && (!Number.isInteger(months) || months < 1 || months > 1200))
+    throw Error(copy.invalidMonths);
+  const contract: LoanContract = {
+    principal,
+    start,
+    annual: rate(terms.annual || '0'),
+    rates,
+    basis: terms.basis === 'ACTUAL' ? 'ACTUAL' : (Number(terms.basis) as 360 | 365),
+    rounding: terms.rounding,
+    weekend: terms.weekend,
+    ...(terms.method === 'BULLET'
+      ? { method: 'BULLET', maturity: firstDue }
+      : { method: terms.method, firstDue, months }),
+  };
+  return { contract, rates };
+}
+
+export function reviewDraft(draft: LoanDraft, debt: string | undefined, opening: string, source = ''): Review {
   const terms = { ...draft };
   const report: Review = { rows: [], errors: [], warnings: [], terms };
   const { errors, warnings } = report;
@@ -114,6 +146,7 @@ export function reviewDraft(draft: LoanDraft, debt: string, opening: string, sou
     terms.original = '';
   }
   try {
+    debt ??= kopecks(terms.amount);
     const principal = parseKopeks(debt);
     if (principal <= 0n || kopecks(terms.amount) !== debt) throw Error(copy.mismatch);
     if (terms.mode === 'import') {
@@ -133,29 +166,8 @@ export function reviewDraft(draft: LoanDraft, debt: string, opening: string, sou
       if (BigInt(kopecks(terms.original)) - totals(history).principal !== principal)
         errors.push(copy.historyMismatch);
     }
-    const rates = terms.rates
-      .split(/\r?\n/)
-      .filter((s) => s.trim())
-      .map((line, i) => {
-        const [from, value, ...rest] = line.trim().split(/[;\t]/);
-        if (!from || !value || rest.length) throw Error(copy.rateChange + (i + 1) + copy.rateHint);
-        return { from: day(from.trim()), annual: rate(value) };
-      });
-    const months = Number(terms.months);
-    if (terms.method !== 'BULLET' && (!Number.isInteger(months) || months < 1 || months > 1200))
-      throw Error(copy.invalidMonths);
-    const periods = loanSchedule({
-      principal,
-      start,
-      annual: rate(terms.annual || '0'),
-      rates,
-      basis: terms.basis === 'ACTUAL' ? 'ACTUAL' : (Number(terms.basis) as 360 | 365),
-      rounding: terms.rounding,
-      weekend: terms.weekend,
-      ...(terms.method === 'BULLET'
-        ? { method: 'BULLET', maturity: firstDue }
-        : { method: terms.method, firstDue, months }),
-    });
+    const { contract, rates } = draftContract(terms, principal, start, firstDue);
+    const periods = loanSchedule(contract);
     if (rates.some((r) => r.from >= periods[periods.length - 1]!.scheduled)) errors.push(copy.lateRate);
     if (!terms.annual) warnings.push(copy.unknownRate);
     if (!terms.payment) warnings.push(copy.estimatePayment);

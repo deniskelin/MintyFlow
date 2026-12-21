@@ -1,7 +1,7 @@
 import { loanPaymentRu as pay } from './loan-payment-ru';
 import { loanInputRu as copy } from './loan-input-ru';
 import { useState, type FormEvent } from 'react';
-import type { LoanDraft } from '@mintyflow/contracts';
+import { loanDraftSchema, type LoanDraft } from '@mintyflow/contracts';
 import type { Portfolio } from './workspace';
 import { Dialog, rubles } from './finance';
 import { DatePicker } from './date-picker';
@@ -15,6 +15,7 @@ type Props = {
   item: Portfolio;
   loan: Portfolio['accounts'][number];
   date: string;
+  local?: boolean;
   onSchedule: (rows: PaymentRow[], terms?: unknown) => void;
   close: () => void;
   terms?: unknown;
@@ -141,14 +142,17 @@ export function Summary({ review }: { review: Pick<Review, 'rows' | 'warnings' |
   );
 }
 
-export function LoanInput({ loan, date, terms, close, onSchedule, item }: Props) {
+export function LoanInput({ loan, date, terms, close, onSchedule, item, local }: Props) {
   const debt = String(-BigInt(loan.balance));
-  const [draft, setDraft] = useState(() => initialDraft(debt, date, terms));
+  const [draft, setDraft] = useState(() => {
+    const draft = (local && loanDraftSchema.safeParse(terms).data) || initialDraft(debt, date, terms);
+    return local && draft.mode === 'import' ? { ...draft, mode: 'quick' as const } : draft;
+  });
   const [source, setSource] = useState('');
   const [review, setReview] = useState<Review>();
   const [reading, wait] = useState(false);
   const [fileError, fail] = useState('');
-  const canEdit = item.role !== 'VIEWER' && !item.archived && !loan.archivedOn && BigInt(debt) > 0n;
+  const canEdit = local || (item.role !== 'VIEWER' && !item.archived && !loan.archivedOn && BigInt(debt) > 0n);
   function update(next: Partial<LoanDraft>) {
     setReview(undefined);
     setDraft({ ...draft, ...next });
@@ -156,7 +160,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item }: Props)
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!canEdit || reading) return;
-    setReview(reviewDraft(draft, debt, loan.opening, source));
+    setReview(reviewDraft(draft, local ? undefined : debt, loan.opening, source));
   }
   const field = (key: 'payment' | 'annual' | 'amount' | 'months' | 'original', label: string) => (
     <label>
@@ -217,7 +221,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item }: Props)
           {list('mode', copy.mode, {
             quick: copy.quick,
             detail: copy.detail,
-            import: copy.bank,
+            ...(!local ? { import: copy.bank } : {}),
           })}
           {field('amount', copy.balance)}
           {draft.mode === 'import' ? (
@@ -305,7 +309,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item }: Props)
                 </label>
                 <small>{copy.changeHint}</small>
               </FormSection>
-              <Templates draft={draft} apply={update} />
+              {!local && <Templates draft={draft} apply={update} />}
             </>
           )}
           <FormSection title={pay.conditions}>
@@ -346,7 +350,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item }: Props)
           {review && (
             <>
               <Summary review={review} />
-              {!review.errors.length && (
+              {!local && !review.errors.length && (
                 <button type="button" onClick={() => onSchedule(review.rows, review.terms)}>
                   {copy.preview}
                 </button>

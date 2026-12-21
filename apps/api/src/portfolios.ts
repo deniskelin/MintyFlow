@@ -14,6 +14,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { storedRows } from './loan-projection.js';
 import { readIntro, updateIntro } from './intro.js';
 import { loanDraftSchema, type IntroInput } from '@mintyflow/contracts';
 import type { Response } from 'express';
@@ -304,6 +305,7 @@ function offlineOperation(operation: OfflineOperation) {
     kind: operation.kind,
     group: operation.group,
     transfer: operation.transfer,
+    loanPenalty: operation.loanPenalty,
     detached: operation.detached,
     cancelled: operation.cancelled,
     sourceId: operation.sourceId,
@@ -447,7 +449,7 @@ export class PortfoliosController {
   ) {
     const { user } = await this.access.requireTrusted(cookie);
     const serverToday = planningDay();
-    const { portfolios, trash, reports } = await this.db.$transaction(
+    const { portfolios, trash, reports, plans } = await this.db.$transaction(
       async (tx) => {
         const [portfolios, trash] = await Promise.all([
           tx.portfolio.findMany({
@@ -461,9 +463,19 @@ export class PortfoliosController {
             orderBy: { purgeAt: 'asc' },
           }),
         ]);
-        return { portfolios, trash, reports: await CreditReport.reports(tx, user.id) };
+        const plans = await tx.loanPlan.findMany({
+          where: { account: { type: { portfolioId: { in: portfolios.map((p) => p.id) } } } },
+          select: { accountId: true, revision: true, terms: true, sourceId: true, rows: true },
+        });
+        return { portfolios, trash, plans, reports: await CreditReport.reports(tx, user.id) };
       },
       { isolationLevel: 'RepeatableRead', timeout: 20000 },
+    );
+    const byAccount = new Map(
+      plans.map(({ accountId, revision, sourceId, terms, rows }) => [
+        accountId,
+        { revision, sourceId, terms: loanDraftSchema.safeParse(terms).data ?? {}, rows: storedRows.parse(rows) },
+      ]),
     );
     const selected = new Set(user.selection);
     const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
@@ -481,9 +493,13 @@ export class PortfoliosController {
         delete meta.rows;
         delete meta.totals;
         delete meta.cancelledTransfers;
+        const loanPlans = row.types.flatMap((type) =>
+          type.accounts.filter(({ id }) => byAccount.has(id)).map(({ id }) => [id, byAccount.get(id)] as const),
+        );
         return {
           ...meta,
           types: row.types.map(offlineType),
+          loanPlans: Object.fromEntries(loanPlans),
           operations: row.operations.map(offlineOperation),
           credits: reports.filter((report) =>
             row.types.some((type) => type.accounts.some((account) => account.id === report.id)),

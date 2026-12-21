@@ -20,19 +20,26 @@ import {
   type TrustDeviceInput,
   type UnlockInput,
 } from '@mintyflow/contracts';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { audit, clientOf } from './audit.js';
 import {
   Access,
   AuthGuard,
+  clearedDeviceTrust,
+  clientCookie,
+  clientCookieOptions,
   cookieName,
   cookieOptions,
   cookieToken,
+  clientTokenFor,
+  deviceClientData,
   deviceCookie,
-  issueDevice,
+  issueTrusted,
   newSession,
+  newToken,
   publicFields,
+  publicUser,
   sessionHash,
   tokenHash,
 } from './access.js';
@@ -54,8 +61,6 @@ function pinInput(body: { pin?: string }, id: string) {
     .digest('hex');
 }
 
-const state = { user: { select: publicFields }, expiresAt: true, trustedUntil: true, idleMinutes: true };
-
 @Controller('api/auth/devices')
 @UseGuards(AuthGuard)
 export class DevicesController {
@@ -65,15 +70,57 @@ export class DevicesController {
   ) {}
 
   @Get()
-  async list(@Headers('cookie') cookie: string) {
-    const current = await this.access.require(cookie);
+  async list(@Headers('cookie') cookie: string, @Req() req: Request) {
+    const current = await this.access.require(cookie, clientOf(req));
     const now = new Date();
-    const devices = await this.db.session.findMany({
-      where: { userId: current.userId, OR: [{ expiresAt: { gt: now } }, { trustedUntil: { gt: now } }] },
-      select: { id: true, deviceName: true, createdAt: true, trustedUntil: true, expiresAt: true },
-      orderBy: { createdAt: 'desc' },
+    const rows = await this.db.device.findMany({
+      where: { userId: current.userId, forgottenAt: null },
+      select: {
+        id: true,
+        name: true,
+        platform: true,
+        browser: true,
+        lastIp: true,
+        lastSeenAt: true,
+        createdAt: true,
+        trustedUntil: true,
+        idleMinutes: true,
+        pinHash: true,
+        sessions: {
+          where: { expiresAt: { gt: now } },
+          orderBy: { expiresAt: 'desc' },
+          take: 1,
+          select: { expiresAt: true },
+        },
+      },
+      orderBy: [{ lastSeenAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
     });
-    return { current: current.id, devices, totp: !!current.user.totpSecret };
+    const devices = rows.map((device) => {
+      const active = device.sessions[0];
+      const online = !!active;
+      const hasPin = !!device.pinHash;
+      const trusted = !!device.trustedUntil && device.trustedUntil > now;
+      const status = online ? ('online' as const) : trusted && hasPin ? ('locked' as const) : ('offline' as const);
+      return {
+        id: device.id,
+        name: device.name,
+        deviceName: device.name,
+        platform: device.platform,
+        browser: device.browser,
+        ip: device.lastIp,
+        lastSeenAt: device.lastSeenAt,
+        createdAt: device.createdAt,
+        trustedUntil: device.trustedUntil,
+        idleMinutes: device.idleMinutes,
+        isCurrent: device.id === current.deviceId,
+        status,
+        online,
+        hasPin,
+        trusted,
+        expiresAt: active?.expiresAt ?? null,
+      };
+    });
+    return { current: current.deviceId, devices, totp: !!current.user.totpSecret };
   }
 
   @Post('trust')
@@ -88,72 +135,89 @@ export class DevicesController {
     if (!name || name.length > 64 || name.includes('\0')) throw new BadRequestException();
     const days = body.days ?? DEFAULT_TRUST_DAYS;
     const idleMinutes = body.idleMinutes ?? DEFAULT_DEVICE_IDLE_MINUTES;
-    const current = await this.access.confirm(cookie, body);
-    const pinHash = await hashPassword(pinInput(body, current.id));
+    const clientInfo = clientOf(req);
+    const current = await this.access.confirm(cookie, body, clientInfo);
+    const device = current.device;
+    const pinHash = await hashPassword(pinInput(body, device.id));
     const trustedUntil = new Date(Date.now() + days * 86400000);
     const session = newSession(idleMinutes, trustedUntil);
-    const device = randomBytes(32).toString('base64url');
+    const trustedToken = newToken();
+    const clientToken = clientTokenFor(cookie, device);
+    const now = new Date();
     const result = await this.db.$transaction(async (tx) => {
-      const updated = await tx.session.update({
-        where: { tokenHash: current.tokenHash, expiresAt: { gt: new Date() } },
+      await tx.session.update({
+        where: { id: current.id },
+        data: { ...session.data },
+      });
+      const updated = await tx.device.update({
+        where: { id: device.id },
         data: {
-          ...session.data,
-          deviceHash: tokenHash(device),
-          deviceIssuedAt: new Date(),
-          deviceName: name,
           pinHash,
           pinFailures: 0,
-          trustedUntil,
+          name,
           idleMinutes,
+          trustedUntil,
+          trustedHash: tokenHash(trustedToken),
+          trustedIssuedAt: now,
+          ...(clientToken.changed ? { clientHash: tokenHash(clientToken.token) } : {}),
+          ...deviceClientData(clientInfo),
+          lastSeenAt: now,
         },
-        select: state,
+        select: { user: { select: publicFields } },
       });
       await audit(tx, {
         actorId: current.userId,
         targetUserId: current.userId,
         category: 'security',
         action: 'security.device.trust',
-        entityId: current.id,
+        entityId: device.id,
         metadata: { deviceName: name, days, idleMinutes },
-        client: clientOf(req),
+        client: clientInfo,
       });
       return updated;
     });
-    issueDevice(res, session, device, trustedUntil);
-    return result;
+    issueTrusted(res, session, trustedToken, trustedUntil, clientToken.token);
+    return {
+      user: publicUser(result.user),
+      expiresAt: session.data.expiresAt,
+      trustedUntil,
+      idleMinutes,
+    };
   }
 
   @Post('offline')
   @HttpCode(200)
-  async offline(@Headers('cookie') cookie: string, @Body() body: UnlockInput & ConfirmBody) {
-    const current = await this.access.requireTrusted(cookie);
-    this.access.limitOffline('offline:' + current.id);
+  async offline(@Headers('cookie') cookie: string, @Body() body: UnlockInput & ConfirmBody, @Req() req: Request) {
+    const clientInfo = clientOf(req);
+    const current = await this.access.requireTrusted(cookie, clientInfo);
+    const device = current.device;
+    this.access.limitOffline('offline:' + device.id);
     if (current.user.passwordHash) await this.access.verify(current.user, body);
-    if (!current.pinHash) throw new UnauthorizedException();
-    if (!(await verifyPassword(pinInput(body, current.id), current.pinHash)))
+    if (!device.pinHash) throw new UnauthorizedException();
+    if (!(await verifyPassword(pinInput(body, device.id), device.pinHash)))
       throw new UnauthorizedException({ code: 'pin' });
+    await this.access.touchDevice(device, clientInfo, true);
     return {
-      trustedUntil: current.trustedUntil!.toISOString(),
-      idleMinutes: current.idleMinutes,
+      trustedUntil: device.trustedUntil!.toISOString(),
+      idleMinutes: device.idleMinutes,
     };
   }
 
   @Post('lock')
   @HttpCode(204)
   async lock(@Headers('cookie') cookie: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const current = await this.access.require(cookie);
-    if (!current.trustedUntil) throw new BadRequestException();
+    const clientInfo = clientOf(req);
+    const current = await this.access.require(cookie, clientInfo);
+    if (!current.device.trustedUntil) throw new BadRequestException();
     await this.db.$transaction(async (tx) => {
-      await tx.session.updateMany({
-        where: { tokenHash: current.tokenHash },
-        data: { expiresAt: new Date(), tokenHash: newSession().data.tokenHash },
-      });
+      await tx.session.deleteMany({ where: { deviceId: current.deviceId } });
       await audit(tx, {
         actorId: current.userId,
         targetUserId: current.userId,
         category: 'security',
         action: 'security.device.lock',
-        client: clientOf(req),
+        entityId: current.deviceId,
+        client: clientInfo,
       });
     });
     res.clearCookie(cookieName, cookieOptions);
@@ -169,88 +233,148 @@ export class DevicesController {
   ) {
     const hash = sessionHash(cookie, deviceCookie);
     if (!hash) throw new UnauthorizedException();
+    const clientInfo = clientOf(req);
     // Сериализуем попытки на одном устройстве. Ошибку возвращаем после фиксации счётчика.
     const result = await this.db.$transaction(async (tx) => {
       const [row] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Session" WHERE "deviceHash" = ${hash} FOR UPDATE
+        SELECT id FROM "Device" WHERE "trustedHash" = ${hash} FOR UPDATE
       `;
       if (!row) return null;
-      const current = await tx.session.findUnique({ where: { id: row.id } });
-      if (!current?.trustedUntil || current.trustedUntil <= new Date() || !current.pinHash) return null;
-      if (!(await verifyPassword(pinInput(body, row.id), current.pinHash))) {
-        const remaining = 4 - current.pinFailures;
-        if (remaining <= 0) await tx.session.delete({ where: { id: row.id } });
-        else await tx.session.update({ where: { id: row.id }, data: { pinFailures: { increment: 1 } } });
+      const device = await tx.device.findUnique({ where: { id: row.id } });
+      if (
+        !device ||
+        device.forgottenAt ||
+        !device.trustedUntil ||
+        device.trustedUntil <= new Date() ||
+        !device.pinHash
+      )
+        return null;
+      if (!(await verifyPassword(pinInput(body, device.id), device.pinHash))) {
+        const remaining = 4 - device.pinFailures;
+        if (remaining <= 0) {
+          await tx.session.deleteMany({ where: { deviceId: device.id } });
+          await tx.device.update({ where: { id: device.id }, data: clearedDeviceTrust() });
+        } else {
+          await tx.device.update({ where: { id: device.id }, data: { pinFailures: { increment: 1 } } });
+        }
         return { remaining };
       }
-      const session = newSession(current.idleMinutes, current.trustedUntil);
-      const device = randomBytes(32).toString('base64url');
-      const status = await tx.session.update({
-        where: { id: row.id },
-        data: { ...session.data, deviceHash: tokenHash(device), deviceIssuedAt: new Date(), pinFailures: 0 },
-        select: state,
+      const session = newSession(device.idleMinutes, device.trustedUntil);
+      const trustedToken = newToken();
+      const clientToken = clientTokenFor(cookie, device);
+      const now = new Date();
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: device.userId },
+        select: publicFields,
+      });
+      await tx.session.deleteMany({ where: { deviceId: device.id } });
+      await tx.session.create({ data: { userId: device.userId, deviceId: device.id, ...session.data } });
+      const updated = await tx.device.update({
+        where: { id: device.id },
+        data: {
+          trustedHash: tokenHash(trustedToken),
+          trustedIssuedAt: now,
+          pinFailures: 0,
+          ...(clientToken.changed ? { clientHash: tokenHash(clientToken.token) } : {}),
+          ...deviceClientData(clientInfo),
+          lastSeenAt: now,
+        },
       });
       await audit(tx, {
-        actorId: status.user.id,
-        targetUserId: status.user.id,
+        actorId: device.userId,
+        targetUserId: device.userId,
         category: 'security',
         action: 'security.device.unlock',
-        client: clientOf(req),
+        entityId: device.id,
+        client: clientInfo,
       });
-      return { session, device, status, until: current.trustedUntil };
+      return {
+        session,
+        trustedToken,
+        clientToken: clientToken.token,
+        user,
+        until: updated.trustedUntil!,
+        idleMinutes: updated.idleMinutes,
+      };
     });
-    if (!result || !result.session) {
-      const remaining = result?.remaining ?? 0;
-      if (!remaining) res.clearCookie(deviceCookie, cookieOptions);
-      throw new UnauthorizedException({ remaining });
+    if (!result) {
+      res.clearCookie(deviceCookie, cookieOptions);
+      throw new UnauthorizedException({ remaining: 0 });
     }
-    issueDevice(res, result.session, result.device, result.until);
-    return result.status;
+    if ('remaining' in result) {
+      if (!result.remaining) res.clearCookie(deviceCookie, cookieOptions);
+      throw new UnauthorizedException({ remaining: result.remaining });
+    }
+    issueTrusted(res, result.session, result.trustedToken, result.until, result.clientToken);
+    return {
+      user: publicUser(result.user),
+      expiresAt: result.session.data.expiresAt,
+      trustedUntil: result.until,
+      idleMinutes: result.idleMinutes,
+    };
   }
 
   @Post('renew')
   @HttpCode(200)
-  async renew(@Headers('cookie') cookie: string, @Res({ passthrough: true }) res: Response) {
-    const current = await this.access.require(cookie);
+  async renew(@Headers('cookie') cookie: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const clientInfo = clientOf(req);
+    const current = await this.access.require(cookie, clientInfo);
+    const device = current.device;
     const deviceHash = sessionHash(cookie, deviceCookie);
-    if (!deviceHash || current.deviceHash !== deviceHash || !current.trustedUntil)
+    if (!deviceHash || !device.trustedHash || device.trustedHash !== deviceHash || !device.trustedUntil)
       throw new UnauthorizedException();
     const now = new Date();
-    const expiresAt = new Date(
-      Math.min(now.getTime() + current.idleMinutes * 60000, current.trustedUntil.getTime()),
-    );
-    const refreshDevice = now.getTime() - current.deviceIssuedAt.getTime() > DEVICE_COOKIE_REFRESH_MS;
-    const device = refreshDevice ? randomBytes(32).toString('base64url') : null;
-    const updated = await this.db.session.updateMany({
-      where: { tokenHash: current.tokenHash, deviceHash, expiresAt: { gt: now }, trustedUntil: { gt: now } },
-      data: {
-        expiresAt,
-        ...(device ? { deviceHash: tokenHash(device), deviceIssuedAt: now } : {}),
-      },
+    if (device.trustedUntil <= now) throw new UnauthorizedException();
+    const expiresAt = new Date(Math.min(now.getTime() + device.idleMinutes * 60000, device.trustedUntil.getTime()));
+    const refreshDevice =
+      now.getTime() - (device.trustedIssuedAt ?? device.createdAt).getTime() > DEVICE_COOKIE_REFRESH_MS;
+    const trustedToken = refreshDevice ? newToken() : null;
+    const clientToken = clientTokenFor(cookie, device);
+    await this.db.$transaction(async (tx) => {
+      const sessions = await tx.session.updateMany({
+        where: { tokenHash: current.tokenHash, deviceId: device.id, expiresAt: { gt: now } },
+        data: { expiresAt },
+      });
+      if (!sessions.count) throw new UnauthorizedException();
+      const updated = await tx.device.updateMany({
+        where: { id: device.id, trustedHash: deviceHash, trustedUntil: { gt: now }, forgottenAt: null },
+        data: {
+          ...deviceClientData(clientInfo),
+          lastSeenAt: now,
+          ...(clientToken.changed ? { clientHash: tokenHash(clientToken.token) } : {}),
+          ...(trustedToken ? { trustedHash: tokenHash(trustedToken), trustedIssuedAt: now } : {}),
+        },
+      });
+      if (!updated.count) throw new UnauthorizedException();
     });
-    if (!updated.count) throw new UnauthorizedException();
     res.cookie(cookieName, cookieToken(cookie)!, { ...cookieOptions, expires: expiresAt });
-    if (device) res.cookie(deviceCookie, device, { ...cookieOptions, expires: current.trustedUntil });
+    res.cookie(clientCookie, clientToken.token, clientCookieOptions());
+    if (trustedToken) res.cookie(deviceCookie, trustedToken, { ...cookieOptions, expires: device.trustedUntil });
     return { expiresAt };
   }
 
   @Post('revoke')
   @HttpCode(204)
   async revoke(@Headers('cookie') cookie: string, @Body() body: RevokeDeviceInput, @Req() req: Request) {
-    const current = await this.access.require(cookie);
+    const clientInfo = clientOf(req);
+    const current = await this.access.require(cookie, clientInfo);
     const id = body.id;
-    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === current.id) {
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) || id === current.deviceId) {
       throw new BadRequestException();
     }
     await this.db.$transaction(async (tx) => {
-      await tx.session.deleteMany({ where: { id, userId: current.userId } });
+      await tx.session.deleteMany({ where: { deviceId: id, userId: current.userId } });
+      await tx.device.updateMany({
+        where: { id, userId: current.userId, forgottenAt: null },
+        data: { ...clearedDeviceTrust(), forgottenAt: new Date(), name: null, lastIp: null },
+      });
       await audit(tx, {
         actorId: current.userId,
         targetUserId: current.userId,
         category: 'security',
         action: 'security.device.revoke',
         entityId: id,
-        client: clientOf(req),
+        client: clientInfo,
       });
     });
   }

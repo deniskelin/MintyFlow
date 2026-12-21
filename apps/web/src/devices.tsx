@@ -315,7 +315,7 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
         {offline?.enabled && <p className="error">{ru.offlineRewrapWarning}</p>}
         <label>
           {ru.deviceName}
-          <input required name="name" maxLength={64} defaultValue={current?.deviceName ?? ''} />
+          <input required name="name" maxLength={64} defaultValue={current?.name ?? ''} />
         </label>
         <div className="pin-row">
           <label>
@@ -399,26 +399,49 @@ export function Devices({ userId, back, onChange }: { userId: string; back: () =
     <section>
       <h1>{ru.devices}</h1>
       <p>{ru.sessionHint}</p>
-      {list?.devices.map((device) => (
-        <div key={device.id} className="device">
-          <strong>{device.deviceName ?? ru.unnamed}</strong>
-          {device.id === list.current && <span className="badge">{ru.thisDevice}</span>}
-          <small>
-            {device.trustedUntil
-              ? ru.trustedUntil + ' ' + formatDateTime(device.trustedUntil)
-              : formatDateTime(device.createdAt)}
-          </small>
-          {device.id === list.current ? (
-            <button className="secondary" onClick={() => setEdit(true)}>
-              {ru.configure}
-            </button>
-          ) : (
-            <button disabled={busy} className="plain error" onClick={() => revoke(device.id)}>
-              {ru.revoke}
-            </button>
-          )}
-        </div>
-      ))}
+      {list?.devices.map((device) => {
+        const status =
+          device.status === 'online'
+            ? ru.deviceOnline
+            : device.status === 'locked'
+              ? ru.deviceLocked
+              : ru.deviceOffline;
+        return (
+          <div key={device.id} className="device">
+            <div className="device-head">
+              <strong>{device.name ?? ru.unnamed}</strong>
+              {device.id === list.current && <span className="badge">{ru.thisDevice}</span>}
+              <span className="badge">{status}</span>
+            </div>
+            <small>
+              {(device.platform === 'Other' ? ru.deviceOther : device.platform) +
+                ' · ' +
+                (device.browser === 'Other' ? ru.deviceOther : device.browser)}
+            </small>
+            <small>
+              {ru.deviceIp}: {device.ip ?? ru.deviceUnknownIp}
+            </small>
+            <small>
+              {ru.deviceLastSeen}: {formatDateTime(device.lastSeenAt)}
+            </small>
+            <small>
+              {device.hasPin ? ru.devicePinSet : ru.devicePinNotSet} ·{' '}
+              {device.trusted && device.trustedUntil
+                ? ru.trustedUntil + ' ' + formatDateTime(device.trustedUntil)
+                : ru.deviceNotTrusted}
+            </small>
+            {device.id === list.current ? (
+              <button className="secondary" onClick={() => setEdit(true)}>
+                {ru.configure}
+              </button>
+            ) : (
+              <button disabled={busy} className="plain error" onClick={() => revoke(device.id)}>
+                {ru.revoke}
+              </button>
+            )}
+          </div>
+        );
+      })}
       {error && (
         <p className="error" role="alert">
           {error}

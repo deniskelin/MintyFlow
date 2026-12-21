@@ -11,7 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { from, lastValueFrom, type Observable } from 'rxjs';
 import { idSchema } from '@mintyflow/contracts';
 import { Access, rememberSession, rememberedSession } from './access.js';
-import { audit } from './audit.js';
+import { audit, clientOf } from './audit.js';
 import { Database } from './database.js';
 import { accessible, lock, permission, recordActor, touchedPortfolios } from './portfolio-access.js';
 import { portfolioAudit } from './portfolio-audit.js';
@@ -48,7 +48,8 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
     ]);
     if (!mode) return next.handle();
     const request = context.switchToHttp().getRequest<PortfolioHttpRequest>();
-    const session = rememberedSession(request) ?? (await this.access.require(request.headers.cookie));
+    const session =
+      rememberedSession(request) ?? (await this.access.require(request.headers.cookie, clientOf(request)));
     rememberSession(request, session);
     const userId = session.userId;
 

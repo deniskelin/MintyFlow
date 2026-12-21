@@ -47,6 +47,7 @@ model User {
   isAdmin      Boolean   @default(false)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   sessions     Session[]
+  devices      Device[]
   totpSecret   String?
   lastTotpStep Int?
   passkeys     Passkey[]
@@ -590,23 +591,43 @@ model PasswordReset {
   expiresAt DateTime @db.Timestamptz(3)
 }
 
+model Device {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @db.Uuid
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientHash      String    @unique
+  name            String?
+  platform        String    @default("Other")
+  browser         String    @default("Other")
+  lastIp          String?
+  lastSeenAt      DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  forgottenAt     DateTime? @db.Timestamptz(3)
+  pinHash         String?
+  pinFailures     Int       @default(0)
+  idleMinutes     Int       @default(240)
+  trustedUntil    DateTime? @db.Timestamptz(3)
+  trustedHash     String?   @unique
+  trustedIssuedAt DateTime? @db.Timestamptz(3)
+  sessions        Session[]
+
+  @@index([userId])
+  @@index([trustedUntil])
+}
+
 model Session {
-  id           String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  deviceHash   String?   @unique
-  deviceName   String?
-  pinHash      String?
-  pinFailures  Int       @default(0)
-  idleMinutes    Int       @default(240)
-  trustedUntil   DateTime? @db.Timestamptz(3)
-  deviceIssuedAt DateTime  @default(now()) @db.Timestamptz(3)
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  id        String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
   tokenHash String   @id
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId  String   @db.Uuid
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   expiresAt DateTime @db.Timestamptz(3)
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([deviceId])
 }
 
 model LoanPlan {

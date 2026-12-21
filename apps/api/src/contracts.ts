@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { findContract, type ApiContract } from '@mintyflow/contracts';
 import { Access, rememberSession } from './access.js';
+import { clientOf } from './audit.js';
 import type { Request } from 'express';
 import { map, type Observable } from 'rxjs';
 
@@ -29,7 +30,7 @@ export class ContractsInterceptor implements NestInterceptor {
     if (!contract) return next.handle();
     // Аутентификация важнее синтаксической проверки: без сессии клиент получает 401, а не 400.
     if (!contract.public) {
-      const session = await this.access.require(request.headers.cookie);
+      const session = await this.access.require(request.headers.cookie, clientOf(request));
       rememberSession(request, session);
     }
     this.validate(contract.query, request.query);

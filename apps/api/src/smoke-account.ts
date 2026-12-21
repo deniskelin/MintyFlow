@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { clearedDeviceTrust } from './access.js';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
 
@@ -31,6 +32,7 @@ async function main() {
           throw new Error('Учётная запись уже содержит портфели; укажите отдельный изолированный адрес.');
         }
         await tx.session.deleteMany({ where: { userId: existing.id } });
+        await tx.device.updateMany({ where: { userId: existing.id }, data: clearedDeviceTrust() });
         await tx.backupCode.deleteMany({ where: { userId: existing.id } });
         await tx.passkey.deleteMany({ where: { userId: existing.id } });
         await tx.passwordReset.deleteMany({ where: { userId: existing.id } });

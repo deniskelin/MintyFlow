@@ -26,6 +26,8 @@ CREATE TABLE "User" (email text);
 INSERT INTO "User" VALUES ('fixture@example.test');
 CREATE TABLE "Session" (id int);
 INSERT INTO "Session" VALUES (42);
+CREATE TABLE "Device" (id int);
+INSERT INTO "Device" VALUES (45);
 CREATE TABLE "PasswordReset" (id int);
 INSERT INTO "PasswordReset" VALUES (43);
 CREATE TABLE "Invitation" (id int);
@@ -55,6 +57,7 @@ test "$(psql -h /target/database -Atc 'SELECT email FROM "User"')" = fixture@exa
 gosu postgres pg_ctl -D /target/database -m fast -w stop >/dev/null
 test "$(psql -Atc 'SELECT count(*) FROM "User"')" = 0
 test "$(psql -Atc 'SELECT id FROM "Session"')" = 42
+test "$(psql -Atc 'SELECT id FROM "Device"')" = 45
 truncate -s -16 "/backups/$name"
 if bash restore.sh "$name"; then exit 1; fi
 echo 'Восстановление, изоляция, исключение сессий и отказ при повреждении проверены.'

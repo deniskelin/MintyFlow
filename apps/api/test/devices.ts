@@ -1,0 +1,538 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from 'vitest';
+import {
+  DEFAULT_DEVICE_IDLE_MINUTES,
+  adminUserDetailResponseSchema,
+  deviceListSchema,
+  invitationResponse,
+  portfolioPresentSchema,
+  registerResponseSchema,
+  renewResponseSchema,
+  sessionSchema,
+  trustedSessionSchema,
+} from '@mintyflow/contracts';
+import { api, internalOrigin, json, jsonObject, origin } from './http';
+
+const password = 'MintyFlow device fixture 2026';
+const adminPassword = 'MintyFlow test fixture 2026';
+const iphoneSafari =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const windowsChrome =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const androidChrome =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+type Cookies = Record<string, string>;
+
+function call(
+  path: string,
+  {
+    method = 'GET',
+    body,
+    cookie,
+    headers = {},
+    base = origin,
+  }: { method?: string; body?: object; cookie?: string; headers?: Record<string, string>; base?: string } = {},
+) {
+  return fetch(base + path, {
+    method,
+    headers: {
+      origin,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(cookie ? { cookie } : {}),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function cookieMap(response: Response, base: Cookies = {}): Cookies {
+  const map = { ...base };
+  for (const value of response.headers.getSetCookie()) {
+    const pair = value.split(';')[0]!;
+    const index = pair.indexOf('=');
+    if (index < 0) continue;
+    const name = pair.slice(0, index);
+    const token = pair.slice(index + 1);
+    if (token) map[name] = token;
+    else delete map[name];
+  }
+  return map;
+}
+
+function cookieHeader(cookies: Cookies) {
+  return Object.entries(cookies)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('; ');
+}
+
+function clearedCookie(response: Response, name: string) {
+  return response.headers
+    .getSetCookie()
+    .some((value) => value.startsWith(name + '=;') && value.includes('Expires=Thu, 01 Jan 1970'));
+}
+
+async function session(cookie: string) {
+  const response = await call('/api/auth/session', { cookie });
+  expect(response.status).toBe(200);
+  return await json(response, sessionSchema);
+}
+
+async function devices(cookie: string, userAgent?: string, options: { base?: string; ip?: string } = {}) {
+  const response = await call('/api/auth/devices', {
+    cookie,
+    ...(options.base ? { base: options.base } : {}),
+    headers: {
+      ...(userAgent ? { 'user-agent': userAgent } : {}),
+      ...(options.ip ? { 'x-forwarded-for': options.ip } : {}),
+    },
+  });
+  expect(response.status).toBe(200);
+  return await json(response, deviceListSchema);
+}
+
+async function invitedUser(adminCookie: string, userAgent: string, ip = '203.0.113.10') {
+  const portfolio = await json(
+    await api(adminCookie, '', { name: 'Устройства ' + randomUUID().slice(0, 8) }),
+    portfolioPresentSchema,
+  );
+  const invite = await json(
+    await api(adminCookie, '/' + portfolio.id + '/invitations', { role: 'VIEWER' }),
+    invitationResponse,
+  );
+  const email = `devices-${randomUUID().slice(0, 8)}@example.test`;
+  const response = await call('/api/auth/register', {
+    method: 'POST',
+    base: internalOrigin,
+    body: { email, password, invite: invite.token },
+    headers: { 'user-agent': userAgent, 'x-forwarded-for': ip },
+  });
+  expect(response.status).toBe(201);
+  const registered = await json(response.clone(), registerResponseSchema);
+  return { email, userId: registered.user.id, response };
+}
+
+function adminCall(cookie: string, path: string, data?: object) {
+  return call('/api/admin' + path, {
+    method: data ? 'POST' : 'GET',
+    cookie,
+    ...(data ? { body: data } : {}),
+  });
+}
+
+export function deviceTests(adminCookie: () => string) {
+  test('persistent device keeps metadata across logout and reuses its browser cookie', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, iphoneSafari);
+    const setCookies = registered.headers.getSetCookie();
+    for (const name of ['mintyflow_session', 'mintyflow_client']) {
+      const value = setCookies.find((item) => item.startsWith(name + '='));
+      expect(value, name).toBeTruthy();
+      expect(value!).toContain('HttpOnly');
+      expect(value!).toContain('SameSite=Strict');
+    }
+    expect(setCookies.find((item) => item.startsWith('mintyflow_client='))!).toMatch(/Expires=/);
+
+    let cookies = cookieMap(registered);
+    const clientToken = cookies.mintyflow_client!;
+    const initial = await devices(cookieHeader(cookies), iphoneSafari, {
+      base: internalOrigin,
+      ip: '203.0.113.10',
+    });
+    expect(initial.devices).toHaveLength(1);
+    const first = initial.devices[0]!;
+    expect(initial.current).toBe(first.id);
+    expect(first).toMatchObject({
+      name: null,
+      deviceName: null,
+      platform: 'iPhone',
+      browser: 'Safari',
+      ip: '203.0.113.10',
+      isCurrent: true,
+      status: 'online',
+      online: true,
+      hasPin: false,
+      trusted: false,
+      trustedUntil: null,
+      idleMinutes: DEFAULT_DEVICE_IDLE_MINUTES,
+    });
+    expect(first.expiresAt).toBeTruthy();
+    const raw = await jsonObject(
+      await call('/api/auth/devices', {
+        base: internalOrigin,
+        cookie: cookieHeader(cookies),
+        headers: { 'user-agent': iphoneSafari, 'x-forwarded-for': '203.0.113.10' },
+      }),
+    );
+    expect(JSON.stringify(raw)).not.toMatch(/pinHash|clientHash|trustedHash|deviceHash/);
+
+    const trust = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Личный iPhone', pin: '012345', days: 7, idleMinutes: 5 },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': iphoneSafari },
+    });
+    expect(trust.status).toBe(200);
+    const trusted = await json(trust.clone(), trustedSessionSchema);
+    expect(trusted.idleMinutes).toBe(5);
+    cookies = cookieMap(trust, cookies);
+    const trustedToken = cookies.mintyflow_device!;
+    expect(trustedToken).toBeTruthy();
+    const afterTrust = await devices(cookieHeader(cookies), iphoneSafari);
+    expect(afterTrust.current).toBe(first.id);
+    expect(afterTrust.devices).toHaveLength(1);
+    expect(afterTrust.devices[0]).toMatchObject({
+      id: first.id,
+      name: 'Личный iPhone',
+      deviceName: 'Личный iPhone',
+      hasPin: true,
+      trusted: true,
+      status: 'online',
+      idleMinutes: 5,
+      isCurrent: true,
+      trustedUntil: trusted.trustedUntil,
+    });
+
+    const logout = await call('/api/auth/logout', {
+      method: 'POST',
+      body: {},
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': iphoneSafari },
+    });
+    expect(logout.status).toBe(204);
+    expect(clearedCookie(logout, 'mintyflow_session')).toBe(true);
+    expect(clearedCookie(logout, 'mintyflow_device')).toBe(true);
+    expect(clearedCookie(logout, 'mintyflow_client')).toBe(false);
+    expect(await session(cookieHeader(cookies))).toMatchObject({ user: null });
+    const oldUnlock = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '012345' },
+      cookie: `mintyflow_device=${trustedToken}`,
+    });
+    expect(oldUnlock.status).toBe(401);
+
+    const secondLogin = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': windowsChrome, 'x-forwarded-for': '198.51.100.20' },
+    });
+    expect(secondLogin.status).toBe(200);
+    const secondCookies = cookieMap(secondLogin);
+    const secondList = await devices(cookieHeader(secondCookies), windowsChrome);
+    expect(secondList.devices).toHaveLength(2);
+    expect(secondList.devices.find((device) => device.isCurrent)).toMatchObject({
+      platform: 'Windows',
+      browser: 'Chrome',
+      status: 'online',
+      online: true,
+    });
+    expect(secondList.devices.find((device) => device.id === first.id)).toMatchObject({
+      id: first.id,
+      name: 'Личный iPhone',
+      platform: 'iPhone',
+      browser: 'Safari',
+      hasPin: false,
+      trusted: false,
+      trustedUntil: null,
+      online: false,
+      status: 'offline',
+      isCurrent: false,
+    });
+
+    // Повторный вход с cookie браузера продолжает ту же запись устройства.
+    const relogin = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: `mintyflow_client=${clientToken}`,
+      headers: { 'user-agent': iphoneSafari },
+    });
+    expect(relogin.status).toBe(200);
+    const reloginCookies = cookieMap(relogin, { mintyflow_client: clientToken });
+    expect(reloginCookies.mintyflow_client).toBe(clientToken);
+    const reloginList = await devices(cookieHeader(reloginCookies), iphoneSafari);
+    expect(reloginList.current).toBe(first.id);
+    expect(reloginList.devices).toHaveLength(2);
+    expect(reloginList.devices.find((device) => device.id === first.id)).toMatchObject({
+      status: 'online',
+      online: true,
+      isCurrent: true,
+      hasPin: false,
+      trusted: false,
+      name: 'Личный iPhone',
+    });
+
+    // Одно устройство может иметь несколько активных сессий.
+    const again = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: cookieHeader(reloginCookies),
+      headers: { 'user-agent': iphoneSafari },
+    });
+    expect(again.status).toBe(200);
+    const againCookies = cookieMap(again, reloginCookies);
+    expect((await session(cookieHeader(reloginCookies))).user).toBeTruthy();
+    expect((await session(cookieHeader(againCookies))).user).toBeTruthy();
+    const multi = await devices(cookieHeader(againCookies), iphoneSafari);
+    expect(multi.devices).toHaveLength(2);
+    expect(multi.devices.filter((device) => device.id === first.id)).toHaveLength(1);
+  });
+
+  test('unknown device cookie creates a new device, statuses change and revoke forgets the device', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, windowsChrome);
+    let cookiesA = cookieMap(registered);
+    const initial = await devices(cookieHeader(cookiesA), windowsChrome);
+    const deviceA = initial.devices[0]!;
+    expect(deviceA).toMatchObject({ platform: 'Windows', browser: 'Chrome', status: 'online' });
+
+    const unknownClient = 'A'.repeat(43);
+    const loginB = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: `mintyflow_client=${unknownClient}`,
+      headers: { 'user-agent': androidChrome, 'x-forwarded-for': '198.51.100.30' },
+    });
+    expect(loginB.status).toBe(200);
+    let cookiesB = cookieMap(loginB);
+    expect(cookiesB.mintyflow_client).not.toBe(unknownClient);
+    const listB = await devices(cookieHeader(cookiesB), androidChrome);
+    expect(listB.devices).toHaveLength(2);
+    expect(listB.current).not.toBe(deviceA.id);
+    const deviceB = listB.devices.find((device) => device.id === listB.current)!;
+    expect(deviceB).toMatchObject({ platform: 'Android', browser: 'Chrome', isCurrent: true, status: 'online' });
+
+    const unknownUnlock = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '012345' },
+      cookie: `mintyflow_device=${'B'.repeat(43)}`,
+    });
+    expect(unknownUnlock.status).toBe(401);
+    expect(await jsonObject(unknownUnlock)).toEqual({ remaining: 0 });
+
+    // Продление обновляет активность, IP и платформу устройства.
+    const renew = await call('/api/auth/session/renew', {
+      method: 'POST',
+      base: internalOrigin,
+      body: {},
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': iphoneSafari, 'x-forwarded-for': '198.51.100.77' },
+    });
+    expect(renew.status).toBe(200);
+    await json(renew.clone(), renewResponseSchema);
+    cookiesA = cookieMap(renew, cookiesA);
+    const afterRenew = await devices(cookieHeader(cookiesB), androidChrome);
+    expect(afterRenew.devices.find((device) => device.id === deviceA.id)).toMatchObject({
+      platform: 'iPhone',
+      browser: 'Safari',
+      ip: '198.51.100.77',
+    });
+
+    const trustB = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Телефон в блокировке', pin: '654321' },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(trustB.status).toBe(200);
+    cookiesB = cookieMap(trustB, cookiesB);
+    const lockB = await call('/api/auth/devices/lock', {
+      method: 'POST',
+      body: {},
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(lockB.status).toBe(204);
+    expect(await session(cookieHeader(cookiesB))).toMatchObject({ user: null, locked: true });
+    const lockedList = await devices(cookieHeader(cookiesA), iphoneSafari);
+    expect(lockedList.devices.find((device) => device.id === deviceB.id)).toMatchObject({
+      status: 'locked',
+      online: false,
+      hasPin: true,
+      trusted: true,
+      isCurrent: false,
+    });
+
+    const unlocked = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '654321' },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(unlocked.status).toBe(200);
+    await json(unlocked.clone(), trustedSessionSchema);
+    cookiesB = cookieMap(unlocked, cookiesB);
+    expect((await session(cookieHeader(cookiesB))).user).toBeTruthy();
+
+    const loginC = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(loginC.status).toBe(200);
+    const cookiesC = cookieMap(loginC);
+    const listC = await devices(cookieHeader(cookiesC), windowsChrome);
+    const deviceC = listC.devices.find((device) => device.id === listC.current)!;
+    const logoutC = await call('/api/auth/logout', {
+      method: 'POST',
+      body: {},
+      cookie: cookieHeader(cookiesC),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(logoutC.status).toBe(204);
+    const afterLogoutC = await devices(cookieHeader(cookiesA), iphoneSafari);
+    expect(afterLogoutC.devices.find((device) => device.id === deviceC.id)).toMatchObject({
+      status: 'offline',
+      online: false,
+      hasPin: false,
+      trusted: false,
+      isCurrent: false,
+    });
+
+    const revokeB = await call('/api/auth/devices/revoke', {
+      method: 'POST',
+      body: { id: deviceB.id },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': iphoneSafari },
+    });
+    expect(revokeB.status).toBe(204);
+    const afterRevoke = await devices(cookieHeader(cookiesA), iphoneSafari);
+    expect(afterRevoke.devices.some((device) => device.id === deviceB.id)).toBe(false);
+    expect(afterRevoke.devices.some((device) => device.id === deviceC.id)).toBe(true);
+    expect(
+      (
+        await call('/api/auth/devices/revoke', {
+          method: 'POST',
+          body: { id: deviceA.id },
+          cookie: cookieHeader(cookiesA),
+        })
+      ).status,
+    ).toBe(400);
+    expect((await session(cookieHeader(cookiesB))).user).toBeNull();
+    expect(
+      (
+        await call('/api/auth/devices/renew', {
+          method: 'POST',
+          body: {},
+          cookie: cookieHeader(cookiesB),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '654321' },
+          cookie: cookieHeader(cookiesB),
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  test('admin revoke-sessions, block and account deletion clear device trust and PIN', async () => {
+    const admin = adminCookie();
+    const { email, userId, response: registered } = await invitedUser(admin, windowsChrome);
+    let cookies = cookieMap(registered);
+    const trust = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Рабочий компьютер', pin: '123456', days: 30 },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(trust.status).toBe(200);
+    cookies = cookieMap(trust, cookies);
+    const before = await json(await adminCall(admin, '/users/' + userId), adminUserDetailResponseSchema);
+    expect(before.user.sessions).toBe(1);
+    expect(before.user.trustedDevices).toBe(1);
+
+    const revokeSessions = await adminCall(admin, '/users/' + userId + '/revoke-sessions', {
+      password: adminPassword,
+    });
+    expect(revokeSessions.status).toBe(204);
+    expect((await call('/api/auth/devices', { cookie: cookieHeader(cookies) })).status).toBe(401);
+    const revoked = await json(await adminCall(admin, '/users/' + userId), adminUserDetailResponseSchema);
+    expect(revoked.user.sessions).toBe(0);
+    expect(revoked.user.trustedDevices).toBe(0);
+
+    // Запись устройства остаётся в списке как не в сети после нового входа.
+    const relogin = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: `mintyflow_client=${cookies.mintyflow_client}`,
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(relogin.status).toBe(200);
+    cookies = cookieMap(relogin, { mintyflow_client: cookies.mintyflow_client! });
+    const afterAdminRevoke = await devices(cookieHeader(cookies), windowsChrome);
+    expect(afterAdminRevoke.devices).toHaveLength(1);
+    expect(afterAdminRevoke.devices[0]).toMatchObject({
+      name: 'Рабочий компьютер',
+      hasPin: false,
+      trusted: false,
+      status: 'online',
+    });
+
+    const trustAgain = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Рабочий компьютер', pin: '123456', days: 30 },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(trustAgain.status).toBe(200);
+    cookies = cookieMap(trustAgain, cookies);
+    const block = await adminCall(admin, '/users/' + userId + '/block', {
+      reason: 'Проверка устройств',
+      password: adminPassword,
+    });
+    expect(block.status).toBe(204);
+    const blocked = await json(await adminCall(admin, '/users/' + userId), adminUserDetailResponseSchema);
+    expect(blocked.user).toMatchObject({ status: 'BLOCKED', sessions: 0, trustedDevices: 0 });
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '123456' },
+          cookie: cookieHeader(cookies),
+        })
+      ).status,
+    ).toBe(401);
+    expect((await adminCall(admin, '/users/' + userId + '/unblock', { password: adminPassword })).status).toBe(204);
+
+    // Удаление аккаунта удаляет устройство и снимает доверие.
+    const relogin2 = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(relogin2.status).toBe(200);
+    cookies = cookieMap(relogin2, cookies);
+    const trustBeforeDelete = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Удаляемое устройство', pin: '123456' },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(trustBeforeDelete.status).toBe(200);
+    cookies = cookieMap(trustBeforeDelete, cookies);
+    const deleted = await call('/api/auth/danger/delete-account', {
+      method: 'POST',
+      body: { phrase: email, password, transfers: [] },
+      cookie: cookieHeader(cookies),
+    });
+    expect(deleted.status).toBe(204);
+    expect(clearedCookie(deleted, 'mintyflow_session')).toBe(true);
+    expect(clearedCookie(deleted, 'mintyflow_client')).toBe(true);
+    expect(clearedCookie(deleted, 'mintyflow_device')).toBe(true);
+    expect(
+      (
+        await call('/api/auth/devices/unlock', {
+          method: 'POST',
+          body: { pin: '123456' },
+          cookie: cookieHeader(cookies),
+        })
+      ).status,
+    ).toBe(401);
+    expect((await call('/api/auth/session', { cookie: cookieHeader(cookies) })).status).toBe(200);
+    expect(await session(cookieHeader(cookies))).toMatchObject({ user: null });
+  });
+}

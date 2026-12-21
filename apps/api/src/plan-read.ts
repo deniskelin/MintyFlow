@@ -2,6 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor, SetMetadata
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { Access, rememberSession, rememberedSession } from './access.js';
+import { clientOf } from './audit.js';
 import { Database } from './database.js';
 import { SeriesPlan } from './series/index.js';
 
@@ -23,7 +24,7 @@ export class PlanReadInterceptor implements NestInterceptor {
     ]);
     if (readsPlan) {
       const req = context.switchToHttp().getRequest<Request>();
-      const session = rememberedSession(req) ?? (await this.access.require(req.headers.cookie));
+      const session = rememberedSession(req) ?? (await this.access.require(req.headers.cookie, clientOf(req)));
       rememberSession(req, session);
       await SeriesPlan.extendHorizon(this.db, session.user.id);
     }

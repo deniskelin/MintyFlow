@@ -18,7 +18,7 @@ import {
 import type { Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AdminBlockInput, AdminRoleChangeInput, AdminRegistrationInput } from '@mintyflow/contracts';
-import { Access, AuthGuard, field, tokenHash } from './access.js';
+import { Access, AuthGuard, clearedDeviceTrust, field, tokenHash } from './access.js';
 import { audit, auditView, clientOf } from './audit.js';
 import { Database } from './database.js';
 import { dateOnly } from './accounts.js';
@@ -271,22 +271,22 @@ export class AdminPanelController {
       this.db.installation.findUnique({ where: { id: 1 }, select: { registrationOpen: true } }),
     ]);
     const ids = rows.map((row) => row.id);
-    const [activity, sessions] = ids.length
+    const [activity, devices] = ids.length
       ? await Promise.all([
           this.db.auditEvent.groupBy({
             by: ['actorId'],
             where: { actorId: { in: ids } },
             _max: { createdAt: true },
           }),
-          this.db.session.groupBy({
+          this.db.device.groupBy({
             by: ['userId'],
-            where: { userId: { in: ids } },
-            _max: { createdAt: true },
+            where: { userId: { in: ids }, forgottenAt: null },
+            _max: { lastSeenAt: true },
           }),
         ])
       : [[], []];
     const lastAudit = new Map(activity.map((item) => [item.actorId, item._max.createdAt]));
-    const lastSession = new Map(sessions.map((item) => [item.userId, item._max.createdAt]));
+    const lastDeviceSeen = new Map(devices.map((item) => [item.userId, item._max.lastSeenAt]));
     return {
       registrationOpen: installation?.registrationOpen ?? false,
       requiresPassword: !!session.user.passwordHash,
@@ -294,7 +294,7 @@ export class AdminPanelController {
       users: rows.map((row) => {
         const times = [
           lastAudit.get(row.id),
-          lastSession.get(row.id),
+          lastDeviceSeen.get(row.id),
           row.telegramAccount?.lastSeenAt,
           row.createdAt,
         ].filter((time): time is Date => !!time);
@@ -357,7 +357,7 @@ export class AdminPanelController {
     const now = new Date();
     const [sessions, trusted, portfolios] = await Promise.all([
       this.db.session.count({ where: { userId: id, expiresAt: { gt: now } } }),
-      this.db.session.count({ where: { userId: id, trustedUntil: { gt: now } } }),
+      this.db.device.count({ where: { userId: id, forgottenAt: null, trustedUntil: { gt: now } } }),
       this.db.portfolio.findMany({
         where: { OR: [{ ownerId: id }, { members: { some: { userId: id } } }] },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -482,6 +482,7 @@ export class AdminPanelController {
       });
       if (!updated.count) throw new ConflictException('Пользователь уже заблокирован.');
       await tx.session.deleteMany({ where: { userId: id } });
+      await tx.device.updateMany({ where: { userId: id }, data: clearedDeviceTrust() });
       await tx.passwordReset.deleteMany({ where: { userId: id } });
       await tx.telegramLinkToken.deleteMany({ where: { userId: id } });
       await tx.telegramLoginRequest.deleteMany({ where: { userId: id } });
@@ -538,6 +539,7 @@ export class AdminPanelController {
     if (!target) throw new NotFoundException();
     await this.db.$transaction(async (tx) => {
       const cleared = await tx.session.deleteMany({ where: { userId: id } });
+      await tx.device.updateMany({ where: { userId: id }, data: clearedDeviceTrust() });
       await audit(tx, {
         actorId: admin.userId,
         targetUserId: id,

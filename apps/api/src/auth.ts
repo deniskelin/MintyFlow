@@ -31,11 +31,17 @@ import { validTimezone } from './timezone.js';
 import {
   Access,
   AuthGuard,
+  clearedDeviceTrust,
+  clientCookie,
+  clientCookieOptions,
   cookieName,
   cookieOptions,
   cookieToken,
+  deviceClientData,
   deviceCookie,
+  issueSession,
   newSession,
+  newToken,
   publicFields,
   sessionHash,
   tokenHash,
@@ -76,7 +82,7 @@ export class AuthController {
   ) {}
 
   @Get('session')
-  async current(@Headers('cookie') cookie?: string) {
+  async current(@Headers('cookie') cookie: string | undefined, @Req() req: Request) {
     const hash = sessionHash(cookie);
     const session =
       hash &&
@@ -84,27 +90,37 @@ export class AuthController {
         where: { tokenHash: hash, expiresAt: { gt: new Date() } },
         select: {
           user: { select: { ...publicFields, status: true, blockReason: true } },
+          device: true,
           expiresAt: true,
-          trustedUntil: true,
-          idleMinutes: true,
         },
       }));
     if (session) {
       if (session.user.status === 'BLOCKED')
         return { user: null, blocked: true, reason: session.user.blockReason ?? '' };
+      await this.access.touchDevice(session.device, clientOf(req));
       const user = {
         id: session.user.id,
         email: session.user.email,
         isAdmin: session.user.isAdmin,
         timezone: session.user.timezone,
       };
-      return { ...session, user };
+      return {
+        user,
+        expiresAt: session.expiresAt,
+        trustedUntil: session.device.trustedUntil,
+        idleMinutes: session.device.idleMinutes,
+      };
     }
     const deviceHash = sessionHash(cookie, deviceCookie);
     if (
       deviceHash &&
-      (await this.db.session.findFirst({
-        where: { deviceHash, trustedUntil: { gt: new Date() } },
+      (await this.db.device.findFirst({
+        where: {
+          trustedHash: deviceHash,
+          trustedUntil: { gt: new Date() },
+          forgottenAt: null,
+          pinHash: { not: null },
+        },
         select: { id: true },
       }))
     )
@@ -115,10 +131,14 @@ export class AuthController {
 
   @Post('session/renew')
   @HttpCode(200)
-  async renew(@Headers('cookie') cookie: string, @Res({ passthrough: true }) response: Response) {
-    const current = await this.access.require(cookie);
+  async renew(
+    @Headers('cookie') cookie: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const current = await this.access.require(cookie, clientOf(req));
     // Доверенное устройство продлевает сессию только парой cookie через devices/renew.
-    if (current.trustedUntil || current.deviceHash) throw new UnauthorizedException();
+    if (current.device.trustedUntil) throw new UnauthorizedException();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + DEFAULT_SESSION_MINUTES * 60_000);
     const updated = await this.db.session.updateMany({
@@ -126,7 +146,11 @@ export class AuthController {
       data: { expiresAt },
     });
     if (!updated.count) throw new UnauthorizedException();
+    await this.access.touchDevice(current.device, clientOf(req), true);
     response.cookie(cookieName, cookieToken(cookie)!, { ...cookieOptions, expires: expiresAt });
+    const clientToken = cookieToken(cookie, clientCookie);
+    if (clientToken && tokenHash(clientToken) === current.device.clientHash)
+      response.cookie(clientCookie, clientToken, clientCookieOptions());
     return { expiresAt };
   }
 
@@ -138,7 +162,9 @@ export class AuthController {
     this.access.limit(email);
     const passwordHash = await hashPassword(password);
     const session = newSession();
+    const clientToken = newToken();
     const client = clientOf(req);
+    const identity = deviceClientData(client);
     const user = await this.db.$transaction(async (tx) => {
       // Блокировка действует до фиксации пользователя и закрытия регистрации.
       const [installation] = await tx.$queryRaw<{ initialized: boolean; registrationOpen: boolean }[]>`
@@ -153,9 +179,20 @@ export class AuthController {
         throw new GoneException();
       if (invite && (await tx.user.findUnique({ where: { email } }))) throw new ConflictException();
       const user = await tx.user.create({
-        data: { email, passwordHash, isAdmin: !installation.initialized, sessions: { create: session.data } },
+        data: { email, passwordHash, isAdmin: !installation.initialized },
         select: publicFields,
       });
+      const device = await tx.device.create({
+        data: {
+          userId: user.id,
+          clientHash: tokenHash(clientToken),
+          platform: identity.platform ?? 'Other',
+          browser: identity.browser ?? 'Other',
+          lastIp: identity.lastIp ?? null,
+          lastSeenAt: new Date(),
+        },
+      });
+      await tx.session.create({ data: { userId: user.id, deviceId: device.id, ...session.data } });
       if (user.isAdmin) {
         await tx.installation.update({
           where: { id: 1 },
@@ -173,7 +210,7 @@ export class AuthController {
       });
       return user;
     });
-    response.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
+    issueSession(response, session, clientToken);
     return { user, registrationOpen: !invite && !user.isAdmin, expiresAt: session.data.expiresAt };
   }
 
@@ -275,13 +312,24 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const hash = sessionHash(cookie);
-    const deviceHash = sessionHash(cookie, deviceCookie);
-    const targets = [...(hash ? [{ tokenHash: hash }] : []), ...(deviceHash ? [{ deviceHash }] : [])];
+    const trustedHash = sessionHash(cookie, deviceCookie);
     await this.db.$transaction(async (tx) => {
       const session = hash
-        ? await tx.session.findFirst({ where: { tokenHash: hash }, select: { userId: true } })
+        ? await tx.session.findFirst({ where: { tokenHash: hash }, select: { userId: true, deviceId: true } })
         : null;
-      if (targets.length) await tx.session.deleteMany({ where: { OR: targets } });
+      const deviceIds = new Set<string>();
+      if (session) deviceIds.add(session.deviceId);
+      if (trustedHash) {
+        const trusted = await tx.device.findUnique({ where: { trustedHash }, select: { id: true } });
+        if (trusted) deviceIds.add(trusted.id);
+      }
+      if (deviceIds.size) {
+        const ids = [...deviceIds];
+        await tx.session.deleteMany({ where: { deviceId: { in: ids } } });
+        await tx.device.updateMany({ where: { id: { in: ids } }, data: clearedDeviceTrust() });
+      } else if (hash) {
+        await tx.session.deleteMany({ where: { tokenHash: hash } });
+      }
       if (session)
         await audit(tx, {
           actorId: session.userId,

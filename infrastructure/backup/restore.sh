@@ -41,7 +41,7 @@ trap 'gosu postgres pg_ctl -D "$work/pg" -m fast -w stop >/dev/null; rm -rf -- "
 createdb mintyflow
 pg_restore --dbname=mintyflow --no-owner --no-acl --single-transaction "$work/database.dump"
 test "$(psql -Atc 'SELECT count(*) FROM "Installation" WHERE id = 1')" = 1
-test "$(psql -Atc 'SELECT (SELECT count(*) FROM "Session") + (SELECT count(*) FROM "PasswordReset")')" = 0
+test "$(psql -Atc 'SELECT (SELECT count(*) FROM "Session") + (SELECT count(*) FROM "Device") + (SELECT count(*) FROM "PasswordReset")')" = 0
 if [[ $(psql -Atc "SELECT to_regclass('public.\"Invitation\"') IS NOT NULL") == t ]]; then
   test "$(psql -Atc 'SELECT count(*) FROM "Invitation"')" = 0
 fi

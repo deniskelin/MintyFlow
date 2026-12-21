@@ -15,7 +15,7 @@ import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { ConfirmBody, ResetPasswordInput, TotpEnableInput } from '@mintyflow/contracts';
 import { audit, clientOf } from './audit.js';
-import { Access, AuthGuard, tokenHash, validatePassword } from './access.js';
+import { Access, AuthGuard, clearedDeviceTrust, tokenHash, validatePassword } from './access.js';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
 import { checkTotp, provision } from './totp.js';
@@ -35,8 +35,8 @@ export class SecurityController {
   private pending = new Map<string, { sealed: string; until: number }>();
 
   @Get('security')
-  async status(@Headers('cookie') cookie: string) {
-    const { user } = await this.access.require(cookie);
+  async status(@Headers('cookie') cookie: string, @Req() req: Request) {
+    const { user } = await this.access.require(cookie, clientOf(req));
     const keys = await this.db.passkey.findMany({
       where: { userId: user.id },
       select: { id: true, rpId: true, createdAt: true },
@@ -47,8 +47,8 @@ export class SecurityController {
   }
 
   @Post('totp/start')
-  async start(@Headers('cookie') cookie: string, @Body() body: ConfirmBody) {
-    const { user, tokenHash } = await this.access.confirm(cookie, body);
+  async start(@Headers('cookie') cookie: string, @Body() body: ConfirmBody, @Req() req: Request) {
+    const { user, tokenHash } = await this.access.confirm(cookie, body, clientOf(req));
     if (user.totpSecret) throw new ConflictException();
     const { sealed, uri, secret } = provision(user.id, user.email);
     for (const [id, item] of this.pending) {
@@ -60,7 +60,7 @@ export class SecurityController {
 
   @Post('totp/enable')
   async enable(@Headers('cookie') cookie: string, @Body() body: TotpEnableInput, @Req() req: Request) {
-    const session = await this.access.require(cookie);
+    const session = await this.access.require(cookie, clientOf(req));
     const item = this.pending.get(session.tokenHash);
     if (!item || item.until <= Date.now()) throw new UnauthorizedException();
     this.access.limit('enable:' + session.userId);
@@ -77,6 +77,10 @@ export class SecurityController {
         data: codes.map((code) => ({ userId: session.userId, tokenHash: tokenHash(code) })),
       });
       await tx.session.deleteMany({ where: { userId: session.userId, tokenHash: { not: session.tokenHash } } });
+      await tx.device.updateMany({
+        where: { userId: session.userId, id: { not: session.deviceId } },
+        data: clearedDeviceTrust(),
+      });
       await audit(tx, {
         actorId: session.userId,
         targetUserId: session.userId,
@@ -90,7 +94,7 @@ export class SecurityController {
 
   @Post('recovery-codes')
   async rotate(@Headers('cookie') cookie: string, @Body() body: ConfirmBody, @Req() req: Request) {
-    const { user } = await this.access.confirm(cookie, body);
+    const { user } = await this.access.confirm(cookie, body, clientOf(req));
     if (!user.totpSecret) throw new ConflictException();
     const codes = generateCodes();
     await this.db.$transaction(async (tx) => {
@@ -112,7 +116,7 @@ export class SecurityController {
   @Post('totp/disable')
   @HttpCode(204)
   async disable(@Headers('cookie') cookie: string, @Body() body: ConfirmBody, @Req() req: Request) {
-    const { user } = await this.access.confirm(cookie, body);
+    const { user } = await this.access.confirm(cookie, body, clientOf(req));
     if (!user.totpSecret) throw new ConflictException();
     await this.db.$transaction(async (tx) => {
       await tx.user.update({
@@ -152,6 +156,7 @@ export class SecurityController {
         throw new ForbiddenException({ code: 'blocked', reason: owner.blockReason ?? '' });
       await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
       await tx.session.deleteMany({ where: { userId: record.userId } });
+      await tx.device.updateMany({ where: { userId: record.userId }, data: clearedDeviceTrust() });
       await audit(tx, {
         actorId: record.userId,
         targetUserId: record.userId,

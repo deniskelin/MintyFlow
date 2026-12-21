@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import type { DangerActionInput, DangerTransfer } from '@mintyflow/contracts';
-import { Access, AuthGuard, cookieName, cookieOptions, deviceCookie } from './access.js';
+import { Access, AuthGuard, clientCookie, cookieName, cookieOptions, deviceCookie } from './access.js';
 import { authorLabel, authorSelect } from './authors.js';
 import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -297,6 +297,7 @@ export class DangerController {
       },
     );
     response.clearCookie(cookieName, cookieOptions);
+    response.clearCookie(clientCookie, cookieOptions);
     response.clearCookie(deviceCookie, cookieOptions);
   }
 }

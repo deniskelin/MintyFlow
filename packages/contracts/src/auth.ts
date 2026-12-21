@@ -8,6 +8,23 @@ export const MAX_TRUST_DAYS = 3650;
 export const DEFAULT_DEVICE_IDLE_MINUTES = 240;
 export const MAX_DEVICE_IDLE_MINUTES = 7 * 24 * 60;
 
+export const devicePlatforms = [
+  'PC',
+  'iPhone',
+  'iPad',
+  'Android',
+  'Windows',
+  'macOS',
+  'Linux',
+  'Telegram',
+  'Other',
+] as const;
+export const deviceBrowsers = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Yandex', 'Telegram', 'Other'] as const;
+export const deviceStatuses = ['online', 'offline', 'locked'] as const;
+export type DevicePlatform = (typeof devicePlatforms)[number];
+export type DeviceBrowser = (typeof deviceBrowsers)[number];
+export type DeviceStatus = (typeof deviceStatuses)[number];
+
 export const grantSchema = z.object({
   user: publicUserSchema,
   expiresAt: isoDateTimeSchema,
@@ -108,10 +125,22 @@ export const securitySettingsSchema = z.object({
 export type SecuritySettings = z.infer<typeof securitySettingsSchema>;
 export const deviceSchema = z.object({
   id: idSchema,
+  name: z.string().nullable(),
+  // Совместимость со старым контрактом списка устройств.
   deviceName: z.string().nullable(),
+  platform: z.enum(devicePlatforms),
+  browser: z.enum(deviceBrowsers),
+  ip: z.string().nullable(),
+  lastSeenAt: isoDateTimeSchema,
   createdAt: isoDateTimeSchema,
   trustedUntil: isoDateTimeSchema.nullable(),
-  expiresAt: isoDateTimeSchema,
+  idleMinutes: z.number(),
+  isCurrent: z.boolean(),
+  status: z.enum(deviceStatuses),
+  online: z.boolean(),
+  hasPin: z.boolean(),
+  trusted: z.boolean(),
+  expiresAt: isoDateTimeSchema.nullable(),
 });
 export type Device = z.infer<typeof deviceSchema>;
 export const deviceListSchema = z.object({

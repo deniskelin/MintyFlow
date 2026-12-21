@@ -47,6 +47,7 @@ import { telegramActionTests } from './telegram-actions';
 import { portfolioNotificationTests } from './portfolio-notifications';
 import { dangerTests } from './danger';
 import { adminTests } from './admin';
+import { deviceTests } from './devices';
 import { json, jsonObject, origin, post as postJson } from './http';
 
 const password = 'MintyFlow test fixture 2026';
@@ -133,6 +134,7 @@ telegramActionTests(() => sessionCookie(responses.find((r) => r.ok)!));
 portfolioNotificationTests(() => sessionCookie(responses.find((r) => r.ok)!));
 dangerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 adminTests(() => sessionCookie(responses.find((r) => r.ok)!));
+deviceTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

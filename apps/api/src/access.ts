@@ -10,9 +10,10 @@ import {
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_SESSION_MINUTES } from '@mintyflow/contracts';
-import type { User } from './generated/prisma/client.js';
-import { audit, type AuditInput } from './audit.js';
+import type { Device, User } from './generated/prisma/client.js';
+import { audit, type AuditClient, type AuditInput } from './audit.js';
 import { Database } from './database.js';
+import { detectDevice } from './device-info.js';
 import { verifyPassword } from './password.js';
 import { checkTotp } from './totp.js';
 
@@ -30,6 +31,7 @@ export function rememberedSession(request: Request) {
 
 export const publicFields = { id: true, email: true, isAdmin: true, timezone: true };
 export const cookieName = 'mintyflow_session';
+export const clientCookie = 'mintyflow_client';
 export const deviceCookie = 'mintyflow_device';
 export const cookieOptions = {
   path: '/',
@@ -37,6 +39,10 @@ export const cookieOptions = {
   sameSite: 'strict',
   secure: process.env.APP_ORIGIN?.startsWith('https://'),
 } as const;
+
+// Браузеры ограничивают срок постоянных cookie 400 днями.
+export const CLIENT_COOKIE_MAX_AGE_MS = 400 * 86400000;
+export const ACTIVITY_THROTTLE_MS = 5 * 60000;
 
 export class AuthGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
@@ -49,6 +55,10 @@ export class AuthGuard implements CanActivate {
 
 export function tokenHash(token: string) {
   return createHash('sha256').update(token).digest('hex');
+}
+
+export function newToken() {
+  return randomBytes(32).toString('base64url');
 }
 
 export function cookieToken(cookie = '', name = cookieName) {
@@ -66,19 +76,55 @@ export function sessionHash(cookie = '', name = cookieName) {
 }
 
 export function newSession(minutes = DEFAULT_SESSION_MINUTES, until?: Date) {
-  const token = randomBytes(32).toString('base64url');
+  const token = newToken();
   const expiresAt = new Date(Math.min(Date.now() + minutes * 60_000, until?.getTime() ?? Infinity));
   return { token, data: { tokenHash: tokenHash(token), expiresAt } };
 }
 
-export function issueDevice(
+export function publicUser(user: Pick<User, 'id' | 'email' | 'isAdmin' | 'timezone'>) {
+  return { id: user.id, email: user.email, isAdmin: user.isAdmin, timezone: user.timezone };
+}
+
+export function clearedDeviceTrust() {
+  return { pinHash: null, pinFailures: 0, trustedUntil: null, trustedHash: null, trustedIssuedAt: null };
+}
+
+export function clientCookieOptions() {
+  return { ...cookieOptions, expires: new Date(Date.now() + CLIENT_COOKIE_MAX_AGE_MS) };
+}
+
+export function issueSession(res: Response, session: ReturnType<typeof newSession>, clientToken?: string) {
+  res.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
+  if (clientToken) res.cookie(clientCookie, clientToken, clientCookieOptions());
+}
+
+export function issueTrusted(
   res: Response,
   session: ReturnType<typeof newSession>,
-  device: string,
+  trustedToken: string,
   trustedUntil: Date,
+  clientToken?: string,
 ) {
   res.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
-  res.cookie(deviceCookie, device, { ...cookieOptions, expires: trustedUntil });
+  if (clientToken) res.cookie(clientCookie, clientToken, clientCookieOptions());
+  res.cookie(deviceCookie, trustedToken, { ...cookieOptions, expires: trustedUntil });
+}
+
+// Если cookie браузера нет или она от другого устройства, выпускаем новую и привязываем к текущему устройству.
+export function clientTokenFor(cookie: string | undefined, device: Pick<Device, 'clientHash'>) {
+  const presented = cookieToken(cookie, clientCookie);
+  if (presented && tokenHash(presented) === device.clientHash) return { token: presented, changed: false };
+  return { token: newToken(), changed: true };
+}
+
+export function deviceClientData(client?: AuditClient) {
+  const info = detectDevice(client?.userAgent);
+  // Неизвестный User-Agent (например, служебный клиент) не затирает распознанные платформу и браузер.
+  const known = !!client?.userAgent?.trim() && info.browser !== 'Other';
+  return {
+    ...(known ? { platform: info.platform, browser: info.browser } : {}),
+    ...(client?.ip ? { lastIp: client.ip.slice(0, 64) } : {}),
+  };
 }
 
 export function field(body: unknown, key: string) {
@@ -97,6 +143,14 @@ export function validatePassword(password: string) {
   const length = [...password].length;
   if (length < 15 || length > 128) throw new BadRequestException();
 }
+
+type GrantTxResult = {
+  session: ReturnType<typeof newSession>;
+  clientToken: string;
+  trustedToken: string | null;
+  trustedUntil: Date | null;
+  idleMinutes: number | null;
+};
 
 @Injectable()
 export class Access {
@@ -122,35 +176,61 @@ export class Access {
     this.offlineAttempts.push({ key, time });
   }
 
-  async require(cookie?: string) {
+  async touchDevice(device: Device, client?: AuditClient, force = false) {
+    const now = new Date();
+    const info = detectDevice(client?.userAgent);
+    const ip = client?.ip ? client.ip.slice(0, 64) : null;
+    const agent = client?.userAgent?.trim() && info.browser !== 'Other' ? client.userAgent : null;
+    const due =
+      force ||
+      now.getTime() - device.lastSeenAt.getTime() >= ACTIVITY_THROTTLE_MS ||
+      (!!ip && ip !== device.lastIp) ||
+      (!!agent && (info.platform !== device.platform || info.browser !== device.browser));
+    if (!due) return;
+    await this.db.device.updateMany({
+      where: { id: device.id },
+      data: {
+        lastSeenAt: now,
+        ...(ip ? { lastIp: ip } : {}),
+        ...(agent ? { platform: info.platform, browser: info.browser } : {}),
+      },
+    });
+  }
+
+  async require(cookie?: string, client?: AuditClient) {
     const hash = sessionHash(cookie);
     const session =
       hash &&
       (await this.db.session.findFirst({
         where: { tokenHash: hash, expiresAt: { gt: new Date() } },
-        include: { user: true },
+        include: { user: true, device: true },
       }));
     if (!session) throw new UnauthorizedException();
     if (session.user.status === 'BLOCKED')
       throw new ForbiddenException({ code: 'blocked', reason: session.user.blockReason ?? '' });
+    await this.touchDevice(session.device, client);
     return session;
   }
 
-  async requireTrusted(cookie?: string) {
-    const session = await this.require(cookie);
-    const device = sessionHash(cookie, deviceCookie);
+  async requireTrusted(cookie?: string, client?: AuditClient) {
+    const session = await this.require(cookie, client);
+    const device = session.device;
+    const trusted = sessionHash(cookie, deviceCookie);
     if (
-      !session.trustedUntil ||
-      session.trustedUntil <= new Date() ||
-      !session.deviceHash ||
-      session.deviceHash !== device
+      !device ||
+      device.forgottenAt ||
+      !device.trustedUntil ||
+      device.trustedUntil <= new Date() ||
+      !device.trustedHash ||
+      !trusted ||
+      device.trustedHash !== trusted
     )
       throw new UnauthorizedException();
     return session;
   }
 
-  async confirm(cookie: string, body: unknown) {
-    const session = await this.require(cookie);
+  async confirm(cookie: string, body: unknown, client?: AuditClient) {
+    const session = await this.require(cookie, client);
     const confirmLimit = Number(process.env.TEST_CONFIRM_LIMIT ?? 10) || 10;
     this.limit('confirm:' + session.user.id, confirmLimit);
     // Аккаунт без пароля подтверждает действие активной сессией Telegram.
@@ -198,11 +278,13 @@ export class Access {
     if (user.status === 'BLOCKED')
       throw new ForbiddenException({ code: 'blocked', reason: user.blockReason ?? '' });
     const now = new Date();
-    const deviceHash = sessionHash(cookie, deviceCookie);
-    await this.db.session.deleteMany({
-      where: { expiresAt: { lte: now }, OR: [{ trustedUntil: null }, { trustedUntil: { lte: now } }] },
-    });
-    const result = await this.db.$transaction(async (tx) => {
+    await this.db.session.deleteMany({ where: { expiresAt: { lte: now } } });
+    const client = event?.client;
+    const info = deviceClientData(client);
+    const presentedClient = cookieToken(cookie, clientCookie);
+    const presentedClientHash = presentedClient ? tokenHash(presentedClient) : null;
+    const presentedTrustedHash = sessionHash(cookie, deviceCookie);
+    const result = await this.db.$transaction(async (tx): Promise<GrantTxResult> => {
       // Сброс пароля мог произойти, пока проверялись учётные данные.
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "User" WHERE id = ${user.id}::uuid AND "passwordHash" IS NOT DISTINCT FROM ${user.passwordHash}::text
@@ -217,37 +299,82 @@ export class Access {
           throw new ForbiddenException({ code: 'blocked', reason: fresh.blockReason ?? '' });
         throw new UnauthorizedException();
       }
-      const current =
-        deviceHash &&
-        (await tx.session.findFirst({
-          where: { deviceHash, userId: user.id, trustedUntil: { gt: now } },
-        }));
-      if (current && current.trustedUntil && deviceHash) {
-        const session = newSession(current.idleMinutes, current.trustedUntil);
-        const device = randomBytes(32).toString('base64url');
-        await tx.session.update({
-          where: { id: current.id, deviceHash },
-          data: { ...session.data, deviceHash: tokenHash(device), deviceIssuedAt: new Date(), pinFailures: 0 },
+      let device = presentedClientHash
+        ? await tx.device.findFirst({
+            where: { clientHash: presentedClientHash, userId: user.id, forgottenAt: null },
+          })
+        : null;
+      let clientToken = presentedClient;
+      if (!device) {
+        clientToken = newToken();
+        device = await tx.device.create({
+          data: {
+            userId: user.id,
+            clientHash: tokenHash(clientToken),
+            platform: info.platform ?? 'Other',
+            browser: info.browser ?? 'Other',
+            lastIp: info.lastIp ?? null,
+            lastSeenAt: now,
+          },
+        });
+      } else {
+        await tx.device.update({
+          where: { id: device.id },
+          data: { ...info, lastSeenAt: now },
+        });
+      }
+      const trusted =
+        !!device.trustedUntil &&
+        device.trustedUntil > now &&
+        !!device.trustedHash &&
+        !!presentedTrustedHash &&
+        device.trustedHash === presentedTrustedHash;
+      if (trusted) {
+        const trustedToken = newToken();
+        const session = newSession(device.idleMinutes, device.trustedUntil!);
+        await tx.session.deleteMany({ where: { deviceId: device.id } });
+        await tx.session.create({ data: { userId: user.id, deviceId: device.id, ...session.data } });
+        await tx.device.update({
+          where: { id: device.id },
+          data: { trustedHash: tokenHash(trustedToken), trustedIssuedAt: now, pinFailures: 0 },
         });
         if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
-        return { session, device, trustedUntil: current.trustedUntil, idleMinutes: current.idleMinutes };
+        return {
+          session,
+          clientToken: clientToken!,
+          trustedToken,
+          trustedUntil: device.trustedUntil,
+          idleMinutes: device.idleMinutes,
+        };
+      }
+      if (device.trustedUntil || device.trustedHash || device.pinHash || device.pinFailures) {
+        await tx.device.update({ where: { id: device.id }, data: clearedDeviceTrust() });
       }
       const session = newSession();
-      await tx.session.create({ data: { userId: user.id, ...session.data } });
+      await tx.session.create({ data: { userId: user.id, deviceId: device.id, ...session.data } });
       if (event) await audit(tx, { actorId: user.id, targetUserId: user.id, ...event });
-      return { session };
+      return {
+        session,
+        clientToken: clientToken!,
+        trustedToken: null,
+        trustedUntil: null,
+        idleMinutes: null,
+      };
     });
-    const { session, device, trustedUntil, idleMinutes } = result;
-    if (device && trustedUntil) issueDevice(response, session, device, trustedUntil);
-    else {
-      response.cookie(cookieName, session.token, { ...cookieOptions, expires: session.data.expiresAt });
-      if (deviceHash) response.clearCookie(deviceCookie, cookieOptions);
+    if (result.trustedToken && result.trustedUntil) {
+      issueTrusted(response, result.session, result.trustedToken, result.trustedUntil, result.clientToken);
+      return {
+        user: publicUser(user),
+        expiresAt: result.session.data.expiresAt,
+        trustedUntil: result.trustedUntil,
+        idleMinutes: result.idleMinutes ?? undefined,
+      };
     }
+    issueSession(response, result.session, result.clientToken);
+    if (presentedTrustedHash) response.clearCookie(deviceCookie, cookieOptions);
     return {
-      user: { id: user.id, email: user.email, isAdmin: user.isAdmin, timezone: user.timezone },
-      expiresAt: session.data.expiresAt,
-      trustedUntil,
-      idleMinutes,
+      user: publicUser(user),
+      expiresAt: result.session.data.expiresAt,
     };
   }
 }

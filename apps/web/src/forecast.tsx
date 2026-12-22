@@ -14,7 +14,17 @@ import type { Portfolio } from './workspace';
 import './forecast.css';
 import { Spending, Warning } from './spending';
 
-import { Calendar, type Day, type View, shift, monday } from './calendar';
+import {
+  Calendar,
+  type Day,
+  type View,
+  shift,
+  monday,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from './calendar';
 import { PeriodPicker } from './date-picker';
 import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
 import type { MoveUndo } from './calendar';
@@ -257,13 +267,14 @@ export function Forecast({
             type="button"
             className="plain"
             aria-label={calendarRu.calPrev}
+            title={calendarRu.calPrev}
             disabled={!navTarget(-1)}
             onClick={() => {
               const target = navTarget(-1);
               if (target) pickDay(target);
             }}
           >
-            ‹
+            <ChevronLeftIcon />
           </button>
         )}
         <PeriodPicker
@@ -292,13 +303,14 @@ export function Forecast({
               type="button"
               className="plain"
               aria-label={calendarRu.calForward}
+              title={calendarRu.calForward}
               disabled={!navTarget(1)}
               onClick={() => {
                 const target = navTarget(1);
                 if (target) pickDay(target);
               }}
             >
-              ›
+              <ChevronRightIcon />
             </button>
             <button
               type="button"
@@ -402,7 +414,10 @@ export function Forecast({
                     onClick={() => expand(key === expanded ? '' : key)}
                   >
                     <span>
-                      {key === expanded ? '▾' : '▸'} {name}
+                      <span className="month-caret" aria-hidden="true">
+                        {key === expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                      </span>
+                      {name}
                       {BigInt(lowest.low) < 0n && (
                         <small className="error">
                           {ru.gap} · {lowest.date.slice(8)}
@@ -463,12 +478,13 @@ export function Forecast({
                                     eligible(r) && (
                                       <button
                                         type="button"
-                                        className="secondary earlier"
+                                        className="secondary cal-icon-button earlier"
                                         aria-label={ru.moveEarlier + ' · ' + title(r)}
+                                        title={ru.moveEarlier}
                                         disabled={busy}
                                         onClick={() => swap(previous, r)}
                                       >
-                                        ↑
+                                        <ArrowUpIcon />
                                       </button>
                                     )}
                                 </div>

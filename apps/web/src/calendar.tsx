@@ -10,6 +10,59 @@ import './calendar.css';
 import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
 import type { MovePreview, ProjectionDay } from './contracts';
+import { Icon } from './ui';
+
+function SvgIcon({ path, className }: { path: string; className?: string }) {
+  return (
+    <svg
+      className={className ? 'cal-icon ' + className : 'cal-icon'}
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function ChevronLeftIcon() {
+  return <SvgIcon path="M15 18l-6-6 6-6" />;
+}
+export function ChevronRightIcon() {
+  return <SvgIcon path="M9 6l6 6-6 6" />;
+}
+export function ChevronDownIcon() {
+  return <SvgIcon path="M6 9l6 6 6-6" />;
+}
+export function ArrowUpIcon() {
+  return <SvgIcon path="M12 19V5M6 11l6-6 6 6" />;
+}
+
+function useMediaQuery(query: string) {
+  const [matches, update] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const handle = () => update(media.matches);
+    handle();
+    media.addEventListener('change', handle);
+    return () => media.removeEventListener('change', handle);
+  }, [query]);
+  return matches;
+}
+
+const panelFocusable = (root: HTMLElement) =>
+  Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => element.getClientRects().length > 0 && !element.hasAttribute('hidden'));
 
 export type View = keyof typeof calendarRu.calViews;
 export type MoveUndo = { portfolioId: string; id: string; undo: string };
@@ -156,7 +209,8 @@ export function Chart({
                 x={x}
                 width={width}
                 height="144"
-                fill={BigInt(day.freeLow) < 0n ? '#ef4444' : hover === day.date ? 'currentColor' : 'transparent'}
+                className={BigInt(day.freeLow) < 0n ? 'cal-chart-gap' : undefined}
+                fill={BigInt(day.freeLow) < 0n ? undefined : hover === day.date ? 'currentColor' : 'transparent'}
                 opacity=".18"
               />
               {points.slice(1).map((v, j) => (
@@ -172,7 +226,9 @@ export function Chart({
                   strokeDasharray={(day.steps[j]?.actual ?? day.date <= today()) ? undefined : '5 3'}
                 />
               ))}
-              {BigInt(day.freeLow) < 0n && <circle cx={x + width / 2} cy={y(day.low)} r="3" fill="#ef4444" />}
+              {BigInt(day.freeLow) < 0n && (
+                <circle className="cal-chart-gap" cx={x + width / 2} cy={y(day.low)} r="3" />
+              )}
             </g>
           );
         })}
@@ -376,6 +432,7 @@ export function Calendar(props: Props) {
   } = props;
   const [panel, setPanel] = useState(false);
   const timer = useRef<number | undefined>(undefined);
+  const panelRef = useRef<HTMLElement>(null);
   const month = selected.slice(0, 7);
   const allowedDay = (date: string) => !period || (date >= period.from && date <= period.to);
   const visible = days.filter((d) =>
@@ -391,6 +448,11 @@ export function Calendar(props: Props) {
   const minimum = scope.reduce((s, p) => s + BigInt(p.minimum), 0n);
   const entries = new Map(rows.map((r) => [keyOf(r), r]));
   const current = days.find((d) => d.date === selected);
+  const panelOpen = panel || view === 'day';
+  const mobileSheet = useMediaQuery('(max-width: 1150px)');
+  const modal = mobileSheet && panelOpen && view !== 'day';
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   function pick(date: string) {
     pickDay(date);
     setPanel(true);
@@ -415,6 +477,21 @@ export function Calendar(props: Props) {
       clearTimeout(timer.current);
     };
   }, [add, selected]);
+  useEffect(() => {
+    if (!modal) return;
+    const panelElement = panelRef.current;
+    if (!panelElement) return;
+    const focusable = panelFocusable(panelElement);
+    (focusable[0] ?? panelElement).focus({ preventScroll: false });
+    return () => {
+      window.requestAnimationFrame(() => {
+        const target = document.querySelector<HTMLElement>(
+          `.cal-cell[data-date="${selectedRef.current}"] .cal-pick`,
+        );
+        if (target?.isConnected) target.focus({ preventScroll: false });
+      });
+    };
+  }, [modal]);
   if (!current || !visible.length) return null;
   function risk(d: Day) {
     if (BigInt(d.freeLow) < 0n) return 'gap';
@@ -431,7 +508,6 @@ export function Calendar(props: Props) {
   const accountName = (s: Step) =>
     accounts.find((a) => a.id === entries.get(keyOf(s))?.accountId)?.name ?? ru.noAccount;
   const stop = () => clearTimeout(timer.current);
-  const panelOpen = panel || view === 'day';
   const gaps = activeDays.filter((d) => risk(d) === 'gap');
   const highlighted = gaps.find((d) => d.date >= today()) ?? gaps[0];
   const movable = (r?: Entry) =>
@@ -471,17 +547,55 @@ export function Calendar(props: Props) {
   }
   const moveButton = (row: Entry) =>
     movable(row) && (
-      <button className="secondary" onClick={() => setMove({ row, target: row.date })}>
+      <button type="button" className="secondary" onClick={() => setMove({ row, target: row.date })}>
         {calendarRu.calMove}
       </button>
     );
+  function trapPanelKeys(event: React.KeyboardEvent<HTMLElement>) {
+    if (!modal || event.key !== 'Tab') return;
+    const element = panelRef.current;
+    if (!element) return;
+    const focusable = panelFocusable(element);
+    if (!focusable.length) {
+      event.preventDefault();
+      element.focus();
+      return;
+    }
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    const active = document.activeElement;
+    if (!element.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
   const detailPanel = (
-    <section className={'cal-box cal-panel' + (panelOpen ? ' expanded' : '')} aria-label={label(selected)}>
-      <div className="cal-line">
+    <section
+      ref={panelRef}
+      className={'cal-box cal-panel' + (panelOpen ? ' expanded' : '')}
+      aria-label={label(selected)}
+      role={modal ? 'dialog' : undefined}
+      aria-modal={modal ? true : undefined}
+      tabIndex={modal ? -1 : undefined}
+      onKeyDown={trapPanelKeys}
+    >
+      <div className="cal-line cal-panel-head">
         <h2>{label(selected)}</h2>
         {view !== 'day' && (
-          <button className="plain dismiss" aria-label={ru.close} onClick={() => setPanel(false)}>
-            ×
+          <button
+            type="button"
+            className="plain dismiss cal-panel-close"
+            aria-label={ru.close}
+            title={ru.close}
+            onClick={() => setPanel(false)}
+          >
+            <Icon name="close" size={18} />
           </button>
         )}
       </div>
@@ -493,6 +607,15 @@ export function Calendar(props: Props) {
         const row = entries.get(keyOf(s)),
           prev = entries.get(keyOf(current.steps[i - 1] ?? s));
         if (!row) return null;
+        const canMoveEarlier =
+          props.canOrder &&
+          i > 0 &&
+          prev &&
+          !prev.actual &&
+          !row.actual &&
+          row.paid === '0' &&
+          prev.paid === '0' &&
+          (!row.follows || row.follows !== prev.group);
         return (
           <div
             key={i}
@@ -504,31 +627,32 @@ export function Calendar(props: Props) {
               drop(selected, row);
             }}
           >
-            <button className="plain" onClick={() => open(row)}>
-              <span>
+            <button type="button" className="plain cal-event-main" onClick={() => open(row)}>
+              <span className="cal-event-name">
                 {name(s)}
                 <small>
                   {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus}
                 </small>
               </span>
-              <strong>{rubles(row.delta)}</strong>
-              <small>
+              <strong className="cal-event-amount">{rubles(row.delta)}</strong>
+              <small className="cal-event-balance">
                 {calendarRu.closing} · {rubles(s.balance)}
               </small>
             </button>
-            {moveButton(row)}
-            {props.canOrder &&
-              i > 0 &&
-              prev &&
-              !prev.actual &&
-              !row.actual &&
-              row.paid === '0' &&
-              prev.paid === '0' &&
-              (!row.follows || row.follows !== prev.group) && (
-                <button className="secondary" aria-label={ru.moveEarlier} onClick={() => props.swap(prev, row)}>
-                  ↑
+            <div className="cal-event-actions">
+              {moveButton(row)}
+              {canMoveEarlier && (
+                <button
+                  type="button"
+                  className="secondary cal-icon-button"
+                  aria-label={ru.moveEarlier}
+                  title={ru.moveEarlier}
+                  onClick={() => props.swap(prev, row)}
+                >
+                  <ArrowUpIcon />
                 </button>
               )}
+            </div>
           </div>
         );
       })}
@@ -566,8 +690,14 @@ export function Calendar(props: Props) {
           ))}
       </details>
       {add && (
-        <button onClick={() => add(selected)} aria-label={calendarRu.calAdd}>
-          ＋ {calendarRu.calAdd}
+        <button
+          type="button"
+          className="cal-panel-add"
+          onClick={() => add(selected)}
+          aria-label={calendarRu.calAdd}
+        >
+          <Icon name="plus" size={16} />
+          <span>{calendarRu.calAdd}</span>
         </button>
       )}
     </section>
@@ -711,9 +841,10 @@ export function Calendar(props: Props) {
                       type="button"
                       className="cal-plus secondary"
                       aria-label={calendarRu.calAdd + ' · ' + label(d.date)}
+                      title={calendarRu.calAdd}
                       onClick={() => add(d.date)}
                     >
-                      +
+                      <Icon name="plus" size={16} />
                     </button>
                   )}
                 </div>
@@ -736,58 +867,66 @@ export function Calendar(props: Props) {
           />
         )}
         {view !== 'day' && gaps.length > 0 && (
-          <section className="cal-box cal-gaps">
-            <h3>
-              {calendarRu.calGaps} · {gaps.length}
-            </h3>
-            {gaps.map((d) => {
-              const index = d.freeOpen === d.freeLow ? -1 : d.steps.findIndex((s) => s.free === d.freeLow);
-              const cause = d.steps[index];
-              const recovered = days.find(
-                (day) =>
-                  day.date >= d.date &&
-                  day.steps.some((s, i) => (day.date !== d.date || i > index) && BigInt(s.free) >= 0n),
-              );
-              const step = recovered?.steps.find((s, i) => (recovered !== d || i > index) && BigInt(s.free) >= 0n);
-              const other = accounts.filter(
-                (a) =>
-                  a.id !== (cause && entries.get(keyOf(cause))?.accountId) && BigInt(d.balances[a.id] ?? 0) > 0n,
-              );
-              return (
-                <details key={d.date}>
-                  <summary className="cal-risk">
-                    {label(d.date)} · {rubles(d.freeLow)} · {cause ? name(cause) : calendarRu.calOpeningGap}
-                  </summary>
-                  <p>
-                    {recovered && step
-                      ? calendarRu.calRecovered + ' · ' + label(recovered.date) + ' · ' + name(step)
-                      : calendarRu.calNoRecovery}
-                  </p>
-                  {other.length > 0 && (
-                    <p>
-                      {calendarRu.calOther} ·{' '}
-                      {other.map((a) => a.name + ' ' + rubles(d.balances[a.id]!)).join(', ')}
-                    </p>
-                  )}
-                  {d.steps.map((s) => {
-                    const r = entries.get(keyOf(s));
-                    return (
-                      r &&
-                      movable(r) && (
-                        <div key={keyOf(s)} className="cal-event">
-                          {name(s)}
-                          {moveButton(r)}
-                        </div>
-                      )
-                    );
-                  })}
-                  <button className="plain" onClick={() => pick(d.date)}>
-                    {label(d.date)} ›
-                  </button>
-                </details>
-              );
-            })}
-          </section>
+          <details className="cal-box cal-gaps">
+            <summary>
+              <span>
+                {calendarRu.calGaps} · {gaps.length}
+              </span>
+              <span className="cal-gaps-toggle" aria-hidden="true">
+                <ChevronRightIcon />
+              </span>
+            </summary>
+            <ol className="cal-gap-list">
+              {gaps.map((d) => {
+                const index = d.freeOpen === d.freeLow ? -1 : d.steps.findIndex((s) => s.free === d.freeLow);
+                const cause = d.steps[index];
+                const recovered = days.find(
+                  (day) =>
+                    day.date >= d.date &&
+                    day.steps.some((s, i) => (day.date !== d.date || i > index) && BigInt(s.free) >= 0n),
+                );
+                const step = recovered?.steps.find(
+                  (s, i) => (recovered !== d || i > index) && BigInt(s.free) >= 0n,
+                );
+                const other = accounts.filter(
+                  (a) =>
+                    a.id !== (cause && entries.get(keyOf(cause))?.accountId) && BigInt(d.balances[a.id] ?? 0) > 0n,
+                );
+                return (
+                  <li key={d.date}>
+                    <button
+                      type="button"
+                      className="cal-gap-row"
+                      data-date={d.date}
+                      data-amount={d.freeLow}
+                      onClick={() => pick(d.date)}
+                    >
+                      <span className="cal-gap-main">
+                        <strong>{label(d.date)}</strong>
+                        <small className="cal-gap-warning">
+                          <Icon name="warning" size={14} />
+                          {ru.gap}
+                        </small>
+                      </span>
+                      <strong className="cal-gap-amount">{rubles(d.freeLow)}</strong>
+                      <span className="cal-gap-meta">
+                        {cause ? name(cause) : calendarRu.calOpeningGap}
+                        {' · '}
+                        {recovered && step
+                          ? calendarRu.calRecovered + ' · ' + label(recovered.date) + ' · ' + name(step)
+                          : calendarRu.calNoRecovery}
+                        {other.length > 0 &&
+                          ' · ' +
+                            calendarRu.calOther +
+                            ' · ' +
+                            other.map((a) => a.name + ' ' + rubles(d.balances[a.id]!)).join(', ')}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </details>
         )}
         <Chart
           days={days.filter((d) => d.date >= month + '-01')}

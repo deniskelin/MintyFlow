@@ -5,6 +5,7 @@ import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
+import { Icon } from './ui';
 import './snapshots.css';
 
 const text = calendarRu.snapshots;
@@ -332,14 +333,14 @@ export function Snapshots({ item }: { item: Portfolio }) {
                             </button>
                             {writable && (
                               <button
-                                className="plain"
+                                className="plain snapshot-remove"
                                 type="button"
                                 disabled={busy}
                                 aria-label={text.remove}
                                 title={text.remove}
                                 onClick={() => void remove(snapshot)}
                               >
-                                ×
+                                <Icon name="close" size={18} />
                               </button>
                             )}
                           </div>

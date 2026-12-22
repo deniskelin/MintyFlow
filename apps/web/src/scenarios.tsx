@@ -7,6 +7,7 @@ import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
+import { Icon } from './ui';
 import './scenarios.css';
 
 const text = calendarRu.scenarios;
@@ -468,14 +469,14 @@ export function Scenarios({ item }: { item: Portfolio }) {
                                 {text.edit}
                               </button>
                               <button
-                                className="plain"
+                                className="plain scenario-remove"
                                 type="button"
                                 disabled={busy}
                                 aria-label={text.remove}
                                 title={text.remove}
                                 onClick={() => void removeScenario(scenario)}
                               >
-                                ×
+                                <Icon name="close" size={18} />
                               </button>
                             </>
                           )}
@@ -525,13 +526,14 @@ export function Scenarios({ item }: { item: Portfolio }) {
                             </small>
                           </span>
                           <button
-                            className="plain"
+                            className="plain scenario-change-remove"
                             type="button"
                             disabled={busy}
                             aria-label={text.removeChange + ': ' + entry.name}
+                            title={text.removeChange}
                             onClick={() => setAdds((current) => current.filter((item) => item.id !== entry.id))}
                           >
-                            ×
+                            <Icon name="close" size={18} />
                           </button>
                         </div>
                       ))}

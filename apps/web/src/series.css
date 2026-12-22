@@ -38,7 +38,7 @@
   border-top: 1px solid var(--border);
   padding: 12px 0;
   margin-top: 12px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .series summary {
   color: var(--accent);
@@ -100,7 +100,7 @@
   border-radius: 10px;
   background: var(--background);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .series-preview {
   margin-top: 12px;

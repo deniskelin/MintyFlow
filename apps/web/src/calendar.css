@@ -291,7 +291,7 @@
 .cal-event {
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .cal-line strong {
   text-align: right;
@@ -628,7 +628,7 @@ button.gap-highlight:hover {
 }
 .gap-balances span,
 .gap-highlight strong {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .calendar .gap-balances span,
 .calendar .gap-highlight strong {

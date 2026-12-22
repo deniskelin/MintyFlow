@@ -29,7 +29,7 @@ main:has(.workspace) > .auth-header {
   max-width: 1260px;
   margin: auto;
   padding: 0 28px 48px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .topline,
 .line,
@@ -182,7 +182,7 @@ button.profile {
   border-radius: 0;
   margin: 0;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .category span {
   font-size: 20px;
@@ -287,7 +287,7 @@ button.profile {
 .read-only {
   padding: 14px 0;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .member button {
   min-height: 36px;
@@ -350,7 +350,10 @@ button.profile {
   padding: 14px 6px;
   border-radius: 0;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+.account-row > span {
+  min-width: 0;
 }
 .account-row small {
   font-weight: 400;

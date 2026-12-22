@@ -156,6 +156,7 @@
   color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
   font-size: 12px;
+  /* Коды действий, ID событий, объектов, портфелей и IP — технические значения. */
   overflow-wrap: anywhere;
   word-break: break-word;
   white-space: normal;
@@ -201,6 +202,7 @@
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
+  /* User-Agent — длинная техническая строка. */
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -307,6 +309,7 @@
   font-size: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
+  /* Исходный JSON события — технические данные. */
   overflow-wrap: anywhere;
   word-break: break-word;
 }

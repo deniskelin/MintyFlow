@@ -375,6 +375,7 @@ button:disabled,
   margin-top: 12px;
 }
 .email {
+  /* Адрес почты — техническое значение без пробелов, допускаем перенос по символам. */
   overflow-wrap: anywhere;
   margin-bottom: 8px;
 }
@@ -417,6 +418,7 @@ button:disabled,
 }
 .key {
   border-bottom: 1px solid var(--border);
+  /* Ключ доступа — длинный технический идентификатор. */
   overflow-wrap: anywhere;
 }
 .key .plain {
@@ -440,6 +442,7 @@ label input {
   background: var(--background);
   padding: 12px;
   border-radius: var(--control-radius);
+  /* Секрет TOTP и резервные коды — технические строки без пробелов. */
   overflow-wrap: anywhere;
   text-align: center;
   user-select: all;
@@ -451,7 +454,7 @@ label input {
 .device {
   padding: 16px 0;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .device-actions {
   display: flex;

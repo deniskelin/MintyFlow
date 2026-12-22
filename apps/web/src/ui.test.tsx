@@ -72,4 +72,20 @@ test('Dialog supports sizes, mobile sheet variant and title markup', () => {
   expect(html).toContain('Заголовок');
   expect(html).toContain('Пояснение');
   expect(html).toContain('aria-label="Закрыть"');
+  expect(html).not.toContain('×');
+  expect(html).toContain('<svg');
+  expect(html).toContain('aria-hidden="true"');
+  expect(html).toContain('M6 6l12 12M18 6 6 18');
+});
+
+test('Dialog without title uses the same icon close button', () => {
+  const html = renderToStaticMarkup(
+    <Dialog close={() => {}}>
+      <h2>Заголовок формы</h2>
+    </Dialog>,
+  );
+  expect(html).toContain('aria-label="Закрыть"');
+  expect(html).toContain('<svg');
+  expect(html).toContain('aria-hidden="true"');
+  expect(html).not.toContain('×');
 });

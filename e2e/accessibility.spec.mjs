@@ -394,3 +394,35 @@ for (const theme of themes) {
     });
   }
 }
+
+test('calendar cash gaps keep axe clean in light theme', async ({ page, user, portfolio }) => {
+  test.setTimeout(180000);
+  await apiPost(user.api, '/api/portfolios/intro', { action: 'hint', hint: 'disabled' });
+  await seedSalaryHistory(user.api, portfolio);
+  const salary = portfolio.account('Зарплатный');
+  const categoryId = portfolio.category('Продукты').id;
+  for (let day = 1; day <= 31; day += 1) {
+    await addOperation(user.api, portfolio.id, {
+      name: `Мартовский расход ${day}`,
+      kind: 'EXPENSE',
+      amount: '900000',
+      date: `2027-03-${String(day).padStart(2, '0')}`,
+      accountId: salary.id,
+      categoryId,
+      done: false,
+    });
+  }
+  await preparePage(page, 'light', { width: 1440, height: 900 });
+  await goToSection(page, 'Прогноз');
+  await expect(page.locator('.cal-grid [data-date]').first()).toBeVisible();
+  for (const first of ['2027-01-01', '2027-02-01', '2027-03-01']) {
+    await button(page, 'Вперёд на период').click();
+    await expect(page.locator('.cal-grid [data-date]').first()).toHaveAttribute('data-date', first);
+  }
+  await expect(page.locator('.cal-gaps summary')).toContainText('31');
+  await audit(page, 'calendar-gap-march light 1440');
+  await page.locator('.cal-gaps > summary').click();
+  await expect(page.locator('.cal-gaps')).toHaveAttribute('open', '');
+  await expect(page.locator('.cal-gap-row')).toHaveCount(31);
+  await audit(page, 'calendar-gap-open-march light 1440');
+});

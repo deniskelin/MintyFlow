@@ -64,6 +64,13 @@ dialog:has(.file-panel) {
 .file-check summary {
   cursor: pointer;
   font-weight: 600;
+  min-height: var(--control-height);
+  padding: 8px 0;
+}
+@media (max-width: 720px) {
+  .file-check summary {
+    min-height: var(--control-height-touch);
+  }
 }
 .exchange-list {
   max-height: 42dvh;

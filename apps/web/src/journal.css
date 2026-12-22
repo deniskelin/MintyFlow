@@ -761,3 +761,14 @@ dialog:has(.operation-form) {
     margin-top: 0;
   }
 }
+
+.operation-form .toggle {
+  min-height: var(--control-height);
+  margin: 6px 0;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .operation-form .toggle {
+    min-height: var(--control-height-touch);
+  }
+}

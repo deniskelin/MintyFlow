@@ -15,9 +15,39 @@ import { HomeActions, details, type Entry } from './journal';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import type { Data } from './workspace';
-import './dashboard.css';
 import { HorizonPicker } from './date-picker';
 import { clampHorizon } from './period';
+import './dashboard.css';
+
+type IconName = 'search' | 'settings' | 'alert' | 'clock' | 'arrowUp' | 'expand' | 'arrowRight' | 'calendar';
+const iconPaths: Record<IconName, string> = {
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 7a2 2 0 1 0 0 .01M9 17a2 2 0 1 0 0 .01',
+  alert: 'M12 3 2.8 19h18.4L12 3ZM12 9v4M12 16.5v.5',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2',
+  arrowUp: 'M12 19V5M6 11l6-6 6 6',
+  expand: 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  calendar: 'M4 6h16v14H4ZM4 10h16M8 3v4M16 3v4',
+};
+export function HomeIcon({ name, className = '' }: { name: IconName; className?: string }) {
+  return (
+    <svg
+      className={'home-icon' + (className ? ' ' + className : '')}
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={iconPaths[name]} />
+    </svg>
+  );
+}
 
 const names = {
   free: ru.flags.free,
@@ -34,7 +64,7 @@ const names = {
 };
 type Key = keyof typeof names;
 const previousOrder = Object.keys(names) as Key[];
-const keys: Key[] = ['room', 'gap', 'attention', 'next', 'free', 'end', 'chart', 'net', 'savings', 'debt', 'limit'];
+const keys: Key[] = ['free', 'room', 'gap', 'end', 'attention', 'next', 'chart', 'net', 'savings', 'debt', 'limit'];
 type Settings = {
   theme: keyof typeof dashboardRu.themes;
   density: keyof typeof dashboardRu.densityOptions;
@@ -51,7 +81,7 @@ const defaults: Settings = {
   start: 'overview',
   order: keys,
   hidden: [],
-  wide: ['room', 'gap', 'chart', 'next', 'attention'],
+  wide: ['gap', 'chart', 'attention', 'next'],
   period: { gap: 12 },
   later: {},
 };
@@ -338,9 +368,11 @@ export function Dashboard({
       scope.find((p) => p.id === r.portfolioId)!,
     );
   const pending = rows.filter((r) => !r.actual && !r.cancelled);
-  const alerts: { id: string; text: string; action: () => void; rank: number }[] = [];
-  const notify = (id: string, text: string, action: () => void, rank: number) => {
-    if (s.later[id] !== today()) alerts.push({ id, text, action, rank });
+  type AlertKind = 'gap' | 'short' | 'overdue' | 'pending' | 'credit';
+  const alerts: { id: string; text: string; action: () => void; rank: number; kind: AlertKind }[] = [];
+  const offers: { id: string; text: string; action: () => void }[] = [];
+  const notify = (id: string, text: string, action: () => void, rank: number, kind: AlertKind) => {
+    if (s.later[id] !== today()) alerts.push({ id, text, action, rank, kind });
   };
   if (gap && s.hidden.includes('gap'))
     notify(
@@ -348,12 +380,15 @@ export function Dashboard({
       ru.gap + ' · ' + formatDay(gap.date) + ' · ' + rubles(gap.freeLow),
       () => go({ date: gap.date }),
       0,
+      'gap',
     );
   for (const entry of pending) {
     if (entry.date > through('attention')) continue;
-    const warning = entry.shortfalls.length
+    const short = entry.shortfalls.length > 0;
+    const overdue = entry.date < date;
+    const warning = short
       ? ru.calShort
-      : entry.date < date
+      : overdue
         ? ru.overdueOp
         : entry.date === date && entry.kind === 'INCOME'
           ? dashboardRu.homePending
@@ -363,7 +398,8 @@ export function Dashboard({
         entry.id,
         warning + ' · ' + title(entry).title + ' · ' + formatDay(entry.date),
         () => go({ entry, date: entry.date }),
-        entry.shortfalls.length ? 1 : 2,
+        short ? 1 : 2,
+        short ? 'short' : overdue ? 'overdue' : 'pending',
       );
   }
   for (const p of scope) {
@@ -376,9 +412,11 @@ export function Dashboard({
             a?.name + ' · ' + ru.alertKinds[code as keyof typeof ru.alertKinds],
             () => select(p.id),
             3,
+            'credit',
           );
     }
-    if (p.calendar.offer) notify('calendar' + p.id, p.name + ' · ' + ru.calendarOffer, () => select(p.id), 4);
+    if (p.calendar.offer)
+      offers.push({ id: 'calendar' + p.id, text: p.name + ' · ' + ru.calendarOffer, action: () => select(p.id) });
   }
   alerts.sort((a, b) => a.rank - b.rank);
   const term = query.trim().toLowerCase();
@@ -406,24 +444,35 @@ export function Dashboard({
     <div className="home">
       <div className="home-tools">
         <button
-          className="plain"
+          type="button"
+          className="plain home-tool"
+          title={dashboardRu.homeSearch}
+          aria-label={dashboardRu.homeSearch}
           onClick={() => {
             search('');
             open('search');
           }}
         >
-          ⌕ {dashboardRu.homeSearch}
+          <HomeIcon name="search" />
+          <span>{dashboardRu.homeSearch}</span>
         </button>
-        <button className="plain" onClick={() => open('settings')}>
-          ⚙ {dashboardRu.widgets}
+        <button
+          type="button"
+          className="plain home-tool"
+          title={dashboardRu.widgets}
+          aria-label={'⚙ ' + dashboardRu.widgets}
+          onClick={() => open('settings')}
+        >
+          <HomeIcon name="settings" />
+          <span>{dashboardRu.widgets}</span>
         </button>
       </div>
       {error && <p role="alert">{ru.connectionError}</p>}
       {scope.map((item) => (
         <LoanOverdue key={item.id} item={item} open={(entry) => go({ entry, date: entry.date })} />
       ))}
+      <div className="home-quick">{quick}</div>
       <div className="home-grid metrics">
-        {cards[0] !== 'room' && quick}
         {!cards.length && shortcuts}
         {cards.map((k, i) => (
           <Fragment key={k}>
@@ -457,13 +506,14 @@ export function Dashboard({
                   </h3>
                   {!alerts.length && <small>{dashboardRu.homeAll}</small>}
                   {alerts.slice(0, more ? undefined : 4).map((n) => (
-                    <div className="notice" key={n.id}>
-                      <button className="plain" onClick={n.action}>
-                        {n.rank < 2 ? '⚠ ' : ''}
+                    <div className={'notice notice-' + n.kind} key={n.id} data-alert={n.kind}>
+                      {n.kind !== 'pending' && <HomeIcon name="alert" className="notice-icon" />}
+                      <button type="button" className="plain notice-text" onClick={n.action}>
                         {n.text}
                       </button>
                       <button
-                        className="plain"
+                        type="button"
+                        className="plain notice-later"
                         title={dashboardRu.later}
                         aria-label={dashboardRu.later}
                         onClick={() =>
@@ -475,7 +525,7 @@ export function Dashboard({
                           })
                         }
                       >
-                        ◷
+                        <HomeIcon name="clock" />
                       </button>
                     </div>
                   ))}
@@ -512,122 +562,163 @@ export function Dashboard({
                     ))}
                 </>
               ) : (
-                <button className="plain stat" onClick={() => open(k)}>
+                <button type="button" className="plain stat" onClick={() => open(k)}>
                   <span>{names[k]}</span>
                   <strong>{values[k] ?? '…'}</strong>
-                  <small>
-                    {['room', 'gap', 'end'].includes(k)
-                      ? dashboardRu.homeUntil + ' ' + formatDay(through(k))
-                      : formatDay(date)}
+                  <small className="stat-meta">
+                    {k === 'free' && <span className="stat-note">{dashboardRu.freeShort}</span>}
+                    {k === 'room' && <span className="stat-note">{dashboardRu.roomShort}</span>}
+                    <span>
+                      {['room', 'gap', 'end'].includes(k)
+                        ? dashboardRu.homeUntil + ' ' + formatDay(through(k))
+                        : formatDay(date)}
+                    </span>
                   </small>
                 </button>
               )}
             </div>
-            {i === 0 && k === 'room' && quick}
             {i === Math.max(0, ...['next', 'gap', 'attention'].map((v) => cards.indexOf(v as Key))) && shortcuts}
           </Fragment>
         ))}
         {preferences.cardLimits && visible('loans') && <CardSummary items={scope} widget />}
       </div>
+      {offers.length > 0 && (
+        <section className="home-offers" aria-label={dashboardRu.offers}>
+          <h3>{dashboardRu.offers}</h3>
+          {offers.map((offer) => (
+            <div className="notice notice-offer" key={offer.id}>
+              <HomeIcon name="calendar" className="notice-icon" />
+              <button type="button" className="plain notice-text" onClick={offer.action}>
+                {offer.text}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       {modal && (
-        <Dialog close={() => open(undefined)}>
+        <Dialog
+          close={() => open(undefined)}
+          size={modal === 'settings' ? 'lg' : 'sm'}
+          mobile={modal === 'settings' ? 'sheet' : 'center'}
+          title={modal === 'settings' ? dashboardRu.widgets : undefined}
+          description={modal === 'settings' ? dashboardRu.homeSettingsHint : undefined}
+          className={modal === 'settings' ? 'home-settings' : ''}
+        >
           {modal === 'settings' ? (
             <>
-              <h2>{dashboardRu.widgets}</h2>
-              {(
-                [
-                  ['theme', dashboardRu.homeTheme, dashboardRu.themes],
-                  ['density', dashboardRu.homeDensity, dashboardRu.densityOptions],
-                  ['start', dashboardRu.homeStart, dashboardRu.homeSections],
-                ] as const
-              ).map(([field, label, choices]) => (
-                <label key={field}>
-                  {label}
-                  <select value={s[field]} onChange={(e) => patch({ [field]: e.target.value })}>
-                    {Object.entries(choices).map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
+              <div className="home-settings-grid">
+                <section className="home-settings-section">
+                  <h3>{dashboardRu.homeAppearance}</h3>
+                  {(
+                    [
+                      ['theme', dashboardRu.homeTheme, dashboardRu.themes],
+                      ['density', dashboardRu.homeDensity, dashboardRu.densityOptions],
+                      ['start', dashboardRu.homeStart, dashboardRu.homeSections],
+                    ] as const
+                  ).map(([field, label, choices]) => (
+                    <label key={field}>
+                      {label}
+                      <select value={s[field]} onChange={(e) => patch({ [field]: e.target.value })}>
+                        {Object.entries(choices).map(([id, name]) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <fieldset className="home-settings-fieldset">
+                    <legend>{dashboardRu.sectionDisplay}</legend>
+                    {sectionKeys.map((key) => (
+                      <label key={key}>
+                        {sections[key]}
+                        <select
+                          value={visibility[key] ?? 'auto'}
+                          onChange={(e) =>
+                            patchPreferences({
+                              visibility: { ...visibility, [key]: e.target.value as 'auto' | 'show' | 'hide' },
+                            })
+                          }
+                        >
+                          {Object.entries(dashboardRu.displayModes).map(([v, label]) => (
+                            <option key={v} value={v}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     ))}
-                  </select>
-                </label>
-              ))}
-              <fieldset>
-                <legend>{dashboardRu.sectionDisplay}</legend>
-                {sectionKeys.map((key) => (
-                  <label key={key}>
-                    {sections[key]}
-                    <select
-                      value={visibility[key] ?? 'auto'}
-                      onChange={(e) =>
-                        patchPreferences({
-                          visibility: { ...visibility, [key]: e.target.value as 'auto' | 'show' | 'hide' },
-                        })
-                      }
-                    >
-                      {Object.entries(dashboardRu.displayModes).map(([v, label]) => (
-                        <option key={v} value={v}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-              </fieldset>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={preferences.cardLimits ?? false}
-                  onChange={(event) => patchPreferences({ cardLimits: event.target.checked })}
-                />
-                {widgetTitle}
-              </label>
-              {s.order.map((key, i) => (
-                <div className="widget-option" key={key}>
+                  </fieldset>
                   <label className="toggle">
                     <input
                       type="checkbox"
-                      checked={!s.hidden.includes(key)}
-                      onChange={() => patch({ hidden: toggle(s.hidden, key) })}
+                      checked={preferences.cardLimits ?? false}
+                      onChange={(event) => patchPreferences({ cardLimits: event.target.checked })}
                     />
-                    {names[key]}
+                    {widgetTitle}
                   </label>
-                  <button
-                    className="plain"
-                    disabled={!i}
-                    aria-label={ru.moveEarlier + ' · ' + names[key]}
-                    onClick={() => move(key, s.order[i - 1]!)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    className="plain"
-                    aria-label={s.wide.includes(key) ? dashboardRu.homeNarrow : dashboardRu.homeExpand}
-                    aria-pressed={s.wide.includes(key)}
-                    onClick={() => patch({ wide: toggle(s.wide, key) })}
-                  >
-                    ↔
-                  </button>
-                  {['gap', 'room', 'end', 'chart', 'next', 'attention'].includes(key) && (
-                    <HorizonPicker
-                      value={s.period[key] ?? 1}
-                      date={date}
-                      onChange={(months) => patch({ period: { ...s.period, [key]: months } })}
-                      ariaLabel={ru.homeHorizon + ' · ' + names[key]}
-                    />
-                  )}
-                </div>
-              ))}
-              <button
-                className="secondary"
-                onClick={() => {
-                  patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period });
-                  patchPreferences({ cardLimits: false });
-                }}
-              >
-                {dashboardRu.homeReset}
-              </button>
-              <button onClick={() => open(undefined)}>{ru.close}</button>
+                </section>
+                <section className="home-settings-section">
+                  <h3>{dashboardRu.homeWidgets}</h3>
+                  <div className="home-widget-list">
+                    {s.order.map((key, i) => (
+                      <div className="widget-option" key={key}>
+                        <label className="toggle">
+                          <input
+                            type="checkbox"
+                            checked={!s.hidden.includes(key)}
+                            onChange={() => patch({ hidden: toggle(s.hidden, key) })}
+                          />
+                          {names[key]}
+                        </label>
+                        <button
+                          type="button"
+                          className="plain icon-button"
+                          disabled={!i}
+                          title={ru.moveEarlier + ' · ' + names[key]}
+                          aria-label={ru.moveEarlier + ' · ' + names[key]}
+                          onClick={() => move(key, s.order[i - 1]!)}
+                        >
+                          <HomeIcon name="arrowUp" />
+                        </button>
+                        <button
+                          type="button"
+                          className="plain icon-button"
+                          title={s.wide.includes(key) ? dashboardRu.homeNarrow : dashboardRu.homeExpand}
+                          aria-label={s.wide.includes(key) ? dashboardRu.homeNarrow : dashboardRu.homeExpand}
+                          aria-pressed={s.wide.includes(key)}
+                          onClick={() => patch({ wide: toggle(s.wide, key) })}
+                        >
+                          <HomeIcon name="expand" />
+                        </button>
+                        {['gap', 'room', 'end', 'chart', 'next', 'attention'].includes(key) && (
+                          <HorizonPicker
+                            value={s.period[key] ?? 1}
+                            date={date}
+                            onChange={(months) => patch({ period: { ...s.period, [key]: months } })}
+                            ariaLabel={ru.homeHorizon + ' · ' + names[key]}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+              <div className="home-settings-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    patch({ order: keys, wide: defaults.wide, hidden: [], period: defaults.period });
+                    patchPreferences({ cardLimits: false });
+                  }}
+                >
+                  {dashboardRu.homeReset}
+                </button>
+                <button type="button" onClick={() => open(undefined)}>
+                  {ru.close}
+                </button>
+              </div>
             </>
           ) : modal === 'search' ? (
             <>
@@ -670,6 +761,9 @@ export function Dashboard({
             <>
               <h2>{names[modal]}</h2>
               <h3>{values[modal]}</h3>
+              {(modal === 'free' || modal === 'room') && (
+                <p className="stat-explain">{modal === 'free' ? dashboardRu.freeDetail : dashboardRu.roomDetail}</p>
+              )}
               {modal === 'room' && room ? (
                 <p>
                   {ru.intradayLow} · {formatDay(room.lowDate)} · {rubles(room.low)}

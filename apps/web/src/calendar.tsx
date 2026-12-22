@@ -129,7 +129,9 @@ export function GapHighlight({ day, select }: { day: Day; select: (date: string)
           {ru.evening} {rubles(day.close)}
         </span>
       </span>
-      <b>{calendarRu.reviewDay} →</b>
+      <b>
+        {calendarRu.reviewDay} <ChevronRightIcon />
+      </b>
     </button>
   );
 }

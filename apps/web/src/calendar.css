@@ -608,6 +608,15 @@ button.gap-highlight {
 button.gap-highlight:hover {
   border-color: var(--gap-text);
 }
+.gap-highlight b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.gap-highlight b .cal-icon {
+  width: 16px;
+  height: 16px;
+}
 .gap-highlight > span:first-child {
   font-weight: 650;
   font-size: 16px;

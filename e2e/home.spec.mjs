@@ -19,7 +19,7 @@ test('daily overview adapts to the first loan and preserves forecast when hidden
   const link = button(home.locator('.home-links'), 'Кредиты и долги');
   const room = home.locator('.tile-room strong');
   const settings = async (mode) => {
-    await button(page, '⚙ Настроить главную').click();
+    await button(page, 'Настроить главную').click();
     await page.getByRole('combobox', { name: 'Кредиты и долги', exact: true }).selectOption(mode);
     await button(page.locator('dialog'), 'Закрыть').last().click();
     await expect
@@ -91,7 +91,7 @@ test('free money is the primary metric and spending room is explained as seconda
   // Ручной выбор светлой темы сохраняется вопреки тёмной системной.
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
-  await button(page, '⚙ Настроить главную').click();
+  await button(page, 'Настроить главную').click();
   await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.keyboard.press('Escape');
@@ -171,7 +171,7 @@ test('widget order persists after reload and keyboard close returns focus', asyn
       );
   const initial = await order();
   expect(initial.slice(0, 2)).toEqual(['tile-free', 'tile-room']);
-  const settingsButton = page.getByRole('button', { name: '⚙ Настроить главную', exact: true });
+  const settingsButton = page.getByRole('button', { name: 'Настроить главную', exact: true });
   await settingsButton.focus();
   await page.keyboard.press('Enter');
   const dialog = page.locator('dialog[open]');

@@ -74,8 +74,7 @@ button.profile {
   gap: 22px;
 }
 .sheet,
-.summary,
-dialog {
+.summary {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--panel-radius);
@@ -189,27 +188,6 @@ dialog {
   font-size: 20px;
   color: var(--text-muted);
 }
-dialog {
-  width: min(420px, 95vw);
-  padding: 26px;
-  box-shadow: 0 20px 60px #102e3030;
-}
-dialog::backdrop {
-  background: #041f2366;
-}
-dialog h2,
-dialog h1 {
-  padding-right: 34px;
-}
-dialog .dismiss {
-  position: absolute;
-  right: 10px;
-  top: 10px;
-  margin: 0;
-  width: 42px;
-  font-size: 22px;
-  padding: 0;
-}
 .color input {
   width: 55px;
   padding: 3px;
@@ -315,17 +293,6 @@ dialog .dismiss {
   min-height: 36px;
   margin: 0;
   padding: 6px;
-}
-select {
-  font: inherit;
-  font-weight: 400;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--control-radius);
-  width: 100%;
-  margin: 8px 0;
-  padding: 10px;
 }
 .summary .line .line {
   margin: 0;

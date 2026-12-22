@@ -48,6 +48,22 @@
   --panel-radius: 17px;
   --panel-padding: 21px;
   --control-radius: 10px;
+  --control-height-sm: 32px;
+  --control-height: 40px;
+  --control-height-touch: 44px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --shadow-sm: 0 1px 3px #00000016;
+  --shadow-md: 0 6px 18px #102e3020;
+  --shadow-lg: 0 20px 60px #102e3030;
   --tile-gap: 16px;
   --tile-columns: 4;
 }

@@ -58,7 +58,9 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run e2e-local`                                                                         | Браузерные E2E-сценарии без Docker на временной локальной PostgreSQL и встроенном статическом прокси                                                                             |
 | `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, тесты ядра и контрактов, тесты веб-клиента, Vitest через Caddy и отсутствие расхождений схемы с Prisma; локально проект Compose уникален для worktree (`MINTYFLOW_TEST_PROJECT` переопределяет имя, в CI — `mintyflow-test`) |
 | `mise run e2e-linux` | Полный E2E в Linux через Docker, включая снимки Chromium |
-| `mise run test-e2e`                                                                          | Браузерные сценарии Playwright (требуется `pnpm install` и браузер Chromium)                                                                                                    |
+| `mise run test-e2e`                                                                          | Браузерные сценарии Playwright через `pnpm e2e` с фиксированными проектом `mintyflow-e2e` и портом `14173` (требуется `pnpm install` и браузер Chromium)                            |
+| `mise run e2e -- <аргументы>`                                                                | Playwright в изолированном проекте `mintyflow-e2e-<ветка>-<суффикс>` и на свободном порту; аргументы передаются без изменений, `MINTYFLOW_E2E_PROJECT`/`MINTYFLOW_E2E_PORT` переопределяют значения |
+| `mise run watch-ci -- run <id>` / `mise run watch-ci -- pr <номер>`                          | Тихий опрос `gh run view`/`gh pr view` с повторами при сетевых ошибках; полный журнал в `.local/ci-watch.log`, в stdout — только итоговая сводка                                    |
 | `mise run test-local`                                                                        | Проверка запущенной локальной установки: API, БД, версия, интерфейс, PWA и финансовый сценарий в изолированной учётной записи                                                   |
 | `mise run test-production`                                                                   | Проверка продакшена: TLS, перенаправление HTTP, API, БД, версия, интерфейс, PWA и финансовый сценарий изолированного аккаунта                                                   |
 | `mise run release-status`                                                                    | Последний GitHub Release, черновики, открытый релизный PR, статусы запусков выпуска и продакшена и локальная версия                                                             |
@@ -79,6 +81,8 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 Полный локальный запуск API- и E2E-тестов без Docker доступен командами `mise run api-test-local` и `mise run e2e-local`. Нужны Node.js 24, pnpm, установленные зависимости (`pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec playwright install chromium` или `PLAYWRIGHT_CHANNEL=chrome`) и PostgreSQL 17 в PATH (или `PG_BIN` с каталогом `bin`). Команда создаёт временную PostgreSQL в `.local/`, применяет миграции, собирает пакеты, поднимает API и локальный статический прокси на свободных портах, прогоняет тесты и удаляет временные данные. `mise run e2e-local -- e2e/offline.spec.mjs` запускает отдельный сценарий. Эти команды повторяют тестовое окружение из `compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные и `localhost` в `APP_ORIGIN`/адресе браузера. Секреты и временные пароли не печатаются; логи временных процессов удаляются вместе с каталогом.
 
 Для ручного запуска против уже поднятых API и веб-прокси задайте `MINTYFLOW_TEST_ORIGIN=http://localhost:<порт>` и `MINTYFLOW_INTERNAL_ORIGIN=http://localhost:<порт API>`, а для браузерных тестов — `MINTYFLOW_E2E_EXTERNAL=1`, `MINTYFLOW_E2E_ORIGIN=http://localhost:<порт>` и `MINTYFLOW_RESET_TOKEN_COMMAND` с шаблоном `{email}` для выдачи кода сброса пароля (например, `node apps/api/dist/reset-password.js {email}`). Внешний режим не поднимает и не останавливает Compose.
+
+Для Playwright в параллельных worktree используйте `mise run e2e -- <аргументы>`: обёртка сама выбирает уникальный проект Compose и свободный локальный порт. Например, `mise run e2e -- e2e/ux-scale.spec.mjs -g "увеличение текста" --reporter=line`. Явные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` по-прежнему имеют приоритет, если заданы.
 
 ### API integration tests
 
@@ -131,9 +135,9 @@ PR сливаются squash-мержем: в настройках репози�
 
 Чек-лист выпуска:
 
-1. Слияние обычного PR — только squash: `gh pr merge <номер> --squash --delete-branch`; команда `--merge` завершится ошибкой `Merge commits are not allowed on this repository`. Перед merge проверьте заголовок PR: squash берёт `PR_TITLE`, и Release Please определяет SemVer по его Conventional Commit. Если изменение должно выйти патчем, переименуйте PR в `fix(...)` до слияния (`gh pr edit <номер> --title "fix(...): ..."`); заголовок `feat(...)` даст minor.
+1. Слияние обычного PR — только squash: из основной копии или другой worktree (не из worktree с веткой этого PR) выполните `mise run merge-pr -- <номер>` — хелпер проверит PR, вызовет `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch` и напечатает безопасные шаги очистки. Не запускайте `gh pr merge <номер> --squash --delete-branch` из активной worktree, которую merge должен удалить; команда `--merge` завершится ошибкой `Merge commits are not allowed on this repository`. Перед merge проверьте заголовок PR: squash берёт `PR_TITLE`, и Release Please определяет SemVer по его Conventional Commit. Если изменение должно выйти патчем, переименуйте PR в `fix(...)` до слияния (`gh pr edit <номер> --title "fix(...): ..."`); заголовок `feat(...)` даст minor.
 2. У релизного PR Release Please проверки не запускаются: он меняет только журнал, версию и manifest. Ориентируйтесь на проверки исходного PR — workflow выпуска заново запускает `verify` на коммите тега.
-3. Слейте релизный PR squash-мержем, затем следите за `release.yml` и `production.yml`: общий статус — `mise run release-status`, ожидание длинных workflow — `gh run watch <run-id> --exit-status --compact --interval 30` (см. [локальные проверки и логи](agents/diagnostics.md#локальные-проверки-и-логи)). Если `gh run watch` завершился по таймауту или сетевым `unexpected EOF`, подтвердите итог через `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`.
+3. Слейте релизный PR squash-мержем, затем следите за `release.yml` и `production.yml`: общий статус — `mise run release-status`, ожидание длинных workflow — `mise run watch-ci -- run <run-id>` (для проверок PR — `mise run watch-ci -- pr <номер>`; см. [локальные проверки и логи](agents/diagnostics.md#локальные-проверки-и-логи)). Команда периодически перепроверяет фактический статус через `gh run view`, пишет детали в `.local/ci-watch.log` и выводит в stdout только итоговую сводку, поэтому не зависит от сетевых сбоев `gh run watch` (например, TLS-таймаута или `unexpected EOF`). Если ожидание завершилось кодом 1, проверьте сводку и `gh run view <id> --log-failed` или `mise run release-status`.
 4. После деплоя проверьте `mise run release-status`: последний релиз содержит `images.txt`, черновиков нет, запуски `Выпуск` и `Продакшен` — `success`, предупреждения о расхождении локальной версии нет. Затем выполните `mise run production-status` (публичные проверки, а при заданных smoke-секретах — и изолированный аккаунт); дополнительно можно проверить `gh release view <тег>` и `curl -fsS https://fiiiiig.mooo.com/api/health`.
 5. После слияния релизного PR дождитесь завершения выпуска и деплоя: production workflow запускается автоматически из workflow выпуска.
 
@@ -151,7 +155,7 @@ pnpm exec playwright install chromium
 pnpm e2e
 ```
 
-Для использования установленного Chrome можно вместо загрузки Chromium задать переменную окружения `PLAYWRIGHT_CHANNEL=chrome`. Playwright запускает проект `mintyflow-e2e` на `http://localhost:14173` с временной базой и останавливает его после теста. В параллельных worktree задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT`, например `MINTYFLOW_E2E_PROJECT=mintyflow-e2e-$USER MINTYFLOW_E2E_PORT=15173 pnpm e2e`; адрес `http://localhost:15173` подставится в браузер и API автоматически. Проверка Passkey использует виртуальный аутентификатор. Для исправления форматирования выполните `pnpm format` и просмотрите изменения. Корневые `prelint`/`pretypecheck` автоматически генерируют Prisma-клиент, если его ещё нет; вручную после изменения схемы его можно создать через `pnpm --filter @mintyflow/api exec prisma generate`.
+Для использования установленного Chrome можно вместо загрузки Chromium задать переменную окружения `PLAYWRIGHT_CHANNEL=chrome`. Playwright запускает проект `mintyflow-e2e` на `http://localhost:14173` с временной базой и останавливает его после теста. В параллельных worktree используйте `mise run e2e -- <аргументы Playwright>`: обёртка выбирает уникальный проект Compose (`mintyflow-e2e-<slug ветки>-<суффикс>`) и свободный локальный порт, экспортирует `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` в Playwright и сохраняет код выхода. Например, `mise run e2e -- e2e/ux-scale.spec.mjs -g "увеличение текста" --reporter=line`. Явные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` остаются запасным вариантом override, например `MINTYFLOW_E2E_PROJECT=mintyflow-e2e-$USER MINTYFLOW_E2E_PORT=15173 pnpm e2e`; адрес `http://localhost:15173` подставится в браузер и API автоматически. Команды `pnpm e2e` и `mise run test-e2e` сохраняют фиксированные значения по умолчанию для CI и не меняют `e2e/config.mjs`. Проверка Passkey использует виртуальный аутентификатор. Для исправления форматирования выполните `pnpm format` и просмотрите изменения. Корневые `prelint`/`pretypecheck` автоматически генерируют Prisma-клиент, если его ещё нет; вручную после изменения схемы его можно создать через `pnpm --filter @mintyflow/api exec prisma generate`.
 
 ### Отдельные браузерные сценарии
 
@@ -179,7 +183,7 @@ pnpm exec playwright test e2e/admin.spec.mjs
 pnpm exec playwright test e2e/telegram.spec.mjs
 ```
 
-Отдельный тест внутри файла запускается через `pnpm exec playwright test e2e/accounts.spec.mjs -g "archives and restores"`, а `pnpm exec playwright test --project=setup` запускает только первичную регистрацию администратора. Проверки адаптивности выполняются для ширины 390 и 1440 px.
+Отдельный тест внутри файла запускается через `pnpm exec playwright test e2e/accounts.spec.mjs -g "archives and restores"`, а `pnpm exec playwright test --project=setup` запускает только первичную регистрацию администратора. В параллельных worktree те же аргументы передавайте обёртке: `mise run e2e -- e2e/ux-scale.spec.mjs -g "увеличение текста" --reporter=line` — она изолирует проект Compose и порт без ручных переменных окружения. Проверки адаптивности выполняются для ширины 390 и 1440 px.
 
 ### Визуальные эталоны
 
@@ -205,7 +209,7 @@ pnpm exec playwright test e2e/settings-visual.spec.mjs --update-snapshots
 ```sh
 gh workflow run visual-baselines.yml --ref main -f branch=opencode/your-branch
 run=$(gh run list --workflow visual-baselines.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-gh run watch "$run" --exit-status
+mise run watch-ci -- run "$run"
 rm -rf .local/visual-baselines
 gh run download "$run" -n visual-linux-snapshots -D .local/visual-baselines
 cat .local/visual-baselines/linux-baselines-sha.txt
@@ -237,7 +241,7 @@ cp .local/visual-baselines/settings-visual.spec.mjs-snapshots/*-linux.png e2e/se
 
 ### Проверка установки
 
-Перед работой в незнакомом окружении выполните `mise run doctor`: команда ничего не изменяет и не выводит секреты. Для полного набора локальных проверок используйте `mise run check` (браузерные сценарии запускаются отдельно командой `mise run test-e2e`). Команды можно запускать из чистого клона: `doctor` требует только Git, Node.js и mise, а `check` поднимает зависимости в контейнерах.
+Перед работой в незнакомом окружении выполните `mise run doctor`: команда ничего не изменяет и не выводит секреты. Для полного набора локальных проверок используйте `mise run check` (браузерные сценарии запускаются отдельно командой `mise run e2e -- <аргументы>`; `mise run test-e2e` и `pnpm e2e` сохраняют фиксированные значения по умолчанию). Команды можно запускать из чистого клона: `doctor` требует только Git, Node.js и mise, а `check` поднимает зависимости в контейнерах.
 
 `mise run test-local` проверяет запущенную на `http://127.0.0.1:4173` установку: доступность API и PostgreSQL, версию из `version.txt`, статику интерфейса, манифест и service worker PWA, а также создаёт временный портфель, проверяет прогноз и удаляет его. На чистой установке с открытой регистрацией скрипт сам создаёт временного пользователя. Если регистрация уже закрыта, задайте изолированную учётную запись без второго фактора через `MINTYFLOW_SMOKE_EMAIL` и `MINTYFLOW_SMOKE_PASSWORD` (см. `.env.example`).
 

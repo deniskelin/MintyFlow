@@ -233,15 +233,16 @@ test('history, Telegram and goal fixture keeps short and long label geometry', a
       'history-long': false,
     };
     for (const box of [
-      ['history-short', 24, 24],
-      ['history-long', 24, 24],
-      ['telegram-short', 13, 20],
-      ['telegram-long', 13, 20],
-      ['goal-short', 20, 20],
-      ['goal-long', 20, 20],
-      ['goal-other', 20, 20],
+      ['history-short', 24, 24, 24, 24],
+      ['history-long', 24, 24, 24, 24],
+      ['telegram-short', 24, 24, 20, 20],
+      ['telegram-long', 24, 24, 20, 20],
+      ['goal-short', 20, 20, 20, 20],
+      ['goal-long', 20, 20, 20, 20],
+      ['goal-other', 20, 20, 20, 20],
     ]) {
-      const [name, expectedWidth, expectedHeight] = box;
+      const [name, narrowWidth, narrowHeight, wideWidth, wideHeight] = box;
+      const [expectedWidth, expectedHeight] = width <= 720 ? [narrowWidth, narrowHeight] : [wideWidth, wideHeight];
       const rect = await page.locator(`[data-box="${name}"]`).evaluate((element) => {
         const box = element.getBoundingClientRect();
         return { width: box.width, height: box.height };

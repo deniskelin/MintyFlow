@@ -283,7 +283,7 @@
   margin-left: 0;
 }
 .home-offers .notice-text {
-  min-height: 36px;
+  min-height: var(--control-height);
   color: var(--text);
   font-weight: 500;
 }
@@ -337,6 +337,19 @@
 }
 .tile-next .inflow {
   color: var(--accent);
+}
+.closing-chart.cal-box {
+  display: block;
+}
+.closing-chart > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+@media (max-width: 720px) {
+  .closing-chart > summary {
+    min-height: var(--control-height-touch);
+  }
 }
 .closing-chart .cal-line > button.plain {
   display: flex;
@@ -643,14 +656,14 @@
   }
   .home-title .line button {
     padding: 7px;
-    min-height: 34px;
+    min-height: var(--control-height);
     font-size: 12px;
   }
 }
 @media (max-width: 720px) {
-  .home-title {
+  .home-title.sheet {
     gap: 12px;
-    padding: 5px 12px;
+    padding: 0 12px;
   }
   .home-title h1 {
     font-size: 18px;
@@ -660,7 +673,7 @@
     gap: 6px;
   }
   .home-title .line button {
-    min-height: 36px;
+    min-height: var(--control-height-touch);
     padding: 6px 10px;
   }
   .home-title .as-of {

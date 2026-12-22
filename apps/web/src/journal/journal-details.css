@@ -58,9 +58,9 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: var(--control-height);
+  min-width: var(--control-height);
+  min-height: var(--control-height);
   margin: 0;
   padding: 0;
   border: 0;

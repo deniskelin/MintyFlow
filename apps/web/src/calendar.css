@@ -732,7 +732,7 @@ button.gap-highlight:hover {
   }
   .cal-control-actions {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: stretch;
     gap: 4px;
     min-width: 0;

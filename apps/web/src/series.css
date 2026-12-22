@@ -28,7 +28,13 @@
   margin: 0;
   width: auto;
   padding: 8px 12px;
-  min-height: 40px;
+  min-height: var(--control-height);
+}
+@media (max-width: 720px) {
+  .calendar-notice button,
+  .series .calendar-notice button {
+    min-height: var(--control-height-touch);
+  }
 }
 .calendar-compact {
   display: flex;

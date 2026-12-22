@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/deniskelin/MintyFlow/compare/v2.5.0...v2.5.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **web:** закрыть остаточные замечания UX-аудита ([#315](https://github.com/deniskelin/MintyFlow/issues/315)) ([f7902db](https://github.com/deniskelin/MintyFlow/commit/f7902dbbfc50ba6874f01906af278a6819f8157d))
+
 ## [2.5.0](https://github.com/deniskelin/MintyFlow/compare/v2.4.1...v2.5.0) (2026-12-22)
 
 

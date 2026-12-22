@@ -9,7 +9,8 @@ import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
-import { Accounts, Metrics, today } from './accounts';
+import { Accounts, Metrics, SectionHeader, portfolioSections, today, type PortfolioSectionKey } from './accounts';
+import { Icon } from './ui';
 import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards } from './credit';
 import { Envelopes } from './envelopes';
@@ -18,7 +19,7 @@ import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
 import { HomeContext } from './home-context';
-import { NavigationContext, type Destination, type SettingsTarget } from './navigation-context';
+import { NavigationContext, useNavigation, type Destination, type SettingsTarget } from './navigation-context';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
 
@@ -136,9 +137,53 @@ function Details({
   date: string;
   changeDate: (date: string) => void;
 }) {
+  const navigation = useNavigation();
+  const [collapsed, setCollapsed] = useState<Partial<Record<PortfolioSectionKey, boolean>>>({});
   const canEdit = item.role !== 'VIEWER' && !item.archived;
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
+  const hasLoans = item.accounts.some(
+    (account) =>
+      !account.archivedOn &&
+      item.types.some((type) => type.id === account.typeId && ['LOAN', 'RECEIVABLE'].includes(type.base)),
+  );
+  const hasCards = item.accounts.some(
+    (account) =>
+      !account.archivedOn && item.types.some((type) => type.id === account.typeId && type.base === 'CREDIT'),
+  );
+  const hasCreditSection = hasCards || hasLoans;
+  const creditTitle = hasLoans ? accountsRu.debtsTitle : accountsRu.cardsTitle;
+  const isOpen = (key: PortfolioSectionKey) => !collapsed[key];
+  const toggle = (key: PortfolioSectionKey) => setCollapsed((current) => ({ ...current, [key]: !current[key] }));
+  function reveal(key: PortfolioSectionKey, done?: () => void) {
+    setCollapsed((current) => (current[key] ? { ...current, [key]: false } : current));
+    requestAnimationFrame(() => {
+      const target = document.getElementById(portfolioSections[key]);
+      if (!target) return;
+      target.scrollIntoView({ block: 'start' });
+      document.getElementById(portfolioSections[key] + '-heading')?.focus({ preventScroll: true });
+      done?.();
+    });
+  }
+  useEffect(() => {
+    const pending = navigation.pending;
+    if (!pending) return;
+    const key: PortfolioSectionKey | undefined =
+      pending === 'loans'
+        ? hasCreditSection
+          ? 'credits'
+          : 'accounts'
+        : pending === 'goals' || pending === 'envelopes' || pending === 'categories'
+          ? pending
+          : undefined;
+    if (!key) return;
+    if (!document.getElementById(portfolioSections[key])) return;
+    reveal(key, navigation.complete);
+  }, [navigation.pending]);
+  const jump = (key: PortfolioSectionKey) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    reveal(key);
+  };
   const row = (category: Category) =>
     canEdit ? (
       <button
@@ -147,7 +192,7 @@ function Details({
         onClick={() => edit({ type: 'category', parent: item, item: category })}
       >
         {category.name}
-        <span aria-hidden="true">›</span>
+        <Icon name="chevronDown" className="category-chevron" />
       </button>
     ) : (
       <div className="read-only" key={category.id}>
@@ -187,35 +232,99 @@ function Details({
           </label>
         </div>
       </div>
-      <CreditCards item={item} reload={reload} date={date} />
-      <Accounts item={item} date={date} all={all} reload={reload} />
+      <nav className="sheet portfolio-toc" aria-label={accountsRu.portfolioSections}>
+        <span className="portfolio-toc-label">{accountsRu.portfolioSections}</span>
+        <ul>
+          {hasCreditSection && (
+            <li>
+              <a href={'#' + portfolioSections.credits} onClick={jump('credits')}>
+                {creditTitle}
+              </a>
+            </li>
+          )}
+          <li>
+            <a href={'#' + portfolioSections.accounts} onClick={jump('accounts')}>
+              {ru.accounts}
+            </a>
+          </li>
+          <li>
+            <a href={'#' + portfolioSections.categories} onClick={jump('categories')}>
+              {ru.categories}
+            </a>
+          </li>
+          <li>
+            <a href={'#' + portfolioSections.envelopes} onClick={jump('envelopes')}>
+              {accountsRu.envelopes.title}
+            </a>
+          </li>
+          <li>
+            <a href={'#' + portfolioSections.goals} onClick={jump('goals')}>
+              {accountsRu.goals.title}
+            </a>
+          </li>
+        </ul>
+      </nav>
+      {item.role === 'OWNER' && (
+        <div className="portfolio-actions" role="group" aria-label={accountsRu.portfolioActions}>
+          <Lifecycle item={item} reload={reload} />
+        </div>
+      )}
+      <CreditCards
+        item={item}
+        reload={reload}
+        date={date}
+        open={isOpen('credits')}
+        onToggle={() => toggle('credits')}
+      />
+      <Accounts
+        item={item}
+        date={date}
+        all={all}
+        reload={reload}
+        open={isOpen('accounts')}
+        onToggle={() => toggle('accounts')}
+      />
       {item.cancelledTransfers > 0 && (
         <p role="status">
           {accountsRu.cancelledTransfers} · {item.cancelledTransfers}
         </p>
       )}
-      <div className="sheet categories-section">
-        <div className="line">
-          <h2>{ru.categories}</h2>
-          {canEdit && (
-            <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
-              {accountsRu.addCategory}
-            </button>
+      <section
+        className="sheet categories-section"
+        id={portfolioSections.categories}
+        aria-labelledby={portfolioSections.categories + '-heading'}
+      >
+        <SectionHeader
+          id={portfolioSections.categories}
+          title={ru.categories}
+          open={isOpen('categories')}
+          onToggle={() => toggle('categories')}
+          actions={
+            canEdit && (
+              <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
+                {accountsRu.addCategory}
+              </button>
+            )
+          }
+        />
+        <div
+          id={portfolioSections.categories + '-content'}
+          className="portfolio-section-body"
+          hidden={!isOpen('categories')}
+        >
+          <div className="category-list">{item.categories.filter((c) => !c.archived).map(row)}</div>
+          {archived.length > 0 && (
+            <>
+              <button className="plain" aria-expanded={showArchive} onClick={() => setArchive(!showArchive)}>
+                {accountsRu.archiveCategories} ({archived.length})
+              </button>
+              {showArchive && <div className="category-list">{archived.map(row)}</div>}
+            </>
           )}
         </div>
-        <div className="category-list">{item.categories.filter((c) => !c.archived).map(row)}</div>
-        {archived.length > 0 && (
-          <>
-            <button className="plain" aria-expanded={showArchive} onClick={() => setArchive(!showArchive)}>
-              {accountsRu.archiveCategories} ({archived.length})
-            </button>
-            {showArchive && <div className="category-list">{archived.map(row)}</div>}
-          </>
-        )}
-      </div>
-      <Envelopes item={item} reload={reload} />
-      <Goals item={item} />
-      {item.role === 'OWNER' && <Lifecycle item={item} reload={reload} />}
+      </section>
+      <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
+      <Goals item={item} open={isOpen('goals')} onToggle={() => toggle('goals')} />
     </section>
   );
 }
@@ -303,10 +412,6 @@ function WorkspaceContent({
   useEffect(() => {
     if (!pending) return;
     const targets: Partial<Record<Destination, string>> = {
-      loans: '.cards, .accounts',
-      goals: '.goals',
-      envelopes: '.envelopes',
-      categories: '.categories-section',
       members: '.detail .summary',
       exchange: '.journal-tools',
     };

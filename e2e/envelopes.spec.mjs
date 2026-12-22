@@ -7,6 +7,7 @@ test('creates, edits and removes a budget envelope and updates free money', asyn
   const section = page.locator('.envelopes');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Бюджетов-конвертов пока нет');
+  await section.getByRole('button', { name: 'Добавить конверт', exact: true }).click();
   await section.getByLabel('Категория').selectOption(portfolio.category('Продукты').id);
   await section.getByLabel('Сумма, ₽').fill('3000');
   await button(page, 'Сохранить конверт').click();

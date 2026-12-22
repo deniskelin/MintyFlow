@@ -14,7 +14,10 @@
   text-align: right;
   padding: 6px 3px;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+.loan-prepayment td {
+  overflow-wrap: break-word;
 }
 .loan-prepayment th:first-child {
   text-align: left;
@@ -27,5 +30,5 @@
 }
 .loan-prepayment p {
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }

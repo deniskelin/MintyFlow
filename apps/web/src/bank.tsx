@@ -13,6 +13,7 @@ import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
 import { CardSummary } from './card-limits';
 import { availableCredit } from './card-summary';
+import { Icon } from './ui';
 import type { CreditSpendResponse } from '@mintyflow/contracts';
 
 type Key = keyof typeof accountsRu.bankFields;
@@ -261,12 +262,13 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
                     />
                   </label>
                   <button
-                    className="plain"
+                    className="plain icon-button"
                     type="button"
                     aria-label={accountsRu.deleteBill}
+                    title={accountsRu.deleteBill}
                     onClick={() => setBills(bills.filter((_, j) => j !== i))}
                   >
-                    ×
+                    <Icon name="close" size={18} />
                   </button>
                 </div>
               ))}
@@ -506,7 +508,7 @@ export function AlertFields({ policy: t }: { policy: Policy | null }) {
     </details>
   );
 }
-export function Warnings({ card, item, report }: Props) {
+export function warningLabels(card: Account, item: Portfolio, report: CreditReport) {
   const alerts = new Set(report.alerts);
   if (report.draws.some((d) => d.over)) alerts.add('CAP');
   if (report.usage.exceeded) alerts.add('CAP');
@@ -520,11 +522,29 @@ export function Warnings({ card, item, report }: Props) {
     )
       alerts.add('SHORT');
   }
-  const enabled = [...alerts].filter((k) => card.credit?.alerts?.includes(k) ?? true);
-  return enabled.length ? (
-    <ul aria-live="polite">
-      {enabled.map((k) => (
-        <li key={k}>{ru.alertKinds[k as keyof typeof ru.alertKinds]}</li>
+  const labels = [...alerts]
+    .filter((k) => card.credit?.alerts?.includes(k) ?? true)
+    .map((k) => ru.alertKinds[k as keyof typeof ru.alertKinds]);
+  if (report.bills.some((bill) => bill.late)) labels.push(text.latePayment);
+  if (
+    report.bills.some((bill) => {
+      const due = BigInt(bill.amount) - BigInt(bill.paid);
+      const minimumDone = BigInt(bill.paid) >= BigInt(bill.minimum) && BigInt(bill.paid) > 0n;
+      return due > 0n && minimumDone;
+    })
+  )
+    labels.push(text.minimumDoneGraceLost);
+  return [...new Set(labels)];
+}
+export function Warnings({ card, item, report }: Props) {
+  const labels = warningLabels(card, item, report);
+  return labels.length ? (
+    <ul className="card-warnings" aria-live="polite">
+      {labels.map((label, index) => (
+        <li key={label + index}>
+          <Icon name="warning" size={18} />
+          <span>{label}</span>
+        </li>
       ))}
     </ul>
   ) : null;

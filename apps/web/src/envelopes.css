@@ -5,8 +5,32 @@
 .envelopes h2 {
   margin: 0;
 }
-.envelopes > p {
+.envelopes .portfolio-section-body > p {
   margin: 0;
+}
+.envelopes-add {
+  justify-self: start;
+  margin: 0;
+}
+.envelopes-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+.envelopes-form-head h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.envelopes-form-head button {
+  margin: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .envelopes-notice {
   padding: 8px 10px;
@@ -34,6 +58,9 @@
   gap: 2px;
   min-width: 0;
 }
+.envelopes-list strong {
+  overflow-wrap: break-word;
+}
 .envelopes-list small {
   color: var(--text-muted);
 }
@@ -54,10 +81,8 @@
   margin: 0;
   font-size: 13px;
 }
-.envelopes-actions .plain[title] {
-  font-size: 18px;
-  line-height: 1;
-  min-width: 30px;
+.envelopes-actions .icon-button {
+  white-space: normal;
 }
 .envelopes-form {
   display: grid;
@@ -73,6 +98,7 @@
 }
 .envelopes-form select,
 .envelopes-form input {
+  min-height: 44px;
   margin: 4px 0 0;
   width: 100%;
 }
@@ -88,5 +114,8 @@
 @media (max-width: 720px) {
   .envelopes-form {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .envelopes-form-head button {
+    min-height: 44px;
   }
 }

@@ -25,6 +25,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
   const section = page.locator('.goals');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Целей накопления пока нет');
+  await section.getByRole('button', { name: 'Добавить цель', exact: true }).click();
   await section.getByLabel('Название цели').fill('Отпуск');
   await section.getByLabel('Целевая сумма, ₽').fill('200000');
   await section.getByLabel('Срок').fill('2027-06-01');

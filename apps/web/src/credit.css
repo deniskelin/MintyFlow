@@ -2,6 +2,7 @@
   border-top: 1px solid var(--border);
   padding-top: 14px;
   margin-top: 14px;
+  min-width: 0;
 }
 .cards summary,
 .credit-form summary {
@@ -10,44 +11,83 @@
   font-weight: 600;
   padding: 12px 0;
 }
+.cards h3 {
+  margin: 0 0 8px;
+}
+.cards article strong,
+.cards article p,
+.cards article small {
+  overflow-wrap: break-word;
+}
 .card-stats,
 .credit-pair {
   display: flex;
   align-items: end;
   gap: 12px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 .card-stats span {
-  flex: 1;
-  min-width: 120px;
+  flex: 1 1 120px;
+  min-width: 0;
   font-size: 13px;
+  overflow-wrap: break-word;
 }
 .card-stats strong {
   display: block;
   font-size: 18px;
   margin-top: 5px;
+  overflow-wrap: break-word;
 }
 .credit-pair label {
   min-width: 125px;
   flex: 1;
 }
+.credit-pair .icon-button {
+  align-self: end;
+  margin-top: 0;
+}
 .credit-form button {
   margin-top: 12px;
+}
+.credit-form .credit-pair .icon-button,
+.credit-form .goals-form-head button {
+  margin-top: 0;
 }
 .credit-form input,
 .credit-form select {
   min-width: 0;
   max-width: 100%;
 }
-.operation-form .credit-check {
+.credit-form select {
+  min-height: 44px;
+}
+.operation-form .credit-check,
+.credit-form .credit-check {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 40px;
+  margin: 0;
+  padding: 4px 0;
+  font-weight: 500;
+  cursor: pointer;
 }
 .credit-check input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--action);
+}
+.credit-check:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.credit-check input:focus-visible {
+  outline: none;
 }
 .cards .line {
   flex-wrap: wrap;
@@ -56,4 +96,41 @@
   width: auto;
   padding: 8px 12px;
   min-height: 40px;
+}
+.cards .card-warnings {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.cards .card-warnings li,
+.cards .card-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: var(--control-radius);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+.cards .card-warnings svg,
+.cards .card-warning svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.cards .card-warnings span,
+.cards .card-warning span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+@media (max-width: 720px) {
+  .credit-form .credit-check {
+    min-height: 44px;
+  }
 }

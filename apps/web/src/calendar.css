@@ -49,7 +49,11 @@
   align-items: center;
   margin: 12px 0;
 }
-.cal-controls > select {
+.cal-selects,
+.cal-control-actions {
+  display: contents;
+}
+.cal-selects > select {
   flex: 0 0 auto;
   width: auto;
   min-width: 120px;
@@ -59,7 +63,7 @@
   font-size: 13px;
   padding: 8px 10px;
 }
-.cal-controls > button {
+.cal-control-actions > button {
   flex: 0 0 auto;
   margin: 0;
   width: auto;
@@ -259,36 +263,47 @@
   padding: 14px 16px;
   margin-bottom: 12px;
   min-width: 0;
-  overflow-wrap: break-word;
 }
 .cal-box summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   cursor: pointer;
   font-weight: 650;
-  padding: 8px 0;
-  min-height: 40px;
+  padding: 4px 0;
   font-size: 14px;
-}
-.cal-box .period-trigger {
-  min-height: 40px;
 }
 .cal-box details {
   margin-top: 10px;
+}
+.calendar .cal-box {
+  overflow-wrap: break-word;
+}
+.calendar .cal-box summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  min-height: 40px;
+}
+.calendar .cal-box .period-trigger {
+  min-height: 40px;
 }
 
 .cal-line,
 .cal-event {
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.cal-line strong {
+  text-align: right;
+}
+.calendar .cal-line,
+.calendar .cal-event {
   overflow-wrap: break-word;
   min-width: 0;
 }
-.cal-line strong {
+.calendar .cal-line strong {
   flex: 0 0 auto;
   max-width: 70%;
-  text-align: right;
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
 }
@@ -429,7 +444,7 @@
 .cal-gaps {
   padding: 0;
 }
-.cal-gaps > summary {
+.calendar .cal-gaps > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -585,6 +600,8 @@ button.gap-highlight {
   border-radius: 14px;
   font-size: 14px;
   font-weight: 500;
+}
+.calendar button.gap-highlight {
   white-space: normal;
   overflow-wrap: break-word;
 }
@@ -602,6 +619,10 @@ button.gap-highlight:hover {
 }
 .gap-balances span,
 .gap-highlight strong {
+  overflow-wrap: anywhere;
+}
+.calendar .gap-balances span,
+.calendar .gap-highlight strong {
   overflow-wrap: break-word;
 }
 .home-grid.metrics .gap-highlight strong {
@@ -680,46 +701,67 @@ button.gap-highlight:hover {
   }
   .cal-controls {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin: 4px 0;
   }
-  .cal-controls > select {
-    flex: 1 1 100%;
+  .cal-selects {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 6px;
+    min-width: 0;
+  }
+  .cal-selects > select {
+    flex: none;
     width: 100%;
     min-width: 0;
     min-height: 44px;
-    padding: 8px 10px;
-    font-size: 13px;
+    margin: 0;
+    padding: 8px 6px;
+    font-size: 12px;
   }
-  .cal-controls > button {
+  .cal-control-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+  }
+  .cal-control-actions:empty {
+    display: none;
+  }
+  .cal-controls .cal-control-actions > button {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 44px;
-    padding: 8px 10px;
-    font-size: 13px;
+    margin: 0;
+    padding: 8px 3px;
+    font-size: 12px;
+    line-height: 1.2;
     white-space: nowrap;
   }
   .cal-period {
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0;
+    gap: 4px;
+    margin: 4px 0;
   }
   .cal-period > .plain {
     flex: 0 0 auto;
     min-width: 44px;
     min-height: 44px;
-    padding: 6px 8px;
+    padding: 6px 6px;
     font-size: 18px;
   }
   .cal-period > .secondary {
     flex: 0 0 auto;
     min-height: 44px;
-    padding: 8px 12px;
-    font-size: 13px;
+    padding: 6px 8px;
+    font-size: 12px;
     white-space: nowrap;
   }
   .cal-period .period-field {
-    flex: 1 1 160px;
+    flex: 1 1 0;
     min-width: 0;
   }
   .cal-period .period-control {
@@ -727,15 +769,15 @@ button.gap-highlight:hover {
   }
   .cal-period .period-trigger {
     width: 100%;
-    gap: 5px;
+    gap: 4px;
     min-height: 44px;
-    padding: 8px 10px;
-    font-size: 13px;
+    padding: 6px 6px;
+    font-size: 12px;
   }
   .cal-period .period-trigger svg {
     flex: none;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
   }
   .cal-grid {
     gap: 3px;
@@ -802,11 +844,11 @@ button.gap-highlight:hover {
   .cal-panel .cal-panel-add {
     min-height: 44px;
   }
-  .cal-gaps > summary {
+  .calendar .cal-gaps > summary {
     min-height: 44px;
   }
-  .cal-box summary,
-  .cal-box .period-trigger,
+  .calendar .cal-box summary,
+  .calendar .cal-box .period-trigger,
   .cal-gap-row {
     min-height: 44px;
   }
@@ -829,17 +871,17 @@ button.gap-highlight:hover {
   }
   .cal-controls,
   .cal-period {
-    gap: 8px;
-    margin: 8px 0;
+    gap: 4px;
+    margin: 4px 0;
   }
 }
 
 @media (max-width: 360px) and (max-height: 600px) {
   .cal-controls,
   .cal-period {
-    margin-block: 6px;
+    margin-block: 4px;
   }
   .cal-grid > small {
-    padding-block: 3px;
+    padding-block: 2px;
   }
 }

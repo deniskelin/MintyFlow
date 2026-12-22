@@ -214,51 +214,57 @@ export function Forecast({
   return (
     <>
       <div className="cal-controls">
-        <select aria-label={calendarRu.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
-          {Object.entries(calendarRu.calViews).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={calendarRu.calMetric}
-          value={metric}
-          onChange={(e) => {
-            measure(e.target.value);
-            show([]);
-          }}
-        >
-          {Object.entries(ru.calMetrics).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-          <optgroup label={calendarRu.calAccount}>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        {view === 'day' && (
-          <select
-            className="cal-detail"
-            aria-label={calendarRu.calDetail}
-            value={detail}
-            onChange={(e) => density(e.target.value)}
-          >
-            {Object.entries(calendarRu.calDetails).map(([v, t]) => (
+        <div className="cal-selects">
+          <select aria-label={calendarRu.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
+            {Object.entries(calendarRu.calViews).map(([v, t]) => (
               <option key={v} value={v}>
                 {t}
               </option>
             ))}
           </select>
+          <select
+            aria-label={calendarRu.calMetric}
+            value={metric}
+            onChange={(e) => {
+              measure(e.target.value);
+              show([]);
+            }}
+          >
+            {Object.entries(ru.calMetrics).map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
+            <optgroup label={calendarRu.calAccount}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          {view === 'day' && (
+            <select
+              className="cal-detail"
+              aria-label={calendarRu.calDetail}
+              value={detail}
+              onChange={(e) => density(e.target.value)}
+            >
+              {Object.entries(calendarRu.calDetails).map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {single && (
+          <div className="cal-control-actions">
+            <Snapshots item={single} />
+            <MonthClose item={single} openEntry={open} add={add} reload={reload} />
+            <Scenarios item={single} />
+          </div>
         )}
-        {single && <Snapshots item={single} />}
-        {single && <MonthClose item={single} openEntry={open} add={add} reload={reload} />}
-        {single && <Scenarios item={single} />}
       </div>
       {view === 'list' && single && !single.archived && <Spending item={single} open={open} title={title} />}
       <div className="cal-period">

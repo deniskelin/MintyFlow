@@ -10,13 +10,21 @@
 
 ## Безопасный merge любого PR
 
-Для merge PR, ветка которого выписана в Orca или внешней worktree (и для ручного squash merge), используйте из основной копии или другой worktree:
+Это авторитетный источник по слиянию PR в репозитории. Для PR, ветка которого выписана в Orca или внешней worktree (и для ручного squash merge), используйте из основной копии или другой worktree, **не из worktree с веткой этого PR**:
 
 ```sh
 mise run merge-pr -- 123
 ```
 
-Скрипт получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается работать из worktree с веткой этого PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает шаги безопасной очистки. Для управляемой worktree он предложит `mise run worktree-cleanup -- 123 --dry-run` и `--apply`; для Orca/внешней — `orca worktree rm --worktree path:"<путь>"` или `git worktree remove` и ручной разбор остатков. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`. Для управляемой worktree по-прежнему доступен `mise run worktree-cleanup -- 123 --merge`.
+Скрипт получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается работать из worktree с веткой этого PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает шаги безопасной очистки. Он не использует `gh pr merge --delete-branch`: gh/Git может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды. `--merge` в этом репозитории запрещён (`Merge commits are not allowed on this repository`); разрешён только squash, и заголовок PR определяет тип Conventional Commit в `main` (см. [выпуск версии](../guides/development.md#выпуск-версии)).
+
+Для управляемой worktree скрипт предложит `mise run worktree-cleanup -- 123 --dry-run` и `--apply`; для Orca/внешней — `orca worktree rm --worktree path:"<путь>"` или `git worktree remove` и ручной разбор остатков. После удаления worktree локальную ветку удаляйте compare-and-delete по проверенному SHA, а не обычной командой удаления слитой ветки: после squash-мержа ветка не является предком `main`, поэтому обычная проверка предка откажется её удалять, а принудительное удаление без проверки SHA может удалить перезаписанную ветку. Команда из вывода `merge-pr`:
+
+```sh
+git -C "<mainPath>" update-ref -d "refs/heads/<ветка>" <sha>
+```
+
+`update-ref -d` с ожидаемым `<sha>` удалит ветку только если она всё ещё указывает на проверенный HEAD. Для управляемой worktree `worktree-cleanup` делает то же самое после удаления worktree. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`. Для управляемой worktree по-прежнему доступен `mise run worktree-cleanup -- 123 --merge`.
 
 ## Защита и ограничения
 

@@ -117,9 +117,10 @@ test('календарь: селекты, сетка месяца и клави�
       expect(viewBox.height).toBeGreaterThanOrEqual(mobile ? 43.5 : 39.5);
       expect(metricBox.height).toBeGreaterThanOrEqual(mobile ? 43.5 : 39.5);
       if (mobile) {
-        expect(viewBox.width, 'значение представления видно').toBeGreaterThan(200);
-        expect(metricBox.width, 'значение показателя видно').toBeGreaterThan(200);
-        expect(metricBox.y, 'селекты разнесены по строкам').toBeGreaterThanOrEqual(viewBox.y + viewBox.height);
+        expect(viewBox.width, 'значение представления видно').toBeGreaterThanOrEqual(110);
+        expect(metricBox.width, 'значение показателя видно').toBeGreaterThanOrEqual(150);
+        expect(metricBox.x, 'селекты не перекрываются').toBeGreaterThanOrEqual(viewBox.x + viewBox.width);
+        expect(Math.abs(metricBox.y - viewBox.y), 'селекты в одной строке').toBeLessThan(2);
       }
 
       for (const name of ['Снимки плана', 'Закрыть месяц', 'Сценарии']) {
@@ -128,6 +129,10 @@ test('календарь: селекты, сетка месяца и клави�
         await expectTarget(control, mobile ? 44 : 40);
         expect(await control.evaluate((element) => getComputedStyle(element).whiteSpace)).toBe('nowrap');
         expect((await textLineTops(control)).length, `${name}: одна строка`).toBeLessThanOrEqual(1);
+        expect(
+          await control.evaluate((element) => element.scrollWidth - element.clientWidth),
+          `${name}: текст помещается`,
+        ).toBeLessThanOrEqual(1);
         expect(await brokenWords(control), `${name}: без разрывов слов`).toEqual([]);
       }
 

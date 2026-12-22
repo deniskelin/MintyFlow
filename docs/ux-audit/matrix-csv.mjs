@@ -2,7 +2,7 @@
 // с колонками baseline-2026-12-22.csv и проверяет покрытие исходных точек.
 // Запуск:
 //   node docs/ux-audit/matrix-csv.mjs --in .local/ux-matrix-re-run.jsonl \
-//     --out docs/ux-audit/re-run-2026-12-22-v2.csv
+//     --out docs/ux-audit/2026-12-22/re-run-2026-12-22-v2.csv
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,8 +39,8 @@ function escape(value) {
 
 export function convertMatrixCsv({
   input = '.local/ux-matrix-re-run.jsonl',
-  output = 'docs/ux-audit/re-run-2026-12-22-v2.csv',
-  baseline = 'docs/ux-audit/baseline-2026-12-22.csv',
+  output = 'docs/ux-audit/2026-12-22/re-run-2026-12-22-v2.csv',
+  baseline = 'docs/ux-audit/2026-12-22/baseline-2026-12-22.csv',
 } = {}) {
   const inputPath = resolve(input);
   const outputPath = resolve(output);
@@ -149,8 +149,8 @@ if (
   };
   const summary = convertMatrixCsv({
     input: option('in', '.local/ux-matrix-re-run.jsonl'),
-    output: option('out', 'docs/ux-audit/re-run-2026-12-22-v2.csv'),
-    baseline: option('baseline', 'docs/ux-audit/baseline-2026-12-22.csv'),
+    output: option('out', 'docs/ux-audit/2026-12-22/re-run-2026-12-22-v2.csv'),
+    baseline: option('baseline', 'docs/ux-audit/2026-12-22/baseline-2026-12-22.csv'),
   });
   console.log(JSON.stringify(summary, null, 2));
   if (summary.missing.length) process.exitCode = 1;

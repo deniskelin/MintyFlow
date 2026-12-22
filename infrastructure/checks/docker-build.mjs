@@ -36,7 +36,7 @@ export function inspectBuild(compose = ['compose'], env = process.env) {
   if (config.status !== 0) throw new Error('Проверьте файлы Compose и переменные окружения.');
   const services = Object.values(JSON.parse(config.stdout).services);
   const builds = services.map((service) => service.build?.args).filter((args) => args?.MINTYFLOW_CACHE_ID != null);
-  if (!builds.length) throw new Error('Compose не подключил compose.build.yaml.');
+  if (!builds.length) throw new Error('Compose не подключил infrastructure/compose/compose.build.yaml.');
   return [...new Set(builds.map(networkSummary))].join('\n');
 }
 

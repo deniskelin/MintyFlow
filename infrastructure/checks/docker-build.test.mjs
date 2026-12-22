@@ -93,7 +93,7 @@ test('Compose resolves shared build args for application, tests and Linux browse
   const prefix = [
     ...composeTaskArgs('p0-docker'),
     '-f',
-    'compose.linux-e2e.yaml',
+    'infrastructure/compose/compose.linux-e2e.yaml',
     '--env-file',
     file,
     '--profile',

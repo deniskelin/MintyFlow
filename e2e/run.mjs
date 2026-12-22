@@ -9,9 +9,9 @@ const stack = [
   '-f',
   'compose.yaml',
   '-f',
-  'compose.test.yaml',
+  'infrastructure/compose/compose.test.yaml',
   '-f',
-  'compose.e2e.yaml',
+  'infrastructure/compose/compose.e2e.yaml',
 ];
 const env = { ...process.env, MINTYFLOW_E2E_PORT: E2E_PORT, MINTYFLOW_E2E_ORIGIN: BASE_URL };
 const compose = (...args) =>

@@ -330,7 +330,7 @@ NN/g, дизайн-системы и Chrome Modern Web Guidance дают пра�
 
 | Поток | Задачи | Зависимости | Файлы / зона | DoD |
 |---|---|---|---|---|
-| 0A. Контракт и UX-решения | Зафиксировать `JournalEventView` (id, occurredAt, actor, action, category, target, portfolios, device, source, outcome, metadata, timezone); правила фильтрации, «И/ИЛИ» только для портфелей, all-time, поведение drawer, формат времени, словарь действий/метаданных | — | `docs/audit-journal-plan.md` | Контракт согласован; список полей и состояний не меняется без отдельного решения |
+| 0A. Контракт и UX-решения | Зафиксировать `JournalEventView` (id, occurredAt, actor, action, category, target, portfolios, device, source, outcome, metadata, timezone); правила фильтрации, «И/ИЛИ» только для портфелей, all-time, поведение drawer, формат времени, словарь действий/метаданных | — | `docs/features/audit-journal-plan.md` | Контракт согласован; список полей и состояний не меняется без отдельного решения |
 | 0B. Каркас фронтенда | Вынести `Journal` из `admin.tsx` в `apps/web/src/journal/` (`Journal.tsx`, `useJournal.ts`, `JournalTable.tsx`, `JournalToolbar.tsx`, `JournalFilters.tsx`, `JournalDetails.tsx`, `labels.ts`, `types.ts`); разнести стили на `journal-table.css`, `journal-filters.css`, `journal-details.css`; добавить все строки в `ru.ts`; сохранить текущее поведение и API | 0A | `apps/web/src/admin.tsx`, новый `apps/web/src/journal/*`, `ru.ts`, `admin.css` | Приложение собирается, существующие E2E журнала проходят, файлы разделены, конфликтных зон нет |
 | 0C. Подготовка QA (параллельно 0B) | Спроектировать набор новых проверок геометрии/стилей/доступности и сценарии для drawer/фильтров; подготовить новые файлы тестов без изменения реализации | 0A | новые `e2e/journal-ui.spec.mjs`, план visual-снимков | Тесты написаны и ожидаемо падают до реализации; не блокируют 0B |
 
@@ -361,7 +361,7 @@ NN/g, дизайн-системы и Chrome Modern Web Guidance дают пра�
 | Поток | Задачи | Зависимости | Зона | DoD |
 |---|---|---|---|---|
 | 3A. Полный verification | `pnpm lint`, `pnpm typecheck`, unit web/contracts, API integration (включая timezone/поиск/права), E2E журнала, visual, ручной чек-лист по 5 вопросам к строке; проверить бюджет веб-сборки | 2A/2B | CI/локальный прогон | Все обязательные проверки зелёные; ручной чек-лист закрыт |
-| 3B. Документация (параллельно 3A) | Обновить `docs/interface.md`, `docs/architecture.md`, при необходимости `docs/offline.md`/release notes; отметить статус в `docs/audit-journal-plan.md`; не смешивать с кодом без необходимости | 2A | `docs/*.md` | Документация соответствует новому UI/API/поведению |
+| 3B. Документация (параллельно 3A) | Обновить `docs/features/interface.md`, `docs/architecture/architecture.md`, при необходимости `docs/features/offline.md`/release notes; отметить статус в `docs/features/audit-journal-plan.md`; не смешивать с кодом без необходимости | 2A | `docs/*.md` | Документация соответствует новому UI/API/поведению |
 | 3C. Merge и выпуск | Squash-merge PR по правилам репозитория; дождаться release-please PR, слить, отследить `release.yml` (verify/publish) и `production.yml`, проверить `release-status`, `production-status`, `/api/health` | 3A, 3B | GitHub/actions | Релиз опубликован, образы с `images.txt`, продакшен `success`, health отвечает новой версией |
 
 ### 8.7. Критический путь и оценка параллелизма
@@ -393,7 +393,7 @@ NN/g, дизайн-системы и Chrome Modern Web Guidance дают пра�
 - **Веб-клиент:** `apps/web/src/journal/` — `Journal.tsx`, `useJournal.ts`, `JournalTable.tsx`, `JournalToolbar.tsx`, `JournalFilters.tsx`, `JournalDetails.tsx`, `labels.ts`, `types.ts` и стили `journal-table.css`, `journal-filters.css`, `journal-details.css`; общие хелперы и сериализация фильтров — `apps/web/src/audit-journal.ts` и `apps/web/src/audit-filters.tsx`; словарь подписей — `apps/web/src/ru.ts` и `packages/contracts/src/audit-labels.ts`; редактируемое поле периода — `apps/web/src/date-picker.tsx`.
 - **API и контракты:** `apps/api/src/admin.ts` (`GET /api/audit`, `GET /api/admin/users/:id/audit`, фильтры, поиск, `devices`, `availableRange`, `fullRange`), `apps/api/src/audit.ts` (обезличивание забытых устройств и санитизация), `apps/api/src/audit-time.ts` (часовые пояса, DST и полуинтервал локальных суток), `packages/contracts/src/admin.ts` (`fullRange` и query-контракт), `packages/contracts/src/audit-labels.ts`.
 - **Тесты:** unit — `apps/web/src/audit-journal.test.ts`, `apps/api/test/audit-time.test.ts`; интеграционные API — `apps/api/test/admin.ts` (границы суток в часовом поясе, DST, русский поиск, `*Match`, стабильные устройства, `availableRange`/`fullRange`, права); E2E — `e2e/journal.spec.mjs`, `e2e/journal-ui.spec.mjs` (геометрия, фокус, drawer, мобильные карточки, отсутствие переполнения); visual — `e2e/journal-visual.spec.mjs` и Linux-эталоны `e2e/journal-visual.spec.mjs-snapshots/*-linux.png`.
-- **Документация:** обновлены `docs/interface.md`, `docs/architecture.md`, `docs/offline.md` и раздел визуальных эталонов в `docs/development.md`.
+- **Документация:** обновлены `docs/features/interface.md`, `docs/architecture/architecture.md`, `docs/features/offline.md` и раздел визуальных эталонов в `docs/guides/development.md`.
 
 ### Осталось в backlog (этап 4, не блокирует P0/P1)
 

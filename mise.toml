@@ -36,7 +36,7 @@ run = ["docker compose down", "docker compose up --detach --wait --wait-timeout 
 
 [tasks.dev]
 description = "Запустить отдельную сборку разработки с отслеживанием изменений"
-run = "docker compose -p mintyflow-dev -f compose.yaml -f compose.dev.yaml up --watch --build"
+run = "docker compose -p mintyflow-dev -f compose.yaml -f infrastructure/compose/compose.dev.yaml up --watch --build"
 
 [tasks.lint]
 description = "Проверить форматирование, ESLint и типы в контейнере"
@@ -156,7 +156,7 @@ run = "docker compose run --build --no-deps --rm restore"
 
 [tasks.restore-copy]
 description = "Восстановить копию в пустые тома отдельного проекта mintyflow-restored"
-run = "docker compose -p mintyflow-restored -f compose.yaml -f compose.restore.yaml run --build --no-deps --rm restore"
+run = "docker compose -p mintyflow-restored -f compose.yaml -f infrastructure/compose/compose.restore.yaml run --build --no-deps --rm restore"
 
 [tasks.test-backup]
 description = "Проверить ротацию, шифрование и восстановление в изолированном контейнере"

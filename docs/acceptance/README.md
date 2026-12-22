@@ -21,10 +21,10 @@
 Windows, Docker Engine 29, PostgreSQL 17, Playwright 1.66.0. Подробные команды и контрольные значения приведены в отчётах выше.
 
 - `pnpm check:fast` — форматирование, ESLint, TypeScript, 82 теста ядра, 11 контрактов, 35 веб-клиента и 6 хранилища. Последние шесть также входят в набор API.
-- Docker Compose с `compose.test.yaml`, сервис `test` — 83 теста API, включая PWA.
+- Docker Compose с `infrastructure/compose/compose.test.yaml`, сервис `test` — 83 теста API, включая PWA.
 - `mise run test-backup` — ротация, восстановление в пустые тома, исключение сессий, отказ при повреждении копии и защита непустых томов.
 - `node infrastructure/checks/mf262-data.mjs` — повторная проверка на общей сборке завершилась сообщением `Upgrade and restore passed`. Совпали остатки, 9 записей истории, прогноз за 62 дня, права, сценарий и виджеты после синхронизации.
-- Linux, Chromium, `compose.yaml` + `compose.test.yaml` + `compose.linux-e2e.yaml`, сервис `browser --reporter=list --retries=0` — 109 из 109 за 3,4 минуты.
+- Linux, Chromium, `compose.yaml` + `infrastructure/compose/compose.test.yaml` + `infrastructure/compose/compose.linux-e2e.yaml`, сервис `browser --reporter=list --retries=0` — 109 из 109 за 3,4 минуты.
 
 ## Решение и ограничения
 

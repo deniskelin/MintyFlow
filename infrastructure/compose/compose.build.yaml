@@ -1,7 +1,7 @@
 services:
   workspace:
     build:
-      context: .
+      context: ../..
       args:
         NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
         CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2-alpine}

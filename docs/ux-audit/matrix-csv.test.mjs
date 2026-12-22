@@ -274,7 +274,7 @@ test('CLI записывает CSV, печатает JSON-сводку и зав
 });
 
 test('заголовок и структура существующего re-run CSV соответствуют ожидаемым колонкам', () => {
-  const csv = readFileSync(new URL('./re-run-2026-12-22-v2.csv', import.meta.url), 'utf8');
+  const csv = readFileSync(new URL('./2026-12-22/re-run-2026-12-22-v2.csv', import.meta.url), 'utf8');
   const records = parseCsv(csv);
   assert.deepEqual(records[0], COLUMNS);
   assert.ok(records.length > 1);

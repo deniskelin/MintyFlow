@@ -2,7 +2,7 @@
 
 ## Порядок включения
 
-1. Используйте Node.js 24, Docker с BuildKit и Compose ≥ 2.24.4. Сохраните `compose.build.yaml` рядом с `compose.yaml`. Его читают через `extends`, отдельно запускать его не нужно.
+1. Используйте Node.js 24, Docker с BuildKit и Compose ≥ 2.24.4. Сохраните `infrastructure/compose/compose.build.yaml` рядом с `compose.yaml`. Его читают через `extends`, отдельно запускать его не нужно.
 2. Запустите `mise run doctor`. Строка Docker proxy (daemon) относится к загрузке базовых образов. Строка Compose build показывает наличие настроек для команд внутри сборки без адресов и значений. Это проверка конфигурации, доступность сети она не проверяет.
 3. Сначала попробуйте `mise run build` с обычными настройками. При обрывах соединений в RUN задайте прокси только в текущем терминале. Пример для отдельного окна PowerShell приведён ниже. Верхний регистр имеет приоритет, если заданы оба варианта. В контейнер сборки попадут оба написания.
 4. Если нужны зеркала, укажите доверенные `NODE_IMAGE` и `CADDY_IMAGE` с совместимыми версиями образов, `NPM_REGISTRY` и `PRISMA_ENGINES_MIRROR` с HTTPS. Оставьте проверку сертификатов включённой. Запрещены пароли, токены и ключи в URL, аргументах, имени кэша и файлах проекта. Вывод Docker может содержать адреса, не публикуйте полный лог или вывод `compose config`.
@@ -26,8 +26,8 @@ $env:MINTYFLOW_CACHE_ID = 'p0-docker'
 
 ```sh
 node --test infrastructure/checks/docker-build.test.mjs
-docker compose -p p0-docker -f compose.yaml -f compose.test.yaml config --quiet
-docker compose -p p0-docker -f compose.yaml -f compose.test.yaml build --check checks api web
+docker compose -p p0-docker -f compose.yaml -f infrastructure/compose/compose.test.yaml config --quiet
+docker compose -p p0-docker -f compose.yaml -f infrastructure/compose/compose.test.yaml build --check checks api web
 ```
 
 Тест с подставными адресами выполняет только `config` и пропускается без Compose. Для `build --check` нужен плагин с поддержкой этого флага и доступ к метаданным базовых образов.

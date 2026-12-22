@@ -21,7 +21,16 @@ export function testProjectName(repoRoot = root, env = process.env) {
 }
 
 export function composeTaskArgs(project, ...args) {
-  return ['compose', '-p', project, '-f', 'compose.yaml', '-f', 'compose.test.yaml', ...args];
+  return [
+    'compose',
+    '-p',
+    project,
+    '-f',
+    'compose.yaml',
+    '-f',
+    'infrastructure/compose/compose.test.yaml',
+    ...args,
+  ];
 }
 
 export function taskSteps(name, project) {

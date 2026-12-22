@@ -10,7 +10,7 @@
 | `domain-modeling` | Читает и обновляет `GLOSSARY.md` и `docs/adr/`; форматы `GLOSSARY-FORMAT.md` и `ADR-FORMAT.md` входят в сам скилл. Вызывается из `grill-with-docs`, `grilling`-сценариев, `triage`, `wayfinder`, `improve-codebase-architecture` | Терминология в [domain.md](domain.md), новые термины и ADR |
 | `grilling` | Самостоятельных файловых зависимостей нет | Уточнение требований и решений |
 | `grill-with-docs` | Вызывает `grilling` и `domain-modeling` | Интервью с записью решений в `GLOSSARY.md` и ADR |
-| `tdd` | Опирается на `codebase-design` и `code-review`; читает `GLOSSARY.md` и ADR | Обязателен для `packages/core` по [правилам разработки](../development.md#финансовая-модель) |
+| `tdd` | Опирается на `codebase-design` и `code-review`; читает `GLOSSARY.md` и ADR | Обязателен для `packages/core` по [правилам разработки](../guides/development.md#финансовая-модель) |
 | `codebase-design` | Словарь глубоких модулей; используется `tdd` и `improve-codebase-architecture` | Проектирование интерфейсов и границ модулей |
 | `code-review` | Использует настройки трекера из `issue-tracker.md`; находит спецификацию по ссылкам в коммитах | Ревью изменений по стандартам репозитория и исходной задаче |
 | `diagnosing-bugs` | Читает `GLOSSARY.md` и ADR; требует команду, воспроизводящую сбой | Разбор сложных ошибок и регрессий, см. [диагностику](diagnostics.md) |

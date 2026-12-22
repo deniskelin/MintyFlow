@@ -2,7 +2,7 @@ services:
   backup:
     profiles: !override [test-backup-disabled]
   checks:
-    extends: { file: compose.build.yaml, service: workspace }
+    extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
     build:
       target: checks
     network_mode: none
@@ -27,7 +27,7 @@ services:
   web:
     ports: !reset []
   test:
-    extends: { file: compose.build.yaml, service: workspace }
+    extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
     build:
       target: domain
     environment:

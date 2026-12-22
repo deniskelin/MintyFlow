@@ -33,7 +33,49 @@ export function measure() {
     });
   const below = (key, size) =>
     targets.filter((target) => !target[key].some((r) => r.width >= size && r.height >= size)).length;
+  // A label containing the input is one rectangle. Disjoint hit areas need manual review.
+  const shapes = targets.map(({ effective }) => {
+    const rect = effective.find((r) =>
+      effective.every(
+        (part) => r.left <= part.left && r.right >= part.right && r.top <= part.top && r.bottom >= part.bottom,
+      ),
+    );
+    const small = !effective.some((r) => r.width >= 24 && r.height >= 24);
+    return { rect, small, effective };
+  });
+  const spacingException = { clear: 0, conflict: 0, review: 0 };
+  const distance = (x, y, r) =>
+    Math.hypot(Math.max(0, r.left - x, x - r.right), Math.max(0, r.top - y, y - r.bottom));
+  for (const shape of shapes) {
+    if (!shape.small) continue;
+    if (!shape.rect) {
+      spacingException.review++;
+      continue;
+    }
+    const x = shape.rect.left + shape.rect.width / 2;
+    const y = shape.rect.top + shape.rect.height / 2;
+    let status = 'clear';
+    for (const other of shapes) {
+      if (other === shape) continue;
+      const r = other.rect;
+      if (!r) {
+        if (other.effective.some((part) => distance(x, y, part) <= 24)) status = 'review';
+        continue;
+      }
+      const edgeGap = distance(x, y, r) - 12;
+      const gap = other.small
+        ? Math.min(edgeGap, Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) - 24)
+        : edgeGap;
+      if (gap < 0) {
+        status = 'conflict';
+        break;
+      }
+      if (gap === 0) status = 'review';
+    }
+    spacingException[status]++;
+  }
   return {
+    spacingException,
     viewport: innerWidth + 'x' + innerHeight,
     height: root.scrollHeight,
     overflowX: Math.max(0, root.scrollWidth - root.clientWidth),
@@ -45,7 +87,7 @@ export function measure() {
     density: document.documentElement.dataset.density ?? 'NA',
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     takenAtUtc: new Date().toISOString(),
-    method: 'v2.1',
+    method: 'v2.2',
     targetStatus: 'signal',
   };
 }

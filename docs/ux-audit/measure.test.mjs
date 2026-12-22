@@ -71,7 +71,7 @@ test('probe checkbox hit areas using application styles in isolation', async (t)
       t.diagnostic(
         JSON.stringify({ width, selector, field: [b.width, b.height], row: [r.width, r.height], toggled }),
       );
-      if (selector !== '.history-item') assert.ok(toggled);
+      assert.equal(toggled, selector !== '.history-item', `${selector} at ${width}px`);
       if (toggled) await box.uncheck();
     }
   }
@@ -124,12 +124,13 @@ test('spacing probes distinguish nearby small targets and full-size neighbours',
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
-  // Only for the axis-aligned, horizontally adjacent rectangles in this fixture.
   for (const [size, gap, expected] of [
-    [20, 3, false],
-    [20, 5, true],
-    [44, 1, false],
-    [44, 3, true],
+    [20, 3, 'conflict'],
+    [20, 4, 'review'],
+    [20, 5, 'clear'],
+    [44, 1, 'conflict'],
+    [44, 2, 'review'],
+    [44, 3, 'clear'],
   ]) {
     await page.setContent(`
       <style>
@@ -139,14 +140,25 @@ test('spacing probes distinguish nearby small targets and full-size neighbours',
       </style>
       <button>A</button><button>B</button>
     `);
-    const [a, b] = await page
-      .locator('button')
-      .evaluateAll((buttons) => buttons.map((el) => el.getBoundingClientRect().toJSON()));
-    assert.equal(b.left - a.right, gap);
-    const smallNeighbour = b.width < 24 || b.height < 24;
-    const center = a.left + a.width / 2;
-    const clearance = smallNeighbour ? b.left + b.width / 2 - center - 24 : b.left - center - 12;
-    assert.equal(clearance > 0, expected);
-    assert.equal((await page.evaluate(measure)).effectiveSmall24, smallNeighbour ? 2 : 1);
+    const m = await page.evaluate(measure);
+    assert.equal(m.effectiveSmall24, size === 20 ? 2 : 1);
+    assert.deepEqual(m.spacingException, { clear: 0, conflict: 0, review: 0, [expected]: m.effectiveSmall24 });
   }
+  await page.setContent(`
+    <style>button {position:absolute;width:12px;height:12px;padding:0;border:0}</style>
+    <button style="top:0;left:0">A</button><button style="top:17px;left:17px">B</button>
+  `);
+  assert.equal((await page.evaluate(measure)).spacingException.clear, 2);
+  await page
+    .locator('button')
+    .last()
+    .evaluate((el) => {
+      el.style.top = '16px';
+    });
+  assert.equal((await page.evaluate(measure)).spacingException.conflict, 2);
+  // The centres are over 24px apart, but each circle intersects the other button's corner.
+  await page.addStyleTag({ content: 'button { width:20px; height:20px } button + button { top:17px !important }' });
+  assert.equal((await page.evaluate(measure)).spacingException.conflict, 2);
+  await page.setContent('<input id=x type=checkbox><label for=x style="margin-left:40px">X</label>');
+  assert.equal((await page.evaluate(measure)).spacingException.review, 1);
 });

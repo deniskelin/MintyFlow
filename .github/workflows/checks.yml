@@ -7,13 +7,11 @@ on:
         type: string
         required: false
   pull_request:
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      - 'docs/ux-audit/**/*.mjs'
-      - '!version.txt'
-      - '!.release-please-manifest.json'
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'version.txt'
+      - '.release-please-manifest.json'
 
 permissions:
   contents: read

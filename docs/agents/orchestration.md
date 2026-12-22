@@ -51,11 +51,13 @@
 
 Встроенный subagent/поиск по коду самого харнесса допустим для обычных read-only исследований и поиска в текущем workspace, если пользователь **не** просит Orca-воркеров и работа не должна отображаться в Orca как дочерняя. Для параллельной реализации кода, отдельных worktree и задач, которые пользователь хочет видеть в Orca как дочерние, — только `orca orchestration worker-start`.
 
-## Завершение работы и уборка
+## Протокол handoff и завершение работы
 
-- После `worker_done` проверьте отчёт и влейте изменения по правилам репозитория.
-- **Не запускайте `gh pr merge --delete-branch` изнутри удаляемой worktree:** Git/gh может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды в нём. Мержите из основной копии/другой worktree или без `--delete-branch`, а worktree удаляйте отдельно.
-- Удаляйте временные worktree и ветки после merge: `git worktree remove <путь>`, `git branch -D <ветка>` (или штатное удаление Orca- worktree), затем проверьте `git worktree list`; осиротевшие записи очистите через `git worktree prune`.
+- После отправки follow-up сообщения воркеру (уточнение, исправление, повторная проверка) его ветка **не считается готовой к merge** до нового сообщения `worker_done`. Не сливайте и не очищайте ветку по предыдущему отчёту.
+- В `worker_done` воркер обязан указать точный `HEAD SHA` ветки (`git rev-parse HEAD`) и подтвердить, что `git status --short` пуст. Незакоммиченные изменения или незапушенные коммиты означают, что результат не готов.
+- Координатор перед интеграцией/merge сверяет `git rev-parse <ветка>` с `HEAD SHA` из последнего `worker_done` и проверяет `git log <base>..<branch>` на неожиданные или поздние коммиты после отчёта. При расхождении запросите новый `worker_done` и не сливайте вслепую.
+- Для merge используйте `mise run merge-pr -- <PR>` из основной копии или другой worktree, **не из worktree с веткой этого PR**. Обёртка получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается сливать из worktree с веткой PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает следующие шаги очистки. **Не запускайте `gh pr merge --delete-branch` изнутри удаляемой worktree:** Git/gh может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды в нём.
+- Worktree и ветку удаляйте отдельно после подтверждённого merge. Управляемую worktree из основной копии очищайте через `mise run worktree-cleanup -- <PR> --dry-run`, затем `mise run worktree-cleanup -- <PR> --apply` (подробности — в [p0-worktrees.md](../ops/p0-worktrees.md)). Внешние/Orca worktree удаляйте штатно: `orca worktree rm --worktree path:"<путь>"` или через интерфейс Orca, либо `git worktree remove <путь>` из основной копии; локальную ветку удаляйте после проверки merge через `git branch -d <ветка>`. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`: при `Directory not empty` или другой ошибке остановитесь, проверьте `git worktree list --porcelain` и разберите остатки вручную; `git worktree prune` допустим только для отсутствующих на диске каталогов.
 - Завершившиеся retained-воркеры при необходимости освобождайте через `orchestration worker-release --dispatch <dispatch_id>` и проверяйте `orchestration worker-list --environment local`.
 
 Подробности по Windows/worktree — в [диагностике](diagnostics.md#windows-git-и-worktree).
@@ -69,4 +71,8 @@
 - [ ] Воркер запущен через `worker-start --environment local` с корректным `--worktree` и `--agent`.
 - [ ] Не использован встроенный `subagent` для Orca-видимых дочерних сессий.
 - [ ] После запуска ход завершён; результаты приходят через Orca-уведомления.
-- [ ] После завершения worktree/ветки/воркеры убраны, `git worktree list` и `worker-list` проверены.
+- [ ] После follow-up сообщения новый результат не считается готовым до нового `worker_done`.
+- [ ] В последнем `worker_done` есть точный `HEAD SHA` и подтверждение чистого `git status`.
+- [ ] Перед merge сверены `git rev-parse` ветки и `git log <base>..<branch>` с последним отчётом.
+- [ ] Merge выполнен через `mise run merge-pr -- <PR>` не из worktree PR-ветки.
+- [ ] После завершения worktree/ветки/воркеры безопасно убраны, `git worktree list` и `worker-list` проверены.

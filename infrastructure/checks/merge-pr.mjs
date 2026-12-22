@@ -1,0 +1,139 @@
+import { execFileSync } from 'node:child_process';
+import { lstatSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { git, repository, verifyManaged } from './managed-worktree.mjs';
+import { worktreePlan } from './worktree.mjs';
+
+function github(...args) {
+  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+}
+
+function parseWorktrees(output) {
+  return output
+    .split('\0\0')
+    .filter(Boolean)
+    .map((block) => {
+      const [path, ...fields] = block.split('\0');
+      return { path: resolve(path.slice('worktree '.length)), fields };
+    });
+}
+
+function validatePr(pr, number, repo) {
+  const baseRepo = pr.base?.repo?.full_name;
+  if (
+    String(pr.number) !== number ||
+    pr.base?.ref !== 'main' ||
+    typeof baseRepo !== 'string' ||
+    baseRepo.toLowerCase() !== repo.toLowerCase() ||
+    pr.head?.repo?.full_name !== baseRepo ||
+    typeof pr.head?.ref !== 'string' ||
+    !pr.head.ref ||
+    !/^[a-f0-9]{40}$/.test(pr.head?.sha ?? '')
+  )
+    throw new Error('Неверный PR, fork или база');
+  return pr;
+}
+
+function managedPlan(mainPath, branch, worktreePath) {
+  if (!worktreePath) return null;
+  try {
+    const target = worktreePlan(branch, mainPath);
+    if (resolve(worktreePath) !== target.path || !lstatSync(target.path, { throwIfNoEntry: false })) return null;
+    verifyManaged(mainPath, target);
+    return target;
+  } catch {
+    return null;
+  }
+}
+
+function cleanupSteps({ number, branch, mainPath, worktreePath, managed }) {
+  const main = `cd "${mainPath}" && `;
+  const common = [
+    'Не удаляйте каталог рекурсивно по одному лишь чистому git status. При ошибке Directory not empty или занятых файлах остановитесь, проверьте git worktree list --porcelain и разберите остатки вручную; git worktree prune — только для отсутствующих на диске каталогов.',
+    `${main}git pull --ff-only origin main`,
+  ];
+  if (managed && worktreePath) {
+    return [
+      `${main}mise run worktree-cleanup -- ${number} --dry-run`,
+      `${main}mise run worktree-cleanup -- ${number} --apply`,
+      ...common,
+    ];
+  }
+  if (worktreePath) {
+    return [
+      `Ветка ${branch} выписана в worktree "${worktreePath}". Удалите её штатно из основной копии: для Orca — orca worktree rm --worktree path:"${worktreePath}", для обычной worktree — ${main}git worktree remove "${worktreePath}".`,
+      `Локальную ветку удалите после проверки merge: ${main}git branch -d ${branch} (не -D без проверки).`,
+      ...common,
+    ];
+  }
+  return [
+    `Локальная ветка ${branch} не выписана в worktree. Если локальная ветка осталась, удалите её после проверки merge: ${main}git branch -d ${branch}.`,
+    ...common,
+  ];
+}
+
+export function mergePr(root, args, gh = github, run = git) {
+  const [number, ...extra] = args;
+  if (!/^[1-9]\d*$/.test(number ?? '') || extra.length) {
+    throw new Error('merge-pr <номер PR>');
+  }
+  const repo = repository(root, run);
+  function read() {
+    return validatePr(
+      JSON.parse(gh('api', '--hostname', 'github.com', `repos/${repo}/pulls/${number}`)),
+      number,
+      repo,
+    );
+  }
+  let pr = read();
+  if (pr.state !== 'open' || pr.merged !== false) throw new Error('Ожидался открытый PR');
+  const sha = pr.head.sha;
+  const branch = pr.head.ref;
+  const worktrees = parseWorktrees(run(root, 'worktree', 'list', '--porcelain', '-z'));
+  const mainPath = worktrees[0]?.path ?? resolve(root);
+  const holder = worktrees.find((w) => w.fields.includes('branch refs/heads/' + branch));
+  const top = resolve(run(root, 'rev-parse', '--show-toplevel'));
+  const current = run(root, 'branch', '--show-current');
+  if ((holder && top === holder.path) || current === branch) {
+    throw new Error(
+      `Ветка PR ${branch} выписана в текущей worktree ${top}. Запустите merge из основной копии или другой worktree: cd "${mainPath}" && mise run merge-pr -- ${number}`,
+    );
+  }
+  gh('pr', 'merge', number, '--repo', 'github.com/' + repo, '--squash', '--match-head-commit', sha);
+  pr = read();
+  if (
+    pr.state !== 'closed' ||
+    pr.merged !== true ||
+    !pr.merged_at ||
+    !/^[a-f0-9]{40}$/.test(pr.merge_commit_sha ?? '') ||
+    pr.head.sha !== sha ||
+    pr.head.ref !== branch
+  )
+    throw new Error('Нет подтверждения merge для этого HEAD');
+  const worktreePath = holder?.path ?? null;
+  const managed = Boolean(managedPlan(mainPath, branch, worktreePath));
+  const steps = cleanupSteps({ number, branch, mainPath, worktreePath, managed });
+  console.log(`PR #${number} слит squash-коммитом ${pr.merge_commit_sha} (ветка ${branch}, HEAD ${sha}).`);
+  console.log('Следующие шаги безопасной очистки:');
+  for (const step of steps) console.log(`- ${step}`);
+  return {
+    number,
+    sha,
+    branch,
+    mergeCommitSha: pr.merge_commit_sha,
+    worktreePath,
+    managed,
+    mainPath,
+    steps,
+  };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    mergePr(resolve(import.meta.dirname, '../..'), process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

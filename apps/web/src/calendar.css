@@ -240,8 +240,8 @@
 .cal-move[data-direction='down'] {
   color: var(--danger);
 }
-.cal-cell:is([data-risk='gap'], [data-risk='short'], [data-risk='floor']) .cal-move[data-direction='down'] {
-  color: var(--risk);
+.cal-cell[data-risk] .cal-move[data-direction='down'] {
+  color: var(--risk, var(--gap-text));
 }
 .cal-cell .cal-plus {
   position: absolute;

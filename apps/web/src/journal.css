@@ -276,6 +276,18 @@ dialog:has(.operation-form) {
 .operation-form .switcher button {
   flex: 1;
 }
+.operation-form label.toggle {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin: 12px 0 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.operation-form label.toggle input {
+  width: 24px;
+  height: 24px;
+}
 .plan-info {
   padding: 14px;
   border-radius: 12px;
@@ -430,6 +442,9 @@ dialog:has(.operation-form) {
   .operation-form-actions {
     margin: 16px -22px 0;
     padding: 10px 22px calc(22px + env(safe-area-inset-bottom));
+  }
+  .operation-form label.toggle {
+    min-height: var(--control-height-touch);
   }
 }
 @media (min-width: 1151px) {
@@ -759,16 +774,5 @@ dialog:has(.operation-form) {
   }
   .ledger-overdue {
     margin-top: 0;
-  }
-}
-
-.operation-form .toggle {
-  min-height: var(--control-height);
-  margin: 6px 0;
-  cursor: pointer;
-}
-@media (max-width: 720px) {
-  .operation-form .toggle {
-    min-height: var(--control-height-touch);
   }
 }

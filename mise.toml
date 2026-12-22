@@ -70,6 +70,11 @@ description = "Проверить управляемую worktree по номе�
 tools = { node = "24" }
 run = "node infrastructure/checks/worktree-cleanup.mjs"
 
+[tasks.merge-pr]
+description = "Слить PR в main через squash без удаления ветки и показать шаги безопасной очистки"
+tools = { node = "24" }
+run = "node infrastructure/checks/merge-pr.mjs"
+
 [tasks.api-test-local]
 description = "Запустить интеграционные API-тесты без Docker"
 tools = { node = "24" }

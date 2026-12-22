@@ -61,8 +61,8 @@ function marker(root, target) {
   return join(admin, 'mintyflow-managed.json');
 }
 
-export function repository(root) {
-  const origin = git(root, 'remote', 'get-url', 'origin');
+export function repository(root, run = git) {
+  const origin = run(root, 'remote', 'get-url', 'origin');
   const repo =
     /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
       origin,

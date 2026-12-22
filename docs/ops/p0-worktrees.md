@@ -8,6 +8,16 @@
 4. После ревью и проверок для **открытого** PR выполните из основной копии `mise run worktree-cleanup -- 123 --merge`, заменив 123 номером PR. Это разрешение на реальный squash merge. Скрипт проверит локальную копию, вызовет `gh pr merge` с `--squash --match-head-commit` и повторно запросит статус PR. Только после подтверждения merge он автоматически удалит worktree и локальную ветку. Удаление удалённой ветки оставлено настройкам GitHub.
 5. Если PR **уже слит** через веб-интерфейс или очередь, сначала выполните `mise run worktree-cleanup -- 123 --dry-run` (режим по умолчанию), затем `mise run worktree-cleanup -- 123 --apply`. Dry-run читает GitHub и локальное состояние без изменений. Пока merge не подтверждён, обе команды завершаются ошибкой. Нет фонового опроса или Git-хуков. Если очистка не нужна, пропустите этот шаг и в дальнейшем создавайте копии без `--managed`.
 
+## Безопасный merge любого PR
+
+Для merge PR, ветка которого выписана в Orca или внешней worktree (и для ручного squash merge), используйте из основной копии или другой worktree:
+
+```sh
+mise run merge-pr -- 123
+```
+
+Скрипт получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается работать из worktree с веткой этого PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает шаги безопасной очистки. Для управляемой worktree он предложит `mise run worktree-cleanup -- 123 --dry-run` и `--apply`; для Orca/внешней — `orca worktree rm --worktree path:"<путь>"` или `git worktree remove` и ручной разбор остатков. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`. Для управляемой worktree по-прежнему доступен `mise run worktree-cleanup -- 123 --merge`.
+
 ## Защита и ограничения
 
 - GitHub должен подтвердить закрытый слитый PR с датой и SHA слияния в main того же репозитория. Сверяется именно SHA исходной ветки PR с HEAD и локальной веткой. После squash коммит в main обычно другой. Для уже слитых PR используется политика репозитория, разрешающая только squash. Отдельно способ слияния не определяется.
@@ -18,4 +28,4 @@
 
 ## Проверка
 
-`node --test infrastructure/checks/worktree-cleanup.test.mjs infrastructure/checks/ops.test.mjs` создаёт одноразовые репозитории и подменяет ответы gh. В CI тест включён маской `infrastructure/checks/*.test.mjs`. Синхронизация production bundle, Docker и доступ к серверу не требуются.
+`node --test infrastructure/checks/merge-pr.test.mjs infrastructure/checks/worktree-cleanup.test.mjs infrastructure/checks/ops.test.mjs` создаёт одноразовые репозитории и подменяет ответы gh. В CI тест включён маской `infrastructure/checks/*.test.mjs`. Синхронизация production bundle, Docker и доступ к серверу не требуются.

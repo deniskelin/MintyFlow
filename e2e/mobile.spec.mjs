@@ -68,6 +68,12 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
       'gradient',
     );
   }
+  const navBox = await page.locator('nav.workspace-nav').boundingBox();
+  const firstMetric = page.locator('.tile-room button.stat').first();
+  const metricTitle = await firstMetric.locator('span').first().boundingBox();
+  const metricAmount = await firstMetric.locator('strong').boundingBox();
+  expect(metricTitle.y + metricTitle.height).toBeLessThanOrEqual(navBox.y + 1);
+  expect(metricAmount.y + metricAmount.height).toBeLessThanOrEqual(navBox.y + 1);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => document.documentElement.scrollTo(0, 800));

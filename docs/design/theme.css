@@ -43,8 +43,8 @@
   --heading: 29px;
   --section-heading: 18px;
   --amount: clamp(21px, 1.9vw, 32px);
-  --sidebar: 220px;
-  --header: 74px;
+  --sidebar: 240px;
+  --header: 64px;
   --panel-radius: 17px;
   --panel-padding: 21px;
   --control-radius: 10px;
@@ -102,9 +102,14 @@
   --chart-6: #22d3ee;
 }
 
+@media (max-width: 1199px) {
+  :root {
+    --sidebar: 72px;
+  }
+}
+
 @media (max-width: 1150px) {
   :root {
-    --sidebar: 76px;
     --panel-padding: 16px;
     --tile-gap: 10px;
   }

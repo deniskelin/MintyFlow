@@ -241,6 +241,7 @@ type WorkspaceProps = {
   introRequested?: boolean;
   consumeIntro?: () => void;
   openSettings?: (section: SettingsTarget) => void;
+  onLogout?: (() => void) | undefined;
   invite: string;
   viewerId: string;
   offline?: boolean;
@@ -262,6 +263,7 @@ function WorkspaceContent({
   viewerId,
   home,
   openSettings,
+  onLogout,
 }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
   const [localHints] = useState(() => new Set<Hint>());
@@ -402,14 +404,21 @@ function WorkspaceContent({
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
   if (error)
     return (
-      <section className="sheet welcome">
-        <p role="alert" className="error">
-          {error}
-        </p>
-        <button onClick={() => reload()}>{ru.retry}</button>
-      </section>
+      <div className="workspace-main">
+        <section className="sheet welcome">
+          <p role="alert" className="error">
+            {error}
+          </p>
+          <button onClick={() => reload()}>{ru.retry}</button>
+        </section>
+      </div>
     );
-  if (!data) return <p role="status">{ru.wait}</p>;
+  if (!data)
+    return (
+      <div className="workspace-main">
+        <p role="status">{ru.wait}</p>
+      </div>
+    );
   const invited =
     selected &&
     selected.id === welcomeId &&
@@ -455,21 +464,21 @@ function WorkspaceContent({
         complete: () => requestDestination(undefined),
       }}
     >
-      {!offline && !invite && invited && (
-        <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />
-      )}
       {!offline && !invite && (
-        <Introduction
-          data={data}
-          requested={!!introRequested}
-          consume={consumeIntro}
-          reload={reload}
-          onHome={() => {
-            setJournal(undefined);
-            select('overview');
-          }}
-          showCard={!journal && ((overview && current !== 'analytics') || !selected)}
-        />
+        <div className="workspace-notices">
+          {invited && <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />}
+          <Introduction
+            data={data}
+            requested={!!introRequested}
+            consume={consumeIntro}
+            reload={reload}
+            onHome={() => {
+              setJournal(undefined);
+              select('overview');
+            }}
+            showCard={!journal && ((overview && current !== 'analytics') || !selected)}
+          />
+        </div>
       )}
       {selected && journal ? (
         <Journal
@@ -493,9 +502,10 @@ function WorkspaceContent({
           period={working.period}
           applyPeriod={working.applyPeriod}
           resetPeriod={working.resetPeriod}
+          onLogout={onLogout}
         />
       ) : selected ? (
-        <div className="layout">
+        <>
           <PortfolioNavigation
             analytics={current === 'analytics'}
             data={data}
@@ -506,53 +516,58 @@ function WorkspaceContent({
             reload={reload}
             createPortfolio={add}
             bin={bin}
+            onLogout={onLogout}
           />
-          {overview ? (
-            <Overview
-              hint={hint}
-              analytics={current === 'analytics'}
-              home={home}
-              go={(target) => {
-                setJump(target);
-                setJournal(target.entry ? 'operations' : 'forecast');
-              }}
-              data={data}
-              date={loadedDate}
-              changeDate={changeDate}
-              reload={reload}
-              select={select}
-              workingPeriod={working.period}
-              applyWorkingPeriod={working.applyPeriod}
-              resetWorkingPeriod={working.resetPeriod}
-            />
-          ) : (
-            <Details
-              hint={hint}
-              key={selected.id + selected.role + selected.archived}
-              item={selected}
-              edit={edit}
-              reload={() => reload()}
-              date={loadedDate}
-              changeDate={changeDate}
-              all={data.portfolios}
-            />
-          )}
-        </div>
+          <div className="workspace-main">
+            {overview ? (
+              <Overview
+                hint={hint}
+                analytics={current === 'analytics'}
+                home={home}
+                go={(target) => {
+                  setJump(target);
+                  setJournal(target.entry ? 'operations' : 'forecast');
+                }}
+                data={data}
+                date={loadedDate}
+                changeDate={changeDate}
+                reload={reload}
+                select={select}
+                workingPeriod={working.period}
+                applyWorkingPeriod={working.applyPeriod}
+                resetWorkingPeriod={working.resetPeriod}
+              />
+            ) : (
+              <Details
+                hint={hint}
+                key={selected.id + selected.role + selected.archived}
+                item={selected}
+                edit={edit}
+                reload={() => reload()}
+                date={loadedDate}
+                changeDate={changeDate}
+                all={data.portfolios}
+              />
+            )}
+          </div>
+        </>
       ) : (
-        <section className="sheet welcome">
-          <svg width="66" height="66" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="18" fill="var(--accent-soft)" />
-            <g stroke="var(--accent)" strokeWidth="2.4" fill="none" strokeLinejoin="round">
-              <path d="M16 27V21L41 15V24M48 30V24H16V47H48V40" />
-              <rect x="36" y="30" width="14" height="10" rx="3" />
-              <circle cx="41" cy="35" r="1" />
-            </g>
-          </svg>
-          <h1>{data.onboarded ? ru.empty : accountsRu.portfolioSetup}</h1>
-          <p>{accountsRu.portfolioHint}</p>
-          {add}
-          {bin}
-        </section>
+        <div className="workspace-main">
+          <section className="sheet welcome">
+            <svg width="66" height="66" viewBox="0 0 64 64" aria-hidden="true">
+              <rect width="64" height="64" rx="18" fill="var(--accent-soft)" />
+              <g stroke="var(--accent)" strokeWidth="2.4" fill="none" strokeLinejoin="round">
+                <path d="M16 27V21L41 15V24M48 30V24H16V47H48V40" />
+                <rect x="36" y="30" width="14" height="10" rx="3" />
+                <circle cx="41" cy="35" r="1" />
+              </g>
+            </svg>
+            <h1>{data.onboarded ? ru.empty : accountsRu.portfolioSetup}</h1>
+            <p>{accountsRu.portfolioHint}</p>
+            {add}
+            {bin}
+          </section>
+        </div>
       )}
       {invite && <Accept token={invite} joined={reload} />}
       {editor && (

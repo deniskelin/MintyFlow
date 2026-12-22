@@ -30,22 +30,121 @@ test('groups collapse, pinned links persist and hidden accounts still allow addi
   await expect(button(history, 'Корзина')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('phone offers five actions and customizable shortcuts', async ({ page, portfolio }) => {
+test('phone offers five default actions, reports via More, keyboard focus and saved shortcuts', async ({
+  page,
+  portfolio,
+}) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
   const nav = page.locator('nav.workspace-nav');
+  const defaultLabels = ['Главная', 'Операции', 'Операция', 'Календарь', 'Ещё'];
+  const navLabels = () =>
+    nav
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.map((item) => item.getAttribute('aria-label') || item.textContent.trim()));
   await expect(nav.getByRole('button')).toHaveCount(5);
-  for (const name of ['Главная', 'Календарь', 'Операция', 'Отчёты', 'Ещё'])
-    await expect(button(nav, name)).toBeVisible();
+  expect(await navLabels()).toEqual(defaultLabels);
+  for (const name of defaultLabels) await expect(button(nav, name)).toBeVisible();
   await button(nav, 'Операция').click();
   const menu = page.locator('.navigation-menu');
   for (const action of ['Расход', 'Доход', 'Перевод', 'Запланировать', 'Платёж по кредиту'])
     await expect(button(menu, action)).toBeVisible();
   await page.keyboard.press('Escape');
-  await button(nav, 'Ещё').click();
+
+  const more = button(nav, 'Ещё');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await expect(menu.getByRole('button', { name: /^Тема: / })).toBeVisible();
+  await expect(button(menu, 'Выйти')).toBeVisible();
+  await button(menu.locator('.navigation-link'), 'Отчёты').click();
+  await expect(page.getByRole('heading', { name: 'Аналитика', exact: true })).toBeVisible();
+  await button(nav, 'Главная').click();
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+
+  await more.click();
   await menu.getByText('Кнопки на телефоне').click();
   await menu.getByLabel('Кнопка 2').selectOption('accounts');
   await page.keyboard.press('Escape');
   await button(nav, 'Счета').click();
   await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(button(nav, 'Счета')).toBeVisible();
+  expect(await navLabels()).toEqual(['Главная', 'Счета', 'Операция', 'Календарь', 'Ещё']);
+
+  await more.click();
+  await menu.getByText('Кнопки на телефоне').click();
+  await button(menu, 'Вернуть исходные кнопки').click();
+  await page.keyboard.press('Escape');
+  expect(await navLabels()).toEqual(defaultLabels);
+});
+
+test('shell keeps the sidebar outside content and uses the full available width', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  for (const [width, height, sidebar] of [
+    [1920, 1080, 240],
+    [1440, 900, 240],
+    [1199, 800, 72],
+    [1024, 768, 72],
+    [768, 1024, 72],
+    [721, 800, 72],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('.tile-free')).toBeVisible();
+    await expect(page.locator('.workspace-main')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Свернуть меню', exact: true })).toHaveCount(
+      width >= 1200 ? 1 : 0,
+    );
+    if (width >= 1200) {
+      await expect(page.getByRole('button', { name: /^Тема: / })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
+    }
+    const metrics = await page.evaluate(() => {
+      const side = document.querySelector('.workspace-sidebar').getBoundingClientRect();
+      const workspace = document.querySelector('.workspace').getBoundingClientRect();
+      const main = document.querySelector('.workspace-main');
+      const mainRect = main.getBoundingClientRect();
+      const header = document.querySelector('.workspace > .topline').getBoundingClientRect();
+      const style = getComputedStyle(main);
+      return {
+        sideX: side.x,
+        sideY: side.y,
+        sideWidth: side.width,
+        sideHeight: side.height,
+        headerHeight: header.height,
+        mainTop: mainRect.top,
+        headerBottom: header.bottom,
+        mainWidth: mainRect.width,
+        workspaceWidth: workspace.width,
+        pageWidth: document.documentElement.scrollWidth,
+        viewportWidth: innerWidth,
+        paddingLeft: parseFloat(style.paddingLeft),
+        paddingRight: parseFloat(style.paddingRight),
+      };
+    });
+    const expectedPadding = Math.min(32, Math.max(16, width * 0.02));
+    expect(metrics.pageWidth, `${width}: нет горизонтального переполнения`).toBeLessThanOrEqual(
+      metrics.viewportWidth,
+    );
+    expect(metrics.sideX, `${width}: панель у левого края`).toBeCloseTo(0, 1);
+    expect(metrics.sideY, `${width}: панель от верха`).toBeCloseTo(0, 1);
+    expect(metrics.sideWidth, `${width}: ширина панели`).toBeCloseTo(sidebar, 1);
+    expect(metrics.sideHeight, `${width}: высота панели`).toBeCloseTo(height, 1);
+    expect(metrics.headerHeight, `${width}: высота заголовка`).toBeCloseTo(64, 1);
+    expect(metrics.mainTop, `${width}: панель не добавляет строку`).toBeCloseTo(metrics.headerBottom, 1);
+    expect(metrics.paddingLeft, `${width}: левый отступ`).toBeCloseTo(expectedPadding, 1);
+    expect(metrics.paddingRight, `${width}: правый отступ`).toBeCloseTo(expectedPadding, 1);
+    expect(metrics.mainWidth, `${width}: колонка контента`).toBeCloseTo(metrics.workspaceWidth - sidebar, 1);
+    const inner = metrics.mainWidth - metrics.paddingLeft - metrics.paddingRight;
+    expect(inner, `${width}: полезная ширина`).toBeCloseTo(
+      metrics.workspaceWidth - sidebar - expectedPadding * 2,
+      1,
+    );
+  }
 });

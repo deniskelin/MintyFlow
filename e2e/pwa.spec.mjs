@@ -6,7 +6,7 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await goToSection(page, 'Счета');
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
-    expect((await page.locator('.layout aside').boundingBox()).height).toBeLessThan(130);
+    expect((await page.locator('.portfolio-panel').boundingBox()).height).toBeLessThan(130);
     const settings = button(page, 'Настройки портфеля');
     await settings.hover();
     await expect(settings).toHaveCSS('background-color', 'rgb(255, 255, 255)');
@@ -78,7 +78,7 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
     const date = await page.locator('.home-title .as-of .period-trigger').boundingBox();
     expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
     if (width === 721) {
-      await expect(page.getByRole('navigation')).toHaveCSS('width', '64px');
+      await expect(page.locator('.workspace-sidebar')).toHaveCSS('width', '72px');
       await goToSection(page, 'Прогноз');
       await expect(page.getByRole('combobox', { name: 'Портфель', exact: true })).toBeVisible();
       await goToSection(page, 'Сводный обзор');
@@ -101,7 +101,7 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
     await button(page, name).click();
     await expect(tab(name)).toHaveAttribute('aria-current', 'page');
   }
-  expect(await page.locator('.layout').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
+  expect(await page.locator('.workspace-main').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
 });

@@ -1,5 +1,5 @@
 import { offlineRuntimeSnapshot } from './offline';
-import { actions, Navigation, Icon, type Section, type QuickAction } from './navigation';
+import { actions, Navigation, Icon, ThemeToggle, type Section, type QuickAction } from './navigation';
 import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -514,6 +514,7 @@ function WorkspaceSidebar({
   onPortfolio,
   createPortfolio,
   bin,
+  onLogout,
   children,
 }: {
   data: Data;
@@ -526,6 +527,7 @@ function WorkspaceSidebar({
   onPortfolio: (id: string) => void;
   createPortfolio: React.ReactNode;
   bin: React.ReactNode;
+  onLogout?: (() => void) | undefined;
   children?: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
@@ -546,8 +548,9 @@ function WorkspaceSidebar({
           data.portfolios[0]!
         }
         add={addOperation}
+        onLogout={onLogout}
       />
-      <aside className="sheet">
+      <section className="portfolio-panel sheet" aria-label={operationsRu.portfolios}>
         <h2>{operationsRu.portfolios}</h2>
         <div className="choices">
           <button
@@ -558,7 +561,7 @@ function WorkspaceSidebar({
             onClick={onCombined}
           >
             <i style={{ background: 'var(--accent)' }} />
-            {operationsRu.portfolioOverview}
+            <span>{operationsRu.portfolioOverview}</span>
             <small>{scopeSummary}</small>
           </button>
           {data.portfolios.map((item) => (
@@ -571,14 +574,29 @@ function WorkspaceSidebar({
               onClick={() => onPortfolio(item.id)}
             >
               <i style={{ background: item.color }} />
-              {item.name}
+              <span>{item.name}</span>
               <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
             </button>
           ))}
         </div>
         {createPortfolio}
         {bin}
-      </aside>
+      </section>
+      <div className="shell-actions">
+        <ThemeToggle />
+        {onLogout && (
+          <button
+            type="button"
+            className="plain shell-logout"
+            aria-label={ru.logout}
+            title={ru.logout}
+            onClick={onLogout}
+          >
+            <Icon path="M10 17l-5-5 5-5M5 12h12" />
+            <span>{ru.logout}</span>
+          </button>
+        )}
+      </div>
       {children}
     </div>
   );
@@ -647,6 +665,7 @@ export function PortfolioNavigation({
   reload,
   createPortfolio,
   bin,
+  onLogout,
 }: {
   data: Data;
   single?: Portfolio | undefined;
@@ -657,6 +676,7 @@ export function PortfolioNavigation({
   reload: () => void;
   createPortfolio: React.ReactNode;
   bin: React.ReactNode;
+  onLogout?: (() => void) | undefined;
 }) {
   const scope = single ? [single] : data.portfolios.filter((p) => data.selection.includes(p.id));
   const writable = scope.find(canWrite);
@@ -679,6 +699,7 @@ export function PortfolioNavigation({
       onPortfolio={select}
       createPortfolio={createPortfolio}
       bin={bin}
+      onLogout={onLogout}
     >
       {draft && (
         <OperationForm
@@ -713,6 +734,7 @@ export function Journal({
   period,
   applyPeriod,
   resetPeriod,
+  onLogout,
 }: {
   hint: React.ReactNode;
   data: Data;
@@ -729,6 +751,7 @@ export function Journal({
   period: PeriodRange | null;
   applyPeriod: (period: PeriodRange) => void;
   resetPeriod: () => void;
+  onLogout?: (() => void) | undefined;
 }) {
   const [id, select] = useState(initial);
   const [hideLoanPlans, hideLoans] = useState(false);
@@ -812,215 +835,210 @@ export function Journal({
   const newButton = writable && <AddOperation open={() => newEntry()} />;
   return (
     <>
-      <div className="layout journal">
-        <WorkspaceSidebar
-          data={data}
-          active={forecast ? 'forecast' : 'operations'}
-          navigate={{
-            analytics: () => exit('analytics'),
-            overview: () => exit('overview'),
-            accounts: () => exit(single?.id ?? scope[0]?.id ?? ''),
-            forecast: () => changePage('forecast'),
-            operations: () => {
-              changePage('operations');
-              choose('all');
-              search('');
-            },
-          }}
-          addOperation={writable && newEntry}
-          combinedPressed={!single}
-          onCombined={() => select('')}
-          portfolioPressed={(id) => single?.id === id}
-          onPortfolio={(id) => select(id)}
-          createPortfolio={createPortfolio}
-          bin={bin}
-        />
-        <section className="ledger">
-          {!forecast && hint}
-          <div className="line">
-            <div>
-              <h1>{forecast ? ru.forecast : ru.operations}</h1>
-              <small className="scope-label">{single?.name ?? overviewLabel}</small>
-              <div className="mobile-select">{portfolioSelect}</div>
-            </div>
-            {newButton}
+      <WorkspaceSidebar
+        data={data}
+        active={forecast ? 'forecast' : 'operations'}
+        navigate={{
+          analytics: () => exit('analytics'),
+          overview: () => exit('overview'),
+          accounts: () => exit(single?.id ?? scope[0]?.id ?? ''),
+          forecast: () => changePage('forecast'),
+          operations: () => {
+            changePage('operations');
+            choose('all');
+            search('');
+          },
+        }}
+        addOperation={writable && newEntry}
+        combinedPressed={!single}
+        onCombined={() => select('')}
+        portfolioPressed={(id) => single?.id === id}
+        onPortfolio={(id) => select(id)}
+        createPortfolio={createPortfolio}
+        bin={bin}
+        onLogout={onLogout}
+      />
+      <section className="ledger workspace-main">
+        {!forecast && hint}
+        <div className="line">
+          <div>
+            <h1>{forecast ? ru.forecast : ru.operations}</h1>
+            <small className="scope-label">{single?.name ?? overviewLabel}</small>
+            <div className="mobile-select">{portfolioSelect}</div>
           </div>
-          {single && <CalendarNotice key={'calendar-' + single.id} item={single} reload={reload} />}
-          {forecast ? (
-            <Forecast
-              key={single?.id ?? 'all'}
-              viewerId={viewerId}
-              jump={jump?.date}
-              scope={scope}
-              add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
-              single={single}
-              rows={single?.rows ?? data.rows}
-              date={date}
-              period={period}
-              applyPeriod={applyPeriod}
-              resetPeriod={resetPeriod}
-              reload={reload}
-              open={open}
-              title={(row) => details(row, map.get(row.portfolioId)!).title}
-            />
-          ) : (
-            <>
-              <div className="ledger-filters">
-                <div className="switcher">
-                  {(Object.keys(operationsRu.opFilters) as (keyof typeof operationsRu.opFilters)[]).map((key) => (
-                    <button className="plain" key={key} aria-pressed={filter === key} onClick={() => choose(key)}>
-                      {operationsRu.opFilters[key]}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="search"
-                  ref={searchBox}
-                  placeholder={operationsRu.searchOps}
-                  aria-label={operationsRu.searchOps}
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-                <PeriodPicker
-                  value={localPeriod}
-                  onApply={setLocalPeriod}
-                  onReset={() => setLocalPeriod(journalDefault)}
-                  canReset={
-                    localPeriod.mode !== journalDefault.mode ||
-                    localPeriod.from !== journalDefault.from ||
-                    localPeriod.to !== journalDefault.to
-                  }
-                  ariaLabel={ru.period}
-                  allowAllTime
-                  allTime={allTime}
-                />
-                <small>
-                  {visible.length} {operationsRu.shownOf} {rows.length}
-                </small>
+          {newButton}
+        </div>
+        {single && <CalendarNotice key={'calendar-' + single.id} item={single} reload={reload} />}
+        {forecast ? (
+          <Forecast
+            key={single?.id ?? 'all'}
+            viewerId={viewerId}
+            jump={jump?.date}
+            scope={scope}
+            add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
+            single={single}
+            rows={single?.rows ?? data.rows}
+            date={date}
+            period={period}
+            applyPeriod={applyPeriod}
+            resetPeriod={resetPeriod}
+            reload={reload}
+            open={open}
+            title={(row) => details(row, map.get(row.portfolioId)!).title}
+          />
+        ) : (
+          <>
+            <div className="ledger-filters">
+              <div className="switcher">
+                {(Object.keys(operationsRu.opFilters) as (keyof typeof operationsRu.opFilters)[]).map((key) => (
+                  <button className="plain" key={key} aria-pressed={filter === key} onClick={() => choose(key)}>
+                    {operationsRu.opFilters[key]}
+                  </button>
+                ))}
               </div>
-              <div className="journal-tools">
-                {allRows.some((r) => r.transfer === 'LOAN_PAYMENT' && !r.actual) && (
-                  <label className="toggle">
-                    <input type="checkbox" checked={hideLoanPlans} onChange={(e) => hideLoans(e.target.checked)} />
-                    {operationsRu.hideLoanPlans}
-                  </label>
-                )}
-                <Exchange portfolios={data.portfolios} {...{ scope, month: date.slice(0, 7), reload }} />
-                {single && (
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      setSeriesTarget(undefined);
-                      tool('series');
-                    }}
-                  >
-                    {operationsRu.regular}
-                  </button>
-                )}
-                {single && (
-                  <button className="plain" onClick={() => tool('history')}>
-                    {operationsRu.history}
-                  </button>
-                )}
-                {choices.length > 0 && (
-                  <select
-                    aria-label={operationsRu.tag}
-                    value={activeTag}
-                    onChange={(e) => filterTag(e.target.value)}
-                  >
-                    <option value="">{operationsRu.allTags}</option>
-                    {choices.map((t) => (
-                      <option key={t} value={t}>
-                        #{t}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {single && canWrite(single) && single.templates.length > 0 && (
-                  <button className="plain" onClick={() => tool('templates')}>
-                    {operationsRu.templates}
-                  </button>
-                )}
-                {single && canWrite(single) && visible.some((r) => !r.actual) && (
-                  <button
-                    disabled={!!offlineRuntimeSnapshot()}
-                    title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
-                    className="secondary"
-                    onClick={() => tool('batch')}
-                  >
-                    {operationsRu.batchTitle}
-                  </button>
-                )}
-              </div>
-              <div className="sheet ledger-sheet">
-                <div className="ledger-row headings">
-                  <span>{ru.opDate}</span>
-                  <span>{ru.operation}</span>
-                  <span>{operationsRu.opStatus}</span>
-                  <span>{operationsRu.amountHeading}</span>
-                  <span>{operationsRu.remainingHeading}</span>
-                </div>
-                {!visible.length && <p>{rows.length ? operationsRu.noMatches : operationsRu.noOps}</p>}
-                {visible.map((row, index) => {
-                  const p = map.get(row.portfolioId)!;
-                  const info = details(row, p);
-                  const overdue = !row.actual && row.date < today();
-                  const positive = BigInt(row.delta) > 0n;
-                  return (
-                    <button className="ledger-row plain" key={row.id + '-' + index} onClick={() => open(row)}>
-                      <span>{dateLabel(row.date)}</span>
-                      <span className="entry-name">
-                        <i aria-hidden="true" className={row.group ? 'plan' : positive ? 'income' : 'expense'}>
-                          {row.group ? '⇄' : positive ? '↙' : '↗'}
-                        </i>
-                        <span>
-                          {info.title}
-                          <small>
-                            {!single && p.name + ' · '}
-                            {info.line}
-                            {row.seriesId && ' · ' + operationsRu.regular}
-                            {row.provisional && ' · ' + ru.provisional}
-                            {row.tags.map((t) => ' #' + t).join('')}
-                            {overdue &&
-                              ' · ' +
-                                ru.overdueOp +
-                                ' ' +
-                                Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
-                                ' ' +
-                                operationsRu.lateDays}
-                          </small>
-                          {single && <Warning item={single} row={row} />}
-                        </span>
-                      </span>
-                      <span>
-                        <span className={'badge ' + (row.actual ? '' : 'plan')}>
-                          {row.actual ? ru.performed : row.paid !== '0' ? operationsRu.partial : ru.plannedStatus}
-                        </span>
-                      </span>
-                      <span className={positive ? 'success' : 'error'}>
-                        {positive ? '+' : ''}
-                        {rubles(row.delta)}
-                      </span>
-                      <strong className={BigInt(row.free) < 0n ? 'error' : ''}>
-                        {row.included ? rubles(row.free) : '—'}
-                      </strong>
-                    </button>
-                  );
-                })}
-              </div>
-              {gap && (
-                <button className="gap" onClick={() => open(gap.row)}>
-                  ⚠ {dateLabel(gap.row.at)} · {ru.gap} · {gap.p.name}
-                  <small>
-                    {details(gap.row, gap.p).title} · {ru.missingFunds} {rubles(String(-BigInt(gap.row.free)))}
-                  </small>
+              <input
+                type="search"
+                ref={searchBox}
+                placeholder={operationsRu.searchOps}
+                aria-label={operationsRu.searchOps}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <PeriodPicker
+                value={localPeriod}
+                onApply={setLocalPeriod}
+                onReset={() => setLocalPeriod(journalDefault)}
+                canReset={
+                  localPeriod.mode !== journalDefault.mode ||
+                  localPeriod.from !== journalDefault.from ||
+                  localPeriod.to !== journalDefault.to
+                }
+                ariaLabel={ru.period}
+                allowAllTime
+                allTime={allTime}
+              />
+              <small>
+                {visible.length} {operationsRu.shownOf} {rows.length}
+              </small>
+            </div>
+            <div className="journal-tools">
+              {allRows.some((r) => r.transfer === 'LOAN_PAYMENT' && !r.actual) && (
+                <label className="toggle">
+                  <input type="checkbox" checked={hideLoanPlans} onChange={(e) => hideLoans(e.target.checked)} />
+                  {operationsRu.hideLoanPlans}
+                </label>
+              )}
+              <Exchange portfolios={data.portfolios} {...{ scope, month: date.slice(0, 7), reload }} />
+              {single && (
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setSeriesTarget(undefined);
+                    tool('series');
+                  }}
+                >
+                  {operationsRu.regular}
                 </button>
               )}
-            </>
-          )}
-          {forecast && hint}
-        </section>
-      </div>
+              {single && (
+                <button className="plain" onClick={() => tool('history')}>
+                  {operationsRu.history}
+                </button>
+              )}
+              {choices.length > 0 && (
+                <select aria-label={operationsRu.tag} value={activeTag} onChange={(e) => filterTag(e.target.value)}>
+                  <option value="">{operationsRu.allTags}</option>
+                  {choices.map((t) => (
+                    <option key={t} value={t}>
+                      #{t}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {single && canWrite(single) && single.templates.length > 0 && (
+                <button className="plain" onClick={() => tool('templates')}>
+                  {operationsRu.templates}
+                </button>
+              )}
+              {single && canWrite(single) && visible.some((r) => !r.actual) && (
+                <button
+                  disabled={!!offlineRuntimeSnapshot()}
+                  title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+                  className="secondary"
+                  onClick={() => tool('batch')}
+                >
+                  {operationsRu.batchTitle}
+                </button>
+              )}
+            </div>
+            <div className="sheet ledger-sheet">
+              <div className="ledger-row headings">
+                <span>{ru.opDate}</span>
+                <span>{ru.operation}</span>
+                <span>{operationsRu.opStatus}</span>
+                <span>{operationsRu.amountHeading}</span>
+                <span>{operationsRu.remainingHeading}</span>
+              </div>
+              {!visible.length && <p>{rows.length ? operationsRu.noMatches : operationsRu.noOps}</p>}
+              {visible.map((row, index) => {
+                const p = map.get(row.portfolioId)!;
+                const info = details(row, p);
+                const overdue = !row.actual && row.date < today();
+                const positive = BigInt(row.delta) > 0n;
+                return (
+                  <button className="ledger-row plain" key={row.id + '-' + index} onClick={() => open(row)}>
+                    <span>{dateLabel(row.date)}</span>
+                    <span className="entry-name">
+                      <i aria-hidden="true" className={row.group ? 'plan' : positive ? 'income' : 'expense'}>
+                        {row.group ? '⇄' : positive ? '↙' : '↗'}
+                      </i>
+                      <span>
+                        {info.title}
+                        <small>
+                          {!single && p.name + ' · '}
+                          {info.line}
+                          {row.seriesId && ' · ' + operationsRu.regular}
+                          {row.provisional && ' · ' + ru.provisional}
+                          {row.tags.map((t) => ' #' + t).join('')}
+                          {overdue &&
+                            ' · ' +
+                              ru.overdueOp +
+                              ' ' +
+                              Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
+                              ' ' +
+                              operationsRu.lateDays}
+                        </small>
+                        {single && <Warning item={single} row={row} />}
+                      </span>
+                    </span>
+                    <span>
+                      <span className={'badge ' + (row.actual ? '' : 'plan')}>
+                        {row.actual ? ru.performed : row.paid !== '0' ? operationsRu.partial : ru.plannedStatus}
+                      </span>
+                    </span>
+                    <span className={positive ? 'success' : 'error'}>
+                      {positive ? '+' : ''}
+                      {rubles(row.delta)}
+                    </span>
+                    <strong className={BigInt(row.free) < 0n ? 'error' : ''}>
+                      {row.included ? rubles(row.free) : '—'}
+                    </strong>
+                  </button>
+                );
+              })}
+            </div>
+            {gap && (
+              <button className="gap" onClick={() => open(gap.row)}>
+                ⚠ {dateLabel(gap.row.at)} · {ru.gap} · {gap.p.name}
+                <small>
+                  {details(gap.row, gap.p).title} · {ru.missingFunds} {rubles(String(-BigInt(gap.row.free)))}
+                </small>
+              </button>
+            )}
+          </>
+        )}
+        {forecast && hint}
+      </section>
       {single && tools === 'series' && (
         <Regular
           item={single}

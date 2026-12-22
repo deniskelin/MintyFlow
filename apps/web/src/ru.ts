@@ -1,5 +1,7 @@
 export const ru = {
   formOptions: 'Дополнительные параметры',
+  shellTheme: 'Тема',
+  shellThemes: { system: 'Системная', light: 'Светлая', dark: 'Тёмная' },
   entityActions: 'Действия',
   fileSize: 'Разделите таблицу на части до 300 строк и 90 КБ данных.',
   fileStale: 'Журнал изменился. Вернитесь к настройкам и повторите проверку.',

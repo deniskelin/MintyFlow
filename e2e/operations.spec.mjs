@@ -39,7 +39,7 @@ test('plans without an account, confirms a different amount and filters operatio
   await button(page, 'Все').click();
   const center = await page.locator('nav .add-op').boundingBox();
   expect(Math.abs(center.x + center.width / 2 - 195)).toBeLessThan(1);
-  expect((await page.locator('.journal nav').boundingBox()).height).toBeLessThan(58);
+  expect((await page.locator('nav.workspace-nav').boundingBox()).height).toBeLessThan(58);
   await page.emulateMedia({ colorScheme: 'dark' });
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/journal.png', fullPage: true });

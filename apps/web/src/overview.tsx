@@ -263,7 +263,7 @@ export function Bin({ trash, reload }: { trash: Data['trash']; reload: (id?: str
   if (!trash.length) return null;
   return (
     <>
-      <button className="plain" onClick={() => setOpen(true)}>
+      <button className="plain" onClick={() => setOpen(true)} aria-label={`${ru.trash} (${trash.length})`}>
         {ru.trash} ({trash.length})
       </button>
       {open && (

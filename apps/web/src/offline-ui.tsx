@@ -180,7 +180,7 @@ export function OfflineWorkspace({
       <div className="topline">
         <span className="wordmark">
           <img width="30" height="30" alt="" src="/icon-192.png" />
-          MintyFlow
+          <span>MintyFlow</span>
         </span>
         <span className="badge offline-badge">{ru.offlineMode}</span>
         <SyncIndicator />

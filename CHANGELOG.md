@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.4](https://github.com/deniskelin/MintyFlow/compare/v2.5.3...v2.5.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* **tooling:** добавить хелперы watch-ci и изоляцию E2E ([#324](https://github.com/deniskelin/MintyFlow/issues/324)) ([8abad58](https://github.com/deniskelin/MintyFlow/commit/8abad58a26632d4a878bbae835a56979131f01d4))
+
 ## [2.5.3](https://github.com/deniskelin/MintyFlow/compare/v2.5.2...v2.5.3) (2026-12-22)
 
 

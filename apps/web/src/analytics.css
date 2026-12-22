@@ -120,6 +120,7 @@
 .report-grid .figure,
 .reports .bar-set {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   max-width: 100%;

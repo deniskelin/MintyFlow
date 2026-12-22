@@ -565,7 +565,7 @@ details.form-section > summary {
   color: var(--accent);
   cursor: pointer;
   padding: 8px 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   list-style: none;
 }
 .form-section > summary::-webkit-details-marker {

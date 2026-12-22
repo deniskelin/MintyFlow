@@ -50,7 +50,7 @@ async function verifyAccessibilityAndLayout(page, nav) {
   expect(await contrastOf(active)).toBeGreaterThanOrEqual(4.5);
 
   const choose = page.getByRole('button', { name: 'Выбрать портфели', exact: true });
-  const settings = page.getByRole('button', { name: '⚙ Настроить главную', exact: true });
+  const settings = page.getByRole('button', { name: 'Настроить главную', exact: true });
   await expect(choose).toBeVisible();
   await expect(settings).toBeVisible();
   await expect(settings).toHaveAccessibleName(/Настроить главную/);

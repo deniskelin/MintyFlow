@@ -21,7 +21,7 @@ test('optional limits widget and personal card template keep counters on the ori
   await page.goto('/');
   const widget = page.locator('.home .card-summary');
   await expect(widget).toHaveCount(0);
-  await button(page, '⚙ Настроить главную').click();
+  await button(page, 'Настроить главную').click();
   await page.getByLabel('Лимиты снятия по картам').check();
   await button(page.locator('dialog'), 'Закрыть').last().click();
   await expect(widget).toContainText('50 000 ₽ · 1 из 2');

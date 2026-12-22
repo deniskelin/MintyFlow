@@ -460,7 +460,7 @@ export function Dashboard({
           type="button"
           className="plain home-tool"
           title={dashboardRu.widgets}
-          aria-label={'⚙ ' + dashboardRu.widgets}
+          aria-label={dashboardRu.widgets}
           onClick={() => open('settings')}
         >
           <HomeIcon name="settings" />

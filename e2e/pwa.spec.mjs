@@ -31,7 +31,7 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
   await tab('Сводный обзор').click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, '⚙ Настроить главную').click();
+  await button(page, 'Настроить главную').click();
   await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
   await page.getByRole('combobox', { name: 'Плотность', exact: true }).selectOption('compact');
   await page.getByLabel('Накопления', { exact: true }).uncheck();

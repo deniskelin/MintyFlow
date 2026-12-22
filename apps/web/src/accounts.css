@@ -184,8 +184,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
   margin: 0;
   padding: 4px;
   line-height: 1;

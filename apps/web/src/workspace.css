@@ -58,7 +58,7 @@ main:has(.workspace) > .auth-header {
 .line button {
   margin: 0;
   width: auto;
-  min-height: 38px;
+  min-height: var(--control-height);
   padding: 8px 14px;
 }
 button.profile {
@@ -232,6 +232,7 @@ button.profile {
   .line button {
     font-size: 12px;
     padding: 8px;
+    min-height: var(--control-height-touch);
   }
 }
 @media (max-width: 1150px) {
@@ -290,9 +291,14 @@ button.profile {
   overflow-wrap: break-word;
 }
 .member button {
-  min-height: 36px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 6px;
+}
+@media (max-width: 720px) {
+  .member button {
+    min-height: var(--control-height-touch);
+  }
 }
 .summary .line .line {
   margin: 0;
@@ -322,7 +328,7 @@ button.profile {
 }
 .as-of input {
   margin: 0;
-  min-height: 36px;
+  min-height: var(--control-height);
   font-size: 14px;
   width: auto;
   padding: 5px 8px;
@@ -409,7 +415,7 @@ button.account-row {
   padding: 7px 10px;
   margin: 0;
   width: auto;
-  min-height: 36px;
+  min-height: var(--control-height);
 }
 @media (max-width: 720px) {
   .metrics {
@@ -502,7 +508,7 @@ aside button[aria-pressed='true'] {
 .offline-workspace .topline button {
   margin: 0;
   width: auto;
-  min-height: 38px;
+  min-height: var(--control-height);
   padding: 8px 14px;
 }
 .offline-screen {
@@ -516,7 +522,7 @@ aside button[aria-pressed='true'] {
 .sync-indicator {
   margin: 0;
   width: auto;
-  min-height: 34px;
+  min-height: var(--control-height-sm);
   padding: 5px 10px;
   font-size: var(--text-small);
 }
@@ -996,7 +1002,7 @@ aside button[aria-pressed='true'] {
   .workspace > .topline button.profile {
     flex: 0 1 auto;
     max-width: 34%;
-    min-height: 36px;
+    min-height: var(--control-height-touch);
     padding: 5px 8px;
     font-size: 11px;
     white-space: nowrap;
@@ -1054,9 +1060,9 @@ aside button[aria-pressed='true'] {
   }
   .workspace-sidebar .workspace-nav .add-op {
     order: 1;
-    flex: 0 0 40px;
-    width: 40px;
-    min-height: 40px;
+    flex: 0 0 var(--control-height-touch);
+    width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
     margin: 0 6px;
     padding: 0;
     gap: 0;
@@ -1075,8 +1081,8 @@ aside button[aria-pressed='true'] {
     gap: 6px;
     min-width: 0;
     min-height: 48px;
-    margin: 8px var(--shell-padding) 0;
-    padding: 4px 6px;
+    margin: 4px var(--shell-padding) 0;
+    padding: 2px 6px;
     border: 1px solid var(--border);
     border-radius: var(--control-radius);
     background: var(--surface);
@@ -1103,7 +1109,7 @@ aside button[aria-pressed='true'] {
     flex: 0 0 auto;
     grid-template-columns: 10px auto;
     width: auto;
-    min-height: 36px;
+    min-height: var(--control-height-touch);
     margin: 0;
     padding: 5px 9px;
     gap: 0 6px;
@@ -1123,9 +1129,9 @@ aside button[aria-pressed='true'] {
   .workspace-sidebar > .portfolio-panel > .new-portfolio {
     flex: none;
     justify-content: center;
-    width: 40px;
-    min-height: 40px;
-    height: 40px;
+    width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
+    height: var(--control-height-touch);
     margin: 0;
     padding: 0;
   }
@@ -1135,8 +1141,8 @@ aside button[aria-pressed='true'] {
   .workspace-sidebar > .portfolio-panel > button.plain {
     flex: none;
     width: auto;
-    min-height: 40px;
-    height: 40px;
+    min-height: var(--control-height-touch);
+    height: var(--control-height-touch);
     margin: 0;
     padding: 4px 8px;
     font-size: 12px;

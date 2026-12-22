@@ -437,3 +437,9 @@ export async function goToSection(page, name) {
   const link = { Аналитика: 'Отчёты', Счета: 'Счета' }[name] ?? name;
   await button(page.locator('.navigation-menu .navigation-link'), link).click();
 }
+export async function openJournalTools(page) {
+  const toggle = page.locator('.journal-tools-toggle');
+  if ((await toggle.isVisible().catch(() => false)) && (await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+  }
+}

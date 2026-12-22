@@ -233,8 +233,8 @@ test('history, Telegram and goal fixture keeps short and long label geometry', a
       'history-long': false,
     };
     for (const box of [
-      ['history-short', 19, 19],
-      ['history-long', 19, 19],
+      ['history-short', 24, 24],
+      ['history-long', 24, 24],
       ['telegram-short', 13, 20],
       ['telegram-long', 13, 20],
       ['goal-short', 20, 20],

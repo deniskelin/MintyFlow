@@ -297,6 +297,7 @@ export const operationsRu = {
   planRefund: 'Запланировать возврат',
   pickAccount: 'Выберите счёт',
   searchOps: 'Найти операцию',
+  tools: 'Инструменты',
   noOps: 'За выбранный период операций нет.',
   noMatches: 'По этим условиям операций нет.',
   opFilters: { all: 'Все', plan: 'В плане', done: 'Выполнены' },

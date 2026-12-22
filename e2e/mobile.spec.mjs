@@ -176,7 +176,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
   await fillDate(page, 'date', '2026-12-10');
   await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
   await button(page, 'Сохранить').click();
-  const row = page.locator('button.ledger-row').filter({ hasText: 'Очень длинное название' });
+  const row = page.locator('.ledger-row').filter({ hasText: 'Очень длинное название' });
   await expect(row).toBeVisible();
   const amount = row.locator(':scope > :nth-child(4)');
   const style = await amount.evaluate((el) => ({

@@ -92,6 +92,10 @@ function OperationForm({
   const [done, setDone] = useState(!!row || draft.action === 'EXPENSE' || draft.action === 'INCOME');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!busy && error) errorRef.current?.focus();
+  }, [busy, error]);
   const [kind, setKind] = useState<Kind>(
     (row ?? seed)?.kind === 'INCOME' || draft.action === 'INCOME' ? 'INCOME' : 'EXPENSE',
   );
@@ -446,7 +450,7 @@ function OperationForm({
             {row && <RemainderOptions row={row} />}
             <div className="operation-form-actions">
               {error && (
-                <p role="alert" className="error">
+                <p role="alert" className="error" tabIndex={-1} ref={errorRef}>
                   {error}
                 </p>
               )}
@@ -766,6 +770,7 @@ export function Journal({
     jump?.entry ? { entry: jump.entry, portfolioId: jump.entry.portfolioId } : undefined,
   );
   const [tools, tool] = useState<'templates' | 'batch' | 'history' | 'series'>();
+  const [toolsOpen, setToolsOpen] = useState(false);
   useDestination('series', () => tool('series'));
   useDestination('history', () => tool('history'));
   const [seriesTarget, setSeriesTarget] = useState<SeriesTarget>();
@@ -921,7 +926,16 @@ export function Journal({
                 {visible.length} {operationsRu.shownOf} {rows.length}
               </small>
             </div>
-            <div className="journal-tools">
+            <button
+              type="button"
+              className="secondary journal-tools-toggle"
+              aria-expanded={toolsOpen}
+              aria-controls="journal-tools"
+              onClick={() => setToolsOpen((value) => !value)}
+            >
+              {operationsRu.tools}
+            </button>
+            <div id="journal-tools" className={'journal-tools' + (toolsOpen ? ' open' : '')}>
               {allRows.some((r) => r.transfer === 'LOAN_PAYMENT' && !r.actual) && (
                 <label className="toggle">
                   <input type="checkbox" checked={hideLoanPlans} onChange={(e) => hideLoans(e.target.checked)} />
@@ -972,60 +986,104 @@ export function Journal({
               )}
             </div>
             <div className="sheet ledger-sheet">
-              <div className="ledger-row headings">
-                <span>{ru.opDate}</span>
-                <span>{ru.operation}</span>
-                <span>{operationsRu.opStatus}</span>
-                <span>{operationsRu.amountHeading}</span>
-                <span>{operationsRu.remainingHeading}</span>
-              </div>
+              <table className="ledger-table">
+                <caption className="visually-hidden">{ru.operations}</caption>
+                <thead>
+                  <tr className="headings">
+                    <th scope="col">{ru.opDate}</th>
+                    <th scope="col">{ru.operation}</th>
+                    <th scope="col">{operationsRu.opStatus}</th>
+                    <th scope="col">{operationsRu.amountHeading}</th>
+                    <th scope="col">{operationsRu.remainingHeading}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((row, index) => {
+                    const p = map.get(row.portfolioId)!;
+                    const info = details(row, p);
+                    const overdue = !row.actual && row.date < today();
+                    const overdueDays = overdue
+                      ? Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000)
+                      : 0;
+                    const positive = BigInt(row.delta) > 0n;
+                    const stateLabel = row.actual
+                      ? ru.performed
+                      : row.paid !== '0'
+                        ? operationsRu.partial
+                        : ru.plannedStatus;
+                    const rowLabel = [
+                      dateLabel(row.date),
+                      info.title,
+                      stateLabel,
+                      `${positive ? '+' : ''}${rubles(row.delta)}`,
+                      overdue ? `${ru.overdueOp} · ${overdueDays} ${operationsRu.lateDays}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <tr
+                        className={'ledger-row' + (overdue ? ' overdue' : '')}
+                        key={row.id + '-' + index}
+                        onClick={(event) => {
+                          event.currentTarget.querySelector<HTMLButtonElement>('.ledger-open')?.focus();
+                          open(row);
+                        }}
+                      >
+                        <td className="ledger-date">{dateLabel(row.date)}</td>
+                        <td className="ledger-operation">
+                          <button
+                            type="button"
+                            className="plain ledger-open"
+                            aria-label={rowLabel}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              open(row);
+                            }}
+                          >
+                            <span className="entry-name">
+                              <i
+                                aria-hidden="true"
+                                className={row.group ? 'plan' : positive ? 'income' : 'expense'}
+                              >
+                                {row.group ? '⇄' : positive ? '↙' : '↗'}
+                              </i>
+                              <span>
+                                {info.title}
+                                <small>
+                                  {!single && p.name + ' · '}
+                                  {info.line}
+                                  {row.seriesId && ' · ' + operationsRu.regular}
+                                  {row.provisional && ' · ' + ru.provisional}
+                                  {row.tags.map((t) => ' #' + t).join('')}
+                                </small>
+                                {single && <Warning item={single} row={row} />}
+                              </span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="ledger-status">
+                          <span className={'badge ' + (row.actual ? '' : 'plan')}>{stateLabel}</span>
+                          {overdue && (
+                            <span className="ledger-overdue">
+                              {ru.overdueOp} · {overdueDays} {operationsRu.lateDays}
+                            </span>
+                          )}
+                        </td>
+                        <td className={'ledger-amount ' + (positive ? 'success' : 'error')}>
+                          {positive ? '+' : ''}
+                          {rubles(row.delta)}
+                        </td>
+                        <td className="ledger-remaining">
+                          <strong className={BigInt(row.free) < 0n ? 'error' : ''}>
+                            {row.included ? rubles(row.free) : '—'}
+                          </strong>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
               {!visible.length && <p>{rows.length ? operationsRu.noMatches : operationsRu.noOps}</p>}
-              {visible.map((row, index) => {
-                const p = map.get(row.portfolioId)!;
-                const info = details(row, p);
-                const overdue = !row.actual && row.date < today();
-                const positive = BigInt(row.delta) > 0n;
-                return (
-                  <button className="ledger-row plain" key={row.id + '-' + index} onClick={() => open(row)}>
-                    <span>{dateLabel(row.date)}</span>
-                    <span className="entry-name">
-                      <i aria-hidden="true" className={row.group ? 'plan' : positive ? 'income' : 'expense'}>
-                        {row.group ? '⇄' : positive ? '↙' : '↗'}
-                      </i>
-                      <span>
-                        {info.title}
-                        <small>
-                          {!single && p.name + ' · '}
-                          {info.line}
-                          {row.seriesId && ' · ' + operationsRu.regular}
-                          {row.provisional && ' · ' + ru.provisional}
-                          {row.tags.map((t) => ' #' + t).join('')}
-                          {overdue &&
-                            ' · ' +
-                              ru.overdueOp +
-                              ' ' +
-                              Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
-                              ' ' +
-                              operationsRu.lateDays}
-                        </small>
-                        {single && <Warning item={single} row={row} />}
-                      </span>
-                    </span>
-                    <span>
-                      <span className={'badge ' + (row.actual ? '' : 'plan')}>
-                        {row.actual ? ru.performed : row.paid !== '0' ? operationsRu.partial : ru.plannedStatus}
-                      </span>
-                    </span>
-                    <span className={positive ? 'success' : 'error'}>
-                      {positive ? '+' : ''}
-                      {rubles(row.delta)}
-                    </span>
-                    <strong className={BigInt(row.free) < 0n ? 'error' : ''}>
-                      {row.included ? rubles(row.free) : '—'}
-                    </strong>
-                  </button>
-                );
-              })}
             </div>
             {gap && (
               <button className="gap" onClick={() => open(gap.row)}>
@@ -1097,11 +1155,16 @@ export function Journal({
           }}
           close={() => edit(undefined)}
           saved={(savedDate) => {
+            const editing = !!draft.entry;
             edit(undefined);
-            filterTag('');
-            choose('all');
-            search('');
-            setLocalPeriod(singleMonth(savedDate));
+            if (!editing) {
+              filterTag('');
+              choose('all');
+              search('');
+              setLocalPeriod(singleMonth(savedDate));
+            } else if (savedDate < localPeriod.from || savedDate > localPeriod.to) {
+              setLocalPeriod(singleMonth(savedDate));
+            }
             reload();
           }}
         />

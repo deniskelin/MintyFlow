@@ -504,3 +504,252 @@ dialog:has(.operation-form) {
     margin: 0;
   }
 }
+
+/* 0P: компактный тулбар, доступные инструменты и семантическая таблица операций. */
+.journal-tools-toggle {
+  display: none;
+}
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.ledger-table th:nth-child(1) {
+  width: 12%;
+}
+.ledger-table th:nth-child(2) {
+  width: 38%;
+}
+.ledger-table th:nth-child(3) {
+  width: 17%;
+}
+.ledger-table th:nth-child(4),
+.ledger-table th:nth-child(5) {
+  width: 16.5%;
+}
+.ledger-table th,
+.ledger-table td {
+  padding: 15px 10px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+.ledger-table thead th {
+  border-top: 0;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.ledger-table .ledger-row {
+  display: table-row;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  cursor: pointer;
+}
+.ledger-table .ledger-row:hover {
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+.ledger-table .ledger-row:focus-within {
+  background: var(--accent-soft);
+}
+.ledger-date {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ledger-operation {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.ledger .ledger-open {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  white-space: normal;
+}
+.ledger .ledger-open:hover {
+  background: transparent;
+}
+.ledger-status {
+  white-space: normal;
+}
+.ledger-status .badge {
+  white-space: nowrap;
+}
+.ledger-overdue {
+  display: block;
+  margin-top: 4px;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ledger-amount,
+.ledger-remaining {
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-table .ledger-remaining strong {
+  font-weight: 600;
+}
+.ledger-table .ledger-row > td.ledger-amount,
+.ledger-table .ledger-row > td.ledger-remaining {
+  text-align: right;
+}
+@media (max-width: 720px) {
+  .journal-tools-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-height: 44px;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+  }
+  .journal-tools {
+    display: none;
+  }
+  .journal-tools.open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .journal-tools.open button,
+  .journal-tools.open select {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .journal-tools.open .toggle {
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 0;
+    font-size: 13px;
+  }
+  .journal-tools.open .toggle input {
+    width: 22px;
+    height: 22px;
+  }
+  .ledger-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    margin: 12px 0 10px;
+  }
+  .ledger-filters .switcher {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+  }
+  .ledger-filters .switcher button {
+    flex: 1;
+    min-height: 40px;
+    padding: 6px 8px;
+  }
+  .ledger-filters input[type='search'] {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    max-width: none;
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .ledger-filters .period-field {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+  .ledger-filters .period-field .period-trigger {
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .ledger-filters small {
+    display: none;
+  }
+  .ledger-sheet {
+    padding: 4px 10px 8px;
+    overflow: visible;
+  }
+  .ledger-table,
+  .ledger-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .ledger-table thead {
+    display: none;
+  }
+  .ledger-table .ledger-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'date operation amount'
+      '. status remaining';
+    align-items: center;
+    gap: 4px 8px;
+    width: 100%;
+    min-height: 68px;
+    padding: 12px 4px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .ledger-table .ledger-row > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ledger-table .ledger-row > td.ledger-date {
+    grid-area: date;
+    align-self: start;
+    font-size: 12px;
+  }
+  .ledger-table .ledger-row > td.ledger-operation {
+    grid-area: operation;
+  }
+  .ledger-table .ledger-row > td.ledger-status {
+    grid-area: status;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .ledger-table .ledger-row > td.ledger-amount {
+    grid-area: amount;
+    align-self: start;
+    font-weight: 600;
+  }
+  .ledger-table .ledger-row > td.ledger-remaining {
+    grid-area: remaining;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: right;
+  }
+  .ledger .ledger-open {
+    min-height: 44px;
+    padding: 0;
+  }
+  .ledger-overdue {
+    margin-top: 0;
+  }
+}

@@ -8,6 +8,7 @@ import {
   expect,
   goToSection,
   fill,
+  openJournalTools,
   openSettingsSection,
   setDeviceInfo,
   setDevicePin,
@@ -130,8 +131,9 @@ test('encrypted loan schedule, calculator and prepayment work offline without co
 
 async function pay(page) {
   await goToSection(page, 'Операции');
+  await openJournalTools(page);
   await expect(button(page, 'Выбрать планы')).toBeDisabled();
-  await page.locator('button.ledger-row').filter({ hasText: 'Погашение кредита' }).first().click();
+  await page.locator('.ledger-row').filter({ hasText: 'Погашение кредита' }).first().click();
   await page.getByLabel('Внесено всего, ₽').fill('100');
   const manual = page.getByLabel('Уточнить распределение вручную');
   await manual.check();

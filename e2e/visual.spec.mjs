@@ -119,7 +119,7 @@ for (const viewport of viewports) {
           name: 'operations',
           open: async () => {
             await goToSection(page, 'Операции');
-            await expect(page.locator('button.ledger-row').first()).toBeVisible();
+            await expect(page.locator('.ledger-row').first()).toBeVisible();
           },
           fullPage: true,
         },

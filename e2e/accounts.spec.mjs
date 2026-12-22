@@ -3,6 +3,7 @@ import {
   button,
   createPortfolio,
   expect,
+  openJournalTools,
   fill,
   fillDate,
   pickAsOf,
@@ -107,8 +108,9 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Внести корректировку').click();
   await expect(account).toContainText('100 000 ₽');
   await goToSection(page, 'Операции');
-  const adjustment = page.locator('button.ledger-row').filter({ hasText: 'Корректировка баланса' });
+  const adjustment = page.locator('.ledger-row').filter({ hasText: 'Корректировка баланса' });
   await expect(adjustment).toContainText('−3 450 ₽');
+  await openJournalTools(page);
   await button(page, 'История операций').click();
   const history = page.locator('.history-item').filter({ hasText: 'Корректировка баланса' });
   await history.locator('summary').click();
@@ -119,6 +121,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'В корзину (1)').click();
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(0);
+  await openJournalTools(page);
   await button(page, 'История операций').click();
   await button(page, 'Корзина').click();
   await history.locator('summary').click();

@@ -1,0 +1,262 @@
+/* Счета, портфель и цели: структура страницы, раскрывающиеся разделы и длинные значения. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tile-gap);
+  min-width: 0;
+}
+.detail > .summary,
+.detail > .accounts {
+  margin-bottom: 0;
+}
+.detail > * {
+  min-width: 0;
+}
+
+.portfolio-toc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 12px 16px;
+}
+.portfolio-toc-label {
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.portfolio-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.portfolio-toc li {
+  min-width: 0;
+  max-width: 100%;
+}
+.portfolio-toc a {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+.portfolio-toc a:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.portfolio-toc a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.portfolio-actions {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.portfolio-actions .lifecycle {
+  margin: 0;
+  min-width: 0;
+}
+.portfolio-actions .lifecycle > button {
+  min-height: 40px;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.portfolio-section-head {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.portfolio-section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.portfolio-section-title :is(h2, h3) {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.portfolio-section-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.portfolio-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.portfolio-section-actions button {
+  max-width: 100%;
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.portfolio-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--control-radius);
+  color: var(--accent);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.portfolio-section-toggle:hover {
+  background: var(--accent-soft);
+}
+.portfolio-section-toggle svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  transition: transform 120ms ease;
+}
+.portfolio-section-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.portfolio-section-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.portfolio-section-body[hidden] {
+  display: none;
+}
+.portfolio-section-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: var(--control-radius);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+.portfolio-section-warning svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.portfolio-section-warning span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Кнопки только со значком: доступное имя задаётся на кнопке, SVG не зависит от шрифта. */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 4px;
+  line-height: 1;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.icon-button svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* Длинные значения переносятся, короткие подписи и слова не разрываются. */
+.detail :is(.account-row, .category-list button, .member, .read-only) {
+  overflow-wrap: break-word;
+}
+.detail .summary h1 {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.detail .summary :focus-visible {
+  outline-color: var(--on-balance);
+}
+.category-chevron {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--text-muted);
+  transform: rotate(-90deg);
+}
+
+.detail summary {
+  cursor: pointer;
+}
+.detail summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.detail .toggle:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.detail .toggle input:focus-visible {
+  outline: none;
+}
+.detail .toggle {
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .portfolio-toc {
+    padding: 10px 12px;
+  }
+  .portfolio-toc a {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  .portfolio-actions {
+    justify-content: flex-start;
+  }
+  .portfolio-actions .lifecycle > button {
+    min-height: 44px;
+  }
+  .portfolio-section-actions button,
+  .portfolio-section-toggle {
+    min-height: 44px;
+  }
+  .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

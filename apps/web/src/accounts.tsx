@@ -1,6 +1,6 @@
 import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
@@ -10,7 +10,9 @@ import type { Portfolio } from './workspace';
 import { ArchiveAccount, Reconcile } from './reconcile';
 import { formValues } from './api';
 import { DatePicker } from './date-picker';
+import { Icon } from './ui';
 import type { Account, AccountType, PortfolioTotals } from './contracts';
+import './accounts.css';
 export type { Account, AccountType };
 type Flag = keyof typeof ru.flags;
 type Totals = PortfolioTotals;
@@ -22,6 +24,59 @@ export interface AccountData {
 const flags = Object.keys(ru.flags) as Flag[];
 const label = (type: AccountType) => (type.name ? type.icon + ' ' + type.name : accountsRu.bases[type.base]);
 export { today } from './timezone';
+export const portfolioSections = {
+  credits: 'portfolio-credits',
+  accounts: 'portfolio-accounts',
+  categories: 'portfolio-categories',
+  envelopes: 'portfolio-envelopes',
+  goals: 'portfolio-goals',
+} as const;
+export type PortfolioSectionKey = keyof typeof portfolioSections;
+export function SectionHeader({
+  id,
+  title,
+  level = 2,
+  open,
+  onToggle,
+  actions,
+  warning,
+}: {
+  id: string;
+  title: string;
+  level?: 2 | 3;
+  open?: boolean | undefined;
+  onToggle?: (() => void) | undefined;
+  actions?: ReactNode | undefined;
+  warning?: ReactNode | undefined;
+}) {
+  const Heading = level === 2 ? 'h2' : 'h3';
+  return (
+    <div className="portfolio-section-head">
+      <div className="portfolio-section-title">
+        <Heading id={id + '-heading'} tabIndex={-1}>
+          {title}
+        </Heading>
+        <div className="portfolio-section-controls">
+          {actions && <div className="portfolio-section-actions">{actions}</div>}
+          {onToggle && open !== undefined && (
+            <button
+              type="button"
+              className="plain portfolio-section-toggle"
+              aria-expanded={open}
+              aria-controls={id + '-content'}
+              aria-label={`${open ? accountsRu.collapseSection : accountsRu.expandSection} «${title}»`}
+              onClick={onToggle}
+            >
+              <Icon name="chevronDown" />
+              <span>{open ? accountsRu.collapse : accountsRu.expand}</span>
+            </button>
+          )}
+        </div>
+      </div>
+      {warning}
+    </div>
+  );
+}
 export function Metrics({ totals }: { totals: Totals }) {
   return (
     <>
@@ -43,7 +98,14 @@ export function Metrics({ totals }: { totals: Totals }) {
   );
 }
 type Editor = { kind: 'account'; loan?: boolean; existing?: Account } | { kind: 'type'; existing?: AccountType };
-type Props = { item: Portfolio; all: Portfolio[]; date: string; reload: () => void };
+type Props = {
+  item: Portfolio;
+  all: Portfolio[];
+  date: string;
+  reload: () => void;
+  open?: boolean | undefined;
+  onToggle?: (() => void) | undefined;
+};
 function EditorForm({ item, all, date, reload, editor, close }: Props & { editor: Editor; close: () => void }) {
   const account = editor.kind === 'account' ? editor.existing : undefined;
   const type = editor.kind === 'type' ? editor.existing : undefined;
@@ -264,7 +326,8 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
   );
 }
 export function Accounts(props: Props) {
-  const { item, date } = props;
+  const { item, date, open = true, onToggle } = props;
+  const section = portfolioSections.accounts;
   const [editor, edit] = useState<Editor>();
   useDestination('newAccount', () => {
     if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account' });
@@ -275,70 +338,77 @@ export function Accounts(props: Props) {
   const [types, showTypes] = useState(false);
   const editable = item.role !== 'VIEWER' && !item.archived;
   return (
-    <section className="sheet accounts">
-      <div className="line">
-        <h2>{ru.accounts}</h2>
-        {editable && (
-          <div className="line">
-            <button className="plain" aria-expanded={types} onClick={() => showTypes(!types)}>
-              {accountsRu.manageTypes}
-            </button>
-            <button className="secondary" onClick={() => edit({ kind: 'account' })}>
-              {ru.addAccount}
+    <section className="sheet accounts" id={section} aria-labelledby={section + '-heading'}>
+      <SectionHeader
+        id={section}
+        title={ru.accounts}
+        open={open}
+        onToggle={onToggle}
+        actions={
+          editable && (
+            <>
+              <button className="plain" aria-expanded={types} onClick={() => showTypes(!types)}>
+                {accountsRu.manageTypes}
+              </button>
+              <button className="secondary" onClick={() => edit({ kind: 'account' })}>
+                {ru.addAccount}
+              </button>
+            </>
+          )
+        }
+      />
+      <div id={section + '-content'} className="portfolio-section-body" hidden={!open}>
+        {types && editable && (
+          <div className="type-list">
+            {item.types.map((t) => (
+              <button
+                key={t.id}
+                className="plain"
+                style={{ borderColor: t.color ?? undefined }}
+                onClick={() => edit({ kind: 'type', existing: t })}
+              >
+                {label(t)}
+              </button>
+            ))}
+            <button className="secondary" onClick={() => edit({ kind: 'type' })}>
+              {accountsRu.addType}
             </button>
           </div>
         )}
-      </div>
-      {types && editable && (
-        <div className="type-list">
-          {item.types.map((t) => (
-            <button
-              key={t.id}
-              className="plain"
-              style={{ borderColor: t.color ?? undefined }}
-              onClick={() => edit({ kind: 'type', existing: t })}
-            >
-              {label(t)}
+        {!item.accounts.length && <p>{accountsRu.noAccounts}</p>}
+        {item.accounts.map((a) => {
+          const type = item.types.find((t) => t.id === a.typeId)!;
+          const text = flags
+            .filter((key) => a.flags[key])
+            .map((key) => ru.flags[key])
+            .join(' · ');
+          const fields = (
+            <>
+              <span>
+                {a.name}
+                <small>
+                  {label(type)} ·{' '}
+                  {a.archivedOn
+                    ? ru.archivedPortfolio
+                    : a.opening > date
+                      ? accountsRu.futureAccount
+                      : text || accountsRu.excluded}
+                </small>
+              </span>
+              <strong>{rubles(a.balance)}</strong>
+            </>
+          );
+          return editable ? (
+            <button key={a.id} className="plain account-row" onClick={() => edit({ kind: 'account', existing: a })}>
+              {fields}
             </button>
-          ))}
-          <button className="secondary" onClick={() => edit({ kind: 'type' })}>
-            {accountsRu.addType}
-          </button>
-        </div>
-      )}
-      {!item.accounts.length && <p>{accountsRu.noAccounts}</p>}
-      {item.accounts.map((a) => {
-        const type = item.types.find((t) => t.id === a.typeId)!;
-        const text = flags
-          .filter((key) => a.flags[key])
-          .map((key) => ru.flags[key])
-          .join(' · ');
-        const fields = (
-          <>
-            <span>
-              {a.name}
-              <small>
-                {label(type)} ·{' '}
-                {a.archivedOn
-                  ? ru.archivedPortfolio
-                  : a.opening > date
-                    ? accountsRu.futureAccount
-                    : text || accountsRu.excluded}
-              </small>
-            </span>
-            <strong>{rubles(a.balance)}</strong>
-          </>
-        );
-        return editable ? (
-          <button key={a.id} className="plain account-row" onClick={() => edit({ kind: 'account', existing: a })}>
-            {fields}
-          </button>
-        ) : (
-          <div key={a.id} className="account-row">
-            {fields}
-          </div>
-        );
-      })}
+          ) : (
+            <div key={a.id} className="account-row">
+              {fields}
+            </div>
+          );
+        })}
+      </div>
       {editor && editable && <EditorForm {...props} editor={editor} close={() => edit(undefined)} />}
     </section>
   );

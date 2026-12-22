@@ -1,11 +1,13 @@
 import { FormSection } from './form-section';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { GoalContribution, GoalView, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
+import { SectionHeader, portfolioSections } from './accounts';
+import { Icon } from './ui';
 import { today } from './timezone';
 import './goals.css';
 
@@ -31,11 +33,21 @@ function percent(saved: string, target: string) {
   return Number(value);
 }
 
-export function Goals({ item }: { item: Portfolio }) {
+export function Goals({
+  item,
+  open = true,
+  onToggle,
+}: {
+  item: Portfolio;
+  open?: boolean | undefined;
+  onToggle?: (() => void) | undefined;
+}) {
+  const section = portfolioSections.goals;
   const [goals, setGoals] = useState<GoalView[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string>();
   const [name, setName] = useState('');
   const [targetAmount, setTargetAmount] = useState('');
@@ -45,6 +57,8 @@ export function Goals({ item }: { item: Portfolio }) {
   const [contribAmount, setContribAmount] = useState('');
   const [contribDate, setContribDate] = useState(today());
   const [recurring, setRecurring] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const writable = item.role !== 'VIEWER' && !item.archived;
   const savingsAccounts = item.accounts.filter(
     (account) => !account.archivedOn && (account.flags.savings || selectedAccounts.includes(account.id)),
@@ -73,6 +87,20 @@ export function Goals({ item }: { item: Portfolio }) {
     };
   }, [item.id]);
 
+  function rememberFocus() {
+    if (document.activeElement instanceof HTMLElement) returnFocus.current = document.activeElement;
+  }
+  function restoreFocus() {
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    requestAnimationFrame(() => {
+      if (target?.isConnected) target.focus();
+      else {
+        const root = document.getElementById(section);
+        (root?.querySelector<HTMLElement>('.goals-add') ?? document.getElementById(section + '-heading'))?.focus();
+      }
+    });
+  }
   function resetForm() {
     setEditingId(undefined);
     setName('');
@@ -84,7 +112,22 @@ export function Goals({ item }: { item: Portfolio }) {
     setContribDate(today());
     setRecurring(false);
   }
+  function openNew() {
+    rememberFocus();
+    resetForm();
+    setError('');
+    setNotice('');
+    setFormOpen(true);
+  }
+  function cancelEdit() {
+    resetForm();
+    setError('');
+    setNotice('');
+    setFormOpen(false);
+    restoreFocus();
+  }
   function startEdit(goal: GoalView) {
+    rememberFocus();
     setEditingId(goal.id);
     setName(goal.name);
     setTargetAmount(rubles(goal.targetAmount, false));
@@ -93,7 +136,16 @@ export function Goals({ item }: { item: Portfolio }) {
     setContributions(goal.contributions);
     setError('');
     setNotice('');
+    setFormOpen(true);
   }
+  useEffect(() => {
+    if (!formOpen) return;
+    const input = nameInput.current;
+    if (input) {
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: 'nearest' });
+    }
+  }, [formOpen, editingId]);
   function addContribution() {
     let amount: string;
     try {
@@ -143,6 +195,8 @@ export function Goals({ item }: { item: Portfolio }) {
       });
       setNotice(text.saved);
       resetForm();
+      setFormOpen(false);
+      restoreFocus();
       await loadGoals();
     } catch (e) {
       setError(errorMessage(e, text.saveFailed));
@@ -156,7 +210,11 @@ export function Goals({ item }: { item: Portfolio }) {
     setNotice('');
     try {
       await portfolioClient.removeGoal(item.id, goal.id);
-      if (editingId === goal.id) resetForm();
+      if (editingId === goal.id) {
+        resetForm();
+        setFormOpen(false);
+        requestAnimationFrame(() => document.getElementById(section + '-heading')?.focus());
+      }
       await loadGoals();
     } catch (e) {
       setError(errorMessage(e, text.removeFailed));
@@ -164,226 +222,252 @@ export function Goals({ item }: { item: Portfolio }) {
       setBusy(false);
     }
   }
+  const negativeNames = (goals ?? []).filter((goal) => BigInt(goal.saved) < 0n).map((goal) => goal.name);
+  const warning =
+    !open && negativeNames.length > 0 ? (
+      <p className="portfolio-section-warning" role="status">
+        <Icon name="warning" size={18} />
+        <span>
+          {text.negativeWarning}: {negativeNames.join(', ')}
+        </span>
+      </p>
+    ) : undefined;
 
   return (
-    <section className="sheet goals">
-      <h2>{text.title}</h2>
-      <p>{text.hint}</p>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="goals-notice">
-          {notice}
-        </p>
-      )}
-      {goals === undefined ? (
-        <p>{text.loadFailed}</p>
-      ) : goals.length === 0 ? (
-        <p>{text.empty}</p>
-      ) : (
-        <div className="goals-list">
-          {goals.map((goal) => {
-            const target = BigInt(goal.targetAmount);
-            const saved = BigInt(goal.saved);
-            const progress = percent(goal.saved, goal.targetAmount);
-            const accountNames = goal.accountIds
-              .map((id) => item.accounts.find((account) => account.id === id)?.name)
-              .filter(Boolean)
-              .join(' · ');
-            return (
-              <article className="goal-card" key={goal.id}>
-                <header>
-                  <div>
-                    <strong>{goal.name}</strong>
-                    <small>
-                      {text.targetLabel}: {rubles(goal.targetAmount)} · {dayLabel(goal.targetDate)}
-                    </small>
+    <section className="sheet goals" id={section} aria-labelledby={section + '-heading'}>
+      <SectionHeader id={section} title={text.title} open={open} onToggle={onToggle} warning={warning} />
+      <div id={section + '-content'} className="portfolio-section-body" hidden={!open}>
+        <p>{text.hint}</p>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="goals-notice">
+            {notice}
+          </p>
+        )}
+        {goals === undefined ? (
+          <p>{text.loadFailed}</p>
+        ) : goals.length === 0 ? (
+          <p>{text.empty}</p>
+        ) : (
+          <div className="goals-list">
+            {goals.map((goal) => {
+              const target = BigInt(goal.targetAmount);
+              const saved = BigInt(goal.saved);
+              const progress = percent(goal.saved, goal.targetAmount);
+              const accountNames = goal.accountIds
+                .map((id) => item.accounts.find((account) => account.id === id)?.name)
+                .filter(Boolean)
+                .join(' · ');
+              return (
+                <article className="goal-card" key={goal.id}>
+                  <header>
+                    <div>
+                      <strong>{goal.name}</strong>
+                      <small>
+                        {text.targetLabel}: {rubles(goal.targetAmount)} · {dayLabel(goal.targetDate)}
+                      </small>
+                    </div>
+                    {writable && (
+                      <FormSection actions>
+                        <div className="goal-actions">
+                          <button className="plain" type="button" disabled={busy} onClick={() => startEdit(goal)}>
+                            {text.edit}
+                          </button>
+                          <button
+                            className="plain icon-button"
+                            type="button"
+                            disabled={busy}
+                            aria-label={text.remove}
+                            title={text.remove}
+                            onClick={() => void remove(goal)}
+                          >
+                            <Icon name="close" size={18} />
+                          </button>
+                        </div>
+                      </FormSection>
+                    )}
+                  </header>
+                  <div
+                    className="goal-progress"
+                    role="progressbar"
+                    aria-label={text.progressLabel + ': ' + goal.name}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress}
+                  >
+                    <span style={{ width: progress + '%' }} />
                   </div>
-                  {writable && (
-                    <FormSection actions>
-                      <div className="goal-actions">
-                        <button className="plain" type="button" disabled={busy} onClick={() => startEdit(goal)}>
-                          {text.edit}
-                        </button>
-                        <button
-                          className="plain"
-                          type="button"
-                          disabled={busy}
-                          aria-label={text.remove}
-                          title={text.remove}
-                          onClick={() => void remove(goal)}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </FormSection>
+                  <div className="goal-values">
+                    <span>
+                      <small>{text.savedLabel}</small>
+                      <strong>{rubles(goal.saved)}</strong>
+                    </span>
+                    <span>
+                      <small>{text.projectedLabel}</small>
+                      <strong className={BigInt(goal.projected) >= target ? 'goal-reached' : ''}>
+                        {rubles(goal.projected)}
+                      </strong>
+                    </span>
+                    <span>
+                      <small>{text.progressLabel}</small>
+                      <strong>{progress}%</strong>
+                    </span>
+                  </div>
+                  {saved < 0n && (
+                    <small className="error">
+                      {text.savedLabel}: {rubles(goal.saved)}
+                    </small>
                   )}
-                </header>
-                <div
-                  className="goal-progress"
-                  role="progressbar"
-                  aria-label={text.progressLabel + ': ' + goal.name}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                >
-                  <span style={{ width: progress + '%' }} />
-                </div>
-                <div className="goal-values">
-                  <span>
-                    <small>{text.savedLabel}</small>
-                    <strong>{rubles(goal.saved)}</strong>
-                  </span>
-                  <span>
-                    <small>{text.projectedLabel}</small>
-                    <strong className={BigInt(goal.projected) >= target ? 'goal-reached' : ''}>
-                      {rubles(goal.projected)}
-                    </strong>
-                  </span>
-                  <span>
-                    <small>{text.progressLabel}</small>
-                    <strong>{progress}%</strong>
-                  </span>
-                </div>
-                {saved < 0n && (
-                  <small className="error">
-                    {text.savedLabel}: {rubles(goal.saved)}
-                  </small>
-                )}
-                {accountNames && (
-                  <small>
-                    {text.accounts}: {accountNames}
-                  </small>
-                )}
-                {goal.contributions.length > 0 && (
-                  <ul className="goal-contributions">
-                    {goal.contributions.map((entry, index) => (
-                      <li key={index}>
-                        {rubles(entry.amount)} · {dayLabel(entry.date)} ·{' '}
-                        {entry.recurring ? text.monthly : text.once}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {writable && (
-        <form className="goals-form" onSubmit={(event) => void save(event)}>
-          <h3>{editingId ? name : text.newTitle}</h3>
-          <div className="goals-fields">
-            <label>
-              {text.name}
-              <input
-                value={name}
-                maxLength={80}
-                required
-                placeholder={text.namePlaceholder}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label>
-              {text.target}
-              <MoneyInput required value={targetAmount} onValueChange={setTargetAmount} />
-            </label>
-            <label>
-              {text.date}
-              <input
-                type="date"
-                required
-                value={targetDate}
-                onChange={(event) => setTargetDate(event.target.value)}
-              />
-            </label>
+                  {accountNames && (
+                    <small>
+                      {text.accounts}: {accountNames}
+                    </small>
+                  )}
+                  {goal.contributions.length > 0 && (
+                    <ul className="goal-contributions">
+                      {goal.contributions.map((entry, index) => (
+                        <li key={index}>
+                          {rubles(entry.amount)} · {dayLabel(entry.date)} ·{' '}
+                          {entry.recurring ? text.monthly : text.once}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              );
+            })}
           </div>
-          <fieldset className="goals-accounts">
-            <legend>{text.accounts}</legend>
-            {savingsAccounts.length === 0 ? (
-              <small>{text.noAccounts}</small>
-            ) : (
-              savingsAccounts.map((account) => (
-                <label className="toggle" key={account.id}>
-                  <input
-                    type="checkbox"
-                    checked={selectedAccounts.includes(account.id)}
-                    onChange={(event) =>
-                      setSelectedAccounts((current) =>
-                        event.target.checked ? [...current, account.id] : current.filter((id) => id !== account.id),
-                      )
-                    }
-                  />
-                  {account.name}
-                </label>
-              ))
-            )}
-          </fieldset>
-          <FormSection title={text.contributions}>
-            <fieldset className="goals-contrib-fieldset">
-              <legend>{text.contributions}</legend>
-              {contributions.length === 0 ? (
-                <small>{text.noContributions}</small>
-              ) : (
-                <ul className="goal-contributions-edit">
-                  {contributions.map((entry, index) => (
-                    <li key={index}>
-                      <span>
-                        {rubles(entry.amount)} · {dayLabel(entry.date)} ·{' '}
-                        {entry.recurring ? text.monthly : text.once}
-                      </span>
-                      <button
-                        className="plain"
-                        type="button"
-                        aria-label={text.removeContribution}
-                        title={text.removeContribution}
-                        onClick={() => setContributions((current) => current.filter((_, item) => item !== index))}
-                      >
-                        ×
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="goals-contrib-form">
-                <label>
-                  {text.contributionAmount}
-                  <MoneyInput value={contribAmount} onValueChange={setContribAmount} />
-                </label>
-                <label>
-                  {text.contributionDate}
-                  <input type="date" value={contribDate} onChange={(event) => setContribDate(event.target.value)} />
-                </label>
-                <label className="toggle goals-recurring">
-                  <input
-                    type="checkbox"
-                    checked={recurring}
-                    onChange={(event) => setRecurring(event.target.checked)}
-                  />
-                  {text.recurring}
-                </label>
-                <button className="secondary" type="button" disabled={busy} onClick={addContribution}>
-                  {text.addContribution}
+        )}
+
+        {writable &&
+          (formOpen ? (
+            <form className="goals-form" onSubmit={(event) => void save(event)}>
+              <div className="goals-form-head">
+                <h3>{editingId ? name || text.newTitle : text.newTitle}</h3>
+                <button className="plain" type="button" disabled={busy} onClick={cancelEdit}>
+                  {ru.cancel}
                 </button>
               </div>
-            </fieldset>
-          </FormSection>
-          <div className="goals-form-actions">
-            <button type="submit" disabled={busy}>
-              {text.save}
+              <div className="goals-fields">
+                <label>
+                  {text.name}
+                  <input
+                    ref={nameInput}
+                    value={name}
+                    maxLength={80}
+                    required
+                    placeholder={text.namePlaceholder}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {text.target}
+                  <MoneyInput required value={targetAmount} onValueChange={setTargetAmount} />
+                </label>
+                <label>
+                  {text.date}
+                  <input
+                    type="date"
+                    required
+                    value={targetDate}
+                    onChange={(event) => setTargetDate(event.target.value)}
+                  />
+                </label>
+              </div>
+              <fieldset className="goals-accounts">
+                <legend>{text.accounts}</legend>
+                {savingsAccounts.length === 0 ? (
+                  <small>{text.noAccounts}</small>
+                ) : (
+                  savingsAccounts.map((account) => (
+                    <label className="toggle" key={account.id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedAccounts.includes(account.id)}
+                        onChange={(event) =>
+                          setSelectedAccounts((current) =>
+                            event.target.checked
+                              ? [...current, account.id]
+                              : current.filter((id) => id !== account.id),
+                          )
+                        }
+                      />
+                      <span>{account.name}</span>
+                    </label>
+                  ))
+                )}
+              </fieldset>
+              <FormSection title={text.contributions}>
+                <fieldset className="goals-contrib-fieldset">
+                  <legend>{text.contributions}</legend>
+                  {contributions.length === 0 ? (
+                    <small>{text.noContributions}</small>
+                  ) : (
+                    <ul className="goal-contributions-edit">
+                      {contributions.map((entry, index) => (
+                        <li key={index}>
+                          <span>
+                            {rubles(entry.amount)} · {dayLabel(entry.date)} ·{' '}
+                            {entry.recurring ? text.monthly : text.once}
+                          </span>
+                          <button
+                            className="plain icon-button"
+                            type="button"
+                            aria-label={text.removeContribution}
+                            title={text.removeContribution}
+                            onClick={() =>
+                              setContributions((current) => current.filter((_, item) => item !== index))
+                            }
+                          >
+                            <Icon name="close" size={18} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="goals-contrib-form">
+                    <label>
+                      {text.contributionAmount}
+                      <MoneyInput value={contribAmount} onValueChange={setContribAmount} />
+                    </label>
+                    <label>
+                      {text.contributionDate}
+                      <input
+                        type="date"
+                        value={contribDate}
+                        onChange={(event) => setContribDate(event.target.value)}
+                      />
+                    </label>
+                    <label className="toggle goals-recurring">
+                      <input
+                        type="checkbox"
+                        checked={recurring}
+                        onChange={(event) => setRecurring(event.target.checked)}
+                      />
+                      <span>{text.recurring}</span>
+                    </label>
+                    <button className="secondary" type="button" disabled={busy} onClick={addContribution}>
+                      {text.addContribution}
+                    </button>
+                  </div>
+                </fieldset>
+              </FormSection>
+              <div className="goals-form-actions">
+                <button type="submit" disabled={busy}>
+                  {text.save}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button className="secondary goals-add" type="button" onClick={openNew}>
+              {text.add}
             </button>
-            {editingId && (
-              <button className="secondary" type="button" disabled={busy} onClick={resetForm}>
-                {ru.cancel}
-              </button>
-            )}
-          </div>
-        </form>
-      )}
+          ))}
+      </div>
     </section>
   );
 }

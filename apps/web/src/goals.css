@@ -6,8 +6,47 @@
 .goals h3 {
   margin: 0;
 }
-.goals > p {
+.goals .portfolio-section-body > p {
   margin: 0;
+}
+.goals-add {
+  justify-self: start;
+  margin: 0;
+}
+.goals-form-head,
+.envelopes-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.goals-form-head h3,
+.envelopes-form-head h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.goals-form-head button,
+.envelopes-form-head button {
+  margin: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.goals .toggle,
+.envelopes .toggle {
+  min-width: 0;
+}
+.goals .toggle > span,
+.envelopes .toggle > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.goals .toggle input,
+.envelopes .toggle input {
+  flex: none;
 }
 .goals-notice {
   padding: 8px 10px;
@@ -26,6 +65,9 @@
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
 }
+.goal-card {
+  min-width: 0;
+}
 .goal-card header {
   position: static;
   display: flex;
@@ -43,6 +85,9 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+.goal-card header strong {
+  overflow-wrap: break-word;
+}
 .goal-card header > .form-section {
   flex: 0 0 auto;
 }
@@ -59,10 +104,8 @@
   font-size: 13px;
   white-space: nowrap;
 }
-.goal-actions .plain[title] {
-  font-size: 18px;
-  line-height: 1;
-  min-width: 30px;
+.goal-actions .icon-button {
+  white-space: normal;
 }
 .goal-progress {
   height: 8px;
@@ -88,7 +131,7 @@
 }
 .goal-values strong {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .goal-reached {
   color: var(--accent);
@@ -135,7 +178,10 @@
   font-weight: 600;
 }
 .goals-accounts .toggle {
+  min-height: 40px;
   margin: 0;
+  padding: 4px 0;
+  cursor: pointer;
 }
 .goals-contrib-form {
   display: grid;
@@ -148,7 +194,9 @@
 }
 .goals-recurring {
   margin: 0 !important;
-  min-height: 36px;
+  min-height: 40px;
+  padding: 4px 0;
+  cursor: pointer;
 }
 .goal-contributions-edit {
   list-style: none;
@@ -162,11 +210,14 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+.goal-contributions-edit li > span {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .goal-contributions-edit button {
   margin: 0;
-  font-size: 18px;
-  min-width: 28px;
 }
 .goals-form-actions {
   display: flex;
@@ -192,5 +243,12 @@
   .goals-values,
   .goals-contrib-form {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .goals-accounts .toggle,
+  .goals-recurring {
+    min-height: 44px;
+  }
+  .goals-form-head button {
+    min-height: 44px;
   }
 }

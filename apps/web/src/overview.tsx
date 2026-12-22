@@ -6,7 +6,7 @@ import { Dialog, rubles, selectionLabel } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
-import { Dashboard, type HomeProps } from './dashboard';
+import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 import { DatePicker } from './date-picker';
 import type { PeriodRange } from './period';
@@ -117,7 +117,11 @@ export function Overview({
                   <button key={p.id} className="plain account-row" onClick={() => select(p.id)}>
                     <span>
                       {p.name}
-                      {warning && <small className="error">⚠ {warning}</small>}
+                      {warning && (
+                        <small className="error">
+                          <HomeIcon name="alert" className="inline-icon" /> {warning}
+                        </small>
+                      )}
                     </span>
                     <strong>{rubles(p.totals.free)}</strong>
                   </button>
@@ -128,7 +132,7 @@ export function Overview({
         </>
       )}
       {selection && (
-        <Dialog close={() => setSelection(undefined)}>
+        <Dialog close={() => setSelection(undefined)} className="home-portfolios">
           <h2>{dashboardRu.choosePortfolios}</h2>
           <label className="toggle">
             <input

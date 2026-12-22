@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/deniskelin/MintyFlow/compare/v2.4.1...v2.5.0) (2026-12-22)
+
+
+### Features
+
+* **web:** улучшить интерфейс по UX-плану v2 ([#313](https://github.com/deniskelin/MintyFlow/issues/313)) ([9f16dfc](https://github.com/deniskelin/MintyFlow/commit/9f16dfcddd93f310cb8892a3420d71aa9df48ada))
+
 ## [2.4.1](https://github.com/deniskelin/MintyFlow/compare/v2.4.0...v2.4.1) (2026-12-21)
 
 

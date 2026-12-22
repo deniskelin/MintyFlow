@@ -5,6 +5,7 @@ import { rubles } from './finance';
 import { useNavigation } from './navigation-context';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { dashboardRu } from './dashboard-ru';
 import { loadTelegramSettings } from './telegram';
 
 function NotificationSummary({ id }: { id: string }) {
@@ -34,7 +35,7 @@ function NotificationSummary({ id }: { id: string }) {
       <span role="status">{status}</span>
       {nav.settingsAvailable && (
         <button className="plain" onClick={() => nav.open('telegram', id)}>
-          {ru.welcome.notifications}
+          {dashboardRu.welcome.notifications}
         </button>
       )}
     </div>
@@ -51,7 +52,7 @@ export function InvitedWelcome({ item, close }: { item: Portfolio; close: () => 
       .catch(() => fail(true))
       .finally(() => setBusy(false));
   }, [item.id]);
-  const t = ru.welcome;
+  const t = dashboardRu.welcome;
   const accounts = item.accounts.filter((a) => !a.archivedOn);
   const day = today();
   const payments = item.rows
@@ -146,12 +147,12 @@ export function ContextHint({
   }
   return (
     <div role="note" className="sheet intro-card">
-      {ru.hints[hint]}
+      {dashboardRu.hints[hint]}
       <button className="secondary" onClick={() => show(false)}>
-        {ru.hints.dismiss}
+        {dashboardRu.hints.dismiss}
       </button>
       <button className="plain" onClick={disable}>
-        {ru.hints.disable}
+        {dashboardRu.hints.disable}
       </button>
       {failed && <p role="alert">{ru.connectionError}</p>}
     </div>

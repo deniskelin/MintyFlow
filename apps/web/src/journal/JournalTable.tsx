@@ -1,4 +1,5 @@
 import { ru } from '../ru';
+import { settingsRu } from '../settings-ru';
 import { journalDateTime, withoutFullIds } from './labels';
 import type { JournalEventView, JournalTableProps } from './types';
 import './journal-table.css';
@@ -7,7 +8,7 @@ function metaSummary(event: JournalEventView) {
   const parts: string[] = [];
   if (event.target) parts.push(event.target.label);
   const targetIsPortfolio =
-    event.target?.type === ru.journalUi.targetTypes.portfolio &&
+    event.target?.type === settingsRu.journalUi.targetTypes.portfolio &&
     event.portfolios.some((portfolio) => portfolio.id === event.target?.id);
   const portfolioNames = event.portfolios
     .filter((portfolio) => !(targetIsPortfolio && portfolio.id === event.target?.id))
@@ -41,7 +42,7 @@ export function JournalTable({ events, onOpen }: JournalTableProps) {
             <th scope="col">{ru.adminPanel.actor}</th>
             <th scope="col">{ru.adminPanel.resultHeading}</th>
             <th scope="col" className="journal-head-details">
-              <span className="visually-hidden">{ru.journalUi.detailsColumn}</span>
+              <span className="visually-hidden">{settingsRu.journalUi.detailsColumn}</span>
             </th>
           </tr>
         </thead>
@@ -76,7 +77,7 @@ export function JournalTable({ events, onOpen }: JournalTableProps) {
                     type="button"
                     className="journal-details-button"
                     data-testid="journal-details-button"
-                    aria-label={ru.journalUi.openDetails + ': ' + event.action.label}
+                    aria-label={settingsRu.journalUi.openDetails + ': ' + event.action.label}
                     aria-haspopup="dialog"
                     onClick={() => onOpen(event)}
                   >

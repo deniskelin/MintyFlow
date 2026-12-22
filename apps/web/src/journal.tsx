@@ -4,6 +4,7 @@ import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { operationsRu } from './operations-ru';
 import { Dialog, rubles, kopecks, selectionLabel } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -50,8 +51,8 @@ export function details(row: Entry, portfolio: Portfolio) {
   if (row.transfer) {
     const title = row.detached
       ? row.kind === 'TRANSFER_IN'
-        ? ru.removedSource
-        : ru.removedTarget
+        ? operationsRu.removedSource
+        : operationsRu.removedTarget
       : ru.transferTypes[row.transfer];
     return { title, line: ru.transfer, account };
   }
@@ -134,7 +135,7 @@ function OperationForm({
           const rows: DateRow[] = await portfolioClient.previewSeries(portfolioId, schedule);
           if (!active) return;
           setPreviewRows(rows);
-          setPreviewError(rows.length ? '' : ru.emptyDates);
+          setPreviewError(rows.length ? '' : operationsRu.emptyDates);
           expandPreview(false);
         } catch (e) {
           if (!active) return;
@@ -202,13 +203,13 @@ function OperationForm({
     try {
       const amount = kopecks(String(values.amount));
       if (repeat) {
-        if (!schedule) throw new Error(ru.emptyDates);
+        if (!schedule) throw new Error(operationsRu.emptyDates);
         const invalid = scheduleError(schedule);
         if (invalid) throw new Error(invalid);
         if (amount === '0') throw new Error(ru.invalidMoney);
         const recurringSchedule = { ...schedule, start: opDate };
         const preview: DateRow[] = await portfolioClient.previewSeries(portfolioId, recurringSchedule);
-        if (!preview.length) throw new Error(ru.emptyDates);
+        if (!preview.length) throw new Error(operationsRu.emptyDates);
         const categoryId = String(values.categoryId ?? '');
         const category = item?.categories.find((c) => c.id === categoryId);
         const fallback = ru.opTypes[kind] + (category ? ' · ' + category.name : '');
@@ -258,18 +259,18 @@ function OperationForm({
       }}
     >
       <form className="operation-form" onSubmit={submit} onChange={() => setError('')}>
-        <h2>{info?.title ?? ru.createOperation}</h2>
+        <h2>{info?.title ?? operationsRu.createOperation}</h2>
         {row && (
           <div className="plan-info">
             <small>
               {item.name} · {info?.line}
             </small>
             <p>
-              {ru.originalPlan} · {dateLabel(row.planned, true)} · {rubles(row.amount)}
+              {operationsRu.originalPlan} · {dateLabel(row.planned, true)} · {rubles(row.amount)}
             </p>
             {row.actual && (
               <p>
-                {ru.actualResult} · {dateLabel(row.date, true)} · {rubles(row.delta)}
+                {operationsRu.actualResult} · {dateLabel(row.date, true)} · {rubles(row.delta)}
               </p>
             )}
             {info?.account && <p>{info.account}</p>}
@@ -286,7 +287,7 @@ function OperationForm({
         )}
         {available > 0n && (
           <button type="button" onClick={() => setRefund(true)}>
-            {row?.sourceId ? ru.duplicateOp : ru.planRefund}
+            {row?.sourceId ? operationsRu.duplicateOp : operationsRu.planRefund}
           </button>
         )}
         {!readOnly && (
@@ -311,7 +312,7 @@ function OperationForm({
                 </div>
                 {portfolios.filter(canWrite).length > 1 && (
                   <label>
-                    {ru.opPortfolio}
+                    {operationsRu.opPortfolio}
                     <select value={portfolioId} onChange={(event) => select(event.target.value)}>
                       {portfolios.filter(canWrite).map((p) => (
                         <option key={p.id} value={p.id}>
@@ -323,27 +324,27 @@ function OperationForm({
                 )}
               </>
             ) : (
-              <h3>{ru.actualOperation}</h3>
+              <h3>{operationsRu.actualOperation}</h3>
             )}
             <label>
               {ru.opAmount}
               <MoneyInput autoFocus required name="amount" value={amountText} onValueChange={setAmountText} />
             </label>
             <label>
-              {repeat ? ru.startSeries : ru.opDate}
+              {repeat ? operationsRu.startSeries : ru.opDate}
               <DatePicker
                 name="date"
                 value={opDate}
                 onChange={(next) => next && setOpDate(next)}
                 required
-                ariaLabel={repeat ? ru.startSeries : ru.opDate}
+                ariaLabel={repeat ? operationsRu.startSeries : ru.opDate}
               />
             </label>
             <div key={item.id}>
               <label>
                 {ru.opAccount}
                 <select name="accountId" required={markDone} defaultValue={row?.accountId ?? seed?.accountId ?? ''}>
-                  <option value="">{markDone ? ru.pickAccount : ru.noAccount}</option>
+                  <option value="">{markDone ? operationsRu.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
                     <option value={a.id} key={a.id}>
                       {a.name}
@@ -374,7 +375,7 @@ function OperationForm({
                   {!repeat && (
                     <label className="toggle">
                       <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
-                      {ru.markActual}
+                      {operationsRu.markActual}
                     </label>
                   )}
                   <label className="toggle">
@@ -396,7 +397,7 @@ function OperationForm({
                         }
                       }}
                     />
-                    {ru.repeat}
+                    {operationsRu.repeat}
                   </label>
                   {repeat && (
                     <div className="series repeat-settings">
@@ -409,7 +410,7 @@ function OperationForm({
                       )}
                       {visiblePreview.length > 0 && (
                         <div className="series-preview">
-                          <strong>{showAllPreview ? ru.allDates : ru.firstDates}</strong>
+                          <strong>{showAllPreview ? operationsRu.allDates : operationsRu.firstDates}</strong>
                           <ol>
                             {visiblePreview.map((r) => (
                               <li key={r.slot}>
@@ -417,8 +418,8 @@ function OperationForm({
                                 {dottedDate(r.date)}
                                 <small>
                                   {[
-                                    r.slot !== r.scheduled && ru.missingMoved,
-                                    r.date !== r.scheduled && ru.dayMoved,
+                                    r.slot !== r.scheduled && operationsRu.missingMoved,
+                                    r.date !== r.scheduled && operationsRu.dayMoved,
                                     r.provisional && ru.provisional,
                                   ]
                                     .filter(Boolean)
@@ -428,11 +429,11 @@ function OperationForm({
                             ))}
                           </ol>
                           <p>
-                            {ru.sumDates} · <strong>{previewTotal}</strong>
+                            {operationsRu.sumDates} · <strong>{previewTotal}</strong>
                           </p>
                           {(previewRows?.length ?? 0) > 5 && (
                             <button type="button" className="plain" onClick={() => expandPreview(!showAllPreview)}>
-                              {showAllPreview ? ru.firstDates : ru.allDates}
+                              {showAllPreview ? operationsRu.firstDates : operationsRu.allDates}
                             </button>
                           )}
                         </div>
@@ -449,9 +450,9 @@ function OperationForm({
                   {error}
                 </p>
               )}
-              {markDone && !accounts.length && <p>{ru.opAccountWarning}</p>}
+              {markDone && !accounts.length && <p>{operationsRu.opAccountWarning}</p>}
               <button disabled={busy || (markDone && !accounts.length)}>
-                {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
+                {error === ru.negativeWarning ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
               </button>
               {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
             </div>
@@ -465,7 +466,7 @@ function OperationForm({
                 className="secondary"
                 onClick={() => manageSeries({ id: row.seriesId!, slot: row.slot ?? undefined })}
               >
-                {ru.manageSeries}
+                {operationsRu.manageSeries}
               </button>
             )}
             <Reuse row={row} saved={saved} copy={() => copy(row)} />
@@ -547,17 +548,17 @@ function WorkspaceSidebar({
         add={addOperation}
       />
       <aside className="sheet">
-        <h2>{ru.portfolios}</h2>
+        <h2>{operationsRu.portfolios}</h2>
         <div className="choices">
           <button
             type="button"
             className="plain"
-            title={ru.portfolioOverview}
+            title={operationsRu.portfolioOverview}
             aria-pressed={combinedPressed}
             onClick={onCombined}
           >
             <i style={{ background: 'var(--accent)' }} />
-            {ru.portfolioOverview}
+            {operationsRu.portfolioOverview}
             <small>{scopeSummary}</small>
           </button>
           {data.portfolios.map((item) => (
@@ -601,10 +602,10 @@ export function HomeActions({
     p.accounts.some((a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn)),
   );
   return (
-    <section className="daily-actions" aria-label={ru.dailyActions}>
+    <section className="daily-actions" aria-label={operationsRu.dailyActions}>
       {empty && (
         <>
-          <small>{ru.emptyBalance}</small>
+          <small>{operationsRu.emptyBalance}</small>
           <button onClick={() => open('newAccount', writable.id)}>{ru.addAccount}</button>
         </>
       )}
@@ -612,7 +613,7 @@ export function HomeActions({
         <button
           key={action}
           className="secondary"
-          aria-label={ru.quickEntry + ' ' + actions[action]}
+          aria-label={operationsRu.quickEntry + ' ' + actions[action]}
           onClick={() => edit({ portfolioId: writable.id, action })}
         >
           {actions[action]}
@@ -737,7 +738,7 @@ export function Journal({
     jump?.date ? singleMonth(jump.date) : journalDefault,
   );
   const [query, search] = useState('');
-  const [filter, choose] = useState<keyof typeof ru.opFilters>('all');
+  const [filter, choose] = useState<keyof typeof operationsRu.opFilters>('all');
   const [draft, edit] = useState<Draft | undefined>(
     jump?.entry ? { entry: jump.entry, portfolioId: jump.entry.portfolioId } : undefined,
   );
@@ -795,7 +796,7 @@ export function Journal({
   };
   const overviewLabel = selectionLabel(data);
   const portfolioSelect = (
-    <select aria-label={ru.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>
+    <select aria-label={operationsRu.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>
       <option value="">
         {overviewLabel} · {ru.overview}
       </option>
@@ -866,17 +867,17 @@ export function Journal({
             <>
               <div className="ledger-filters">
                 <div className="switcher">
-                  {(Object.keys(ru.opFilters) as (keyof typeof ru.opFilters)[]).map((key) => (
+                  {(Object.keys(operationsRu.opFilters) as (keyof typeof operationsRu.opFilters)[]).map((key) => (
                     <button className="plain" key={key} aria-pressed={filter === key} onClick={() => choose(key)}>
-                      {ru.opFilters[key]}
+                      {operationsRu.opFilters[key]}
                     </button>
                   ))}
                 </div>
                 <input
                   type="search"
                   ref={searchBox}
-                  placeholder={ru.searchOps}
-                  aria-label={ru.searchOps}
+                  placeholder={operationsRu.searchOps}
+                  aria-label={operationsRu.searchOps}
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
@@ -894,14 +895,14 @@ export function Journal({
                   allTime={allTime}
                 />
                 <small>
-                  {visible.length} {ru.shownOf} {rows.length}
+                  {visible.length} {operationsRu.shownOf} {rows.length}
                 </small>
               </div>
               <div className="journal-tools">
                 {allRows.some((r) => r.transfer === 'LOAN_PAYMENT' && !r.actual) && (
                   <label className="toggle">
                     <input type="checkbox" checked={hideLoanPlans} onChange={(e) => hideLoans(e.target.checked)} />
-                    {ru.hideLoanPlans}
+                    {operationsRu.hideLoanPlans}
                   </label>
                 )}
                 <Exchange portfolios={data.portfolios} {...{ scope, month: date.slice(0, 7), reload }} />
@@ -913,17 +914,21 @@ export function Journal({
                       tool('series');
                     }}
                   >
-                    {ru.regular}
+                    {operationsRu.regular}
                   </button>
                 )}
                 {single && (
                   <button className="plain" onClick={() => tool('history')}>
-                    {ru.history}
+                    {operationsRu.history}
                   </button>
                 )}
                 {choices.length > 0 && (
-                  <select aria-label={ru.tag} value={activeTag} onChange={(e) => filterTag(e.target.value)}>
-                    <option value="">{ru.allTags}</option>
+                  <select
+                    aria-label={operationsRu.tag}
+                    value={activeTag}
+                    onChange={(e) => filterTag(e.target.value)}
+                  >
+                    <option value="">{operationsRu.allTags}</option>
                     {choices.map((t) => (
                       <option key={t} value={t}>
                         #{t}
@@ -933,7 +938,7 @@ export function Journal({
                 )}
                 {single && canWrite(single) && single.templates.length > 0 && (
                   <button className="plain" onClick={() => tool('templates')}>
-                    {ru.templates}
+                    {operationsRu.templates}
                   </button>
                 )}
                 {single && canWrite(single) && visible.some((r) => !r.actual) && (
@@ -943,7 +948,7 @@ export function Journal({
                     className="secondary"
                     onClick={() => tool('batch')}
                   >
-                    {ru.batchTitle}
+                    {operationsRu.batchTitle}
                   </button>
                 )}
               </div>
@@ -951,11 +956,11 @@ export function Journal({
                 <div className="ledger-row headings">
                   <span>{ru.opDate}</span>
                   <span>{ru.operation}</span>
-                  <span>{ru.opStatus}</span>
-                  <span>{ru.amountHeading}</span>
-                  <span>{ru.remainingHeading}</span>
+                  <span>{operationsRu.opStatus}</span>
+                  <span>{operationsRu.amountHeading}</span>
+                  <span>{operationsRu.remainingHeading}</span>
                 </div>
-                {!visible.length && <p>{rows.length ? ru.noMatches : ru.noOps}</p>}
+                {!visible.length && <p>{rows.length ? operationsRu.noMatches : operationsRu.noOps}</p>}
                 {visible.map((row, index) => {
                   const p = map.get(row.portfolioId)!;
                   const info = details(row, p);
@@ -973,7 +978,7 @@ export function Journal({
                           <small>
                             {!single && p.name + ' · '}
                             {info.line}
-                            {row.seriesId && ' · ' + ru.regular}
+                            {row.seriesId && ' · ' + operationsRu.regular}
                             {row.provisional && ' · ' + ru.provisional}
                             {row.tags.map((t) => ' #' + t).join('')}
                             {overdue &&
@@ -982,14 +987,14 @@ export function Journal({
                                 ' ' +
                                 Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000) +
                                 ' ' +
-                                ru.lateDays}
+                                operationsRu.lateDays}
                           </small>
                           {single && <Warning item={single} row={row} />}
                         </span>
                       </span>
                       <span>
                         <span className={'badge ' + (row.actual ? '' : 'plan')}>
-                          {row.actual ? ru.performed : row.paid !== '0' ? ru.partial : ru.plannedStatus}
+                          {row.actual ? ru.performed : row.paid !== '0' ? operationsRu.partial : ru.plannedStatus}
                         </span>
                       </span>
                       <span className={positive ? 'success' : 'error'}>

@@ -3,10 +3,11 @@ import type { PlanSnapshot, Portfolio, SnapshotChange, SnapshotCompare } from '.
 import { Dialog, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
 import './snapshots.css';
 
-const text = ru.snapshots;
+const text = calendarRu.snapshots;
 type Horizon = '12' | '24' | '36';
 
 function dayLabel(date: string) {

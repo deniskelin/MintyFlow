@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Dialog, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { operationsRu } from './operations-ru';
 import { readWorkbook } from './workbook';
 import { csv, fields, guess, parseRow, saveFile, type Mapping, type Separator } from './exchange-format';
 import type { Portfolio } from './workspace';
@@ -72,7 +73,7 @@ function ImportPanel({
     try {
       populate(await action());
     } catch (e) {
-      fail(message(e) === ru.fileSize ? ru.fileSize : ru.fileBad);
+      fail(message(e) === ru.fileSize ? ru.fileSize : operationsRu.fileBad);
     } finally {
       wait(false);
     }
@@ -113,7 +114,7 @@ function ImportPanel({
       if (result.row) {
         rows.push(result.row);
         numbers.push(i + 2);
-      } else errors.push(ru.fileLine + ' ' + (i + 2) + ' · ' + result.error);
+      } else errors.push(operationsRu.fileLine + ' ' + (i + 2) + ' · ' + result.error);
     });
     wait(true);
     fail('');
@@ -151,16 +152,16 @@ function ImportPanel({
   if (review)
     return (
       <div>
-        <h3>{ru.fileReview}</h3>
+        <h3>{operationsRu.fileReview}</h3>
         <small>
           {filename}
           {book ? ' · ' + book.sheets[+sheet]!.name : ''}
         </small>
         <p>
-          {ru.fileChoose} · {selected.length} • {ru.fileDuplicates} · {review.duplicates.length} • {ru.fileInvalid}{' '}
-          · {review.errors.length}
+          {operationsRu.fileChoose} · {selected.length} • {operationsRu.fileDuplicates} · {review.duplicates.length}{' '}
+          • {operationsRu.fileInvalid} · {review.errors.length}
         </p>
-        <small>{ru.fileHintReview}</small>
+        <small>{operationsRu.fileHintReview}</small>
         <div className="exchange-list">
           {review.errors.map((e) => (
             <p className="error" key={e}>
@@ -181,7 +182,7 @@ function ImportPanel({
                   {p.categories.find((c) => c.id === r.categoryId)?.name ?? ru.noCategory} ·{' '}
                   {r.done ? ru.performed : ru.plannedStatus}
                 </small>
-                {review.duplicates.includes(i) && <b className="error">⚠ {ru.fileDuplicate}</b>}
+                {review.duplicates.includes(i) && <b className="error">⚠ {operationsRu.fileDuplicate}</b>}
               </span>
               <strong>
                 {r.kind === 'EXPENSE' ? '−' : '+'}
@@ -198,7 +199,7 @@ function ImportPanel({
         {(error === ru.negativeWarning || negative) && (
           <label className="toggle">
             <input type="checkbox" checked={negative} onChange={(e) => allow(e.target.checked)} />
-            {ru.fileNegative}
+            {operationsRu.fileNegative}
           </label>
         )}
         <div className="file-actions">
@@ -209,10 +210,10 @@ function ImportPanel({
               fail('');
             }}
           >
-            {ru.fileBack}
+            {operationsRu.fileBack}
           </button>
           <button disabled={busy || !selected.length} onClick={() => commit(review)}>
-            {ru.fileAccept}
+            {operationsRu.fileAccept}
           </button>
         </div>
       </div>
@@ -220,14 +221,14 @@ function ImportPanel({
   return (
     <div hidden={!!review}>
       <label>
-        {ru.fileLabel}
+        {operationsRu.fileLabel}
         <input type="file" accept=".csv,.xlsx" onChange={(e) => file(e.target.files?.[0])} />
       </label>
       {filename && <small>{filename}</small>}
-      <small>{ru.fileHint}</small>
+      <small>{operationsRu.fileHint}</small>
       {book && (
         <Picker
-          name={ru.fileSheet}
+          name={operationsRu.fileSheet}
           value={sheet}
           set={(v) => {
             status(false);
@@ -245,14 +246,14 @@ function ImportPanel({
       )}
       {raw && (
         <Picker
-          name={ru.fileDelimiter}
+          name={operationsRu.fileDelimiter}
           value={separator}
           set={(v) => {
             split(v as Separator);
             void load(() => Promise.resolve(csv(raw, v as Separator)));
           }}
         >
-          {Object.entries(ru.fileSeparators).map(([v, n]) => (
+          {Object.entries(operationsRu.fileSeparators).map(([v, n]) => (
             <option key={v} value={v}>
               {n}
             </option>
@@ -261,16 +262,16 @@ function ImportPanel({
       )}
       {table.length > 0 && (
         <>
-          <h3>{ru.fileMapping}</h3>
+          <h3>{operationsRu.fileMapping}</h3>
           <div className="file-grid">
             {fields.map((k) => (
               <Picker
                 key={k}
-                name={ru.fileColumns[k]}
+                name={operationsRu.fileColumns[k]}
                 value={String(map[k] ?? '')}
                 set={(v) => bind({ ...map, [k]: v === '' ? undefined : +v })}
               >
-                <option value="">{k === 'kind' ? ru.fileSigned : ru.fileSkip}</option>
+                <option value="">{k === 'kind' ? operationsRu.fileSigned : operationsRu.fileSkip}</option>
                 {table[0]!.map((n, i) => (
                   <option key={i} value={i}>
                     {i + 1} · {n.slice(0, 40)} · {table[1]?.[i]?.slice(0, 25)}
@@ -280,18 +281,18 @@ function ImportPanel({
             ))}
           </div>
           <div className="file-grid">
-            <Picker name={ru.fileDates} value={format} set={dates}>
-              <option value="auto">{ru.fileAuto}</option>
+            <Picker name={operationsRu.fileDates} value={format} set={dates}>
+              <option value="auto">{operationsRu.fileAuto}</option>
               <option value="DMY">31.12.2026</option>
               <option value="MDY">12/31/2026</option>
               <option value="YMD">2026-12-31</option>
             </Picker>
-            <Picker name={ru.fileNumber} value={decimal} set={units}>
-              <option value="auto">{ru.fileAuto}</option>
+            <Picker name={operationsRu.fileNumber} value={decimal} set={units}>
+              <option value="auto">{operationsRu.fileAuto}</option>
               <option value=",">1 234,56</option>
               <option value=".">1 234.56</option>
             </Picker>
-            <Picker name={ru.fileFallback} value={account} set={assign}>
+            <Picker name={operationsRu.fileFallback} value={account} set={assign}>
               <option value="">{ru.noAccount}</option>
               {p.accounts
                 .filter((a) => !a.archivedOn)
@@ -301,17 +302,17 @@ function ImportPanel({
                   </option>
                 ))}
             </Picker>
-            <Picker name={ru.fileStatus} value={String(actual)} set={(v) => status(v === 'true')}>
+            <Picker name={operationsRu.fileStatus} value={String(actual)} set={(v) => status(v === 'true')}>
               <option value="false">{ru.plannedStatus}</option>
               <option value="true">{ru.performed}</option>
             </Picker>
           </div>
-          <small>{ru.fileAccountHint}</small>
+          <small>{operationsRu.fileAccountHint}</small>
           <button
             disabled={busy || map.date === undefined || map.amount === undefined || map.amount === map.date}
             onClick={preview}
           >
-            {ru.filePreview}
+            {operationsRu.filePreview}
           </button>
         </>
       )}
@@ -338,10 +339,10 @@ function Checks({
   return (
     <details className="file-check">
       <summary>
-        {label} · {values?.length ?? ru.fileAll}
+        {label} · {values?.length ?? operationsRu.fileAll}
       </summary>
       <button className="plain" onClick={() => set(undefined)}>
-        {ru.fileAll}
+        {operationsRu.fileAll}
       </button>
       {items.map((item) => (
         <label key={item.id} className="toggle">
@@ -395,7 +396,7 @@ function ExportPanel({
         from,
         to,
       });
-      if (!rows.length) throw Error(ru.fileNone);
+      if (!rows.length) throw Error(operationsRu.fileNone);
       saveFile(rows, format, from + '_' + to);
       show(rows.length);
     } catch (e) {
@@ -423,7 +424,7 @@ function ExportPanel({
           />
         </div>
       </div>
-      <Picker name={ru.fileFormats} value={format} set={choose}>
+      <Picker name={operationsRu.fileFormats} value={format} set={choose}>
         {['xlsx', 'csv', 'json'].map((f) => (
           <option key={f} value={f}>
             {f.toUpperCase()}
@@ -431,7 +432,7 @@ function ExportPanel({
         ))}
       </Picker>
       <Checks
-        label={ru.portfolios}
+        label={operationsRu.portfolios}
         items={portfolios}
         values={ids}
         set={(v) => {
@@ -442,7 +443,7 @@ function ExportPanel({
       />
       <Checks label={ru.accounts} items={options('accounts')} values={accounts} set={select} />
       <Checks label={ru.categories} items={options('categories')} values={categories} set={filter} />
-      <small>{ru.fileExportHint}</small>
+      <small>{operationsRu.fileExportHint}</small>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -450,7 +451,7 @@ function ExportPanel({
       )}
       {count > 0 && (
         <p role="status">
-          {ru.fileTotal} · {count}
+          {operationsRu.fileTotal} · {count}
         </p>
       )}
       <button
@@ -465,7 +466,7 @@ function ExportPanel({
         }
         onClick={download}
       >
-        {ru.fileDownload}
+        {operationsRu.fileDownload}
       </button>
     </>
   );
@@ -488,11 +489,11 @@ export function Exchange(props: Props) {
             open('import');
           }}
         >
-          {ru.fileImport}
+          {operationsRu.fileImport}
         </button>
       )}
       <button className="secondary" onClick={() => open('export')}>
-        {ru.fileExport}
+        {operationsRu.fileExport}
       </button>
       {mode && (
         <Dialog
@@ -500,20 +501,20 @@ export function Exchange(props: Props) {
             if (!busy) open(undefined);
           }}
         >
-          <h2>{mode === 'import' ? ru.fileImport : ru.fileExport}</h2>
+          <h2>{mode === 'import' ? operationsRu.fileImport : operationsRu.fileExport}</h2>
           <fieldset className="file-panel" disabled={busy}>
             {mode === 'export' ? (
               <ExportPanel {...props} busy={busy} wait={wait} />
             ) : count ? (
               <>
                 <p role="status">
-                  {ru.fileDone} · {count}
+                  {operationsRu.fileDone} · {count}
                 </p>
                 <button onClick={() => open(undefined)}>{ru.close}</button>
               </>
             ) : (
               <>
-                <Picker name={ru.filePortfolio} value={id} set={pick}>
+                <Picker name={operationsRu.filePortfolio} value={id} set={pick}>
                   {writable.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}
@@ -532,7 +533,7 @@ export function Exchange(props: Props) {
                     }}
                   />
                 ) : (
-                  <p>{ru.fileNoAccess}</p>
+                  <p>{operationsRu.fileNoAccess}</p>
                 )}
               </>
             )}

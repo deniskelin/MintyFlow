@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Introduction } from './intro';
 import { ContextHint, InvitedWelcome } from './guidance';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -32,11 +33,11 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
   const title =
     editor.type === 'portfolio'
       ? editor.item
-        ? ru.settings
-        : ru.newPortfolio
+        ? accountsRu.settings
+        : accountsRu.newPortfolio
       : editor.item
-        ? ru.editCategory
-        : ru.addCategory;
+        ? accountsRu.editCategory
+        : accountsRu.addCategory;
   async function save(form: HTMLFormElement, archive = false) {
     const fields = formValues(new FormData(form));
     setBusy(true);
@@ -74,7 +75,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
       >
         <h2>{title}</h2>
         <label>
-          {editor.type === 'portfolio' ? ru.portfolioName : ru.categoryName}
+          {editor.type === 'portfolio' ? accountsRu.portfolioName : accountsRu.categoryName}
           <input
             autoFocus
             required
@@ -90,9 +91,9 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
               {ru.minimum}
               <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
             </label>
-            <small>{ru.minimumHint}</small>
+            <small>{accountsRu.minimumHint}</small>
             <label className="color">
-              {ru.color}
+              {accountsRu.color}
               <input type="color" name="color" defaultValue={editor.item?.color ?? '#059669'} />
             </label>
           </>
@@ -110,7 +111,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
             disabled={busy}
             onClick={(e) => save(e.currentTarget.form!, true)}
           >
-            {editor.item.archived ? ru.restore : ru.archive}
+            {editor.item.archived ? ru.restore : accountsRu.archive}
           </button>
         )}
       </form>
@@ -164,7 +165,7 @@ function Details({
             {!item.archived && <Sharing item={item} reload={reload} />}
             {canEdit && (
               <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
-                {ru.settings}
+                {accountsRu.settings}
               </button>
             )}
           </div>
@@ -190,7 +191,7 @@ function Details({
       <Accounts item={item} date={date} all={all} reload={reload} />
       {item.cancelledTransfers > 0 && (
         <p role="status">
-          {ru.cancelledTransfers} · {item.cancelledTransfers}
+          {accountsRu.cancelledTransfers} · {item.cancelledTransfers}
         </p>
       )}
       <div className="sheet categories-section">
@@ -198,7 +199,7 @@ function Details({
           <h2>{ru.categories}</h2>
           {canEdit && (
             <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
-              {ru.addCategory}
+              {accountsRu.addCategory}
             </button>
           )}
         </div>
@@ -206,7 +207,7 @@ function Details({
         {archived.length > 0 && (
           <>
             <button className="plain" aria-expanded={showArchive} onClick={() => setArchive(!showArchive)}>
-              {ru.archiveCategories} ({archived.length})
+              {accountsRu.archiveCategories} ({archived.length})
             </button>
             {showArchive && <div className="category-list">{archived.map(row)}</div>}
           </>
@@ -377,8 +378,8 @@ function WorkspaceContent({
   const add = (
     <button
       className="new-portfolio"
-      title={ru.newPortfolio}
-      aria-label={ru.newPortfolio}
+      title={accountsRu.newPortfolio}
+      aria-label={accountsRu.newPortfolio}
       onClick={() => edit({ type: 'portfolio' })}
     >
       <svg
@@ -395,7 +396,7 @@ function WorkspaceContent({
         <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
         <path d="M12 11v5M9.5 13.5h5" />
       </svg>
-      <span>{ru.newPortfolio}</span>
+      <span>{accountsRu.newPortfolio}</span>
     </button>
   );
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
@@ -547,8 +548,8 @@ function WorkspaceContent({
               <circle cx="41" cy="35" r="1" />
             </g>
           </svg>
-          <h1>{data.onboarded ? ru.empty : ru.portfolioSetup}</h1>
-          <p>{ru.portfolioHint}</p>
+          <h1>{data.onboarded ? ru.empty : accountsRu.portfolioSetup}</h1>
+          <p>{accountsRu.portfolioHint}</p>
           {add}
           {bin}
         </section>

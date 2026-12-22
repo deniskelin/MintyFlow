@@ -4,6 +4,7 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { operationsRu } from './operations-ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { formStrings } from './api';
@@ -35,7 +36,7 @@ export function splitValues(form: FormData, total: string) {
       parts.some((p) => p.amount === '0') ||
       parts.reduce((s, p) => s + BigInt(p.amount), 0n) !== BigInt(total))
   )
-    throw new Error(ru.splitError);
+    throw new Error(operationsRu.splitError);
   return parts;
 }
 export function Classification({
@@ -62,7 +63,7 @@ export function Classification({
   return (
     <>
       <label hidden={!single}>
-        {ru.opCategory}
+        {operationsRu.opCategory}
         <select name="categoryId" defaultValue={seed?.categoryId ?? ''} disabled={!single}>
           <option value="">{ru.noCategory}</option>
           {options}
@@ -73,7 +74,7 @@ export function Classification({
           {Array.from({ length: count }, (_, i) => (
             <div className="pin-row" key={i}>
               <label>
-                {ru.opCategory} {i + 1}
+                {operationsRu.opCategory} {i + 1}
                 <select
                   name="splitCategory"
                   required={!recurring}
@@ -101,20 +102,22 @@ export function Classification({
             disabled={recurring}
             onClick={() => resize(count === 2 ? 0 : count - 1)}
           >
-            {count === 2 ? ru.oneCategory : ru.removeSplit}
+            {count === 2 ? operationsRu.oneCategory : operationsRu.removeSplit}
           </button>
         </div>
       )}
       <FormSection
-        title={[ru.formOptions, recurring ? ru.repeat : done ? ru.performed : null].filter(Boolean).join(' · ')}
+        title={[ru.formOptions, recurring ? operationsRu.repeat : done ? ru.performed : null]
+          .filter(Boolean)
+          .join(' · ')}
       >
         {!recurring && categories.length > Math.max(1, count) && count < 50 && (
           <button type="button" className="secondary" onClick={() => resize(Math.max(2, count + 1))}>
-            {count ? ru.addSplit : ru.split}
+            {count ? operationsRu.addSplit : operationsRu.split}
           </button>
         )}
         <label>
-          {ru.tags}
+          {operationsRu.tags}
           <input name="tags" defaultValue={seed?.tags.join(', ')} />
         </label>
         {children}
@@ -150,13 +153,13 @@ export function Reuse({
   return (
     <>
       <button className="plain" type="button" onClick={copy} disabled={busy}>
-        {ru.duplicateOp}
+        {operationsRu.duplicateOp}
       </button>
       {template &&
         (saving ? (
           <>
             <label>
-              {ru.templateName}
+              {operationsRu.templateName}
               <input
                 name="templateName"
                 value={name}
@@ -168,13 +171,13 @@ export function Reuse({
               />
             </label>
             <button type="button" className="secondary" onClick={store} disabled={!name.trim() || busy}>
-              {ru.saveTemplate}
+              {operationsRu.saveTemplate}
             </button>
             {error && <p role="alert">{error}</p>}
           </>
         ) : (
           <button className="plain" type="button" onClick={() => setSaving(true)}>
-            {ru.asTemplate}
+            {operationsRu.asTemplate}
           </button>
         ))}
     </>
@@ -237,9 +240,9 @@ export function Batch({
       }}
     >
       <form className="operation-form" onSubmit={submit} onChange={() => report('')}>
-        <h2>{ru.batchTitle}</h2>
+        <h2>{operationsRu.batchTitle}</h2>
         <label>
-          {ru.batchAction}
+          {operationsRu.batchAction}
           <select name="action" value={action} onChange={(e) => choose(e.target.value as Action)}>
             {(Object.keys(ru.batchActions) as Action[]).map((k) => (
               <option key={k} value={k}>
@@ -250,7 +253,7 @@ export function Batch({
         </label>
         {action === 'SHIFT' && (
           <label>
-            {ru.shiftDays}
+            {operationsRu.shiftDays}
             <input name="days" type="number" min="-3650" max="3650" defaultValue={1} required />
           </label>
         )}
@@ -258,7 +261,7 @@ export function Batch({
           <label>
             {ru.opAccount}
             <select name="accountId" required>
-              <option value="">{ru.pickAccount}</option>
+              <option value="">{operationsRu.pickAccount}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -269,7 +272,7 @@ export function Batch({
         )}
         {action === 'CATEGORY' && (
           <label>
-            {ru.replaceSplit}
+            {operationsRu.replaceSplit}
             <select name="categoryId" required>
               <option value="">{ru.noCategory}</option>
               {item.categories
@@ -284,11 +287,17 @@ export function Batch({
         )}
         {action === 'TAG' && (
           <label>
-            {ru.tag}
+            {operationsRu.tag}
             <input name="tag" required maxLength={48} />
           </label>
         )}
-        <p>{action === 'CONFIRM' ? ru.confirmPlans : action === 'CANCEL' ? ru.keepActual : ru.batchHint}</p>
+        <p>
+          {action === 'CONFIRM'
+            ? operationsRu.confirmPlans
+            : action === 'CANCEL'
+              ? operationsRu.keepActual
+              : operationsRu.batchHint}
+        </p>
         <div className="batch-list">
           {pending.map((r) => {
             const checked = selected.some((s) => s.id === r.id);
@@ -311,14 +320,16 @@ export function Batch({
             );
           })}
         </div>
-        {invalid && <p role="alert">{ru.batchInvalid}</p>}
+        {invalid && <p role="alert">{operationsRu.batchInvalid}</p>}
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         <button disabled={busy || invalid || !selected.length}>
-          {error === ru.negativeWarning ? ru.allowNegative : ru.batchApply + ' (' + selected.length + ')'}
+          {error === ru.negativeWarning
+            ? operationsRu.allowNegative
+            : operationsRu.batchApply + ' (' + selected.length + ')'}
         </button>
       </form>
     </Dialog>
@@ -348,14 +359,14 @@ export function Templates({
   }
   return (
     <Dialog close={close}>
-      <h2>{ru.templates}</h2>
+      <h2>{operationsRu.templates}</h2>
       {item.templates.map((t) => (
         <div key={t.id} className="line">
           <button className="plain" onClick={() => apply(t.data)}>
             {t.name} · {rubles(t.data.amount)}
           </button>
           <button className="secondary" onClick={() => (remove === t.id ? drop(t.id) : ask(t.id))}>
-            {remove === t.id ? ru.confirm : ru.removeTemplate}
+            {remove === t.id ? ru.confirm : operationsRu.removeTemplate}
           </button>
         </div>
       ))}

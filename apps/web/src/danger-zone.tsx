@@ -3,6 +3,7 @@ import { formValues } from './api';
 import { dangerOverviewSchema, type DangerOverview } from './contracts';
 import { AccountRequestError, accountRequest } from './account-request';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 
 type Action = 'reset' | 'delete-account';
 
@@ -14,8 +15,8 @@ function requestError(error: unknown, fallback: string) {
   if (error instanceof AccountRequestError) {
     if (error.status === 429) return ru.tooMany;
     if (error.status === 401) return ru.confirmError;
-    if (error.status === 400) return error.message || ru.dangerPhraseMismatch;
-    if (error.status === 409) return error.message || ru.dangerLastAdmin;
+    if (error.status === 400) return error.message || settingsRu.dangerPhraseMismatch;
+    if (error.status === 409) return error.message || settingsRu.dangerLastAdmin;
     if (error.message) return error.message;
   }
   return fallback;
@@ -25,17 +26,18 @@ function Summary({ overview }: { overview: DangerOverview }) {
   const { summary } = overview;
   return (
     <div className="danger-summary">
-      <h2>{ru.dangerSummaryTitle}</h2>
+      <h2>{settingsRu.dangerSummaryTitle}</h2>
       <ul>
         <li>
-          {ru.dangerCountPortfolios}: {summary.portfolios} ({ru.dangerCountActive} — {summary.active},{' '}
-          {ru.dangerCountArchived} — {summary.archived}, {ru.dangerCountTrashed} — {summary.trashed})
+          {settingsRu.dangerCountPortfolios}: {summary.portfolios} ({settingsRu.dangerCountActive} —{' '}
+          {summary.active}, {settingsRu.dangerCountArchived} — {summary.archived}, {settingsRu.dangerCountTrashed} —{' '}
+          {summary.trashed})
         </li>
         <li>
-          {ru.dangerCountAccounts}: {summary.accounts}
+          {settingsRu.dangerCountAccounts}: {summary.accounts}
         </li>
         <li>
-          {ru.dangerCountOperations}: {summary.operations}
+          {settingsRu.dangerCountOperations}: {summary.operations}
         </li>
       </ul>
     </div>
@@ -54,7 +56,7 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
     try {
       setOverview(await accountRequest('danger', dangerOverviewSchema));
     } catch (e) {
-      setError(requestError(e, ru.dangerLoadFailed));
+      setError(requestError(e, settingsRu.dangerLoadFailed));
     }
   }
 
@@ -73,7 +75,7 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
     const values = formValues(new FormData(event.currentTarget));
     const expected = action === 'reset' ? overview.phrases.reset : overview.phrases.deleteAccount;
     const phrase = values.phrase ?? '';
-    if (normalizePhrase(phrase) !== normalizePhrase(expected)) return setError(ru.dangerPhraseMismatch);
+    if (normalizePhrase(phrase) !== normalizePhrase(expected)) return setError(settingsRu.dangerPhraseMismatch);
     const transfers = overview.shared.flatMap((item) => {
       const recipientId = values['transfer-' + item.id];
       return recipientId ? [{ portfolioId: item.id, recipientId }] : [];
@@ -105,9 +107,9 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
   if (done === 'reset')
     return (
       <section className="security danger-zone">
-        <h1>{ru.dangerResetDoneTitle}</h1>
-        <p role="status">{ru.dangerResetDoneHint}</p>
-        <button onClick={onClose}>{ru.dangerResetDoneButton}</button>
+        <h1>{settingsRu.dangerResetDoneTitle}</h1>
+        <p role="status">{settingsRu.dangerResetDoneHint}</p>
+        <button onClick={onClose}>{settingsRu.dangerResetDoneButton}</button>
       </section>
     );
 
@@ -115,28 +117,28 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
     const phrase = action === 'reset' ? overview.phrases.reset : overview.phrases.deleteAccount;
     return (
       <form className="danger-confirm" key={action} onSubmit={submit}>
-        <h1>{action === 'reset' ? ru.dangerConfirmResetTitle : ru.dangerConfirmDeleteTitle}</h1>
-        <p>{action === 'reset' ? ru.dangerConfirmResetWarning : ru.dangerConfirmDeleteWarning}</p>
+        <h1>{action === 'reset' ? settingsRu.dangerConfirmResetTitle : settingsRu.dangerConfirmDeleteTitle}</h1>
+        <p>{action === 'reset' ? settingsRu.dangerConfirmResetWarning : settingsRu.dangerConfirmDeleteWarning}</p>
         <Summary overview={overview} />
         {overview.shared.length > 0 && (
           <div className="danger-shared">
-            <h2>{ru.dangerSharedTitle}</h2>
-            <p>{ru.dangerSharedHint}</p>
+            <h2>{settingsRu.dangerSharedTitle}</h2>
+            <p>{settingsRu.dangerSharedHint}</p>
             {overview.shared.map((item) => (
               <div className="danger-shared-item" key={item.id}>
                 <strong>{item.name}</strong>
-                {item.archived && <span className="badge">{ru.dangerArchivedLabel}</span>}
+                {item.archived && <span className="badge">{settingsRu.dangerArchivedLabel}</span>}
                 <label>
-                  {ru.dangerSharedAction}
+                  {settingsRu.dangerSharedAction}
                   <select
                     name={'transfer-' + item.id}
                     defaultValue=""
-                    aria-label={item.name + ' — ' + ru.dangerSharedAction}
+                    aria-label={item.name + ' — ' + settingsRu.dangerSharedAction}
                   >
-                    <option value="">{ru.dangerDeletePortfolio}</option>
+                    <option value="">{settingsRu.dangerDeletePortfolio}</option>
                     {item.members.map((member) => (
                       <option key={member.id} value={member.id}>
-                        {ru.dangerTransferTo}
+                        {settingsRu.dangerTransferTo}
                         {member.email}
                       </option>
                     ))}
@@ -152,7 +154,7 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
             <input type="password" name="password" required autoComplete="current-password" />
           </label>
         ) : (
-          <p className="danger-note">{ru.dangerTelegramConfirm}</p>
+          <p className="danger-note">{settingsRu.dangerTelegramConfirm}</p>
         )}
         {overview.totp && (
           <label>
@@ -161,7 +163,7 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
           </label>
         )}
         <label>
-          {ru.dangerPhrase}: <code>{phrase}</code>
+          {settingsRu.dangerPhrase}: <code>{phrase}</code>
           <input name="phrase" required autoComplete="off" spellCheck={false} />
         </label>
         {error && (
@@ -181,8 +183,8 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
 
   return (
     <section className="danger-zone">
-      <h1>{ru.dangerZone}</h1>
-      <p>{ru.dangerIntro}</p>
+      <h1>{settingsRu.dangerZone}</h1>
+      <p>{settingsRu.dangerIntro}</p>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -197,18 +199,18 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
       {overview && (
         <>
           <div className="danger-card">
-            <h2>{ru.dangerReset}</h2>
-            <p>{ru.dangerResetHint}</p>
+            <h2>{settingsRu.dangerReset}</h2>
+            <p>{settingsRu.dangerResetHint}</p>
             <button className="danger-button" onClick={() => select('reset')}>
-              {ru.dangerReset}
+              {settingsRu.dangerReset}
             </button>
           </div>
           <div className="danger-card">
-            <h2>{ru.dangerDelete}</h2>
-            <p>{ru.dangerDeleteHint}</p>
+            <h2>{settingsRu.dangerDelete}</h2>
+            <p>{settingsRu.dangerDeleteHint}</p>
             {overview.isLastAdmin && (
               <p className="danger-note error" role="note">
-                {ru.dangerLastAdmin}
+                {settingsRu.dangerLastAdmin}
               </p>
             )}
             <button
@@ -216,7 +218,7 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
               disabled={overview.isLastAdmin}
               onClick={() => select('delete-account')}
             >
-              {ru.dangerDelete}
+              {settingsRu.dangerDelete}
             </button>
           </div>
         </>

@@ -2,6 +2,7 @@ import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -19,7 +20,7 @@ export interface AccountData {
   totals: Totals;
 }
 const flags = Object.keys(ru.flags) as Flag[];
-const label = (type: AccountType) => (type.name ? type.icon + ' ' + type.name : ru.bases[type.base]);
+const label = (type: AccountType) => (type.name ? type.icon + ' ' + type.name : accountsRu.bases[type.base]);
 export { today } from './timezone';
 export function Metrics({ totals }: { totals: Totals }) {
   return (
@@ -34,7 +35,7 @@ export function Metrics({ totals }: { totals: Totals }) {
       </div>
       {totals.borrowed !== '0' && (
         <div>
-          {ru.borrowed} · {rubles(totals.borrowed)} · {ru.available} ·{' '}
+          {accountsRu.borrowed} · {rubles(totals.borrowed)} · {accountsRu.available} ·{' '}
           {rubles(String(BigInt(totals.free) + BigInt(totals.borrowed)))}
         </div>
       )}
@@ -62,7 +63,13 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
     .filter((p) => p.id !== item.id)
     .flatMap((p) => p.types.filter((t) => t.name).map((t) => ({ portfolio: p.name, type: t })));
   const start = account && date < account.opening ? account.opening : date;
-  const title = isAccount ? (account ? ru.editAccount : ru.addAccount) : type ? label(type) : ru.addType;
+  const title = isAccount
+    ? account
+      ? accountsRu.editAccount
+      : ru.addAccount
+    : type
+      ? label(type)
+      : accountsRu.addType;
   if (account && (account.archivedOn || action === 'archive'))
     return <ArchiveAccount {...{ account, date, item, close, reload }} />;
   if (account && action === 'balance') return <Reconcile {...{ account, date: start, item, close, reload }} />;
@@ -111,17 +118,17 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
           <FormSection actions>
             <div className="account-actions">
               <button type="button" className="secondary" onClick={() => choose('balance')}>
-                {ru.reconcile}
+                {accountsRu.reconcile}
               </button>
               <button type="button" className="plain" onClick={() => choose('archive')}>
-                {ru.archiveAccount}
+                {accountsRu.archiveAccount}
               </button>
             </div>
           </FormSection>
         )}
         {!isAccount && !type && sources.length > 0 && (
           <label>
-            {ru.copyType}
+            {accountsRu.copyType}
             <select
               value={copy?.id ?? ''}
               onChange={(event) => {
@@ -142,13 +149,13 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
         <div key={copy?.id}>
           {!type && (
             <label>
-              {isAccount ? ru.accountName : ru.typeName}
+              {isAccount ? accountsRu.accountName : accountsRu.typeName}
               <input name="name" required maxLength={80} defaultValue={account?.name ?? copy?.name ?? ''} />
             </label>
           )}
           {!editor.existing && (
             <label>
-              {isAccount ? ru.accountType : ru.baseType}
+              {isAccount ? accountsRu.accountType : accountsRu.baseType}
               <select name="typeId" value={typeId} onChange={(e) => setType(e.target.value)}>
                 {item.types
                   .filter((t) => isAccount || !t.name)
@@ -163,11 +170,11 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
           {!isAccount && !type && (
             <div className="pin-row">
               <label>
-                {ru.icon}
+                {accountsRu.icon}
                 <input name="icon" maxLength={10} required defaultValue={copy?.icon ?? '●'} />
               </label>
               <label>
-                {ru.color}
+                {accountsRu.color}
                 <input name="color" type="color" defaultValue={copy?.color ?? '#059669'} />
               </label>
             </div>
@@ -178,29 +185,29 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
                 {ru.balance}
                 <MoneyInput name="balance" required defaultValue="0" />
               </label>
-              {['CREDIT', 'LOAN'].includes(selected.base) && <small>{ru.debtHint}</small>}
-              {selected.base === 'RECEIVABLE' && <small>{ru.loanHint}</small>}
+              {['CREDIT', 'LOAN'].includes(selected.base) && <small>{accountsRu.debtHint}</small>}
+              {selected.base === 'RECEIVABLE' && <small>{accountsRu.loanHint}</small>}
               {selected.base === 'CREDIT' && (
                 <label>
-                  {ru.limit}
+                  {accountsRu.limit}
                   <MoneyInput name="limit" defaultValue="0" required />
                 </label>
               )}
             </>
           )}
           <label>
-            {isAccount && !account ? ru.opening : ru.since}
+            {isAccount && !account ? accountsRu.opening : accountsRu.since}
             <DatePicker
               required
               name={isAccount && !account ? 'opening' : 'since'}
               min={account?.opening}
               defaultValue={start}
-              ariaLabel={isAccount && !account ? ru.opening : ru.since}
+              ariaLabel={isAccount && !account ? accountsRu.opening : accountsRu.since}
             />
           </label>
-          <FormSection title={ru.rules}>
+          <FormSection title={accountsRu.rules}>
             <fieldset className="flags" key={typeId}>
-              <legend>{ru.rules}</legend>
+              <legend>{accountsRu.rules}</legend>
               {flags.map((flag) => (
                 <label key={flag}>
                   {ru.flags[flag]}
@@ -214,7 +221,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
                   >
                     {isAccount && (
                       <option value="inherit">
-                        {ru.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
+                        {accountsRu.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
                       </option>
                     )}
                     {(selected.base !== 'RECEIVABLE' || flag !== 'free') && (
@@ -227,9 +234,9 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
             </fieldset>
             {isAccount && selected.base === 'CREDIT' && (
               <label>
-                {ru.creditMode}
+                {accountsRu.creditMode}
                 <select name="creditMode" defaultValue={account?.rule?.creditMode ?? 'OWN'}>
-                  {Object.entries(ru.modes).map(([key, title]) => (
+                  {Object.entries(accountsRu.modes).map(([key, title]) => (
                     <option key={key} value={key}>
                       {title}
                     </option>
@@ -241,7 +248,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
               (['overdueIncome', 'overdueExpense', 'forbidNegative'] as const).map((key) => (
                 <label className="toggle" key={key}>
                   <input name={key} type="checkbox" defaultChecked={account?.[key] ?? key === 'overdueExpense'} />
-                  {ru[key]}
+                  {accountsRu[key]}
                 </label>
               ))}
           </FormSection>
@@ -274,7 +281,7 @@ export function Accounts(props: Props) {
         {editable && (
           <div className="line">
             <button className="plain" aria-expanded={types} onClick={() => showTypes(!types)}>
-              {ru.manageTypes}
+              {accountsRu.manageTypes}
             </button>
             <button className="secondary" onClick={() => edit({ kind: 'account' })}>
               {ru.addAccount}
@@ -295,11 +302,11 @@ export function Accounts(props: Props) {
             </button>
           ))}
           <button className="secondary" onClick={() => edit({ kind: 'type' })}>
-            {ru.addType}
+            {accountsRu.addType}
           </button>
         </div>
       )}
-      {!item.accounts.length && <p>{ru.noAccounts}</p>}
+      {!item.accounts.length && <p>{accountsRu.noAccounts}</p>}
       {item.accounts.map((a) => {
         const type = item.types.find((t) => t.id === a.typeId)!;
         const text = flags
@@ -312,7 +319,11 @@ export function Accounts(props: Props) {
               {a.name}
               <small>
                 {label(type)} ·{' '}
-                {a.archivedOn ? ru.archivedPortfolio : a.opening > date ? ru.futureAccount : text || ru.excluded}
+                {a.archivedOn
+                  ? ru.archivedPortfolio
+                  : a.opening > date
+                    ? accountsRu.futureAccount
+                    : text || accountsRu.excluded}
               </small>
             </span>
             <strong>{rubles(a.balance)}</strong>

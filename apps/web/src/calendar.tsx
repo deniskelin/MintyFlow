@@ -5,12 +5,13 @@ import { portfolioClient } from './portfolio-client';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import './calendar.css';
 import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
 import type { MovePreview, ProjectionDay } from './contracts';
 
-export type View = keyof typeof ru.calViews;
+export type View = keyof typeof calendarRu.calViews;
 export type MoveUndo = { portfolioId: string; id: string; undo: string };
 type Step = { id: string; actual: boolean; batch: string | null; balance: string; free: string; change: string };
 export type Day = ProjectionDay;
@@ -65,7 +66,7 @@ export function GapHighlight({ day, select }: { day: Day; select: (date: string)
   return (
     <button className="gap-highlight" onClick={() => select(day.date)}>
       <span>
-        {date} · {ru.cashShortage} <strong>{money(-BigInt(day.freeLow))}</strong>
+        {date} · {calendarRu.cashShortage} <strong>{money(-BigInt(day.freeLow))}</strong>
       </span>
       <span className="gap-balances">
         <span>
@@ -75,7 +76,7 @@ export function GapHighlight({ day, select }: { day: Day; select: (date: string)
           {ru.evening} {rubles(day.close)}
         </span>
       </span>
-      <b>{ru.reviewDay} →</b>
+      <b>{calendarRu.reviewDay} →</b>
     </button>
   );
 }
@@ -84,17 +85,17 @@ const keyOf = (s: Step | Entry) => s.id + ':' + s.actual + ':' + s.batch;
 function Totals({ days }: { days: Day[] }) {
   const gaps = days.filter((d) => BigInt(d.freeLow) < 0n);
   const items = [
-    [ru.calStart, rubles(days[0]!.open)],
-    [ru.calIn, sum(days, 'inflow')],
-    [ru.calOut, sum(days, 'outflow')],
+    [calendarRu.calStart, rubles(days[0]!.open)],
+    [calendarRu.calIn, sum(days, 'inflow')],
+    [calendarRu.calOut, sum(days, 'outflow')],
     [ru.intradayLow, rubles(lowDay(days).low)],
-    [ru.closing, rubles(days.at(-1)!.close)],
-    [ru.calDeficit, String(gaps.length)],
-    [ru.calNext, gaps.length ? label(gaps[0]!.date) : '—'],
+    [calendarRu.closing, rubles(days.at(-1)!.close)],
+    [calendarRu.calDeficit, String(gaps.length)],
+    [calendarRu.calNext, gaps.length ? label(gaps[0]!.date) : '—'],
   ];
   return (
     <details className="cal-box" open>
-      <summary>{ru.calReport}</summary>
+      <summary>{calendarRu.calReport}</summary>
       {items.map(([k, v]) => (
         <div className="cal-line" key={k}>
           {k}
@@ -128,7 +129,7 @@ export function Chart({
   const current = shown.find((d) => d.date === hover) ?? shown.at(-1)!;
   return (
     <details className="cal-box cal-chart" open>
-      <summary>{ru.calChart}</summary>
+      <summary>{calendarRu.calChart}</summary>
       <div className="cal-line">
         <span>
           {label(current.date)} · {rubles(current.close)} · {ru.intradayLow} {rubles(current.low)}
@@ -177,7 +178,7 @@ export function Chart({
         })}
       </svg>
       <small>
-        {ru.calFact} ━ · {ru.calPlan} ┄ · ⚠ {ru.gap}
+        {calendarRu.calFact} ━ · {calendarRu.calPlan} ┄ · ⚠ {ru.gap}
       </small>
     </details>
   );
@@ -242,10 +243,10 @@ function MoveDialog({
       }}
     >
       <h2>
-        {ru.calMove} · {calendar.title(row)}
+        {calendarRu.calMove} · {calendar.title(row)}
       </h2>
       <label>
-        {ru.calTo}
+        {calendarRu.calTo}
         <DatePicker
           name="calMove"
           value={to}
@@ -256,7 +257,7 @@ function MoveDialog({
           }}
           disabled={busy}
           required
-          ariaLabel={ru.calTo}
+          ariaLabel={calendarRu.calTo}
         />
       </label>
       {row.seriesId && !row.exception && (
@@ -283,20 +284,21 @@ function MoveDialog({
           {error}
         </p>
       ) : valid && !preview ? (
-        <p role="status">{ru.calWaiting}</p>
+        <p role="status">{calendarRu.calWaiting}</p>
       ) : null}
       {preview && (
         <>
-          <h3>{ru.calPreview}</h3>
-          {preview.late && <p className="cal-risk">⚠ {ru.calLate}</p>}
+          <h3>{calendarRu.calPreview}</h3>
+          {preview.late && <p className="cal-risk">⚠ {calendarRu.calLate}</p>}
           {preview.count > 1 && (
             <p>
-              {ru.calCount} · {preview.count}
+              {calendarRu.calCount} · {preview.count}
             </p>
           )}
           {preview.draws.map((draw, i) => (
             <p key={i} className={draw.blocked ? 'cal-risk' : ''}>
-              {label(draw.date)} · {draw.blocked ? ru.calBlocked : ru.calDraw + ' ' + rubles(draw.value)}
+              {label(draw.date)} ·{' '}
+              {draw.blocked ? calendarRu.calBlocked : calendarRu.calDraw + ' ' + rubles(draw.value)}
             </p>
           ))}
           {[from, to].map((date) => {
@@ -344,7 +346,7 @@ function MoveDialog({
             }
           }}
         >
-          {ru.calConfirm}
+          {calendarRu.calConfirm}
         </button>
         <button className="plain" disabled={busy} onClick={close}>
           {ru.cancel}
@@ -470,7 +472,7 @@ export function Calendar(props: Props) {
   const moveButton = (row: Entry) =>
     movable(row) && (
       <button className="secondary" onClick={() => setMove({ row, target: row.date })}>
-        {ru.calMove}
+        {calendarRu.calMove}
       </button>
     );
   const detailPanel = (
@@ -484,7 +486,7 @@ export function Calendar(props: Props) {
         )}
       </div>
       <div className="cal-line">
-        {ru.calStart}
+        {calendarRu.calStart}
         <strong>{rubles(current.open)}</strong>
       </div>
       {current.steps.map((s, i) => {
@@ -511,7 +513,7 @@ export function Calendar(props: Props) {
               </span>
               <strong>{rubles(row.delta)}</strong>
               <small>
-                {ru.closing} · {rubles(s.balance)}
+                {calendarRu.closing} · {rubles(s.balance)}
               </small>
             </button>
             {moveButton(row)}
@@ -530,13 +532,13 @@ export function Calendar(props: Props) {
           </div>
         );
       })}
-      {!current.steps.length && <p>{ru.calNone}</p>}
+      {!current.steps.length && <p>{calendarRu.calNone}</p>}
       <div className="cal-line">
-        {ru.calIn}
+        {calendarRu.calIn}
         <strong>{rubles(current.inflow)}</strong>
       </div>
       <div className="cal-line">
-        {ru.calOut}
+        {calendarRu.calOut}
         <strong>{rubles(current.outflow)}</strong>
       </div>
       <div className="cal-line">
@@ -544,7 +546,7 @@ export function Calendar(props: Props) {
         <strong>{rubles(current.low)}</strong>
       </div>
       <div className="cal-line">
-        {ru.closing}
+        {calendarRu.closing}
         <strong>{rubles(current.close)}</strong>
       </div>
       {messages[risk(current)] && (
@@ -553,7 +555,7 @@ export function Calendar(props: Props) {
         </p>
       )}
       <details>
-        <summary>{ru.calBalances}</summary>
+        <summary>{calendarRu.calBalances}</summary>
         {accounts
           .filter((a) => a.id in current.balances)
           .map((a) => (
@@ -564,8 +566,8 @@ export function Calendar(props: Props) {
           ))}
       </details>
       {add && (
-        <button onClick={() => add(selected)} aria-label={ru.calAdd}>
-          ＋ {ru.calAdd}
+        <button onClick={() => add(selected)} aria-label={calendarRu.calAdd}>
+          ＋ {calendarRu.calAdd}
         </button>
       )}
     </section>
@@ -676,7 +678,7 @@ export function Calendar(props: Props) {
                         )}
                         {d.steps.length > 2 && detail !== 'compact' && (
                           <span>
-                            {ru.calMore} {d.steps.length - 2}
+                            {calendarRu.calMore} {d.steps.length - 2}
                           </span>
                         )}
                       </span>
@@ -708,7 +710,7 @@ export function Calendar(props: Props) {
                     <button
                       type="button"
                       className="cal-plus secondary"
-                      aria-label={ru.calAdd + ' · ' + label(d.date)}
+                      aria-label={calendarRu.calAdd + ' · ' + label(d.date)}
                       onClick={() => add(d.date)}
                     >
                       +
@@ -719,7 +721,9 @@ export function Calendar(props: Props) {
             })}
           </div>
         )}
-        {view === 'month' && metric === 'free' && gaps.length > 0 && <small className="gap-key">{ru.gapKey}</small>}
+        {view === 'month' && metric === 'free' && gaps.length > 0 && (
+          <small className="gap-key">{calendarRu.gapKey}</small>
+        )}
         {move && (
           <MoveDialog
             {...move}
@@ -734,7 +738,7 @@ export function Calendar(props: Props) {
         {view !== 'day' && gaps.length > 0 && (
           <section className="cal-box cal-gaps">
             <h3>
-              {ru.calGaps} · {gaps.length}
+              {calendarRu.calGaps} · {gaps.length}
             </h3>
             {gaps.map((d) => {
               const index = d.freeOpen === d.freeLow ? -1 : d.steps.findIndex((s) => s.free === d.freeLow);
@@ -752,16 +756,17 @@ export function Calendar(props: Props) {
               return (
                 <details key={d.date}>
                   <summary className="cal-risk">
-                    {label(d.date)} · {rubles(d.freeLow)} · {cause ? name(cause) : ru.calOpeningGap}
+                    {label(d.date)} · {rubles(d.freeLow)} · {cause ? name(cause) : calendarRu.calOpeningGap}
                   </summary>
                   <p>
                     {recovered && step
-                      ? ru.calRecovered + ' · ' + label(recovered.date) + ' · ' + name(step)
-                      : ru.calNoRecovery}
+                      ? calendarRu.calRecovered + ' · ' + label(recovered.date) + ' · ' + name(step)
+                      : calendarRu.calNoRecovery}
                   </p>
                   {other.length > 0 && (
                     <p>
-                      {ru.calOther} · {other.map((a) => a.name + ' ' + rubles(d.balances[a.id]!)).join(', ')}
+                      {calendarRu.calOther} ·{' '}
+                      {other.map((a) => a.name + ' ' + rubles(d.balances[a.id]!)).join(', ')}
                     </p>
                   )}
                   {d.steps.map((s) => {

@@ -5,6 +5,7 @@ import { today } from './accounts';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { Snapshots } from './snapshots';
 import { MonthClose } from './month-close';
 import { Scenarios } from './scenarios';
@@ -78,7 +79,7 @@ export function Forecast({
     if (jump) return 'day';
     try {
       const saved = localStorage.getItem(storage);
-      if (saved && Object.hasOwn(ru.calViews, saved)) return saved as View;
+      if (saved && Object.hasOwn(calendarRu.calViews, saved)) return saved as View;
     } catch {
       return 'month';
     }
@@ -203,15 +204,15 @@ export function Forecast({
   return (
     <>
       <div className="cal-controls">
-        <select aria-label={ru.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
-          {Object.entries(ru.calViews).map(([v, t]) => (
+        <select aria-label={calendarRu.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
+          {Object.entries(calendarRu.calViews).map(([v, t]) => (
             <option key={v} value={v}>
               {t}
             </option>
           ))}
         </select>
         <select
-          aria-label={ru.calMetric}
+          aria-label={calendarRu.calMetric}
           value={metric}
           onChange={(e) => {
             measure(e.target.value);
@@ -223,7 +224,7 @@ export function Forecast({
               {t}
             </option>
           ))}
-          <optgroup label={ru.calAccount}>
+          <optgroup label={calendarRu.calAccount}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -234,11 +235,11 @@ export function Forecast({
         {view === 'day' && (
           <select
             className="cal-detail"
-            aria-label={ru.calDetail}
+            aria-label={calendarRu.calDetail}
             value={detail}
             onChange={(e) => density(e.target.value)}
           >
-            {Object.entries(ru.calDetails).map(([v, t]) => (
+            {Object.entries(calendarRu.calDetails).map(([v, t]) => (
               <option key={v} value={v}>
                 {t}
               </option>
@@ -255,7 +256,7 @@ export function Forecast({
           <button
             type="button"
             className="plain"
-            aria-label={ru.calPrev}
+            aria-label={calendarRu.calPrev}
             disabled={!navTarget(-1)}
             onClick={() => {
               const target = navTarget(-1);
@@ -290,7 +291,7 @@ export function Forecast({
             <button
               type="button"
               className="plain"
-              aria-label={ru.calForward}
+              aria-label={calendarRu.calForward}
               disabled={!navTarget(1)}
               onClick={() => {
                 const target = navTarget(1);
@@ -306,12 +307,12 @@ export function Forecast({
               title={!todayAllowed ? 'Сегодня вне выбранного периода' : undefined}
               onClick={() => pickDay(current)}
             >
-              {ru.calToday}
+              {calendarRu.calToday}
             </button>
           </>
         )}
       </div>
-      {view === 'list' && <small className="forecast-basis">{ru.forecastBasis}</small>}
+      {view === 'list' && <small className="forecast-basis">{calendarRu.forecastBasis}</small>}
       {scope.map((item) => (
         <LoanOverdue key={item.id} item={item} open={open} />
       ))}
@@ -339,7 +340,7 @@ export function Forecast({
             }
           }}
         >
-          {ru.calUndo}
+          {calendarRu.calUndo}
         </button>
       )}
       {failed ? (
@@ -382,7 +383,7 @@ export function Forecast({
           <div className="period period-labels">
             <span>{ru.period}</span>
             <span>{ru.intradayLow}</span>
-            <span>{ru.closing}</span>
+            <span>{calendarRu.closing}</span>
           </div>
           {periods(days.filter((day) => day.date >= activePeriod.from && day.date <= activePeriod.to)).map(
             ([key, list]) => {

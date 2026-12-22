@@ -7,6 +7,7 @@ import { portfolioClient } from './portfolio-client';
 import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
 import { ru } from './ru';
+import { analyticsRu } from './analytics-ru';
 import './analytics.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
@@ -35,7 +36,7 @@ function Lines({ rows, data }: { rows: Line[]; data: Data }) {
   const account = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? ru.noAccount;
   return (
     <>
-      {!rows.length && <p>{ru.reportNone}</p>}
+      {!rows.length && <p>{analyticsRu.reportNone}</p>}
       {rows.map((r) => (
         <details key={r.id} className="comparison">
           <summary>
@@ -45,23 +46,23 @@ function Lines({ rows, data }: { rows: Line[]; data: Data }) {
               : r.overdue
                 ? ' · ' + ru.overdueOp
                 : !r.initial
-                  ? ' · ' + ru.nonPlan
+                  ? ' · ' + analyticsRu.nonPlan
                   : ''}
           </summary>
-          {(Object.keys(ru.compare) as (keyof typeof ru.compare)[]).map((k) => (
+          {(Object.keys(analyticsRu.compare) as (keyof typeof analyticsRu.compare)[]).map((k) => (
             <div key={k} className="cal-line">
-              {ru.compare[k]}
+              {analyticsRu.compare[k]}
               <strong>{k === 'percent' ? decimal(r.percent) : rubles(r[k])}</strong>
             </div>
           ))}
           {r.initial && (
             <p>
-              {ru.reportInitial} · {formatDay(r.initial.date)} · {rubles(r.initial.amount)}
+              {analyticsRu.reportInitial} · {formatDay(r.initial.date)} · {rubles(r.initial.amount)}
             </p>
           )}
           {r.remaining !== '0' && (
             <p>
-              {ru.reportCurrent} · {formatDay(r.due)} · {account(r.accountId)}
+              {analyticsRu.reportCurrent} · {formatDay(r.due)} · {account(r.accountId)}
             </p>
           )}
           {r.payments.map((p, i) => (
@@ -71,7 +72,7 @@ function Lines({ rows, data }: { rows: Line[]; data: Data }) {
               </p>
               {r.initial && (
                 <small>
-                  {ru.reportDays} · {(Date.parse(p.date) - Date.parse(r.initial.date)) / 86400000}
+                  {analyticsRu.reportDays} · {(Date.parse(p.date) - Date.parse(r.initial.date)) / 86400000}
                 </small>
               )}
             </div>
@@ -118,7 +119,7 @@ function Ring({ label, items, drill }: { label: string; items: Bucket[]; drill: 
           })}
         </svg>
       )}
-      {!items.length && <p>{ru.reportNone}</p>}
+      {!items.length && <p>{analyticsRu.reportNone}</p>}
       {items.map((item, i) => (
         <button key={i} className="plain account-row" onClick={() => drill(item.name, item.lines)}>
           <span>
@@ -141,7 +142,7 @@ function Trend({ points, forecast, go }: { points: Point[]; forecast: boolean; g
   const x = (i: number) => (points.length === 1 ? 300 : (i * 600) / (points.length - 1));
   return (
     <section className="sheet">
-      <h3>{forecast ? ru.reports.forecast : ru.reportFact}</h3>
+      <h3>{forecast ? ru.reports.forecast : analyticsRu.reportFact}</h3>
       <div className="trend-keys">
         {(forecast ? visible : metrics).map((k) => (
           <button
@@ -232,10 +233,10 @@ function Categories({ lines, data, drill }: { lines: Line[]; data: Data; drill: 
   }
   return (
     <>
-      <small>{ru.reportNetHint}</small>
+      <small>{analyticsRu.reportNetHint}</small>
       <div className="report-grid">
-        <Ring label={ru.reportCats} items={groups(false)} drill={drill} />
-        <Ring label={ru.reportTags} items={groups(true)} drill={drill} />
+        <Ring label={analyticsRu.reportCats} items={groups(false)} drill={drill} />
+        <Ring label={analyticsRu.reportTags} items={groups(true)} drill={drill} />
       </div>
     </>
   );
@@ -262,7 +263,7 @@ function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: D
     );
     const values = plan
       ? (['plan', 'remaining', 'fact'] as const).map(
-          (f) => [ru.compare[f], lines.reduce((n, r) => n + BigInt(r[f]) * sign(r), 0n)] as const,
+          (f) => [analyticsRu.compare[f], lines.reduce((n, r) => n + BigInt(r[f]) * sign(r), 0n)] as const,
         )
       : [true, false].map(
           (income) =>
@@ -343,7 +344,7 @@ function Goal({ data }: { data: Data }) {
   return (
     <section className="sheet">
       <label>
-        {ru.capitalTarget}
+        {analyticsRu.capitalTarget}
         <MoneyInput value={value} onValueChange={set} />
       </label>
       {value && (
@@ -351,15 +352,15 @@ function Goal({ data }: { data: Data }) {
           {target === undefined
             ? ru.invalidMoney
             : hit
-              ? ru.reportWhen + ' · ' + formatDay(hit.date)
+              ? analyticsRu.reportWhen + ' · ' + formatDay(hit.date)
               : failed
                 ? ru.connectionError
                 : curve
-                  ? ru.targetHint
+                  ? analyticsRu.targetHint
                   : ru.wait}
         </p>
       )}
-      <small>{ru.reportCapitalHint}</small>
+      <small>{analyticsRu.reportCapitalHint}</small>
     </section>
   );
 }
@@ -382,7 +383,7 @@ export function Analytics({
   const from = period.from;
   const to = period.to;
   const [mode, choose] = useState<keyof typeof ru.reports>('summary'),
-    [filter, limit] = useState<keyof typeof ru.reportFilters>('all');
+    [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
   useDestination('plan', () => choose('plan'));
   useDestination('credit', () => choose('credit'));
   useDestination('capital', () => choose('capital'));
@@ -396,7 +397,7 @@ export function Analytics({
   useEffect(() => {
     let active = true;
     if (!from || !to || from > to) {
-      fail(ru.reportHint);
+      fail(analyticsRu.reportHint);
       return;
     }
     fail('');
@@ -406,7 +407,8 @@ export function Analytics({
         if (active) set(d);
       })
       .catch((e: unknown) => {
-        if (active) fail(e instanceof Error && e.message === ru.badData ? ru.reportHint : ru.connectionError);
+        if (active)
+          fail(e instanceof Error && e.message === ru.badData ? analyticsRu.reportHint : ru.connectionError);
       });
     return () => {
       active = false;
@@ -441,7 +443,11 @@ export function Analytics({
   return (
     <div className="reports">
       <section className="sheet report-controls">
-        <select aria-label={ru.reportMode} value={mode} onChange={(e) => choose(e.target.value as typeof mode)}>
+        <select
+          aria-label={analyticsRu.reportMode}
+          value={mode}
+          onChange={(e) => choose(e.target.value as typeof mode)}
+        >
           {Object.entries(ru.reports).map(([v, n]) => (
             <option key={v} value={v}>
               {n}
@@ -492,7 +498,7 @@ export function Analytics({
                   );
                 })}
               </div>
-              <small>{ru.reportAverages}</small>
+              <small>{analyticsRu.reportAverages}</small>
               <Bars report={report} plan={false} drill={drill} />
             </>
           )}
@@ -503,11 +509,11 @@ export function Analytics({
               <Bars report={report} plan drill={drill} />
               <section className="sheet">
                 <select
-                  aria-label={ru.reportAll}
+                  aria-label={analyticsRu.reportAll}
                   value={filter}
                   onChange={(e) => limit(e.target.value as typeof filter)}
                 >
-                  {Object.entries(ru.reportFilters).map(([k, v]) => (
+                  {Object.entries(analyticsRu.reportFilters).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
@@ -527,18 +533,18 @@ export function Analytics({
           {(mode === 'capital' || mode === 'forecast') && (
             <Trend key={mode} forecast={mode === 'forecast'} points={report.timeline} go={go} />
           )}
-          {mode === 'capital' && <Ring label={ru.reportAssets} items={buckets(false)} drill={drill} />}
+          {mode === 'capital' && <Ring label={analyticsRu.reportAssets} items={buckets(false)} drill={drill} />}
           {mode === 'forecast' && <Goal data={data} />}
           {mode === 'credit' && (
             <>
-              <Ring label={ru.reportDebt} items={buckets(true)} drill={drill} />
+              <Ring label={analyticsRu.reportDebt} items={buckets(true)} drill={drill} />
               <section className="sheet">
-                <h3>{ru.reportUse}</h3>
+                <h3>{analyticsRu.reportUse}</h3>
                 {assets
                   .filter((a) => a.base === 'CREDIT')
                   .map((a) => (
                     <button key={a.id} className="plain" onClick={() => drill(a.name, related(a))}>
-                      {a.name} · {rubles(a.balance)} · {ru.reportLimit} {rubles(a.limit)}
+                      {a.name} · {rubles(a.balance)} · {analyticsRu.reportLimit} {rubles(a.limit)}
                       <progress value={Math.max(0, -Number(a.balance))} max={Number(a.limit) || 1} />
                     </button>
                   ))}

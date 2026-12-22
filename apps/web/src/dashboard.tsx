@@ -13,6 +13,7 @@ import { navRu } from './navigation.ru';
 import { useNavigation } from './navigation-context';
 import { HomeActions, details, type Entry } from './journal';
 import { ru } from './ru';
+import { dashboardRu } from './dashboard-ru';
 import type { Data } from './workspace';
 import './dashboard.css';
 import { HorizonPicker } from './date-picker';
@@ -22,22 +23,22 @@ const names = {
   free: ru.flags.free,
   room: ru.spendable,
   net: ru.flags.net,
-  gap: ru.homeNext,
+  gap: dashboardRu.homeNext,
   savings: ru.flags.savings,
   debt: ru.calMetrics.debt,
-  limit: ru.homeLimit,
-  end: ru.homeEnd,
-  chart: ru.closingChart,
-  attention: ru.attention,
-  next: ru.upcoming,
+  limit: dashboardRu.homeLimit,
+  end: dashboardRu.homeEnd,
+  chart: dashboardRu.closingChart,
+  attention: dashboardRu.attention,
+  next: dashboardRu.upcoming,
 };
 type Key = keyof typeof names;
 const previousOrder = Object.keys(names) as Key[];
 const keys: Key[] = ['room', 'gap', 'attention', 'next', 'free', 'end', 'chart', 'net', 'savings', 'debt', 'limit'];
 type Settings = {
-  theme: keyof typeof ru.themes;
-  density: keyof typeof ru.densityOptions;
-  start: keyof typeof ru.homeSections;
+  theme: keyof typeof dashboardRu.themes;
+  density: keyof typeof dashboardRu.densityOptions;
+  start: keyof typeof dashboardRu.homeSections;
   order: Key[];
   hidden: Key[];
   wide: Key[];
@@ -246,7 +247,7 @@ export function Dashboard({
     cards.sort((a, b) => Number(priority.includes(b)) - Number(priority.includes(a)));
   const links = sectionKeys.filter(visible);
   const shortcuts = scope.length > 0 && links.length > 0 && (
-    <section aria-label={ru.homeLinks} className="daily-actions home-links">
+    <section aria-label={dashboardRu.homeLinks} className="daily-actions home-links">
       {links.map((key) => {
         const item = targets[key] ?? scope[0]!;
         return (
@@ -324,7 +325,7 @@ export function Dashboard({
     free: rubles(data.summary.free),
     room: room && rubles(room.own),
     net: rubles(data.summary.net),
-    gap: gap ? amount(-BigInt(gap.freeLow)) : days.length ? ru.homeNoGap : undefined,
+    gap: gap ? amount(-BigInt(gap.freeLow)) : days.length ? dashboardRu.homeNoGap : undefined,
     savings: rubles(data.summary.savings),
     debt: total('debt'),
     limit: total('limit'),
@@ -355,7 +356,7 @@ export function Dashboard({
       : entry.date < date
         ? ru.overdueOp
         : entry.date === date && entry.kind === 'INCOME'
-          ? ru.homePending
+          ? dashboardRu.homePending
           : '';
     if (warning)
       notify(
@@ -411,10 +412,10 @@ export function Dashboard({
             open('search');
           }}
         >
-          ⌕ {ru.homeSearch}
+          ⌕ {dashboardRu.homeSearch}
         </button>
         <button className="plain" onClick={() => open('settings')}>
-          ⚙ {ru.widgets}
+          ⚙ {dashboardRu.widgets}
         </button>
       </div>
       {error && <p role="alert">{ru.connectionError}</p>}
@@ -452,9 +453,9 @@ export function Dashboard({
               ) : k === 'attention' ? (
                 <>
                   <h3>
-                    {ru.attention} · {alerts.length}
+                    {dashboardRu.attention} · {alerts.length}
                   </h3>
-                  {!alerts.length && <small>{ru.homeAll}</small>}
+                  {!alerts.length && <small>{dashboardRu.homeAll}</small>}
                   {alerts.slice(0, more ? undefined : 4).map((n) => (
                     <div className="notice" key={n.id}>
                       <button className="plain" onClick={n.action}>
@@ -463,8 +464,8 @@ export function Dashboard({
                       </button>
                       <button
                         className="plain"
-                        title={ru.later}
-                        aria-label={ru.later}
+                        title={dashboardRu.later}
+                        aria-label={dashboardRu.later}
                         onClick={() =>
                           patch({
                             later: {
@@ -480,15 +481,15 @@ export function Dashboard({
                   ))}
                   {!more && alerts.length > 4 && (
                     <button className="plain" onClick={() => expand(true)}>
-                      {ru.homeMore}
+                      {dashboardRu.homeMore}
                     </button>
                   )}
                 </>
               ) : k === 'next' ? (
                 <>
-                  <h3>{ru.upcoming}</h3>
+                  <h3>{dashboardRu.upcoming}</h3>
                   {!pending.some((r) => r.date >= date && r.date <= through('next')) && (
-                    <small>{ru.noUpcoming}</small>
+                    <small>{dashboardRu.noUpcoming}</small>
                   )}
                   {pending
                     .filter((r) => r.date >= date && r.date <= through('next'))
@@ -516,7 +517,7 @@ export function Dashboard({
                   <strong>{values[k] ?? '…'}</strong>
                   <small>
                     {['room', 'gap', 'end'].includes(k)
-                      ? ru.homeUntil + ' ' + formatDay(through(k))
+                      ? dashboardRu.homeUntil + ' ' + formatDay(through(k))
                       : formatDay(date)}
                   </small>
                 </button>
@@ -532,12 +533,12 @@ export function Dashboard({
         <Dialog close={() => open(undefined)}>
           {modal === 'settings' ? (
             <>
-              <h2>{ru.widgets}</h2>
+              <h2>{dashboardRu.widgets}</h2>
               {(
                 [
-                  ['theme', ru.homeTheme, ru.themes],
-                  ['density', ru.homeDensity, ru.densityOptions],
-                  ['start', ru.homeStart, ru.homeSections],
+                  ['theme', dashboardRu.homeTheme, dashboardRu.themes],
+                  ['density', dashboardRu.homeDensity, dashboardRu.densityOptions],
+                  ['start', dashboardRu.homeStart, dashboardRu.homeSections],
                 ] as const
               ).map(([field, label, choices]) => (
                 <label key={field}>
@@ -552,7 +553,7 @@ export function Dashboard({
                 </label>
               ))}
               <fieldset>
-                <legend>{ru.sectionDisplay}</legend>
+                <legend>{dashboardRu.sectionDisplay}</legend>
                 {sectionKeys.map((key) => (
                   <label key={key}>
                     {sections[key]}
@@ -564,7 +565,7 @@ export function Dashboard({
                         })
                       }
                     >
-                      {Object.entries(ru.displayModes).map(([v, label]) => (
+                      {Object.entries(dashboardRu.displayModes).map(([v, label]) => (
                         <option key={v} value={v}>
                           {label}
                         </option>
@@ -601,7 +602,7 @@ export function Dashboard({
                   </button>
                   <button
                     className="plain"
-                    aria-label={s.wide.includes(key) ? ru.homeNarrow : ru.homeExpand}
+                    aria-label={s.wide.includes(key) ? dashboardRu.homeNarrow : dashboardRu.homeExpand}
                     aria-pressed={s.wide.includes(key)}
                     onClick={() => patch({ wide: toggle(s.wide, key) })}
                   >
@@ -624,19 +625,19 @@ export function Dashboard({
                   patchPreferences({ cardLimits: false });
                 }}
               >
-                {ru.homeReset}
+                {dashboardRu.homeReset}
               </button>
               <button onClick={() => open(undefined)}>{ru.close}</button>
             </>
           ) : modal === 'search' ? (
             <>
-              <h2>{ru.homeSearch}</h2>
+              <h2>{dashboardRu.homeSearch}</h2>
               <input
                 autoFocus
                 type="search"
-                aria-label={ru.homeSearch}
+                aria-label={dashboardRu.homeSearch}
                 value={query}
-                placeholder={ru.homeSearchHint}
+                placeholder={dashboardRu.homeSearchHint}
                 onChange={(e) => search(e.target.value)}
               />
               {ru.forecast.toLowerCase().includes(term) && (
@@ -663,7 +664,7 @@ export function Dashboard({
                 !found.length &&
                 term &&
                 !ru.analytics.toLowerCase().includes(term) &&
-                !ru.forecast.toLowerCase().includes(term) && <p>{ru.homeNoResults}</p>}
+                !ru.forecast.toLowerCase().includes(term) && <p>{dashboardRu.homeNoResults}</p>}
             </>
           ) : (
             <>

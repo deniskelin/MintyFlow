@@ -114,7 +114,7 @@ export function Navigation({
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  const toggleLabel = collapsed ? ru.expandMenu : ru.collapseMenu;
+  const toggleLabel = collapsed ? navRu.expandMenu : navRu.collapseMenu;
   const writable = !portfolio.archived && portfolio.role !== 'VIEWER';
   const available = (key: Link) =>
     key === 'newLoan' || key === 'newAccount'

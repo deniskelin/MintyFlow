@@ -5,7 +5,6 @@ import { offlineRuntimeMeta } from './offline';
 import { formatDateTime, today } from './timezone';
 import type { Portfolio } from './workspace';
 import { summarizeCards, cardAvailability } from './card-summary';
-import { ru } from './ru';
 import './card-limits.css';
 
 const label = (date: string) => date.split('-').reverse().join('.');
@@ -62,7 +61,7 @@ function Limit({
       </span>
       {usage.next && (
         <small>
-          {ru.drawNext} {label(usage.next)}
+          {text.drawNext} {label(usage.next)}
         </small>
       )}
     </div>
@@ -81,8 +80,8 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
   if (!usage)
     return (
       <p>
-        {ru.drawFree} · {rubles(report.usage.free)} · {ru.drawUsed} · {rubles(report.usage.used)}
-        {report.usage.next && ' · ' + ru.drawNext + ' ' + label(report.usage.next)}
+        {text.drawFree} · {rubles(report.usage.free)} · {text.drawUsed} · {rubles(report.usage.used)}
+        {report.usage.next && ' · ' + text.drawNext + ' ' + label(report.usage.next)}
       </p>
     );
   const paid = paidUsage(policy, usage.fee);
@@ -91,7 +90,7 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
       {rule && usage.interest && (
         <div>
           <Limit title={titles.interest} cap={rule.cap} usage={usage.interest} available={row.interest} />
-          <small>{row.interest === null ? text.check : ru.drawGraceHint}</small>
+          <small>{row.interest === null ? text.check : text.drawGraceHint}</small>
         </div>
       )}
       {policy.applies.length > 0 && (

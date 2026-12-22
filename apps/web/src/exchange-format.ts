@@ -1,11 +1,12 @@
 import { ru } from './ru';
+import { operationsRu } from './operations-ru';
 import type { Portfolio } from './workspace';
 import { kopecks, rubles } from './finance';
 import { workbook } from './workbook';
 
-export const fields = Object.keys(ru.fileColumns) as (keyof typeof ru.fileColumns)[];
+export const fields = Object.keys(operationsRu.fileColumns) as (keyof typeof operationsRu.fileColumns)[];
 export type Mapping = Partial<Record<(typeof fields)[number], number>>;
-export type Separator = keyof typeof ru.fileSeparators;
+export type Separator = keyof typeof operationsRu.fileSeparators;
 const separators = { semi: ';', comma: ',', tab: '\t' };
 export function csv(bytes: ArrayBuffer, separator: Separator) {
   let s: string;
@@ -58,9 +59,9 @@ export function guess(header: string[]) {
   fields.forEach((key) => {
     const i = header.findIndex(
       (v) =>
-        normalize(v) === normalize(ru.fileColumns[key]) ||
+        normalize(v) === normalize(operationsRu.fileColumns[key]) ||
         normalize(v) === key ||
-        (key === 'amount' && normalize(v) === normalize(ru.fileAmount)),
+        (key === 'amount' && normalize(v) === normalize(operationsRu.fileAmount)),
     );
     if (i >= 0) result[key] = i;
   });
@@ -145,7 +146,7 @@ export function parseRow(
     const status = normalize(get(key));
     const done = !status
       ? actual
-      : [normalize(ru.performed), normalize(ru.fileActual), 'true'].includes(status)
+      : [normalize(ru.performed), normalize(operationsRu.fileActual), 'true'].includes(status)
         ? true
         : [normalize(ru.plannedStatus), 'false'].includes(status)
           ? false
@@ -184,7 +185,9 @@ export function parseRow(
       row: { date, kind, amount: String(n < 0n ? -n : n), name, accountId, categoryId, tags, comment, done },
     };
   } catch {
-    return { error: ru.fileError + ' «' + ru.fileColumns[key] + '» · ' + get(key).slice(0, 70) };
+    return {
+      error: operationsRu.fileError + ' «' + operationsRu.fileColumns[key] + '» · ' + get(key).slice(0, 70),
+    };
   }
 }
 import type { ExportRow } from './contracts';
@@ -194,7 +197,10 @@ function quote(value: string, index: number) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 export function saveFile(rows: RecordRow[], format: string, period: string) {
-  const header = [...fields.map((k) => (k === 'amount' ? ru.fileAmount : ru.fileColumns[k])), ru.opPortfolio];
+  const header = [
+    ...fields.map((k) => (k === 'amount' ? operationsRu.fileAmount : operationsRu.fileColumns[k])),
+    operationsRu.opPortfolio,
+  ];
   const table = [
     header,
     ...rows.map((r) => [

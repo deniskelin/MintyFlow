@@ -3,14 +3,15 @@ import { APP_BUILD, APP_VERSION } from './build-info';
 import { useInstall } from './install';
 import { readOfflineStatus, type OfflineStatus } from './offline';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import { checkHealth, currentAppMode, formatLatency, type AppMode, type HealthCheck } from './system-info';
 import { formatDateTime } from './timezone';
 
 type CopyState = 'idle' | 'done' | 'error';
 
 function modeLabel(mode: AppMode) {
-  if (mode === 'telegram') return ru.appModeTelegram;
-  return mode === 'pwa' ? ru.appModePwa : ru.appModeBrowser;
+  if (mode === 'telegram') return settingsRu.appModeTelegram;
+  return mode === 'pwa' ? settingsRu.appModePwa : settingsRu.appModeBrowser;
 }
 
 export function AppInfo({ timezone }: { timezone: string }) {
@@ -50,55 +51,63 @@ export function AppInfo({ timezone }: { timezone: string }) {
 
   const busy = health.status === 'checking';
   const online = health.status === 'online';
-  const overall = busy ? ru.checking : online ? ru.online : ru.offline;
+  const overall = busy ? ru.checking : online ? settingsRu.online : settingsRu.offline;
   const serverVersion = health.serverVersion;
   const knownServerVersion = serverVersion ?? health.lastKnownVersion;
   const staleServer = !busy && health.status === 'api-down' && !serverVersion;
   const serverVersionText = knownServerVersion
-    ? `${knownServerVersion}${staleServer ? ` (${ru.appLastKnown})` : ''}`
+    ? `${knownServerVersion}${staleServer ? ` (${settingsRu.appLastKnown})` : ''}`
     : busy
       ? '…'
-      : ru.unknown;
+      : settingsRu.unknown;
   const headlineVersion = knownServerVersion ?? APP_VERSION;
   const updateMismatch = !busy && !!serverVersion && serverVersion !== APP_VERSION;
 
   const apiState = busy
     ? '…'
     : health.status === 'api-down'
-      ? ru.down
-      : ru.ready + (health.latencyMs !== undefined ? ` · ${formatLatency(health.latencyMs)}` : '');
+      ? settingsRu.down
+      : settingsRu.ready + (health.latencyMs !== undefined ? ` · ${formatLatency(health.latencyMs)}` : '');
   const services = [
-    { label: ru.client, state: ru.ready, error: false },
-    { label: ru.api, state: apiState, error: health.status === 'api-down' },
+    { label: settingsRu.client, state: settingsRu.ready, error: false },
+    { label: settingsRu.api, state: apiState, error: health.status === 'api-down' },
     {
-      label: ru.database,
-      state: busy ? '…' : online ? ru.ready : health.status === 'db-down' ? ru.down : ru.unknown,
+      label: settingsRu.database,
+      state: busy
+        ? '…'
+        : online
+          ? settingsRu.ready
+          : health.status === 'db-down'
+            ? settingsRu.down
+            : settingsRu.unknown,
       error: health.status === 'db-down',
     },
   ];
 
-  const offlineLabel = !offline ? '…' : offline.enabled ? ru.appOfflineOn : ru.appOfflineOff;
+  const offlineLabel = !offline ? '…' : offline.enabled ? settingsRu.appOfflineOn : settingsRu.appOfflineOff;
   const detailRows: { label: string; value: string }[] = [
-    { label: ru.appMode, value: modeLabel(mode) },
-    { label: ru.appOfflineMode, value: offlineLabel },
+    { label: settingsRu.appMode, value: modeLabel(mode) },
+    { label: settingsRu.appOfflineMode, value: offlineLabel },
   ];
   if (offline?.enabled) {
     detailRows.push({
       label: ru.offlineLastSync,
-      value: offline.lastSyncAt ? formatDateTime(new Date(offline.lastSyncAt), { timeZone: timezone }) : ru.unknown,
+      value: offline.lastSyncAt
+        ? formatDateTime(new Date(offline.lastSyncAt), { timeZone: timezone })
+        : settingsRu.unknown,
     });
     if (offline.pendingOutbox > 0) {
-      detailRows.push({ label: ru.appQueue, value: String(offline.pendingOutbox) });
+      detailRows.push({ label: settingsRu.appQueue, value: String(offline.pendingOutbox) });
     }
   }
   detailRows.push(
-    { label: ru.timezone, value: timezone },
-    { label: ru.appBuild, value: APP_BUILD },
+    { label: settingsRu.timezone, value: timezone },
+    { label: settingsRu.appBuild, value: APP_BUILD },
     {
-      label: ru.appLastCheck,
+      label: settingsRu.appLastCheck,
       value: health.checkedAt ? formatDateTime(new Date(health.checkedAt), { timeZone: timezone }) : '…',
     },
-    { label: ru.appBrowser, value: typeof navigator === 'undefined' ? '' : navigator.userAgent },
+    { label: settingsRu.appBrowser, value: typeof navigator === 'undefined' ? '' : navigator.userAgent },
   );
 
   async function copyDetails() {
@@ -109,9 +118,9 @@ export function AppInfo({ timezone }: { timezone: string }) {
     }
     const report = [
       'MintyFlow',
-      `${ru.api}: ${serverVersionText}`,
-      `${ru.client}: ${APP_VERSION}`,
-      `${ru.heading}: ${overall}`,
+      `${settingsRu.api}: ${serverVersionText}`,
+      `${settingsRu.client}: ${APP_VERSION}`,
+      `${settingsRu.heading}: ${overall}`,
       ...services.map((service) => `${service.label}: ${service.state}`),
       ...detailRows.map((row) => `${row.label}: ${row.value}`),
     ].join('\n');
@@ -133,20 +142,22 @@ export function AppInfo({ timezone }: { timezone: string }) {
           </p>
         </div>
         <p className="app-versions">
-          {ru.api} {serverVersionText} · {ru.client} {APP_VERSION}
+          {settingsRu.api} {serverVersionText} · {settingsRu.client} {APP_VERSION}
         </p>
         {updateMismatch && serverVersion && (
           <div className="app-update" role="alert">
-            <p>{ru.appUpdateMismatch.replace('{client}', APP_VERSION).replace('{server}', serverVersion)}</p>
+            <p>
+              {settingsRu.appUpdateMismatch.replace('{client}', APP_VERSION).replace('{server}', serverVersion)}
+            </p>
             <button className="secondary" type="button" onClick={() => window.location.reload()}>
-              {ru.appUpdate}
+              {settingsRu.appUpdate}
             </button>
           </div>
         )}
       </section>
       {install}
       <section className="services">
-        <h2>{ru.heading}</h2>
+        <h2>{settingsRu.heading}</h2>
         <dl>
           {services.map((service) => (
             <div key={service.label}>
@@ -167,7 +178,7 @@ export function AppInfo({ timezone }: { timezone: string }) {
           {ru.retry}
         </button>
         <details className="app-details">
-          <summary>{ru.appDetails}</summary>
+          <summary>{settingsRu.appDetails}</summary>
           <dl>
             {detailRows.map((row) => (
               <div key={row.label}>
@@ -177,16 +188,16 @@ export function AppInfo({ timezone }: { timezone: string }) {
             ))}
           </dl>
           <button className="secondary app-copy" type="button" onClick={() => void copyDetails()}>
-            {ru.appCopy}
+            {settingsRu.appCopy}
           </button>
           {copy === 'done' && (
             <p className="success app-copy-status" role="status">
-              {ru.appCopied}
+              {settingsRu.appCopied}
             </p>
           )}
           {copy === 'error' && (
             <p className="error app-copy-status" role="alert">
-              {ru.appCopyError}
+              {settingsRu.appCopyError}
             </p>
           )}
         </details>

@@ -16,6 +16,7 @@ import {
 } from './contracts';
 import { Journal } from './journal/Journal';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import './admin.css';
 
 export { Journal };
@@ -67,7 +68,7 @@ function shortId(value: string) {
   return value.slice(0, 8);
 }
 
-const botStateEntries = Object.entries(ru.auditUi.botStates);
+const botStateEntries = Object.entries(settingsRu.auditUi.botStates);
 const botStates = Object.fromEntries(botStateEntries);
 
 function Copy({ value, label }: { value: string; label?: string | undefined }) {
@@ -448,7 +449,7 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
                     <dt>{ru.adminPanel.telegram}</dt>
                     <dd>
                       {user.telegram
-                        ? `${user.telegram.username ? '@' + user.telegram.username : user.telegram.telegramId} · ${ru.auditUi.botStates[user.telegram.botState]}`
+                        ? `${user.telegram.username ? '@' + user.telegram.username : user.telegram.telegramId} · ${settingsRu.auditUi.botStates[user.telegram.botState]}`
                         : ru.adminPanel.unlinked}
                     </dd>
                   </div>
@@ -601,7 +602,7 @@ function AdminUser({
         ? 'Telegram ' + telegram.telegramId
         : ru.telegramAccount);
   const self = user.id === currentUserId;
-  const portfolioStatus = (status: AdminPortfolioStatus) => ru.auditUi.portfolioStatuses[status];
+  const portfolioStatus = (status: AdminPortfolioStatus) => settingsRu.auditUi.portfolioStatuses[status];
 
   return (
     <section className="admin-panel">
@@ -713,7 +714,7 @@ function AdminUser({
                   </div>
                 )}
                 <div>
-                  <dt>{ru.telegramEnabled}</dt>
+                  <dt>{settingsRu.telegramEnabled}</dt>
                   <dd>
                     {user.telegramNotificationsEnabled
                       ? ru.adminPanel.notificationsEnabled

@@ -5,10 +5,11 @@ import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { formatMonthTitle } from './period';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { today } from './timezone';
 import './envelopes.css';
 
-const text = ru.envelopes;
+const text = accountsRu.envelopes;
 
 function errorMessage(error: unknown, fallback: string) {
   if (error instanceof TypeError) return ru.connectionError;

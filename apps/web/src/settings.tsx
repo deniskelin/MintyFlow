@@ -7,6 +7,7 @@ import { AppInfo } from './app-info';
 import { DangerZone } from './danger-zone';
 import { Devices } from './devices';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import { Security } from './security';
 import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
@@ -51,7 +52,7 @@ function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => 
         );
       }
       await parseResponse(response, timezoneResponseSchema);
-      setMessage(ru.timezoneSaved);
+      setMessage(settingsRu.timezoneSaved);
       await onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : ru.connectionError);
@@ -62,10 +63,10 @@ function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => 
   return (
     <form className="timezone-form" onSubmit={submit}>
       <label>
-        {ru.timezone}
+        {settingsRu.timezone}
         <TimezoneSelect value={timezone} />
       </label>
-      <small className="tg-hint">{ru.timezoneHint}</small>
+      <small className="tg-hint">{settingsRu.timezoneHint}</small>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -77,7 +78,7 @@ function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => 
         </p>
       )}
       <button className="secondary" disabled={busy}>
-        {busy ? ru.wait : ru.timezoneSave}
+        {busy ? ru.wait : settingsRu.timezoneSave}
       </button>
     </form>
   );
@@ -104,7 +105,7 @@ function AccountSection({
 }) {
   return (
     <section className="security settings-account">
-      <h1>{ru.settingsAccount}</h1>
+      <h1>{settingsRu.settingsAccount}</h1>
       <p className="email">{user.email ?? ru.telegramAccount}</p>
       <TimezoneForm timezone={user.timezone} onSaved={refresh} />
       {error && (
@@ -114,12 +115,12 @@ function AccountSection({
       )}
       {!user.email && (
         <button className="secondary key-login" onClick={onCredentials}>
-          {ru.telegramAddCredentials}
+          {settingsRu.telegramAddCredentials}
         </button>
       )}
       {trust && (
         <button data-end-session disabled={busy} onClick={onLock}>
-          {ru.lock}
+          {settingsRu.lock}
         </button>
       )}
       <button data-end-session className="plain" disabled={busy} onClick={onLogout}>
@@ -167,13 +168,13 @@ export function Settings({
   }, [user.isAdmin, section]);
 
   const sections: { key: Section; label: string }[] = [
-    { key: 'account', label: ru.settingsAccount },
+    { key: 'account', label: settingsRu.settingsAccount },
     { key: 'security', label: ru.security },
-    { key: 'devices', label: ru.devices },
-    { key: 'telegram', label: ru.telegram },
-    { key: 'app', label: ru.settingsApp },
-    ...(user.isAdmin ? [{ key: 'admin' as const, label: ru.settingsAdmin }] : []),
-    { key: 'danger', label: ru.dangerZone },
+    { key: 'devices', label: settingsRu.devices },
+    { key: 'telegram', label: settingsRu.telegram },
+    { key: 'app', label: settingsRu.settingsApp },
+    ...(user.isAdmin ? [{ key: 'admin' as const, label: settingsRu.settingsAdmin }] : []),
+    { key: 'danger', label: settingsRu.dangerZone },
   ];
 
   function back() {
@@ -186,8 +187,8 @@ export function Settings({
     content = (
       <section className="security">
         <CredentialsForm
-          title={ru.telegramCredentialsTitle}
-          hint={ru.telegramCredentialsHint}
+          title={settingsRu.telegramCredentialsTitle}
+          hint={settingsRu.telegramCredentialsHint}
           onSaved={async () => {
             await refresh();
             setCredentials(false);
@@ -214,8 +215,8 @@ export function Settings({
   } else if (section === 'devices') {
     content = (
       <section className="security settings-devices">
-        <h1>{ru.devices}</h1>
-        <p className="tg-hint">{ru.devicesSectionHint}</p>
+        <h1>{settingsRu.devices}</h1>
+        <p className="tg-hint">{settingsRu.devicesSectionHint}</p>
         <Devices
           userId={user.id}
           onForgetCurrent={forgetCurrent}
@@ -236,9 +237,9 @@ export function Settings({
   } else if (section === 'app') {
     content = (
       <section className="security settings-app">
-        <h1>{ru.settingsApp}</h1>
+        <h1>{settingsRu.settingsApp}</h1>
         <button className="secondary" onClick={onIntro}>
-          {ru.intro.title}
+          {settingsRu.intro.title}
         </button>
         <AppInfo timezone={user.timezone} />
       </section>
@@ -254,7 +255,7 @@ export function Settings({
       <div className="settings-top">
         <h1>{ru.settingsTitle}</h1>
         <button className="secondary settings-close" onClick={onClose}>
-          {ru.settingsBackToWorkspace}
+          {settingsRu.settingsBackToWorkspace}
         </button>
       </div>
       <div className="settings-shell" data-section={section ?? 'none'}>
@@ -276,7 +277,7 @@ export function Settings({
         <div className="settings-content">
           {section !== null && !['security', 'telegram'].includes(section) && (
             <button type="button" className="plain settings-back" onClick={back}>
-              {ru.settingsSectionsBack}
+              {settingsRu.settingsSectionsBack}
             </button>
           )}
           {content}

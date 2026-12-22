@@ -8,6 +8,7 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import type { Portfolio } from './workspace';
 
 const DebtStrategies = lazy(() => import('./debt-strategies'));
@@ -44,7 +45,7 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
         return (
           <article key={loan.id}>
             <strong>
-              {loan.name} · {issued ? ru.lent : ru.owe} ·{' '}
+              {loan.name} · {issued ? accountsRu.lent : accountsRu.owe} ·{' '}
               {rubles(String(issued ? BigInt(loan.balance) : -BigInt(loan.balance)))}
             </strong>
             {!issued && <LoanPlan {...props} loan={loan} />}
@@ -52,17 +53,17 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
             {issued &&
               plans.map((plan) => (
                 <p key={plan.id} role="status">
-                  {ru.loanDate} · {plan.date.split('-').reverse().join('.')} · {rubles(plan.outstanding)}
+                  {accountsRu.loanDate} · {plan.date.split('-').reverse().join('.')} · {rubles(plan.outstanding)}
                 </p>
               ))}
             {editable &&
               (plans.length ? (
-                <small>{ru.loanCancelPlan}</small>
+                <small>{accountsRu.loanCancelPlan}</small>
               ) : (
                 <div className="line">
                   {(['loanDue', 'loanReturn', 'loanWriteOff'] as const).map((action) => (
                     <button type="button" className="secondary" key={action} onClick={() => edit({ loan, action })}>
-                      {ru[action]}
+                      {accountsRu[action]}
                     </button>
                   ))}
                 </div>
@@ -100,7 +101,7 @@ function LoanDialog({
           date,
           balance: '0',
           expected: loan.balance,
-          comment: ru.loanWriteOff,
+          comment: accountsRu.loanWriteOff,
         });
       } else {
         const amount = kopecks(data.amount ?? '');
@@ -128,19 +129,19 @@ function LoanDialog({
       }}
     >
       <form className="operation-form" onSubmit={submit}>
-        <h2>{ru[action]}</h2>
+        <h2>{accountsRu[action]}</h2>
         <strong>
           {loan.name} · {rubles(loan.balance)}
         </strong>
         {action === 'loanWriteOff' ? (
           <p>
-            {ru.loanWriteOffHint} {date.split('-').reverse().join('.')}
+            {accountsRu.loanWriteOffHint} {date.split('-').reverse().join('.')}
           </p>
         ) : (
           <>
-            {destinations.length === 0 && <p role="alert">{ru.loanNoAccount}</p>}
+            {destinations.length === 0 && <p role="alert">{accountsRu.loanNoAccount}</p>}
             <label>
-              {ru.loanBank}
+              {accountsRu.loanBank}
               <select name="to" required>
                 {destinations.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -154,14 +155,20 @@ function LoanDialog({
               <MoneyInput name="amount" required defaultValue={rubles(loan.balance, false)} />
             </label>
             <label>
-              {ru.loanDate}
-              <DatePicker name="date" min={loan.opening} required defaultValue={date} ariaLabel={ru.loanDate} />
+              {accountsRu.loanDate}
+              <DatePicker
+                name="date"
+                min={loan.opening}
+                required
+                defaultValue={date}
+                ariaLabel={accountsRu.loanDate}
+              />
             </label>
-            {action === 'loanDue' && <small>{ru.loanReminder}</small>}
+            {action === 'loanDue' && <small>{accountsRu.loanReminder}</small>}
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>{ru[action]}</button>
+        <button disabled={busy}>{accountsRu[action]}</button>
       </form>
     </Dialog>
   );

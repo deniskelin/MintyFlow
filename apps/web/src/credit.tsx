@@ -12,6 +12,8 @@ import { CardTemplates } from './card-templates';
 import { availableCredit } from './card-summary';
 import { AlertFields, BalanceSpend, Bank, Costs, Warnings } from './bank';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
+import { cardRu } from './card-ru';
 import type { Portfolio } from './workspace';
 import './credit.css';
 import { DatePicker } from './date-picker';
@@ -162,17 +164,17 @@ function Settings({ card, report, item, close, reload }: CardProps) {
       {manual.map((b, i) => (
         <div key={i} className="credit-pair">
           <label>
-            {ru.creditDue}
+            {accountsRu.creditDue}
             <DatePicker
               required
               name={'due' + i}
               value={b.due}
               onChange={(next) => edit(manual.map((m, j) => (j === i ? { ...m, due: next } : m)))}
-              ariaLabel={ru.creditDue}
+              ariaLabel={accountsRu.creditDue}
             />
           </label>
           <label>
-            {ru.creditAmount}
+            {accountsRu.creditAmount}
             <MoneyInput
               name={'bill' + i}
               required
@@ -181,7 +183,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
             />
           </label>
           <label>
-            {ru.cardMinimum}
+            {accountsRu.cardMinimum}
             <MoneyInput
               name={'min' + i}
               value={b.minimum ?? ''}
@@ -191,7 +193,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           <button
             className="plain"
             type="button"
-            aria-label={ru.deleteBill}
+            aria-label={accountsRu.deleteBill}
             onClick={() => edit(manual.filter((_, j) => j !== i))}
           >
             ×
@@ -199,7 +201,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         </div>
       ))}
       <button type="button" className="secondary" onClick={() => edit([...manual, { due: '', amount: '0' }])}>
-        {ru.addBill}
+        {accountsRu.addBill}
       </button>
     </>
   );
@@ -208,19 +210,19 @@ function Settings({ card, report, item, close, reload }: CardProps) {
       <form className="operation-form credit-form" onSubmit={submit}>
         <h2>{card.name}</h2>
         <label>
-          {ru.creditStart}
+          {accountsRu.creditStart}
           <DatePicker
             name="start"
             min={card.opening}
             defaultValue={t?.start ?? card.opening}
             required
-            ariaLabel={ru.creditStart}
+            ariaLabel={accountsRu.creditStart}
           />
         </label>
         <label>
-          {ru.graceMode}
+          {accountsRu.graceMode}
           <select name="mode" value={mode} onChange={(e) => set(e.target.value as Policy['mode'])}>
-            {options(ru.creditModes)}
+            {options(accountsRu.creditModes)}
           </select>
         </label>
         {mode === 'MANUAL' ? (
@@ -229,14 +231,14 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           <>
             {mode === 'CYCLE' && (
               <label>
-                {ru.creditPeriod}
+                {accountsRu.creditPeriod}
                 <input type="number" name="cycle" min="1" max="366" required defaultValue={t?.cycle ?? 30} />
               </label>
             )}
             {mode === 'CALENDAR' && (
               <>
                 <label>
-                  {ru.creditClosingDay}
+                  {accountsRu.creditClosingDay}
                   <input
                     type="number"
                     name="closingDay"
@@ -247,7 +249,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                   />
                 </label>
                 <label>
-                  {ru.creditPaymentDay}
+                  {accountsRu.creditPaymentDay}
                   <input
                     type="number"
                     name="paymentDay"
@@ -261,7 +263,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
             )}
             {mode !== 'CALENDAR' && (
               <label>
-                {ru.graceLength}
+                {accountsRu.graceLength}
                 <input type="number" name="grace" min="1" max="730" required defaultValue={t?.grace ?? 50} />
               </label>
             )}
@@ -276,18 +278,18 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 {title}
               </label>
             ))}
-            <FormSection title={ru.manualObligations}>{manualRows}</FormSection>
+            <FormSection title={accountsRu.manualObligations}>{manualRows}</FormSection>
           </>
         )}
         <label>
-          {ru.creditPayment}
+          {accountsRu.creditPayment}
           <select name="planning" value={planning} onChange={(e) => plan(e.target.value as Policy['planning'])}>
-            {options(ru.creditPlans)}
+            {options(accountsRu.creditPlans)}
           </select>
         </label>
         {planning !== 'ONLY' && (
           <label>
-            {ru.creditSource}
+            {accountsRu.creditSource}
             <select name="source" required defaultValue={t?.source ?? ''}>
               <option value="">{ru.noAccount}</option>
               {sources.map((a) => (
@@ -299,37 +301,37 @@ function Settings({ card, report, item, close, reload }: CardProps) {
           </label>
         )}
         <label>
-          {ru.creditStrategy}
+          {accountsRu.creditStrategy}
           <select name="strategy" value={strategy} onChange={(e) => choose(e.target.value as Policy['strategy'])}>
-            {options(ru.creditStrategies)}
+            {options(accountsRu.creditStrategies)}
           </select>
         </label>
         {strategy === 'PERCENT' && (
-          <Money name="percent" title={ru.cardPercent} value={String(t?.percent ?? 10000)} />
+          <Money name="percent" title={accountsRu.cardPercent} value={String(t?.percent ?? 10000)} />
         )}
-        {strategy === 'FIXED' && <Money name="fixed" title={ru.cardFixed} value={t?.fixed} />}
-        <Money name="rate" title={ru.cardRate} value={String(t?.rate ?? 500)} />
-        <Money name="minimum" title={ru.cardMinimum} value={t?.minimum} />
-        <Money name="minimumCap" title={ru.cardRateCap} value={String(t?.minimumCap ?? 0)} />
-        <Money name="minimumStep" title={ru.cardRoundStep} value={t?.minimumStep} />
+        {strategy === 'FIXED' && <Money name="fixed" title={accountsRu.cardFixed} value={t?.fixed} />}
+        <Money name="rate" title={accountsRu.cardRate} value={String(t?.rate ?? 500)} />
+        <Money name="minimum" title={accountsRu.cardMinimum} value={t?.minimum} />
+        <Money name="minimumCap" title={accountsRu.cardRateCap} value={String(t?.minimumCap ?? 0)} />
+        <Money name="minimumStep" title={accountsRu.cardRoundStep} value={t?.minimumStep} />
         <label>
-          {ru.creditLeadDays}
+          {accountsRu.creditLeadDays}
           <input type="number" name="leadDays" min="0" max="730" defaultValue={t?.leadDays ?? 0} />
         </label>
         <label>
-          {ru.paymentDue}
-          <DatePicker name="paymentDue" defaultValue={t?.paymentDue} clearable ariaLabel={ru.paymentDue} />
+          {accountsRu.paymentDue}
+          <DatePicker name="paymentDue" defaultValue={t?.paymentDue} clearable ariaLabel={accountsRu.paymentDue} />
         </label>
-        <Money name="annual" title={ru.annualRate} value={String(t?.annual ?? 0)} />
+        <Money name="annual" title={accountsRu.annualRate} value={String(t?.annual ?? 0)} />
         <label>
-          {ru.interestCorrection}
+          {accountsRu.interestCorrection}
           <MoneyInput name="interest" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
         </label>
-        <small>{ru.interestHint}</small>
+        <small>{accountsRu.interestHint}</small>
         <AlertFields policy={t} />
-        <FormSection title={ru.drawLimits}>
-          <Money title={ru.drawCap} name="cap" value={t?.cap} />
-          <Money title={ru.drawPaidCap} name="paidCap" value={t?.paidCap} />
+        <FormSection title={accountsRu.drawLimits}>
+          <Money title={accountsRu.drawCap} name="cap" value={t?.cap} />
+          <Money title={accountsRu.drawPaidCap} name="paidCap" value={t?.paidCap} />
           {['WITHDRAW', 'TRANSFER'].map((k) => (
             <label key={k} className="credit-check">
               <input
@@ -342,48 +344,48 @@ function Settings({ card, report, item, close, reload }: CardProps) {
             </label>
           ))}
           <label>
-            {ru.drawPeriod}
+            {accountsRu.drawPeriod}
             <select
               name="period"
               value={feePeriod}
               onChange={(e) => chooseFeePeriod(e.target.value as Policy['period'])}
             >
-              {options(ru.drawPeriods)}
+              {options(accountsRu.drawPeriods)}
             </select>
           </label>
           {feePeriod === 'MONTH_DAY' && (
             <label>
-              {ru.drawMonthDay}
+              {accountsRu.drawMonthDay}
               <input name="monthDay" type="number" min="1" max="31" required defaultValue={t?.monthDay ?? 1} />
             </label>
           )}
           <label>
-            {ru.drawDays}
+            {accountsRu.drawDays}
             <input name="days" type="number" min="1" defaultValue={t?.days ?? 30} />
           </label>
           <label>
-            {ru.drawReset}
-            <DatePicker name="reset" defaultValue={t?.reset} clearable ariaLabel={ru.drawReset} />
+            {accountsRu.drawReset}
+            <DatePicker name="reset" defaultValue={t?.reset} clearable ariaLabel={accountsRu.drawReset} />
           </label>
           <label>
-            {ru.drawBasis}
+            {accountsRu.drawBasis}
             <select name="basis" defaultValue={t?.basis}>
-              {options(ru.drawBases)}
+              {options(accountsRu.drawBases)}
             </select>
           </label>
-          <Money title={ru.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
-          <Money name="low" title={ru.drawLow} value={t?.low} />
-          <Money name="high" title={ru.drawHigh} value={t?.high} />
+          <Money title={accountsRu.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
+          <Money name="low" title={accountsRu.drawLow} value={t?.low} />
+          <Money name="high" title={accountsRu.drawHigh} value={t?.high} />
         </FormSection>
-        <FormSection title={ru.recurringDrawTitle}>
+        <FormSection title={accountsRu.recurringDrawTitle}>
           <label className="credit-check">
             <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} />
-            {ru.recurringDrawEnable}
+            {accountsRu.recurringDrawEnable}
           </label>
           {recurring && (
             <>
               <label>
-                {ru.recurringDrawDestination}
+                {accountsRu.recurringDrawDestination}
                 <select name="recurringDestination" required defaultValue={t?.recurringDraw?.destination ?? ''}>
                   <option value="">{ru.noAccount}</option>
                   {sources.map((a) => (
@@ -394,7 +396,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 </select>
               </label>
               <label>
-                {ru.recurringDrawDay}
+                {accountsRu.recurringDrawDay}
                 <input
                   type="number"
                   name="recurringDay"
@@ -404,21 +406,21 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                   defaultValue={t?.recurringDraw?.day ?? t?.monthDay ?? 18}
                 />
               </label>
-              <small>{ru.recurringDrawHint}</small>
+              <small>{accountsRu.recurringDrawHint}</small>
             </>
           )}
         </FormSection>
-        <FormSection title={ru.interestLimit}>
+        <FormSection title={accountsRu.interestLimit}>
           <label>
-            {ru.interestLimitMode}
+            {accountsRu.interestLimitMode}
             <select value={interestMode} onChange={(e) => chooseLimit(e.target.value)}>
-              {options(ru.interestLimits)}
+              {options(accountsRu.interestLimits)}
             </select>
           </label>
-          <small>{ru.interestLimitHint}</small>
+          <small>{accountsRu.interestLimitHint}</small>
           {interestMode === 'CUSTOM' && (
             <>
-              <Money name="interestCap" title={ru.interestCap} value={independent?.cap} />
+              <Money name="interestCap" title={accountsRu.interestCap} value={independent?.cap} />
               {(['WITHDRAW', 'TRANSFER'] as const).map((k) => (
                 <label key={k} className="credit-check">
                   <input
@@ -431,18 +433,18 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 </label>
               ))}
               <label>
-                {ru.drawPeriod}
+                {accountsRu.drawPeriod}
                 <select
                   name="interestPeriod"
                   value={interestPeriod}
                   onChange={(e) => chooseInterestPeriod(e.target.value as Policy['period'])}
                 >
-                  {options(ru.drawPeriods)}
+                  {options(accountsRu.drawPeriods)}
                 </select>
               </label>
               {interestPeriod === 'MONTH_DAY' && (
                 <label>
-                  {ru.drawMonthDay}
+                  {accountsRu.drawMonthDay}
                   <input
                     name="interestMonthDay"
                     type="number"
@@ -454,17 +456,17 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 </label>
               )}
               <label>
-                {ru.creditStart}
+                {accountsRu.creditStart}
                 <DatePicker
                   name="interestStart"
                   required
                   min={card.opening}
                   defaultValue={independent?.start ?? t?.start ?? card.opening}
-                  ariaLabel={ru.creditStart}
+                  ariaLabel={accountsRu.creditStart}
                 />
               </label>
               <label>
-                {ru.drawDays}
+                {accountsRu.drawDays}
                 <input
                   name="interestDays"
                   type="number"
@@ -474,7 +476,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 />
               </label>
               <label>
-                {ru.creditPeriod}
+                {accountsRu.creditPeriod}
                 <input
                   name="interestCycle"
                   type="number"
@@ -484,24 +486,24 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                 />
               </label>
               <label>
-                {ru.drawReset}
+                {accountsRu.drawReset}
                 <DatePicker
                   name="interestReset"
                   defaultValue={independent?.reset}
                   clearable
-                  ariaLabel={ru.drawReset}
+                  ariaLabel={accountsRu.drawReset}
                 />
               </label>
             </>
           )}
         </FormSection>
         {!!report?.payments.length && (
-          <FormSection title={ru.distribution}>
+          <FormSection title={accountsRu.distribution}>
             {report.payments.map((p) => (
               <label key={p.group}>
                 {label(p.date)} · {rubles(p.amount)}
                 <select name={'target-' + p.group} defaultValue={t?.targets[p.group] ?? ''}>
-                  <option value="">{ru.byDeadline}</option>
+                  <option value="">{accountsRu.byDeadline}</option>
                   {report.bills.map((b) => (
                     <option value={b.due} key={b.due}>
                       {label(b.due)}
@@ -570,20 +572,20 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
       <WithdrawalLimits card={card} report={report} />
       {report.draws.map((d) => (
         <div key={d.group + d.date} className="plan-info">
-          {ru.drawTitle} · {label(d.date)} · {rubles(d.value)}
+          {accountsRu.drawTitle} · {label(d.date)} · {rubles(d.value)}
           <br />
-          {ru.drawPrice} · {rubles(d.fee)}
+          {accountsRu.drawPrice} · {rubles(d.fee)}
           {d.blocked && (
             <p role="alert">
-              {ru.drawBlocked}
-              {t.alerts?.includes('BLOCK') && '. ' + ru.drawConditionHint}
+              {accountsRu.drawBlocked}
+              {t.alerts?.includes('BLOCK') && '. ' + accountsRu.drawConditionHint}
             </p>
           )}
         </div>
       ))}
       {!!links.length && !item.archived && item.role !== 'VIEWER' && (
         <button className="secondary" onClick={() => select(links[0]!.group)}>
-          {ru.drawLink}
+          {accountsRu.drawLink}
         </button>
       )}
       {group && (
@@ -596,9 +598,9 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
               void save(new FormData(e.currentTarget));
             }}
           >
-            <h2>{ru.drawTitle}</h2>
+            <h2>{accountsRu.drawTitle}</h2>
             <label>
-              {ru.drawPayment}
+              {accountsRu.drawPayment}
               <select value={group} onChange={(e) => select(e.target.value)}>
                 {links.map((p) => (
                   <option key={p.group} value={p.group}>
@@ -608,7 +610,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
               </select>
             </label>
             <label>
-              {ru.drawTarget}
+              {accountsRu.drawTarget}
               <select name="destination" required defaultValue={current?.destination ?? t.source ?? ''}>
                 {item.accounts
                   .filter(
@@ -628,17 +630,17 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
               </select>
             </label>
             <label>
-              {ru.drawWhen}
+              {accountsRu.drawWhen}
               <input type="number" name="offset" min="0" max="730" defaultValue={current?.offset ?? 7} />
             </label>
             <label>
-              {ru.drawFixed}
-              <DatePicker name="date" defaultValue={current?.date} clearable ariaLabel={ru.drawFixed} />
+              {accountsRu.drawFixed}
+              <DatePicker name="date" defaultValue={current?.date} clearable ariaLabel={accountsRu.drawFixed} />
             </label>
             <label>
-              {ru.drawRule}
+              {accountsRu.drawRule}
               <select name="kind" value={kind} onChange={(e) => set(e.target.value as Draw['kind'])}>
-                {Object.entries(ru.drawTypes).map(([key, title]) =>
+                {Object.entries(accountsRu.drawTypes).map(([key, title]) =>
                   key === 'PAYMENT' && current?.kind !== 'PAYMENT' ? null : (
                     <option
                       key={key}
@@ -654,33 +656,33 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
                 )}
               </select>
             </label>
-            {defaultDrawKind(t) !== 'BOTH' && <small>{ru.drawUnknownLimits}</small>}
-            {(kind === 'BOTH' || kind === 'INTEREST_FREE') && <small>{ru.drawGraceHint}</small>}
+            {defaultDrawKind(t) !== 'BOTH' && <small>{accountsRu.drawUnknownLimits}</small>}
+            {(kind === 'BOTH' || kind === 'INTEREST_FREE') && <small>{cardRu.drawGraceHint}</small>}
             {['PERCENT', 'FIXED'].includes(kind) && (
               <Money
                 name="value"
-                title={kind === 'PERCENT' ? ru.drawPercent : ru.opAmount}
+                title={kind === 'PERCENT' ? accountsRu.drawPercent : ru.opAmount}
                 value={current?.value}
               />
             )}
             <label>
-              {ru.drawCheck}
+              {accountsRu.drawCheck}
               <select value={condition} onChange={(e) => choose(e.target.value as Draw['condition'])}>
-                {options(ru.drawChecks)}
+                {options(accountsRu.drawChecks)}
               </select>
             </label>
             {condition === 'AMOUNT' && (
-              <Money name="threshold" title={ru.drawThreshold} value={current?.threshold} />
+              <Money name="threshold" title={accountsRu.drawThreshold} value={current?.threshold} />
             )}
             <label className="credit-check">
               <input type="checkbox" name="applyFee" defaultChecked={current?.applyFee ?? true} />
-              {ru.drawFee}
+              {accountsRu.drawFee}
             </label>
             {error && <p role="alert">{error}</p>}
             <button disabled={busy}>{ru.save}</button>
             {current && (
               <button className="plain" type="button" disabled={busy} onClick={() => save()}>
-                {ru.drawUnlink}
+                {accountsRu.drawUnlink}
               </button>
             )}
           </form>
@@ -728,22 +730,22 @@ export function CreditCards(props: Props) {
   }
   return (
     <section className="sheet cards">
-      <h2>{loans.length ? ru.debtsTitle : ru.cardsTitle}</h2>
+      <h2>{loans.length ? accountsRu.debtsTitle : accountsRu.cardsTitle}</h2>
       <ManualLoans item={item} date={date} loans={loans} reload={reload} />
       {cards.length > 0 && (
         <>
-          {loans.length > 0 && <h3>{ru.cardsTitle}</h3>}
+          {loans.length > 0 && <h3>{accountsRu.cardsTitle}</h3>}
           <div className="card-stats">
             <span>
-              {ru.cardDebt}
+              {accountsRu.cardDebt}
               <strong>{money(total)}</strong>
             </span>
             <span>
-              {ru.cardAvailable}
+              {accountsRu.cardAvailable}
               <strong>{money(available)}</strong>
             </span>
             <span>
-              {ru.cardNext}
+              {accountsRu.cardNext}
               <strong>{money(next)}</strong>
             </span>
           </div>
@@ -760,13 +762,13 @@ export function CreditCards(props: Props) {
                   {editable && (
                     <FormSection actions>
                       <button className="secondary" onClick={() => select(card.id)}>
-                        {ru.creditSettings}
+                        {accountsRu.creditSettings}
                       </button>
                     </FormSection>
                   )}
                 </div>
                 <small>
-                  {ru.cardUsage} ·{' '}
+                  {accountsRu.cardUsage} ·{' '}
                   {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
                   {rubles(card.limit)}
                 </small>
@@ -790,7 +792,7 @@ export function CreditCards(props: Props) {
                     <Costs reports={[report]} date={date} />
                   </>
                 )}
-                {report && !open?.length && <p>{ru.cardNoBills}</p>}
+                {report && !open?.length && <p>{accountsRu.cardNoBills}</p>}
               </article>
             );
           })}

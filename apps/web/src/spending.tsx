@@ -3,6 +3,7 @@ import { today } from './accounts';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './spending.css';
@@ -129,19 +130,19 @@ export function Spending({
       {failed ? (
         <p role="alert">{ru.connectionError}</p>
       ) : !valid ? (
-        <p>{mode === 'SALARY' ? (options.length ? ru.nextIncome : ru.noSalary) : ru.pickHorizon}</p>
+        <p>{mode === 'SALARY' ? (options.length ? ru.nextIncome : ru.noSalary) : calendarRu.pickHorizon}</p>
       ) : !result ? (
         <p>{ru.calculating}</p>
       ) : (
         <>
           <div className="room-values">
             <div>
-              <small>{ru.spendOwn}</small>
+              <small>{calendarRu.spendOwn}</small>
               <strong>{rubles(result.own)}</strong>
             </div>
             {result.withCredit !== null && (
               <div>
-                <small>{ru.spendCredit}</small>
+                <small>{calendarRu.spendCredit}</small>
                 <strong>{rubles(result.withCredit)}</strong>
               </div>
             )}
@@ -156,19 +157,19 @@ export function Spending({
           >
             {ru.intradayLow} {rubles(result.low)} · {label(result.lowDate)}
           </small>
-          {result.withCredit !== null && <small>{ru.alternative}</small>}
+          {result.withCredit !== null && <small>{calendarRu.alternative}</small>}
         </>
       )}
       {overdue.length > 0 && (
         <details>
           <summary>
-            {ru.overdueList} ({overdue.length})
+            {calendarRu.overdueList} ({overdue.length})
           </summary>
           {overdue.map((r) => (
             <button key={r.id} className="plain" onClick={() => open(r)}>
               {title(r)} · {rubles(r.delta)}
               <small>
-                {label(r.date)} · {r.included ? ru.inForecast : ru.excludedOp}
+                {label(r.date)} · {r.included ? calendarRu.inForecast : ru.excludedOp}
               </small>
             </button>
           ))}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { compact, shift, type Day } from './calendar';
 import { rubles } from './finance';
 import { ru } from './ru';
+import { dashboardRu } from './dashboard-ru';
 import { HorizonPicker } from './date-picker';
 
 const dayLabel = (date: string) =>
@@ -43,7 +44,7 @@ export function ClosingChart({
   ];
   return (
     <details className="cal-box cal-chart closing-chart" open>
-      <summary>{ru.closingChart}</summary>
+      <summary>{dashboardRu.closingChart}</summary>
       <div className="cal-line">
         <button className="plain" onClick={() => select(current.date)}>
           {caption.map((part) => (
@@ -104,7 +105,7 @@ export function ClosingChart({
           min="0"
           max={last}
           value={period.indexOf(current)}
-          aria-label={ru.calDays}
+          aria-label={dashboardRu.calDays}
           aria-valuetext={caption.join(' · ')}
           onChange={(e) => choose(period[Number(e.target.value)]!.date)}
           onPointerMove={(e) => {
@@ -120,7 +121,7 @@ export function ClosingChart({
           <small key={i}>{dayLabel(period[i]!.date)}</small>
         ))}
       </div>
-      <small>{ru.chartKey}</small>
+      <small>{dashboardRu.chartKey}</small>
     </details>
   );
 }

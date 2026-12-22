@@ -4,7 +4,6 @@ import type { Account, CreditReport } from '@mintyflow/contracts';
 import type { Portfolio } from './workspace';
 import { TransferForm } from './transfer';
 import { rubles } from './finance';
-import { ru } from './ru';
 import { today } from './timezone';
 import { availableCredit } from './card-summary';
 
@@ -56,7 +55,7 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
             {minimumDone && due > 0n && (
               <p role="alert">
                 {text.minimumDoneGraceLost}
-                {BigInt(report.interest) > 0n ? ` · ${ru.interestEstimate} ${rubles(report.interest)}` : ''}
+                {BigInt(report.interest) > 0n ? ` · ${text.interestEstimate} ${rubles(report.interest)}` : ''}
               </p>
             )}
             {!minimumDone && BigInt(bill.paid) > 0n && <p>{text.minimumPending}</p>}
@@ -66,15 +65,15 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
             <details>
               <summary>{text.plan}</summary>
               <p>
-                {ru.cardPaid} · {rubles(bill.paid)}
+                {text.cardPaid} · {rubles(bill.paid)}
                 <br />
-                {ru.cardCovered} · {rubles(bill.covered)}
+                {text.cardCovered} · {rubles(bill.covered)}
                 <br />
-                {policy.planning === 'AUTO' ? ru.cardAuto : ru.cardRemaining} · {rubles(bill.remaining)}
+                {policy.planning === 'AUTO' ? text.cardAuto : text.cardRemaining} · {rubles(bill.remaining)}
               </p>
               {editable && policy.planning === 'OFFER' && bill.remaining !== '0' && (
                 <button disabled={busy} onClick={() => offer(card, { due: bill.due, amount: bill.remaining })}>
-                  {ru.cardOffer}
+                  {text.cardOffer}
                 </button>
               )}
             </details>

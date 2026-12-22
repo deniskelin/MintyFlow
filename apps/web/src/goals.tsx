@@ -5,10 +5,11 @@ import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { today } from './timezone';
 import './goals.css';
 
-const text = ru.goals;
+const text = accountsRu.goals;
 
 function dayLabel(date: string) {
   return new Date(date + 'T12:00:00').toLocaleDateString('ru-RU', {

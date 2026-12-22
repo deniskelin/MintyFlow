@@ -5,10 +5,11 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
 import './scenarios.css';
 
-const text = ru.scenarios;
+const text = calendarRu.scenarios;
 type Horizon = '12' | '24' | '36';
 type AddChange = Extract<ScenarioChange, { type: 'ADD' }>;
 type Overlay = { action: 'EDIT' | 'CANCEL'; amount: string; date: string; name?: string };
@@ -84,7 +85,7 @@ function Comparison({ data }: { data: ScenarioCompare }) {
   return (
     <div className="scenario-compare">
       <section>
-        <h3>{ru.scenarios.changes}</h3>
+        <h3>{calendarRu.scenarios.changes}</h3>
         <div className="scenario-changes">
           <div className="scenario-change">
             <div>

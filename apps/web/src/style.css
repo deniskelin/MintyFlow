@@ -6,54 +6,7 @@ body {
   background: var(--background);
   color: var(--text);
   font: var(--text-base)/1.5 var(--font-ui);
-  display: grid;
-  place-items: center;
   min-height: 100dvh;
-  padding: 24px 0;
-}
-main {
-  display: grid;
-  grid-template-columns: 44% 56%;
-  width: min(870px, 94vw);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--panel-radius);
-  box-shadow: 0 16px 52px #0547350c;
-  overflow: hidden;
-}
-header {
-  position: relative;
-  padding: 40px;
-  min-height: 490px;
-  color: white;
-  background: var(--balance-background);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -1px;
-}
-.product {
-  font-size: 36px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -1px;
-  margin-top: 56px;
-  max-width: 7em;
-}
-.forecast {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-}
-.panel {
-  padding: 42px clamp(28px, 5vw, 56px);
-  align-self: center;
-  min-width: 0;
 }
 h1 {
   margin: 0;
@@ -78,10 +31,10 @@ input,
 button {
   border-radius: var(--control-radius);
   font: inherit;
-  width: 100%;
-  min-height: 46px;
 }
 input {
+  width: 100%;
+  min-height: 44px;
   font-size: 16px;
   padding: 8px 12px;
   background: var(--surface);
@@ -100,11 +53,13 @@ footer {
   margin-top: 6px;
 }
 button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  border: none;
   background: var(--action);
   color: var(--action-text);
-  margin-top: 24px;
-  padding: 10px;
-  border: none;
   font-weight: 600;
   cursor: pointer;
 }
@@ -114,9 +69,6 @@ button:hover {
 button:disabled {
   opacity: 0.6;
   cursor: wait;
-}
-.password {
-  position: relative;
 }
 .timezone-form {
   margin: 14px 0;
@@ -128,24 +80,6 @@ button:disabled {
 }
 .timezone-form button {
   margin-top: 12px;
-}
-.password input {
-  padding-right: 48px;
-}
-.reveal {
-  position: absolute;
-  right: 0;
-  top: 0;
-  margin: 0;
-  width: 46px;
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-  background: transparent;
-}
-.reveal:hover {
-  background: transparent;
-  color: var(--accent);
 }
 .email {
   overflow-wrap: anywhere;
@@ -308,23 +242,6 @@ dd {
 }
 .success {
   color: var(--accent);
-}
-@media (max-width: 740px) {
-  main {
-    grid-template-columns: 1fr;
-    width: min(430px, 92vw);
-  }
-  header {
-    min-height: 0;
-    padding: 20px 24px;
-  }
-  .product,
-  .forecast {
-    display: none;
-  }
-  .panel {
-    padding: 28px 24px;
-  }
 }
 
 .visually-hidden {

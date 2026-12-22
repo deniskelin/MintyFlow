@@ -19,7 +19,7 @@ main:has(.workspace) {
   border-radius: 0;
   box-shadow: none;
 }
-main:has(.workspace) > header {
+main:has(.workspace) > .auth-header {
   display: none;
 }
 .panel:has(.workspace) {
@@ -98,6 +98,7 @@ dialog {
   display: grid;
   grid-template-columns: 12px 1fr;
   gap: 0 10px;
+  width: 100%;
   text-align: left;
   align-items: center;
   color: var(--text);
@@ -124,7 +125,7 @@ dialog {
 }
 .summary {
   padding: 24px;
-  color: white;
+  color: var(--on-balance);
   background: var(--balance-background);
   margin-bottom: var(--tile-gap);
 }
@@ -153,6 +154,7 @@ dialog {
   height: 18px;
 }
 .layout aside > button {
+  width: 100%;
   min-height: 40px;
   margin: 6px 0 0;
   font-size: 14px;
@@ -386,6 +388,9 @@ select {
 .account-row small {
   font-weight: 400;
   margin: 3px 0;
+}
+button.account-row {
+  width: 100%;
 }
 .account-row strong {
   font-variant-numeric: tabular-nums;

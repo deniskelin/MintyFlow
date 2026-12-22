@@ -71,6 +71,7 @@
 .workspace-nav > button {
   display: flex;
   align-items: center;
+  width: 100%;
   text-align: left;
   gap: 12px;
   min-height: 42px;
@@ -170,6 +171,7 @@
 .ledger .ledger-row {
   display: grid;
   grid-template-columns: 12% minmax(0, 2fr) 16% 17% 17%;
+  width: 100%;
   gap: 8px;
   align-items: center;
   border-top: 1px solid var(--border);

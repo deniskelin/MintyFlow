@@ -185,11 +185,11 @@
   margin-top: 16px;
 }
 .danger-button {
-  background: var(--danger);
+  background: var(--danger-solid);
   color: #fff;
 }
 .danger-button:hover {
-  background: color-mix(in srgb, var(--danger) 82%, black);
+  background: color-mix(in srgb, var(--danger-solid) 82%, black);
 }
 .danger-button:disabled {
   cursor: not-allowed;

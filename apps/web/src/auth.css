@@ -1,0 +1,97 @@
+/* Стили экранов входа и блокировки вне рабочего пространства. */
+body:not(:has(.workspace)) {
+  display: grid;
+  place-items: center;
+  padding: 24px 0;
+}
+:where(main:not(:has(.workspace))) {
+  display: grid;
+  grid-template-columns: 44% 56%;
+  width: min(870px, 94vw);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  box-shadow: 0 16px 52px #0547350c;
+  overflow: hidden;
+}
+.auth-header {
+  position: relative;
+  padding: 40px;
+  min-height: 490px;
+  color: var(--on-balance);
+  background: var(--balance-background);
+}
+.auth-header .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.auth-header .product {
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -1px;
+  margin-top: 56px;
+  max-width: 7em;
+}
+.auth-header .forecast {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+}
+:where(main:not(:has(.workspace))) > .panel {
+  padding: 42px clamp(28px, 5vw, 56px);
+  align-self: center;
+  min-width: 0;
+}
+:where(main:not(:has(.workspace))) input {
+  min-height: 46px;
+}
+:where(main:not(:has(.workspace))) button {
+  width: 100%;
+  margin-top: 24px;
+  padding: 10px;
+  min-height: 46px;
+}
+:where(main:not(:has(.workspace))) .password {
+  position: relative;
+}
+:where(main:not(:has(.workspace))) .password input {
+  padding-right: 48px;
+}
+:where(main:not(:has(.workspace))) .reveal {
+  position: absolute;
+  right: 0;
+  top: 0;
+  margin: 0;
+  width: 46px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  background: transparent;
+}
+:where(main:not(:has(.workspace))) .reveal:hover {
+  background: transparent;
+  color: var(--accent);
+}
+@media (max-width: 740px) {
+  :where(main:not(:has(.workspace))) {
+    grid-template-columns: 1fr;
+    width: min(430px, 92vw);
+  }
+  .auth-header {
+    min-height: 0;
+    padding: 20px 24px;
+  }
+  .auth-header .product,
+  .auth-header .forecast {
+    display: none;
+  }
+  :where(main:not(:has(.workspace))) > .panel {
+    padding: 28px 24px;
+  }
+}

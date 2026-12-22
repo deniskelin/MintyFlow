@@ -333,3 +333,46 @@ test('interest-only payment keeps unpaid principal and remaining charges in fore
     assert.ok(row.parts.some((p) => p.kind === 'TRANSFER_IN'));
   }
 });
+
+test('repeated reads keep deterministic row and part order for equal at and position', () => {
+  const leg = (kind, accountId, amount, id) => ({
+    id,
+    portfolioId: 'p1',
+    kind,
+    group: 'g-tied',
+    transfer: 'REPAY',
+    name: '',
+    comment: '',
+    categoryId: null,
+    accountId,
+    planned: '2026-12-13',
+    due: '2026-12-13',
+    amount: String(amount),
+    position: '4',
+    closed: true,
+    payments: [{ accountId, date: '2026-12-13', amount: String(amount), batch: 'b' }],
+    splits: [],
+  });
+  const tied = [
+    leg('FEE', 'card', 155000, 'fee-leg'),
+    leg('TRANSFER_IN', 'cash', 2000000, 'in-leg'),
+    leg('TRANSFER_OUT', 'card', 2000000, 'out-leg'),
+  ];
+  const first = balanceView(types, '2026-12-13', tied, '2026-12-13');
+  const second = balanceView(types, '2026-12-13', [...tied].reverse(), '2026-12-13');
+  assert.deepEqual(second, first);
+  assert.deepEqual(
+    first.rows.find((row) => row.group === 'g-tied').parts.map((part) => part.kind),
+    ['TRANSFER_IN', 'TRANSFER_OUT', 'FEE'],
+  );
+  const tieA = { ...food, id: 'tie-a', position: '8', due: '2026-12-13', planned: '2026-12-13' };
+  const tieB = { ...food, id: 'tie-b', position: '8', due: '2026-12-13', planned: '2026-12-13' };
+  assert.deepEqual(
+    balanceView(types, '2026-12-13', [tieB, tieA], '2026-12-13'),
+    balanceView(types, '2026-12-13', [tieA, tieB], '2026-12-13'),
+  );
+  assert.deepEqual(
+    forecastReport(types, [...tied].reverse(), '2026-12-01', 1, '2026-12-13', 'free'),
+    forecastReport(types, tied, '2026-12-01', 1, '2026-12-13', 'free'),
+  );
+});

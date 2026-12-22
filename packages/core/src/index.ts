@@ -65,6 +65,10 @@ export const operationKinds = [
   'ADJUST_DOWN',
 ] as const;
 export type OperationKind = (typeof operationKinds)[number];
+
+function kindRank(kind: string) {
+  return operationKinds.indexOf(kind as OperationKind);
+}
 export type Operation = {
   id: OperationId;
   position: bigint;
@@ -167,7 +171,19 @@ export function ledger<T extends LedgerAccount>(
       delta: signed(op.kind, p.amount),
     }));
   });
-  events.sort((a, b) => a.at.localeCompare(b.at) || Number(a.position - b.position));
+  events.sort(
+    (a, b) =>
+      a.at.localeCompare(b.at) ||
+      Number(a.position > b.position) - Number(a.position < b.position) ||
+      kindRank(a.kind) - kindRank(b.kind) ||
+      (a.group ?? '').localeCompare(b.group ?? '') ||
+      (a.batch ?? '').localeCompare(b.batch ?? '') ||
+      Number(a.actual) - Number(b.actual) ||
+      (a.accountId ?? '').localeCompare(b.accountId ?? '') ||
+      a.id.localeCompare(b.id) ||
+      a.date.localeCompare(b.date) ||
+      Number(a.delta > b.delta) - Number(a.delta < b.delta),
+  );
   let unassigned = ZERO;
   const grouped = new Map<string, typeof events>();
   for (const [index, event] of events.entries()) {

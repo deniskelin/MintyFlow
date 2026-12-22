@@ -2,7 +2,7 @@
 
 ## Устройство репозитория
 
-Команда использует pnpm Workspaces и Turborepo. Целевая структура соответствует [архитектуре](architecture.md) и [плану развёртывания](deployment.md).
+Команда использует pnpm Workspaces и Turborepo. Целевая структура соответствует [архитектуре](../architecture/architecture.md) и [плану развёртывания](deployment.md).
 
 | Путь                                                                       | Ответственность                                                            |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -10,18 +10,22 @@
 | `apps/api`                                                                 | NestJS, доступ к данным, авторизация и Prisma                              |
 | `packages/core`                                                            | Финансовые правила и расчёты без зависимостей от интерфейса, NestJS и базы |
 | `packages/contracts`                                                       | Типы и схемы обмена данными через API                                      |
-| `packages/ui`                                                              | Компоненты [утверждённого интерфейса](interface.md)                        |
+| `packages/ui`                                                              | Компоненты [утверждённого интерфейса](../features/interface.md)                        |
 | `packages/config`                                                          | Общие настройки инструментов разработки                                    |
 | `infrastructure/caddy`, `infrastructure/postgres`, `infrastructure/backup` | Прокси, база и резервное копирование                                       |
 | `docs`                                                                     | Описание продукта, архитектура и решения                                   |
 | `.github/workflows`                                                        | Проверки и выпуск релизов                                                  |
 
-В корне располагаются `compose.yaml`, `compose.dev.yaml`, `mise.toml`, `.env.example`, `pnpm-workspace.yaml`, `AGENTS.md` и `README.md`. Соглашения о типах, контрактах API и проверках типов описаны в [спецификации типобезопасности](type-safety.md).
+Базовый `compose.yaml` всегда указывайте первым. В [infrastructure/compose](../../infrastructure/compose/) находятся общая конфигурация сборки, режимы разработки, тестов, E2E и восстановления. Путь контекста сборки в `compose.build.yaml` отсчитывается от файла, подключённого через `extends`.
+
+Файлы `compose.https.yaml`, `compose.external.yaml` и `compose.images.yaml` остаются рядом с `compose.yaml`. Команда `mise run update` из уже установленных версий после переключения тега повторно открывает их по имени из корня. Перенос этих трёх файлов потребует совместимого перехода для старых установок.
+
+Соглашения о типах, контрактах API и проверках типов описаны в [спецификации типобезопасности](../architecture/type-safety.md).
 
 ## От требования до релиза
 
 1. Описать согласованное требование в GitHub Issues и определить критерии приёмки.
-2. Разбить его на подзадачи, указать зависимости и связать с [этапами разработки](roadmap.md).
+2. Разбить его на подзадачи, указать зависимости и связать с [этапами разработки](../roadmap.md).
 3. Создать от актуального `main` отдельную git worktree с веткой `<харнесс>/<название-задачи>`, где префикс соответствует харнессу или агенту (`opencode/`, `codex/`, `claude/`), либо `feature/`, если харнесс не определён. Сначала обновите базу: `git fetch origin main`; удобная команда — `mise run worktree -- opencode/<задача>`, она создаёт `.worktrees/<задача>` с веткой от свежего `origin/main` (при запуске из связанной worktree — в `.worktrees` внешней рабочей области, без вложенности). Вручную: `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Существующие ветки `codex/*` сохраняют своё имя. Каждая фича или задача выполняется в своей worktree, чтобы несколько агентов могли работать параллельно, не затрагивая основную рабочую копию и worktree других задач. Каталог `.worktrees/` игнорируется Git; worktree можно размещать и вне репозитория. Подготовить изменения и тесты. После слияния Pull Request удалить временную worktree и ветку.
 4. Открыть Pull Request со ссылкой на задачу. Провести ревью и дождаться успешных проверок перед объединением с `main`.
 5. Для выпуска использовать версию по Semantic Versioning и Git-тег. Автоматически формировать журнал изменений и GitHub Release.
@@ -30,9 +34,9 @@
 
 ## Проверки Pull Request
 
-Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) запускается для Pull Request и вызывается из workflow выпуска для проверки точного коммита релиза; пуш в `main` сам по себе проверки не запускает. Основной workflow пропускает PR, в которых меняются только Markdown, файлы в `docs/`, `version.txt` или `.release-please-manifest.json`. Исключение — `docs/design/theme.css`. Его импортирует `apps/web/src/main.tsx`, поэтому даже изменение одной темы запускает полный набор проверок, включая визуальные тесты. Перед публикацией коммит релиза проверяется заново.
+Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) запускается для Pull Request и вызывается из workflow выпуска для проверки точного коммита релиза; пуш в `main` сам по себе проверки не запускает. Основной workflow пропускает PR, в которых меняются только Markdown, файлы в `docs/`, `version.txt` или `.github/.release-please-manifest.json`. Исключение — `docs/design/theme.css`. Его импортирует `apps/web/src/main.tsx`, поэтому даже изменение одной темы запускает полный набор проверок, включая визуальные тесты. Перед публикацией коммит релиза проверяется заново.
 
-Для файлов `.mjs` в `docs/ux-audit/` и его подкаталогах отдельно запускается [лёгкая проверка UX](../.github/workflows/ux-measurements.yml). Она устанавливает зависимости и Chromium и выполняет `node --test docs/ux-audit/measure.test.mjs`. Та же команда остаётся в основной проверке приложения и релиза. В смешанном PR могут выполняться обе проверки. Для чтения репозитория достаточно права `contents: read`. Тесты не используют секреты семейной установки.
+Для файлов `.mjs` в `docs/ux-audit/` и его подкаталогах отдельно запускается [лёгкая проверка UX](../../.github/workflows/ux-measurements.yml). Она устанавливает зависимости и Chromium и выполняет `node --test docs/ux-audit/measure.test.mjs`. Та же команда остаётся в основной проверке приложения и релиза. В смешанном PR могут выполняться обе проверки. Для чтения репозитория достаточно права `contents: read`. Тесты не используют секреты семейной установки.
 
 ### Минуты GitHub Actions
 
@@ -44,7 +48,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 
 Не добавляйте `push` в триггеры `checks.yml` и не возвращайте `workflow_run` в `production.yml` без необходимости: короткие job-ы запускаются на каждый push и впустую занимают очередь CI.
 
-Для интеграционных API-тестов `compose.test.yaml` монтирует `apps/api/src` и `apps/api/test`: unit-тесты проверяют чистые модули (часовые пояса, конфигурацию уведомлений, разбор команд бота), а интеграционные сценарии — HTTP и PostgreSQL. В тестовом окружении `TEST_RATE_LIMIT_TOTAL=1000` снимает связь между файлами тестов, `TEST_CONFIRM_LIMIT=1000` отдельно поднимает лимит подтверждений действий (`confirm:*`) без ослабления лимита входа по email, а `TEST_TELEGRAM_TTL_MS=4000` позволяет проверить истечение ссылок; боевые значения по умолчанию (10 на ключ и 60 суммарно) не меняются. `compose.e2e.yaml` возвращает обычный срок для браузерных сценариев. Адреса API-тестов задаются `MINTYFLOW_TEST_ORIGIN` (по умолчанию `http://web:8080`) и `MINTYFLOW_INTERNAL_ORIGIN` (`http://api:3000`), поэтому те же тесты работают вне Compose.
+Для интеграционных API-тестов `infrastructure/compose/compose.test.yaml` монтирует `apps/api/src` и `apps/api/test`: unit-тесты проверяют чистые модули (часовые пояса, конфигурацию уведомлений, разбор команд бота), а интеграционные сценарии — HTTP и PostgreSQL. В тестовом окружении `TEST_RATE_LIMIT_TOTAL=1000` снимает связь между файлами тестов, `TEST_CONFIRM_LIMIT=1000` отдельно поднимает лимит подтверждений действий (`confirm:*`) без ослабления лимита входа по email, а `TEST_TELEGRAM_TTL_MS=4000` позволяет проверить истечение ссылок; боевые значения по умолчанию (10 на ключ и 60 суммарно) не меняются. `infrastructure/compose/compose.e2e.yaml` возвращает обычный срок для браузерных сценариев. Адреса API-тестов задаются `MINTYFLOW_TEST_ORIGIN` (по умолчанию `http://web:8080`) и `MINTYFLOW_INTERNAL_ORIGIN` (`http://api:3000`), поэтому те же тесты работают вне Compose.
 
 | Команда                                                                                      | Что проверяем                                                                                                                                                                   |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,7 +56,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 | `mise run check`                                                                             | Compose-конфигурации, линтеры, проверка SHA и синтаксиса GitHub Actions, тесты API и ядра, серверные сценарии, резервные копии и модульные тесты скриптов                              |
 | `mise run lint`                                                                              | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma, включая скрипты `infrastructure/checks` и `infrastructure/release`                                 |
 | `mise run worktree -- opencode/<задача>`                                                     | Fetch `origin/main` и создание worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуальной базы                                                                  |
-| `mise run worktree-cleanup -- <PR> --merge` | Squash merge с [автоматической очисткой](ops/p0-worktrees.md) для копий, созданных с `--managed`. Для уже слитого PR доступны `--dry-run` и `--apply`. |
+| `mise run worktree-cleanup -- <PR> --merge` | Squash merge с [автоматической очисткой](../ops/p0-worktrees.md) для копий, созданных с `--managed`. Для уже слитого PR доступны `--dry-run` и `--apply`. |
 | `pnpm check:fast` / `mise run check-local`                                                   | Быстрые проверки без Docker и сети: сборка и тесты ядра и контрактов, тесты веба и `storage.test.ts`, lint и typecheck                                                           |
 | `mise run api-test-local`                                                                    | Интеграционные API-тесты без Docker на временной локальной PostgreSQL 17 (нужен `initdb`/`pg_ctl` в PATH или `PG_BIN`)                                                          |
 | `mise run e2e-local`                                                                         | Браузерные E2E-сценарии без Docker на временной локальной PostgreSQL и встроенном статическом прокси                                                                             |
@@ -78,7 +82,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 
 Если Docker недоступен, обязательный минимум перед push — `pnpm check:fast` (или `mise run check-local`). Команда последовательно собирает и тестирует ядро и контракты, запускает тесты веб-клиента и `apps/api/test/storage.test.ts`, затем `pnpm lint` и `pnpm typecheck`. Она не требует Docker и сети; `prelint`/`pretypecheck` автоматически генерируют Prisma-клиент, если каталога `apps/api/src/generated/prisma` ещё нет. При расхождении маршрутов контрактов тест покажет добавленные и удалённые маршруты относительно `packages/contracts/test/routes.baseline.ts`; обновляйте baseline осознанно. Команда не заменяет полный `mise run test` и `pnpm e2e`. Для параллельных worktree `mise run test` и `mise run lint` сами выбирают уникальное имя проекта Compose; при необходимости его можно зафиксировать через `MINTYFLOW_TEST_PROJECT`. Если в shell заданы `HTTP_PROXY`/`HTTPS_PROXY`, они автоматически передаются в Docker-сборку.
 
-Полный локальный запуск API- и E2E-тестов без Docker доступен командами `mise run api-test-local` и `mise run e2e-local`. Нужны Node.js 24, pnpm, установленные зависимости (`pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec playwright install chromium` или `PLAYWRIGHT_CHANNEL=chrome`) и PostgreSQL 17 в PATH (или `PG_BIN` с каталогом `bin`). Команда создаёт временную PostgreSQL в `.local/`, применяет миграции, собирает пакеты, поднимает API и локальный статический прокси на свободных портах, прогоняет тесты и удаляет временные данные. `mise run e2e-local -- e2e/offline.spec.mjs` запускает отдельный сценарий. Эти команды повторяют тестовое окружение из `compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные и `localhost` в `APP_ORIGIN`/адресе браузера. Секреты и временные пароли не печатаются; логи временных процессов удаляются вместе с каталогом.
+Полный локальный запуск API- и E2E-тестов без Docker доступен командами `mise run api-test-local` и `mise run e2e-local`. Нужны Node.js 24, pnpm, установленные зависимости (`pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec playwright install chromium` или `PLAYWRIGHT_CHANNEL=chrome`) и PostgreSQL 17 в PATH (или `PG_BIN` с каталогом `bin`). Команда создаёт временную PostgreSQL в `.local/`, применяет миграции, собирает пакеты, поднимает API и локальный статический прокси на свободных портах, прогоняет тесты и удаляет временные данные. `mise run e2e-local -- e2e/offline.spec.mjs` запускает отдельный сценарий. Эти команды повторяют тестовое окружение из `infrastructure/compose/compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные и `localhost` в `APP_ORIGIN`/адресе браузера. Секреты и временные пароли не печатаются; логи временных процессов удаляются вместе с каталогом.
 
 Для ручного запуска против уже поднятых API и веб-прокси задайте `MINTYFLOW_TEST_ORIGIN=http://localhost:<порт>` и `MINTYFLOW_INTERNAL_ORIGIN=http://localhost:<порт API>`, а для браузерных тестов — `MINTYFLOW_E2E_EXTERNAL=1`, `MINTYFLOW_E2E_ORIGIN=http://localhost:<порт>` и `MINTYFLOW_RESET_TOKEN_COMMAND` с шаблоном `{email}` для выдачи кода сброса пароля (например, `node apps/api/dist/reset-password.js {email}`). Внешний режим не поднимает и не останавливает Compose.
 
@@ -91,7 +95,7 @@ Workflow [«Проверки MintyFlow»](../.github/workflows/checks.yml) за�
 - `apps/api/test/http.ts` — общий шов: `origin`/`internalOrigin` (переменные `MINTYFLOW_TEST_ORIGIN`/`MINTYFLOW_INTERNAL_ORIGIN`), `api(cookie, path, body)`, `post(path, body, cookie, requestOrigin)`, `json(response, schema)`, `jsonObject(response)`.
 - Схемы ответов берите из `@mintyflow/contracts` (`workspaceDataSchema`, `portfolioPresentSchema`, `grantSchema` и т. п.) и читайте ответы через `json(response, schema)`; для сырого объекта используйте `jsonObject` и явный интерфейс вместо `any`.
 - Примеры: `apps/api/test/auth.test.ts` (точка входа и общие фикстуры), `apps/api/test/sync.ts` (идемпотентные офлайн-команды), `apps/api/test/contracts.ts` (проверка контрактов и приоритета ошибок).
-- Env тестового API берите из `compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS=4000`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные. Без `TEST_RATE_LIMIT_TOTAL` файл `auth.test.ts` превышает общий лимит подтверждений (60/мин) и получает 429; `TEST_CONFIRM_LIMIT` отдельно поднимает лимит `confirm:*`, не ослабляя лимит входа по email.
+- Env тестового API берите из `infrastructure/compose/compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS=4000`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные. Без `TEST_RATE_LIMIT_TOTAL` файл `auth.test.ts` превышает общий лимит подтверждений (60/мин) и получает 429; `TEST_CONFIRM_LIMIT` отдельно поднимает лимит `confirm:*`, не ослабляя лимит входа по email.
 
 ### Полный E2E в Linux перед PR
 
@@ -112,9 +116,9 @@ Vite-конфиг клиента (`apps/web/vite.config.mjs`) читает ко�
 В `mise run test` входят два сценария `apps/api/test/loan-load.ts`. Для отдельного прогона на чистой временной базе выполните из корня репозитория
 
 ```bash
-docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml build api web migrate test
-docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/auth.test.ts -t "loan load"
-docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml down -v
+docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml build api web migrate test
+docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/auth.test.ts -t "loan load"
+docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml down -v
 ```
 
 Аннуитет на 360 месяцев и дифференцированный график на 1 200 месяцев проходят через расчёт, API и PostgreSQL. Для предпросмотра и чтения выполняется по пять серий из четырёх одновременных запросов. Из двух попыток записать одну версию успешна ровно одна. В истории должна быть одна версия, в журнале — 36 уникальных платежей.
@@ -123,29 +127,29 @@ docker compose -p mintyflow-loan-load -f compose.yaml -f compose.test.yaml down 
 
 ### Выпуск версии
 
-После изменений в `main` [Release Please](../release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние.
+После изменений в `main` [Release Please](../../.github/release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние.
 
 Release Please создаёт релизный PR только для релизных типов коммитов: `fix` даёт патч, `feat` — minor. Служебные типы `ci`, `docs`, `test`, `chore` сами по себе версию не поднимают. Если изменение CI, документации или инфраструктуры должно попасть в ближайший релиз, оформляйте заголовок PR как `fix(ci): ...`, `fix(docs): ...` или `feat(...)`: squash берёт тип из `PR_TITLE`.
 
-У PR, созданного release-please, workflow «Проверки MintyFlow» не запускается: PR меняет только `CHANGELOG.md`, `version.txt` и `.release-please-manifest.json`, которые исключены из триггера. Это не ошибка кода: ориентируйтесь на зелёные проверки исходного PR, а workflow выпуска заново запускает `verify` на коммите тега.
+У PR, созданного release-please, workflow «Проверки MintyFlow» не запускается: PR меняет только `CHANGELOG.md`, `version.txt` и `.github/.release-please-manifest.json`, которые исключены из триггера. Это не ошибка кода: ориентируйтесь на зелёные проверки исходного PR, а workflow выпуска заново запускает `verify` на коммите тега.
 
 PR сливаются squash-мержем: в настройках репозитория разрешён только `allow_squash_merge`, `squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`. Не включайте merge-коммиты и `PR_TITLE` в тело коммита: release-please разберёт заголовок PR из тела merge-коммита как ещё один Conventional Commit и продублирует запись в `CHANGELOG.md`.
 
-Перед выпуском проверьте версию, журнал и результаты CI. При несовместимых изменениях добавьте порядок перехода и возврата в раздел `CHANGELOG.md` для версии (например, в релизный PR): перед публикацией `publish.mjs` переносит этот раздел в тело GitHub Release. Если рабочая копия не на актуальном `main` или отстаёт от `origin/main`, читайте чек-лист и правила выпуска из `origin/main` (`git fetch origin main`, затем `git show origin/main:docs/development.md`) — локальные файлы могут не содержать свежих требований.
+Перед выпуском проверьте версию, журнал и результаты CI. При несовместимых изменениях добавьте порядок перехода и возврата в раздел `CHANGELOG.md` для версии (например, в релизный PR): перед публикацией `publish.mjs` переносит этот раздел в тело GitHub Release. Если рабочая копия не на актуальном `main` или отстаёт от `origin/main`, читайте чек-лист и правила выпуска из `origin/main` (`git fetch origin main`, затем `git show origin/main:docs/guides/development.md`) — локальные файлы могут не содержать свежих требований.
 
 Чек-лист выпуска:
 
 1. Слияние обычного PR — только squash: из основной копии или другой worktree (не из worktree с веткой этого PR) выполните `mise run merge-pr -- <номер>` — хелпер проверит PR, вызовет `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch` и напечатает безопасные шаги очистки. Не запускайте `gh pr merge <номер> --squash --delete-branch` из активной worktree, которую merge должен удалить; команда `--merge` завершится ошибкой `Merge commits are not allowed on this repository`. Перед merge проверьте заголовок PR: squash берёт `PR_TITLE`, и Release Please определяет SemVer по его Conventional Commit. Если изменение должно выйти патчем, переименуйте PR в `fix(...)` до слияния (`gh pr edit <номер> --title "fix(...): ..."`); заголовок `feat(...)` даст minor.
 2. У релизного PR Release Please проверки не запускаются: он меняет только журнал, версию и manifest. Ориентируйтесь на проверки исходного PR — workflow выпуска заново запускает `verify` на коммите тега.
-3. Слейте релизный PR squash-мержем, затем следите за `release.yml` и `production.yml`: общий статус — `mise run release-status`, ожидание длинных workflow — `mise run watch-ci -- run <run-id>` (для проверок PR — `mise run watch-ci -- pr <номер>`; см. [локальные проверки и логи](agents/diagnostics.md#локальные-проверки-и-логи)). Команда периодически перепроверяет фактический статус через `gh run view`, пишет детали в `.local/ci-watch.log` и выводит в stdout только итоговую сводку, поэтому не зависит от сетевых сбоев `gh run watch` (например, TLS-таймаута или `unexpected EOF`). Если ожидание завершилось кодом 1, проверьте сводку и `gh run view <id> --log-failed` или `mise run release-status`.
+3. Слейте релизный PR squash-мержем, затем следите за `release.yml` и `production.yml`: общий статус — `mise run release-status`, ожидание длинных workflow — `mise run watch-ci -- run <run-id>` (для проверок PR — `mise run watch-ci -- pr <номер>`; см. [локальные проверки и логи](../agents/diagnostics.md#локальные-проверки-и-логи)). Команда периодически перепроверяет фактический статус через `gh run view`, пишет детали в `.local/ci-watch.log` и выводит в stdout только итоговую сводку, поэтому не зависит от сетевых сбоев `gh run watch` (например, TLS-таймаута или `unexpected EOF`). Если ожидание завершилось кодом 1, проверьте сводку и `gh run view <id> --log-failed` или `mise run release-status`.
 4. После деплоя проверьте `mise run release-status`: последний релиз содержит `images.txt`, черновиков нет, запуски `Выпуск` и `Продакшен` — `success`, предупреждения о расхождении локальной версии нет. Затем выполните `mise run production-status` (публичные проверки, а при заданных smoke-секретах — и изолированный аккаунт); дополнительно можно проверить `gh release view <тег>` и `curl -fsS https://fiiiiig.mooo.com/api/health`.
 5. После слияния релизного PR дождитесь завершения выпуска и деплоя: production workflow запускается автоматически из workflow выпуска.
 
-**Слияние релизного PR запускает публикацию.** [Сценарий выпуска](../.github/workflows/release.yml) создаёт тег и черновик, проверяет точный коммит, его принадлежность к `main` и совпадение версии с тегом. После проверок он отправляет три приватных образа в GHCR, повторяя отправку каждого образа не более трёх раз, и прикрепляет к черновику файл `images.txt` с дайджестами. Перед отправкой и при повторе проверяются метки версии, коммита и сервиса, а подтверждённые дайджесты из `images.txt` черновика переиспользуются. Тег в реестре с другим дайджестом или метками отклоняется без перезаписи. Пока подтверждены не все три образа, черновик не публикуется. При ошибке сохраняется артефакт диагностики выпуска без секретов. Только после этого GitHub Release становится доступен для [обновления](deployment.md#обновления).
+**Слияние релизного PR запускает публикацию.** [Сценарий выпуска](../../.github/workflows/release.yml) создаёт тег и черновик, проверяет точный коммит, его принадлежность к `main` и совпадение версии с тегом. После проверок он отправляет три приватных образа в GHCR, повторяя отправку каждого образа не более трёх раз, и прикрепляет к черновику файл `images.txt` с дайджестами. Перед отправкой и при повторе проверяются метки версии, коммита и сервиса, а подтверждённые дайджесты из `images.txt` черновика переиспользуются. Тег в реестре с другим дайджестом или метками отклоняется без перезаписи. Пока подтверждены не все три образа, черновик не публикуется. При ошибке сохраняется артефакт диагностики выпуска без секретов. Только после этого GitHub Release становится доступен для [обновления](deployment.md#обновления).
 
 Если публикация прервалась и черновик с тегом уже создан, устраните причину и запустите «Выпуск MintyFlow» вручную из `main`, указав тег черновика. Повторный запуск проверяет тот же коммит, переиспользует подтверждённые дайджесты и продолжает публикацию с недостающего образа. Не перемещайте тег и не публикуйте черновик вручную.
 
-Для разработки запустите `mise run dev` и откройте `http://127.0.0.1:4174`. Используется отдельный проект Compose `mintyflow-dev` с собственными томами. При изменении исходников клиента или сервера Compose пересобирает соответствующий контейнер. После изменения миграций остановите команду и запустите заново. Для остановки без удаления данных выполните `docker compose -p mintyflow-dev -f compose.yaml -f compose.dev.yaml down`.
+Для разработки запустите `mise run dev` и откройте `http://127.0.0.1:4174`. Используется отдельный проект Compose `mintyflow-dev` с собственными томами. При изменении исходников клиента или сервера Compose пересобирает соответствующий контейнер. После изменения миграций остановите команду и запустите заново. Для остановки без удаления данных выполните `docker compose -p mintyflow-dev -f compose.yaml -f infrastructure/compose/compose.dev.yaml down`.
 
 Для проверки кода вне Docker и для запуска браузерного теста потребуются Node.js 24 и pnpm версии из корневого `package.json`. Из корня репозитория выполните
 
@@ -204,7 +208,7 @@ pnpm exec playwright test e2e/settings-visual.spec.mjs
 pnpm exec playwright test e2e/settings-visual.spec.mjs --update-snapshots
 ```
 
-Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`. Перед копированием снимков убедитесь, что артефакт снят с проверяемого коммита: SHA из `linux-baselines-sha.txt` должен совпадать с `git rev-parse HEAD` в ветке PR.
+Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`. Перед копированием снимков убедитесь, что артефакт снят с проверяемого коммита: SHA из `linux-baselines-sha.txt` должен совпадать с `git rev-parse HEAD` в ветке PR.
 
 ```sh
 gh workflow run visual-baselines.yml --ref main -f branch=opencode/your-branch
@@ -221,7 +225,7 @@ cp .local/visual-baselines/settings-visual.spec.mjs-snapshots/*-linux.png e2e/se
 
 Перед обновлением эталонов просмотрите различия `git diff --stat` и изменённые PNG: обновляйте снимки только после осознанного изменения интерфейса или шрифтов, а не для маскировки регрессии. Для одного размера или темы используйте `-g`, например `pnpm exec playwright test e2e/visual.spec.mjs -g "390x844 dark"`.
 
-При изменении интерфейса обновляйте Linux-эталоны в том же PR или отдельным PR сразу после слияния UI-изменений. Пока эталоны не обновлены, не сливайте следующие UI-PR. Слияние релизного PR запускает публикацию и автоматический деплой; дождитесь их завершения, прежде чем сливать следующие PR, чтобы статусы выпуска и продакшена было проще проверять. Порядок ручного повтора описан в [docs/production.md](production.md#политика-выпуска).
+При изменении интерфейса обновляйте Linux-эталоны в том же PR или отдельным PR сразу после слияния UI-изменений. Пока эталоны не обновлены, не сливайте следующие UI-PR. Слияние релизного PR запускает публикацию и автоматический деплой; дождитесь их завершения, прежде чем сливать следующие PR, чтобы статусы выпуска и продакшена было проще проверять. Порядок ручного повтора описан в [docs/production.md](../production.md#политика-выпуска).
 
 ## Финансовая модель
 
@@ -237,7 +241,7 @@ cp .local/visual-baselines/settings-visual.spec.mjs-snapshots/*-linux.png e2e/se
 - Сумма подтверждений и оставшейся части плана не дублирует исходную операцию в прогнозе.
 - Минимум за период учитывает каждое промежуточное состояние, даже если итог дня положительный.
 
-Первый сквозной пример описан в [календаре](calendar.md#проверочный-пример).
+Первый сквозной пример описан в [календаре](../features/calendar.md#проверочный-пример).
 
 ### Проверка установки
 

@@ -36,7 +36,7 @@ export function composeChecks() {
         '-f',
         'compose.yaml',
         '-f',
-        'compose.restore.yaml',
+        'infrastructure/compose/compose.restore.yaml',
         '--profile',
         'maintenance',
         '--profile',
@@ -46,11 +46,12 @@ export function composeChecks() {
       ],
       env,
     ],
-    ...['dev', 'https', 'external', 'test'].map((mode) => [
-      'docker',
-      ['compose', '-f', 'compose.yaml', '-f', `compose.${mode}.yaml`, 'config', '--quiet'],
-      env,
-    ]),
+    ...[
+      'infrastructure/compose/compose.dev.yaml',
+      'compose.https.yaml',
+      'compose.external.yaml',
+      'infrastructure/compose/compose.test.yaml',
+    ].map((file) => ['docker', ['compose', '-f', 'compose.yaml', '-f', file, 'config', '--quiet'], env]),
   ];
 }
 

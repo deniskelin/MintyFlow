@@ -26,10 +26,10 @@ pnpm --filter @mintyflow/core build
 pnpm --filter @mintyflow/core test
 pnpm typecheck
 pnpm lint
-docker compose -p mf262-money -f compose.yaml -f compose.test.yaml build test web api migrate
+docker compose -p mf262-money -f compose.yaml -f infrastructure/compose/compose.test.yaml build test web api migrate
 $env:NODE_IMAGE = 'mf262-money-test:latest'
-docker compose -p mf262-money -f compose.yaml -f compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/auth.test.ts
-docker compose -p mf262-money -f compose.yaml -f compose.test.yaml down -v
+docker compose -p mf262-money -f compose.yaml -f infrastructure/compose/compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/auth.test.ts
+docker compose -p mf262-money -f compose.yaml -f infrastructure/compose/compose.test.yaml down -v
 ```
 
 После тайм-аута Docker Hub для инициализации ключей использован Node из уже собранного тестового образа. Порты хоста не публиковались. Проверки ядра прошли 82/82, покрытие строк 99,47%, ветвей 96,56%, функций 97,65%.

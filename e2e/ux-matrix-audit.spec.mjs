@@ -45,7 +45,10 @@ function currentSha() {
 const SHA = currentSha();
 
 function parseBaseline() {
-  const text = readFileSync(new URL('../docs/ux-audit/baseline-2026-12-22.csv', import.meta.url), 'utf8');
+  const text = readFileSync(
+    new URL('../docs/ux-audit/2026-12-22/baseline-2026-12-22.csv', import.meta.url),
+    'utf8',
+  );
   const lines = text.trim().split(/\r?\n/u);
   return lines.slice(1).map((line) => {
     const [screen, viewport, theme] = line.split(',');

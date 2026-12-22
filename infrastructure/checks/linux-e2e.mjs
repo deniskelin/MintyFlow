@@ -7,7 +7,11 @@ import { build } from './docker-build.mjs';
 const project = 'mintyflow-e2e-linux-' + randomUUID();
 const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const env = { ...process.env, PLAYWRIGHT_VERSION: devDependencies['@playwright/test'] };
-const files = ['compose.yaml', 'compose.test.yaml', 'compose.linux-e2e.yaml'];
+const files = [
+  'compose.yaml',
+  'infrastructure/compose/compose.test.yaml',
+  'infrastructure/compose/compose.linux-e2e.yaml',
+];
 const prefix = ['compose', '-p', project, ...files.flatMap((f) => ['-f', f])];
 function compose(...args) {
   execFileSync('docker', [...prefix, ...args], {

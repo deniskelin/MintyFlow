@@ -1,6 +1,6 @@
 # Приёмка #262 · Доверенная PWA
 
-21 декабря 2026 года. База `53237ca`, [критерии выпуска](https://github.com/deniskelin/MintyFlow/blob/8581b9fb6c65ec6615ddb9180ec958c3434c75a0/docs/v2/release.md), [правила офлайн-режима](../offline.md). Временные пользователи и портфели в PostgreSQL 17, Docker Compose `mf262-pwa`, Chromium на `http://localhost:16421`. Playwright отключал сеть браузера. Независимые HTTP-сессии оставались онлайн для изменения договора и отзыва прав.
+21 декабря 2026 года. База `53237ca`, [критерии выпуска](https://github.com/deniskelin/MintyFlow/blob/8581b9fb6c65ec6615ddb9180ec958c3434c75a0/docs/v2/release.md), [правила офлайн-режима](../features/offline.md). Временные пользователи и портфели в PostgreSQL 17, Docker Compose `mf262-pwa`, Chromium на `http://localhost:16421`. Playwright отключал сеть браузера. Независимые HTTP-сессии оставались онлайн для изменения договора и отзыва прав.
 
 ## Результаты сценариев
 

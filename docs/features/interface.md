@@ -131,9 +131,9 @@ import { Button, CheckboxField, Icon } from './ui';
 
 | Экран     | Компьютер 1440 × 1080                                                                         | Телефон 390 × 844                                                                           |
 | --------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Главная   | [Светлая](design/overview-desktop-light.png) · [Тёмная](design/overview-desktop-dark.png)     | [Светлая](design/overview-mobile-light.png) · [Тёмная](design/overview-mobile-dark.png)     |
-| Календарь | [Светлая](design/calendar-desktop-light.png) · [Тёмная](design/calendar-desktop-dark.png)     | [Светлая](design/calendar-mobile-light.png) · [Тёмная](design/calendar-mobile-dark.png)     |
-| Операции  | [Светлая](design/operations-desktop-light.png) · [Тёмная](design/operations-desktop-dark.png) | [Светлая](design/operations-mobile-light.png) · [Тёмная](design/operations-mobile-dark.png) |
+| Главная   | [Светлая](../design/overview-desktop-light.png) · [Тёмная](../design/overview-desktop-dark.png)     | [Светлая](../design/overview-mobile-light.png) · [Тёмная](../design/overview-mobile-dark.png)     |
+| Календарь | [Светлая](../design/calendar-desktop-light.png) · [Тёмная](../design/calendar-desktop-dark.png)     | [Светлая](../design/calendar-mobile-light.png) · [Тёмная](../design/calendar-mobile-dark.png)     |
+| Операции  | [Светлая](../design/operations-desktop-light.png) · [Тёмная](../design/operations-desktop-dark.png) | [Светлая](../design/operations-mobile-light.png) · [Тёмная](../design/operations-mobile-dark.png) |
 
 ### Компоновка
 
@@ -143,6 +143,6 @@ import { Button, CheckboxField, Icon } from './ui';
 
 При ширине до 1150 px меню сворачивается до иконок, а детали дня открываются по выбору даты. До 920 px четыре карточки перестраиваются в два ряда, колонки главной располагаются друг под другом. До 720 px навигация перемещается вниз.
 
-Точные оттенки элементов и размеры заданы в [theme.css](design/theme.css). Для тёмной темы используется атрибут `data-theme="dark"` на корневом элементе. В системном режиме приложение выбирает тему по настройке устройства. Для сумм применяются цифры одинаковой ширины.
+Точные оттенки элементов и размеры заданы в [theme.css](../design/theme.css). Для тёмной темы используется атрибут `data-theme="dark"` на корневом элементе. В системном режиме приложение выбирает тему по настройке устройства. Для сумм применяются цифры одинаковой ширины.
 
 Исходный прототип сохранён в локальной ветке `codex/mintyflow-ui-prototype`, коммит `ab52920`, файл `docs/mintyflow-prototype.html`. Эталонные снимки показывают согласованное оформление. Полный состав функций описан в документах соответствующих разделов.

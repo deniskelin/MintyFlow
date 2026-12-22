@@ -14,7 +14,7 @@ on:
       # Imported by apps/web/src/main.tsx.
       - 'docs/design/theme.css'
       - '!version.txt'
-      - '!.release-please-manifest.json'
+      - '!.github/.release-please-manifest.json'
 
 permissions:
   contents: read
@@ -72,9 +72,9 @@ jobs:
         run: |
           docker compose config --quiet
           MINTYFLOW_VERSION=v0.1.0 docker compose -f compose.yaml -f compose.images.yaml config --quiet
-          docker compose -f compose.yaml -f compose.restore.yaml --profile maintenance --profile backup config --quiet
-          for mode in dev https external test; do
-            docker compose -f compose.yaml -f "compose.$mode.yaml" config --quiet
+          docker compose -f compose.yaml -f infrastructure/compose/compose.restore.yaml --profile maintenance --profile backup config --quiet
+          for file in infrastructure/compose/compose.{dev,test}.yaml compose.{https,external}.yaml; do
+            docker compose -f compose.yaml -f "$file" config --quiet
           done
       - name: Проверить форматирование, ESLint и типы
         run: mise run lint
@@ -123,5 +123,5 @@ jobs:
       - name: Остановить тестовые контейнеры
         if: always()
         run: |
-          docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml down
-          docker compose -p mintyflow-e2e -f compose.yaml -f compose.test.yaml -f compose.e2e.yaml down
+          docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml down
+          docker compose -p mintyflow-e2e -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.e2e.yaml down

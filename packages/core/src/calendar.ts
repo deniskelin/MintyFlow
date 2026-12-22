@@ -1,6 +1,6 @@
 import type { Calendar } from './recurrence.js';
 import { toDateOnly } from './domain.js';
-// Исключения из пятидневки. Источники и границы применения приведены в docs/recurring-operations.md.
+// Исключения из пятидневки. Источники и границы применения приведены в docs/features/recurring-operations.md.
 function year(prefix: string, off: string, working: string[] = []): Calendar[string] {
   return {
     off: off.split(' ').map((d) => toDateOnly(prefix + '-' + d)),

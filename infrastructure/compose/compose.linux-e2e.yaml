@@ -6,7 +6,7 @@ services:
   web:
     networks: [app, data]
   browser:
-    extends: { file: compose.build.yaml, service: workspace }
+    extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
     build:
       target: linux-e2e
       args:

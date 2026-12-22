@@ -1,6 +1,6 @@
 # Диагностика для агентов
 
-Краткий справочник по типичным сбоям и безопасным проверкам. Подробные процедуры остаются в [разработке](../development.md), [развёртывании](../deployment.md) и [продакшене](../production.md); здесь — навигация по ним и особенности Windows, Git, pnpm, Prisma, SSH, GHCR и Release Please.
+Краткий справочник по типичным сбоям и безопасным проверкам. Подробные процедуры остаются в [разработке](../guides/development.md), [развёртывании](../guides/deployment.md) и [продакшене](../production.md); здесь — навигация по ним и особенности Windows, Git, pnpm, Prisma, SSH, GHCR и Release Please.
 
 ## Безопасная диагностика
 
@@ -14,7 +14,7 @@
 
 | Среда | Где описана | Запуск и адрес | Как обновляется |
 |---|---|---|---|
-| Локальная | [README](../../README.md), [deployment.md](../deployment.md), [development.md](../development.md) | `mise run up` → `http://127.0.0.1:4173`; `mise run dev` → `http://127.0.0.1:4174` | Вручную локальными командами `mise run build`, `mise run up`, `mise run https` |
+| Локальная | [README](../../README.md), [deployment.md](../guides/deployment.md), [development.md](../guides/development.md) | `mise run up` → `http://127.0.0.1:4173`; `mise run dev` → `http://127.0.0.1:4174` | Вручную локальными командами `mise run build`, `mise run up`, `mise run https` |
 | Продакшен | [production.md](../production.md) | `https://fiiiiig.mooo.com`; сервер `/opt/mintyflow-production` | Только после успешного стабильного релиза workflow [«Продакшен MintyFlow»](../../.github/workflows/production.yml); окружение GitHub `production` допускает только `main` |
 
 Локальная сборка из исходников не требует GHCR. Продакшен использует только опубликованные приватные образы по дайджестам из `images.txt`; пуш в ветку, тег, черновик или предварительная версия его не переключают. Изменения в `main` сами на продакшен не попадают.
@@ -46,7 +46,7 @@
 - Если `pnpm` не найден, установите его командой выше, включите Corepack или добавьте `%LOCALAPPDATA%\mise\shims` в PATH после `mise use -g node@24.24.0` и `mise reshim`. Проверьте версии: `node --version` (ожидается 24 для e2e и проверок) и `pnpm --version` (11.25.0); `mise run doctor` показывает фактические пути `node`/`pnpm` и подсказку при их отсутствии.
 - Если Node.js уже установлен через mise, но команда `node` не найдена в PATH, запускайте её через `mise exec node@24 -- node --version`; для локального Playwright используйте `mise exec node@24 -- node node_modules/@playwright/test/cli.js test ...` после установки зависимостей. Для штатных проверок предпочитайте контейнерные `mise run lint` и `mise run test`, а без Docker — `pnpm check:fast` / `mise run check-local`.
 - Ошибка `ERR_PNPM_OUTDATED_LOCKFILE` означает, что `pnpm-lock.yaml` не соответствует `package.json`. Если зависимости не менялись намеренно, не обновляйте lockfile вслепую. Если менялись — обновите его штатно и закоммитьте вместе с изменениями.
-- При проблемах с загрузкой пакетов и образов в Docker задайте зеркала в `.env`: `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` (см. [локальную сборку](../deployment.md#локальная-сборка)). Учётные данные в параметры сборки не передавайте.
+- При проблемах с загрузкой пакетов и образов в Docker задайте зеркала в `.env`: `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` (см. [локальную сборку](../guides/deployment.md#локальная-сборка)). Учётные данные в параметры сборки не передавайте.
 - Если обновление или загрузка не проходит из-за сети, повторите попытку через HTTP-прокси `18.11.11.2:7890`: задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY=http://18.11.11.2:7890`). Для Docker настройте прокси в Docker Desktop/daemon или передайте его параметрами сборки. Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
 
 ## Сеть, прокси и Docker
@@ -86,10 +86,10 @@
 
 ## Release Please и выпуск
 
-- После изменений в `main` [Release Please](../../release-please-config.json) обновляет релизный PR по Conventional Commits. Файлы `.release-please-manifest.json` и `version.txt` должны совпадать с тегом `vX.Y.Z`. Заголовок PR проверяется workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml).
-- У релизного PR от release-please проверки не запускаются: PR меняет только `CHANGELOG.md`, `version.txt` и `.release-please-manifest.json`, которые исключены из триггера `checks.yml`, а перед публикацией `release.yml` сам запускает `verify` на коммите тега. Это не ошибка кода; ориентируйтесь на зелёные проверки исходного PR.
+- После изменений в `main` [Release Please](../../.github/release-please-config.json) обновляет релизный PR по Conventional Commits. Файлы `.github/.release-please-manifest.json` и `version.txt` должны совпадать с тегом `vX.Y.Z`. Заголовок PR проверяется workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml).
+- У релизного PR от release-please проверки не запускаются: PR меняет только `CHANGELOG.md`, `version.txt` и `.github/.release-please-manifest.json`, которые исключены из триггера `checks.yml`, а перед публикацией `release.yml` сам запускает `verify` на коммите тега. Это не ошибка кода; ориентируйтесь на зелёные проверки исходного PR.
 - В настройках репозитория разрешён только squash-мерж (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`): один PR даёт один Convention-коммит в `main`, и release-please не дублирует запись в `CHANGELOG.md` из-за заголовка PR в теле merge-коммита. Слияние выполняйте через `gh pr merge --squash --delete-branch`; после релиза проверяйте, что новые записи журнала не продублированы. Заголовок PR определяет SemVer: `fix(...)` даёт патч, `feat(...)` — minor; переименуйте PR через `gh pr edit` до merge, если нужен другой тип релиза.
-- Статус выпуска и продакшена смотрите штатными командами: `mise run release-status` показывает последний релиз (и наличие `images.txt`), черновики, открытый релизный PR, статусы запусков `release.yml`/`production.yml` и предупреждение о расхождении локальной версии с подсказкой обновить копию; `mise run production-status` добавляет проверку продакшена. Не собирайте те же сведения вручную через несколько `gh run list`/`gh run view`, а если локальная рабочая копия отстаёт от `origin/main`, сверяйте чек-лист выпуска с `git show origin/main:docs/development.md`.
+- Статус выпуска и продакшена смотрите штатными командами: `mise run release-status` показывает последний релиз (и наличие `images.txt`), черновики, открытый релизный PR, статусы запусков `release.yml`/`production.yml` и предупреждение о расхождении локальной версии с подсказкой обновить копию; `mise run production-status` добавляет проверку продакшена. Не собирайте те же сведения вручную через несколько `gh run list`/`gh run view`, а если локальная рабочая копия отстаёт от `origin/main`, сверяйте чек-лист выпуска с `git show origin/main:docs/guides/development.md`.
 - Слияние релизного PR запускает [«Выпуск MintyFlow»](../../.github/workflows/release.yml): создаётся тег и черновик, проверяется точный коммит из `main` и совпадение версии, выполняются проверки, затем публикуются три образа, загружается `images.txt`, и только после этого черновик становится стабильным GitHub Release. После успешного выпуска workflow выпуска запускает продакшен через `workflow_dispatch` с тегом релиза.
 - Перед публикацией `publish.mjs` синхронизирует тело GitHub Release с разделом `CHANGELOG.md` для версии тега, поэтому примечания к обновлению, добавленные в changelog (включая правки релизного PR), сохраняются в релизе; при необходимости их можно проверить через `gh release view <тег> --json body` и дополнить `gh release edit`.
 - Если релизный PR не появляется, проверьте журнал workflow выпуска и разрешение Actions создавать Pull Request, а также соответствие коммитов Conventional Commits.
@@ -102,7 +102,7 @@
 - Длинные API/Playwright-команды направляйте в файл и читайте только хвост или ошибки: `pnpm --filter @mintyflow/api test:integration > .local/api-test.log 2>&1`, затем `Get-Content .local/api-test.log -Tail 80` или `Select-String -Path .local/api-test.log -Pattern 'FAIL|Error|AssertionError'`.
 - В PowerShell не оборачивайте многоминутный Playwright в `... | Select-Object -Last N`: вывод буферизуется до конца процесса и создаёт впечатление зависания. Запускайте в файл с построчным выводом: `pnpm exec playwright test e2e/offline.spec.mjs --reporter=line > .local/e2e.log 2>&1`; сначала полезно прогнать точечный сценарий через `-g "..."`, затем полный набор.
 - Для CI используйте `gh run view <run-id> --log-failed` или `gh run view <run-id> --json jobs`; ожидание — `mise run watch-ci -- run <run-id>` или `mise run watch-ci -- pr <номер>` с опциями `--interval 30`, `--timeout 1800`, `--log <путь>`. Полный журнал старта, изменений статусов и шагов, ошибок и финала пишется в `.local/ci-watch.log`, а в stdout выводится только компактная итоговая сводка, поэтому фоновый вывод не раздувает контекст. `watch-ci` периодически перепроверяет фактический статус через `gh run view`/`gh pr view`, переживает временные сетевые ошибки до таймаута и завершается с кодом 0 только при успехе. Длинный релиз может идти дольше лимита ожидания; при таймауте или ошибке подтверждайте итог через `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`. Не полагайтесь только на `gh run watch`: он может упасть по TLS-таймауту или с `unexpected EOF` при успешном workflow.
-- Не выводите секреты, токены и содержимое `.env`; временные файлы и контейнеры удаляйте. Быстрый локальный контур без Docker — `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (см. [разработку](../development.md#быстрые-локальные-проверки-без-docker)). Для Playwright в параллельных worktree используйте `mise run e2e -- <аргументы>`: обёртка сама изолирует проект Compose и свободный порт.
+- Не выводите секреты, токены и содержимое `.env`; временные файлы и контейнеры удаляйте. Быстрый локальный контур без Docker — `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (см. [разработку](../guides/development.md#быстрые-локальные-проверки-без-docker)). Для Playwright в параллельных worktree используйте `mise run e2e -- <аргументы>`: обёртка сама изолирует проект Compose и свободный порт.
 
 ## Разбор merge-конфликтов
 
@@ -115,15 +115,15 @@
 | Симптом | Что проверить |
 |---|---|
 | В diff появилось много файлов из-за CRLF | `.gitattributes`, `git diff --check`, `git add --renormalize` для нужных файлов; не менять глобальный `core.autocrlf` |
-| `mise run test` упал | Имя проекта напечатано в начале вывода (`Проект Compose: ...`); журналы: `docker compose -p <проект> -f compose.yaml -f compose.test.yaml logs`; в CI проект `mintyflow-test`. Следующий запуск начнётся с чистой базы |
+| `mise run test` упал | Имя проекта напечатано в начале вывода (`Проект Compose: ...`); журналы: `docker compose -p <проект> -f compose.yaml -f infrastructure/compose/compose.test.yaml logs`; в CI проект `mintyflow-test`. Следующий запуск начнётся с чистой базы |
 | Порт `4173` занят | Укажите другой `MINTYFLOW_PORT` в `.env` для локальной установки или остановите конфликтующий контейнер; порт `4174` у `mise run dev` фиксирован |
 | Ошибка типов API после изменения схемы | Выполните `pnpm --filter @mintyflow/core build` и `pnpm --filter @mintyflow/api exec prisma generate` |
 | 400 на `/api/auth/passkeys/enroll` при локальном запуске | `APP_ORIGIN` и адрес браузера должны быть `http://localhost:<порт>` или доменом, а не IP-адресом |
-| 429 в `apps/api/test/auth.test.ts` без Docker | Задайте env из `compose.test.yaml`: `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `CONTRACT_VALIDATION=1`; иначе 41 подтверждение превышает дефолтный общий лимит 60/мин |
-| Проверки релизного PR Release Please не запускаются | Это нормально: PR меняет только `CHANGELOG.md`, `version.txt` и `.release-please-manifest.json`, исключённые из триггера `checks.yml`; `verify` выполняется в `release.yml` на коммите тега |
+| 429 в `apps/api/test/auth.test.ts` без Docker | Задайте env из `infrastructure/compose/compose.test.yaml`: `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `CONTRACT_VALIDATION=1`; иначе 41 подтверждение превышает дефолтный общий лимит 60/мин |
+| Проверки релизного PR Release Please не запускаются | Это нормально: PR меняет только `CHANGELOG.md`, `version.txt` и `.github/.release-please-manifest.json`, исключённые из триггера `checks.yml`; `verify` выполняется в `release.yml` на коммите тега |
 | Ошибка скачивания зависимостей или движков Prisma в Docker | Задайте `NPM_REGISTRY`, `NODE_IMAGE`, `CADDY_IMAGE`, `PRISMA_ENGINES_MIRROR` в `.env`; если сеть всё равно недоступна, повторите через прокси `18.11.11.2:7890` (`HTTP_PROXY`/`HTTPS_PROXY` или настройки Docker) |
-| Passkey не предлагается | Нужен HTTPS с доменным именем и корректный `WEBAUTHN_RP_ID`; см. [deployment.md](../deployment.md#ключи-доступа-и-второй-фактор) |
-| Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../deployment.md#резервные-копии) |
+| Passkey не предлагается | Нужен HTTPS с доменным именем и корректный `WEBAUTHN_RP_ID`; см. [deployment.md](../guides/deployment.md#ключи-доступа-и-второй-фактор) |
+| Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../guides/deployment.md#резервные-копии) |
 | Preflight продакшена не проходит | Смотрите `gh run view <id> --log-failed`, сверяйте `docs/production.md`; не выводите секреты |
 | `gh run watch` завершился `unexpected EOF` или по таймауту, хотя workflow идёт/успешен | Не считайте это вердиктом: используйте `mise run watch-ci -- run <id>` (он перепроверяет статус через `gh run view` и пишет детали в `.local/ci-watch.log`) или проверьте `gh run view <id> --json status,conclusion,jobs`/`mise run release-status` |
 | `git worktree list` показывает `prunable` или `git worktree remove` не удаляет каталог | Проверьте регистрацию, занятые и игнорируемые файлы. Для управляемой копии следуйте [диагностике очистки](../ops/p0-worktrees.md#защита-и-ограничения). Избегайте рекурсивного удаления и массовой очистки записей других копий |
@@ -146,7 +146,7 @@ mise run release-status
 mise run production-status
 pnpm check:fast
 docker compose ls
-docker compose -p mintyflow-test -f compose.yaml -f compose.test.yaml logs
+docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml logs
 gh pr list --state open --limit 20 --json number,title,headRefName,mergeStateStatus
 gh pr view <pr> --json state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup
 gh issue list --state open --limit 50 --json number,title
@@ -165,8 +165,8 @@ gh release view <tag>
 
 ## Связанные документы
 
-- [Правила разработки и проверки](../development.md)
-- [Развёртывание, резервные копии и обновления](../deployment.md)
+- [Правила разработки и проверки](../guides/development.md)
+- [Развёртывание, резервные копии и обновления](../guides/deployment.md)
 - [Продакшен и ручное восстановление](../production.md)
-- [Архитектура](../architecture.md)
+- [Архитектура](../architecture/architecture.md)
 - [Скиллы и зависимости](skills.md)

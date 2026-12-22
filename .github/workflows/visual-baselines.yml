@@ -21,6 +21,20 @@ jobs:
         with:
           ref: ${{ inputs.branch || github.sha }}
           persist-credentials: false
+      - name: Зафиксировать SHA проверенного коммита
+        env:
+          REQUESTED_REF: ${{ inputs.branch || github.sha }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          printf '%s\n' "$sha" > e2e/linux-baselines-sha.txt
+          {
+            echo "### Linux-эталоны MintyFlow"
+            echo ""
+            echo "- SHA проверенного коммита: \`$sha\`"
+            echo "- Запрошенный ref: \`$REQUESTED_REF\`"
+            echo "- Ref запуска workflow: \`$WORKFLOW_REF\`"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -35,6 +49,7 @@ jobs:
         with:
           name: visual-linux-snapshots
           path: |
+            e2e/linux-baselines-sha.txt
             e2e/visual.spec.mjs-snapshots/*-linux.png
             e2e/journal-visual.spec.mjs-snapshots/*-linux.png
             e2e/settings-visual.spec.mjs-snapshots/*-linux.png

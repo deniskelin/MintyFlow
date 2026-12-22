@@ -200,7 +200,7 @@ pnpm exec playwright test e2e/settings-visual.spec.mjs
 pnpm exec playwright test e2e/settings-visual.spec.mjs --update-snapshots
 ```
 
-Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`:
+Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`. Перед копированием снимков убедитесь, что артефакт снят с проверяемого коммита: SHA из `linux-baselines-sha.txt` должен совпадать с `git rev-parse HEAD` в ветке PR.
 
 ```sh
 gh workflow run visual-baselines.yml --ref main -f branch=opencode/your-branch
@@ -208,6 +208,8 @@ run=$(gh run list --workflow visual-baselines.yml --limit 1 --json databaseId --
 gh run watch "$run" --exit-status
 rm -rf .local/visual-baselines
 gh run download "$run" -n visual-linux-snapshots -D .local/visual-baselines
+cat .local/visual-baselines/linux-baselines-sha.txt
+git rev-parse HEAD
 cp .local/visual-baselines/visual.spec.mjs-snapshots/*-linux.png e2e/visual.spec.mjs-snapshots/
 cp .local/visual-baselines/journal-visual.spec.mjs-snapshots/*-linux.png e2e/journal-visual.spec.mjs-snapshots/
 cp .local/visual-baselines/settings-visual.spec.mjs-snapshots/*-linux.png e2e/settings-visual.spec.mjs-snapshots/

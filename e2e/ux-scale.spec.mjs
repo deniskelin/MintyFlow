@@ -121,15 +121,60 @@ const mobilePrimaryActions = [
   'main:not(:has(.workspace)) form button',
 ];
 
+const maxReportedOverflow = 8;
+
 async function rootMetrics(page) {
-  return page.evaluate(() => {
+  return page.evaluate((limit) => {
     const root = document.documentElement;
+    const overflowing = [];
+    if (root.scrollWidth > root.clientWidth) {
+      const viewportWidth = root.clientWidth;
+      const scrollX = globalThis.scrollX;
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.closest('script, style, noscript, template')) continue;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const left = rect.left + scrollX;
+        const right = rect.right + scrollX;
+        const excess = Math.max(right - viewportWidth, -left);
+        if (excess <= 0.5) continue;
+        const isField = el.matches('input, textarea, select, option');
+        overflowing.push({
+          tag: el.tagName.toLowerCase(),
+          className: typeof el.className === 'string' ? el.className.trim().replace(/\s+/gu, ' ').slice(0, 60) : '',
+          text: isField ? '' : (el.textContent || '').trim().replace(/\s+/gu, ' ').slice(0, 40),
+          left: Math.round(left),
+          right: Math.round(right),
+          width: Math.round(rect.width),
+          excess: Math.round(excess),
+        });
+      }
+      overflowing.sort((a, b) => b.excess - a.excess);
+      overflowing.length = Math.min(overflowing.length, limit);
+    }
     return {
       scrollWidth: root.scrollWidth,
       clientWidth: root.clientWidth,
       overflowX: Math.max(0, root.scrollWidth - root.clientWidth),
+      overflowing,
     };
-  });
+  }, maxReportedOverflow);
+}
+
+function overflowMessage(label, metrics, allowance = 0) {
+  const condition = allowance ? `scrollWidth <= clientWidth + ${allowance}` : 'scrollWidth <= clientWidth';
+  const details = metrics.overflowing.length
+    ? metrics.overflowing
+        .map((el) => {
+          const className = el.className ? `.${el.className.split(' ').join('.')}` : '';
+          const text = el.text ? ` «${el.text}»` : '';
+          return `${el.tag}${className}${text} left=${el.left} right=${el.right} width=${el.width} превышение=${el.excess}px`;
+        })
+        .join('; ')
+    : 'видимые переполняющие элементы не найдены';
+  return `${label}: ${condition}, scrollWidth=${metrics.scrollWidth}, clientWidth=${metrics.clientWidth}; ${details}`;
 }
 
 async function collectTargets(page) {
@@ -274,7 +319,7 @@ async function expectLayout(page, label) {
   // Даём браузеру применить медиазапросы и пересчитать сетку после навигации.
   await page.waitForTimeout(50);
   const metrics = await rootMetrics(page);
-  expect(metrics.scrollWidth, `${label}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(metrics.clientWidth);
+  expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
   const geometry = await page.evaluate(measure);
   expect(geometry.small24, `${label}: small24`).toBe(0);
   expect(geometry.effectiveSmall24, `${label}: effectiveSmall24`).toBe(0);
@@ -413,9 +458,7 @@ for (const theme of ['light', 'dark']) {
         await guestPage.waitForTimeout(50);
         const label = `${viewport.width}x${viewport.height} ${theme} login`;
         const metrics = await rootMetrics(guestPage);
-        expect(metrics.scrollWidth, `${label}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(
-          metrics.clientWidth,
-        );
+        expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
         const geometry = await guestPage.evaluate(measure);
         expect(geometry.small24, `${label}: small24`).toBe(0);
         expect(geometry.effectiveSmall24, `${label}: effectiveSmall24`).toBe(0);
@@ -548,9 +591,7 @@ test('плотности normal/compact/roomy не ломают Главную �
           await setDensity(page, density);
           await page.waitForTimeout(50);
           const metrics = await rootMetrics(page);
-          expect(metrics.scrollWidth, `${label}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(
-            metrics.clientWidth,
-          );
+          expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
           if (screen === 'home') {
             await expectNoBoxOverflow(
               page.locator('.home-grid .tile, .tile button.stat, .tile-next, .tile-attention, .cal-box'),
@@ -616,7 +657,7 @@ for (const viewport of [
             await scaleText(page, rootSelector, scale);
             await page.waitForTimeout(50);
             const metrics = await rootMetrics(page);
-            expect(metrics.scrollWidth, `${label}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(
+            expect(metrics.scrollWidth, overflowMessage(label, metrics, 1)).toBeLessThanOrEqual(
               metrics.clientWidth + 1,
             );
             const problems = await layoutProblems(page, rootSelector);
@@ -629,7 +670,7 @@ for (const viewport of [
           await scaleText(guestPage, 'main:not(:has(.workspace)) .panel', scale);
           await guestPage.waitForTimeout(50);
           const metrics = await rootMetrics(guestPage);
-          expect(metrics.scrollWidth, `${label}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(
+          expect(metrics.scrollWidth, overflowMessage(label, metrics, 1)).toBeLessThanOrEqual(
             metrics.clientWidth + 1,
           );
           const problems = await layoutProblems(guestPage, 'main:not(:has(.workspace)) .panel');

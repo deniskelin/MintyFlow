@@ -28,6 +28,7 @@ services:
       - credentials:/run/mintyflow:ro
       - security:/run/security:ro
       - ./e2e:/workspace/e2e
+      - ./docs:/workspace/docs:ro
       - ./playwright.config.mjs:/workspace/playwright.config.mjs:ro
       - ./.local/e2e-linux:/workspace/test-results
     entrypoint: ["node", "node_modules/@playwright/test/cli.js", "test"]

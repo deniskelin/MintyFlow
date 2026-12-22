@@ -713,7 +713,7 @@ export function Access() {
       <div className="topline">
         <span className="wordmark">
           <img width="30" height="30" alt="" src="/icon-192.png" />
-          MintyFlow
+          <span>MintyFlow</span>
         </span>
         {session.user.isAdmin && (
           <button
@@ -739,26 +739,28 @@ export function Access() {
         </button>
       </div>
       {settingsOpen ? (
-        <Settings
-          onIntro={() => {
-            setIntroUser(session.user.id);
-            setSettingsOpen(false);
-          }}
-          user={session.user}
-          initialSection={settingsSection}
-          trust={!!trust}
-          busy={busy}
-          error={error}
-          refresh={refreshSettings}
-          lock={lock}
-          logout={logout}
-          forgetCurrent={forgetCurrent}
-          onClose={() => {
-            setSettingsOpen(false);
-            setSettingsSection(undefined);
-          }}
-          onDeleted={accountDeleted}
-        />
+        <div className="workspace-main">
+          <Settings
+            onIntro={() => {
+              setIntroUser(session.user.id);
+              setSettingsOpen(false);
+            }}
+            user={session.user}
+            initialSection={settingsSection}
+            trust={!!trust}
+            busy={busy}
+            error={error}
+            refresh={refreshSettings}
+            lock={lock}
+            logout={logout}
+            forgetCurrent={forgetCurrent}
+            onClose={() => {
+              setSettingsOpen(false);
+              setSettingsSection(undefined);
+            }}
+            onDeleted={accountDeleted}
+          />
+        </div>
       ) : (
         <Workspace
           introRequested={introUser === session.user.id}
@@ -767,6 +769,7 @@ export function Access() {
             setSettingsSection(section);
             setSettingsOpen(true);
           }}
+          onLogout={() => void logout()}
           viewerId={session.user.id}
           key={session.user.id + ':' + session.user.timezone}
           invite={invite}

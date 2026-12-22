@@ -5,10 +5,12 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
+import { Icon } from './ui';
 import './scenarios.css';
 
-const text = ru.scenarios;
+const text = calendarRu.scenarios;
 type Horizon = '12' | '24' | '36';
 type AddChange = Extract<ScenarioChange, { type: 'ADD' }>;
 type Overlay = { action: 'EDIT' | 'CANCEL'; amount: string; date: string; name?: string };
@@ -84,7 +86,7 @@ function Comparison({ data }: { data: ScenarioCompare }) {
   return (
     <div className="scenario-compare">
       <section>
-        <h3>{ru.scenarios.changes}</h3>
+        <h3>{calendarRu.scenarios.changes}</h3>
         <div className="scenario-changes">
           <div className="scenario-change">
             <div>
@@ -467,14 +469,14 @@ export function Scenarios({ item }: { item: Portfolio }) {
                                 {text.edit}
                               </button>
                               <button
-                                className="plain"
+                                className="plain scenario-remove"
                                 type="button"
                                 disabled={busy}
                                 aria-label={text.remove}
                                 title={text.remove}
                                 onClick={() => void removeScenario(scenario)}
                               >
-                                ×
+                                <Icon name="close" size={18} />
                               </button>
                             </>
                           )}
@@ -524,13 +526,14 @@ export function Scenarios({ item }: { item: Portfolio }) {
                             </small>
                           </span>
                           <button
-                            className="plain"
+                            className="plain scenario-change-remove"
                             type="button"
                             disabled={busy}
                             aria-label={text.removeChange + ': ' + entry.name}
+                            title={text.removeChange}
                             onClick={() => setAdds((current) => current.filter((item) => item.id !== entry.id))}
                           >
-                            ×
+                            <Icon name="close" size={18} />
                           </button>
                         </div>
                       ))}

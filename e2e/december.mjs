@@ -137,9 +137,10 @@ export async function december(page) {
         };
       };
       const nav = document.querySelector('nav.workspace-nav');
-      const nr = nav.getBoundingClientRect();
-      const ns = getComputedStyle(nav);
-      const main = document.querySelector('.ledger, .home-title, .detail');
+      const panel = innerWidth > 720 ? document.querySelector('.workspace-sidebar') : nav;
+      const nr = panel.getBoundingClientRect();
+      const ns = getComputedStyle(panel);
+      const main = document.querySelector('.workspace-main');
       const mr = main.getBoundingClientRect();
       const desktop = innerWidth > 1150;
       const buttons = desktop
@@ -154,7 +155,7 @@ export async function december(page) {
             };
           })
         : null;
-      const aside = desktop ? document.querySelector('.workspace-sidebar aside.sheet') : null;
+      const aside = desktop ? document.querySelector('.workspace-sidebar .portfolio-panel') : null;
       const ar = aside?.getBoundingClientRect();
       return {
         topbar: rect('.topline'),
@@ -190,8 +191,8 @@ export async function december(page) {
     const home = await shell();
     expect(home.overflow).toBe(true);
     if (width > 720) {
-      expect(home.nav.width).toBe(width > 1150 ? 255 : 64);
-      expect(home.main.x - (home.nav.x + home.nav.width)).toBe(width > 1150 ? 22 : 12);
+      expect(home.nav.width).toBe(width > 1199 ? 240 : 72);
+      expect(home.main.x).toBe(home.nav.x + home.nav.width);
     }
     await goToSection(page, 'Операции');
     await expect(page.locator('.ledger-row').first()).toBeVisible();
@@ -220,8 +221,8 @@ export async function december(page) {
   await expect(page.getByRole('button', { name: 'Развернуть меню', exact: true })).toBeVisible();
   const collapsed = await shell();
   expect(collapsed.overflow).toBe(true);
-  expect(collapsed.nav.width).toBe(64);
-  expect(collapsed.aside.width).toBe(64);
+  expect(collapsed.nav.width).toBe(72);
+  expect(collapsed.aside.width).toBeLessThan(72);
   await goToSection(page, 'Операции');
   await expect(page.locator('.ledger-row').first()).toBeVisible();
   expect(await shell()).toEqual(collapsed);

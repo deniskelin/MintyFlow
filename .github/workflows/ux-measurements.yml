@@ -1,0 +1,33 @@
+name: Замеры UX
+
+on:
+  pull_request:
+    paths:
+      - 'docs/ux-audit/*.mjs'
+      - 'docs/ux-audit/**/*.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ux-measurements-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measurements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Установить браузер и зависимости тестов
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec playwright install --with-deps chromium
+      - name: Проверить измерения UX в Chromium
+        run: node --test docs/ux-audit/measure.test.mjs

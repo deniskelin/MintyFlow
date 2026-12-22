@@ -13,9 +13,10 @@ import { MoneyInput } from './money-input';
 import { portfolioClient as client } from './portfolio-client';
 import { useNavigation, type Destination } from './navigation-context';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import './intro.css';
 
-const t = ru.intro;
+const t = settingsRu.intro;
 const IntroLoan = lazy(() => import('./intro-loan'));
 type Step = Intro['completed'][number];
 type Goal = Intro['goals'][number];

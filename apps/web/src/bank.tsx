@@ -6,15 +6,17 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import type { CreditReport, Policy } from './credit';
 import type { Portfolio } from './workspace';
 import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
 import { CardSummary } from './card-limits';
 import { availableCredit } from './card-summary';
+import { Icon } from './ui';
 import type { CreditSpendResponse } from '@mintyflow/contracts';
 
-type Key = keyof typeof ru.bankFields;
+type Key = keyof typeof accountsRu.bankFields;
 type BillValue = { due: string; grace: string; minimum: string };
 type Values = {
   debt: string;
@@ -53,33 +55,33 @@ function Differences({ previous, current, charged }: Comparison) {
       {changed ? (
         <>
           <small>
-            {ru.bankBefore} → {ru.bankAfter}
+            {accountsRu.bankBefore} → {accountsRu.bankAfter}
           </small>
           {scalarChanges.map((k) => (
             <p key={k}>
-              {ru.bankFields[k]}
+              {accountsRu.bankFields[k]}
               <br />
               {format(k, previous[k])} → <strong>{format(k, current[k])}</strong>
             </p>
           ))}
           {billRows.length > 0 && (
             <>
-              <small>{ru.bankBills}</small>
+              <small>{accountsRu.bankBills}</small>
               {billRows.map((due) => {
                 const before = prevBills.find((b) => b.due === due);
                 const after = currBills.find((b) => b.due === due);
                 if (!before && after)
                   return (
                     <p key={due}>
-                      {ru.bankBillAdded} · {label(due)} · {text.grace} {rubles(after.grace)} · {text.minimum}{' '}
-                      {rubles(after.minimum)}
+                      {accountsRu.bankBillAdded} · {label(due)} · {text.grace} {rubles(after.grace)} ·{' '}
+                      {text.minimum} {rubles(after.minimum)}
                     </p>
                   );
                 if (before && !after)
                   return (
                     <p key={due}>
-                      {ru.bankBillRemoved} · {label(due)} · {text.grace} {rubles(before.grace)} · {text.minimum}{' '}
-                      {rubles(before.minimum)}
+                      {accountsRu.bankBillRemoved} · {label(due)} · {text.grace} {rubles(before.grace)} ·{' '}
+                      {text.minimum} {rubles(before.minimum)}
                     </p>
                   );
                 if (!before || !after) return null;
@@ -105,11 +107,11 @@ function Differences({ previous, current, charged }: Comparison) {
           )}
         </>
       ) : (
-        ru.bankSame
+        accountsRu.bankSame
       )}
       {charged && (
         <p>
-          {ru.costInterest} · {rubles(current.interest)}
+          {accountsRu.costInterest} · {rubles(current.interest)}
         </p>
       )}
     </div>
@@ -184,12 +186,12 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
   return (
     <>
       <p>
-        {ru.interestEstimate} · {rubles(report.interest)}
+        {text.interestEstimate} · {rubles(report.interest)}
         <br />
         <small>
           {card.credit?.interest
             ? text.manual
-            : text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual + ru.interestHint}
+            : text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual + accountsRu.interestHint}
         </small>
       </p>
       {!item.archived && item.role !== 'VIEWER' && (
@@ -199,13 +201,13 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
           className="secondary"
           onClick={openDialog}
         >
-          {ru.bankTitle}
+          {accountsRu.bankTitle}
         </button>
       )}
       {card.statements.length > 0 && (
         <details>
           <summary>
-            {ru.bankHistory} ({card.statements.length})
+            {accountsRu.bankHistory} ({card.statements.length})
           </summary>
           {[...card.statements].reverse().map((s) => (
             <div key={s.at}>
@@ -218,21 +220,21 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
       {open && (
         <Dialog close={close}>
           <form className="operation-form credit-form" onSubmit={submit}>
-            <h2>{ru.bankTitle}</h2>
+            <h2>{accountsRu.bankTitle}</h2>
             <strong>
               {card.name} · {label(today())}
             </strong>
             <div hidden={!!preview}>
               {scalarKeys.map((k) => (
                 <label key={k}>
-                  {ru.bankFields[k]}, ₽
+                  {accountsRu.bankFields[k]}, ₽
                   <MoneyInput name={k} required defaultValue={rubles(initial[k], false)} />
                 </label>
               ))}
               {bills.map((b, i) => (
                 <div className="credit-pair" key={i}>
                   <label>
-                    {ru.bankFields.due}
+                    {accountsRu.bankFields.due}
                     <input
                       name={'billDue' + i}
                       required
@@ -242,7 +244,7 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
                     />
                   </label>
                   <label>
-                    {ru.bankFields.grace}, ₽
+                    {accountsRu.bankFields.grace}, ₽
                     <MoneyInput
                       name={'billGrace' + i}
                       required
@@ -251,7 +253,7 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
                     />
                   </label>
                   <label>
-                    {ru.bankFields.minimum}, ₽
+                    {accountsRu.bankFields.minimum}, ₽
                     <MoneyInput
                       name={'billMinimum' + i}
                       required
@@ -260,12 +262,13 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
                     />
                   </label>
                   <button
-                    className="plain"
+                    className="plain icon-button"
                     type="button"
-                    aria-label={ru.deleteBill}
+                    aria-label={accountsRu.deleteBill}
+                    title={accountsRu.deleteBill}
                     onClick={() => setBills(bills.filter((_, j) => j !== i))}
                   >
-                    ×
+                    <Icon name="close" size={18} />
                   </button>
                 </div>
               ))}
@@ -274,16 +277,16 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
                 className="secondary"
                 onClick={() => setBills([...bills, { due: today(), grace: '0', minimum: '0' }])}
               >
-                {ru.addBill}
+                {accountsRu.addBill}
               </button>
               <label className="credit-check">
                 <input type="checkbox" name="charged" />
-                {ru.bankPaid}
+                {accountsRu.bankPaid}
               </label>
             </div>
             {preview && (
               <>
-                <p>{ru.bankImpact}</p>
+                <p>{accountsRu.bankImpact}</p>
                 <Differences {...preview} />
                 <button type="button" className="plain" onClick={() => set(undefined)}>
                   {ru.back}
@@ -291,7 +294,7 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
               </>
             )}
             {error && <p role="alert">{error}</p>}
-            <button disabled={busy}>{preview ? ru.bankApply : ru.bankCompare}</button>
+            <button disabled={busy}>{preview ? accountsRu.bankApply : accountsRu.bankCompare}</button>
           </form>
         </Dialog>
       )}
@@ -382,18 +385,18 @@ export function BalanceSpend({ item, card, report, reload }: Props & { reload: (
         className="secondary"
         onClick={openDialog}
       >
-        {ru.balanceSpendButton}
+        {accountsRu.balanceSpendButton}
       </button>
       {open && (
         <Dialog close={close}>
           <form className="operation-form credit-form" onSubmit={compare}>
-            <h2>{ru.balanceSpendTitle}</h2>
+            <h2>{accountsRu.balanceSpendTitle}</h2>
             <strong>
               {card.name} · {label(date)}
             </strong>
             <div hidden={!!preview}>
               <label>
-                {ru.balanceSpendAvailable}
+                {accountsRu.balanceSpendAvailable}
                 <MoneyInput name="balanceAvailable" required value={available} onValueChange={setAvailable} />
               </label>
               <label>
@@ -405,34 +408,34 @@ export function BalanceSpend({ item, card, report, reload }: Props & { reload: (
               <>
                 <div className="plan-info">
                   <p>
-                    {ru.balanceSpendExpected} · {rubles(preview.expected)}
+                    {accountsRu.balanceSpendExpected} · {rubles(preview.expected)}
                   </p>
                   <p>
-                    {ru.balanceSpendActual} · {rubles(preview.actual)}
+                    {accountsRu.balanceSpendActual} · {rubles(preview.actual)}
                   </p>
                   {preview.action === 'NONE' ? (
-                    <p>{ru.balanceSpendSame}</p>
+                    <p>{accountsRu.balanceSpendSame}</p>
                   ) : (
                     <>
                       <p>
-                        {ru.balanceSpendDifference} · {rubles(preview.difference)}
+                        {accountsRu.balanceSpendDifference} · {rubles(preview.difference)}
                       </p>
-                      {preview.action === 'INCREASE' && <p role="status">{ru.balanceSpendIncrease}</p>}
+                      {preview.action === 'INCREASE' && <p role="status">{accountsRu.balanceSpendIncrease}</p>}
                       <label>
-                        {ru.balanceSpendKind}
+                        {accountsRu.balanceSpendKind}
                         <select value={kind} onChange={(e) => setKind(e.target.value)}>
                           {options.map((item) => (
                             <option key={item} value={item}>
-                              {ru.balanceSpendKinds[item]}
+                              {accountsRu.balanceSpendKinds[item]}
                             </option>
                           ))}
                         </select>
                       </label>
                       {preview.action === 'SPEND' && kind === 'EXPENSE' && (
                         <label>
-                          {ru.balanceSpendCategory}
+                          {accountsRu.balanceSpendCategory}
                           <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                            <option value="">{ru.balanceSpendNoCategory}</option>
+                            <option value="">{accountsRu.balanceSpendNoCategory}</option>
                             {categories.map((category) => (
                               <option key={category.id} value={category.id}>
                                 {category.name}
@@ -443,7 +446,7 @@ export function BalanceSpend({ item, card, report, reload }: Props & { reload: (
                       )}
                       {preview.action === 'SPEND' && kind === 'TRANSFER' && (
                         <label>
-                          {ru.balanceSpendDestination}
+                          {accountsRu.balanceSpendDestination}
                           <select value={destination} onChange={(e) => setDestination(e.target.value)} required>
                             <option value="">{ru.noAccount}</option>
                             {destinations.map((account) => (
@@ -466,11 +469,11 @@ export function BalanceSpend({ item, card, report, reload }: Props & { reload: (
             {preview ? (
               preview.action !== 'NONE' && (
                 <button type="button" disabled={busy} onClick={() => void confirm()}>
-                  {ru.balanceSpendCreate}
+                  {accountsRu.balanceSpendCreate}
                 </button>
               )
             ) : (
-              <button disabled={busy}>{ru.bankCompare}</button>
+              <button disabled={busy}>{accountsRu.bankCompare}</button>
             )}
           </form>
         </Dialog>
@@ -481,7 +484,7 @@ export function BalanceSpend({ item, card, report, reload }: Props & { reload: (
 export function AlertFields({ policy: t }: { policy: Policy | null }) {
   return (
     <details>
-      <summary>{ru.alertSettings}</summary>
+      <summary>{accountsRu.alertSettings}</summary>
       {Object.entries(ru.alertKinds).map(([v, title]) => (
         <div key={v}>
           <label className="credit-check">
@@ -490,13 +493,13 @@ export function AlertFields({ policy: t }: { policy: Policy | null }) {
           </label>
           {v === 'PAYMENT' && (
             <label>
-              {ru.alertDays}
+              {accountsRu.alertDays}
               <input name="reminders" defaultValue={(t?.reminders ?? [7, 3, 1]).join(', ')} />
             </label>
           )}
           {v === 'GRACE' && (
             <label>
-              {ru.alertDays}
+              {accountsRu.alertDays}
               <input name="graceDays" defaultValue={(t?.graceDays ?? [14, 7, 3, 1]).join(', ')} />
             </label>
           )}
@@ -505,7 +508,7 @@ export function AlertFields({ policy: t }: { policy: Policy | null }) {
     </details>
   );
 }
-export function Warnings({ card, item, report }: Props) {
+export function warningLabels(card: Account, item: Portfolio, report: CreditReport) {
   const alerts = new Set(report.alerts);
   if (report.draws.some((d) => d.over)) alerts.add('CAP');
   if (report.usage.exceeded) alerts.add('CAP');
@@ -519,11 +522,29 @@ export function Warnings({ card, item, report }: Props) {
     )
       alerts.add('SHORT');
   }
-  const enabled = [...alerts].filter((k) => card.credit?.alerts?.includes(k) ?? true);
-  return enabled.length ? (
-    <ul aria-live="polite">
-      {enabled.map((k) => (
-        <li key={k}>{ru.alertKinds[k as keyof typeof ru.alertKinds]}</li>
+  const labels = [...alerts]
+    .filter((k) => card.credit?.alerts?.includes(k) ?? true)
+    .map((k) => ru.alertKinds[k as keyof typeof ru.alertKinds]);
+  if (report.bills.some((bill) => bill.late)) labels.push(text.latePayment);
+  if (
+    report.bills.some((bill) => {
+      const due = BigInt(bill.amount) - BigInt(bill.paid);
+      const minimumDone = BigInt(bill.paid) >= BigInt(bill.minimum) && BigInt(bill.paid) > 0n;
+      return due > 0n && minimumDone;
+    })
+  )
+    labels.push(text.minimumDoneGraceLost);
+  return [...new Set(labels)];
+}
+export function Warnings({ card, item, report }: Props) {
+  const labels = warningLabels(card, item, report);
+  return labels.length ? (
+    <ul className="card-warnings" aria-live="polite">
+      {labels.map((label, index) => (
+        <li key={label + index}>
+          <Icon name="warning" size={18} />
+          <span>{label}</span>
+        </li>
       ))}
     </ul>
   ) : null;
@@ -538,7 +559,7 @@ export function Costs({ reports, date }: { reports: CreditReport[]; date: string
   return (
     <details>
       <summary>
-        {ru.costTitle} · {rubles(String(sum('fee') + sum('interest')))}
+        {accountsRu.costTitle} · {rubles(String(sum('fee') + sum('interest')))}
       </summary>
       <div className="credit-pair">
         <PeriodPicker
@@ -554,9 +575,9 @@ export function Costs({ reports, date }: { reports: CreditReport[]; date: string
         />
       </div>
       <p>
-        {ru.costFees} · {rubles(String(sum('fee')))}
+        {accountsRu.costFees} · {rubles(String(sum('fee')))}
         <br />
-        {ru.costInterest} · {rubles(String(sum('interest')))}
+        {accountsRu.costInterest} · {rubles(String(sum('interest')))}
       </p>
     </details>
   );
@@ -578,15 +599,15 @@ export function CreditSummary({ items, date }: { items: Portfolio[]; date: strin
     .reduce((sum, b) => sum + BigInt(b.amount) - BigInt(b.paid), 0n);
   return (
     <section className="sheet cards">
-      <h2>{ru.cardsTitle}</h2>
+      <h2>{accountsRu.cardsTitle}</h2>
       <div className="card-stats">
         {[
-          [ru.totalLimit, rubles(String(limit))],
-          [ru.cardDebt, rubles(String(debt))],
-          [ru.cardUsage, limit ? String((debt * 100n) / limit) + '%' : '—'],
-          [ru.cardAvailable, rubles(String(cards.reduce((sum, c) => sum + availableCredit(c), 0n)))],
-          [ru.nearest, bills.length ? label(bills[0]!.due) : '—'],
-          [ru.cardNext, rubles(String(next))],
+          [accountsRu.totalLimit, rubles(String(limit))],
+          [accountsRu.cardDebt, rubles(String(debt))],
+          [accountsRu.cardUsage, limit ? String((debt * 100n) / limit) + '%' : '—'],
+          [accountsRu.cardAvailable, rubles(String(cards.reduce((sum, c) => sum + availableCredit(c), 0n)))],
+          [accountsRu.nearest, bills.length ? label(bills[0]!.due) : '—'],
+          [accountsRu.cardNext, rubles(String(next))],
         ].map(([k, v]) => (
           <span key={k}>
             {k}

@@ -5,6 +5,7 @@ import { today } from './accounts';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { Snapshots } from './snapshots';
 import { MonthClose } from './month-close';
 import { Scenarios } from './scenarios';
@@ -13,7 +14,17 @@ import type { Portfolio } from './workspace';
 import './forecast.css';
 import { Spending, Warning } from './spending';
 
-import { Calendar, type Day, type View, shift, monday } from './calendar';
+import {
+  Calendar,
+  type Day,
+  type View,
+  shift,
+  monday,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from './calendar';
 import { PeriodPicker } from './date-picker';
 import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
 import type { MoveUndo } from './calendar';
@@ -78,7 +89,7 @@ export function Forecast({
     if (jump) return 'day';
     try {
       const saved = localStorage.getItem(storage);
-      if (saved && Object.hasOwn(ru.calViews, saved)) return saved as View;
+      if (saved && Object.hasOwn(calendarRu.calViews, saved)) return saved as View;
     } catch {
       return 'month';
     }
@@ -203,51 +214,57 @@ export function Forecast({
   return (
     <>
       <div className="cal-controls">
-        <select aria-label={ru.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
-          {Object.entries(ru.calViews).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={ru.calMetric}
-          value={metric}
-          onChange={(e) => {
-            measure(e.target.value);
-            show([]);
-          }}
-        >
-          {Object.entries(ru.calMetrics).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-          <optgroup label={ru.calAccount}>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        {view === 'day' && (
-          <select
-            className="cal-detail"
-            aria-label={ru.calDetail}
-            value={detail}
-            onChange={(e) => density(e.target.value)}
-          >
-            {Object.entries(ru.calDetails).map(([v, t]) => (
+        <div className="cal-selects">
+          <select aria-label={calendarRu.calView} value={view} onChange={(e) => switchView(e.target.value as View)}>
+            {Object.entries(calendarRu.calViews).map(([v, t]) => (
               <option key={v} value={v}>
                 {t}
               </option>
             ))}
           </select>
+          <select
+            aria-label={calendarRu.calMetric}
+            value={metric}
+            onChange={(e) => {
+              measure(e.target.value);
+              show([]);
+            }}
+          >
+            {Object.entries(ru.calMetrics).map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
+            <optgroup label={calendarRu.calAccount}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          {view === 'day' && (
+            <select
+              className="cal-detail"
+              aria-label={calendarRu.calDetail}
+              value={detail}
+              onChange={(e) => density(e.target.value)}
+            >
+              {Object.entries(calendarRu.calDetails).map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {single && (
+          <div className="cal-control-actions">
+            <Snapshots item={single} />
+            <MonthClose item={single} openEntry={open} add={add} reload={reload} />
+            <Scenarios item={single} />
+          </div>
         )}
-        {single && <Snapshots item={single} />}
-        {single && <MonthClose item={single} openEntry={open} add={add} reload={reload} />}
-        {single && <Scenarios item={single} />}
       </div>
       {view === 'list' && single && !single.archived && <Spending item={single} open={open} title={title} />}
       <div className="cal-period">
@@ -255,14 +272,15 @@ export function Forecast({
           <button
             type="button"
             className="plain"
-            aria-label={ru.calPrev}
+            aria-label={calendarRu.calPrev}
+            title={calendarRu.calPrev}
             disabled={!navTarget(-1)}
             onClick={() => {
               const target = navTarget(-1);
               if (target) pickDay(target);
             }}
           >
-            ‹
+            <ChevronLeftIcon />
           </button>
         )}
         <PeriodPicker
@@ -290,14 +308,15 @@ export function Forecast({
             <button
               type="button"
               className="plain"
-              aria-label={ru.calForward}
+              aria-label={calendarRu.calForward}
+              title={calendarRu.calForward}
               disabled={!navTarget(1)}
               onClick={() => {
                 const target = navTarget(1);
                 if (target) pickDay(target);
               }}
             >
-              ›
+              <ChevronRightIcon />
             </button>
             <button
               type="button"
@@ -306,12 +325,12 @@ export function Forecast({
               title={!todayAllowed ? 'Сегодня вне выбранного периода' : undefined}
               onClick={() => pickDay(current)}
             >
-              {ru.calToday}
+              {calendarRu.calToday}
             </button>
           </>
         )}
       </div>
-      {view === 'list' && <small className="forecast-basis">{ru.forecastBasis}</small>}
+      {view === 'list' && <small className="forecast-basis">{calendarRu.forecastBasis}</small>}
       {scope.map((item) => (
         <LoanOverdue key={item.id} item={item} open={open} />
       ))}
@@ -339,7 +358,7 @@ export function Forecast({
             }
           }}
         >
-          {ru.calUndo}
+          {calendarRu.calUndo}
         </button>
       )}
       {failed ? (
@@ -382,7 +401,7 @@ export function Forecast({
           <div className="period period-labels">
             <span>{ru.period}</span>
             <span>{ru.intradayLow}</span>
-            <span>{ru.closing}</span>
+            <span>{calendarRu.closing}</span>
           </div>
           {periods(days.filter((day) => day.date >= activePeriod.from && day.date <= activePeriod.to)).map(
             ([key, list]) => {
@@ -401,7 +420,10 @@ export function Forecast({
                     onClick={() => expand(key === expanded ? '' : key)}
                   >
                     <span>
-                      {key === expanded ? '▾' : '▸'} {name}
+                      <span className="month-caret" aria-hidden="true">
+                        {key === expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+                      </span>
+                      {name}
                       {BigInt(lowest.low) < 0n && (
                         <small className="error">
                           {ru.gap} · {lowest.date.slice(8)}
@@ -462,12 +484,13 @@ export function Forecast({
                                     eligible(r) && (
                                       <button
                                         type="button"
-                                        className="secondary earlier"
+                                        className="secondary cal-icon-button earlier"
                                         aria-label={ru.moveEarlier + ' · ' + title(r)}
+                                        title={ru.moveEarlier}
                                         disabled={busy}
                                         onClick={() => swap(previous, r)}
                                       >
-                                        ↑
+                                        <ArrowUpIcon />
                                       </button>
                                     )}
                                 </div>

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { Buffer } from 'node:buffer';
-import { goToSection, addSeries, applyPeriod, button, expect, test } from './fixtures.mjs';
+import { goToSection, addSeries, applyPeriod, button, expect, openJournalTools, test } from './fixtures.mjs';
 
 test('previews CSV, imports once and round trips all three exports', async ({ page, user, portfolio }) => {
   await addSeries(user.api, portfolio.id, {
@@ -32,6 +32,7 @@ test('previews CSV, imports once and round trips all three exports', async ({ pa
   await applyPeriod(page, page.locator('.ledger-filters .period-trigger'), '2027-07-01', '2027-07-31', 'months');
   const dialog = page.locator('dialog');
   const upload = async (file) => {
+    await openJournalTools(page);
     await button(page, 'Импорт').click();
     await dialog.locator('input[type=file]').setInputFiles(file);
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/mapping.png' });
@@ -56,6 +57,7 @@ test('previews CSV, imports once and round trips all three exports', async ({ pa
   await expect(dialog).toContainText('Добавлено операций · 2');
   await dialog.locator('.dismiss').click();
   await expect(page.locator('.ledger-row').filter({ hasText: 'Кафе; июль' })).toHaveCount(1);
+  await openJournalTools(page);
   await button(page, 'Экспорт').click();
   await applyPeriod(page, dialog.locator('.file-period .period-trigger'), '2027-07-15', '2027-07-16');
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/export.png' });

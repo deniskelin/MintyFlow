@@ -178,7 +178,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await fill(page, 'amount', '50000');
   await fillDate(page, 'date', '2026-12-12');
   await button(page, 'Сохранить').click();
-  const row = page.locator('button.ledger-row').filter({ hasText: 'Офлайн расход' });
+  const row = page.locator('.ledger-row').filter({ hasText: 'Офлайн расход' });
   await expect(row).toBeVisible();
   await expect(page.getByRole('button', { name: 'Центр синхронизации' })).toBeVisible();
 
@@ -266,7 +266,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await fill(page, 'amount', '25000');
   await fillDate(page, 'date', '2026-12-12');
   await button(page, 'Сохранить').click();
-  await expect(page.locator('button.ledger-row').filter({ hasText: 'Face ID офлайн' })).toBeVisible();
+  await expect(page.locator('.ledger-row').filter({ hasText: 'Face ID офлайн' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Центр синхронизации' })).toBeVisible();
 
   await button(page, 'Заблокировать').click();
@@ -326,7 +326,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await goToSection(page, 'Операции');
-  await expect(page.locator('button.ledger-row').filter({ hasText: 'Face ID офлайн' })).toBeVisible();
+  await expect(page.locator('.ledger-row').filter({ hasText: 'Face ID офлайн' })).toBeVisible();
 
   await context.setOffline(false);
   await page.reload();

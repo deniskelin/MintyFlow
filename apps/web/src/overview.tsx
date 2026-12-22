@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
 import { Dialog, rubles, selectionLabel } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
-import { Dashboard, type HomeProps } from './dashboard';
+import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 import { DatePicker } from './date-picker';
 import type { PeriodRange } from './period';
@@ -59,7 +60,7 @@ export function Overview({
       {hint}
       <section className="sheet home-title">
         <div className="line">
-          <h1>{analytics ? ru.analytics : ru.home}</h1>
+          <h1>{analytics ? ru.analytics : dashboardRu.home}</h1>
           {active.length > 0 && (
             <button
               className="secondary"
@@ -68,7 +69,7 @@ export function Overview({
                 setError('');
               }}
             >
-              {ru.choosePortfolios}
+              {dashboardRu.choosePortfolios}
             </button>
           )}
         </div>
@@ -76,7 +77,7 @@ export function Overview({
         <div className="line">
           <span>{selectionLabel(data)}</span>
           <button className="plain mobile-analytics" onClick={() => select(analytics ? 'overview' : 'analytics')}>
-            {analytics ? ru.home : ru.analytics}
+            {analytics ? dashboardRu.home : ru.analytics}
           </button>
           {!analytics && (
             <label className="as-of">
@@ -108,15 +109,19 @@ export function Overview({
           {selectedActive.length !== 1 && (
             <section className="sheet">
               <h2>{ru.flags.free}</h2>
-              {!data.selection.length && <p>{ru.noSelection}</p>}
+              {!data.selection.length && <p>{dashboardRu.noSelection}</p>}
               {selectedActive.map((p) => {
                 const free = BigInt(p.totals.free);
-                const warning = free < 0n ? ru.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
+                const warning = free < 0n ? dashboardRu.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
                 return (
                   <button key={p.id} className="plain account-row" onClick={() => select(p.id)}>
                     <span>
                       {p.name}
-                      {warning && <small className="error">⚠ {warning}</small>}
+                      {warning && (
+                        <small className="error">
+                          <HomeIcon name="alert" className="inline-icon" /> {warning}
+                        </small>
+                      )}
                     </span>
                     <strong>{rubles(p.totals.free)}</strong>
                   </button>
@@ -127,8 +132,8 @@ export function Overview({
         </>
       )}
       {selection && (
-        <Dialog close={() => setSelection(undefined)}>
-          <h2>{ru.choosePortfolios}</h2>
+        <Dialog close={() => setSelection(undefined)} className="home-portfolios">
+          <h2>{dashboardRu.choosePortfolios}</h2>
           <label className="toggle">
             <input
               type="checkbox"
@@ -167,8 +172,18 @@ export function Overview({
 
 type Target = { id: string; name: string; archived?: boolean; purgeAt?: string };
 type Action = 'RESTORE' | 'PURGE' | 'ARCHIVE' | 'TRASH';
-const labels = { RESTORE: ru.restore, PURGE: ru.purge, ARCHIVE: ru.archivePortfolio, TRASH: ru.trashPortfolio };
-const hints = { RESTORE: '', PURGE: ru.purgeHint, ARCHIVE: ru.archiveHint, TRASH: ru.trashHint };
+const labels = {
+  RESTORE: ru.restore,
+  PURGE: dashboardRu.purge,
+  ARCHIVE: dashboardRu.archivePortfolio,
+  TRASH: dashboardRu.trashPortfolio,
+};
+const hints = {
+  RESTORE: '',
+  PURGE: dashboardRu.purgeHint,
+  ARCHIVE: dashboardRu.archiveHint,
+  TRASH: dashboardRu.trashHint,
+};
 
 export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string) => void }) {
   const [action, choose] = useState<Action>();
@@ -198,10 +213,10 @@ export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string
   return (
     <div className="lifecycle">
       <button className="plain" onClick={() => choose(item.archived || item.purgeAt ? 'RESTORE' : 'ARCHIVE')}>
-        {item.archived || item.purgeAt ? ru.restore : ru.archivePortfolio}
+        {item.archived || item.purgeAt ? ru.restore : dashboardRu.archivePortfolio}
       </button>
       <button className="plain error" onClick={() => choose(item.purgeAt ? 'PURGE' : 'TRASH')}>
-        {item.purgeAt ? ru.purge : ru.trashPortfolio}
+        {item.purgeAt ? dashboardRu.purge : dashboardRu.trashPortfolio}
       </button>
       {action && (
         <Dialog
@@ -217,7 +232,7 @@ export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string
             <p>{hints[action]}</p>
             {(action === 'TRASH' || action === 'PURGE') && (
               <label>
-                {ru.confirmName}
+                {dashboardRu.confirmName}
                 <input required name="name" autoComplete="off" />
               </label>
             )}
@@ -252,7 +267,7 @@ export function Bin({ trash, reload }: { trash: Data['trash']; reload: (id?: str
   if (!trash.length) return null;
   return (
     <>
-      <button className="plain" onClick={() => setOpen(true)}>
+      <button className="plain" onClick={() => setOpen(true)} aria-label={`${ru.trash} (${trash.length})`}>
         {ru.trash} ({trash.length})
       </button>
       {open && (
@@ -262,7 +277,7 @@ export function Bin({ trash, reload }: { trash: Data['trash']; reload: (id?: str
             <div key={p.id} className="member">
               <strong>{p.name}</strong>
               <small>
-                {ru.purgeAt} · {formatDateTime(p.purgeAt)}
+                {dashboardRu.purgeAt} · {formatDateTime(p.purgeAt)}
               </small>
               <Lifecycle
                 item={p}

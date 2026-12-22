@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { canUseKey, keyLogin, request } from './security';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import { formatDateTime } from './timezone';
 import { formValues, parseResponse } from './api';
 import { Dialog } from './finance';
@@ -72,6 +73,23 @@ export function Devices({
   const [bioBusy, setBioBusy] = useState(false);
   const [bioError, setBioError] = useState('');
   const [bioMessage, setBioMessage] = useState('');
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const offlineDisableRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const formMode = bioForm ? 'bio' : offlineForm ? 'offline' : edit;
+
+  function closeOfflineConfirm() {
+    setOfflineConfirm(false);
+    requestAnimationFrame(() => offlineDisableRef.current?.focus({ preventScroll: true }));
+  }
+
+  function jumpTo(id: string) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ block: 'start' });
+    target.querySelector<HTMLElement>('h2, h3')?.focus({ preventScroll: true });
+  }
   async function load() {
     try {
       setList(await request('devices', deviceListSchema));
@@ -84,11 +102,30 @@ export function Devices({
     void load();
   }, []);
 
+  useEffect(() => {
+    if (formMode) headingRef.current?.focus({ preventScroll: true });
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      listHeadingRef.current?.focus({ preventScroll: true });
+    }
+  }, [formMode]);
+
+  function openForm(mode: 'info' | 'set' | 'change') {
+    returnFocus.current = true;
+    setError('');
+    setEdit(mode);
+  }
+
+  function closeForm() {
+    setError('');
+    setEdit(null);
+  }
+
   async function enable(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const values = formValues(new FormData(form));
-    if (values.pin !== values.repeat) return setOfflineError(ru.pinMismatch);
+    if (values.pin !== values.repeat) return setOfflineError(settingsRu.pinMismatch);
     if (!/^\d{6}$/.test(values.pin ?? '')) return setOfflineError(ru.pinHint);
     setOfflineBusy(true);
     setOfflineError('');
@@ -98,12 +135,13 @@ export function Devices({
       await enableOffline(userId, values.pin ?? '', result.trustedUntil, result.idleMinutes);
       const synced = await syncOfflineCache(true);
       setOffline(await readOfflineStatus());
+      returnFocus.current = true;
       setOfflineForm(false);
       form.reset();
-      setOfflineMessage(synced ? ru.offlineEnabled : ru.offlineSyncError);
-      if (!synced) setOfflineError(ru.offlineSyncError);
+      setOfflineMessage(synced ? settingsRu.offlineEnabled : settingsRu.offlineSyncError);
+      if (!synced) setOfflineError(settingsRu.offlineSyncError);
     } catch {
-      setOfflineError(ru.offlineEnableError);
+      setOfflineError(settingsRu.offlineEnableError);
     } finally {
       setOfflineBusy(false);
     }
@@ -116,10 +154,10 @@ export function Devices({
     try {
       const synced = await syncOfflineCache(true);
       await load();
-      if (synced) setOfflineMessage(ru.offlineSynced);
-      else setOfflineError(ru.offlineSyncError);
+      if (synced) setOfflineMessage(settingsRu.offlineSynced);
+      else setOfflineError(settingsRu.offlineSyncError);
     } catch {
-      setOfflineError(ru.offlineSyncError);
+      setOfflineError(settingsRu.offlineSyncError);
     } finally {
       setOfflineBusy(false);
     }
@@ -133,7 +171,7 @@ export function Devices({
       await wipeOffline();
       setOfflineConfirm(false);
       setOffline(await readOfflineStatus());
-      setOfflineMessage(ru.offlineDisabled);
+      setOfflineMessage(settingsRu.offlineDisabled);
     } finally {
       setOfflineBusy(false);
     }
@@ -149,17 +187,18 @@ export function Devices({
       const result = await enrollOfflineBiometric(values.password ?? '', values.code ?? '', values.pin ?? '');
       if (result.ok) {
         setOffline(await readOfflineStatus());
+        returnFocus.current = true;
         setBioForm(false);
-        setBioMessage(ru.offlineBiometricEnabledOk);
+        setBioMessage(settingsRu.offlineBiometricEnabledOk);
       } else if (result.error === 'prf') {
-        setBioError(ru.offlineBiometricPrfUnsupported);
+        setBioError(settingsRu.offlineBiometricPrfUnsupported);
       } else if (result.error === 'enroll' || result.error === 'device' || result.error === 'register')
-        setBioError(ru.offlineBiometricWebauthnError);
+        setBioError(settingsRu.offlineBiometricWebauthnError);
       else if (result.error === 'blocked') setBioError(ru.offlineBlocked);
       else if (result.error === 'expired') setBioError(ru.offlineExpired);
-      else setBioError(ru.offlineBiometricEnableError);
+      else setBioError(settingsRu.offlineBiometricEnableError);
     } catch {
-      setBioError(ru.offlineBiometricEnableError);
+      setBioError(settingsRu.offlineBiometricEnableError);
     } finally {
       setBioBusy(false);
     }
@@ -172,7 +211,7 @@ export function Devices({
     try {
       await removeOfflineBiometric();
       setOffline(await readOfflineStatus());
-      setBioMessage(ru.offlineBiometricDisabled);
+      setBioMessage(settingsRu.offlineBiometricDisabled);
     } finally {
       setBioBusy(false);
     }
@@ -212,12 +251,12 @@ export function Devices({
   async function trust(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const { pin, repeat, password, code } = formValues(new FormData(event.currentTarget));
-    if (pin !== repeat) return setError(ru.pinMismatch);
+    if (pin !== repeat) return setError(settingsRu.pinMismatch);
     setBusy(true);
     setError('');
     try {
       const trusted = await request('devices/trust', trustedSessionSchema, {
-        name: current?.name ?? ru.defaultDeviceName,
+        name: current?.name ?? settingsRu.defaultDeviceName,
         pin,
         password,
         code,
@@ -256,6 +295,7 @@ export function Devices({
       if (updated && (await readOfflineStatus()).enabled) {
         await updateOfflineTrust(updated.trustedUntil ?? undefined, updated.idleMinutes);
       }
+      returnFocus.current = true;
       setEdit(null);
       await load();
       onDeviceChange?.();
@@ -272,8 +312,10 @@ export function Devices({
   if (bioForm)
     return (
       <form className="device-form" onSubmit={enableBiometric}>
-        <h2>{ru.offlineBiometricEnable}</h2>
-        <p>{ru.offlineBiometricHint}</p>
+        <h3 className="settings-subtitle" tabIndex={-1} ref={headingRef}>
+          {settingsRu.offlineBiometricEnable}
+        </h3>
+        <p>{settingsRu.offlineBiometricHint}</p>
         <label>
           {ru.pin}
           <input
@@ -301,7 +343,7 @@ export function Devices({
             {bioError}
           </p>
         )}
-        <button disabled={bioBusy}>{bioBusy ? ru.wait : ru.offlineBiometricEnable}</button>
+        <button disabled={bioBusy}>{bioBusy ? ru.wait : settingsRu.offlineBiometricEnable}</button>
         <button
           type="button"
           className="plain"
@@ -309,6 +351,7 @@ export function Devices({
           onClick={() => {
             setBioError('');
             setBioForm(false);
+            returnFocus.current = true;
           }}
         >
           {ru.cancel}
@@ -318,10 +361,12 @@ export function Devices({
   if (offlineForm)
     return (
       <form className="device-form" onSubmit={enable}>
-        <h2>{ru.offlineEnable}</h2>
-        <p>{ru.offlineEnableHint}</p>
-        <p>{ru.offlinePinHint}</p>
-        <p className="error">{ru.offlineDataWarning}</p>
+        <h3 className="settings-subtitle" tabIndex={-1} ref={headingRef}>
+          {settingsRu.offlineEnable}
+        </h3>
+        <p>{settingsRu.offlineEnableHint}</p>
+        <p>{settingsRu.offlinePinHint}</p>
+        <p className="error">{settingsRu.offlineDataWarning}</p>
         <div className="pin-row">
           <label>
             {ru.pin}
@@ -336,7 +381,7 @@ export function Devices({
             />
           </label>
           <label>
-            {ru.repeatPin}
+            {settingsRu.repeatPin}
             <input
               type="password"
               inputMode="numeric"
@@ -371,6 +416,7 @@ export function Devices({
           onClick={() => {
             setOfflineError('');
             setOfflineForm(false);
+            returnFocus.current = true;
           }}
         >
           {ru.cancel}
@@ -380,16 +426,18 @@ export function Devices({
   if (edit === 'info')
     return (
       <form className="device-form" key="info" onSubmit={updateInfo}>
-        <h2>{ru.editDevice}</h2>
-        <p>{ru.deviceInfoHint}</p>
+        <h3 className="settings-subtitle" tabIndex={-1} ref={headingRef}>
+          {settingsRu.editDevice}
+        </h3>
+        <p>{settingsRu.deviceInfoHint}</p>
         <label>
-          {ru.deviceName}
+          {settingsRu.deviceName}
           <input required name="name" maxLength={64} defaultValue={current?.name ?? ''} />
         </label>
         {current?.trusted ? (
           <>
             <label>
-              {ru.trustDays}
+              {settingsRu.trustDays}
               <input
                 type="number"
                 min={1}
@@ -400,7 +448,7 @@ export function Devices({
               />
             </label>
             <label>
-              {ru.idle}
+              {settingsRu.idle}
               <input
                 type="number"
                 min={1}
@@ -412,7 +460,7 @@ export function Devices({
             </label>
           </>
         ) : (
-          <p className="tg-hint">{ru.trustTermsAfterPin}</p>
+          <p className="tg-hint">{settingsRu.trustTermsAfterPin}</p>
         )}
         <label>
           {ru.password}
@@ -435,8 +483,8 @@ export function Devices({
           className="plain"
           disabled={busy}
           onClick={() => {
-            setError('');
-            setEdit(null);
+            closeForm();
+            returnFocus.current = true;
           }}
         >
           {ru.back}
@@ -446,9 +494,11 @@ export function Devices({
   if (edit)
     return (
       <form className="device-form" key={edit} onSubmit={trust}>
-        <h2>{edit === 'change' ? ru.changePin : ru.setPin}</h2>
-        <p>{ru.deviceHint}</p>
-        {offline?.enabled && <p className="error">{ru.offlineRewrapWarning}</p>}
+        <h3 className="settings-subtitle" tabIndex={-1} ref={headingRef}>
+          {edit === 'change' ? settingsRu.changePin : settingsRu.setPin}
+        </h3>
+        <p>{settingsRu.deviceHint}</p>
+        {offline?.enabled && <p className="error">{settingsRu.offlineRewrapWarning}</p>}
         <div className="pin-row">
           <label>
             {ru.pin}
@@ -463,7 +513,7 @@ export function Devices({
             />
           </label>
           <label>
-            {ru.repeatPin}
+            {settingsRu.repeatPin}
             <input
               type="password"
               inputMode="numeric"
@@ -490,14 +540,16 @@ export function Devices({
             {error}
           </p>
         )}
-        <button disabled={busy}>{busy ? ru.wait : edit === 'change' ? ru.savePin : ru.trust}</button>
+        <button disabled={busy}>
+          {busy ? ru.wait : edit === 'change' ? settingsRu.savePin : settingsRu.trust}
+        </button>
         <button
           type="button"
           className="plain"
           disabled={busy}
           onClick={() => {
-            setError('');
-            setEdit(null);
+            closeForm();
+            returnFocus.current = true;
           }}
         >
           {ru.back}
@@ -507,193 +559,255 @@ export function Devices({
 
   return (
     <div className="devices-panel">
-      <h2>{ru.devicesList}</h2>
-      <p>{ru.sessionHint}</p>
-      {list?.devices.map((device) => {
-        const status =
-          device.status === 'online'
-            ? ru.deviceOnline
-            : device.status === 'locked'
-              ? ru.deviceLocked
-              : ru.deviceOffline;
-        return (
-          <div key={device.id} className="device">
-            <div className="device-head">
-              <strong>{device.name ?? ru.unnamed}</strong>
-              {device.id === list.current && <span className="badge">{ru.thisDevice}</span>}
-              <span className="badge">{status}</span>
+      <nav className="settings-subnav" aria-label={settingsRu.devicesJumpLabel}>
+        <button type="button" onClick={() => jumpTo('settings-devices')}>
+          {settingsRu.devicesList}
+        </button>
+        <button type="button" onClick={() => jumpTo('settings-offline')}>
+          {ru.offlineMode}
+        </button>
+        <button type="button" onClick={() => jumpTo('settings-journal')}>
+          {ru.adminPanel.journalTitle}
+        </button>
+      </nav>
+      <section id="settings-devices" className="devices-section settings-subsection">
+        <h3 className="settings-subtitle" tabIndex={-1} ref={listHeadingRef}>
+          {settingsRu.devicesList}
+        </h3>
+        <p>{settingsRu.sessionHint}</p>
+        {list?.devices.map((device) => {
+          const status =
+            device.status === 'online'
+              ? settingsRu.deviceOnline
+              : device.status === 'locked'
+                ? settingsRu.deviceLocked
+                : settingsRu.deviceOffline;
+          return (
+            <div key={device.id} className="device">
+              <div className="device-head">
+                <strong>{device.name ?? settingsRu.unnamed}</strong>
+                {device.id === list.current && <span className="badge">{settingsRu.thisDevice}</span>}
+                <span className="badge">{status}</span>
+              </div>
+              <small>
+                {(device.platform === 'Other' ? settingsRu.deviceOther : device.platform) +
+                  ' · ' +
+                  (device.browser === 'Other' ? settingsRu.deviceOther : device.browser)}
+              </small>
+              <small>
+                {settingsRu.deviceIp}: {device.ip ?? settingsRu.deviceUnknownIp}
+              </small>
+              <small>
+                {settingsRu.deviceLastSeen}: {formatDateTime(device.lastSeenAt)}
+              </small>
+              <small>
+                {device.hasPin ? settingsRu.devicePinSet : settingsRu.devicePinNotSet} ·{' '}
+                {device.trusted && device.trustedUntil
+                  ? settingsRu.trustedUntil + ' ' + formatDateTime(device.trustedUntil)
+                  : settingsRu.deviceNotTrusted}
+              </small>
+              <div className="device-actions">
+                {device.id === list.current && (
+                  <>
+                    <button className="secondary device-action" disabled={busy} onClick={() => openForm('info')}>
+                      {settingsRu.editDevice}
+                    </button>
+                    <button
+                      className="secondary device-action"
+                      disabled={busy}
+                      onClick={() => openForm(device.trusted && device.hasPin ? 'change' : 'set')}
+                    >
+                      {device.trusted && device.hasPin ? settingsRu.changePin : settingsRu.setPin}
+                    </button>
+                  </>
+                )}
+                <button
+                  disabled={busy}
+                  className="device-action device-action-danger"
+                  onClick={() => askForget(device.id)}
+                >
+                  {settingsRu.forgetDevice}
+                </button>
+              </div>
             </div>
-            <small>
-              {(device.platform === 'Other' ? ru.deviceOther : device.platform) +
-                ' · ' +
-                (device.browser === 'Other' ? ru.deviceOther : device.browser)}
-            </small>
-            <small>
-              {ru.deviceIp}: {device.ip ?? ru.deviceUnknownIp}
-            </small>
-            <small>
-              {ru.deviceLastSeen}: {formatDateTime(device.lastSeenAt)}
-            </small>
-            <small>
-              {device.hasPin ? ru.devicePinSet : ru.devicePinNotSet} ·{' '}
-              {device.trusted && device.trustedUntil
-                ? ru.trustedUntil + ' ' + formatDateTime(device.trustedUntil)
-                : ru.deviceNotTrusted}
-            </small>
-            <div className="device-actions">
-              {device.id === list.current && (
-                <>
-                  <button
-                    className="secondary device-action"
-                    disabled={busy}
-                    onClick={() => {
-                      setError('');
-                      setEdit('info');
-                    }}
-                  >
-                    {ru.editDevice}
-                  </button>
-                  <button
-                    className="secondary device-action"
-                    disabled={busy}
-                    onClick={() => {
-                      setError('');
-                      setEdit(device.trusted && device.hasPin ? 'change' : 'set');
-                    }}
-                  >
-                    {device.trusted && device.hasPin ? ru.changePin : ru.setPin}
-                  </button>
-                </>
+          );
+        })}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {forgetTarget && (
+          <Dialog
+            close={() => {
+              if (!busy) closeForget();
+            }}
+          >
+            <h2>{settingsRu.forgetTitle}</h2>
+            <p>{forgetIsCurrent ? settingsRu.forgetCurrentWarning : settingsRu.forgetOtherWarning}</p>
+            {forgetError && (
+              <p className="error" role="alert">
+                {forgetError}
+              </p>
+            )}
+            <div className="settings-dialog-actions">
+              <button className="danger-button" disabled={busy} onClick={() => void revoke(forgetTarget.id)}>
+                {busy ? ru.wait : settingsRu.forgetDevice}
+              </button>
+              <button type="button" className="plain" disabled={busy} onClick={closeForget}>
+                {ru.cancel}
+              </button>
+            </div>
+          </Dialog>
+        )}
+      </section>
+      <section id="settings-offline" className="offline-panel settings-subsection">
+        <h3 className="settings-subtitle" tabIndex={-1}>
+          {ru.offlineMode}
+        </h3>
+        {offlineMessage && (
+          <p className="success" role="status">
+            {offlineMessage}
+          </p>
+        )}
+        {offlineError && (
+          <p className="error" role="alert">
+            {offlineError}
+          </p>
+        )}
+        {offlineClientSupported() ? (
+          offline?.enabled ? (
+            <>
+              <p>{settingsRu.offlineEnabled}</p>
+              {offline.lastSyncAt ? (
+                <small>
+                  {ru.offlineLastSync} · {new Date(offline.lastSyncAt).toLocaleString('ru-RU')}
+                </small>
+              ) : (
+                <small>{settingsRu.offlineSyncError}</small>
+              )}
+              {offline.blocked && (
+                <p className="error" role="alert">
+                  {ru.offlineBlocked}
+                </p>
               )}
               <button
-                disabled={busy}
-                className="device-action device-action-danger"
-                onClick={() => askForget(device.id)}
+                type="button"
+                className="secondary"
+                disabled={offlineBusy}
+                onClick={() => void refreshOffline()}
               >
-                {ru.forgetDevice}
+                {offlineBusy ? ru.wait : settingsRu.offlineSync}
               </button>
-            </div>
-          </div>
-        );
-      })}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {forgetTarget && (
-        <Dialog
-          close={() => {
-            if (!busy) closeForget();
-          }}
-        >
-          <h2>{ru.forgetTitle}</h2>
-          <p>{forgetIsCurrent ? ru.forgetCurrentWarning : ru.forgetOtherWarning}</p>
-          {forgetError && (
-            <p className="error" role="alert">
-              {forgetError}
-            </p>
-          )}
-          <button className="danger-button" disabled={busy} onClick={() => void revoke(forgetTarget.id)}>
-            {busy ? ru.wait : ru.forgetDevice}
-          </button>
-          <button type="button" className="plain" disabled={busy} onClick={closeForget}>
-            {ru.cancel}
-          </button>
-        </Dialog>
-      )}
-      <h2>{ru.offlineMode}</h2>
-      {offlineMessage && (
-        <p className="success" role="status">
-          {offlineMessage}
-        </p>
-      )}
-      {offlineError && (
-        <p className="error" role="alert">
-          {offlineError}
-        </p>
-      )}
-      {offlineClientSupported() ? (
-        offline?.enabled ? (
-          <>
-            <p>{ru.offlineEnabled}</p>
-            {offline.lastSyncAt ? (
-              <small>
-                {ru.offlineLastSync} · {new Date(offline.lastSyncAt).toLocaleString('ru-RU')}
-              </small>
-            ) : (
-              <small>{ru.offlineSyncError}</small>
-            )}
-            {offline.blocked && (
-              <p className="error" role="alert">
-                {ru.offlineBlocked}
-              </p>
-            )}
-            <button className="secondary" disabled={offlineBusy} onClick={() => void refreshOffline()}>
-              {offlineBusy ? ru.wait : ru.offlineSync}
-            </button>
-            {bioMessage && (
-              <p className="success" role="status">
-                {bioMessage}
-              </p>
-            )}
-            {bioError && (
-              <p className="error" role="alert">
-                {bioError}
-              </p>
-            )}
-            {offline.biometric ? (
-              <>
-                <p>{ru.offlineBiometricEnabled}</p>
-                <button className="plain error" disabled={bioBusy} onClick={() => void disableBiometric()}>
-                  {ru.offlineBiometricDisable}
-                </button>
-              </>
-            ) : biometricSupported() ? (
-              <>
-                <p>{ru.offlineBiometricHint}</p>
-                <button className="secondary" onClick={() => setBioForm(true)}>
-                  {ru.offlineBiometricEnable}
-                </button>
-              </>
-            ) : (
-              <p>{ru.offlineBiometricUnsupported}</p>
-            )}
-            {offlineConfirm ? (
-              <>
-                <p className="error" role="alert">
-                  {ru.offlineExitWarning}
+              {bioMessage && (
+                <p className="success" role="status">
+                  {bioMessage}
                 </p>
-                <button className="error" disabled={offlineBusy} onClick={() => void removeOffline()}>
-                  {ru.offlineDisable}
+              )}
+              {bioError && (
+                <p className="error" role="alert">
+                  {bioError}
+                </p>
+              )}
+              {offline.biometric ? (
+                <>
+                  <p>{settingsRu.offlineBiometricEnabled}</p>
+                  <button
+                    type="button"
+                    className="plain error"
+                    disabled={bioBusy}
+                    onClick={() => void disableBiometric()}
+                  >
+                    {settingsRu.offlineBiometricDisable}
+                  </button>
+                </>
+              ) : biometricSupported() ? (
+                <>
+                  <p>{settingsRu.offlineBiometricHint}</p>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      returnFocus.current = true;
+                      setBioForm(true);
+                    }}
+                  >
+                    {settingsRu.offlineBiometricEnable}
+                  </button>
+                </>
+              ) : (
+                <p>{settingsRu.offlineBiometricUnsupported}</p>
+              )}
+              {offlineConfirm ? (
+                <div
+                  className="offline-confirm"
+                  role="group"
+                  aria-label={settingsRu.offlineDisable}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || offlineBusy) return;
+                    event.preventDefault();
+                    closeOfflineConfirm();
+                  }}
+                >
+                  <p className="error" role="alert">
+                    {ru.offlineExitWarning}
+                  </p>
+                  <div className="settings-dialog-actions">
+                    <button
+                      type="button"
+                      className="danger-button"
+                      disabled={offlineBusy}
+                      onClick={() => void removeOffline()}
+                    >
+                      {settingsRu.offlineDisable}
+                    </button>
+                    <button
+                      type="button"
+                      className="plain"
+                      disabled={offlineBusy}
+                      autoFocus
+                      onClick={closeOfflineConfirm}
+                    >
+                      {ru.cancel}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="plain error"
+                  ref={offlineDisableRef}
+                  onClick={() => setOfflineConfirm(true)}
+                >
+                  {settingsRu.offlineDisable}
                 </button>
-                <button className="plain" disabled={offlineBusy} onClick={() => setOfflineConfirm(false)}>
-                  {ru.cancel}
+              )}
+            </>
+          ) : current?.trustedUntil ? (
+            offlineCryptoSupported() ? (
+              <>
+                <p>{settingsRu.offlineEnableHint}</p>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    returnFocus.current = true;
+                    setOfflineForm(true);
+                  }}
+                >
+                  {settingsRu.offlineEnable}
                 </button>
               </>
             ) : (
-              <button className="plain error" onClick={() => setOfflineConfirm(true)}>
-                {ru.offlineDisable}
-              </button>
-            )}
-          </>
-        ) : current?.trustedUntil ? (
-          offlineCryptoSupported() ? (
-            <>
-              <p>{ru.offlineEnableHint}</p>
-              <button className="secondary" onClick={() => setOfflineForm(true)}>
-                {ru.offlineEnable}
-              </button>
-            </>
+              <p className="error">{ru.offlineCryptoUnavailable}</p>
+            )
           ) : (
-            <p className="error">{ru.offlineCryptoUnavailable}</p>
+            <p>{settingsRu.offlineNeedTrust}</p>
           )
         ) : (
-          <p>{ru.offlineNeedTrust}</p>
-        )
-      ) : (
-        <p>{ru.offlineTelegramUnavailable}</p>
-      )}
+          <p>{settingsRu.offlineTelegramUnavailable}</p>
+        )}
+      </section>
     </div>
   );
 }
@@ -717,7 +831,7 @@ export function Locked({ refresh, logout }: { refresh: () => void; logout: () =>
       if (result.ok) refresh();
       else if (result.status === 401) {
         const { remaining } = await parseResponse(result, unlockErrorSchema);
-        if (remaining > 0) setError(ru.failedPin + ' ' + remaining);
+        if (remaining > 0) setError(settingsRu.failedPin + ' ' + remaining);
         else refresh();
       } else setError(ru.connectionError);
     } catch {
@@ -741,7 +855,7 @@ export function Locked({ refresh, logout }: { refresh: () => void; logout: () =>
 
   return (
     <form onSubmit={unlock}>
-      <h1>{ru.locked}</h1>
+      <h1>{settingsRu.locked}</h1>
       <label>
         {ru.pin}
         <input
@@ -760,14 +874,14 @@ export function Locked({ refresh, logout }: { refresh: () => void; logout: () =>
           {error}
         </p>
       )}
-      <button disabled={busy}>{ru.unlock}</button>
+      <button disabled={busy}>{settingsRu.unlock}</button>
       {canUseKey && (
         <button type="button" className="secondary key-login" disabled={busy} onClick={passkey}>
           {ru.passkeyLogin}
         </button>
       )}
       <button type="button" className="plain" disabled={busy} onClick={logout}>
-        {ru.usePassword}
+        {settingsRu.usePassword}
       </button>
     </form>
   );

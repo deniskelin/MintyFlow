@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { ru } from './ru';
 import type { Data } from './workspace';
 
@@ -15,13 +15,46 @@ export function clearInvite() {
   window.dispatchEvent(new Event('hashchange'));
 }
 
-export function Dialog({ children, close }: { children: ReactNode; close: () => void }) {
+export type DialogSize = 'sm' | 'md' | 'lg' | 'drawer';
+export type DialogMobile = 'center' | 'sheet' | 'full';
+
+export function Dialog({
+  children,
+  close,
+  size = 'sm',
+  mobile = 'center',
+  title,
+  description,
+  hideClose = false,
+  className = '',
+  initialFocus,
+}: {
+  children: ReactNode;
+  close: () => void;
+  size?: DialogSize;
+  mobile?: DialogMobile;
+  title?: ReactNode;
+  description?: ReactNode;
+  hideClose?: boolean;
+  className?: string;
+  initialFocus?: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   useEffect(() => {
     const dialog = ref.current!;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
+    if (!dialog.hasAttribute('aria-labelledby') && !dialog.hasAttribute('aria-label')) {
+      const heading = dialog.querySelector<HTMLElement>('h1, h2');
+      if (heading) {
+        if (!heading.id) heading.id = `${titleId}-title`;
+        dialog.setAttribute('aria-labelledby', heading.id);
+      }
+    }
     (
+      (initialFocus ? dialog.querySelector<HTMLElement>(initialFocus) : null) ??
       dialog.querySelector<HTMLElement>('[autofocus]') ??
       dialog.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]), textarea:not([disabled])') ??
       dialog.querySelector<HTMLElement>('select:not([disabled])') ??
@@ -38,10 +71,13 @@ export function Dialog({ children, close }: { children: ReactNode; close: () => 
       const first = focusable[0]!;
       const last = focusable[focusable.length - 1]!;
       const active = document.activeElement;
-      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+      if (!dialog.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
       }
@@ -53,17 +89,39 @@ export function Dialog({ children, close }: { children: ReactNode; close: () => 
       if (opener?.isConnected) opener.focus();
     };
   }, []);
+  const classes = ['dialog', `dialog-${size}`, mobile === 'center' ? '' : `dialog-mobile-${mobile}`, className]
+    .filter(Boolean)
+    .join(' ');
   return (
     <dialog
       ref={ref}
+      className={classes}
+      aria-labelledby={title !== undefined ? titleId : undefined}
+      aria-describedby={description !== undefined ? descriptionId : undefined}
       onCancel={(e) => {
         e.preventDefault();
         close();
       }}
     >
-      <button type="button" className="plain dismiss" aria-label={ru.close} onClick={close}>
-        ×
-      </button>
+      {title !== undefined ? (
+        <div className="dialog-header">
+          <div>
+            <h2 id={titleId}>{title}</h2>
+            {description !== undefined && <p id={descriptionId}>{description}</p>}
+          </div>
+          {!hideClose && (
+            <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={close}>
+              ×
+            </button>
+          )}
+        </div>
+      ) : (
+        !hideClose && (
+          <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={close}>
+            ×
+          </button>
+        )
+      )}
       {children}
     </dialog>
   );

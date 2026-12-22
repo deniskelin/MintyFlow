@@ -3,6 +3,7 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { today } from './accounts';
 import type { Data, Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
@@ -70,7 +71,7 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
       }}
     >
       <form onSubmit={submit}>
-        <h2>{ru.reconcile}</h2>
+        <h2>{accountsRu.reconcile}</h2>
         <p>{account.name}</p>
         <label>
           {ru.opDate}
@@ -87,22 +88,22 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
           />
         </label>
         <label>
-          {ru.bankBalance}
+          {accountsRu.bankBalance}
           <MoneyInput name="actualBalance" required value={amount} onValueChange={enter} />
         </label>
         <div className="plan-info">
           <p>
-            {ru.bookBalance} · {expected === null ? '—' : rubles(expected)}
+            {accountsRu.bookBalance} · {expected === null ? '—' : rubles(expected)}
           </p>
           <strong>
             {ru.adjustment} · {delta === null ? '—' : (delta > 0n ? '+' : '') + rubles(String(delta))}
           </strong>
           <small>
             {delta === 0n
-              ? ru.matches
+              ? accountsRu.matches
               : amount && delta === null && expected !== null
                 ? ru.invalidMoney
-                : ru.adjustHint}
+                : accountsRu.adjustHint}
           </small>
         </div>
         <label>
@@ -114,7 +115,7 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
             {error}
           </p>
         )}
-        <button disabled={busy || !delta}>{ru.applyAdjustment}</button>
+        <button disabled={busy || !delta}>{accountsRu.applyAdjustment}</button>
       </form>
     </Dialog>
   );
@@ -156,11 +157,11 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
   }
   const options = (linked: boolean) => (
     <>
-      <option value="">{ru.planChoice}</option>
+      <option value="">{accountsRu.planChoice}</option>
       {!linked && <option value="UNASSIGN">{ru.noAccount}</option>}
       {destinations.map((a) => (
         <option value={a.id} key={a.id}>
-          {ru.moveTo} · {a.name}
+          {accountsRu.moveTo} · {a.name}
         </option>
       ))}
       <option value="CANCEL">{ru.cancelAmount}</option>
@@ -173,7 +174,7 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
       }}
     >
       <form onSubmit={submit}>
-        <h2>{restore ? ru.restoreAccount : ru.archiveAccount}</h2>
+        <h2>{restore ? accountsRu.restoreAccount : accountsRu.archiveAccount}</h2>
         <p>
           {account.name} · {rubles(account.balance)}
         </p>
@@ -183,13 +184,13 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
               {ru.onDate} · {date.split('-').reverse().join('.')}
             </small>
             {blocked ? (
-              <p role="alert">{ru.archiveBlocked}</p>
+              <p role="alert">{accountsRu.archiveBlocked}</p>
             ) : (
               <>
-                <p>{ru.archiveAccountHint}</p>
+                <p>{accountsRu.archiveAccountHint}</p>
                 {plans.length > 1 && (
                   <label>
-                    {ru.allPlans}
+                    {accountsRu.allPlans}
                     <select
                       defaultValue=""
                       onChange={(e) =>

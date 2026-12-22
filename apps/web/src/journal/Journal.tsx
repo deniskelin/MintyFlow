@@ -17,7 +17,11 @@ export function Journal(props: JournalProps) {
 
   return (
     <div className="admin-journal" aria-busy={busy}>
-      {title && <h2>{title}</h2>}
+      {title && (
+        <h3 className="journal-title" tabIndex={-1}>
+          {title}
+        </h3>
+      )}
       {hint && <p className="tg-hint">{hint}</p>}
       <JournalToolbar journal={journal} />
       <JournalFilters journal={journal} />

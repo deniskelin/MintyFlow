@@ -32,6 +32,21 @@ export function LoanOverdue({
         );
         const text = (
           <>
+            <svg
+              className="loan-overdue-icon"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M12 3 2.5 20h19ZM12 9v5M12 17h.01" />
+            </svg>{' '}
             {loan?.name} · {copy.overdue}
             {days} {copy.days} · {rubles(row.outstanding)}
             {charge !== null && (

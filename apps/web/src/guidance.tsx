@@ -5,6 +5,7 @@ import { rubles } from './finance';
 import { useNavigation } from './navigation-context';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { dashboardRu } from './dashboard-ru';
 import { loadTelegramSettings } from './telegram';
 
 function NotificationSummary({ id }: { id: string }) {
@@ -34,7 +35,7 @@ function NotificationSummary({ id }: { id: string }) {
       <span role="status">{status}</span>
       {nav.settingsAvailable && (
         <button className="plain" onClick={() => nav.open('telegram', id)}>
-          {ru.welcome.notifications}
+          {dashboardRu.welcome.notifications}
         </button>
       )}
     </div>
@@ -51,7 +52,7 @@ export function InvitedWelcome({ item, close }: { item: Portfolio; close: () => 
       .catch(() => fail(true))
       .finally(() => setBusy(false));
   }, [item.id]);
-  const t = ru.welcome;
+  const t = dashboardRu.welcome;
   const accounts = item.accounts.filter((a) => !a.archivedOn);
   const day = today();
   const payments = item.rows
@@ -127,6 +128,7 @@ export function ContextHint({
 }) {
   const [visible, show] = useState(() => !seen.includes(hint) && !local.has(hint));
   const [failed, fail] = useState(false);
+  const [busy, wait] = useState(false);
   const disabled = seen.includes('disabled') || local.has('disabled');
   useEffect(() => {
     if (!visible || disabled || local.has(hint)) return;
@@ -135,6 +137,8 @@ export function ContextHint({
   }, [visible, disabled, hint, local]);
   if (!visible || disabled) return null;
   async function disable() {
+    wait(true);
+    fail(false);
     try {
       await portfolioClient.intro({ action: 'hint', hint: 'disabled' });
       local.add('disabled');
@@ -142,18 +146,26 @@ export function ContextHint({
       await reload();
     } catch {
       fail(true);
+    } finally {
+      wait(false);
     }
   }
   return (
-    <div role="note" className="sheet intro-card">
-      {ru.hints[hint]}
-      <button className="secondary" onClick={() => show(false)}>
-        {ru.hints.dismiss}
-      </button>
-      <button className="plain" onClick={disable}>
-        {ru.hints.disable}
-      </button>
-      {failed && <p role="alert">{ru.connectionError}</p>}
-    </div>
+    <aside role="note" className="context-hint" aria-label={dashboardRu.hints.label}>
+      <p className="context-hint-text">{dashboardRu.hints[hint]}</p>
+      <div className="context-hint-actions">
+        <button type="button" className="button button-ghost" onClick={() => show(false)}>
+          {dashboardRu.hints.dismiss}
+        </button>
+        <button type="button" className="button button-ghost" disabled={busy} onClick={disable}>
+          {dashboardRu.hints.disable}
+        </button>
+      </div>
+      {failed && (
+        <p role="alert" className="error context-hint-error">
+          {ru.connectionError}
+        </p>
+      )}
+    </aside>
   );
 }

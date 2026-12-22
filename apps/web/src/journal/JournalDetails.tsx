@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ru } from '../ru';
+import { settingsRu } from '../settings-ru';
 import { userTimezone } from '../timezone';
 import { formatMetadata, journalFullDateTime, journalIsoDateTime } from './labels';
 import type { JournalDetailsProps } from './types';
@@ -50,14 +51,24 @@ function CopyButton({ value, label, testId }: { value: string; label: string; te
   };
 
   const text =
-    state === 'copied' ? ru.journalUi.copied : state === 'failed' ? ru.journalUi.copyFailed : ru.journalUi.copy;
+    state === 'copied'
+      ? settingsRu.journalUi.copied
+      : state === 'failed'
+        ? settingsRu.journalUi.copyFailed
+        : settingsRu.journalUi.copy;
 
   return (
     <button
       type="button"
       className="journal-copy-button"
       data-testid={testId}
-      aria-label={state === 'copied' ? ru.journalUi.copied : state === 'failed' ? ru.journalUi.copyFailed : label}
+      aria-label={
+        state === 'copied'
+          ? settingsRu.journalUi.copied
+          : state === 'failed'
+            ? settingsRu.journalUi.copyFailed
+            : label
+      }
       onClick={onClick}
     >
       <span className="journal-copy-icon" aria-hidden="true">
@@ -102,7 +113,9 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
   const iso = journalIsoDateTime(event.occurredAt);
   const metadata = formatMetadata(event.metadata, { portfolios: event.portfolios });
   const rawPayload = JSON.stringify(event, null, 2);
-  const hiddenValue = event.device.forgotten ? ru.journalUi.hiddenForgotten : ru.journalUi.notRecorded;
+  const hiddenValue = event.device.forgotten
+    ? settingsRu.journalUi.hiddenForgotten
+    : settingsRu.journalUi.notRecorded;
 
   return (
     <aside
@@ -140,22 +153,22 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
               {journalFullDateTime(event.occurredAt)}
             </time>
             <span className="journal-details-muted">
-              {ru.journalUi.timezone}: {timezone}
+              {settingsRu.journalUi.timezone}: {timezone}
             </span>
             {iso && (
-              <code className="journal-details-code journal-details-iso" title={ru.journalUi.utc}>
+              <code className="journal-details-code journal-details-iso" title={settingsRu.journalUi.utc}>
                 {iso}
               </code>
             )}
           </dd>
         </div>
         <div className="journal-details-row">
-          <dt>{ru.journalUi.eventId}</dt>
+          <dt>{settingsRu.journalUi.eventId}</dt>
           <dd className="journal-details-inline">
             <code className="journal-details-code" title={event.id}>
               {event.id}
             </code>
-            <CopyButton value={event.id} label={ru.journalUi.copyEventId} testId="journal-copy-event-id" />
+            <CopyButton value={event.id} label={settingsRu.journalUi.copyEventId} testId="journal-copy-event-id" />
           </dd>
         </div>
         <div className="journal-details-row">
@@ -170,7 +183,7 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
           </dd>
         </div>
         <div className="journal-details-row">
-          <dt>{ru.journalUi.actionCode}</dt>
+          <dt>{settingsRu.journalUi.actionCode}</dt>
           <dd>
             <code className="journal-details-code journal-details-code-muted">{event.action.code}</code>
           </dd>
@@ -186,22 +199,22 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
               <>
                 <span className="journal-details-target-label">{event.target.label}</span>
                 <span className="journal-details-muted">
-                  {ru.journalUi.targetType}: {event.target.type}
+                  {settingsRu.journalUi.targetType}: {event.target.type}
                 </span>
                 <span className="journal-details-inline journal-details-inline-wrap">
-                  <span className="journal-details-muted">{ru.journalUi.targetId}:</span>
+                  <span className="journal-details-muted">{settingsRu.journalUi.targetId}:</span>
                   <code className="journal-details-code" title={event.target.id}>
                     {event.target.id}
                   </code>
                   <CopyButton
                     value={event.target.id}
-                    label={ru.journalUi.copyTargetId}
+                    label={settingsRu.journalUi.copyTargetId}
                     testId="journal-copy-target"
                   />
                 </span>
               </>
             ) : (
-              <span className="journal-details-muted">{ru.journalUi.noTarget}</span>
+              <span className="journal-details-muted">{settingsRu.journalUi.noTarget}</span>
             )}
           </dd>
         </div>
@@ -218,14 +231,14 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
                     </code>
                     <CopyButton
                       value={portfolio.id}
-                      label={ru.journalUi.copyPortfolioId}
+                      label={settingsRu.journalUi.copyPortfolioId}
                       testId={'journal-copy-portfolio-' + portfolio.id}
                     />
                   </li>
                 ))}
               </ul>
             ) : (
-              <span className="journal-details-muted">{ru.journalUi.noPortfolios}</span>
+              <span className="journal-details-muted">{settingsRu.journalUi.noPortfolios}</span>
             )}
           </dd>
         </div>
@@ -235,7 +248,7 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
             {event.ip ? (
               <>
                 <code className="journal-details-code">{event.ip}</code>
-                <CopyButton value={event.ip} label={ru.journalUi.copyIp} testId="journal-copy-ip" />
+                <CopyButton value={event.ip} label={settingsRu.journalUi.copyIp} testId="journal-copy-ip" />
               </>
             ) : (
               <span className="journal-details-muted">{hiddenValue}</span>
@@ -250,7 +263,7 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
                 <span className="journal-details-useragent">{event.userAgent}</span>
                 <CopyButton
                   value={event.userAgent}
-                  label={ru.journalUi.copyUserAgent}
+                  label={settingsRu.journalUi.copyUserAgent}
                   testId="journal-copy-user-agent"
                 />
               </>
@@ -262,7 +275,7 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
       </dl>
 
       <section className="journal-details-section">
-        <h3>{ru.journalUi.metadata}</h3>
+        <h3>{settingsRu.journalUi.metadata}</h3>
         {metadata.length > 0 ? (
           <dl className="journal-details-metadata">
             {metadata.map((entry) => (
@@ -273,12 +286,12 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
             ))}
           </dl>
         ) : (
-          <p className="journal-details-empty">{ru.journalUi.noMetadata}</p>
+          <p className="journal-details-empty">{settingsRu.journalUi.noMetadata}</p>
         )}
       </section>
 
       <section className="journal-details-section">
-        <h3>{ru.journalUi.technical}</h3>
+        <h3>{settingsRu.journalUi.technical}</h3>
         <button
           type="button"
           className="journal-details-raw-toggle"
@@ -287,11 +300,11 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
           aria-controls={rawId}
           onClick={() => setShowRaw((current) => !current)}
         >
-          {showRaw ? ru.journalUi.hideTechnical : ru.journalUi.showTechnical}
+          {showRaw ? settingsRu.journalUi.hideTechnical : settingsRu.journalUi.showTechnical}
         </button>
         {showRaw && (
           <div id={rawId} className="journal-details-raw-wrap">
-            <p className="journal-details-muted">{ru.journalUi.rawPayload}</p>
+            <p className="journal-details-muted">{settingsRu.journalUi.rawPayload}</p>
             <pre className="journal-details-raw">{rawPayload}</pre>
           </div>
         )}

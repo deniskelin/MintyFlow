@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import { removeOfflineBiometric } from './offline';
 import type { ResponseSchema } from './api';
 import {
@@ -79,7 +80,7 @@ export function ResetPassword({ back }: { back: (done: boolean) => void }) {
     } catch (e) {
       setError(
         e instanceof Error && e.message === ru.confirmError
-          ? ru.resetExpired
+          ? settingsRu.resetExpired
           : e instanceof Error && e.message.startsWith(ru.blockedLogin)
             ? e.message
             : ru.connectionError,
@@ -91,13 +92,13 @@ export function ResetPassword({ back }: { back: (done: boolean) => void }) {
   return (
     <form onSubmit={submit}>
       <h1>{ru.reset}</h1>
-      <p>{ru.resetHint}</p>
+      <p>{settingsRu.resetHint}</p>
       <label>
-        {ru.resetToken}
+        {settingsRu.resetToken}
         <input name="token" autoComplete="one-time-code" required />
       </label>
       <label>
-        {ru.newPassword}
+        {settingsRu.newPassword}
         <input name="newPassword" type="password" autoComplete="new-password" minLength={15} required />
       </label>
       <small>{ru.passwordHint}</small>
@@ -127,12 +128,15 @@ export function Security({ back }: { back: () => void }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef(false);
   const titles = {
-    'passkeys/enroll': ru.addKey,
-    'passkeys/remove': ru.removeKey,
-    'totp/start': ru.enable,
-    'totp/disable': ru.disable,
-    'recovery-codes': ru.renewCodes,
+    'passkeys/enroll': settingsRu.addKey,
+    'passkeys/remove': settingsRu.removeKey,
+    'totp/start': settingsRu.enable,
+    'totp/disable': settingsRu.disable,
+    'recovery-codes': settingsRu.renewCodes,
   };
 
   async function refresh() {
@@ -146,7 +150,16 @@ export function Security({ back }: { back: () => void }) {
     void refresh();
   }, []);
 
+  useEffect(() => {
+    if (action || codes) headingRef.current?.focus({ preventScroll: true });
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      listHeadingRef.current?.focus({ preventScroll: true });
+    }
+  }, [action, codes]);
+
   function select(next?: Action, id = '') {
+    if (next) returnFocus.current = true;
     setError('');
     setMessage('');
     setPairing(undefined);
@@ -177,14 +190,14 @@ export function Security({ back }: { back: () => void }) {
           optionsJSON: result as unknown as Parameters<typeof startRegistration>[0]['optionsJSON'],
         });
         await request('passkeys/register', null, { ...credential, ...webAuthnCredentialSchema.parse(credential) });
-        setMessage(ru.keyAdded);
+        setMessage(settingsRu.keyAdded);
       } else if (action === 'passkeys/remove') {
         await request('passkeys/remove', null, body);
         await removeOfflineBiometric(keyId);
-        setMessage(ru.keyRemoved);
+        setMessage(settingsRu.keyRemoved);
       } else if (action === 'totp/disable') {
         await request('totp/disable', null, body);
-        setMessage(ru.disabled);
+        setMessage(settingsRu.disabled);
       } else {
         const result = await request('recovery-codes', recoveryCodesResponseSchema, body);
         setCodes(result.codes);
@@ -205,8 +218,10 @@ export function Security({ back }: { back: () => void }) {
   if (codes)
     return (
       <section>
-        <h1>{ru.backups}</h1>
-        <p>{ru.saveHint}</p>
+        <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
+          {settingsRu.backups}
+        </h2>
+        <p>{settingsRu.saveHint}</p>
         <ol className="codes">
           {codes.map((code) => (
             <li key={code}>
@@ -214,28 +229,30 @@ export function Security({ back }: { back: () => void }) {
             </li>
           ))}
         </ol>
-        <button onClick={() => setCodes(undefined)}>{ru.saved}</button>
+        <button onClick={() => setCodes(undefined)}>{settingsRu.saved}</button>
       </section>
     );
 
   if (action)
     return (
       <form key={pairing ? 'pair' : action} onSubmit={submit}>
-        <h1>{titles[action]}</h1>
+        <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
+          {titles[action]}
+        </h2>
         {pairing ? (
           <>
-            <p>{ru.pair}</p>
-            <img className="qr" src={pairing.qr} alt={ru.qrAlt} />
+            <p>{settingsRu.pair}</p>
+            <img className="qr" src={pairing.qr} alt={settingsRu.qrAlt} />
             <code className="secret">{pairing.secret}</code>
             <label>
-              {ru.otpCode}
+              {settingsRu.otpCode}
               <input required name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" />
             </label>
           </>
         ) : (
           <>
-            {action === 'recovery-codes' && <p>{ru.replaceHint}</p>}
-            <p>{ru.confirmIdentity}</p>
+            {action === 'recovery-codes' && <p>{settingsRu.replaceHint}</p>}
+            <p>{settingsRu.confirmIdentity}</p>
             <label>
               {ru.password}
               <input type="password" name="password" required autoComplete="current-password" />
@@ -253,16 +270,20 @@ export function Security({ back }: { back: () => void }) {
             {error}
           </p>
         )}
-        <button disabled={busy}>{busy ? ru.wait : pairing ? ru.confirmOtp : ru.confirm}</button>
-        <button disabled={busy} type="button" className="plain" onClick={() => select()}>
-          {ru.back}
-        </button>
+        <div className="settings-form-actions">
+          <button disabled={busy}>{busy ? ru.wait : pairing ? settingsRu.confirmOtp : ru.confirm}</button>
+          <button disabled={busy} type="button" className="plain" onClick={() => select()}>
+            {ru.back}
+          </button>
+        </div>
       </form>
     );
 
   return (
     <section className="security">
-      <h1>{ru.security}</h1>
+      <h2 className="settings-section-title" tabIndex={-1} ref={listHeadingRef}>
+        {ru.security}
+      </h2>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -275,46 +296,50 @@ export function Security({ back }: { back: () => void }) {
       )}
       {settings && (
         <>
-          <h2>{ru.keys}</h2>
+          <h3 className="settings-subtitle">{settingsRu.keys}</h3>
           {settings.keys.map((key) => (
             <div key={key.id} className="key">
               <small>
                 {key.rpId} · {formatDateTime(key.createdAt)}
               </small>
               <button className="plain" onClick={() => select('passkeys/remove', key.id)}>
-                {ru.removeKey}
+                {settingsRu.removeKey}
               </button>
             </div>
           ))}
           {canUseKey ? (
             <button className="secondary" onClick={() => select('passkeys/enroll')}>
-              {ru.addKey}
+              {settingsRu.addKey}
             </button>
           ) : (
-            <p>{ru.noPasskey}</p>
+            <p>{settingsRu.noPasskey}</p>
           )}
-          <h2>{ru.twoFactor}</h2>
-          <p>{ru.twoFactorHint}</p>
+          <h3 className="settings-subtitle">{settingsRu.twoFactor}</h3>
+          <p>{settingsRu.twoFactorHint}</p>
           {settings.totp ? (
             <>
               <p>
-                {ru.remaining} · {settings.backups}
+                {settingsRu.remaining} · {settings.backups}
               </p>
-              <button className="secondary" onClick={() => select('recovery-codes')}>
-                {ru.renewCodes}
-              </button>
-              <button className="plain error" onClick={() => select('totp/disable')}>
-                {ru.disable}
-              </button>
+              <div className="settings-action-row">
+                <button className="secondary" onClick={() => select('recovery-codes')}>
+                  {settingsRu.renewCodes}
+                </button>
+                <button className="plain error" onClick={() => select('totp/disable')}>
+                  {settingsRu.disable}
+                </button>
+              </div>
             </>
           ) : (
             <button className="secondary" onClick={() => select('totp/start')}>
-              {ru.enable}
+              {settingsRu.enable}
             </button>
           )}
         </>
       )}
-      <button onClick={back}>{ru.back}</button>
+      <button type="button" className="plain security-back" onClick={back}>
+        {ru.back}
+      </button>
     </section>
   );
 }

@@ -5,10 +5,11 @@ import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { formatDayLong, formatMonthTitle, monthEnd, monthStart } from './period';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { today } from './timezone';
 import './month-close.css';
 
-const text = ru.monthClose;
+const text = calendarRu.monthClose;
 
 function errorMessage(error: unknown, fallback: string) {
   if (error instanceof TypeError) return ru.connectionError;

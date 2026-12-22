@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import type { ResponseSchema } from './api';
 import { CredentialsForm } from './credentials-form';
 import { TimezoneSelect } from './timezone-select';
@@ -142,52 +143,52 @@ function eventsFromForm(form: HTMLFormElement) {
 function EventsFields({ events, prefix }: { events: Events; prefix: string }) {
   return (
     <fieldset className="tg-events">
-      <legend>{ru.telegramEvents}</legend>
+      <legend>{settingsRu.telegramEvents}</legend>
       <label className="tg-check">
         <input type="checkbox" name="upcoming" defaultChecked={events.upcoming.enabled} />
-        {ru.telegramUpcoming}
+        {settingsRu.telegramUpcoming}
       </label>
       <label className="tg-number">
-        {ru.telegramUpcomingDays}
+        {settingsRu.telegramUpcomingDays}
         <input
           type="number"
           name="daysBefore"
           min={0}
           max={14}
           defaultValue={events.upcoming.daysBefore}
-          aria-label={`${prefix} ${ru.telegramUpcomingDays}`}
+          aria-label={`${prefix} ${settingsRu.telegramUpcomingDays}`}
         />
       </label>
       <label className="tg-check">
         <input type="checkbox" name="overdue" defaultChecked={events.overdue.enabled} />
-        {ru.telegramOverdue}
+        {settingsRu.telegramOverdue}
       </label>
       <label className="tg-check">
         <input type="checkbox" name="cashGap" defaultChecked={events.cashGap.enabled} />
-        {ru.telegramCashGap}
+        {settingsRu.telegramCashGap}
       </label>
       <label className="tg-number">
-        {ru.telegramCashGapDays}
+        {settingsRu.telegramCashGapDays}
         <input
           type="number"
           name="daysAhead"
           min={1}
           max={30}
           defaultValue={events.cashGap.daysAhead}
-          aria-label={`${prefix} ${ru.telegramCashGapDays}`}
+          aria-label={`${prefix} ${settingsRu.telegramCashGapDays}`}
         />
       </label>
       <label className="tg-check">
         <input type="checkbox" name="credit" defaultChecked={events.credit.enabled} />
-        {ru.telegramCredit}
+        {settingsRu.telegramCredit}
       </label>
       <label className="tg-check">
         <input type="checkbox" name="ownership" defaultChecked={events.ownership.enabled} />
-        {ru.telegramOwnership}
+        {settingsRu.telegramOwnership}
       </label>
       <label className="tg-check">
         <input type="checkbox" name="portfolioDeleted" defaultChecked={events.portfolioDeleted.enabled} />
-        {ru.telegramPortfolioDeleted}
+        {settingsRu.telegramPortfolioDeleted}
       </label>
     </fieldset>
   );
@@ -225,7 +226,7 @@ function PortfolioCard({
       </div>
       <label className="tg-check">
         <input type="checkbox" name="enabled" defaultChecked={portfolio.enabled} />
-        {ru.telegramPortfolioEnabled}
+        {settingsRu.telegramPortfolioEnabled}
       </label>
       <label className="tg-check">
         <input
@@ -234,12 +235,12 @@ function PortfolioCard({
           checked={custom}
           onChange={(event) => setCustom(event.currentTarget.checked)}
         />
-        {ru.telegramPortfolioCustom}
+        {settingsRu.telegramPortfolioCustom}
       </label>
       {custom ? (
         <EventsFields events={portfolio.events} prefix={portfolio.name} />
       ) : (
-        <p className="tg-hint">{ru.telegramPortfolioInherit}</p>
+        <p className="tg-hint">{settingsRu.telegramPortfolioInherit}</p>
       )}
       <button className="secondary" disabled={busy}>
         {busy ? ru.wait : ru.save}
@@ -283,7 +284,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
         } else if (result.status === 'expired') {
           active = false;
           setFlow(undefined);
-          setError(ru.telegramExpired);
+          setError(settingsRu.telegramExpired);
         } else if (result.status === 'blocked') {
           active = false;
           setFlow(undefined);
@@ -328,11 +329,11 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
     <div className="tg-login">
       {flow ? (
         <div className="tg-flow">
-          <p role="status">{ru.telegramWaiting}</p>
-          <p>{ru.telegramLoginHint}</p>
+          <p role="status">{settingsRu.telegramWaiting}</p>
+          <p>{settingsRu.telegramLoginHint}</p>
           {flow.deepLink && (
             <a className="tg-link-button" href={flow.deepLink} target="_blank" rel="noreferrer">
-              {ru.telegramOpenBot}
+              {settingsRu.telegramOpenBot}
             </a>
           )}
           <button type="button" className="plain" onClick={() => setFlow(undefined)}>
@@ -341,7 +342,7 @@ export function TelegramLoginButton({ onSession }: { onSession: (session: Telegr
         </div>
       ) : (
         <button type="button" className="secondary key-login" disabled={busy} onClick={start}>
-          {ru.telegramLogin}
+          {settingsRu.telegramLogin}
         </button>
       )}
       {error && (
@@ -397,7 +398,7 @@ export function TelegramSettingsPanel({
         setData(result);
         setLink(undefined);
         setError('');
-        setMessage(ru.telegramLinkedOk);
+        setMessage(settingsRu.telegramLinkedOk);
       } catch {
         /* Повторим при следующем тике. */
       }
@@ -424,7 +425,7 @@ export function TelegramSettingsPanel({
     try {
       await telegramApi(path, null, body);
       if (path === '/settings') await refreshSession();
-      setMessage(ru.telegramSaved);
+      setMessage(settingsRu.telegramSaved);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : ru.connectionError);
@@ -443,7 +444,7 @@ export function TelegramSettingsPanel({
       setLink(result);
       setNow(Date.now());
     } catch (e) {
-      setError(e instanceof Error ? e.message : ru.telegramLinkFailed);
+      setError(e instanceof Error ? e.message : settingsRu.telegramLinkFailed);
     } finally {
       setBusy(false);
     }
@@ -453,9 +454,9 @@ export function TelegramSettingsPanel({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link.deepLink ?? `/start link_${link.token}`);
-      setCopied(ru.telegramLinkCopied);
+      setCopied(settingsRu.telegramLinkCopied);
     } catch {
-      setCopied(ru.telegramLinkCopyHint);
+      setCopied(settingsRu.telegramLinkCopyHint);
     }
   }
 
@@ -467,10 +468,10 @@ export function TelegramSettingsPanel({
     try {
       const values = Object.fromEntries(new FormData(event.currentTarget));
       await telegramApi('/unlink', null, values);
-      setMessage(ru.telegramUnlinkedOk);
+      setMessage(settingsRu.telegramUnlinkedOk);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : ru.telegramUnlinkFailed);
+      setError(e instanceof Error ? e.message : settingsRu.telegramUnlinkFailed);
     } finally {
       setBusy(false);
     }
@@ -496,7 +497,7 @@ export function TelegramSettingsPanel({
 
   return (
     <section className="security telegram-panel">
-      <h1>{ru.telegram}</h1>
+      <h2 className="settings-section-title">{settingsRu.telegram}</h2>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -509,7 +510,7 @@ export function TelegramSettingsPanel({
       )}
       {!!data?.delivery?.failed && (
         <p className="error" role="alert">
-          {ru.telegramDeliveryFailed}
+          {settingsRu.telegramDeliveryFailed}
         </p>
       )}
       {!data ? (
@@ -518,34 +519,34 @@ export function TelegramSettingsPanel({
         <>
           {!data.available && (
             <p className="error" role="alert">
-              {ru.telegramUnavailable}
+              {settingsRu.telegramUnavailable}
             </p>
           )}
           <div className="tg-card">
-            <h2>{ru.account}</h2>
+            <h3 className="settings-subtitle">{settingsRu.account}</h3>
             {data.account ? (
               <>
                 <p>
-                  <strong>{ru.telegramLinked}</strong>: @{data.account.username ?? data.account.telegramId}
+                  <strong>{settingsRu.telegramLinked}</strong>: @{data.account.username ?? data.account.telegramId}
                   {data.account.firstName ? ` · ${data.account.firstName}` : ''}
                 </p>
                 {!user.email ? (
-                  <p className="tg-hint">{ru.telegramCredentialsHint}</p>
+                  <p className="tg-hint">{settingsRu.telegramCredentialsHint}</p>
                 ) : (
                   <details className="tg-details">
-                    <summary>{ru.telegramUnlink}</summary>
+                    <summary>{settingsRu.telegramUnlink}</summary>
                     <form onSubmit={unlink}>
-                      <p className="tg-hint">{ru.telegramUnlinkHint}</p>
+                      <p className="tg-hint">{settingsRu.telegramUnlinkHint}</p>
                       <label>
                         {ru.password}
                         <input type="password" name="password" autoComplete="current-password" required />
                       </label>
                       <label>
-                        {ru.telegramTotpCode}
+                        {settingsRu.telegramTotpCode}
                         <input name="code" inputMode="numeric" autoComplete="one-time-code" />
                       </label>
                       <button className="plain error" disabled={busy}>
-                        {ru.telegramUnlink}
+                        {settingsRu.telegramUnlink}
                       </button>
                     </form>
                   </details>
@@ -553,44 +554,44 @@ export function TelegramSettingsPanel({
               </>
             ) : (
               <>
-                <p>{ru.telegramNotLinked}</p>
+                <p>{settingsRu.telegramNotLinked}</p>
                 {link ? (
                   <div className="tg-link">
                     {expired ? (
                       <>
                         <p className="error" role="alert">
-                          {ru.telegramLinkExpired}
+                          {settingsRu.telegramLinkExpired}
                         </p>
                         <button className="secondary" disabled={busy || !data.available} onClick={createLink}>
-                          {ru.telegramNewLink}
+                          {settingsRu.telegramNewLink}
                         </button>
                       </>
                     ) : (
                       <>
-                        <p>{ru.telegramLinkHint}</p>
+                        <p>{settingsRu.telegramLinkHint}</p>
                         <p className="tg-timer" role="timer">
-                          {ru.telegramLinkTimer}: {timer}
+                          {settingsRu.telegramLinkTimer}: {timer}
                         </p>
                         {link.deepLink && (
                           <a className="tg-link-button" href={link.deepLink} target="_blank" rel="noreferrer">
-                            {ru.telegramOpenLink}
+                            {settingsRu.telegramOpenLink}
                           </a>
                         )}
                         <button type="button" className="secondary" onClick={copyLink}>
-                          {ru.telegramCopyLink}
+                          {settingsRu.telegramCopyLink}
                         </button>
                         {copied && <p role="status">{copied}</p>}
-                        <p>{ru.telegramLinkManual}</p>
+                        <p>{settingsRu.telegramLinkManual}</p>
                         <code className="secret">/start link_{link.token}</code>
                         <button className="plain" onClick={() => load()}>
-                          {ru.telegramRefresh}
+                          {settingsRu.telegramRefresh}
                         </button>
                       </>
                     )}
                   </div>
                 ) : (
                   <button className="secondary" disabled={busy || !data.available} onClick={createLink}>
-                    {ru.telegramLink}
+                    {settingsRu.telegramLink}
                   </button>
                 )}
               </>
@@ -599,32 +600,32 @@ export function TelegramSettingsPanel({
 
           {!user.email && (
             <div className="tg-card">
-              <h2>{ru.telegramCredentialsTitle}</h2>
+              <h3 className="settings-subtitle">{settingsRu.telegramCredentialsTitle}</h3>
               {credentials ? (
                 <>
-                  <p className="tg-hint">{ru.telegramCredentialsHint}</p>
+                  <p className="tg-hint">{settingsRu.telegramCredentialsHint}</p>
                   <CredentialsForm
                     onSaved={async () => {
-                      setMessage(ru.telegramCredentialsSaved);
+                      setMessage(settingsRu.telegramCredentialsSaved);
                       setCredentials(false);
                       await refreshSession();
                       await load();
                     }}
                     onCancel={() => setCredentials(false)}
-                    cancelLabel={ru.telegramNotNow}
+                    cancelLabel={settingsRu.telegramNotNow}
                   />
                 </>
               ) : (
                 <button className="secondary" onClick={() => setCredentials(true)}>
-                  {ru.telegramAddCredentials}
+                  {settingsRu.telegramAddCredentials}
                 </button>
               )}
             </div>
           )}
 
           <form className="tg-card" onSubmit={submitSettings} key={JSON.stringify(data.settings)}>
-            <h2>{ru.telegramEnabled}</h2>
-            {!data.account && <p className="tg-hint">{ru.telegramLinkFirst}</p>}
+            <h3 className="settings-subtitle">{settingsRu.telegramEnabled}</h3>
+            {!data.account && <p className="tg-hint">{settingsRu.telegramLinkFirst}</p>}
             <label className="tg-check">
               <input
                 type="checkbox"
@@ -632,30 +633,30 @@ export function TelegramSettingsPanel({
                 defaultChecked={data.settings.enabled}
                 disabled={!data.account || !data.available}
               />
-              {ru.telegramEnabled}
+              {settingsRu.telegramEnabled}
             </label>
             <label>
-              {ru.timezone}
+              {settingsRu.timezone}
               <TimezoneSelect value={data.settings.timezone} />
             </label>
-            <p className="tg-hint">{ru.telegramQuietHint}</p>
+            <p className="tg-hint">{settingsRu.telegramQuietHint}</p>
             <div className="tg-quiet">
               <label>
-                {ru.telegramQuietStart}
+                {settingsRu.telegramQuietStart}
                 <input type="time" name="quietStart" defaultValue={data.settings.quietStart ?? ''} />
               </label>
               <label>
-                {ru.telegramQuietEnd}
+                {settingsRu.telegramQuietEnd}
                 <input type="time" name="quietEnd" defaultValue={data.settings.quietEnd ?? ''} />
               </label>
             </div>
-            <EventsFields events={data.settings.events} prefix={ru.account} />
+            <EventsFields events={data.settings.events} prefix={settingsRu.account} />
             <button disabled={busy}>{busy ? ru.wait : ru.save}</button>
           </form>
 
           <div className="tg-card">
-            <h2>{ru.telegramPortfolios}</h2>
-            <p className="tg-hint">{ru.telegramPortfolioHint}</p>
+            <h3 className="settings-subtitle">{settingsRu.telegramPortfolios}</h3>
+            <p className="tg-hint">{settingsRu.telegramPortfolioHint}</p>
             {data.portfolios.length ? (
               data.portfolios.map((portfolio) => (
                 <PortfolioCard
@@ -670,7 +671,9 @@ export function TelegramSettingsPanel({
           </div>
         </>
       )}
-      <button onClick={back}>{ru.back}</button>
+      <button type="button" className="plain security-back" onClick={back}>
+        {ru.back}
+      </button>
     </section>
   );
 }

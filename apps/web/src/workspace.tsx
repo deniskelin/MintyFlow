@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Introduction } from './intro';
 import { ContextHint, InvitedWelcome } from './guidance';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
-import { Accounts, Metrics, today } from './accounts';
+import { Accounts, Metrics, SectionHeader, portfolioSections, today, type PortfolioSectionKey } from './accounts';
+import { Icon } from './ui';
 import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards } from './credit';
 import { Envelopes } from './envelopes';
@@ -17,7 +19,7 @@ import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
 import { HomeContext } from './home-context';
-import { NavigationContext, type Destination, type SettingsTarget } from './navigation-context';
+import { NavigationContext, useNavigation, type Destination, type SettingsTarget } from './navigation-context';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
 
@@ -32,11 +34,11 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
   const title =
     editor.type === 'portfolio'
       ? editor.item
-        ? ru.settings
-        : ru.newPortfolio
+        ? accountsRu.settings
+        : accountsRu.newPortfolio
       : editor.item
-        ? ru.editCategory
-        : ru.addCategory;
+        ? accountsRu.editCategory
+        : accountsRu.addCategory;
   async function save(form: HTMLFormElement, archive = false) {
     const fields = formValues(new FormData(form));
     setBusy(true);
@@ -74,7 +76,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
       >
         <h2>{title}</h2>
         <label>
-          {editor.type === 'portfolio' ? ru.portfolioName : ru.categoryName}
+          {editor.type === 'portfolio' ? accountsRu.portfolioName : accountsRu.categoryName}
           <input
             autoFocus
             required
@@ -90,9 +92,9 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
               {ru.minimum}
               <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
             </label>
-            <small>{ru.minimumHint}</small>
+            <small>{accountsRu.minimumHint}</small>
             <label className="color">
-              {ru.color}
+              {accountsRu.color}
               <input type="color" name="color" defaultValue={editor.item?.color ?? '#059669'} />
             </label>
           </>
@@ -110,7 +112,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
             disabled={busy}
             onClick={(e) => save(e.currentTarget.form!, true)}
           >
-            {editor.item.archived ? ru.restore : ru.archive}
+            {editor.item.archived ? ru.restore : accountsRu.archive}
           </button>
         )}
       </form>
@@ -135,9 +137,53 @@ function Details({
   date: string;
   changeDate: (date: string) => void;
 }) {
+  const navigation = useNavigation();
+  const [collapsed, setCollapsed] = useState<Partial<Record<PortfolioSectionKey, boolean>>>({});
   const canEdit = item.role !== 'VIEWER' && !item.archived;
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
+  const hasLoans = item.accounts.some(
+    (account) =>
+      !account.archivedOn &&
+      item.types.some((type) => type.id === account.typeId && ['LOAN', 'RECEIVABLE'].includes(type.base)),
+  );
+  const hasCards = item.accounts.some(
+    (account) =>
+      !account.archivedOn && item.types.some((type) => type.id === account.typeId && type.base === 'CREDIT'),
+  );
+  const hasCreditSection = hasCards || hasLoans;
+  const creditTitle = hasLoans ? accountsRu.debtsTitle : accountsRu.cardsTitle;
+  const isOpen = (key: PortfolioSectionKey) => !collapsed[key];
+  const toggle = (key: PortfolioSectionKey) => setCollapsed((current) => ({ ...current, [key]: !current[key] }));
+  function reveal(key: PortfolioSectionKey, done?: () => void) {
+    setCollapsed((current) => (current[key] ? { ...current, [key]: false } : current));
+    requestAnimationFrame(() => {
+      const target = document.getElementById(portfolioSections[key]);
+      if (!target) return;
+      target.scrollIntoView({ block: 'start' });
+      document.getElementById(portfolioSections[key] + '-heading')?.focus({ preventScroll: true });
+      done?.();
+    });
+  }
+  useEffect(() => {
+    const pending = navigation.pending;
+    if (!pending) return;
+    const key: PortfolioSectionKey | undefined =
+      pending === 'loans'
+        ? hasCreditSection
+          ? 'credits'
+          : 'accounts'
+        : pending === 'goals' || pending === 'envelopes' || pending === 'categories'
+          ? pending
+          : undefined;
+    if (!key) return;
+    if (!document.getElementById(portfolioSections[key])) return;
+    reveal(key, navigation.complete);
+  }, [navigation.pending]);
+  const jump = (key: PortfolioSectionKey) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    reveal(key);
+  };
   const row = (category: Category) =>
     canEdit ? (
       <button
@@ -146,7 +192,7 @@ function Details({
         onClick={() => edit({ type: 'category', parent: item, item: category })}
       >
         {category.name}
-        <span aria-hidden="true">›</span>
+        <Icon name="chevronDown" className="category-chevron" />
       </button>
     ) : (
       <div className="read-only" key={category.id}>
@@ -164,7 +210,7 @@ function Details({
             {!item.archived && <Sharing item={item} reload={reload} />}
             {canEdit && (
               <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
-                {ru.settings}
+                {accountsRu.settings}
               </button>
             )}
           </div>
@@ -186,35 +232,99 @@ function Details({
           </label>
         </div>
       </div>
-      <CreditCards item={item} reload={reload} date={date} />
-      <Accounts item={item} date={date} all={all} reload={reload} />
+      <nav className="sheet portfolio-toc" aria-label={accountsRu.portfolioSections}>
+        <span className="portfolio-toc-label">{accountsRu.portfolioSections}</span>
+        <ul>
+          {hasCreditSection && (
+            <li>
+              <a href={'#' + portfolioSections.credits} onClick={jump('credits')}>
+                {creditTitle}
+              </a>
+            </li>
+          )}
+          <li>
+            <a href={'#' + portfolioSections.accounts} onClick={jump('accounts')}>
+              {ru.accounts}
+            </a>
+          </li>
+          <li>
+            <a href={'#' + portfolioSections.categories} onClick={jump('categories')}>
+              {ru.categories}
+            </a>
+          </li>
+          <li>
+            <a href={'#' + portfolioSections.envelopes} onClick={jump('envelopes')}>
+              {accountsRu.envelopes.title}
+            </a>
+          </li>
+          <li>
+            <a href={'#' + portfolioSections.goals} onClick={jump('goals')}>
+              {accountsRu.goals.title}
+            </a>
+          </li>
+        </ul>
+      </nav>
+      {item.role === 'OWNER' && (
+        <div className="portfolio-actions" role="group" aria-label={accountsRu.portfolioActions}>
+          <Lifecycle item={item} reload={reload} />
+        </div>
+      )}
+      <CreditCards
+        item={item}
+        reload={reload}
+        date={date}
+        open={isOpen('credits')}
+        onToggle={() => toggle('credits')}
+      />
+      <Accounts
+        item={item}
+        date={date}
+        all={all}
+        reload={reload}
+        open={isOpen('accounts')}
+        onToggle={() => toggle('accounts')}
+      />
       {item.cancelledTransfers > 0 && (
         <p role="status">
-          {ru.cancelledTransfers} · {item.cancelledTransfers}
+          {accountsRu.cancelledTransfers} · {item.cancelledTransfers}
         </p>
       )}
-      <div className="sheet categories-section">
-        <div className="line">
-          <h2>{ru.categories}</h2>
-          {canEdit && (
-            <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
-              {ru.addCategory}
-            </button>
+      <section
+        className="sheet categories-section"
+        id={portfolioSections.categories}
+        aria-labelledby={portfolioSections.categories + '-heading'}
+      >
+        <SectionHeader
+          id={portfolioSections.categories}
+          title={ru.categories}
+          open={isOpen('categories')}
+          onToggle={() => toggle('categories')}
+          actions={
+            canEdit && (
+              <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
+                {accountsRu.addCategory}
+              </button>
+            )
+          }
+        />
+        <div
+          id={portfolioSections.categories + '-content'}
+          className="portfolio-section-body"
+          hidden={!isOpen('categories')}
+        >
+          <div className="category-list">{item.categories.filter((c) => !c.archived).map(row)}</div>
+          {archived.length > 0 && (
+            <>
+              <button className="plain" aria-expanded={showArchive} onClick={() => setArchive(!showArchive)}>
+                {accountsRu.archiveCategories} ({archived.length})
+              </button>
+              {showArchive && <div className="category-list">{archived.map(row)}</div>}
+            </>
           )}
         </div>
-        <div className="category-list">{item.categories.filter((c) => !c.archived).map(row)}</div>
-        {archived.length > 0 && (
-          <>
-            <button className="plain" aria-expanded={showArchive} onClick={() => setArchive(!showArchive)}>
-              {ru.archiveCategories} ({archived.length})
-            </button>
-            {showArchive && <div className="category-list">{archived.map(row)}</div>}
-          </>
-        )}
-      </div>
-      <Envelopes item={item} reload={reload} />
-      <Goals item={item} />
-      {item.role === 'OWNER' && <Lifecycle item={item} reload={reload} />}
+      </section>
+      <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
+      <Goals item={item} open={isOpen('goals')} onToggle={() => toggle('goals')} />
     </section>
   );
 }
@@ -240,6 +350,7 @@ type WorkspaceProps = {
   introRequested?: boolean;
   consumeIntro?: () => void;
   openSettings?: (section: SettingsTarget) => void;
+  onLogout?: (() => void) | undefined;
   invite: string;
   viewerId: string;
   offline?: boolean;
@@ -261,6 +372,7 @@ function WorkspaceContent({
   viewerId,
   home,
   openSettings,
+  onLogout,
 }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
   const [localHints] = useState(() => new Set<Hint>());
@@ -300,10 +412,6 @@ function WorkspaceContent({
   useEffect(() => {
     if (!pending) return;
     const targets: Partial<Record<Destination, string>> = {
-      loans: '.cards, .accounts',
-      goals: '.goals',
-      envelopes: '.envelopes',
-      categories: '.categories-section',
       members: '.detail .summary',
       exchange: '.journal-tools',
     };
@@ -377,8 +485,8 @@ function WorkspaceContent({
   const add = (
     <button
       className="new-portfolio"
-      title={ru.newPortfolio}
-      aria-label={ru.newPortfolio}
+      title={accountsRu.newPortfolio}
+      aria-label={accountsRu.newPortfolio}
       onClick={() => edit({ type: 'portfolio' })}
     >
       <svg
@@ -395,20 +503,27 @@ function WorkspaceContent({
         <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
         <path d="M12 11v5M9.5 13.5h5" />
       </svg>
-      <span>{ru.newPortfolio}</span>
+      <span>{accountsRu.newPortfolio}</span>
     </button>
   );
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
   if (error)
     return (
-      <section className="sheet welcome">
-        <p role="alert" className="error">
-          {error}
-        </p>
-        <button onClick={() => reload()}>{ru.retry}</button>
-      </section>
+      <div className="workspace-main">
+        <section className="sheet welcome">
+          <p role="alert" className="error">
+            {error}
+          </p>
+          <button onClick={() => reload()}>{ru.retry}</button>
+        </section>
+      </div>
     );
-  if (!data) return <p role="status">{ru.wait}</p>;
+  if (!data)
+    return (
+      <div className="workspace-main">
+        <p role="status">{ru.wait}</p>
+      </div>
+    );
   const invited =
     selected &&
     selected.id === welcomeId &&
@@ -454,21 +569,21 @@ function WorkspaceContent({
         complete: () => requestDestination(undefined),
       }}
     >
-      {!offline && !invite && invited && (
-        <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />
-      )}
       {!offline && !invite && (
-        <Introduction
-          data={data}
-          requested={!!introRequested}
-          consume={consumeIntro}
-          reload={reload}
-          onHome={() => {
-            setJournal(undefined);
-            select('overview');
-          }}
-          showCard={!journal && ((overview && current !== 'analytics') || !selected)}
-        />
+        <div className="workspace-notices">
+          {invited && <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />}
+          <Introduction
+            data={data}
+            requested={!!introRequested}
+            consume={consumeIntro}
+            reload={reload}
+            onHome={() => {
+              setJournal(undefined);
+              select('overview');
+            }}
+            showCard={!journal && ((overview && current !== 'analytics') || !selected)}
+          />
+        </div>
       )}
       {selected && journal ? (
         <Journal
@@ -492,9 +607,10 @@ function WorkspaceContent({
           period={working.period}
           applyPeriod={working.applyPeriod}
           resetPeriod={working.resetPeriod}
+          onLogout={onLogout}
         />
       ) : selected ? (
-        <div className="layout">
+        <>
           <PortfolioNavigation
             analytics={current === 'analytics'}
             data={data}
@@ -505,53 +621,58 @@ function WorkspaceContent({
             reload={reload}
             createPortfolio={add}
             bin={bin}
+            onLogout={onLogout}
           />
-          {overview ? (
-            <Overview
-              hint={hint}
-              analytics={current === 'analytics'}
-              home={home}
-              go={(target) => {
-                setJump(target);
-                setJournal(target.entry ? 'operations' : 'forecast');
-              }}
-              data={data}
-              date={loadedDate}
-              changeDate={changeDate}
-              reload={reload}
-              select={select}
-              workingPeriod={working.period}
-              applyWorkingPeriod={working.applyPeriod}
-              resetWorkingPeriod={working.resetPeriod}
-            />
-          ) : (
-            <Details
-              hint={hint}
-              key={selected.id + selected.role + selected.archived}
-              item={selected}
-              edit={edit}
-              reload={() => reload()}
-              date={loadedDate}
-              changeDate={changeDate}
-              all={data.portfolios}
-            />
-          )}
-        </div>
+          <div className="workspace-main">
+            {overview ? (
+              <Overview
+                hint={hint}
+                analytics={current === 'analytics'}
+                home={home}
+                go={(target) => {
+                  setJump(target);
+                  setJournal(target.entry ? 'operations' : 'forecast');
+                }}
+                data={data}
+                date={loadedDate}
+                changeDate={changeDate}
+                reload={reload}
+                select={select}
+                workingPeriod={working.period}
+                applyWorkingPeriod={working.applyPeriod}
+                resetWorkingPeriod={working.resetPeriod}
+              />
+            ) : (
+              <Details
+                hint={hint}
+                key={selected.id + selected.role + selected.archived}
+                item={selected}
+                edit={edit}
+                reload={() => reload()}
+                date={loadedDate}
+                changeDate={changeDate}
+                all={data.portfolios}
+              />
+            )}
+          </div>
+        </>
       ) : (
-        <section className="sheet welcome">
-          <svg width="66" height="66" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="18" fill="var(--accent-soft)" />
-            <g stroke="var(--accent)" strokeWidth="2.4" fill="none" strokeLinejoin="round">
-              <path d="M16 27V21L41 15V24M48 30V24H16V47H48V40" />
-              <rect x="36" y="30" width="14" height="10" rx="3" />
-              <circle cx="41" cy="35" r="1" />
-            </g>
-          </svg>
-          <h1>{data.onboarded ? ru.empty : ru.portfolioSetup}</h1>
-          <p>{ru.portfolioHint}</p>
-          {add}
-          {bin}
-        </section>
+        <div className="workspace-main">
+          <section className="sheet welcome">
+            <svg width="66" height="66" viewBox="0 0 64 64" aria-hidden="true">
+              <rect width="64" height="64" rx="18" fill="var(--accent-soft)" />
+              <g stroke="var(--accent)" strokeWidth="2.4" fill="none" strokeLinejoin="round">
+                <path d="M16 27V21L41 15V24M48 30V24H16V47H48V40" />
+                <rect x="36" y="30" width="14" height="10" rx="3" />
+                <circle cx="41" cy="35" r="1" />
+              </g>
+            </svg>
+            <h1>{data.onboarded ? ru.empty : accountsRu.portfolioSetup}</h1>
+            <p>{accountsRu.portfolioHint}</p>
+            {add}
+            {bin}
+          </section>
+        </div>
       )}
       {invite && <Accept token={invite} joined={reload} />}
       {editor && (

@@ -3,10 +3,12 @@ import type { PlanSnapshot, Portfolio, SnapshotChange, SnapshotCompare } from '.
 import { Dialog, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
+import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
+import { Icon } from './ui';
 import './snapshots.css';
 
-const text = ru.snapshots;
+const text = calendarRu.snapshots;
 type Horizon = '12' | '24' | '36';
 
 function dayLabel(date: string) {
@@ -331,14 +333,14 @@ export function Snapshots({ item }: { item: Portfolio }) {
                             </button>
                             {writable && (
                               <button
-                                className="plain"
+                                className="plain snapshot-remove"
                                 type="button"
                                 disabled={busy}
                                 aria-label={text.remove}
                                 title={text.remove}
                                 onClick={() => void remove(snapshot)}
                               >
-                                ×
+                                <Icon name="close" size={18} />
                               </button>
                             )}
                           </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ru } from './ru';
+import { accountsRu } from './accounts-ru';
 import { Dialog, clearInvite } from './finance';
 import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
@@ -35,7 +36,7 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
   const close = clearInvite;
   return (
     <Dialog close={close}>
-      <h2>{ru.acceptInvite}</h2>
+      <h2>{accountsRu.acceptInvite}</h2>
       {notice}
       <button
         disabled={busy}
@@ -47,7 +48,7 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
           })
         }
       >
-        {ru.acceptInvite}
+        {accountsRu.acceptInvite}
       </button>
       <button className="plain" disabled={busy} onClick={close}>
         {ru.cancel}
@@ -73,7 +74,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
   };
   const owner = item.role === 'OWNER';
   const transfer = change?.action === 'TRANSFER';
-  const title = owner ? ru.sharing : ru.leave;
+  const title = owner ? accountsRu.sharing : accountsRu.leave;
   function update(action: () => Promise<void>) {
     void submit(async () => {
       await action();
@@ -92,12 +93,12 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
             if (!busy) close();
           }}
         >
-          <h2>{change ? (transfer ? ru.transferOwnership : ru.removeMember) : title}</h2>
+          <h2>{change ? (transfer ? accountsRu.transferOwnership : accountsRu.removeMember) : title}</h2>
           {!owner ? (
             <>
-              <p>{ru.leaveHint}</p>
+              <p>{accountsRu.leaveHint}</p>
               <button disabled={busy} onClick={() => update(() => portfolioClient.leavePortfolio(item.id))}>
-                {ru.leave}
+                {accountsRu.leave}
               </button>
             </>
           ) : change ? (
@@ -115,7 +116,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
               <p>{change.member.email}</p>
               {transfer && (
                 <>
-                  <p>{ru.transferHint}</p>
+                  <p>{accountsRu.transferHint}</p>
                   <label>
                     {ru.password}
                     <input type="password" autoComplete="current-password" name="password" required />
@@ -135,7 +136,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                 <div className="member" key={member.id}>
                   <strong>{member.email}</strong>
                   <select
-                    aria-label={ru.inviteRole + ' ' + member.email}
+                    aria-label={accountsRu.inviteRole + ' ' + member.email}
                     disabled={busy}
                     value={member.role}
                     onChange={(event) =>
@@ -146,17 +147,17 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                     <option value="MANAGER">{ru.roles.MANAGER}</option>
                   </select>
                   <button className="plain" onClick={() => setChange({ member, action: 'TRANSFER' })}>
-                    {ru.transferOwnership}
+                    {accountsRu.transferOwnership}
                   </button>
                   <button className="plain" onClick={() => setChange({ member, action: 'REVOKE' })}>
-                    {ru.removeMember}
+                    {accountsRu.removeMember}
                   </button>
                 </div>
               ))}
               {!link ? (
                 <>
                   <label>
-                    {ru.inviteRole}
+                    {accountsRu.inviteRole}
                     <select value={role} onChange={(event) => setRole(event.target.value as Member['role'])}>
                       <option value="VIEWER">{ru.roles.VIEWER}</option>
                       <option value="MANAGER">{ru.roles.MANAGER}</option>
@@ -173,27 +174,27 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                       })
                     }
                   >
-                    {ru.invite}
+                    {accountsRu.invite}
                   </button>
                 </>
               ) : (
                 <>
                   <label>
-                    {ru.invitation}
+                    {accountsRu.invitation}
                     <input value={link} readOnly onFocus={(event) => event.target.select()} />
                   </label>
-                  <small>{ru.inviteHint}</small>
+                  <small>{accountsRu.inviteHint}</small>
                   <button
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(link);
-                        setCopied(ru.copied);
+                        setCopied(accountsRu.copied);
                       } catch {
-                        setCopied(ru.copyHint);
+                        setCopied(accountsRu.copyHint);
                       }
                     }}
                   >
-                    {ru.copy}
+                    {accountsRu.copy}
                   </button>
                   {copied && <p role="status">{copied}</p>}
                   <a
@@ -202,14 +203,14 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                       'https://t.me/share/url?url=' +
                       encodeURIComponent(link) +
                       '&text=' +
-                      encodeURIComponent(ru.inviteShareText)
+                      encodeURIComponent(accountsRu.inviteShareText)
                     }
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {ru.shareTelegram}
+                    {accountsRu.shareTelegram}
                   </a>
-                  <small>{ru.shareTelegramHint}</small>
+                  <small>{accountsRu.shareTelegramHint}</small>
                 </>
               )}
               {!!item.invites && (
@@ -218,7 +219,7 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
                   disabled={busy}
                   onClick={() => update(() => portfolioClient.revokeInvitations(item.id))}
                 >
-                  {ru.revokeLinks} ({item.invites})
+                  {accountsRu.revokeLinks} ({item.invites})
                 </button>
               )}
             </>

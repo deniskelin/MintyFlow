@@ -5,6 +5,7 @@ import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Entry } from './journal';
 import { ru } from './ru';
+import { operationsRu } from './operations-ru';
 import type { Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
 import { formValues } from './api';
@@ -14,7 +15,7 @@ export function Progress({ row }: { row: Entry }) {
   return (
     <p>
       {ru.paidAmount} {rubles(row.paid)} ·{' '}
-      {row.cancelled ? ru.cancelledAmount : ru.outstandingAmount + ' ' + rubles(row.outstanding)}
+      {row.cancelled ? ru.cancelledAmount : operationsRu.outstandingAmount + ' ' + rubles(row.outstanding)}
     </p>
   );
 }
@@ -24,17 +25,17 @@ export function RemainderOptions({ row }: { row: Entry }) {
   return (
     <>
       <label>
-        {ru.smallerAmount}
+        {operationsRu.smallerAmount}
         <select name="remainder" onChange={(e) => setMove(e.target.value === 'MOVE')}>
-          <option value="FINISH">{ru.finishAmount}</option>
-          <option value="KEEP">{ru.keepAmount}</option>
-          <option value="MOVE">{ru.moveAmount}</option>
+          <option value="FINISH">{operationsRu.finishAmount}</option>
+          <option value="KEEP">{operationsRu.keepAmount}</option>
+          <option value="MOVE">{operationsRu.moveAmount}</option>
         </select>
       </label>
       {move && (
         <label>
-          {ru.nextDate}
-          <DatePicker name="nextDate" required defaultValue={row.date} ariaLabel={ru.nextDate} />
+          {operationsRu.nextDate}
+          <DatePicker name="nextDate" required defaultValue={row.date} ariaLabel={operationsRu.nextDate} />
         </label>
       )}
     </>
@@ -73,10 +74,10 @@ export function CancelRemainder({
   return ask ? (
     <div className="plan-info">
       <p>
-        {ru.removeFromPlan} {rubles(row.outstanding)}. {ru.keepActual}
+        {operationsRu.removeFromPlan} {rubles(row.outstanding)}. {operationsRu.keepActual}
       </p>
       <button type="button" disabled={busy} onClick={cancel}>
-        {ru.confirmCancel}
+        {operationsRu.confirmCancel}
       </button>
       <button className="plain" type="button" disabled={busy} onClick={() => confirm(false)}>
         {ru.back}
@@ -110,7 +111,7 @@ export function RefundForm({
     setBusy(true);
     try {
       const amount = kopecks(String(values.amount));
-      if (BigInt(amount) > BigInt(available)) throw new Error(ru.refundLimit + ' ' + rubles(available));
+      if (BigInt(amount) > BigInt(available)) throw new Error(operationsRu.refundLimit + ' ' + rubles(available));
       await portfolioClient.refundOperation(row.portfolioId, row.id, {
         ...values,
         amount,
@@ -134,7 +135,7 @@ export function RefundForm({
           {ru.refund} · {row.name || ru.opTypes.EXPENSE}
         </h2>
         <p>
-          {ru.refundLimit} {rubles(available)}. {ru.refundHint}
+          {operationsRu.refundLimit} {rubles(available)}. {operationsRu.refundHint}
         </p>
         <label>
           {ru.opAmount}
@@ -154,7 +155,7 @@ export function RefundForm({
         <label>
           {ru.opAccount}
           <select name="accountId" required defaultValue={duplicate?.accountId ?? row.accountId ?? ''}>
-            <option value="">{ru.pickAccount}</option>
+            <option value="">{operationsRu.pickAccount}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -173,7 +174,7 @@ export function RefundForm({
             {error}
           </p>
         )}
-        <button disabled={busy}>{ru.planRefund}</button>
+        <button disabled={busy}>{operationsRu.planRefund}</button>
       </form>
     </Dialog>
   );

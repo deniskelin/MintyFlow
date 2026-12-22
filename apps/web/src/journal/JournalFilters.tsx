@@ -15,6 +15,7 @@ import {
   type AuditMatchMode,
 } from '../audit-journal';
 import { ru } from '../ru';
+import { settingsRu } from '../settings-ru';
 import { shortId } from './labels';
 import type { JournalController } from './useJournal';
 import './journal-filters.css';
@@ -314,9 +315,9 @@ export function AuditFilterPanel({
   if (!open) return null;
 
   const deviceLabels = {
-    forgotten: ru.auditUi.deviceForgotten,
+    forgotten: settingsRu.auditUi.deviceForgotten,
     none: ru.adminPanel.noDevice,
-    other: ru.auditUi.deviceOther,
+    other: settingsRu.auditUi.deviceOther,
   };
   const { active: activeDevices, forgotten: forgottenDevices } = splitAuditDevices(devices);
   const knownDeviceIds = new Set([...activeDevices, ...forgottenDevices].map((device) => device.id));
@@ -324,7 +325,7 @@ export function AuditFilterPanel({
     (value) => value !== 'none' && value !== 'forgotten' && !knownDeviceIds.has(value),
   );
   const options: Record<ListKey, Option[]> = {
-    categories: Object.entries(ru.auditUi.categories).map(([value, label]) => ({ value, label })),
+    categories: Object.entries(settingsRu.auditUi.categories).map(([value, label]) => ({ value, label })),
     portfolios: portfolios.map((portfolio) => ({ value: portfolio.id, label: portfolio.name })),
     devices: [
       ...activeDevices.map((device) => ({ value: device.id, label: auditDeviceLabel(device, deviceLabels) })),
@@ -341,7 +342,7 @@ export function AuditFilterPanel({
           ]
         : []),
     ],
-    results: Object.entries(ru.auditUi.results).map(([value, label]) => ({ value, label })),
+    results: Object.entries(settingsRu.auditUi.results).map(([value, label]) => ({ value, label })),
   };
 
   const filterOptions = (list: Option[]) => {
@@ -435,7 +436,18 @@ export function AuditFilterPanel({
                         : config.all}
                   </span>
                   <span className="journal-filter-chevron" aria-hidden="true">
-                    {openSection ? '⌃' : '⌄'}
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
                   </span>
                 </button>
                 {openSection && (
@@ -482,7 +494,7 @@ export function AuditFilterPanel({
               aria-busy={previewBusy || undefined}
               onClick={onApply}
             >
-              {ru.adminPanel.show} {previewTotal ?? 0}
+              {ru.adminPanel.show} {previewBusy ? '…' : (previewTotal ?? 0)}
             </button>
           </div>
         </div>

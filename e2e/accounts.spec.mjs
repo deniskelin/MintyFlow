@@ -1,8 +1,14 @@
+import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import {
   goToSection,
+  addAccount,
+  addTransfer,
+  apiPost,
   button,
   createPortfolio,
   expect,
+  getPortfolio,
+  openJournalTools,
   fill,
   fillDate,
   pickAsOf,
@@ -107,8 +113,9 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Внести корректировку').click();
   await expect(account).toContainText('100 000 ₽');
   await goToSection(page, 'Операции');
-  const adjustment = page.locator('button.ledger-row').filter({ hasText: 'Корректировка баланса' });
+  const adjustment = page.locator('.ledger-row').filter({ hasText: 'Корректировка баланса' });
   await expect(adjustment).toContainText('−3 450 ₽');
+  await openJournalTools(page);
   await button(page, 'История операций').click();
   const history = page.locator('.history-item').filter({ hasText: 'Корректировка баланса' });
   await history.locator('summary').click();
@@ -119,6 +126,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'В корзину (1)').click();
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(0);
+  await openJournalTools(page);
   await button(page, 'История операций').click();
   await button(page, 'Корзина').click();
   await history.locator('summary').click();
@@ -142,4 +150,297 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await account.click();
   await button(page, 'Подтвердить').click();
   await expect(account).not.toContainText('В архиве');
+});
+
+test('portfolio sections support heading navigation, keyboard disclosure and cancel focus return', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await addAccount(user.api, portfolio.id, {
+    name: 'Накопительный',
+    base: 'SAVINGS',
+    opening: '2026-12-01',
+    balance: '100000',
+    savings: true,
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await expect(page.locator('#portfolio-goals')).toBeVisible();
+  const toc = page.locator('.portfolio-toc');
+  await expect(toc.getByRole('link', { name: 'Кредитные карты', exact: true })).toBeVisible();
+  await expect(toc.getByRole('link', { name: 'Счета', exact: true })).toBeVisible();
+  await expect(toc.getByRole('link', { name: 'Цели накоплений', exact: true })).toBeVisible();
+  await toc.getByRole('link', { name: 'Цели накоплений', exact: true }).click();
+  await expect(page.locator('#portfolio-goals-heading')).toBeFocused();
+
+  const goals = page.locator('.goals');
+  const goalsToggle = goals.locator('.portfolio-section-toggle');
+  await expect(goalsToggle).toHaveAttribute('aria-expanded', 'true');
+  await goalsToggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(goalsToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(goals.locator('.goals-add')).toBeHidden();
+  await expect(page.locator('#portfolio-goals-heading')).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: 'Действия портфеля' }).getByRole('button', { name: 'Удалить портфель' }),
+  ).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(goalsToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(goals.locator('.goals-add')).toBeVisible();
+
+  await goals.getByRole('button', { name: 'Добавить цель', exact: true }).click();
+  const form = goals.locator('.goals-form');
+  await form.getByLabel('Название цели').fill('Отпуск');
+  await form.getByLabel('Целевая сумма, ₽').fill('200000');
+  await form.getByLabel('Срок').fill('2027-06-01');
+  const savingsLabel = form.locator('label.toggle').filter({ hasText: 'Накопительный' });
+  await savingsLabel.getByText('Накопительный', { exact: true }).click();
+  await expect(form.getByLabel('Накопительный')).toBeChecked();
+  expect((await savingsLabel.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await button(page, 'Сохранить цель').click();
+  await expect(goals).toContainText('Цель сохранена.');
+  await expect(goals.locator('.goal-card')).toContainText('Отпуск');
+  await expect(form).toHaveCount(0);
+
+  const card = goals.locator('.goal-card').filter({ hasText: 'Отпуск' });
+  await card.getByText('Действия', { exact: true }).click();
+  const edit = card.getByRole('button', { name: 'Изменить', exact: true });
+  await edit.click();
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel('Название цели')).toHaveValue('Отпуск');
+  await form.getByLabel('Название цели').fill('Изменённая цель');
+  await form.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  const addGoal = goals.getByRole('button', { name: 'Добавить цель', exact: true });
+  await addGoal.click();
+  await expect(form.getByLabel('Название цели')).toHaveValue('');
+  await form.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(addGoal).toBeFocused();
+
+  const envelopes = page.locator('.envelopes');
+  await envelopes.getByRole('button', { name: 'Добавить конверт', exact: true }).click();
+  const envForm = envelopes.locator('.envelopes-form');
+  await envForm.getByLabel('Категория').selectOption(portfolio.category('Дача').id);
+  await envForm.getByLabel('Сумма, ₽').fill('3000');
+  await button(page, 'Сохранить конверт').click();
+  await expect(envelopes).toContainText('Конверт сохранён.');
+  await expect(envelopes.locator('.envelopes-list')).toContainText('3 000 ₽');
+  await expect(envForm).toHaveCount(0);
+  const envEdit = envelopes.getByRole('button', { name: /Изменить: Дача/ });
+  await envEdit.click();
+  await expect(envForm).toBeVisible();
+  await expect(envForm.getByLabel('Сумма, ₽')).toHaveValue(/3\s?000/);
+  await envForm.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(envForm).toHaveCount(0);
+  await expect(envEdit).toBeFocused();
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await goToSection(page, 'Счета');
+    await page.locator('.goals').getByRole('button', { name: 'Добавить цель', exact: true }).click();
+    await expect(page.locator('.goals-form')).toBeVisible();
+    await page.locator('.envelopes').getByRole('button', { name: 'Добавить конверт', exact: true }).click();
+    await expect(page.locator('.envelopes-form')).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `${size.width}x${size.height}`).toBeLessThanOrEqual(0);
+  }
+
+  await page.locator('.goals .portfolio-section-toggle').click();
+  await expect(page.locator('.goals .portfolio-section-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Все возможности', exact: true }).click();
+  await page
+    .locator('.navigation-menu .navigation-link')
+    .getByRole('button', { name: 'Цели накоплений', exact: true })
+    .click();
+  await expect(page.locator('.goals .portfolio-section-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#portfolio-goals-heading')).toBeFocused();
+});
+
+test('credit warnings stay visible when the card section is collapsed', async ({ page, user, portfolio }) => {
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  const card = portfolio.account('Кредитка 1');
+  const debit = portfolio.account('Зарплатный');
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/credit/${card.id}`, {
+    planning: 'ONLY',
+    source: debit.id,
+    start: '2026-12-01',
+    mode: 'CALENDAR',
+    closingDay: 18,
+    paymentDay: 11,
+    eligible: ['PURCHASE'],
+    manual: [{ due: '2027-01-11', amount: '26000000', minimum: '500000' }],
+    strategy: 'GRACE',
+    rate: 100,
+    minimum: '500000',
+    revision: card.creditRevision,
+  });
+  await addTransfer(user.api, {
+    from: debit.id,
+    to: card.id,
+    amount: '5000',
+    date: '2026-12-12',
+    transfer: 'REPAY',
+    done: true,
+  });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  const cards = page.locator('#portfolio-credits');
+  await expect(cards).toContainText('Минимум выполнен, льгота не сохранена');
+  const toggle = cards.locator('.portfolio-section-toggle');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(cards.locator('.portfolio-section-warning')).toBeVisible();
+  await expect(cards.locator('.portfolio-section-warning')).toContainText('Минимум выполнен, льгота не сохранена');
+  await expect(cards.locator('.card-stats')).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(cards.locator('.card-warnings')).toContainText('Минимум выполнен, льгота не сохранена');
+});
+
+test('portfolio actions stay visible at the top and archive blocks edits', async ({ page, user }) => {
+  await createPortfolio(user.api, { name: 'Архивный' });
+  await page.goto('/');
+  await page.locator('.choices').getByText('Архивный', { exact: true }).click();
+  const actions = page.getByRole('group', { name: 'Действия портфеля' });
+  await expect(actions).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Архивировать', exact: true })).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Удалить портфель', exact: true })).toBeVisible();
+  await actions.getByRole('button', { name: 'Архивировать', exact: true }).click();
+  await button(page, 'Подтвердить').click();
+  await expect(button(page, 'Восстановить', { exact: true })).toBeVisible();
+  await expect(button(page, 'Добавить счёт', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.goals .goals-add')).toHaveCount(0);
+  await expect(page.locator('.envelopes .envelopes-add')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Архивный', exact: true })).toBeVisible();
+  await button(page, 'Восстановить', { exact: true }).click();
+  await button(page, 'Подтвердить').click();
+  await expect(button(page, 'Добавить счёт', { exact: true })).toBeVisible();
+});
+
+test('viewer reads portfolio data without edit controls or owner actions', async ({ browser, user, portfolio }) => {
+  const { token } = await apiPost(user.api, `/api/portfolios/${portfolio.id}/invitations`, { role: 'VIEWER' });
+  const guest = await browser.newPage();
+  try {
+    await guest.goto(BASE_URL + '/#invite=' + token);
+    await button(guest, 'Регистрация по приглашению').click();
+    await fill(guest, 'email', uniqueEmail('viewer-acc'));
+    await fill(guest, 'password', uniquePassword());
+    await button(guest, 'Создать аккаунт и принять приглашение').click();
+    const card = guest.getByRole('region', { name: 'Вас пригласили в портфель' });
+    await expect(card).toContainText('Наблюдатель');
+    await button(card, 'Пропустить').click();
+    await expect(card).toHaveCount(0);
+    await goToSection(guest, 'Счета');
+    await expect(guest.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+    await expect(guest.locator('.account-row').filter({ hasText: 'Зарплатный' })).toContainText('300 000 ₽');
+    await expect(button(guest, 'Добавить счёт')).toHaveCount(0);
+    await expect(button(guest, 'Типы счетов')).toHaveCount(0);
+    await expect(button(guest, 'Добавить категорию')).toHaveCount(0);
+    await expect(button(guest, 'Добавить цель')).toHaveCount(0);
+    await expect(button(guest, 'Добавить конверт')).toHaveCount(0);
+    await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
+    await expect(guest.getByRole('group', { name: 'Действия портфеля' })).toHaveCount(0);
+    await expect(guest.locator('.goals')).toBeVisible();
+    await expect(guest.locator('.goals .goal-card')).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
+});
+
+test('long portfolio names and amounts fit supported viewports and themes', async ({ page, user, portfolio }) => {
+  test.setTimeout(120000);
+  const longName = 'Очень длинный портфель семьи для проверки переноса названий и сумм';
+  const longAccount = 'Очень длинный накопительный счёт для длительного семейного путешествия';
+  const longCategory = 'Очень длинная категория расходов на крупные семейные покупки';
+  const longGoal = 'Очень длинная цель накоплений на большое семейное путешествие';
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/settings`, { name: longName });
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/categories`, { name: longCategory });
+  const account = await addAccount(user.api, portfolio.id, {
+    name: longAccount,
+    base: 'SAVINGS',
+    opening: '2026-12-01',
+    balance: '999999999999',
+    savings: true,
+  });
+  const loaded = await getPortfolio(user.api, portfolio.id);
+  const category = loaded.categories.find((entry) => entry.name === longCategory);
+  expect(category).toBeTruthy();
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/goals`, {
+    name: longGoal,
+    targetAmount: '999999999999900',
+    targetDate: '2027-06-01',
+    accountIds: [account.id],
+    contributions: [{ amount: '999999999900', date: '2027-01-10', recurring: true }],
+  });
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/envelopes`, {
+    categoryId: category.id,
+    month: '2026-12',
+    amount: '999999999999',
+  });
+  const sizes = [
+    [320, 568],
+    [390, 844],
+    [768, 1024],
+    [1024, 768],
+    [1440, 900],
+    [1920, 1080],
+  ];
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await page.goto('/');
+      await goToSection(page, 'Счета');
+      await expect(page.getByRole('heading', { name: longName, exact: true })).toBeVisible();
+      await expect(page.locator('.goals')).toContainText(longGoal);
+      await expect(page.locator('.envelopes')).toContainText(longCategory);
+      const layout = await page.evaluate(() => ({
+        root: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        wraps: [
+          ...document.querySelectorAll(
+            '.portfolio-section-toggle, .portfolio-toc a, .goal-actions button, .envelopes-actions button, .account-row, .category',
+          ),
+        ].map((element) => getComputedStyle(element).overflowWrap),
+      }));
+      expect(layout.root, `${width}x${height} ${theme}`).toBeLessThanOrEqual(layout.client);
+      expect(
+        layout.wraps.every((value) => value !== 'anywhere'),
+        `${width}x${height} ${theme}`,
+      ).toBe(true);
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  const lastAction = button(page, 'Удалить портфель');
+  await lastAction.scrollIntoViewIfNeeded();
+  await expect(lastAction).toBeInViewport();
+});
+
+test('manual light theme overrides system dark on accounts screen', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: /^Тема:/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

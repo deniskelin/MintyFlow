@@ -7,9 +7,11 @@ import { portfolioClient } from './portfolio-client';
 import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
 import { ru } from './ru';
+import { analyticsRu } from './analytics-ru';
 import './analytics.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
+import { Icon } from './ui';
 import type { AnalyticsReport, AnalyticsPoint, AnalyticsAsset, AnalyticsLine } from './contracts';
 type Metric = 'net' | 'debt' | 'savings' | 'free';
 type Point = AnalyticsPoint;
@@ -17,8 +19,14 @@ type Asset = AnalyticsAsset;
 type Line = AnalyticsLine;
 type Report = AnalyticsReport;
 type Drill = (name: string, lines: Line[]) => void;
-const palette = ['#059669', '#2563eb', '#d97706', '#8b5cf6', '#e11d48', '#0891b2'];
 const metrics: Metric[] = ['net', 'savings', 'debt'];
+const trendSeries: Record<Metric, { tone: number; dash?: string }> = {
+  free: { tone: 1 },
+  net: { tone: 2 },
+  savings: { tone: 3, dash: '8 5' },
+  debt: { tone: 4, dash: '2 5' },
+};
+const showNumber = (metric: Metric) => (metric === 'free' ? 1 : metrics.indexOf(metric) + 1);
 const decimal = (v: string | null, unit = '%') =>
   v === null ? '—' : (Number(v) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + unit;
 const money = (n: bigint) => rubles(String(n));
@@ -35,33 +43,36 @@ function Lines({ rows, data }: { rows: Line[]; data: Data }) {
   const account = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? ru.noAccount;
   return (
     <>
-      {!rows.length && <p>{ru.reportNone}</p>}
+      {!rows.length && <p>{analyticsRu.reportNone}</p>}
       {rows.map((r) => (
         <details key={r.id} className="comparison">
           <summary>
-            {title(r)} · {rubles(r.fact)}{' '}
-            {r.cancelled
-              ? ' · ' + ru.cancelledAmount
-              : r.overdue
-                ? ' · ' + ru.overdueOp
-                : !r.initial
-                  ? ' · ' + ru.nonPlan
-                  : ''}
+            <Icon name="chevronDown" size={18} />
+            <span className="comparison-title">
+              {title(r)} · {rubles(r.fact)}{' '}
+              {r.cancelled
+                ? ' · ' + ru.cancelledAmount
+                : r.overdue
+                  ? ' · ' + ru.overdueOp
+                  : !r.initial
+                    ? ' · ' + analyticsRu.nonPlan
+                    : ''}
+            </span>
           </summary>
-          {(Object.keys(ru.compare) as (keyof typeof ru.compare)[]).map((k) => (
+          {(Object.keys(analyticsRu.compare) as (keyof typeof analyticsRu.compare)[]).map((k) => (
             <div key={k} className="cal-line">
-              {ru.compare[k]}
+              {analyticsRu.compare[k]}
               <strong>{k === 'percent' ? decimal(r.percent) : rubles(r[k])}</strong>
             </div>
           ))}
           {r.initial && (
             <p>
-              {ru.reportInitial} · {formatDay(r.initial.date)} · {rubles(r.initial.amount)}
+              {analyticsRu.reportInitial} · {formatDay(r.initial.date)} · {rubles(r.initial.amount)}
             </p>
           )}
           {r.remaining !== '0' && (
             <p>
-              {ru.reportCurrent} · {formatDay(r.due)} · {account(r.accountId)}
+              {analyticsRu.reportCurrent} · {formatDay(r.due)} · {account(r.accountId)}
             </p>
           )}
           {r.payments.map((p, i) => (
@@ -71,7 +82,7 @@ function Lines({ rows, data }: { rows: Line[]; data: Data }) {
               </p>
               {r.initial && (
                 <small>
-                  {ru.reportDays} · {(Date.parse(p.date) - Date.parse(r.initial.date)) / 86400000}
+                  {analyticsRu.reportDays} · {(Date.parse(p.date) - Date.parse(r.initial.date)) / 86400000}
                 </small>
               )}
             </div>
@@ -85,48 +96,66 @@ type Bucket = { name: string; value: bigint; lines: Line[] };
 function Ring({ label, items, drill }: { label: string; items: Bucket[]; drill: Drill }) {
   const total = items.reduce((s, x) => s + (x.value > 0n ? x.value : 0n), 0n);
   let cursor = 0;
+  const segments = items.map((item, index) => {
+    let share = 0;
+    const offset = cursor;
+    if (item.value > 0n && total > 0n) {
+      share = (Number(item.value) / Number(total)) * 100;
+      cursor += share;
+    }
+    return { item, index, share, offset };
+  });
+  const visible = segments.filter((segment) => segment.share > 0);
   return (
-    <section className="sheet">
-      <h3>{label}</h3>
+    <section className="sheet ring-section">
+      <h2>{label}</h2>
       {total > 0n && (
-        <svg className="ring" viewBox="0 0 120 120">
-          {items.map((item, i) => {
-            if (item.value <= 0n) return null;
-            const n = (Number(item.value) / Number(total)) * 100,
-              offset = cursor;
-            cursor += n;
+        <svg className="ring" viewBox="0 0 120 120" role="img" aria-label={label}>
+          {visible.map(({ item, index, share, offset }) => (
+            <circle
+              key={index}
+              className={`ring-segment chart-${(index % 6) + 1}`}
+              pathLength="100"
+              cx="60"
+              cy="60"
+              r="48"
+              transform="rotate(-90 60 60)"
+              fill="none"
+              strokeWidth="18"
+              strokeDasharray={share + ' ' + (100 - share)}
+              strokeDashoffset={-offset}
+              onClick={() => drill(item.name, item.lines)}
+            >
+              <title>{`${index + 1}. ${item.name} · ${money(item.value)}`}</title>
+            </circle>
+          ))}
+          {visible.map(({ index, share, offset }) => {
+            const angle = ((offset + share / 2) / 100) * Math.PI * 2 - Math.PI / 2;
+            const x = (60 + 48 * Math.cos(angle)).toFixed(2);
+            const y = (60 + 48 * Math.sin(angle)).toFixed(2);
             return (
-              <circle
-                key={i}
-                pathLength="100"
-                cx="60"
-                cy="60"
-                r="48"
-                transform="rotate(-90 60 60)"
-                fill="none"
-                strokeWidth="18"
-                stroke={palette[i % 6]}
-                strokeDasharray={n + ' ' + (100 - n)}
-                strokeDashoffset={-offset}
-                onClick={() => drill(item.name, item.lines)}
-              >
-                <title>
-                  {item.name} · {money(item.value)}
-                </title>
-              </circle>
+              <g key={index} transform={`translate(${x} ${y})`} aria-hidden="true">
+                <circle r="6.5" className="ring-label-bg" />
+                <text className="ring-label" textAnchor="middle" dominantBaseline="central">
+                  {index + 1}
+                </text>
+              </g>
             );
           })}
         </svg>
       )}
-      {!items.length && <p>{ru.reportNone}</p>}
-      {items.map((item, i) => (
-        <button key={i} className="plain account-row" onClick={() => drill(item.name, item.lines)}>
-          <span>
-            <b style={{ color: palette[i % 6] }}>●</b> {item.name}
-          </span>
-          <strong>{money(item.value)}</strong>
-        </button>
-      ))}
+      {!items.length && <p>{analyticsRu.reportNone}</p>}
+      <div className="ring-legend">
+        {items.map((item, i) => (
+          <button key={i} className="plain account-row series-row" onClick={() => drill(item.name, item.lines)}>
+            <span className="series-name">
+              <span className={`series-marker chart-${(i % 6) + 1}`}>{i + 1}</span>
+              <span className="series-text">{item.name}</span>
+            </span>
+            <strong>{money(item.value)}</strong>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }
@@ -134,19 +163,28 @@ function Trend({ points, forecast, go }: { points: Point[]; forecast: boolean; g
   const [chosen, set] = useState<Metric[]>(metrics),
     [focus, choose] = useState('');
   const visible: Metric[] = forecast ? ['free'] : chosen;
+  const day = points.find((d) => d.date === focus) ?? points.at(-1);
+  if (!points.length || !day) {
+    return (
+      <section className="sheet">
+        <h2>{forecast ? ru.reports.forecast : analyticsRu.reportFact}</h2>
+        <p>{analyticsRu.reportNone}</p>
+      </section>
+    );
+  }
   const all = points.flatMap((d) => visible.map((k) => Number(d[k])));
   const min = Math.min(...all),
     max = Math.max(...all);
-  const day = points.find((d) => d.date === focus) ?? points.at(-1)!;
   const x = (i: number) => (points.length === 1 ? 300 : (i * 600) / (points.length - 1));
   return (
     <section className="sheet">
-      <h3>{forecast ? ru.reports.forecast : ru.reportFact}</h3>
-      <div className="trend-keys">
+      <h2>{forecast ? ru.reports.forecast : analyticsRu.reportFact}</h2>
+      <div className="trend-keys" role="group" aria-label={analyticsRu.reportSeries}>
         {(forecast ? visible : metrics).map((k) => (
           <button
             key={k}
-            className="plain"
+            type="button"
+            className={`plain trend-key chart-${trendSeries[k].tone}`}
             aria-pressed={visible.includes(k)}
             onClick={() => {
               if (!forecast)
@@ -159,18 +197,32 @@ function Trend({ points, forecast, go }: { points: Point[]; forecast: boolean; g
                 );
             }}
           >
-            <b style={{ color: palette[metrics.indexOf(k) + 1] }}>●</b> {ru.calMetrics[k]}
+            <span className="series-marker" aria-hidden="true">
+              {showNumber(k)}
+            </span>
+            <svg
+              className="series-swatch"
+              width="28"
+              height="10"
+              viewBox="0 0 28 10"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <line x1="1" y1="5" x2="27" y2="5" strokeDasharray={trendSeries[k].dash} strokeLinecap="round" />
+            </svg>
+            <span>{ru.calMetrics[k]}</span>
           </button>
         ))}
       </div>
-      <svg className="trend" viewBox="0 0 600 180" preserveAspectRatio="none">
+      <svg className="trend" viewBox="0 0 600 180" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         {visible.map((k) => (
           <polyline
             key={k}
+            className={`chart-${trendSeries[k].tone}`}
             points={points
               .map((d, i) => x(i) + ',' + (165 - (150 * (Number(d[k]) - min)) / (max - min || 1)))
               .join(' ')}
-            stroke={palette[metrics.indexOf(k) + 1]}
+            strokeDasharray={trendSeries[k].dash}
             strokeWidth="2.5"
             fill="none"
             vectorEffect="non-scaling-stroke"
@@ -191,18 +243,37 @@ function Trend({ points, forecast, go }: { points: Point[]; forecast: boolean; g
       </svg>
       <input
         aria-label={ru.onDate}
+        aria-valuetext={formatDay(day.date)}
         type="range"
         min={0}
         max={points.length - 1}
         value={points.indexOf(day)}
         onChange={(e) => choose(points[+e.target.value]!.date)}
       />
-      <button className="plain" onClick={() => go({ date: day.date })}>
-        {formatDay(day.date)} ›
+      <button
+        className="plain trend-day"
+        onClick={() => go({ date: day.date })}
+        aria-label={`${analyticsRu.reportOpenDay}: ${formatDay(day.date)}`}
+      >
+        <span>{formatDay(day.date)}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+          <path
+            d="m9 6 6 6-6 6"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </button>
       {visible.map((k) => (
-        <div key={k} className="cal-line">
-          {ru.calMetrics[k]}
+        <div key={k} className="cal-line trend-values">
+          <span className="series-name">
+            <span className={`series-marker chart-${trendSeries[k].tone}`} aria-hidden="true">
+              {showNumber(k)}
+            </span>
+            {ru.calMetrics[k]}
+          </span>
           <strong>{rubles(day[k])}</strong>
         </div>
       ))}
@@ -232,10 +303,10 @@ function Categories({ lines, data, drill }: { lines: Line[]; data: Data; drill: 
   }
   return (
     <>
-      <small>{ru.reportNetHint}</small>
+      <small>{analyticsRu.reportNetHint}</small>
       <div className="report-grid">
-        <Ring label={ru.reportCats} items={groups(false)} drill={drill} />
-        <Ring label={ru.reportTags} items={groups(true)} drill={drill} />
+        <Ring label={analyticsRu.reportCats} items={groups(false)} drill={drill} />
+        <Ring label={analyticsRu.reportTags} items={groups(true)} drill={drill} />
       </div>
     </>
   );
@@ -262,7 +333,7 @@ function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: D
     );
     const values = plan
       ? (['plan', 'remaining', 'fact'] as const).map(
-          (f) => [ru.compare[f], lines.reduce((n, r) => n + BigInt(r[f]) * sign(r), 0n)] as const,
+          (f) => [analyticsRu.compare[f], lines.reduce((n, r) => n + BigInt(r[f]) * sign(r), 0n)] as const,
         )
       : [true, false].map(
           (income) =>
@@ -288,18 +359,21 @@ function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: D
   });
   const max = Math.max(1, ...items.flatMap((item) => item.values.map(([, v]) => Math.abs(Number(v)))));
   return (
-    <section className="sheet">
+    <section className="sheet bars-section">
+      {!items.length && <p>{analyticsRu.reportNone}</p>}
       {items.map(({ label, lines, values }) => (
         <button className="plain bar-set" key={label} onClick={() => drill(label, lines)}>
-          {label}
+          <span className="bar-title">{label}</span>
           {values.map(([key, v], i) => (
-            <span key={key}>
+            <span key={key} className="bar-value">
               <span className="cal-line">
-                {key}
+                <span>{key}</span>
                 <strong>{money(v)}</strong>
               </span>
               <i
-                style={{ width: (Math.abs(Number(v)) * 100) / max + '%', background: palette[plan ? i : i * 2] }}
+                className={`bar-fill chart-${(plan ? i : i * 2) + 1}`}
+                style={{ width: (Math.abs(Number(v)) * 100) / max + '%' }}
+                aria-hidden="true"
               />
             </span>
           ))}
@@ -341,25 +415,25 @@ function Goal({ data }: { data: Data }) {
   }
   const hit = curve?.find((d) => d.date >= start && target !== undefined && BigInt(d.close) >= target);
   return (
-    <section className="sheet">
-      <label>
-        {ru.capitalTarget}
+    <section className="sheet goal-section">
+      <label className="goal-field">
+        {analyticsRu.capitalTarget}
         <MoneyInput value={value} onValueChange={set} />
       </label>
       {value && (
-        <p>
+        <p className="goal-result" role={failed ? 'alert' : 'status'}>
           {target === undefined
             ? ru.invalidMoney
             : hit
-              ? ru.reportWhen + ' · ' + formatDay(hit.date)
+              ? analyticsRu.reportWhen + ' · ' + formatDay(hit.date)
               : failed
                 ? ru.connectionError
                 : curve
-                  ? ru.targetHint
+                  ? analyticsRu.targetHint
                   : ru.wait}
         </p>
       )}
-      <small>{ru.reportCapitalHint}</small>
+      <small>{analyticsRu.reportCapitalHint}</small>
     </section>
   );
 }
@@ -382,7 +456,7 @@ export function Analytics({
   const from = period.from;
   const to = period.to;
   const [mode, choose] = useState<keyof typeof ru.reports>('summary'),
-    [filter, limit] = useState<keyof typeof ru.reportFilters>('all');
+    [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
   useDestination('plan', () => choose('plan'));
   useDestination('credit', () => choose('credit'));
   useDestination('capital', () => choose('capital'));
@@ -396,7 +470,7 @@ export function Analytics({
   useEffect(() => {
     let active = true;
     if (!from || !to || from > to) {
-      fail(ru.reportHint);
+      fail(analyticsRu.reportHint);
       return;
     }
     fail('');
@@ -406,7 +480,8 @@ export function Analytics({
         if (active) set(d);
       })
       .catch((e: unknown) => {
-        if (active) fail(e instanceof Error && e.message === ru.badData ? ru.reportHint : ru.connectionError);
+        if (active)
+          fail(e instanceof Error && e.message === ru.badData ? analyticsRu.reportHint : ru.connectionError);
       });
     return () => {
       active = false;
@@ -438,17 +513,28 @@ export function Analytics({
           r.kind === 'INTEREST'),
     ),
   };
+  const creditAssets = assets.filter((a) => a.base === 'CREDIT');
   return (
     <div className="reports">
-      <section className="sheet report-controls">
-        <select aria-label={ru.reportMode} value={mode} onChange={(e) => choose(e.target.value as typeof mode)}>
-          {Object.entries(ru.reports).map(([v, n]) => (
-            <option key={v} value={v}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <div className="analytics-period">
+      <section className="sheet report-controls" aria-label={analyticsRu.reportControls}>
+        <label className="report-control">
+          <span className="report-control-label">{analyticsRu.reportSection}</span>
+          <select
+            aria-label={analyticsRu.reportMode}
+            value={mode}
+            onChange={(e) => choose(e.target.value as typeof mode)}
+          >
+            {Object.entries(ru.reports).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="report-control analytics-period">
+          <span className="report-control-label" aria-hidden="true">
+            {analyticsRu.reportPeriod}
+          </span>
           <PeriodPicker
             value={period}
             onApply={applyWorkingPeriod}
@@ -460,9 +546,13 @@ export function Analytics({
         </div>
       </section>
       {error ? (
-        <p role="alert">{error}</p>
+        <p role="alert" className="report-state error">
+          {error}
+        </p>
       ) : !report || !stats ? (
-        <p>{ru.wait}</p>
+        <p role="status" className="report-state">
+          {ru.wait}
+        </p>
       ) : (
         <>
           {mode === 'summary' && (
@@ -492,7 +582,7 @@ export function Analytics({
                   );
                 })}
               </div>
-              <small>{ru.reportAverages}</small>
+              <small>{analyticsRu.reportAverages}</small>
               <Bars report={report} plan={false} drill={drill} />
             </>
           )}
@@ -501,13 +591,13 @@ export function Analytics({
           {mode === 'plan' && (
             <>
               <Bars report={report} plan drill={drill} />
-              <section className="sheet">
+              <section className="sheet plan-section">
                 <select
-                  aria-label={ru.reportAll}
+                  aria-label={analyticsRu.reportAll}
                   value={filter}
                   onChange={(e) => limit(e.target.value as typeof filter)}
                 >
-                  {Object.entries(ru.reportFilters).map(([k, v]) => (
+                  {Object.entries(analyticsRu.reportFilters).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
@@ -527,25 +617,36 @@ export function Analytics({
           {(mode === 'capital' || mode === 'forecast') && (
             <Trend key={mode} forecast={mode === 'forecast'} points={report.timeline} go={go} />
           )}
-          {mode === 'capital' && <Ring label={ru.reportAssets} items={buckets(false)} drill={drill} />}
+          {mode === 'capital' && <Ring label={analyticsRu.reportAssets} items={buckets(false)} drill={drill} />}
           {mode === 'forecast' && <Goal data={data} />}
           {mode === 'credit' && (
             <>
-              <Ring label={ru.reportDebt} items={buckets(true)} drill={drill} />
-              <section className="sheet">
-                <h3>{ru.reportUse}</h3>
-                {assets
-                  .filter((a) => a.base === 'CREDIT')
-                  .map((a) => (
-                    <button key={a.id} className="plain" onClick={() => drill(a.name, related(a))}>
-                      {a.name} · {rubles(a.balance)} · {ru.reportLimit} {rubles(a.limit)}
-                      <progress value={Math.max(0, -Number(a.balance))} max={Number(a.limit) || 1} />
-                    </button>
-                  ))}
-                <button className="plain" onClick={() => drill(ru.figures.service, breakdown.service)}>
+              <Ring label={analyticsRu.reportDebt} items={buckets(true)} drill={drill} />
+              <section className="sheet credit-section">
+                <h2>{analyticsRu.reportUse}</h2>
+                {!creditAssets.length && <p>{analyticsRu.reportNone}</p>}
+                {creditAssets.map((a) => (
+                  <button key={a.id} className="plain credit-row" onClick={() => drill(a.name, related(a))}>
+                    <span>
+                      {a.name} · {rubles(a.balance)} · {analyticsRu.reportLimit} {rubles(a.limit)}
+                    </span>
+                    <progress
+                      value={Math.max(0, -Number(a.balance))}
+                      max={Number(a.limit) || 1}
+                      aria-label={`${analyticsRu.reportUse}: ${a.name}`}
+                    />
+                  </button>
+                ))}
+                <button
+                  className="plain credit-row credit-stat"
+                  onClick={() => drill(ru.figures.load, breakdown.service)}
+                >
                   {ru.figures.load} · {decimal(stats.load)}
                 </button>
-                <button className="plain" onClick={() => drill(ru.figures.cost, breakdown.cost)}>
+                <button
+                  className="plain credit-row credit-stat"
+                  onClick={() => drill(ru.figures.cost, breakdown.cost)}
+                >
                   {ru.figures.cost} · {rubles(stats.cost)}
                 </button>
               </section>
@@ -554,8 +655,7 @@ export function Analytics({
         </>
       )}
       {detail && (
-        <Dialog close={() => show(undefined)}>
-          <h2>{detail.name}</h2>
+        <Dialog close={() => show(undefined)} size="md" mobile="sheet" title={detail.name}>
           <Lines rows={detail.lines} data={data} />
         </Dialog>
       )}

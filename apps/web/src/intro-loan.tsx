@@ -7,9 +7,10 @@ import { Summary } from './loan-input';
 import { loanInputRu as copy } from './loan-input-ru';
 import { loanPlanRu as plan } from './loan-plan-ru';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import { today } from './timezone';
 
-const t = ru.intro;
+const t = settingsRu.intro;
 export default function IntroLoan({
   accounts,
   preferred,

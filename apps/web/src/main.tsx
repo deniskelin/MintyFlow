@@ -5,13 +5,14 @@ import { Access } from './access';
 import { captureTelegramWebApp, TelegramWebAppBoot } from './telegram';
 import '../../../docs/design/theme.css';
 import './style.css';
+import './auth.css';
 import './workspace.css';
 
 function App() {
   return (
     <main>
       <TelegramWebAppBoot />
-      <header>
+      <header className="auth-header">
         <div className="brand">
           <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
             <rect width="36" height="36" rx="11" fill="var(--brand)" />

@@ -1,6 +1,7 @@
 import { auditDeviceLabel } from '../audit-journal';
 import type { AuditDevice, AuditEvent } from '../contracts';
 import { ru } from '../ru';
+import { settingsRu } from '../settings-ru';
 import { formatDateTime } from '../timezone';
 import type {
   JournalActorType,
@@ -10,15 +11,15 @@ import type {
   JournalPortfolioInput,
 } from './types';
 
-const actionEntries = Object.entries(ru.auditUi.actions);
-const categoryEntries = Object.entries(ru.auditUi.categories);
-const resultEntries = Object.entries(ru.auditUi.results);
-const metadataLabels: Record<string, string> = { ...ru.journalUi.metadataLabels };
-const methodLabels: Record<string, string> = { ...ru.journalUi.methods };
+const actionEntries = Object.entries(settingsRu.auditUi.actions);
+const categoryEntries = Object.entries(settingsRu.auditUi.categories);
+const resultEntries = Object.entries(settingsRu.auditUi.results);
+const metadataLabels: Record<string, string> = { ...settingsRu.journalUi.metadataLabels };
+const methodLabels: Record<string, string> = { ...settingsRu.journalUi.methods };
 const actionValueLabels: Record<string, string> = {
   ...ru.seriesActions,
   ...ru.batchActions,
-  ...ru.journalUi.metadataActions,
+  ...settingsRu.journalUi.metadataActions,
 };
 const roleValueLabels: Record<string, string> = { ...ru.roles };
 const scopeValueLabels: Record<string, string> = { ...ru.seriesScopes };
@@ -34,9 +35,9 @@ const isoDateTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const sensitiveMetadataKey = /password|token|secret|hash|credential/i;
 
 export const journalDeviceLabels = {
-  forgotten: ru.auditUi.deviceForgotten,
+  forgotten: settingsRu.auditUi.deviceForgotten,
   none: ru.adminPanel.noDevice,
-  other: ru.auditUi.deviceOther,
+  other: settingsRu.auditUi.deviceOther,
 };
 
 export function shortId(value: string) {
@@ -61,11 +62,13 @@ export function labelFrom(entries: [string, string][], value: string) {
 }
 
 export function actionLabel(value: string) {
-  return findLabel(actionEntries, value) ?? extraActionLabels[value] ?? ru.journalUi.unknownAction + ': ' + value;
+  return (
+    findLabel(actionEntries, value) ?? extraActionLabels[value] ?? settingsRu.journalUi.unknownAction + ': ' + value
+  );
 }
 
 export function categoryLabel(value: string) {
-  return findLabel(categoryEntries, value) ?? ru.journalUi.unknownCategory + ': ' + value;
+  return findLabel(categoryEntries, value) ?? settingsRu.journalUi.unknownCategory + ': ' + value;
 }
 
 export function resultLabel(value: string) {
@@ -151,23 +154,23 @@ function formatMetadataString(value: string, key: string, context: JournalMetada
 }
 
 function formatMetadataItem(value: unknown, key: string, context: JournalMetadataContext): string {
-  if (sensitiveMetadataKey.test(key)) return ru.journalUi.hiddenValue;
-  if (value === null || value === undefined || value === '') return ru.journalUi.notRecorded;
-  if (typeof value === 'boolean') return value ? ru.journalUi.yes : ru.journalUi.no;
+  if (sensitiveMetadataKey.test(key)) return settingsRu.journalUi.hiddenValue;
+  if (value === null || value === undefined || value === '') return settingsRu.journalUi.notRecorded;
+  if (typeof value === 'boolean') return value ? settingsRu.journalUi.yes : settingsRu.journalUi.no;
   if (typeof value === 'number') return String(value);
   if (typeof value === 'string') return formatMetadataString(value, key, context);
-  return JSON.stringify(value) ?? ru.journalUi.emptyList;
+  return JSON.stringify(value) ?? settingsRu.journalUi.emptyList;
 }
 
 export function formatMetadataValue(value: unknown, key = '', context: JournalMetadataContext = {}): string {
-  if (sensitiveMetadataKey.test(key)) return ru.journalUi.hiddenValue;
+  if (sensitiveMetadataKey.test(key)) return settingsRu.journalUi.hiddenValue;
   if (Array.isArray(value)) {
-    if (!value.length) return ru.journalUi.emptyList;
+    if (!value.length) return settingsRu.journalUi.emptyList;
     return value.map((item) => formatMetadataItem(item, key, context)).join(', ');
   }
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>);
-    if (!entries.length) return ru.journalUi.emptyList;
+    if (!entries.length) return settingsRu.journalUi.emptyList;
     return entries
       .map(
         ([entryKey, entryValue]) =>
@@ -190,7 +193,7 @@ export function formatMetadata(
   if (hasChange) {
     result.push({
       key: 'change',
-      label: ru.journalUi.change,
+      label: settingsRu.journalUi.change,
       value:
         formatMetadataValue(metadata.before, 'before', context) +
         ' → ' +
@@ -201,7 +204,7 @@ export function formatMetadata(
     if (value === undefined) continue;
     if (hasChange && (key === 'before' || key === 'after')) continue;
     const displayValue = sensitiveMetadataKey.test(key)
-      ? ru.journalUi.hiddenValue
+      ? settingsRu.journalUi.hiddenValue
       : formatMetadataValue(value, key, context);
     result.push({ key, label: metadataLabel(key), value: displayValue });
   }
@@ -214,7 +217,7 @@ function actor(event: AuditEvent, userId: string): { type: JournalActorType; lab
   return { type: 'admin', label: ru.adminPanel.actorAdmin };
 }
 
-type TargetTypeKey = keyof typeof ru.journalUi.targetTypes;
+type TargetTypeKey = keyof typeof settingsRu.journalUi.targetTypes;
 
 const targetPrefixMap: Record<string, TargetTypeKey> = {
   operation: 'operation',
@@ -256,7 +259,7 @@ function targetTypeKey(action: string): TargetTypeKey {
 }
 
 export function targetTypeLabel(action: string) {
-  return ru.journalUi.targetTypes[targetTypeKey(action)];
+  return settingsRu.journalUi.targetTypes[targetTypeKey(action)];
 }
 
 function targetLabel(
@@ -283,7 +286,7 @@ function targetLabel(
 
 export function toJournalEventView(event: AuditEvent, context: JournalLabelContext): JournalEventView {
   const targetKey = targetTypeKey(event.action);
-  const targetType = ru.journalUi.targetTypes[targetKey];
+  const targetType = settingsRu.journalUi.targetTypes[targetKey];
   const target: JournalEventTarget | null = event.entityId
     ? {
         type: targetType,

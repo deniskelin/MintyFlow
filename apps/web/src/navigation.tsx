@@ -19,7 +19,7 @@ const icons = {
 export type Section = Exclude<keyof typeof icons, 'calendar' | 'more'>;
 type Link = Section | Destination;
 const primary: Section[] = ['overview', 'operations', 'analytics', 'forecast', 'accounts'];
-const defaults: Section[] = ['overview', 'forecast', 'analytics'];
+const defaults: Section[] = ['overview', 'operations', 'forecast'];
 const groups: [string, Link[]][] = [
   [navRu.home, ['overview']],
   [navRu.planning, ['calendar', 'forecast', 'scenarios']],
@@ -80,6 +80,26 @@ export function Icon({ path }: { path: string }) {
   );
 }
 
+export function ThemeToggle() {
+  const { preferences, patchPreferences } = useHomeContext();
+  const current = preferences.theme ?? 'system';
+  const order = ['system', 'light', 'dark'] as const;
+  const next = order[(order.indexOf(current) + 1) % order.length]!;
+  const label = `${ru.shellTheme}: ${ru.shellThemes[current]}`;
+  return (
+    <button
+      type="button"
+      className="plain shell-theme"
+      aria-label={label}
+      title={label}
+      onClick={() => patchPreferences({ theme: next })}
+    >
+      <Icon path="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 export type QuickAction = 'EXPENSE' | 'INCOME' | 'transfer' | 'plan' | 'payment';
 export const actions: Record<QuickAction, string> = {
   EXPENSE: ru.opTypes.EXPENSE,
@@ -96,6 +116,7 @@ export function Navigation({
   open,
   portfolio,
   add,
+  onLogout,
 }: {
   active: Section;
   collapsed: boolean;
@@ -103,6 +124,7 @@ export function Navigation({
   open: Record<Section, () => void>;
   portfolio: Portfolio;
   add: ((action?: QuickAction) => void) | undefined;
+  onLogout?: (() => void) | undefined;
 }) {
   const { preferences, patchPreferences } = useHomeContext();
   const nav = useNavigation();
@@ -114,7 +136,7 @@ export function Navigation({
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  const toggleLabel = collapsed ? ru.expandMenu : ru.collapseMenu;
+  const toggleLabel = collapsed ? navRu.expandMenu : navRu.collapseMenu;
   const writable = !portfolio.archived && portfolio.role !== 'VIEWER';
   const available = (key: Link) =>
     key === 'newLoan' || key === 'newAccount'
@@ -126,6 +148,7 @@ export function Navigation({
   const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
   const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];
   const shortcuts = configured.length === 3 && new Set(configured).size === 3 ? configured : defaults;
+  const dialogLabel = (key: Link) => (compact && isSection(key) ? mobileLabels[key] : labels[key]);
   const close = () => show(undefined);
   function follow(key: Link) {
     close();
@@ -225,16 +248,15 @@ export function Navigation({
         </button>
       </nav>
       {panel === 'all' && (
-        <Dialog close={close}>
+        <Dialog close={close} title={navRu.all} mobile="sheet">
           <div className="navigation-menu">
-            <h2>{navRu.all}</h2>
             <small>{portfolio.name}</small>
             {pinned.length > 0 && (
               <div className="pinned-links">
                 <strong>{navRu.pinned}</strong>
                 {pinned.map((key) => (
                   <button key={key} className="secondary" onClick={() => follow(key)}>
-                    {labels[key]}
+                    {dialogLabel(key)}
                   </button>
                 ))}
               </div>
@@ -244,7 +266,7 @@ export function Navigation({
                 <summary>{group}</summary>
                 {items.filter(available).map((key) => {
                   const pinned = favorites.includes(key);
-                  const label = labels[key];
+                  const label = dialogLabel(key);
                   return (
                     <div className="navigation-link" key={key}>
                       <button className="plain" onClick={() => follow(key)}>
@@ -301,13 +323,29 @@ export function Navigation({
                 {navRu.reset}
               </button>
             </details>
+            {compact && (
+              <div className="navigation-actions">
+                <ThemeToggle />
+                {onLogout && (
+                  <button
+                    type="button"
+                    className="plain"
+                    onClick={() => {
+                      close();
+                      onLogout();
+                    }}
+                  >
+                    {ru.logout}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </Dialog>
       )}
       {panel === 'quick' && add && (
-        <Dialog close={close}>
+        <Dialog close={close} title={navRu.add} mobile="sheet">
           <div className="navigation-menu">
-            <h2>{navRu.add}</h2>
             {(Object.keys(actions) as QuickAction[]).map((key) => (
               <button
                 type="button"

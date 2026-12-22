@@ -424,11 +424,22 @@ export { expect };
 export async function goToSection(page, name) {
   const nav = page.locator('nav.workspace-nav');
   const mobile = page.viewportSize().width <= 720;
-  if (mobile && (name === 'Счета' || name === 'Операции')) {
-    await button(nav, 'Ещё').click();
-    await button(page.locator('.navigation-menu .navigation-link'), name).click();
-  } else {
-    const short = { 'Сводный обзор': 'Главная', Прогноз: 'Календарь', Аналитика: 'Отчёты' };
-    await button(nav, mobile ? (short[name] ?? name) : name).click();
+  if (!mobile) {
+    await button(nav, name).click();
+    return;
+  }
+  const direct = { 'Сводный обзор': 'Главная', Прогноз: 'Календарь', Операции: 'Операции' };
+  if (direct[name]) {
+    await button(nav, direct[name]).click();
+    return;
+  }
+  await button(nav, 'Ещё').click();
+  const link = { Аналитика: 'Отчёты', Счета: 'Счета' }[name] ?? name;
+  await button(page.locator('.navigation-menu .navigation-link'), link).click();
+}
+export async function openJournalTools(page) {
+  const toggle = page.locator('.journal-tools-toggle');
+  if ((await toggle.isVisible().catch(() => false)) && (await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
   }
 }

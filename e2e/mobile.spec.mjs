@@ -68,6 +68,12 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
       'gradient',
     );
   }
+  const navBox = await page.locator('nav.workspace-nav').boundingBox();
+  const firstMetric = page.locator('.tile-room button.stat').first();
+  const metricTitle = await firstMetric.locator('span').first().boundingBox();
+  const metricAmount = await firstMetric.locator('strong').boundingBox();
+  expect(metricTitle.y + metricTitle.height).toBeLessThanOrEqual(navBox.y + 1);
+  expect(metricAmount.y + metricAmount.height).toBeLessThanOrEqual(navBox.y + 1);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => document.documentElement.scrollTo(0, 800));
@@ -170,7 +176,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
   await fillDate(page, 'date', '2026-12-10');
   await page.locator('select[name=accountId]').selectOption({ label: 'Зарплатный' });
   await button(page, 'Сохранить').click();
-  const row = page.locator('button.ledger-row').filter({ hasText: 'Очень длинное название' });
+  const row = page.locator('.ledger-row').filter({ hasText: 'Очень длинное название' });
   await expect(row).toBeVisible();
   const amount = row.locator(':scope > :nth-child(4)');
   const style = await amount.evaluate((el) => ({

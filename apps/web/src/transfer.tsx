@@ -3,6 +3,7 @@ import { loanPaymentRu as pay } from './loan-payment-ru';
 import { navRu } from './navigation.ru';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { operationsRu } from './operations-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -87,8 +88,8 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
     : candidates.length >= 2;
   const name = row?.detached
     ? row.kind === 'TRANSFER_IN'
-      ? ru.removedSource
-      : ru.removedTarget
+      ? operationsRu.removedSource
+      : operationsRu.removedTarget
     : ru.transferTypes[transfer];
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,7 +142,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
         {row ? (
           <div className="plan-info">
             <p>
-              {ru.originalPlan} · {row.planned.split('-').reverse().join('.')} · {rubles(row.amount)}
+              {operationsRu.originalPlan} · {row.planned.split('-').reverse().join('.')} · {rubles(row.amount)}
             </p>
             <Progress row={row} />
             {parts.map((p) => (
@@ -152,10 +153,10 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             ))}
             {row.actual && (
               <small>
-                {ru.actualResult} · {row.date.split('-').reverse().join('.')}
+                {operationsRu.actualResult} · {row.date.split('-').reverse().join('.')}
               </small>
             )}
-            {!row.actual && !editable && <p>{ru.bothSides}</p>}
+            {!row.actual && !editable && <p>{operationsRu.bothSides}</p>}
           </div>
         ) : (
           <>
@@ -165,11 +166,11 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             {payment && !paymentTarget ? (
               <p>{navRu.missingLoan}</p>
             ) : !editable ? (
-              <p>{ru.twoAccounts}</p>
+              <p>{operationsRu.twoAccounts}</p>
             ) : (
               <>
                 <label>
-                  {ru.from}
+                  {operationsRu.from}
                   <select
                     required
                     value={from}
@@ -189,9 +190,9 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                   </select>
                 </label>
                 <label>
-                  {ru.to}
+                  {operationsRu.to}
                   <select required value={to} name="to" onChange={(event) => target(event.target.value)}>
-                    <option value="">{ru.pickAccount}</option>
+                    <option value="">{operationsRu.pickAccount}</option>
                     {candidates
                       .filter(
                         (a) =>
@@ -214,7 +215,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
           <>
             {row && original && (
               <label>
-                {ru.from}
+                {operationsRu.from}
                 <select name="from" value={from} onChange={(event) => source(event.target.value)}>
                   {candidates
                     .filter(
@@ -233,7 +234,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
               </label>
             )}
             <label>
-              {loanPayment ? pay.total : transfer === 'LOAN_PAYMENT' ? ru.principal : ru.opAmount}
+              {loanPayment ? pay.total : transfer === 'LOAN_PAYMENT' ? operationsRu.principal : ru.opAmount}
               <MoneyInput
                 name="amount"
                 required
@@ -254,25 +255,25 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                 )}
                 {transfer === 'LOAN_PAYMENT' && (
                   <label>
-                    {ru.interest}
+                    {operationsRu.interest}
                     <MoneyInput name="interest" defaultValue={rubles(seed?.interest ?? '0', false)} />
                   </label>
                 )}
                 <div className="pin-row">
                   <label>
-                    {ru.fee}
+                    {operationsRu.fee}
                     <MoneyInput name="fee" defaultValue={rubles(seed?.fee ?? '0', false)} />
                   </label>
                   <label>
-                    {ru.feeRate}
+                    {operationsRu.feeRate}
                     <input name="rate" inputMode="decimal" defaultValue="0" />
                   </label>
                 </div>
                 <label>
-                  {ru.feeSource}
+                  {operationsRu.feeSource}
                   <select name="feeAccount" key={from + to} defaultValue={seed?.feeAccount ?? ''}>
                     {debit?.base !== 'LOAN' && debit?.base !== 'RECEIVABLE' && (
-                      <option value="">{ru.sourceDefault}</option>
+                      <option value="">{operationsRu.sourceDefault}</option>
                     )}
                     {candidates
                       .filter(
@@ -289,12 +290,12 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
                   </select>
                 </label>
                 <label>
-                  {ru.tags}
+                  {operationsRu.tags}
                   <input name="tags" defaultValue={seed?.tags.join(', ')} />
                 </label>
                 <label className="toggle">
                   <input type="checkbox" name="done" />
-                  {ru.markActual}
+                  {operationsRu.markActual}
                 </label>
               </>
             )}
@@ -344,7 +345,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
               </p>
             )}
             <button disabled={busy}>
-              {error === ru.negativeWarning ? ru.allowNegative : row ? ru.markDone : ru.save}
+              {error === ru.negativeWarning ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
             </button>
             {row && !(loanPayment && offlineRuntimeSnapshot()) && (
               <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />

@@ -50,7 +50,7 @@ async function verifyAccessibilityAndLayout(page, nav) {
   expect(await contrastOf(active)).toBeGreaterThanOrEqual(4.5);
 
   const choose = page.getByRole('button', { name: 'Выбрать портфели', exact: true });
-  const settings = page.getByRole('button', { name: '⚙ Настроить главную', exact: true });
+  const settings = page.getByRole('button', { name: 'Настроить главную', exact: true });
   await expect(choose).toBeVisible();
   await expect(settings).toBeVisible();
   await expect(settings).toHaveAccessibleName(/Настроить главную/);
@@ -119,7 +119,7 @@ for (const viewport of viewports) {
           name: 'operations',
           open: async () => {
             await goToSection(page, 'Операции');
-            await expect(page.locator('button.ledger-row').first()).toBeVisible();
+            await expect(page.locator('.ledger-row').first()).toBeVisible();
           },
           fullPage: true,
         },

@@ -2,13 +2,27 @@ dialog:has(.scenarios-dialog) {
   width: min(720px, 95vw);
   max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+}
+dialog:has(.scenarios-dialog) > .dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  line-height: 1;
+  font-size: 20px;
 }
 .cal-controls .scenarios-open {
   margin: 0;
   width: auto;
-  min-height: 36px;
+  min-height: 40px;
   font-size: 13px;
-  padding: 6px 10px;
+  padding: 8px 12px;
+  white-space: nowrap;
 }
 .scenarios-open {
   flex: 0 0 auto;
@@ -16,8 +30,19 @@ dialog:has(.scenarios-dialog) {
 .scenarios-dialog {
   display: grid;
   gap: 12px;
+  min-width: 0;
+}
+.scenarios-dialog button {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .scenarios-dialog > h2 {
+  margin: 0;
+  padding-right: 44px;
+  overflow-wrap: break-word;
+}
+.scenarios-dialog .line button {
+  min-height: 40px;
   margin: 0;
 }
 .scenarios-create {
@@ -29,9 +54,11 @@ dialog:has(.scenarios-dialog) {
 .scenarios-create label {
   flex: 1 1 220px;
   margin: 0;
+  min-width: 0;
 }
 .scenarios-create button {
   margin: 0;
+  min-height: 40px;
 }
 .scenarios-list {
   list-style: none;
@@ -47,11 +74,18 @@ dialog:has(.scenarios-dialog) {
   padding: 10px 0;
   border-top: 1px solid var(--border);
   flex-wrap: wrap;
+  min-width: 0;
 }
 .scenario-info {
   display: grid;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 160px;
+  overflow-wrap: break-word;
+}
+.scenario-info strong,
+.scenario-info small {
+  overflow-wrap: break-word;
 }
 .scenario-info small {
   color: var(--text-muted);
@@ -59,23 +93,37 @@ dialog:has(.scenarios-dialog) {
 .scenario-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex: 0 0 auto;
   flex-wrap: wrap;
 }
 .scenario-actions button {
   margin: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.25;
 }
-.scenario-actions .plain[aria-label] {
-  min-width: 32px;
+.scenario-actions .plain[aria-label],
+.scenario-actions .scenario-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
   font-size: 18px;
   line-height: 1;
 }
 .scenarios-editor {
   display: grid;
   gap: 12px;
+  min-width: 0;
 }
 .scenarios-editor > h2 {
   margin: 0;
+  padding-right: 44px;
+  overflow-wrap: break-word;
 }
 .scenarios-editor > label {
   margin: 0;
@@ -85,18 +133,22 @@ dialog:has(.scenarios-dialog) {
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+  min-width: 0;
 }
 .scenario-section h3 {
   margin: 0;
   font-size: 15px;
+  overflow-wrap: break-word;
 }
 .scenario-section p {
   margin: 0;
+  overflow-wrap: break-word;
 }
 .scenario-adds,
 .scenario-base-list {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
 .scenario-add-row,
 .scenario-base-row {
@@ -105,6 +157,7 @@ dialog:has(.scenarios-dialog) {
   padding: 8px 10px;
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 .scenario-add-row {
   display: flex;
@@ -117,13 +170,29 @@ dialog:has(.scenarios-dialog) {
   display: grid;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 140px;
+  overflow-wrap: break-word;
 }
 .scenario-add-row small,
 .scenario-base-head small {
   color: var(--text-muted);
+  overflow-wrap: break-word;
 }
-.scenario-add-row button {
+.scenario-add-row button,
+.scenario-change-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
   margin: 0;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+.scenario-add-row button.plain {
+  font-size: 18px;
+  line-height: 1;
 }
 .scenario-add-form {
   display: grid;
@@ -133,16 +202,20 @@ dialog:has(.scenarios-dialog) {
   padding: 10px;
   background: var(--background);
   border-radius: var(--control-radius);
+  min-width: 0;
 }
 .scenario-add-form label {
   margin: 0;
+  min-width: 0;
 }
 .scenario-add-form select,
 .scenario-add-form input {
   margin: 4px 0 0;
+  min-height: 40px;
 }
 .scenario-add-form button {
   margin: 0;
+  min-height: 40px;
 }
 .scenario-base-head {
   display: flex;
@@ -150,12 +223,13 @@ dialog:has(.scenarios-dialog) {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 .scenario-base-head select {
   margin: 0;
   width: auto;
   max-width: 100%;
-  min-height: 36px;
+  min-height: 40px;
   font-size: 13px;
 }
 .scenario-edit-row {
@@ -163,35 +237,45 @@ dialog:has(.scenarios-dialog) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 8px;
   align-items: end;
+  min-width: 0;
 }
 .scenario-edit-row label {
   margin: 0;
+  min-width: 0;
 }
 .scenario-edit-row input {
   margin: 4px 0 0;
 }
 .scenario-edit-row button {
   margin: 0;
+  min-height: 40px;
   white-space: nowrap;
 }
 .scenario-editor-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
 }
 .scenario-editor-actions button {
   margin: 0;
+  min-height: 40px;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .scenario-horizon {
   margin: 0;
 }
 .scenario-horizon select {
   width: auto;
+  max-width: 100%;
   margin: 6px 0 0;
+  min-height: 40px;
 }
 .scenario-compare {
   display: grid;
   gap: 18px;
+  min-width: 0;
 }
 .scenario-compare h3 {
   margin: 0 0 8px;
@@ -213,10 +297,12 @@ dialog:has(.scenarios-dialog) {
   padding: 9px 11px;
   background: var(--background);
   border-radius: var(--control-radius);
+  min-width: 0;
 }
 .scenario-metric > div:first-child {
   display: grid;
   gap: 2px;
+  min-width: 0;
 }
 .scenario-metric small {
   color: var(--text-muted);
@@ -228,6 +314,7 @@ dialog:has(.scenarios-dialog) {
   gap: 5px;
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
+  min-width: 0;
 }
 .scenario-values > span {
   white-space: nowrap;
@@ -288,6 +375,7 @@ dialog:has(.scenarios-dialog) {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
+  min-width: 0;
 }
 .scenario-change > div {
   display: grid;
@@ -296,13 +384,54 @@ dialog:has(.scenarios-dialog) {
 }
 .scenario-change small {
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .scenario-change > strong {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 720px) {
+  dialog:has(.scenarios-dialog) {
+    padding: 16px;
+  }
+  dialog:has(.scenarios-dialog) > .dialog-close {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cal-controls .scenarios-open {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+  .scenarios-dialog > h2,
+  .scenarios-editor > h2 {
+    padding-right: 48px;
+  }
+  .scenarios-dialog button,
+  .scenarios-dialog .line button,
+  .scenarios-create button,
+  .scenario-actions button,
+  .scenario-add-form button,
+  .scenario-edit-row button,
+  .scenario-editor-actions button,
+  .scenario-add-row button,
+  .scenario-change-remove {
+    min-height: 44px;
+  }
+  .scenario-actions .plain[aria-label],
+  .scenario-actions .scenario-remove,
+  .scenario-add-row button,
+  .scenario-change-remove {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .scenario-add-form select,
+  .scenario-add-form input,
+  .scenario-base-head select,
+  .scenario-horizon select {
+    min-height: 44px;
+  }
   .scenario-add-form,
   .scenario-edit-row {
     grid-template-columns: minmax(0, 1fr);

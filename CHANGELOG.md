@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.2](https://github.com/deniskelin/MintyFlow/compare/v2.5.1...v2.5.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **web:** завершить повторный UX-аудит и шкалу контролов ([#317](https://github.com/deniskelin/MintyFlow/issues/317)) ([2429a07](https://github.com/deniskelin/MintyFlow/commit/2429a073fd98cba335e12f9a867f67113f674c3f))
+
 ## [2.5.1](https://github.com/deniskelin/MintyFlow/compare/v2.5.0...v2.5.1) (2026-12-22)
 
 

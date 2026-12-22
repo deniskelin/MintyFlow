@@ -3,7 +3,8 @@ export function measure() {
   const root = document.scrollingElement || document.documentElement;
   const visible = (el) => {
     if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
-    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true })) return false;
+    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      return false;
     if (getComputedStyle(el).visibility !== 'visible') return false;
     for (let node = el.parentElement; node; node = node.parentElement) {
       if (node.matches('details:not([open])') && !node.querySelector(':scope > summary')?.contains(el)) {

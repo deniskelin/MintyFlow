@@ -30,6 +30,7 @@ test('exclude unavailable controls and measure associated labels separately', as
   await page.setContent(`
     <button disabled>x</button><fieldset disabled><input></fieldset>
     <div inert><button>x</button></div><div aria-hidden="true"><input></div>
+    <input style="opacity:0"><div style="opacity:0"><button>transparent ancestor</button></div>
     <input hidden><input style="visibility:hidden"><div aria-disabled="true"><button>x</button></div>
     <details><summary>open</summary><input></details><div aria-modal="true" hidden><input></div>
   `);
@@ -73,5 +74,79 @@ test('probe checkbox hit areas using application styles in isolation', async (t)
       if (selector !== '.history-item') assert.ok(toggled);
       if (toggled) await box.uncheck();
     }
+  }
+});
+
+test('wrapped label, padding and gap activate only the intended control', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(`
+    <style>
+      body { display: grid; gap: 12px; font: 16px/22px sans-serif; }
+      label { display: flex; padding: 12px; gap: 8px; align-items: center; }
+      input { flex: none; width: 16px; height: 16px; margin: 0; }
+    </style>
+    <label><input type="checkbox"><div><span>Напоминать о предстоящих операциях и сроках внесения платежей по всем выбранным счетам</span></div></label>
+    <label><input type="checkbox">Следующее действие</label>
+  `);
+  const inputs = page.locator('input');
+  const states = () => inputs.evaluateAll((items) => items.map((item) => item.checked));
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const first = await page.locator('label').first().boundingBox();
+    const next = await page.locator('label').last().boundingBox();
+    const lines = await page
+      .locator('span')
+      .evaluate((el) => [...el.getClientRects()].map((r) => [r.x + r.width / 2, r.y + r.height / 2]));
+    assert.ok(lines.length > 1);
+    const { small44, effectiveSmall44 } = await page.evaluate(measure);
+    assert.deepEqual([small44, effectiveSmall44], [2, 0]);
+    for (const [x, y] of [
+      lines[0],
+      lines.at(-1),
+      [first.x + 4, first.y + 4],
+      [first.x + first.width - 4, first.y + first.height - 4],
+    ]) {
+      await page.mouse.click(x, y);
+      assert.deepEqual(await states(), [true, false]);
+      await inputs.first().uncheck();
+    }
+    await page.mouse.click(first.x + 8, (first.y + first.height + next.y) / 2);
+    assert.deepEqual(await states(), [false, false]);
+    await page.mouse.click(next.x + 4, next.y + 4);
+    assert.deepEqual(await states(), [false, true]);
+    await inputs.last().uncheck();
+  }
+});
+
+test('spacing probes distinguish nearby small targets and full-size neighbours', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  // Only for the axis-aligned, horizontally adjacent rectangles in this fixture.
+  for (const [size, gap, expected] of [
+    [20, 3, false],
+    [20, 5, true],
+    [44, 1, false],
+    [44, 3, true],
+  ]) {
+    await page.setContent(`
+      <style>
+        body { display:flex; align-items:center; gap:${gap}px; }
+        button { padding:0; border:0; width:20px; height:20px; }
+        button + button { width:${size}px; height:${size}px; }
+      </style>
+      <button>A</button><button>B</button>
+    `);
+    const [a, b] = await page
+      .locator('button')
+      .evaluateAll((buttons) => buttons.map((el) => el.getBoundingClientRect().toJSON()));
+    assert.equal(b.left - a.right, gap);
+    const smallNeighbour = b.width < 24 || b.height < 24;
+    const center = a.left + a.width / 2;
+    const clearance = smallNeighbour ? b.left + b.width / 2 - center - 24 : b.left - center - 12;
+    assert.equal(clearance > 0, expected);
+    assert.equal((await page.evaluate(measure)).effectiveSmall24, smallNeighbour ? 2 : 1);
   }
 });

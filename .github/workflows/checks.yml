@@ -7,11 +7,14 @@ on:
         type: string
         required: false
   pull_request:
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'version.txt'
-      - '.release-please-manifest.json'
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!docs/**'
+      # Imported by apps/web/src/main.tsx.
+      - 'docs/design/theme.css'
+      - '!version.txt'
+      - '!.release-please-manifest.json'
 
 permissions:
   contents: read

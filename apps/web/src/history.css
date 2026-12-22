@@ -9,7 +9,7 @@ dialog:has(.op-history) {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .op-history .switcher {
   margin: 14px 0;

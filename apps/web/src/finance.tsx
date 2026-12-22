@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { ru } from './ru';
+import { Icon } from './ui';
 import type { Data } from './workspace';
 
 export function selectionLabel(data: Data) {
@@ -111,14 +112,14 @@ export function Dialog({
           </div>
           {!hideClose && (
             <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={close}>
-              ×
+              <Icon name="close" />
             </button>
           )}
         </div>
       ) : (
         !hideClose && (
           <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={close}>
-            ×
+            <Icon name="close" />
           </button>
         )
       )}

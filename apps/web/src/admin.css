@@ -37,7 +37,7 @@
   flex: 1 1 240px;
 }
 .admin-user-title {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .admin-user-heading .admin-subline {
   margin-top: 4px;
@@ -87,7 +87,7 @@
   text-align: left;
   color: var(--accent);
   background: transparent;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
   white-space: normal;
 }
 .admin-copy code {
@@ -95,6 +95,7 @@
   font-size: inherit;
   background: transparent;
   padding: 0;
+  /* ID пользователя и портфеля — технические значения без пробелов. */
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -237,6 +238,7 @@
   min-width: 0;
 }
 .admin-tg-cell > span {
+  /* Telegram username или ID — технический идентификатор без пробелов. */
   overflow-wrap: anywhere;
 }
 .admin-cards {
@@ -249,7 +251,7 @@
 .admin-user-card > strong,
 .admin-user-card .admin-card-head strong {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .admin-card-head {
   display: flex;
@@ -280,7 +282,7 @@
 .admin-dl dd {
   margin: 0;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .admin-block-reason {
   border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));

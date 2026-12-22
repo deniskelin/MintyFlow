@@ -194,6 +194,18 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  const notice = page.locator('.calendar-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Загрузить производственный календарь');
+  await button(page, 'Отклонить').click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await goToSection(page, 'Счета');
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
+  await goToSection(page, 'Операции');
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
+  await goToSection(page, 'Прогноз');
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
@@ -238,8 +250,9 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   await openJournalTools(page);
   await button(page, 'Регулярные').click();
   await expect(pane).toContainText('Пауза');
+  await expect(pane.locator('.calendar-notice')).toHaveCount(0);
+  await expect(pane.locator('.calendar-compact')).toContainText('Загрузить производственный календарь');
   await page.keyboard.press('Escape');
-  await button(page, 'Отклонить').click();
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
@@ -260,14 +273,82 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   await expect(pane).toHaveCount(0);
   await openJournalTools(page);
   await button(page, 'Регулярные').click();
-  await pane.getByRole('button', { name: 'Загрузить', exact: true }).click();
-  await expect(pane).toContainText('Календарь России на 2027 год загружен');
+  const regularForm = page.locator('dialog[open] .operation-form.series');
+  await expect(regularForm.locator('.calendar-notice')).toHaveCount(0);
+  const compactNotice = regularForm.locator('.calendar-compact');
+  await expect(compactNotice).toContainText('Загрузить производственный календарь');
+  const loadCalendar = compactNotice.getByRole('button', { name: 'Загрузить', exact: true });
+  await expect(loadCalendar).toBeVisible();
+  await loadCalendar.click();
+  await expect(compactNotice).toContainText('Календарь России на 2027 год загружен');
+  await expect(regularForm.locator('.calendar-notice')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.calendar-notice')).toContainText('01.01.2027 → 11.01.2027');
+  await expect(pane).toHaveCount(0);
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
+  await goToSection(page, 'Прогноз');
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
+  await goToSection(page, 'Счета');
+  const changedNotice = page.locator('.calendar-notice');
+  await expect(changedNotice).toContainText('Изменились даты платежей');
+  await expect(changedNotice).toContainText('01.01.2027 → 11.01.2027');
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/calendar-notice.png' });
+  await page.reload();
+  await goToSection(page, 'Счета');
+  await expect(page.locator('.calendar-notice')).toContainText('01.01.2027 → 11.01.2027');
   await button(page, 'Понятно').click();
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
+  await page.reload();
+  await goToSection(page, 'Счета');
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
 });
+
+for (const width of [320, 390, 1440]) {
+  for (const theme of ['light', 'dark']) {
+    test(`calendar stays on portfolio page and compact in regular at ${width} ${theme}`, async ({
+      page,
+      portfolio,
+    }) => {
+      expect(portfolio.account('Зарплатный')).toBeTruthy();
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await page.goto('/');
+      await goToSection(page, 'Счета');
+      const notice = page.locator('.calendar-notice');
+      await expect(notice).toBeVisible();
+      await expect(notice.getByRole('button', { name: 'Отклонить', exact: true })).toBeVisible();
+      await expect(notice.getByRole('button', { name: 'Загрузить', exact: true })).toBeVisible();
+      expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+      await goToSection(page, 'Операции');
+      await expect(notice).toHaveCount(0);
+      await openJournalTools(page);
+      await button(page, 'Регулярные').click();
+      const form = page.locator('dialog[open] .operation-form.series');
+      await expect(form).toBeVisible();
+      await expect(form.locator('.calendar-notice')).toHaveCount(0);
+      const compact = form.locator('.calendar-compact');
+      await expect(compact).toContainText('Загрузить производственный календарь');
+      if (process.env.MINTYFLOW_PREVIEW)
+        await page.screenshot({ path: `test-results/calendar-compact-${width}-${theme}.png` });
+      const load = compact.getByRole('button', { name: 'Загрузить', exact: true });
+      await expect(load).toBeVisible();
+      expect((await load.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      expect(
+        await page.locator('dialog[open]').evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+      await load.focus();
+      await expect(load).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(compact).toContainText('Календарь России на 2027 год загружен');
+      await expect(form.locator('.calendar-notice')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(form).toHaveCount(0);
+      await goToSection(page, 'Прогноз');
+      await expect(notice).toHaveCount(0);
+      expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+}
 
 for (const width of [320, 390, 1440]) {
   test('compact expense and keyboard disclosure at ' + width, async ({ page, portfolio }) => {

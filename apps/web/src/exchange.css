@@ -6,7 +6,7 @@ dialog:has(.file-panel) {
   margin: 0;
   border: 0;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .file-panel :is(input, select) {
   min-width: 0;

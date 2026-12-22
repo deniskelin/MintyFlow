@@ -131,7 +131,9 @@
   font-size: clamp(17px, 1.65vw, 24px);
   margin: 0;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 .tile button.stat small {
   font-weight: 400;
@@ -288,10 +290,13 @@
 .home-offers .notice-text:hover {
   background: var(--surface);
 }
-[data-density='compact'] .workspace :is(.sheet, .stat, .cal-box, .tile-next, .tile-attention) {
+/* Плотность меняет отступы карточек, но список кассовых разрывов сохраняет
+   собственный нулевой padding: иначе summary и список получают двойной отступ
+   и в компактном режиме блок становится выше обычного. */
+[data-density='compact'] .workspace :is(.sheet, .stat, .cal-box:not(.cal-gaps), .tile-next, .tile-attention) {
   padding: 9px;
 }
-[data-density='roomy'] .workspace :is(.sheet, .stat, .cal-box, .tile-next, .tile-attention) {
+[data-density='roomy'] .workspace :is(.sheet, .stat, .cal-box:not(.cal-gaps), .tile-next, .tile-attention) {
   padding: 21px;
 }
 [data-density='compact'] .workspace .home-grid {

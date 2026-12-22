@@ -26,7 +26,7 @@
 .batch-list {
   max-height: 40dvh;
   overflow-y: auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .batch-list label {
   padding: 6px 0;
@@ -183,7 +183,7 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .ledger .headings {
   font-size: 13px;
@@ -280,7 +280,7 @@ dialog:has(.operation-form) {
   padding: 14px;
   border-radius: 12px;
   background: var(--background);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .plan-info p {
   color: var(--text);

@@ -300,10 +300,25 @@ button:disabled,
   position: absolute;
   right: 10px;
   top: 10px;
-  width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
   margin: 0;
   padding: 0;
-  font-size: 22px;
+  line-height: 1;
+}
+.dialog .dismiss svg {
+  display: block;
+  flex: none;
+}
+.dialog .dismiss:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 .dialog-sm {
   width: min(420px, 95vw);
@@ -347,6 +362,12 @@ button:disabled,
   flex: none;
 }
 @media (max-width: 720px) {
+  .dialog .dismiss {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
   .dialog-mobile-sheet {
     width: 100%;
     max-width: none;
@@ -375,6 +396,7 @@ button:disabled,
   margin-top: 12px;
 }
 .email {
+  /* Адрес почты — техническое значение без пробелов, допускаем перенос по символам. */
   overflow-wrap: anywhere;
   margin-bottom: 8px;
 }
@@ -417,6 +439,7 @@ button:disabled,
 }
 .key {
   border-bottom: 1px solid var(--border);
+  /* Ключ доступа — длинный технический идентификатор. */
   overflow-wrap: anywhere;
 }
 .key .plain {
@@ -440,6 +463,7 @@ label input {
   background: var(--background);
   padding: 12px;
   border-radius: var(--control-radius);
+  /* Секрет TOTP и резервные коды — технические строки без пробелов. */
   overflow-wrap: anywhere;
   text-align: center;
   user-select: all;
@@ -451,7 +475,7 @@ label input {
 .device {
   padding: 16px 0;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .device-actions {
   display: flex;

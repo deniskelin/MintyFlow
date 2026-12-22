@@ -1,5 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { apiPost, button, createTelegramUser, expect, fill, openSettingsSection, test } from './fixtures.mjs';
+import {
+  apiGet,
+  apiPost,
+  button,
+  createTelegramUser,
+  expect,
+  fill,
+  openSettingsSection,
+  test,
+} from './fixtures.mjs';
 
 test('app section shows server version and support details', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
@@ -34,6 +43,22 @@ test('devices and actions section merges devices, offline mode and journal with 
   await expect(page.locator('.device').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
   await expect(page.locator('.settings-back')).toBeVisible();
+
+  // Быстрый переход к журналу не требует прокрутки списка устройств.
+  const jump = page.locator('.settings-subnav');
+  await expect(jump).toBeVisible();
+  await expect(jump.getByRole('button', { name: 'Устройства', exact: true })).toBeVisible();
+  await expect(jump.getByRole('button', { name: 'Офлайн-режим', exact: true })).toBeVisible();
+  await jump.getByRole('button', { name: 'Журнал действий', exact: true }).click();
+  const journalHeading = page.getByRole('heading', { name: 'Журнал действий', exact: true });
+  await expect(journalHeading).toBeFocused();
+  const journalBox = await journalHeading.boundingBox();
+  expect(journalBox).not.toBeNull();
+  expect(journalBox.y).toBeGreaterThanOrEqual(0);
+  expect(journalBox.y).toBeLessThan(844);
+  await expect(page.locator('.admin-journal table[data-testid="journal-table"]')).toBeVisible();
+  await jump.getByRole('button', { name: 'Устройства', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeFocused();
 
   await button(page, 'К разделам').click();
   await expect(page.locator('.settings-nav')).toBeVisible();
@@ -106,6 +131,35 @@ test('danger zone deletes the account after confirmation and returns to login', 
   await page.locator('input[name=password]').fill(user.password);
   await button(page, 'Войти').click();
   await expect(page.getByRole('alert')).toHaveText('Неверная почта или пароль.');
+});
+
+test('danger confirmation keeps cancellable focus route without applying reset', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await openSettingsSection(page, 'Опасная зона');
+  const reset = button(page, 'Сбросить мои данные');
+  await reset.click();
+  const confirmHeading = page.getByRole('heading', { name: 'Подтвердите сброс данных', exact: true });
+  await expect(confirmHeading).toBeVisible();
+  await expect(confirmHeading).toBeFocused();
+  await expect(page.getByText('Все ваши портфели и их содержимое будут удалены безвозвратно.')).toBeVisible();
+  await expect(page.locator('input[name=phrase]')).toHaveAttribute('required', '');
+  await page.locator('.danger-confirm label code').click();
+  await expect(page.locator('input[name=phrase]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Опасная зона', exact: true })).toBeVisible();
+  await expect(reset).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(confirmHeading).toBeVisible();
+  await button(page, 'Назад').click();
+  await expect(reset).toBeFocused();
+  const stored = await apiGet(user.api, '/api/portfolios');
+  expect(stored.portfolios).toHaveLength(1);
 });
 
 test('Telegram account without a password resets data through the active session', async ({ browser }) => {

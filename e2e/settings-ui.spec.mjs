@@ -1,4 +1,5 @@
-import { expect, openSettingsSection, test } from './fixtures.mjs';
+import { contrastOf } from './contrast.mjs';
+import { button, expect, openSettingsSection, test } from './fixtures.mjs';
 
 const desktopSections = [
   'Аккаунт',
@@ -10,13 +11,27 @@ const desktopSections = [
 ];
 
 async function showSection(page, name) {
-  const back = page.locator('.settings-back');
-  if (await back.isVisible().catch(() => false)) await back.click();
-  await page.locator('.settings-nav').getByRole('button', { name, exact: true }).click();
+  const nav = page.locator('.settings-nav');
+  if (!(await nav.isVisible())) {
+    await page.locator('.settings-back:visible, .security-back:visible').first().click();
+    await expect(nav).toBeVisible();
+  }
+  await nav.getByRole('button', { name, exact: true }).click();
   await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
   if (name === 'Опасная зона') {
     await expect(page.locator('.settings-content .danger-card button').first()).toBeVisible();
   }
+  await expect
+    .poll(() =>
+      page
+        .locator('.settings-content button, .settings-content input, .settings-content select')
+        .evaluateAll((elements) =>
+          elements.some(
+            (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden',
+          ),
+        ),
+    )
+    .toBe(true);
   await page.waitForLoadState('networkidle');
 }
 
@@ -122,4 +137,156 @@ test('settings sections fit mobile viewport without horizontal overflow', async 
     expect(metrics.pageWidth, name).toBeLessThanOrEqual(metrics.viewportWidth);
     expect(metrics.outside, name).toEqual([]);
   }
+});
+
+test('settings keep one page heading, compact actions without stretching and readable contrast', async ({
+  page,
+  portfolio,
+}) => {
+  test.setTimeout(180000);
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+      await openSettingsSection(page, 'Аккаунт');
+      for (const name of desktopSections) {
+        await showSection(page, name);
+        await expect(page.locator('.settings-page > .settings-top h1')).toHaveCount(1);
+        await expect(page.locator('.settings-content h1')).toHaveCount(0);
+        const buttons = await page.evaluate(() => {
+          const content = document.querySelector('.settings-content');
+          if (!content) return { width: 0, list: [] };
+          const rect = content.getBoundingClientRect();
+          const list = [...content.querySelectorAll('button')]
+            .filter(
+              (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden',
+            )
+            .map((element) => {
+              const box = element.getBoundingClientRect();
+              const style = getComputedStyle(element);
+              return {
+                text: (element.textContent || element.getAttribute('aria-label') || '').trim().slice(0, 48),
+                width: box.width,
+                height: box.height,
+                overflowWrap: style.overflowWrap,
+              };
+            });
+          return { width: rect.width, list };
+        });
+        expect(buttons.width, `${name} ${theme}`).toBeGreaterThan(200);
+        expect(buttons.list.length, `${name} ${theme}`).toBeGreaterThan(0);
+        for (const item of buttons.list) {
+          expect(item.width, `${name} ${theme} ${viewport.width}: ${item.text}`).toBeLessThan(buttons.width - 8);
+          expect(item.height, `${name} ${theme} ${viewport.width}: ${item.text}`).toBeGreaterThanOrEqual(32);
+          expect(item.overflowWrap, `${name} ${theme}: ${item.text}`).not.toBe('anywhere');
+        }
+        const visibleButtons = page.locator('.settings-content button:visible');
+        const count = await visibleButtons.count();
+        for (let index = 0; index < count; index += 1) {
+          const item = visibleButtons.nth(index);
+          const label = ((await item.innerText()) || (await item.getAttribute('aria-label')) || '').trim();
+          if (!label) continue;
+          const ratio = await contrastOf(item);
+          expect(ratio, `${name} ${theme} ${viewport.width}: ${label}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  }
+});
+
+test('dark danger zone reset keeps contrast and cancels safely at 390 and 1440', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto('/');
+    await openSettingsSection(page, 'Опасная зона');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const reset = page.locator('.danger-card .danger-button').first();
+    await expect(reset).toBeEnabled();
+    expect(await contrastOf(reset), `${viewport.width}: сброс`).toBeGreaterThanOrEqual(4.5);
+    await reset.hover();
+    expect(await contrastOf(reset), `${viewport.width}: сброс при наведении`).toBeGreaterThanOrEqual(4.5);
+    await page.mouse.move(0, 0);
+    await reset.click();
+    await expect(page.getByRole('heading', { name: 'Подтвердите сброс данных', exact: true })).toBeFocused();
+    const confirm = page.locator('.danger-confirm .danger-button');
+    await expect(confirm).toBeEnabled();
+    expect(await contrastOf(confirm), `${viewport.width}: подтверждение сброса`).toBeGreaterThanOrEqual(4.5);
+    await confirm.hover();
+    expect(await contrastOf(confirm), `${viewport.width}: подтверждение при наведении`).toBeGreaterThanOrEqual(4.5);
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Опасная зона', exact: true })).toBeVisible();
+    await expect(reset).toBeFocused();
+  }
+});
+
+test('goal and Telegram checkbox labels toggle only their field and meet target sizes', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSettingsSection(page, 'Приложение и состояние системы');
+  await button(page, 'Мастер знакомства').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const start = dialog.getByRole('button', { name: /^(Настроить свои финансы|Начать заново)$/ });
+  await start.click();
+  await expect(dialog.getByRole('heading', { name: 'Что для вас важно?', exact: true })).toBeVisible();
+
+  const goalLabels = dialog.locator('label.toggle');
+  const goalInputs = goalLabels.locator('input[type=checkbox]');
+  await expect(goalLabels.first()).toBeVisible();
+  expect(await goalLabels.count()).toBeGreaterThanOrEqual(2);
+  const firstGoal = await goalLabels.nth(0).boundingBox();
+  const secondGoal = await goalLabels.nth(1).boundingBox();
+  expect(firstGoal, 'подпись цели').not.toBeNull();
+  expect(secondGoal, 'вторая подпись цели').not.toBeNull();
+  expect(firstGoal.height, 'высота цели на телефоне').toBeGreaterThanOrEqual(44);
+  const goalsBefore = await goalInputs.evaluateAll((inputs) => inputs.map((input) => input.checked));
+  await goalLabels.nth(0).click({ position: { x: firstGoal.width - 12, y: firstGoal.height / 2 } });
+  const goalsAfter = await goalInputs.evaluateAll((inputs) => inputs.map((input) => input.checked));
+  expect(goalsAfter[0]).toBe(!goalsBefore[0]);
+  expect(goalsAfter.slice(1)).toEqual(goalsBefore.slice(1));
+  const gap = secondGoal.y - (firstGoal.y + firstGoal.height);
+  expect(gap).toBeGreaterThan(2);
+  await page.mouse.click(secondGoal.x + secondGoal.width / 2, firstGoal.y + firstGoal.height + gap / 2);
+  expect(await goalInputs.evaluateAll((inputs) => inputs.map((input) => input.checked))).toEqual(goalsAfter);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await showSection(page, 'Telegram-уведомления');
+  await expect(page.locator('.telegram-panel .tg-events').first()).toBeVisible();
+  const tgChecks = page.locator('.telegram-panel .tg-events label.tg-check');
+  const tgInputs = page.locator('.telegram-panel .tg-events input[type=checkbox]');
+  await expect(tgChecks.first()).toBeVisible();
+  const firstTg = await tgChecks.first().boundingBox();
+  expect(firstTg, 'подпись Telegram').not.toBeNull();
+  expect(firstTg.height, 'высота Telegram на телефоне').toBeGreaterThanOrEqual(44);
+  const tgInputBox = await tgInputs.first().boundingBox();
+  expect(tgInputBox).not.toBeNull();
+  expect(tgInputBox.width, 'поле Telegram').toBeGreaterThanOrEqual(24);
+  expect(tgInputBox.height, 'поле Telegram').toBeGreaterThanOrEqual(24);
+  const tgBefore = await tgInputs.evaluateAll((inputs) => inputs.map((input) => input.checked));
+  await tgChecks.first().click({ position: { x: firstTg.width - 12, y: firstTg.height / 2 } });
+  const tgAfter = await tgInputs.evaluateAll((inputs) => inputs.map((input) => input.checked));
+  expect(tgAfter[0]).toBe(!tgBefore[0]);
+  expect(tgAfter.slice(1)).toEqual(tgBefore.slice(1));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const desktopTg = await tgChecks.first().boundingBox();
+  expect(desktopTg, 'подпись Telegram на компьютере').not.toBeNull();
+  expect(desktopTg.height, 'высота Telegram на компьютере').toBeGreaterThanOrEqual(40);
 });

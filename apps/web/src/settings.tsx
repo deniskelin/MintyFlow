@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
 import { CredentialsForm } from './credentials-form';
@@ -105,7 +105,7 @@ function AccountSection({
 }) {
   return (
     <section className="security settings-account">
-      <h1>{settingsRu.settingsAccount}</h1>
+      <h2 className="settings-section-title">{settingsRu.settingsAccount}</h2>
       <p className="email">{user.email ?? ru.telegramAccount}</p>
       <TimezoneForm timezone={user.timezone} onSaved={refresh} />
       {error && (
@@ -162,10 +162,28 @@ export function Settings({
   );
   const [credentials, setCredentials] = useState(false);
   const [devicesRevision, bumpDevicesRevision] = useState(0);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const pendingFocus = useRef<'content' | 'nav' | null>(null);
 
   useEffect(() => {
     if (!user.isAdmin && section === 'admin') setSection('account');
   }, [user.isAdmin, section]);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    if (target === 'content') {
+      const heading = contentRef.current?.querySelector<HTMLElement>('h2, h1');
+      heading?.focus({ preventScroll: true });
+    } else {
+      const button = navRef.current?.querySelector<HTMLButtonElement>(
+        'button[aria-current="true"], button:not(:disabled)',
+      );
+      button?.focus({ preventScroll: true });
+    }
+  }, [section, credentials]);
 
   const sections: { key: Section; label: string }[] = [
     { key: 'account', label: settingsRu.settingsAccount },
@@ -178,16 +196,23 @@ export function Settings({
   ];
 
   function back() {
+    pendingFocus.current = 'nav';
     setCredentials(false);
     setSection(mobileLayout() ? null : 'account');
+  }
+
+  function openSection(next: Section) {
+    pendingFocus.current = 'content';
+    setCredentials(false);
+    setSection(next);
   }
 
   let content: ReactNode;
   if (credentials) {
     content = (
       <section className="security">
+        <h2 className="settings-section-title">{settingsRu.telegramCredentialsTitle}</h2>
         <CredentialsForm
-          title={settingsRu.telegramCredentialsTitle}
           hint={settingsRu.telegramCredentialsHint}
           onSaved={async () => {
             await refresh();
@@ -215,8 +240,8 @@ export function Settings({
   } else if (section === 'devices') {
     content = (
       <section className="security settings-devices">
-        <h1>{settingsRu.devices}</h1>
-        <p className="tg-hint">{settingsRu.devicesSectionHint}</p>
+        <h2 className="settings-section-title">{settingsRu.devices}</h2>
+        <p className="tg-hint settings-section-hint">{settingsRu.devicesSectionHint}</p>
         <Devices
           userId={user.id}
           onForgetCurrent={forgetCurrent}
@@ -237,7 +262,7 @@ export function Settings({
   } else if (section === 'app') {
     content = (
       <section className="security settings-app">
-        <h1>{settingsRu.settingsApp}</h1>
+        <h2 className="settings-section-title">{settingsRu.settingsApp}</h2>
         <button className="secondary" onClick={onIntro}>
           {settingsRu.intro.title}
         </button>
@@ -250,6 +275,7 @@ export function Settings({
     content = <DangerZone onClose={onClose} onDeleted={onDeleted} />;
   }
 
+  const showBack = section !== null && !['security', 'telegram'].includes(section);
   return (
     <section className="settings-page">
       <div className="settings-top">
@@ -259,23 +285,20 @@ export function Settings({
         </button>
       </div>
       <div className="settings-shell" data-section={section ?? 'none'}>
-        <nav className="settings-nav" aria-label={ru.settingsTitle}>
+        <nav className="settings-nav" aria-label={ru.settingsTitle} ref={navRef}>
           {sections.map((item) => (
             <button
               key={item.key}
               type="button"
               aria-current={section === item.key ? 'true' : undefined}
-              onClick={() => {
-                setCredentials(false);
-                setSection(item.key);
-              }}
+              onClick={() => openSection(item.key)}
             >
               {item.label}
             </button>
           ))}
         </nav>
-        <div className="settings-content">
-          {section !== null && !['security', 'telegram'].includes(section) && (
+        <div className="settings-content" ref={contentRef}>
+          {showBack && (
             <button type="button" className="plain settings-back" onClick={back}>
               {settingsRu.settingsSectionsBack}
             </button>

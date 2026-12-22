@@ -497,7 +497,7 @@ export function TelegramSettingsPanel({
 
   return (
     <section className="security telegram-panel">
-      <h1>{settingsRu.telegram}</h1>
+      <h2 className="settings-section-title">{settingsRu.telegram}</h2>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -523,7 +523,7 @@ export function TelegramSettingsPanel({
             </p>
           )}
           <div className="tg-card">
-            <h2>{settingsRu.account}</h2>
+            <h3 className="settings-subtitle">{settingsRu.account}</h3>
             {data.account ? (
               <>
                 <p>
@@ -600,7 +600,7 @@ export function TelegramSettingsPanel({
 
           {!user.email && (
             <div className="tg-card">
-              <h2>{settingsRu.telegramCredentialsTitle}</h2>
+              <h3 className="settings-subtitle">{settingsRu.telegramCredentialsTitle}</h3>
               {credentials ? (
                 <>
                   <p className="tg-hint">{settingsRu.telegramCredentialsHint}</p>
@@ -624,7 +624,7 @@ export function TelegramSettingsPanel({
           )}
 
           <form className="tg-card" onSubmit={submitSettings} key={JSON.stringify(data.settings)}>
-            <h2>{settingsRu.telegramEnabled}</h2>
+            <h3 className="settings-subtitle">{settingsRu.telegramEnabled}</h3>
             {!data.account && <p className="tg-hint">{settingsRu.telegramLinkFirst}</p>}
             <label className="tg-check">
               <input
@@ -655,7 +655,7 @@ export function TelegramSettingsPanel({
           </form>
 
           <div className="tg-card">
-            <h2>{settingsRu.telegramPortfolios}</h2>
+            <h3 className="settings-subtitle">{settingsRu.telegramPortfolios}</h3>
             <p className="tg-hint">{settingsRu.telegramPortfolioHint}</p>
             {data.portfolios.length ? (
               data.portfolios.map((portfolio) => (
@@ -671,7 +671,9 @@ export function TelegramSettingsPanel({
           </div>
         </>
       )}
-      <button onClick={back}>{ru.back}</button>
+      <button type="button" className="plain security-back" onClick={back}>
+        {ru.back}
+      </button>
     </section>
   );
 }

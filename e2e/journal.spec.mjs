@@ -346,6 +346,17 @@ test('personal journal supports period field, multi-select filters, search, refr
   await expect(journal.locator('.admin-event').first()).not.toContainText('Без устройства');
   await expect(journal.locator('.journal-chip')).toHaveCount(4);
 
+  // Детали открываются поверх выбранных фильтров и не сбрасывают их.
+  const filteredDetailsButton = journal.locator('[data-testid="journal-details-button"]').first();
+  await filteredDetailsButton.click();
+  const filteredDrawer = page.locator('[data-testid="journal-details"]');
+  await expect(filteredDrawer).toBeVisible();
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(filteredDrawer).toBeHidden();
+  await expect(filteredDetailsButton).toBeFocused();
+  await expect(journal.locator('.journal-chip')).toHaveCount(4);
+
   // Поиск по журналу с задержкой и сохранением остальных фильтров.
   await searchInput.fill('operation.create');
   const searchUrl = await waitForAudit(page, '/api/audit', () => searchInput.press('Enter'));
@@ -589,6 +600,20 @@ test('journal pagination keeps the page on refresh and clamps to the last availa
     journal.getByRole('button', { name: 'Обновить', exact: true }).click(),
   );
   expect(refreshUrl.searchParams.get('page')).toBe('2');
+  await expect(pager).toContainText('Страница 2 из');
+
+  // Последняя запись страницы доступна, открывает детали и возвращает фокус.
+  const lastRow = journal.locator('.admin-event').last();
+  await lastRow.scrollIntoViewIfNeeded();
+  await expect(lastRow).toBeVisible();
+  const lastDetails = lastRow.locator('[data-testid="journal-details-button"]');
+  await lastDetails.click();
+  const detailPanel = page.locator('[data-testid="journal-details"]');
+  await expect(detailPanel).toBeVisible();
+  await expect(detailPanel.getByRole('heading').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detailPanel).toBeHidden();
+  await expect(lastDetails).toBeFocused();
   await expect(pager).toContainText('Страница 2 из');
 
   let intercepted = false;

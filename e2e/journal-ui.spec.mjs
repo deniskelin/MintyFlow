@@ -167,6 +167,118 @@ test('journal toolbar controls are aligned and filter footer buttons match', asy
   expect(await apply.evaluate((el) => getComputedStyle(el).marginTop)).toBe('0px');
 });
 
+test('journal filter checkboxes toggle from labels and keep readable sizes on desktop and phone', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  await seedOperation(user, portfolio);
+  const { journal } = await openJournal(page, { width: 1440, height: 900 });
+  const panel = await openFilterPanel(journal);
+  const category = await openFilterSection(panel, 'Категория');
+  const safetyInput = category.locator('input[value="security"]');
+  const safetyLabel = category.locator('label.journal-check:has(input[value="security"])');
+  const operationsInput = category.locator('input[value="operations"]');
+  await expect(safetyInput).not.toBeChecked();
+  await expect(operationsInput).not.toBeChecked();
+  const desktopBox = await safetyLabel.boundingBox();
+  expect(desktopBox).not.toBeNull();
+  expect(desktopBox.height).toBeGreaterThanOrEqual(32);
+  await safetyLabel.click({ position: { x: desktopBox.width - 12, y: desktopBox.height / 2 } });
+  await expect(safetyInput).toBeChecked();
+  await expect(operationsInput).not.toBeChecked();
+  await safetyInput.focus();
+  await page.keyboard.press('Space');
+  await expect(safetyInput).not.toBeChecked();
+  await safetyLabel.click({ position: { x: 12, y: desktopBox.height / 2 } });
+  await expect(safetyInput).toBeChecked();
+  await safetyLabel.click({ position: { x: desktopBox.width - 12, y: desktopBox.height / 2 } });
+  await expect(safetyInput).not.toBeChecked();
+  await expect(category.locator('.journal-filter-section-head .journal-filter-chevron svg')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileBox = await safetyLabel.boundingBox();
+  expect(mobileBox).not.toBeNull();
+  expect(mobileBox.height).toBeGreaterThanOrEqual(44);
+  await safetyLabel.click({ position: { x: mobileBox.width - 12, y: mobileBox.height / 2 } });
+  await expect(safetyInput).toBeChecked();
+  await expect(operationsInput).not.toBeChecked();
+  expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(
+    await panel
+      .locator('.journal-filter-intro')
+      .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)),
+  ).toBeGreaterThanOrEqual(12);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+});
+
+test('journal text keeps readable sizes and does not break short words', async ({ page, user, portfolio }) => {
+  await seedOperation(user, portfolio);
+  const { journal, table, rows } = await openJournal(page, { width: 1440, height: 900 });
+  await expect(rows.first()).toBeVisible();
+  const typography = await page.evaluate(() => {
+    const read = (selector, root = document) => {
+      const element = root.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return {
+        fontSize: Number.parseFloat(style.fontSize),
+        overflowWrap: style.overflowWrap,
+        whiteSpace: style.whiteSpace,
+      };
+    };
+    const table = document.querySelector('.journal-table');
+    return {
+      header: read('thead th', table),
+      action: read('.journal-cell-action strong', table),
+      actionMeta: read('.journal-cell-action small', table),
+      badge: read('.journal-cell-result .admin-badge', table),
+      detailsButton: read('.journal-details-button', table),
+      title: read('.journal-title', document.querySelector('.admin-journal')),
+    };
+  });
+  for (const [name, style] of Object.entries(typography)) {
+    expect(style, name).not.toBeNull();
+    expect(style.fontSize, `${name}: размер текста`).toBeGreaterThanOrEqual(12);
+    expect(style.overflowWrap, `${name}: перенос`).not.toBe('anywhere');
+  }
+  expect(typography.detailsButton.whiteSpace).toBe('nowrap');
+  expect(typography.action.overflowWrap).toBe('break-word');
+
+  await rows.first().locator('[data-testid="journal-details-button"]').click();
+  const details = page.locator('[data-testid="journal-details"]');
+  await expect(details).toBeVisible();
+  const detailSizes = await details.evaluate((root) => {
+    const sizes = {};
+    for (const selector of [
+      '.journal-details-title',
+      '.journal-details-row dt',
+      '.journal-details-muted',
+      '.journal-copy-button',
+      '.journal-details-raw-toggle',
+    ]) {
+      const element = root.querySelector(selector);
+      if (!element) continue;
+      const style = getComputedStyle(element);
+      sizes[selector] = {
+        fontSize: Number.parseFloat(style.fontSize),
+        overflowWrap: style.overflowWrap,
+      };
+    }
+    return sizes;
+  });
+  for (const [selector, style] of Object.entries(detailSizes)) {
+    expect(style.fontSize, `${selector}: размер`).toBeGreaterThanOrEqual(12);
+  }
+  expect(detailSizes['.journal-details-title'].overflowWrap).not.toBe('anywhere');
+  expect(detailSizes['.journal-details-row dt'].overflowWrap).not.toBe('anywhere');
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await expect(table).toBeVisible();
+  await expect(journal.locator('.journal-filters-button')).toBeVisible();
+});
+
 test('refresh keeps toolbar fields in place while loading', async ({ page, user, portfolio }) => {
   await seedOperation(user, portfolio);
   const { journal } = await openJournal(page);

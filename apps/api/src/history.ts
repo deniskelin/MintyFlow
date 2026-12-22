@@ -69,7 +69,7 @@ export class HistoryController {
       select: {
         operations: {
           where: { suspended: false, OR: [{ purgeAt: null }, { purgeAt: { gt: new Date() } }] },
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
             id: true,
             kind: true,

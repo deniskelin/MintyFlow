@@ -37,7 +37,7 @@
   --spec "Самостоятельное описание задачи: цель, что менять, ограничения, критерии готовности и проверки"
 ```
 
-Для отдельной worktree используйте `--worktree new-child --name <короткое-имя>` (вложенная worktree) или `--worktree new-top-level` / существующий селектор по правилам Orca. `--model` — только если модель названа явно.
+Для отдельной worktree используйте `--worktree new-child --name <короткое-имя>` (вложенная worktree), `--worktree branch:<ветка>` (уже созданная Orca-managed worktree) или `--worktree new-top-level` / существующий селектор по правилам Orca. `--model` — только если модель названа явно.
 
 5. Независимые задачи можно запускать пачкой (ориентир — до 4 одновременно). После запуска завершите ход: Orca сама разбудит координатора сообщениями `worker_done`, `question`, `escalation`.
 
@@ -46,6 +46,30 @@
    - прочитать вывод: `orchestration worker-read --dispatch <dispatch_id>`;
    - статус: `orchestration worker-list`;
    - не управляйте воркером через его терминал и не опрашивайте его скриптами.
+
+### Worktree с обязательным префиксом ветки
+
+`--worktree new-top-level` не поддерживает `--branch`, а в этом репозитории ветка должна начинаться с префикса харнесса (`opencode/<task>`). Для такого случая используйте санкционированный двухшаговый рецепт: сначала создайте Orca-managed worktree с нужной веткой и базой, затем передайте `worker-start` селектор `branch:`.
+
+```powershell
+& $env:ORCA_CLI_COMMAND worktree create `
+  --environment local `
+  --repo id:<id> `
+  --name <task> `
+  --branch opencode/<task> `
+  --base-branch origin/main `
+  --no-parent `
+  --setup skip `
+  --json
+
+& $env:ORCA_CLI_COMMAND orchestration worker-start `
+  --environment local `
+  --worktree branch:opencode/<task> `
+  --agent opencode2 `
+  --spec-file <path>
+```
+
+`<id>` — идентификатор репозитория Orca, `<path>` — путь к файлу спецификации задачи. `branch:` выбирает уже созданную Orca-managed worktree, поэтому не создавайте checkout вручную и не обходите правило префикса через `new-top-level`. Очистка после merge — штатная: `& $env:ORCA_CLI_COMMAND worktree rm --worktree path:"<путь>"` (ветку удаляйте compare-and-delete по проверенному SHA, как описано ниже).
 
 ## Когда встроенный subagent всё же допустим
 
@@ -56,8 +80,8 @@
 - После отправки follow-up сообщения воркеру (уточнение, исправление, повторная проверка) его ветка **не считается готовой к merge** до нового сообщения `worker_done`. Не сливайте и не очищайте ветку по предыдущему отчёту.
 - В `worker_done` воркер обязан указать точный `HEAD SHA` ветки (`git rev-parse HEAD`) и подтвердить, что `git status --short` пуст. Незакоммиченные изменения или незапушенные коммиты означают, что результат не готов.
 - Координатор перед интеграцией/merge сверяет `git rev-parse <ветка>` с `HEAD SHA` из последнего `worker_done` и проверяет `git log <base>..<branch>` на неожиданные или поздние коммиты после отчёта. При расхождении запросите новый `worker_done` и не сливайте вслепую.
-- Для merge используйте `mise run merge-pr -- <PR>` из основной копии или другой worktree, **не из worktree с веткой этого PR**. Обёртка получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается сливать из worktree с веткой PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает следующие шаги очистки. **Не запускайте `gh pr merge --delete-branch` изнутри удаляемой worktree:** Git/gh может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды в нём.
-- Worktree и ветку удаляйте отдельно после подтверждённого merge. Управляемую worktree из основной копии очищайте через `mise run worktree-cleanup -- <PR> --dry-run`, затем `mise run worktree-cleanup -- <PR> --apply` (подробности — в [p0-worktrees.md](../ops/p0-worktrees.md)). Внешние/Orca worktree удаляйте штатно: `orca worktree rm --worktree path:"<путь>"` или через интерфейс Orca, либо `git worktree remove <путь>` из основной копии; локальную ветку удаляйте после проверки merge через `git branch -d <ветка>`. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`: при `Directory not empty` или другой ошибке остановитесь, проверьте `git worktree list --porcelain` и разберите остатки вручную; `git worktree prune` допустим только для отсутствующих на диске каталогов.
+- Для merge используйте `mise run merge-pr -- <PR>` из основной копии или другой worktree, **не из worktree с веткой этого PR** (авторитетные правила — в [p0-worktrees.md](../ops/p0-worktrees.md#безопасный-merge-любого-pr)). Обёртка получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается сливать из worktree с веткой PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает следующие шаги очистки. **Не запускайте `gh pr merge --delete-branch` изнутри удаляемой worktree:** Git/gh может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды в нём.
+- Worktree и ветку удаляйте отдельно после подтверждённого merge. Управляемую worktree из основной копии очищайте через `mise run worktree-cleanup -- <PR> --dry-run`, затем `mise run worktree-cleanup -- <PR> --apply` (подробности — в [p0-worktrees.md](../ops/p0-worktrees.md)). Внешние/Orca worktree удаляйте штатно: `orca worktree rm --worktree path:"<путь>"` или через интерфейс Orca, либо `git worktree remove <путь>` из основной копии; локальную ветку после удаления worktree удаляйте compare-and-delete по проверенному SHA из `merge-pr`: `git -C "<mainPath>" update-ref -d "refs/heads/<ветка>" <sha>`. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`: при `Directory not empty` или другой ошибке остановитесь, проверьте `git worktree list --porcelain` и разберите остатки вручную; `git worktree prune` допустим только для отсутствующих на диске каталогов.
 - Завершившиеся retained-воркеры при необходимости освобождайте через `orchestration worker-release --dispatch <dispatch_id>` и проверяйте `orchestration worker-list --environment local`.
 
 Подробности по Windows/worktree — в [диагностике](diagnostics.md#windows-git-и-worktree).

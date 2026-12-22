@@ -25,6 +25,7 @@ export const typeQuery = {
 export const operationQuery = {
   where: { purgeAt: null, suspended: false },
   include: { payments: { orderBy: { createdAt: 'asc' } }, splits: { orderBy: { categoryId: 'asc' } } },
+  orderBy: [{ due: 'asc' }, { position: 'asc' }, { id: 'asc' }],
 } satisfies Prisma.OperationFindManyArgs;
 export function balances(
   types: Prisma.AccountTypeGetPayload<typeof typeQuery>[],

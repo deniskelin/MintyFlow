@@ -10,6 +10,7 @@ import {
   ledger,
   loanProgress,
   operationId,
+  operationKinds,
   project,
   progress,
   spendingRoom,
@@ -204,6 +205,10 @@ function big(value: MoneyText): bigint {
   return typeof value === 'bigint' ? value : BigInt(value);
 }
 
+function kindRank(kind: string) {
+  return operationKinds.indexOf(kind as (typeof operationKinds)[number]);
+}
+
 function normalizeRule(rule: ReadRule): Rule {
   return {
     since: toDateOnly(rule.since),
@@ -312,6 +317,14 @@ export function balanceView(
         ) {
           parts.push({ ...row, id: leg.id, kind: leg.kind, accountId: leg.accountId, delta: ZERO });
         }
+      parts.sort(
+        (a, b) =>
+          kindRank(a.kind) - kindRank(b.kind) ||
+          (a.accountId ?? '').localeCompare(b.accountId ?? '') ||
+          a.id.localeCompare(b.id) ||
+          a.date.localeCompare(b.date) ||
+          Number(a.delta > b.delta) - Number(a.delta < b.delta),
+      );
       const { amount, portfolioId, planned, name, categoryId, comment, transfer, detached } = op;
       const direction = transfer === 'WITHDRAW' || transfer === 'LOAN_RECEIPT' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
       const display = parts.find((part) => part.kind === direction) ?? row;

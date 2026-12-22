@@ -14,7 +14,7 @@ main:has(.projection) {
   color: var(--text);
   margin: 0;
   padding: 14px 6px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   border-radius: 0;
 }
 .period span:first-child {
@@ -34,6 +34,12 @@ main:has(.projection) {
 }
 .month-row[aria-expanded='true'] {
   background: var(--accent-soft);
+}
+.month-caret {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -3px;
+  margin-right: 4px;
 }
 .month-row[aria-expanded='true'] span {
   color: var(--accent);
@@ -68,7 +74,12 @@ main:has(.projection) {
   gap: 6px;
   padding: 8px 10px;
   background: var(--background);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+  min-height: 40px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .projection .movement strong {
   white-space: nowrap;
@@ -77,11 +88,50 @@ main:has(.projection) {
   margin: 2px 0 0;
   font-weight: 400;
 }
-.projection .earlier {
-  width: 42px;
+.projection .earlier,
+.projection .cal-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
   flex-shrink: 0;
-  padding: 6px;
   font-size: 18px;
+}
+.loan-overdue {
+  padding: 10px 12px;
+  border-radius: var(--control-radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+  overflow-wrap: break-word;
+}
+.loan-overdue .plain {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  color: var(--danger);
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.45;
+}
+.loan-overdue .plain:hover {
+  background: transparent;
+  color: var(--danger);
+}
+.loan-overdue-icon {
+  flex: none;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  vertical-align: -3px;
 }
 @media (max-width: 720px) {
   .projection {
@@ -93,5 +143,16 @@ main:has(.projection) {
   }
   .projection .movement {
     padding-left: 6px;
+  }
+  .projection .movement .plain,
+  .projection .earlier,
+  .projection .cal-icon-button,
+  .loan-overdue .plain {
+    min-height: 44px;
+  }
+  .projection .earlier,
+  .projection .cal-icon-button {
+    width: 44px;
+    min-width: 44px;
   }
 }

@@ -2,21 +2,44 @@ dialog:has(.month-close-dialog) {
   width: min(680px, 95vw);
   max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+}
+dialog:has(.month-close-dialog) > .dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  line-height: 1;
+  font-size: 20px;
 }
 .cal-controls .month-close-open {
   margin: 0;
   width: auto;
-  min-height: 36px;
+  min-height: 40px;
   font-size: 13px;
-  padding: 6px 10px;
+  padding: 8px 12px;
+  white-space: nowrap;
 }
 .month-close-dialog {
   display: grid;
   gap: 16px;
+  min-width: 0;
+}
+.month-close-dialog button {
+  min-height: 40px;
+  overflow-wrap: normal;
 }
 .month-close-dialog > h2,
 .month-close-dialog > small {
   margin: 0;
+}
+.month-close-dialog > h2 {
+  padding-right: 44px;
+  overflow-wrap: break-word;
 }
 .month-close-dialog > small {
   color: var(--text-muted);
@@ -28,12 +51,14 @@ dialog:has(.month-close-dialog) {
   border-radius: var(--control-radius);
   background: var(--accent-soft);
   color: var(--accent);
+  overflow-wrap: break-word;
 }
 .month-close-step {
   display: grid;
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+  min-width: 0;
 }
 .month-close-step h3 {
   display: flex;
@@ -41,6 +66,7 @@ dialog:has(.month-close-dialog) {
   gap: 8px;
   margin: 0;
   font-size: 15px;
+  overflow-wrap: break-word;
 }
 .month-close-step h3 span {
   display: grid;
@@ -55,6 +81,7 @@ dialog:has(.month-close-dialog) {
 }
 .month-close-step p {
   margin: 0;
+  overflow-wrap: break-word;
 }
 .month-close-step form {
   display: grid;
@@ -63,6 +90,7 @@ dialog:has(.month-close-dialog) {
 .month-close-step form > button {
   justify-self: start;
   margin: 0;
+  white-space: nowrap;
 }
 .month-close-accounts {
   display: grid;
@@ -75,11 +103,14 @@ dialog:has(.month-close-dialog) {
   gap: 4px 12px;
   margin: 0;
   font-weight: 400;
+  min-width: 0;
 }
 .month-close-account > span {
   display: grid;
   gap: 2px;
   font-weight: 600;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .month-close-account small {
   color: var(--text-muted);
@@ -88,10 +119,12 @@ dialog:has(.month-close-dialog) {
 .month-close-account input {
   margin: 0;
   width: 100%;
+  min-width: 0;
 }
 .month-close-account > small {
   grid-column: 2;
   text-align: right;
+  overflow-wrap: break-word;
 }
 .month-close-account > small.snapshot-negative {
   color: var(--danger);
@@ -111,18 +144,23 @@ dialog:has(.month-close-dialog) {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
+  min-width: 0;
 }
 .month-close-row > span {
   display: grid;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: break-word;
 }
 .month-close-row small {
   color: var(--text-muted);
+  overflow-wrap: break-word;
 }
 .month-close-row button {
   margin: 0;
   flex: 0 0 auto;
+  white-space: nowrap;
 }
 .month-close-stats {
   display: grid;
@@ -142,7 +180,10 @@ dialog:has(.month-close-dialog) {
 }
 .month-close-stats strong {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+.month-close-stats strong.snapshot-negative {
+  color: var(--danger);
 }
 .month-close-actions {
   display: flex;
@@ -151,8 +192,29 @@ dialog:has(.month-close-dialog) {
 }
 .month-close-actions button {
   margin: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: normal;
 }
 @media (max-width: 720px) {
+  dialog:has(.month-close-dialog) {
+    padding: 16px;
+  }
+  dialog:has(.month-close-dialog) > .dialog-close {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cal-controls .month-close-open {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+  .month-close-dialog > h2 {
+    padding-right: 48px;
+  }
+  .month-close-dialog button {
+    min-height: 44px;
+  }
   .month-close-account {
     grid-template-columns: minmax(0, 1fr);
   }

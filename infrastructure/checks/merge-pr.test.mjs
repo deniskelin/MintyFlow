@@ -95,31 +95,38 @@ test('merges squash from main without --delete-branch and prints managed cleanup
   assert.match(result.steps.join('\n'), /mise run worktree-cleanup -- 7 --dry-run/);
   assert.match(result.steps.join('\n'), /mise run worktree-cleanup -- 7 --apply/);
   assert.match(result.steps.join('\n'), /рекурсивно/);
+  assert.doesNotMatch(result.steps.join('\n'), /git branch -d/);
   const text = output.join('\n');
   assert.match(text, /PR #7 слит squash-коммитом f{40}/);
   assert.match(text, /worktree-cleanup -- 7 --dry-run/);
 });
 
 test('prints Orca and manual cleanup steps for an unregistered linked worktree', (t) => {
-  const { root, path, pr } = fixture(t, false);
+  const { root, path, branch, head, pr } = fixture(t, false);
   const result = mergePr(root, ['7'], mockGh(pr));
   assert.equal(result.worktreePath, path);
   assert.equal(result.managed, false);
   const steps = result.steps.join('\n');
   assert.match(steps, /orca worktree rm --worktree path:/);
   assert.match(steps, /git worktree remove/);
-  assert.match(steps, /git branch -d codex\/demo/);
+  const removeRef = `git -C "${root}" update-ref -d "refs/heads/${branch}" ${head}`;
+  assert.ok(steps.includes(removeRef));
+  assert.ok(steps.indexOf('git worktree remove') < steps.indexOf(removeRef));
+  assert.doesNotMatch(steps, /git branch -d/);
   assert.doesNotMatch(steps, /worktree-cleanup/);
 });
 
 test('prints branch-only cleanup steps when no worktree holds the PR branch', (t) => {
-  const { root, path, branch, pr } = fixture(t, false);
+  const { root, path, branch, head, pr } = fixture(t, false);
   git(root, 'worktree', 'remove', path);
   const result = mergePr(root, ['7'], mockGh(pr));
   assert.equal(result.worktreePath, null);
   assert.equal(result.managed, false);
-  assert.match(result.steps.join('\n'), new RegExp(`git branch -d ${branch}`));
-  assert.doesNotMatch(result.steps.join('\n'), /orca worktree rm/);
+  const steps = result.steps.join('\n');
+  const removeRef = `git -C "${root}" update-ref -d "refs/heads/${branch}" ${head}`;
+  assert.ok(steps.includes(removeRef));
+  assert.doesNotMatch(steps, /git branch -d/);
+  assert.doesNotMatch(steps, /orca worktree rm/);
 });
 
 test('rejects fork, wrong base, closed PR, mismatched SHA and bad arguments', (t) => {

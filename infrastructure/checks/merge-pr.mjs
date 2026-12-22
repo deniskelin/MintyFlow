@@ -47,8 +47,9 @@ function managedPlan(mainPath, branch, worktreePath) {
   }
 }
 
-function cleanupSteps({ number, branch, mainPath, worktreePath, managed }) {
+function cleanupSteps({ number, branch, mainPath, worktreePath, managed, sha }) {
   const main = `cd "${mainPath}" && `;
+  const removeRef = `git -C "${mainPath}" update-ref -d "refs/heads/${branch}" ${sha}`;
   const common = [
     'Не удаляйте каталог рекурсивно по одному лишь чистому git status. При ошибке Directory not empty или занятых файлах остановитесь, проверьте git worktree list --porcelain и разберите остатки вручную; git worktree prune — только для отсутствующих на диске каталогов.',
     `${main}git pull --ff-only origin main`,
@@ -63,12 +64,12 @@ function cleanupSteps({ number, branch, mainPath, worktreePath, managed }) {
   if (worktreePath) {
     return [
       `Ветка ${branch} выписана в worktree "${worktreePath}". Удалите её штатно из основной копии: для Orca — orca worktree rm --worktree path:"${worktreePath}", для обычной worktree — ${main}git worktree remove "${worktreePath}".`,
-      `Локальную ветку удалите после проверки merge: ${main}git branch -d ${branch} (не -D без проверки).`,
+      `После удаления worktree удалите локальную ветку, только если она всё ещё указывает на проверенный HEAD ${sha}: ${removeRef}.`,
       ...common,
     ];
   }
   return [
-    `Локальная ветка ${branch} не выписана в worktree. Если локальная ветка осталась, удалите её после проверки merge: ${main}git branch -d ${branch}.`,
+    `Локальная ветка ${branch} не выписана в worktree. Если локальная ветка осталась, удалите её, только если она всё ещё указывает на проверенный HEAD ${sha}: ${removeRef}.`,
     ...common,
   ];
 }
@@ -113,7 +114,7 @@ export function mergePr(root, args, gh = github, run = git) {
     throw new Error('Нет подтверждения merge для этого HEAD');
   const worktreePath = holder?.path ?? null;
   const managed = Boolean(managedPlan(mainPath, branch, worktreePath));
-  const steps = cleanupSteps({ number, branch, mainPath, worktreePath, managed });
+  const steps = cleanupSteps({ number, branch, mainPath, worktreePath, managed, sha });
   console.log(`PR #${number} слит squash-коммитом ${pr.merge_commit_sha} (ветка ${branch}, HEAD ${sha}).`);
   console.log('Следующие шаги безопасной очистки:');
   for (const step of steps) console.log(`- ${step}`);

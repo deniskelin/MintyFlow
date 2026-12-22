@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.5](https://github.com/deniskelin/MintyFlow/compare/v2.5.4...v2.5.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* **tooling:** устранить замечания мета-ретро ([#327](https://github.com/deniskelin/MintyFlow/issues/327)) ([dac3a9c](https://github.com/deniskelin/MintyFlow/commit/dac3a9c1e4f0914fd8c3873c92cbb9624c864b72))
+
 ## [2.5.4](https://github.com/deniskelin/MintyFlow/compare/v2.5.3...v2.5.4) (2026-12-22)
 
 

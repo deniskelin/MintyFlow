@@ -30,6 +30,45 @@
   padding: 8px 12px;
   min-height: 40px;
 }
+.calendar-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.calendar-compact > span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.calendar-compact button,
+.series .calendar-compact button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
+  min-height: 44px;
+}
+.calendar-compact [role='alert'] {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--danger);
+}
+.calendar-compact-status {
+  display: block;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+}
 .series article,
 .series details,
 .series fieldset,

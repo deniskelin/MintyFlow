@@ -16,7 +16,6 @@ import { Exchange } from './exchange';
 import { Forecast } from './forecast';
 import { Warning } from './spending';
 import {
-  CalendarNotice,
   Regular,
   ScheduleFields,
   defaultSchedule,
@@ -873,7 +872,6 @@ export function Journal({
           </div>
           {newButton}
         </div>
-        {single && <CalendarNotice key={'calendar-' + single.id} item={single} reload={reload} />}
         {forecast ? (
           <Forecast
             key={single?.id ?? 'all'}

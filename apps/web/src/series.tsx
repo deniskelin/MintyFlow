@@ -156,17 +156,15 @@ export function scheduleError(schedule: ScheduleRule): string | undefined {
 export function CalendarNotice({
   item,
   reload,
-  manual = false,
+  compact = false,
 }: {
   item: Portfolio;
   reload: () => void;
-  manual?: boolean;
+  compact?: boolean;
 }) {
   const { changes, offer, loaded } = item.calendar;
   const [error, fail] = useState(''),
     [busy, wait] = useState(false);
-  if (manual && loaded) return <small>{operationsRu.calendarInstalled}</small>;
-  if (!manual && !offer && !changes.length) return null;
   async function apply(action: string) {
     wait(true);
     fail('');
@@ -179,6 +177,25 @@ export function CalendarNotice({
       wait(false);
     }
   }
+  if (compact) {
+    if (loaded) {
+      return (
+        <p className="calendar-compact calendar-compact-status" role="status">
+          {operationsRu.calendarInstalled}
+        </p>
+      );
+    }
+    return (
+      <div className="calendar-compact" role="status">
+        <span>{ru.calendarOffer}</span>
+        <button type="button" disabled={busy} onClick={() => apply('LOAD')}>
+          {operationsRu.calendarLoad}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    );
+  }
+  if (!offer && !changes.length) return null;
   return (
     <section className="calendar-notice" role="status">
       {changes.length ? (
@@ -191,7 +208,7 @@ export function CalendarNotice({
               </li>
             ))}
           </ul>
-          <button disabled={busy} onClick={() => apply('SEEN')}>
+          <button type="button" disabled={busy} onClick={() => apply('SEEN')}>
             {operationsRu.calendarRead}
           </button>
         </>
@@ -199,12 +216,10 @@ export function CalendarNotice({
         <>
           <span>{ru.calendarOffer}</span>
           <div>
-            {!manual && (
-              <button disabled={busy} className="plain" onClick={() => apply('DISMISS')}>
-                {operationsRu.calendarDismiss}
-              </button>
-            )}
-            <button disabled={busy} onClick={() => apply('LOAD')}>
+            <button type="button" disabled={busy} className="plain" onClick={() => apply('DISMISS')}>
+              {operationsRu.calendarDismiss}
+            </button>
+            <button type="button" disabled={busy} onClick={() => apply('LOAD')}>
               {operationsRu.calendarLoad}
             </button>
           </div>
@@ -239,7 +254,7 @@ export function Regular(props: Props) {
               </div>
             </div>
             {!item.series.length && <p>{operationsRu.emptySeries}</p>}
-            {writable && <CalendarNotice item={item} reload={props.reload} manual />}
+            {writable && <CalendarNotice item={item} reload={props.reload} compact />}
             {item.series.map((s) => {
               const next = item.rows
                 .filter((r) => r.seriesId === s.id && !r.actual && !r.cancelled && r.date >= today())

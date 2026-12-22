@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog } from './finance';
 import { formValues, type ResponseSchema } from './api';
 import {
@@ -165,7 +165,7 @@ function Confirm({
 
 export function ActivityLog({ userId, reloadKey }: { userId: string; reloadKey?: number | undefined }) {
   return (
-    <section className="admin-panel settings-journal">
+    <section id="settings-journal" className="admin-panel settings-journal">
       <Journal
         userId={userId}
         title={ru.adminPanel.journalTitle}
@@ -178,15 +178,43 @@ export function ActivityLog({ userId, reloadKey }: { userId: string; reloadKey?:
 
 export function AdminPanel({ currentUserId }: { currentUserId?: string | undefined }) {
   const [selected, setSelected] = useState<{ id: string; auth: AdminAuth }>();
-  return selected ? (
-    <AdminUser
-      id={selected.id}
-      auth={selected.auth}
-      currentUserId={currentUserId}
-      back={() => setSelected(undefined)}
-    />
-  ) : (
-    <AdminUsers select={(id, auth) => setSelected({ id, auth })} />
+  const openerRef = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef(0);
+  const restoreRef = useRef(false);
+
+  useEffect(() => {
+    if (selected) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (!restoreRef.current) return;
+    restoreRef.current = false;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo(0, scrollRef.current);
+      const opener = openerRef.current;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
+
+  function open(id: string, auth: AdminAuth) {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    scrollRef.current = window.scrollY;
+    setSelected({ id, auth });
+  }
+
+  function back() {
+    restoreRef.current = true;
+    setSelected(undefined);
+  }
+
+  return (
+    <>
+      <div hidden={!!selected}>
+        <AdminUsers select={open} />
+      </div>
+      {selected && <AdminUser id={selected.id} auth={selected.auth} currentUserId={currentUserId} back={back} />}
+    </>
   );
 }
 
@@ -277,7 +305,7 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
   return (
     <section className="admin-panel">
       <div className="admin-header">
-        <h1>{ru.adminPanel.title}</h1>
+        <h2 className="settings-section-title">{ru.adminPanel.title}</h2>
       </div>
       {error && (
         <p className="error" role="alert">
@@ -532,6 +560,12 @@ function AdminUser({
   const [reason, setReason] = useState('');
   const [resetCode, setResetCode] = useState<AdminResetPasswordResponse>();
   const [journalVersion, setJournalVersion] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loaded = !!detail;
+
+  useEffect(() => {
+    if (loaded) headingRef.current?.focus({ preventScroll: true });
+  }, [id, loaded]);
 
   async function load() {
     setError('');
@@ -582,6 +616,24 @@ function AdminUser({
   if (!detail)
     return (
       <section className="admin-panel">
+        <button type="button" className="plain admin-back" onClick={back}>
+          <span className="admin-back-icon" aria-hidden="true">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M19 12H5" />
+              <path d="m12 19-7-7 7-7" />
+            </svg>
+          </span>
+          <span>{ru.adminPanel.back}</span>
+        </button>
         {error ? (
           <p className="error" role="alert">
             {error}
@@ -589,7 +641,6 @@ function AdminUser({
         ) : (
           <p role="status">{ru.wait}</p>
         )}
-        <button onClick={back}>{ru.adminPanel.back}</button>
       </section>
     );
 
@@ -607,11 +658,28 @@ function AdminUser({
   return (
     <section className="admin-panel">
       <div className="admin-header">
-        <div>
+        <div className="admin-user-heading">
           <button type="button" className="plain admin-back" onClick={back}>
-            ← {ru.adminPanel.back}
+            <span className="admin-back-icon" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M19 12H5" />
+                <path d="m12 19-7-7 7-7" />
+              </svg>
+            </span>
+            <span>{ru.adminPanel.back}</span>
           </button>
-          <h1>{label}</h1>
+          <h2 className="settings-section-title admin-user-title" tabIndex={-1} ref={headingRef}>
+            {label}
+          </h2>
           <div className="admin-subline">
             ID: <Copy value={user.id} />
           </div>
@@ -635,7 +703,7 @@ function AdminUser({
       )}
       <div className="admin-grid">
         <div className="tg-card">
-          <h2>{ru.adminPanel.account}</h2>
+          <h3 className="settings-subtitle">{ru.adminPanel.account}</h3>
           <dl className="admin-dl">
             <div>
               <dt>{ru.adminPanel.createdAt}</dt>
@@ -675,7 +743,7 @@ function AdminUser({
           </dl>
         </div>
         <div className="tg-card">
-          <h2>{ru.adminPanel.telegramTitle}</h2>
+          <h3 className="settings-subtitle">{ru.adminPanel.telegramTitle}</h3>
           {telegram ? (
             <>
               <dl className="admin-dl">
@@ -746,7 +814,7 @@ function AdminUser({
       </div>
 
       <div className="tg-card">
-        <h2>{ru.adminPanel.portfoliosTitle}</h2>
+        <h3 className="settings-subtitle">{ru.adminPanel.portfoliosTitle}</h3>
         {!portfolios.length ? (
           <p className="tg-hint">{ru.adminPanel.empty}</p>
         ) : (
@@ -801,10 +869,15 @@ function AdminUser({
       </div>
 
       <div className="tg-card">
-        <h2>{ru.adminPanel.actionsTitle}</h2>
+        <h3 className="settings-subtitle">{ru.adminPanel.actionsTitle}</h3>
         <div className="admin-actions-row">
           {user.status === 'ACTIVE' ? (
-            <button className="danger" disabled={busy || self} onClick={() => setAction('block')}>
+            <button
+              className="danger"
+              disabled={busy || self}
+              aria-describedby={self ? 'admin-self-hint' : undefined}
+              onClick={() => setAction('block')}
+            >
               {ru.adminPanel.block}
             </button>
           ) : (
@@ -823,7 +896,12 @@ function AdminUser({
             {ru.adminPanel.resetPassword}
           </button>
           {user.isAdmin ? (
-            <button className="secondary" disabled={busy || self} onClick={() => setAction('removeAdmin')}>
+            <button
+              className="secondary"
+              disabled={busy || self}
+              aria-describedby={self ? 'admin-self-hint' : undefined}
+              onClick={() => setAction('removeAdmin')}
+            >
               {ru.adminPanel.removeAdmin}
             </button>
           ) : (
@@ -837,7 +915,7 @@ function AdminUser({
           )}
         </div>
         {self && (
-          <p className="tg-hint" role="note">
+          <p id="admin-self-hint" className="tg-hint" role="note">
             {ru.adminPanel.selfAdminHint}
           </p>
         )}
@@ -853,7 +931,6 @@ function AdminUser({
           hint={ru.adminPanel.adminActionsHint}
         />
       </div>
-      <button onClick={back}>{ru.adminPanel.back}</button>
 
       {action && action !== 'reset' && action !== 'block' && (
         <Confirm

@@ -1,39 +1,66 @@
 .telegram-panel {
   max-width: 720px;
+  min-width: 0;
 }
 .tg-card {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 16px;
   margin: 16px 0;
   background: var(--surface);
 }
-.tg-card h2 {
+.tg-card > .settings-subtitle:first-child,
+.tg-card > h2:first-child,
+.tg-card > h3:first-child {
   margin-top: 0;
 }
 .tg-hint {
   font-size: var(--text-small);
   color: var(--text-muted);
+  overflow-wrap: break-word;
 }
-.tg-check {
+.tg-card .tg-check {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 4px 2px;
+  border-radius: 8px;
   font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  overflow-wrap: break-word;
+}
+.tg-card .tg-check:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.tg-check:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .tg-check input {
+  flex: none;
   display: inline-block;
-  width: auto;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
   margin: 0;
-  min-height: 20px;
+  padding: 0;
+  accent-color: var(--action);
+}
+.tg-check input:focus-visible {
+  outline: none;
 }
 .tg-events {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px 12px;
   margin: 12px 0;
   display: grid;
-  gap: 8px;
+  gap: 2px;
 }
 .tg-events legend {
   padding: 0 6px;
@@ -41,21 +68,43 @@
 }
 .tg-number {
   display: grid;
-  grid-template-columns: 1fr 90px;
+  grid-template-columns: minmax(0, 1fr) 90px;
   align-items: center;
   gap: 10px;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 4px 0;
+  font-weight: 600;
 }
 .tg-number input {
+  min-height: var(--control-height);
   margin: 0;
+}
+.tg-card > label,
+.tg-card > form > label,
+.tg-quiet label {
+  margin: 14px 0 0;
 }
 .tg-quiet {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+.tg-quiet label {
+  margin-top: 8px;
+}
+.tg-card form > button {
+  width: auto;
+  margin-top: 12px;
+}
+.tg-card form > button.plain {
+  margin-top: 6px;
 }
 .tg-portfolio {
   border-top: 1px solid var(--border);
-  padding: 12px 0;
+  padding: 14px 0;
+  margin: 0;
+  min-width: 0;
 }
 .tg-portfolio:first-of-type {
   border-top: 0;
@@ -65,21 +114,38 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 8px;
+  min-width: 0;
+}
+.tg-portfolio-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tg-portfolio .tg-hint {
+  margin-bottom: 4px;
 }
 .tg-link-button {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: var(--control-height);
   text-align: center;
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-radius: var(--control-radius, 12px);
-  background: var(--accent);
-  color: #fff;
+  background: var(--action);
+  color: var(--action-text);
   font-weight: 600;
+  line-height: 1.25;
   margin: 8px 0;
   text-decoration: none;
+  overflow-wrap: normal;
+  white-space: normal;
 }
 .tg-link-button:hover {
-  filter: brightness(1.08);
+  background: var(--action-hover);
+  color: var(--action-text);
 }
 .tg-timer {
   font-variant-numeric: tabular-nums;
@@ -87,9 +153,15 @@
   color: var(--text);
 }
 .tg-details summary {
+  min-height: var(--control-height);
   cursor: pointer;
   color: var(--accent);
-  padding: 6px 0;
+  font-weight: 600;
+  padding: 8px 0;
+  overflow-wrap: normal;
+}
+.tg-details summary:hover {
+  color: var(--text);
 }
 .tg-login {
   margin-top: 6px;
@@ -101,8 +173,24 @@
   display: grid;
   gap: 8px;
 }
+@media (max-width: 720px) {
+  .tg-card .tg-check,
+  .tg-number,
+  .tg-number input,
+  .tg-details summary,
+  .tg-link-button {
+    min-height: var(--control-height-touch);
+  }
+  .tg-check input {
+    width: 24px;
+    height: 24px;
+  }
+  .tg-card .tg-check {
+    padding: 6px 2px;
+  }
+}
 @media (max-width: 480px) {
   .tg-quiet {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

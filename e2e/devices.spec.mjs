@@ -103,6 +103,53 @@ test('current device edits info and PIN separately, other devices can only be fo
   await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
 });
 
+test('device form is keyboard reachable and returns focus to the list heading on cancel', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await openSettingsSection(page, 'Устройства и действия');
+  const pinButton = button(page, 'Установить PIN');
+  await pinButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeFocused();
+  await expect(page.locator('.device-form input[name=pin]')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.device-form input[name=pin]')).toBeFocused();
+  await page.locator('.device-form').getByRole('button', { name: 'Назад', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeFocused();
+  await expect(page.locator('.settings-subnav')).toBeVisible();
+});
+
+test('offline disable asks confirmation, focuses cancel and keeps offline data when cancelled', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await openSettingsSection(page, 'Устройства и действия');
+  await setDevicePin(page, user, '012345');
+  await openSettingsSection(page, 'Устройства и действия');
+  await button(page, 'Включить офлайн-режим').click();
+  await fill(page, 'pin', '012345');
+  await fill(page, 'repeat', '012345');
+  await fill(page, 'password', user.password);
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
+
+  const disable = button(page, 'Отключить и удалить офлайн-данные');
+  await disable.click();
+  const confirm = page.locator('.offline-confirm');
+  await expect(confirm).toContainText('Локальный кэш и офлайн-доступ будут удалены');
+  await expect(button(page, 'Отмена')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(disable).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
+});
+
 test('forgetting the current device ends the session and wipes the local offline cache', async ({
   page,
   context,

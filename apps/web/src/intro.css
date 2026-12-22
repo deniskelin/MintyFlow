@@ -9,21 +9,68 @@
 .intro-fields h2,
 .intro-fields p {
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .intro-fields select,
 .intro-fields input {
   min-width: 0;
   max-width: 100%;
 }
+.intro-fields > button {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: normal;
+  white-space: normal;
+}
+.intro-fields .toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-height-touch);
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  overflow-wrap: break-word;
+}
+.intro-fields .toggle:hover {
+  background: var(--accent-soft);
+}
+.intro-fields .toggle input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--action);
+}
+.intro-fields .toggle:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.intro-fields .toggle input:focus-visible {
+  outline: none;
+}
 .intro-card {
   margin: 12px auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .intro-card button {
+  width: auto;
+  max-width: 100%;
   margin: 4px;
+  overflow-wrap: normal;
+  white-space: normal;
 }
 .intro-card summary {
+  min-height: var(--control-height);
+  padding: 8px 0;
   cursor: pointer;
   font-weight: 600;
+  overflow-wrap: normal;
 }

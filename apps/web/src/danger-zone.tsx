@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { dangerOverviewSchema, type DangerOverview } from './contracts';
 import { AccountRequestError, accountRequest } from './account-request';
@@ -26,7 +26,7 @@ function Summary({ overview }: { overview: DangerOverview }) {
   const { summary } = overview;
   return (
     <div className="danger-summary">
-      <h2>{settingsRu.dangerSummaryTitle}</h2>
+      <h3 className="settings-subtitle">{settingsRu.dangerSummaryTitle}</h3>
       <ul>
         <li>
           {settingsRu.dangerCountPortfolios}: {summary.portfolios} ({settingsRu.dangerCountActive} —{' '}
@@ -50,6 +50,11 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Action>();
   const [done, setDone] = useState<Action>();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const triggerAction = useRef<Action>('reset');
+  const resetButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
 
   async function load() {
     setError('');
@@ -64,8 +69,21 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
     void load();
   }, []);
 
+  useEffect(() => {
+    if (action || done) headingRef.current?.focus({ preventScroll: true });
+    else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      const target = triggerAction.current === 'delete-account' ? deleteButtonRef.current : resetButtonRef.current;
+      target?.focus({ preventScroll: true });
+    }
+  }, [action, done]);
+
   function select(next?: Action) {
     setError('');
+    if (next) {
+      restoreFocus.current = true;
+      triggerAction.current = next;
+    }
     setAction(next);
   }
 
@@ -107,7 +125,9 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
   if (done === 'reset')
     return (
       <section className="security danger-zone">
-        <h1>{settingsRu.dangerResetDoneTitle}</h1>
+        <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
+          {settingsRu.dangerResetDoneTitle}
+        </h2>
         <p role="status">{settingsRu.dangerResetDoneHint}</p>
         <button onClick={onClose}>{settingsRu.dangerResetDoneButton}</button>
       </section>
@@ -116,13 +136,24 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
   if (action && overview) {
     const phrase = action === 'reset' ? overview.phrases.reset : overview.phrases.deleteAccount;
     return (
-      <form className="danger-confirm" key={action} onSubmit={submit}>
-        <h1>{action === 'reset' ? settingsRu.dangerConfirmResetTitle : settingsRu.dangerConfirmDeleteTitle}</h1>
+      <form
+        className="danger-confirm"
+        key={action}
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || busy) return;
+          event.preventDefault();
+          select();
+        }}
+      >
+        <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
+          {action === 'reset' ? settingsRu.dangerConfirmResetTitle : settingsRu.dangerConfirmDeleteTitle}
+        </h2>
         <p>{action === 'reset' ? settingsRu.dangerConfirmResetWarning : settingsRu.dangerConfirmDeleteWarning}</p>
         <Summary overview={overview} />
         {overview.shared.length > 0 && (
           <div className="danger-shared">
-            <h2>{settingsRu.dangerSharedTitle}</h2>
+            <h3 className="settings-subtitle">{settingsRu.dangerSharedTitle}</h3>
             <p>{settingsRu.dangerSharedHint}</p>
             {overview.shared.map((item) => (
               <div className="danger-shared-item" key={item.id}>
@@ -171,19 +202,21 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
             {error}
           </p>
         )}
-        <button className="danger-button" disabled={busy}>
-          {busy ? ru.wait : ru.confirm}
-        </button>
-        <button type="button" className="plain" disabled={busy} onClick={() => select()}>
-          {ru.back}
-        </button>
+        <div className="danger-confirm-actions">
+          <button className="danger-button" disabled={busy}>
+            {busy ? ru.wait : ru.confirm}
+          </button>
+          <button type="button" className="plain" disabled={busy} onClick={() => select()}>
+            {ru.back}
+          </button>
+        </div>
       </form>
     );
   }
 
   return (
     <section className="danger-zone">
-      <h1>{settingsRu.dangerZone}</h1>
+      <h2 className="settings-section-title">{settingsRu.dangerZone}</h2>
       <p>{settingsRu.dangerIntro}</p>
       {error && (
         <p className="error" role="alert">
@@ -199,24 +232,36 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
       {overview && (
         <>
           <div className="danger-card">
-            <h2>{settingsRu.dangerReset}</h2>
+            <h3 className="settings-subtitle">{settingsRu.dangerReset}</h3>
             <p>{settingsRu.dangerResetHint}</p>
-            <button className="danger-button" onClick={() => select('reset')}>
+            <button
+              className="danger-button"
+              ref={resetButtonRef}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                select('reset');
+              }}
+            >
               {settingsRu.dangerReset}
             </button>
           </div>
           <div className="danger-card">
-            <h2>{settingsRu.dangerDelete}</h2>
+            <h3 className="settings-subtitle">{settingsRu.dangerDelete}</h3>
             <p>{settingsRu.dangerDeleteHint}</p>
             {overview.isLastAdmin && (
-              <p className="danger-note error" role="note">
+              <p id="danger-last-admin-reason" className="danger-note error" role="note">
                 {settingsRu.dangerLastAdmin}
               </p>
             )}
             <button
               className="danger-button"
+              ref={deleteButtonRef}
               disabled={overview.isLastAdmin}
-              onClick={() => select('delete-account')}
+              aria-describedby={overview.isLastAdmin ? 'danger-last-admin-reason' : undefined}
+              onClick={(event) => {
+                event.currentTarget.blur();
+                select('delete-account');
+              }}
             >
               {settingsRu.dangerDelete}
             </button>

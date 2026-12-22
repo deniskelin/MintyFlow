@@ -436,7 +436,18 @@ export function AuditFilterPanel({
                         : config.all}
                   </span>
                   <span className="journal-filter-chevron" aria-hidden="true">
-                    {openSection ? '⌃' : '⌄'}
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
                   </span>
                 </button>
                 {openSection && (
@@ -483,7 +494,7 @@ export function AuditFilterPanel({
               aria-busy={previewBusy || undefined}
               onClick={onApply}
             >
-              {ru.adminPanel.show} {previewTotal ?? 0}
+              {ru.adminPanel.show} {previewBusy ? '…' : (previewTotal ?? 0)}
             </button>
           </div>
         </div>

@@ -136,7 +136,9 @@ export function AppInfo({ timezone }: { timezone: string }) {
     <>
       <section className="app-overview" aria-labelledby="app-overview-title">
         <div className="app-overview-head">
-          <h2 id="app-overview-title">MintyFlow {headlineVersion}</h2>
+          <h3 id="app-overview-title" className="app-card-title">
+            MintyFlow {headlineVersion}
+          </h3>
           <p role="status" className={online || busy ? 'success' : 'error'}>
             {overall}
           </p>
@@ -157,7 +159,7 @@ export function AppInfo({ timezone }: { timezone: string }) {
       </section>
       {install}
       <section className="services">
-        <h2>{settingsRu.heading}</h2>
+        <h3 className="app-section-title">{settingsRu.heading}</h3>
         <dl>
           {services.map((service) => (
             <div key={service.label}>

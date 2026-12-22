@@ -1,5 +1,6 @@
-import { ADMIN, ADMIN_STATE } from './config.mjs';
-import { button, expect, openSettingsSection, test } from './fixtures.mjs';
+import { request as apiRequest } from '@playwright/test';
+import { ADMIN, ADMIN_STATE, BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
+import { apiGet, apiPost, button, expect, openSettingsSection, test } from './fixtures.mjs';
 
 async function confirmAdmin(page, buttonName = 'Подтвердить') {
   const dialog = page.getByRole('dialog');
@@ -45,7 +46,7 @@ test('admin manages users, journal, role, reset code and registration in the bro
 
     await card.getByRole('button', { name: 'Открыть', exact: true }).click();
     await expect(adminPage.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
-    await expect(adminPage.getByText('Активен', { exact: true }).first()).toBeVisible();
+    await expect(adminPage.locator('.admin-header:visible')).toContainText('Активен');
     await expect(adminPage.locator('.admin-grid')).toContainText('Пароль задан');
 
     await button(adminPage, 'Заблокировать').click();
@@ -55,7 +56,7 @@ test('admin manages users, journal, role, reset code and registration in the bro
     await blockDialog.locator('input[name=password]').fill(ADMIN.password);
     await blockDialog.getByRole('button', { name: 'Заблокировать', exact: true }).click();
     await expect(blockDialog).toBeHidden();
-    await expect(adminPage.locator('.admin-header')).toContainText('Заблокирован');
+    await expect(adminPage.locator('.admin-header:visible')).toContainText('Заблокирован');
     await expect(adminPage.locator('.admin-block-reason')).toContainText('Проверка e2e');
     await expect(
       adminPage.locator('.admin-event').filter({ hasText: 'Блокировка пользователя' }).first(),
@@ -75,7 +76,7 @@ test('admin manages users, journal, role, reset code and registration in the bro
     await unblockDialog.locator('input[name=password]').fill(ADMIN.password);
     await unblockDialog.getByRole('button', { name: 'Подтвердить', exact: true }).click();
     await expect(unblockDialog).toBeHidden();
-    await expect(adminPage.locator('.admin-header')).toContainText('Активен');
+    await expect(adminPage.locator('.admin-header:visible')).toContainText('Активен');
     await expect(adminPage.locator('.admin-block-reason')).toHaveCount(0);
 
     await button(adminPage, 'Назначить администратором').click();
@@ -132,8 +133,149 @@ test('last administrator sees disabled self-demotion and account deletion with r
     await openSettingsSection(page, 'Опасная зона');
     await expect(page.getByRole('heading', { name: 'Опасная зона' })).toBeVisible();
     await expect(page.getByRole('note')).toContainText('Нельзя удалить аккаунт единственного администратора');
+    await expect(page.locator('#danger-last-admin-reason')).toBeVisible();
     await expect(button(page, 'Удалить аккаунт')).toBeDisabled();
+    await expect(button(page, 'Удалить аккаунт')).toHaveAttribute('aria-describedby', 'danger-last-admin-reason');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.settings-content h1')).toHaveCount(0);
   } finally {
     await context.close();
+  }
+});
+
+test('admin list keeps filters, pagination and focus after returning from a user card', async ({
+  browser,
+  user,
+}) => {
+  const context = await browser.newContext({
+    storageState: ADMIN_STATE,
+    viewport: { width: 1440, height: 900 },
+    locale: 'ru-RU',
+    timezoneId: 'Europe/Moscow',
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Администратор', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Администрирование', exact: true })).toBeVisible();
+    await expect(page.locator('.settings-content h1')).toHaveCount(0);
+
+    const resetButton = page.locator('.admin-filter-buttons .plain');
+    const resetStyle = await resetButton.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return { width: box.width, height: box.height, whiteSpace: style.whiteSpace, text: element.textContent };
+    });
+    expect(resetStyle.text).toBe('Сбросить');
+    expect(resetStyle.whiteSpace).toBe('nowrap');
+    expect(resetStyle.width).toBeGreaterThan(70);
+    expect(resetStyle.height).toBeLessThanOrEqual(48);
+
+    await page.locator('input[name=query]').fill(user.email);
+    await page.locator('select[name=role]').selectOption('USER');
+    await page.route('**/api/admin/users?*', async (route) => {
+      const requested = new URL(route.request().url());
+      const shownPage = Number(requested.searchParams.get('page') ?? '1');
+      const firstPage = new URL(requested.toString());
+      firstPage.searchParams.set('page', '1');
+      const response = await route.fetch({ url: firstPage.toString() });
+      const body = await response.json();
+      body.page = shownPage;
+      body.total = 60;
+      body.totalPages = 2;
+      await route.fulfill({
+        status: response.status(),
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      });
+    });
+    await button(page, 'Найти').click();
+    const row = page.locator('.admin-table tbody tr').filter({ hasText: user.email });
+    await expect(row).toBeVisible();
+    await expect(page.locator('.admin-pager')).toContainText('Страница 1 из 2');
+    await page.locator('.admin-pager').getByRole('button', { name: 'Вперёд', exact: true }).click();
+    await expect(page.locator('.admin-pager')).toContainText('Страница 2 из 2');
+    await expect(page.locator('.admin-pager').getByRole('button', { name: 'Вперёд', exact: true })).toBeDisabled();
+
+    const opener = row.getByRole('button', { name: 'Открыть', exact: true });
+    await opener.click();
+    await expect(page.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
+    await expect(page.locator('.admin-back')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Назад к списку', exact: true })).toHaveCount(1);
+    await expect(page.locator('.settings-content h1')).toHaveCount(0);
+    const actions = await page.locator('.admin-actions-row button').evaluateAll((buttons) => {
+      const panel = buttons[0].closest('.admin-panel').getBoundingClientRect();
+      return buttons.map((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          text: (element.textContent || '').trim(),
+          width: box.width,
+          height: box.height,
+          panelWidth: panel.width,
+        };
+      });
+    });
+    expect(actions.length).toBeGreaterThanOrEqual(4);
+    for (const action of actions) {
+      expect(action.width, action.text).toBeLessThan(action.panelWidth - 16);
+      expect(action.height, action.text).toBeGreaterThanOrEqual(32);
+    }
+
+    await page.locator('.admin-back').click();
+    await expect(page.locator('.admin-pager')).toContainText('Страница 2 из 2');
+    await expect(page.locator('input[name=query]')).toHaveValue(user.email);
+    await expect(page.locator('select[name=role]')).toHaveValue('USER');
+    await expect(row).toBeVisible();
+    await expect(opener).toBeFocused();
+  } finally {
+    await page.unroute('**/api/admin/users?*');
+    await context.close();
+  }
+});
+
+test('regular and viewer roles do not get admin navigation or API access', async ({
+  page,
+  user,
+  portfolio,
+  browser,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await openSettingsSection(page, 'Аккаунт');
+  await expect(
+    page.locator('.settings-nav').getByRole('button', { name: 'Администрирование', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Администратор', exact: true })).toHaveCount(0);
+  const denied = await user.api.get('/api/admin/users?page=1&limit=50');
+  expect(denied.status()).toBe(403);
+
+  const invitation = await apiPost(user.api, `/api/portfolios/${portfolio.id}/invitations`, { role: 'VIEWER' });
+  const viewer = await apiRequest.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { origin: BASE_URL } });
+  const viewerContext = await browser.newContext({ locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
+  try {
+    await apiPost(viewer, '/api/auth/register', {
+      email: uniqueEmail('viewer'),
+      password: uniquePassword(),
+      invite: invitation.token,
+    });
+    const state = await viewer.storageState();
+    await viewerContext.addCookies(state.cookies);
+    const viewerPage = await viewerContext.newPage();
+    await viewerPage.goto('/');
+    await expect(viewerPage.getByRole('region', { name: 'Вас пригласили в портфель' })).toBeVisible();
+    await expect(viewerPage.getByRole('button', { name: 'Администратор', exact: true })).toHaveCount(0);
+    await viewerPage.getByRole('button', { name: 'Пропустить', exact: true }).click();
+    await expect(viewerPage.getByRole('region', { name: 'Вас пригласили в портфель' })).toHaveCount(0);
+    await viewerPage.getByRole('button', { name: /— Настройки$/ }).click();
+    await expect(viewerPage.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+    await expect(
+      viewerPage.locator('.settings-nav').getByRole('button', { name: 'Администрирование', exact: true }),
+    ).toHaveCount(0);
+    const viewerDenied = await viewer.get('/api/admin/users?page=1&limit=50');
+    expect(viewerDenied.status()).toBe(403);
+    await apiGet(viewer, '/api/portfolios');
+  } finally {
+    await viewer.dispose();
+    await viewerContext.close();
   }
 });

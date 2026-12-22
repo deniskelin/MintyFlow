@@ -29,5 +29,5 @@ jobs:
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec playwright install --with-deps chromium
-      - name: Проверить измерения UX в Chromium
-        run: node --test docs/ux-audit/measure.test.mjs
+      - name: Проверить измерения и преобразование UX-матрицы
+        run: node --test docs/ux-audit/*.test.mjs

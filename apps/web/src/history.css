@@ -80,5 +80,10 @@ dialog:has(.op-history) {
   margin: 0;
   font-size: 13px;
   padding: 6px 9px;
-  min-height: 38px;
+  min-height: var(--control-height);
+}
+@media (max-width: 720px) {
+  .account-actions button {
+    min-height: var(--control-height-touch);
+  }
 }

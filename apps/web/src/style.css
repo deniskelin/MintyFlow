@@ -45,6 +45,7 @@ textarea {
 }
 select {
   width: 100%;
+  min-height: var(--control-height);
   font: inherit;
   font-weight: 400;
   background: var(--surface);
@@ -362,6 +363,9 @@ button:disabled,
   flex: none;
 }
 @media (max-width: 720px) {
+  select {
+    min-height: var(--control-height-touch);
+  }
   .dialog .dismiss {
     width: 44px;
     min-width: 44px;

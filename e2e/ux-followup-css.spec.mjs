@@ -7,11 +7,14 @@ import {
   addCategory,
   addOperation,
   apiPost,
+  button,
   expect,
   goToSection,
+  openJournalTools,
   seedCalendarHistory,
   test,
 } from './fixtures.mjs';
+import { measure } from '../docs/ux-audit/measure.mjs';
 
 test.use({ userPrefix: 'ux-followup-css', locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
 
@@ -223,6 +226,163 @@ test('плотности compact и roomy не ломают Главную и П
         }
       }
     }
+  }
+});
+
+async function contrastOnCell(locator) {
+  return locator.evaluate((element) => {
+    const parse = (value) => {
+      let match = value.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+      if (match) {
+        return {
+          r: Number(match[1]),
+          g: Number(match[2]),
+          b: Number(match[3]),
+          a: match[4] === undefined ? 1 : Number(match[4]),
+        };
+      }
+      match = value.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/);
+      if (match) {
+        return {
+          r: Number(match[1]) * 255,
+          g: Number(match[2]) * 255,
+          b: Number(match[3]) * 255,
+          a: match[4] === undefined ? 1 : Number(match[4]),
+        };
+      }
+      return null;
+    };
+    const blend = (foreground, background) => ({
+      r: foreground.r * foreground.a + background.r * (1 - foreground.a),
+      g: foreground.g * foreground.a + background.g * (1 - foreground.a),
+      b: foreground.b * foreground.a + background.b * (1 - foreground.a),
+      a: 1,
+    });
+    const luminance = ({ r, g, b }) => {
+      const channel = (value) => {
+        const normalized = value / 255;
+        return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    const style = getComputedStyle(element);
+    const foreground = parse(style.color);
+    const layers = [];
+    for (let node = element; node; node = node.parentElement) {
+      const background = parse(getComputedStyle(node).backgroundColor);
+      if (background && background.a > 0) {
+        layers.push(background);
+        if (background.a === 1) break;
+      }
+    }
+    let background = { r: 255, g: 255, b: 255, a: 1 };
+    for (const layer of layers.reverse()) background = blend(layer, background);
+    const finalForeground = blend(foreground, background);
+    const left = luminance(finalForeground);
+    const right = luminance(background);
+    return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
+  });
+}
+
+test('календарь марта 2027: стрелки движения вниз контрастны в светлой теме', async ({ page, user, portfolio }) => {
+  test.setTimeout(120000);
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  const account = portfolio.account('Зарплатный');
+  for (let day = 1; day <= 31; day += 1) {
+    await addOperation(user.api, portfolio.id, {
+      name: 'Плановый расход ' + day,
+      kind: 'EXPENSE',
+      amount: '500000',
+      date: '2027-03-' + String(day).padStart(2, '0'),
+      accountId: account.id,
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await goToSection(page, 'Прогноз');
+  await expect(page.locator('.cal-controls')).toBeVisible();
+  for (const first of ['2027-01-01', '2027-02-01', '2027-03-01']) {
+    await button(page, 'Вперёд на период').click();
+    await expect(page.locator('.cal-grid [data-date]').first()).toHaveAttribute('data-date', first);
+  }
+  const moves = page.locator('.cal-cell[data-risk="gap"] .cal-move[data-direction="down"] > span');
+  await expect(moves.first()).toBeVisible();
+  expect(await moves.count()).toBeGreaterThan(0);
+  for (const move of await moves.all()) {
+    expect(await contrastOnCell(move), 'контраст подписи движения вниз в ячейке разрыва').toBeGreaterThanOrEqual(
+      4.5,
+    );
+  }
+});
+
+test('раскрытые параметры операции и фильтры экспорта не дают small24', async ({ page, portfolio }) => {
+  test.setTimeout(120000);
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const label = viewport.width + 'px';
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('.tile-free')).toBeVisible();
+    await page.getByRole('button', { name: 'Операция', exact: true }).filter({ visible: true }).last().click();
+    if (viewport.width <= 720) await button(page, 'Запланировать').click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog.locator('.operation-form')).toBeVisible();
+    await dialog.locator('summary').filter({ hasText: 'Дополнительные параметры' }).click();
+    await expect(dialog.locator('input[name=tags]')).toBeVisible();
+    const toggles = await dialog
+      .locator('label.toggle')
+      .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+    expect(toggles.length, `${label}: переключатели операции`).toBeGreaterThanOrEqual(2);
+    for (const height of toggles) {
+      expect(height, `${label}: высота подписи переключателя операции`).toBeGreaterThanOrEqual(
+        viewport.width <= 720 ? 44 : 40,
+      );
+    }
+    const operationGeometry = await page.evaluate(measure);
+    expect(operationGeometry.small24, `${label}: operation-form-more small24`).toBe(0);
+    expect(operationGeometry.effectiveSmall24, `${label}: operation-form-more effectiveSmall24`).toBe(0);
+    expect(operationGeometry.spacingException, `${label}: operation-form-more spacing`).toEqual({
+      clear: 0,
+      conflict: 0,
+      review: 0,
+    });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    await page.goto('/');
+    await expect(page.locator('.workspace')).toBeVisible();
+    await goToSection(page, 'Операции');
+    await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
+    await openJournalTools(page);
+    await button(page, 'Экспорт').click();
+    const exportDialog = page.locator('dialog[open] .file-panel');
+    await expect(exportDialog).toBeVisible();
+    const checks = exportDialog.locator('details.file-check');
+    await expect(checks).toHaveCount(3);
+    const summaryHeights = await checks
+      .locator('summary')
+      .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+    for (const height of summaryHeights) {
+      expect(height, `${label}: цель summary фильтра экспорта`).toBeGreaterThanOrEqual(24);
+    }
+    const exportGeometry = await page.evaluate(measure);
+    expect(exportGeometry.small24, `${label}: exchange-export small24`).toBe(0);
+    expect(exportGeometry.effectiveSmall24, `${label}: exchange-export effectiveSmall24`).toBe(0);
+    expect(exportGeometry.spacingException, `${label}: exchange-export spacing`).toEqual({
+      clear: 0,
+      conflict: 0,
+      review: 0,
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
   }
 });
 

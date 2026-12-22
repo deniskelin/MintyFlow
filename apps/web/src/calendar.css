@@ -240,6 +240,9 @@
 .cal-move[data-direction='down'] {
   color: var(--danger);
 }
+.cal-cell[data-risk] .cal-move[data-direction='down'] {
+  color: var(--risk, var(--gap-text));
+}
 .cal-cell .cal-plus {
   position: absolute;
   right: 4px;
@@ -732,7 +735,7 @@ button.gap-highlight:hover {
   }
   .cal-control-actions {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: stretch;
     gap: 4px;
     min-width: 0;

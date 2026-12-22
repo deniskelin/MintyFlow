@@ -14,7 +14,7 @@
 .journal-tools button,
 .journal-tools select {
   width: auto;
-  min-height: 36px;
+  min-height: var(--control-height);
   font-size: 13px;
   margin: 0;
   padding: 6px 10px;
@@ -103,7 +103,7 @@
   justify-content: center;
   gap: 8px;
   margin: 0;
-  min-height: 42px;
+  min-height: var(--control-height-touch);
 }
 .workspace-nav .add-op {
   margin: 8px 0 12px;
@@ -152,7 +152,7 @@
   background: var(--accent-soft);
 }
 .ledger-filters input {
-  min-height: 38px;
+  min-height: var(--control-height);
   max-width: 205px;
   font-size: 14px;
   border-color: var(--border);
@@ -276,6 +276,18 @@ dialog:has(.operation-form) {
 .operation-form .switcher button {
   flex: 1;
 }
+.operation-form label.toggle {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin: 12px 0 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.operation-form label.toggle input {
+  width: 24px;
+  height: 24px;
+}
 .plan-info {
   padding: 14px;
   border-radius: 12px;
@@ -324,6 +336,7 @@ dialog:has(.operation-form) {
     display: block;
   }
   .mobile-select select {
+    min-height: var(--control-height);
     background: transparent;
     color: var(--text-muted);
     font-size: 13px;
@@ -366,11 +379,14 @@ dialog:has(.operation-form) {
     order: 1;
     margin: 0 6px;
     padding: 0;
-    min-height: 40px;
+    min-height: var(--control-height-touch);
     border-radius: 13px;
     font-size: 0;
-    flex: 0 0 40px;
+    flex: 0 0 var(--control-height-touch);
     gap: 0;
+  }
+  .switcher button {
+    min-height: var(--control-height-touch);
   }
   .workspace-nav > button:nth-last-of-type(-n + 2) {
     order: 2;
@@ -395,6 +411,7 @@ dialog:has(.operation-form) {
   .ledger-filters .switcher button {
     flex: 1;
     padding: 5px 4px;
+    min-height: var(--control-height-touch);
   }
   .ledger-sheet {
     padding: 8px 12px;
@@ -425,6 +442,9 @@ dialog:has(.operation-form) {
   .operation-form-actions {
     margin: 16px -22px 0;
     padding: 10px 22px calc(22px + env(safe-area-inset-bottom));
+  }
+  .operation-form label.toggle {
+    min-height: var(--control-height-touch);
   }
 }
 @media (min-width: 1151px) {
@@ -611,13 +631,16 @@ dialog:has(.operation-form) {
   text-align: right;
 }
 @media (max-width: 720px) {
+  .mobile-select select {
+    min-height: var(--control-height-touch);
+  }
   .journal-tools-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     width: auto;
-    min-height: 44px;
+    min-height: var(--control-height-touch);
     margin: 0 0 8px;
     padding: 8px 12px;
   }
@@ -661,7 +684,7 @@ dialog:has(.operation-form) {
   }
   .ledger-filters .switcher button {
     flex: 1;
-    min-height: 40px;
+    min-height: var(--control-height-touch);
     padding: 6px 8px;
   }
   .ledger-filters input[type='search'] {

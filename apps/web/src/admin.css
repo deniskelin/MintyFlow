@@ -4,6 +4,8 @@
   container-name: admin-panel;
 }
 .workspace > .topline button.admin-open {
+  display: inline-flex;
+  align-items: center;
   border: 0;
   cursor: pointer;
   font: inherit;
@@ -11,7 +13,7 @@
   line-height: inherit;
   margin: 0;
   width: auto;
-  min-height: 0;
+  min-height: var(--control-height-sm);
   padding: 3px 8px;
   background: var(--accent-soft);
   color: var(--accent);

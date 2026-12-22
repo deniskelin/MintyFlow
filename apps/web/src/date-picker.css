@@ -18,7 +18,7 @@
   gap: 7px;
   width: auto;
   max-width: 100%;
-  min-height: 36px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -41,9 +41,11 @@
 }
 .period-field .period-trigger-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.25;
 }
 .period-field .period-control:not(.period-control-editable):has(.period-clear) .period-trigger {
   padding-right: 30px;
@@ -53,7 +55,7 @@
   align-items: center;
   gap: 2px;
   width: 100%;
-  min-height: 38px;
+  min-height: var(--control-height);
   padding: 0 2px 0 0;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -72,7 +74,7 @@
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 6px 4px 6px 10px;
   border: 0;
@@ -180,7 +182,7 @@ label:not(.as-of) > .date-field .period-trigger {
 }
 label:not(.as-of) > .date-field .period-trigger {
   justify-content: flex-start;
-  min-height: 42px;
+  min-height: var(--control-height);
   padding: 8px 12px;
   font-size: 14px;
   font-weight: 500;
@@ -191,7 +193,7 @@ label:not(.as-of) > .date-field .period-trigger {
 .horizon-picker .period-trigger {
   justify-content: center;
   min-width: 76px;
-  min-height: 34px;
+  min-height: var(--control-height);
   padding: 5px 8px;
   font-size: 13px;
   font-weight: 500;
@@ -250,9 +252,9 @@ label:not(.as-of) > .date-field .period-trigger {
 .picker-popover .picker-close {
   display: grid;
   place-items: center;
-  width: 30px;
-  min-width: 30px;
-  min-height: 30px;
+  width: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+  min-height: var(--control-height-sm);
   margin: 0;
   padding: 0;
   border: 0;
@@ -400,8 +402,8 @@ label:not(.as-of) > .date-field .period-trigger {
   display: grid;
   place-items: center;
   width: auto;
-  height: 36px;
-  min-height: 36px;
+  height: var(--control-height);
+  min-height: var(--control-height);
   margin: 0;
   padding: 0;
   border: 1px solid transparent;
@@ -452,7 +454,7 @@ label:not(.as-of) > .date-field .period-trigger {
 }
 .picker-popover .picker-month {
   width: auto;
-  min-height: 36px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 6px 4px;
   border: 1px solid transparent;
@@ -511,7 +513,7 @@ label:not(.as-of) > .date-field .period-trigger {
 .picker-popover .picker-apply {
   width: auto;
   min-width: 118px;
-  min-height: 38px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 8px 16px;
   border: 0;
@@ -548,7 +550,7 @@ label:not(.as-of) > .date-field .period-trigger {
 }
 .picker-popover .picker-option {
   width: auto;
-  min-height: 38px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 8px 10px;
   border: 1px solid transparent;
@@ -572,7 +574,7 @@ label:not(.as-of) > .date-field .period-trigger {
 .picker-popover .picker-salary select {
   display: block;
   width: 100%;
-  min-height: 38px;
+  min-height: var(--control-height);
   margin: 8px 0 0;
   padding: 8px;
   border: 1px solid var(--border);
@@ -592,7 +594,7 @@ label:not(.as-of) > .date-field .period-trigger {
 }
 .picker-popover .picker-stepper {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  grid-template-columns: var(--control-height) minmax(0, 1fr) var(--control-height);
   gap: 6px;
   align-items: center;
 }
@@ -600,7 +602,7 @@ label:not(.as-of) > .date-field .period-trigger {
   display: grid;
   place-items: center;
   width: auto;
-  min-height: 36px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 0;
   border: 0;
@@ -616,7 +618,7 @@ label:not(.as-of) > .date-field .period-trigger {
 }
 .picker-popover .picker-stepper input {
   width: 100%;
-  min-height: 36px;
+  min-height: var(--control-height);
   margin: 0;
   padding: 6px;
   border: 1px solid var(--border);
@@ -630,7 +632,7 @@ label:not(.as-of) > .date-field .period-trigger {
 
 /* Context-specific trigger adjustments */
 .as-of .date-field .period-trigger {
-  min-height: 36px;
+  min-height: var(--control-height);
   border-color: var(--border);
   background: var(--surface);
   color: var(--text);
@@ -643,7 +645,7 @@ label:not(.as-of) > .date-field .period-trigger {
 }
 .ledger-filters .period-field .period-trigger {
   width: 100%;
-  min-height: 38px;
+  min-height: var(--control-height);
   font-size: 14px;
   font-weight: 500;
 }
@@ -659,7 +661,7 @@ label:not(.as-of) > .date-field .period-trigger {
   color: var(--text);
 }
 .widget-option .horizon-picker .period-trigger {
-  min-height: 34px;
+  min-height: var(--control-height);
   border-color: var(--border);
   background: var(--surface);
   color: var(--text);
@@ -698,7 +700,11 @@ label:not(.as-of) > .date-field .period-trigger {
     padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
   }
   .period-field .period-trigger {
-    min-height: 40px;
+    min-height: var(--control-height-touch);
+  }
+  .as-of .date-field .period-trigger,
+  label:not(.as-of) > .date-field .period-trigger {
+    min-height: var(--control-height-touch);
   }
   .ledger-filters .period-field {
     flex: 1 1 43%;
@@ -735,14 +741,21 @@ label:not(.as-of) > .date-field .period-trigger {
     min-width: 44px;
     min-height: 44px;
   }
+  .picker-popover .picker-stepper {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
   .picker-popover .picker-chip,
   .picker-popover .picker-tab,
   .picker-popover .picker-nav-btn,
   .picker-popover .picker-whole-year,
   .picker-popover .picker-month,
   .picker-popover .picker-day,
-  .picker-popover .picker-apply {
-    min-height: 44px;
+  .picker-popover .picker-apply,
+  .picker-popover .picker-option,
+  .picker-popover .picker-salary select,
+  .picker-popover .picker-stepper button,
+  .picker-popover .picker-stepper input {
+    min-height: var(--control-height-touch);
   }
   .picker-popover .picker-nav-btn {
     width: 44px;
@@ -765,18 +778,18 @@ label:not(.as-of) > .date-field .period-trigger {
     min-height: 44px;
   }
   .period-field .period-input {
-    min-height: 42px;
+    min-height: var(--control-height-touch);
     font-size: 16px;
   }
   .period-control-editable .period-clear {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    min-height: 40px;
+    width: var(--control-height-touch);
+    min-width: var(--control-height-touch);
+    height: var(--control-height-touch);
+    min-height: var(--control-height-touch);
   }
   .period-control-editable .period-icon-trigger {
-    width: 42px;
-    min-width: 42px;
-    min-height: 42px;
+    width: var(--control-height-touch);
+    min-width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
   }
 }

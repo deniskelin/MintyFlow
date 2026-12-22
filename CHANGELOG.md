@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.5.3](https://github.com/deniskelin/MintyFlow/compare/v2.5.2...v2.5.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ci:** подтверждать SHA в артефакте Linux-эталонов ([#319](https://github.com/deniskelin/MintyFlow/issues/319)) ([ac9d8ef](https://github.com/deniskelin/MintyFlow/commit/ac9d8efe845c6af7fed10860a6d74a6aad8dce8e))
+* **tooling:** безопасно сливать PR и передавать worktree ([#321](https://github.com/deniskelin/MintyFlow/issues/321)) ([99f3e01](https://github.com/deniskelin/MintyFlow/commit/99f3e0174a748f88d81c979a1e953803053efd61))
+* **tooling:** починить Linux E2E и диагностировать переполнения ([#322](https://github.com/deniskelin/MintyFlow/issues/322)) ([7a52a61](https://github.com/deniskelin/MintyFlow/commit/7a52a6133273e7e3ac995048ce4013ca610effa6))
+
 ## [2.5.2](https://github.com/deniskelin/MintyFlow/compare/v2.5.1...v2.5.2) (2026-12-22)
 
 

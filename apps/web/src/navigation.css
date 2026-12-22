@@ -1,7 +1,7 @@
 .navigation-menu {
   min-width: 0;
   color: var(--text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .navigation-menu h2 {
   padding-right: 30px;
@@ -33,7 +33,7 @@
 .navigation-menu .navigation-link button:first-child {
   color: var(--text);
   padding: 8px 10px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .navigation-menu .navigation-link button[aria-pressed] {
   font-size: 21px;

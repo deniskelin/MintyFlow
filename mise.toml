@@ -90,9 +90,19 @@ description = "Запустить E2E в Linux через Docker с эталон
 tools = { node = "24" }
 run = "node infrastructure/checks/linux-e2e.mjs"
 
+[tasks.e2e]
+description = "Запустить браузерные сценарии Playwright в изолированном проекте и на свободном порту"
+tools = { node = "24" }
+run = "node infrastructure/checks/e2e-run.mjs"
+
 [tasks.test-e2e]
 description = "Запустить браузерные сценарии Playwright"
 run = "pnpm e2e"
+
+[tasks.watch-ci]
+description = "Дождаться запуска CI или проверок PR без шума в контексте"
+tools = { node = "24" }
+run = "node infrastructure/checks/watch-ci.mjs"
 
 [tasks.test-local]
 description = "Проверить локальную установку, интерфейс, PWA и финансовый сценарий"

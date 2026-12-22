@@ -7,7 +7,7 @@
 - Не выводите содержимое `.env`, `secrets/`, `mintyflow.key`, `backup.key`, `admin.password`, ключей TOTP и PIN, cookie, GitHub-токенов, `MINTYFLOW_DEPLOY_KEY`, `MINTYFLOW_HOST_KEY` и паролей реестров. В пересказе заменяйте значения на `<REDACTED>`.
 - `docker compose config` без `--quiet` подставляет значения переменных окружения в вывод. Для проверки синтаксиса используйте `docker compose ... config --quiet`, а результат с секретами не копируйте в Issues, PR и чат.
 - Не удаляйте тома (`down -v`), не пересоздавайте ключи, не двигайте теги, не публикуйте черновик релиза вручную и не запускайте миграции на продакшене. Для продакшена действия выполняются по [production.md](../production.md), обычно владельцем сервера или через GitHub Actions.
-- Локальные команды не должны указывать на продакшен. Проекты Compose различаются: `mintyflow` — локальная установка, `mintyflow-dev` — разработка, `mintyflow-test` — тесты в CI, локально `mise run test`/`lint` по умолчанию использует `mintyflow-test-<хеш worktree>` (переопределяется `MINTYFLOW_TEST_PROJECT`), `mintyflow-e2e` — браузерный тест, `mintyflow-restored` — проверка восстановления. Продакшен живёт в `/opt/mintyflow-production` и обновляется только workflow.
+- Локальные команды не должны указывать на продакшен. Проекты Compose различаются: `mintyflow` — локальная установка, `mintyflow-dev` — разработка, `mintyflow-test` — тесты в CI, локально `mise run test`/`lint` по умолчанию использует `mintyflow-test-<хеш worktree>` (переопределяется `MINTYFLOW_TEST_PROJECT`), `mintyflow-e2e` — браузерный тест по умолчанию (`mise run e2e -- ...` выбирает уникальный `mintyflow-e2e-<slug>-<суффикс>` и свободный порт), `mintyflow-restored` — проверка восстановления. Продакшен живёт в `/opt/mintyflow-production` и обновляется только workflow.
 - При сбое сначала сохраните журналы и вывод команды, затем устраняйте причину. Не маскируйте ошибку отключением проверок безопасности.
 
 ## Две среды
@@ -42,7 +42,7 @@
 ## Node.js, npm и pnpm
 
 - В корне зафиксирован `packageManager: pnpm@11.25.0`. CI ставит его через `npm install --global pnpm@11.25.0` и запускает `pnpm install --frozen-lockfile --ignore-scripts`. Не смешивайте npm и pnpm в рабочем пространстве и не коммитьте `package-lock.json`.
-- Для локального браузерного теста нужны Node.js 24 и pnpm из `package.json`: `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec playwright install chromium`, `pnpm e2e`. Вместо загрузки Chromium можно задать `PLAYWRIGHT_CHANNEL=chrome`.
+- Для локального браузерного теста нужны Node.js 24 и pnpm из `package.json`: `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec playwright install chromium`, затем `mise run e2e -- ...` (или `pnpm e2e` с фиксированными проектом `mintyflow-e2e` и портом `14173`). Вместо загрузки Chromium можно задать `PLAYWRIGHT_CHANNEL=chrome`.
 - Если `pnpm` не найден, установите его командой выше, включите Corepack или добавьте `%LOCALAPPDATA%\mise\shims` в PATH после `mise use -g node@24.24.0` и `mise reshim`. Проверьте версии: `node --version` (ожидается 24 для e2e и проверок) и `pnpm --version` (11.25.0); `mise run doctor` показывает фактические пути `node`/`pnpm` и подсказку при их отсутствии.
 - Если Node.js уже установлен через mise, но команда `node` не найдена в PATH, запускайте её через `mise exec node@24 -- node --version`; для локального Playwright используйте `mise exec node@24 -- node node_modules/@playwright/test/cli.js test ...` после установки зависимостей. Для штатных проверок предпочитайте контейнерные `mise run lint` и `mise run test`, а без Docker — `pnpm check:fast` / `mise run check-local`.
 - Ошибка `ERR_PNPM_OUTDATED_LOCKFILE` означает, что `pnpm-lock.yaml` не соответствует `package.json`. Если зависимости не менялись намеренно, не обновляйте lockfile вслепую. Если менялись — обновите его штатно и закоммитьте вместе с изменениями.
@@ -101,8 +101,8 @@
 
 - Длинные API/Playwright-команды направляйте в файл и читайте только хвост или ошибки: `pnpm --filter @mintyflow/api test:integration > .local/api-test.log 2>&1`, затем `Get-Content .local/api-test.log -Tail 80` или `Select-String -Path .local/api-test.log -Pattern 'FAIL|Error|AssertionError'`.
 - В PowerShell не оборачивайте многоминутный Playwright в `... | Select-Object -Last N`: вывод буферизуется до конца процесса и создаёт впечатление зависания. Запускайте в файл с построчным выводом: `pnpm exec playwright test e2e/offline.spec.mjs --reporter=line > .local/e2e.log 2>&1`; сначала полезно прогнать точечный сценарий через `-g "..."`, затем полный набор.
-- Для CI используйте `gh run view <run-id> --log-failed` или `gh run view <run-id> --json jobs`; ожидание — `gh run watch <run-id> --exit-status --compact --interval 30`, иначе каждые 20 секунд печатается полный список шагов. Можно перенаправить вывод в `.local/run-watch.log` и читать хвост после завершения. Длинный релиз может идти дольше лимита ожидания, а `gh run watch` иногда завершается сетевым `unexpected EOF` с ненулевым кодом даже при успешном workflow — это не вердикт: подтверждайте итог через `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`.
-- Не выводите секреты, токены и содержимое `.env`; временные файлы и контейнеры удаляйте. Быстрый локальный контур без Docker — `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (см. [разработку](../development.md#быстрые-локальные-проверки-без-docker)).
+- Для CI используйте `gh run view <run-id> --log-failed` или `gh run view <run-id> --json jobs`; ожидание — `mise run watch-ci -- run <run-id>` или `mise run watch-ci -- pr <номер>` с опциями `--interval 30`, `--timeout 1800`, `--log <путь>`. Полный журнал старта, изменений статусов и шагов, ошибок и финала пишется в `.local/ci-watch.log`, а в stdout выводится только компактная итоговая сводка, поэтому фоновый вывод не раздувает контекст. `watch-ci` периодически перепроверяет фактический статус через `gh run view`/`gh pr view`, переживает временные сетевые ошибки до таймаута и завершается с кодом 0 только при успехе. Длинный релиз может идти дольше лимита ожидания; при таймауте или ошибке подтверждайте итог через `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`. Не полагайтесь только на `gh run watch`: он может упасть по TLS-таймауту или с `unexpected EOF` при успешном workflow.
+- Не выводите секреты, токены и содержимое `.env`; временные файлы и контейнеры удаляйте. Быстрый локальный контур без Docker — `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (см. [разработку](../development.md#быстрые-локальные-проверки-без-docker)). Для Playwright в параллельных worktree используйте `mise run e2e -- <аргументы>`: обёртка сама изолирует проект Compose и свободный порт.
 
 ## Разбор merge-конфликтов
 
@@ -125,13 +125,13 @@
 | Passkey не предлагается | Нужен HTTPS с доменным именем и корректный `WEBAUTHN_RP_ID`; см. [deployment.md](../deployment.md#ключи-доступа-и-второй-фактор) |
 | Не удаётся резервная копия или восстановление | Проверьте `mise run test-backup`, не удаляйте ключи и тома; см. [резервные копии](../deployment.md#резервные-копии) |
 | Preflight продакшена не проходит | Смотрите `gh run view <id> --log-failed`, сверяйте `docs/production.md`; не выводите секреты |
-| `gh run watch` завершился `unexpected EOF` или по таймауту, хотя workflow идёт/успешен | Не считайте это вердиктом: проверьте `gh run view <id> --json status,conclusion,jobs` или `mise run release-status`; длинный watch перенаправляйте в `.local/run-watch.log` |
+| `gh run watch` завершился `unexpected EOF` или по таймауту, хотя workflow идёт/успешен | Не считайте это вердиктом: используйте `mise run watch-ci -- run <id>` (он перепроверяет статус через `gh run view` и пишет детали в `.local/ci-watch.log`) или проверьте `gh run view <id> --json status,conclusion,jobs`/`mise run release-status` |
 | `git worktree list` показывает `prunable` или `git worktree remove` не удаляет каталог | Проверьте регистрацию, занятые и игнорируемые файлы. Для управляемой копии следуйте [диагностике очистки](../ops/p0-worktrees.md#защита-и-ограничения). Избегайте рекурсивного удаления и массовой очистки записей других копий |
-| Порт `14173` или проект `mintyflow-e2e` занят другим агентом | Задайте отдельные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` для `pnpm e2e`; адрес и `APP_ORIGIN` подставятся автоматически |
+| Порт `14173` или проект `mintyflow-e2e` занят другим агентом | Сначала используйте `mise run e2e -- <аргументы>` — обёртка сама выберет уникальный проект и свободный порт. Ручные `MINTYFLOW_E2E_PROJECT` и `MINTYFLOW_E2E_PORT` для `pnpm e2e` остаются запасным вариантом; адрес и `APP_ORIGIN` подставятся автоматически |
 | E2E `ux-scale` зелёный на Windows, но падает на Linux CI (текст/масштаб) | Шрифты и метрики Windows отличаются от Linux, поэтому не считайте зелёный Windows-прогон доказательством. Воспроизводите на Linux: `mise run e2e-linux -- e2e/ux-scale.spec.mjs -g "увеличение текста" --reporter=line` или `node infrastructure/checks/linux-e2e.mjs e2e/ux-scale.spec.mjs -g "увеличение текста" --reporter=line`. Не пушьте спекулятивный CSS-фикс без локального Linux-воспроизведения; сообщение проверки масштаба печатает переполняющие элементы (тег, класс, обрезанный текст, `left`/`right`/`width` и превышение), что ускоряет диагностику |
 | Деплой не запустился или завершился ошибкой после релиза | Проверьте job `publish` в `release.yml`: он запускает `production.yml` через `workflow_dispatch`; после окончания выпуска запустите вручную `gh workflow run production.yml --repo deniskelin/MintyFlow --ref main -f tag=vX.Y.Z` |
 | Не удалось запустить workflow через `workflow_dispatch` | Workflow должен существовать на default-ветке (`main`); для генерации Linux-эталонов используйте `visual-baselines.yml` с входом `branch` |
-| Нужно дождаться CI без ручного опроса | Используйте `gh run watch <id> --exit-status --compact --interval 30` или `gh pr checks <pr> --watch --interval 30` вместо повторяющихся запросов; полный вывод без `--compact` раздувает контекст |
+| Нужно дождаться CI без ручного опроса | Используйте `mise run watch-ci -- run <id>` или `mise run watch-ci -- pr <номер>`: полный журнал уходит в `.local/ci-watch.log`, а в stdout остаётся одна компактная сводка; опции `--interval`/`--timeout`/`--log` настраивают ожидание |
 
 ## Полезные безопасные команды
 
@@ -152,14 +152,14 @@ gh pr view <pr> --json state,mergeable,mergeStateStatus,reviewDecision,statusChe
 gh issue list --state open --limit 50 --json number,title
 gh run list --limit 10
 gh run view <run-id> --log-failed
-gh run watch <run-id> --exit-status --compact --interval 30
-gh pr checks <pr> --watch --interval 30
+mise run watch-ci -- run <run-id>
+mise run watch-ci -- pr <pr>
 gh release view <tag>
 ```
 
 Для статуса запрашивайте только нужные поля `--json` (например, `number,title,state,headRefName,mergeStateStatus`), а `body`, `files` и `commits` — только когда они действительно нужны: полные ответы `gh` заметно раздувают контекст.
 
-Для ожидания проверок и релизов используйте `gh run watch --compact` и `gh pr checks --watch --interval 30`, а не повторяющиеся `sleep` и точечные запросы — это экономит контекст и не создаёт лишних обращений к API. Длинные локальные команды перенаправляйте в `.local/*.log` и читайте только хвост или ошибки (см. [локальные проверки и логи](#локальные-проверки-и-логи)).
+Для ожидания проверок и релизов используйте `mise run watch-ci -- run <id>` и `mise run watch-ci -- pr <номер>`, а не повторяющиеся `sleep` и точечные запросы или шумный `gh run watch`/`gh pr checks --watch`: команда пишет детали в `.local/ci-watch.log` и выводит в stdout только итоговую сводку. Длинные локальные команды перенаправляйте в `.local/*.log` и читайте только хвост или ошибки (см. [локальные проверки и логи](#локальные-проверки-и-логи)).
 
 Для проверки конфигурации Compose без вывода секретов используйте `docker compose config --quiet` (для HTTPS-режима предварительно задайте `MINTYFLOW_HOST=localhost`). Перед запуском `gh run view` убедитесь, что в журнале нет чувствительных данных, которые нельзя цитировать.
 

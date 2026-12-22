@@ -1,0 +1,381 @@
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const DEFAULT_INTERVAL_SECONDS = 30;
+export const DEFAULT_TIMEOUT_SECONDS = 1800;
+export const DEFAULT_LOG_PATH = '.local/ci-watch.log';
+export const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
+export const USAGE =
+  'Использование: node infrastructure/checks/watch-ci.mjs run <run-id>|pr <number> [--interval 30] [--timeout 1800] [--log .local/ci-watch.log]';
+
+export class WatchCiError extends Error {}
+
+function positiveNumber(value, name) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new WatchCiError(`Значение ${name} должно быть положительным числом: ${value}`);
+  }
+  return number;
+}
+
+function requiredValue(args, name) {
+  if (args.length === 0) throw new WatchCiError(`Не указано значение для ${name}.`);
+  return args.shift();
+}
+
+export function parseWatchArgs(argv) {
+  if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
+    return { help: true };
+  }
+  const args = [...argv];
+  if (args.length === 0) {
+    throw new WatchCiError('Укажите режим run <run-id> или pr <number>.');
+  }
+  const target = args.shift();
+  if (target !== 'run' && target !== 'pr') {
+    throw new WatchCiError(`Неизвестный режим «${target}»: используйте run <run-id> или pr <number>.`);
+  }
+  const id = args.shift();
+  if (!id || !/^\d+$/.test(id) || Number(id) <= 0) {
+    throw new WatchCiError(`Укажите положительный номер для режима ${target}.`);
+  }
+  let interval = DEFAULT_INTERVAL_SECONDS;
+  let timeout = DEFAULT_TIMEOUT_SECONDS;
+  let logPath = DEFAULT_LOG_PATH;
+  while (args.length > 0) {
+    const arg = args.shift();
+    if (arg === '--interval') interval = positiveNumber(requiredValue(args, '--interval'), '--interval');
+    else if (arg === '--timeout') timeout = positiveNumber(requiredValue(args, '--timeout'), '--timeout');
+    else if (arg === '--log') {
+      const value = requiredValue(args, '--log');
+      if (!value.trim()) throw new WatchCiError('Путь для --log не должен быть пустым.');
+      logPath = value;
+    } else {
+      throw new WatchCiError(`Неизвестный аргумент: ${arg}.`);
+    }
+  }
+  return { target, id, interval, timeout, logPath };
+}
+
+export function defaultGh(args) {
+  const result = spawnSync('gh', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 30_000,
+  });
+  if (result.error) throw new Error(result.error.message);
+  if (result.status !== 0) {
+    const detail = (result.stderr || result.stdout || '').trim().split(/\r?\n/)[0];
+    throw new Error(detail || `gh завершился с кодом ${result.status}`);
+  }
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    throw new Error('gh вернул некорректный JSON');
+  }
+}
+
+function createLogFile(path, now) {
+  const file = resolve(path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, '');
+  return (message) => {
+    appendFileSync(file, `[${new Date(now()).toISOString()}] ${message}\n`);
+  };
+}
+
+function formatState(status, conclusion) {
+  const normalizedStatus = status ? String(status).toUpperCase() : 'UNKNOWN';
+  const normalizedConclusion = conclusion ? String(conclusion).toUpperCase() : null;
+  return normalizedConclusion ? `${normalizedStatus}/${normalizedConclusion}` : normalizedStatus;
+}
+
+function runEntries(data) {
+  const entries = new Map();
+  entries.set(
+    'run',
+    `status=${data.status ?? 'unknown'} conclusion=${data.conclusion ?? '—'} name=${data.name ?? '—'} headSha=${data.headSha ?? '—'}`,
+  );
+  for (const [jobIndex, job] of (Array.isArray(data.jobs) ? data.jobs : []).entries()) {
+    const jobName = job?.name || `job-${jobIndex + 1}`;
+    entries.set(`job:${jobName}`, formatState(job?.status, job?.conclusion));
+    for (const [stepIndex, step] of (Array.isArray(job?.steps) ? job.steps : []).entries()) {
+      const stepName = step?.name || `step-${stepIndex + 1}`;
+      entries.set(`step:${jobName}/${stepName}`, formatState(step?.status, step?.conclusion));
+    }
+  }
+  return entries;
+}
+
+function formatRunEntryKey(key) {
+  if (key === 'run') return 'run';
+  if (key.startsWith('job:')) return `job ${key.slice(4)}`;
+  if (key.startsWith('step:')) return `шаг ${key.slice(5)}`;
+  return key;
+}
+
+function logRunChanges(log, data, previous) {
+  const current = runEntries(data);
+  if (!previous) {
+    log(`состояние run: ${current.get('run')}`);
+    for (const [key, value] of current) {
+      if (key === 'run') continue;
+      log(`  ${formatRunEntryKey(key)}: ${value}`);
+    }
+    return current;
+  }
+  for (const [key, value] of current) {
+    if (!previous.has(key)) log(`+ ${formatRunEntryKey(key)}: ${value}`);
+    else if (previous.get(key) !== value) {
+      log(`~ ${formatRunEntryKey(key)}: ${previous.get(key)} -> ${value}`);
+    }
+  }
+  for (const key of previous.keys()) {
+    if (!current.has(key)) log(`- ${formatRunEntryKey(key)}`);
+  }
+  return current;
+}
+
+function formatRunSummary(id, data) {
+  const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+  const jobList = jobs.length
+    ? jobs.map((job) => `${job?.name || 'job'}:${formatState(job?.status, job?.conclusion)}`).join(', ')
+    : 'нет';
+  const status = String(data.status || 'unknown').toUpperCase();
+  const conclusion = String(data.conclusion || '—').toUpperCase();
+  let summary = `run ${id}: ${data.name || 'без имени'}, headSha=${data.headSha || '—'}, status=${status}, conclusion=${conclusion}, jobs: ${jobList}`;
+  if (conclusion !== 'SUCCESS' && conclusion !== '—') {
+    const failed = jobs.filter((job) => {
+      const jobConclusion = String(job?.conclusion ?? '').toUpperCase();
+      return jobConclusion && !OK_CONCLUSIONS.has(jobConclusion);
+    });
+    if (failed.length) {
+      summary += `; failed: ${failed
+        .map((job) => `${job?.name || 'job'}:${String(job.conclusion).toUpperCase()}`)
+        .join(', ')}`;
+    }
+  }
+  return summary;
+}
+
+function normalizeChecks(rollup) {
+  const counts = new Map();
+  return (Array.isArray(rollup) ? rollup : []).filter(Boolean).map((raw, index) => {
+    const name = String(raw.name ?? raw.context ?? `check-${index + 1}`);
+    const count = (counts.get(name) || 0) + 1;
+    counts.set(name, count);
+    const key = count === 1 ? name : `${name}#${count}`;
+    if (raw.status !== undefined || raw.conclusion !== undefined) {
+      const status = String(raw.status ?? '').toUpperCase() || 'UNKNOWN';
+      const conclusion = raw.conclusion ? String(raw.conclusion).toUpperCase() : null;
+      return { key, name, status, conclusion };
+    }
+    const state = String(raw.state ?? '').toUpperCase() || 'PENDING';
+    const completed = state !== 'PENDING' && state !== 'EXPECTED';
+    return { key, name, status: completed ? 'COMPLETED' : state, conclusion: completed ? state : null };
+  });
+}
+
+function isCheckCompleted(check) {
+  return check.status === 'COMPLETED' && Boolean(check.conclusion);
+}
+
+function checkEntries(checks) {
+  return new Map(checks.map((check) => [check.key, formatState(check.status, check.conclusion)]));
+}
+
+function logPrChanges(log, data, checks, previousMeta, previousChecks) {
+  const meta = `state=${data.state ?? 'unknown'} headSha=${data.headRefOid ?? '—'} mergeState=${data.mergeStateStatus ?? '—'}`;
+  if (!previousMeta) log(`PR: ${meta}`);
+  else if (previousMeta !== meta) log(`~ PR: ${previousMeta} -> ${meta}`);
+  if (!previousChecks) {
+    if (checks.length === 0) log('проверки: пока нет');
+    else
+      log(
+        `проверки (${checks.length}): ${checks.map((c) => `${c.key}:${formatState(c.status, c.conclusion)}`).join(', ')}`,
+      );
+    return { meta, checks: checkEntries(checks) };
+  }
+  const current = checkEntries(checks);
+  for (const [key, value] of current) {
+    if (!previousChecks.has(key)) log(`+ проверка ${key}: ${value}`);
+    else if (previousChecks.get(key) !== value) {
+      log(`~ проверка ${key}: ${previousChecks.get(key)} -> ${value}`);
+    }
+  }
+  for (const key of previousChecks.keys()) {
+    if (!current.has(key)) log(`- проверка ${key}`);
+  }
+  return { meta, checks: current };
+}
+
+async function waitNext(context) {
+  const remaining = context.deadline - context.now();
+  if (remaining <= 0) return false;
+  await context.sleep(Math.min(context.intervalMs, remaining));
+  return context.now() < context.deadline;
+}
+
+async function finish(context, exitCode, summary) {
+  context.log(`финал: ${summary}`);
+  context.print(summary);
+  return { exitCode, summary };
+}
+
+async function watchRun(context) {
+  const { id, log } = context;
+  const args = ['run', 'view', String(id), '--json', 'status,conclusion,name,jobs,headSha'];
+  let previous = null;
+  let lastData = null;
+  let lastError = null;
+  while (true) {
+    if (context.now() >= context.deadline) break;
+    try {
+      const data = await context.gh(args);
+      lastError = null;
+      lastData = data;
+      previous = logRunChanges(log, data, previous);
+      if (String(data.status ?? '').toLowerCase() === 'completed') {
+        const success = String(data.conclusion ?? '').toLowerCase() === 'success';
+        return finish(context, success ? 0 : 1, formatRunSummary(id, data));
+      }
+    } catch (error) {
+      lastError = error;
+      log(`ошибка gh: ${error.message}`);
+    }
+    if (!(await waitNext(context))) break;
+  }
+  let reason;
+  if (lastError) reason = `последняя ошибка gh: ${lastError.message}`;
+  else if (lastData) reason = `последний статус: ${formatState(lastData.status, lastData.conclusion)}`;
+  else reason = 'нет данных о запуске';
+  const summary = `Ошибка: таймаут ожидания run ${id} (${context.timeout} с): ${reason}`;
+  log(`финал: ${summary}`);
+  context.print(summary);
+  return { exitCode: 1, summary };
+}
+
+async function watchPr(context) {
+  const { id, log } = context;
+  const args = ['pr', 'view', String(id), '--json', 'state,headRefOid,mergeStateStatus,statusCheckRollup'];
+  let previousMeta = null;
+  let previousChecks = null;
+  let lastData = null;
+  let lastError = null;
+  while (true) {
+    if (context.now() >= context.deadline) break;
+    try {
+      const data = await context.gh(args);
+      lastError = null;
+      lastData = data;
+      const checks = normalizeChecks(data.statusCheckRollup);
+      const state = String(data.state ?? '').toUpperCase();
+      const previousSnapshot = logPrChanges(log, data, checks, previousMeta, previousChecks);
+      previousMeta = previousSnapshot.meta;
+      previousChecks = previousSnapshot.checks;
+      if (checks.length === 0) {
+        if (state === 'CLOSED' || state === 'MERGED') {
+          const summary = `PR #${id} (${state}) headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'}: PR закрыт или слит до появления проверок`;
+          return finish(context, 1, summary);
+        }
+      } else if (checks.every(isCheckCompleted)) {
+        const list = checks.map((check) => `${check.name}:${check.conclusion}`).join(', ');
+        const base = `PR #${id} headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'} checks: ${list}`;
+        const failed = checks.filter((check) => !OK_CONCLUSIONS.has(check.conclusion));
+        if (failed.length === 0) return finish(context, 0, base);
+        const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
+        return finish(context, 1, `${base}; failed: ${failedList}`);
+      }
+    } catch (error) {
+      lastError = error;
+      log(`ошибка gh: ${error.message}`);
+    }
+    if (!(await waitNext(context))) break;
+  }
+  const lastChecks = lastData ? normalizeChecks(lastData.statusCheckRollup) : [];
+  let reason;
+  if (lastError) reason = `последняя ошибка gh: ${lastError.message}`;
+  else if (lastData && lastChecks.length === 0)
+    reason = `проверки не появились (state=${lastData.state || 'unknown'})`;
+  else if (lastData) {
+    const pending = lastChecks
+      .filter((check) => !isCheckCompleted(check))
+      .map((check) => `${check.name}:${formatState(check.status, check.conclusion)}`)
+      .join(', ');
+    reason = `не все проверки завершены: ${pending || 'нет данных'}`;
+  } else reason = 'нет данных о PR';
+  const summary = `Ошибка: таймаут ожидания PR #${id} (${context.timeout} с): ${reason}`;
+  log(`финал: ${summary}`);
+  context.print(summary);
+  return { exitCode: 1, summary };
+}
+
+export async function runWatch({
+  target,
+  id,
+  interval = DEFAULT_INTERVAL_SECONDS,
+  timeout = DEFAULT_TIMEOUT_SECONDS,
+  logPath = DEFAULT_LOG_PATH,
+  gh = defaultGh,
+  sleep = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms)),
+  now = () => Date.now(),
+  print = (line) => console.log(line),
+} = {}) {
+  if ((target !== 'run' && target !== 'pr') || id === undefined || id === null || !/^\d+$/.test(String(id))) {
+    throw new WatchCiError(`Некорректные параметры ожидания. ${USAGE}`);
+  }
+  if (!Number.isFinite(interval) || interval <= 0)
+    throw new WatchCiError('Интервал должен быть положительным числом.');
+  if (!Number.isFinite(timeout) || timeout <= 0)
+    throw new WatchCiError('Таймаут должен быть положительным числом.');
+  const log = createLogFile(logPath, now);
+  const startedAt = now();
+  const context = {
+    target,
+    id: String(id),
+    interval,
+    timeout,
+    intervalMs: interval * 1000,
+    deadline: startedAt + timeout * 1000,
+    now,
+    sleep,
+    gh,
+    log,
+    print,
+  };
+  log(`старт: режим=${target} id=${context.id} интервал=${interval}с таймаут=${timeout}с`);
+  if (target === 'run') return watchRun(context);
+  return watchPr(context);
+}
+
+async function main() {
+  let options;
+  try {
+    options = parseWatchArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`Ошибка watch-ci: ${error.message}\n${USAGE}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (options.help) {
+    console.log(USAGE);
+    return;
+  }
+  const result = await runWatch({
+    target: options.target,
+    id: options.id,
+    interval: options.interval,
+    timeout: options.timeout,
+    logPath: options.logPath,
+  });
+  process.exitCode = result.exitCode;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`Ошибка watch-ci: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

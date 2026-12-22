@@ -163,6 +163,95 @@ test('common checkbox fields wrap and keep click targets inside the intended lab
   });
 });
 
+test('Dialog close button is an SVG icon with 40/44 target, focus and no heading overlap', async ({
+  page,
+}, testInfo) => {
+  const closeMarkup = `
+    <button type="button" class="plain dismiss dialog-close" aria-label="Закрыть">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6 6 18" />
+      </svg>
+    </button>`;
+  for (const viewport of [
+    { width: 320, height: 568, target: 44 },
+    { width: 390, height: 844, target: 44 },
+    { width: 1440, height: 900, target: 40 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      for (const variant of ['header', 'corner']) {
+        await page.setContent(`
+          <style>${themeCss}\n${styleCss}</style>
+          ${
+            variant === 'header'
+              ? `<dialog class="dialog dialog-sm" open>
+                   <div class="dialog-header">
+                     <div><h2>Длинный заголовок диалога</h2><p>Пояснение к диалогу</p></div>
+                     ${closeMarkup}
+                   </div>
+                   <p>Содержимое</p>
+                 </dialog>`
+              : `<dialog class="dialog dialog-sm" open>
+                   ${closeMarkup}
+                   <h2>Длинный заголовок диалога</h2>
+                   <p>Содержимое</p>
+                 </dialog>`
+          }
+        `);
+        const close = page.getByRole('button', { name: 'Закрыть', exact: true });
+        await expect(close).toHaveAccessibleName('Закрыть');
+        await expect(close.locator('svg')).toHaveCount(1);
+        await expect(close.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+        expect((await close.innerText()).trim()).toBe('');
+        const metrics = await page.evaluate(() => {
+          const dialog = document.querySelector('dialog');
+          const button = dialog.querySelector('.dialog-close');
+          const svg = button.querySelector('svg');
+          const heading = dialog.querySelector('h2');
+          const range = document.createRange();
+          range.selectNodeContents(heading);
+          const text = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+          const box = button.getBoundingClientRect();
+          const icon = svg.getBoundingClientRect();
+          return {
+            box: { width: box.width, height: box.height },
+            icon: { width: icon.width, height: icon.height },
+            centerDelta: {
+              x: Math.abs(icon.left + icon.width / 2 - (box.left + box.width / 2)),
+              y: Math.abs(icon.top + icon.height / 2 - (box.top + box.height / 2)),
+            },
+            textRight: Math.max(...text.map((rect) => rect.right)),
+            buttonLeft: box.left,
+            overflow: dialog.scrollWidth - dialog.clientWidth,
+          };
+        });
+        expect(metrics.box.width, `${viewport.width} ${theme} ${variant}`).toBe(viewport.target);
+        expect(metrics.box.height, `${viewport.width} ${theme} ${variant}`).toBe(viewport.target);
+        expect(metrics.icon).toEqual({ width: 20, height: 20 });
+        expect(metrics.centerDelta.x).toBeLessThanOrEqual(1);
+        expect(metrics.centerDelta.y).toBeLessThanOrEqual(1);
+        expect(metrics.textRight, `${viewport.width} ${theme} ${variant} heading`).toBeLessThanOrEqual(
+          metrics.buttonLeft - 4,
+        );
+        expect(metrics.overflow, `${viewport.width} ${theme} ${variant} overflow`).toBeLessThanOrEqual(0);
+      }
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Закрыть' })).toBeFocused();
+      const focus = await page.getByRole('button', { name: 'Закрыть' }).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { width: style.outlineWidth, style: style.outlineStyle };
+      });
+      expect(focus.style, `focus ${viewport.width} ${theme}`).toBe('solid');
+      expect(Number.parseFloat(focus.width), `focus ${viewport.width} ${theme}`).toBeGreaterThanOrEqual(2);
+      testInfo.annotations.push({
+        type: 'dialog-close',
+        description: JSON.stringify({ width: viewport.width, theme }),
+      });
+    }
+  }
+});
+
 test('Dialog sizes and mobile variants are available outside workspace styles', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [size, expected] of [
@@ -212,6 +301,12 @@ test('operation form dialog keeps focus, date picker return and values across an
   expect(await page.evaluate((id) => document.getElementById(id)?.textContent?.trim(), labelledBy)).toBe(
     'Новая операция',
   );
+  const close = page.getByRole('button', { name: 'Закрыть', exact: true });
+  await expect(close).toHaveAccessibleName('Закрыть');
+  await expect(close.locator('svg')).toHaveCount(1);
+  await expect(close.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  expect((await close.innerText()).trim()).toBe('');
+  expect(await close.boundingBox()).toMatchObject({ width: 40, height: 40 });
 
   const amount = page.locator('dialog[open] input[name="amount"]');
   await expect(amount).toBeFocused();
@@ -263,6 +358,13 @@ test('operation form dialog keeps focus, date picker return and values across an
   expect(await activeIsEdge('last')).toBe(true);
   await page.keyboard.press('Tab');
   expect(await activeIsEdge('first')).toBe(true);
+  await expect(close).toBeFocused();
+  const closeFocus = await close.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { width: style.outlineWidth, style: style.outlineStyle };
+  });
+  expect(closeFocus.style).toBe('solid');
+  expect(Number.parseFloat(closeFocus.width)).toBeGreaterThanOrEqual(2);
   for (let i = 0; i < 8; i += 1) {
     await page.keyboard.press('Tab');
     expect(await inside()).toBe(true);
@@ -293,6 +395,12 @@ test('operation form dialog keeps focus, date picker return and values across an
   );
   await page.unroute('**/api/portfolios/*/operations');
   await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(opener).toBeFocused();
 });

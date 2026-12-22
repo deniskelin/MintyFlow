@@ -5,17 +5,6 @@ dialog:has(.scenarios-dialog) {
   overscroll-behavior: contain;
   padding: 24px;
 }
-dialog:has(.scenarios-dialog) > .dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  min-width: 40px;
-  min-height: 40px;
-  padding: 0;
-  line-height: 1;
-  font-size: 20px;
-}
 .cal-controls .scenarios-open {
   margin: 0;
   width: auto;
@@ -393,11 +382,6 @@ dialog:has(.scenarios-dialog) > .dialog-close {
 @media (max-width: 720px) {
   dialog:has(.scenarios-dialog) {
     padding: 16px;
-  }
-  dialog:has(.scenarios-dialog) > .dialog-close {
-    width: 44px;
-    min-width: 44px;
-    min-height: 44px;
   }
   .cal-controls .scenarios-open {
     min-height: 44px;

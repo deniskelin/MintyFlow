@@ -300,10 +300,25 @@ button:disabled,
   position: absolute;
   right: 10px;
   top: 10px;
-  width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
   margin: 0;
   padding: 0;
-  font-size: 22px;
+  line-height: 1;
+}
+.dialog .dismiss svg {
+  display: block;
+  flex: none;
+}
+.dialog .dismiss:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 .dialog-sm {
   width: min(420px, 95vw);
@@ -347,6 +362,12 @@ button:disabled,
   flex: none;
 }
 @media (max-width: 720px) {
+  .dialog .dismiss {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
   .dialog-mobile-sheet {
     width: 100%;
     max-width: none;

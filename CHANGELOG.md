@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.1](https://github.com/deniskelin/MintyFlow/compare/v2.8.0...v2.8.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **web:** закрепить основные экраны у верха ([#339](https://github.com/deniskelin/MintyFlow/issues/339)) ([6e817fe](https://github.com/deniskelin/MintyFlow/commit/6e817fea4d6e1745ee66f3fe1beb0b05a905793d))
+
 ## [2.8.0](https://github.com/deniskelin/MintyFlow/compare/v2.7.0...v2.8.0) (2026-12-23)
 
 

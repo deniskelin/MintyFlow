@@ -1,3 +1,4 @@
+import { AccountGroup } from './account-group';
 import type { Account } from './accounts';
 import { accountsRu as ru } from './accounts-ru';
 import { rubles } from './finance';
@@ -53,29 +54,36 @@ export function CardMenu({ card, select }: { card: Account; select?: (key: Secti
     recurring: 'Перевод после погашения долга',
     alerts: 'О каких событиях напоминать',
   };
+
+  const plans: Section[] = ['planning', 'recurring', 'alerts'];
+  const keys = Object.keys(sections) as Section[];
+  const row = (key: Section) => {
+    const info = (
+      <span>
+        {sections[key]}
+        <small>{values?.[key] ?? hints[key]}</small>
+      </span>
+    );
+    return select ? (
+      <button type="button" className="plain" key={key} data-panel={key} onClick={() => select(key)}>
+        {info}
+        <span aria-hidden="true">›</span>
+      </button>
+    ) : (
+      <div key={key}>
+        {key === 'planning' && <h3>Планирование</h3>}
+        {info}
+      </div>
+    );
+  };
+  if (!select) return <div className="card-menu">{keys.map(row)}</div>;
   return (
-    <div className="card-menu">
-      {(Object.keys(sections) as Section[]).map((key) => {
-        const info = (
-          <span>
-            {sections[key]}
-            <small>{values?.[key] ?? hints[key]}</small>
-          </span>
-        );
-        return (
-          <div key={key}>
-            {key === 'planning' && <h3>Планирование</h3>}
-            {select ? (
-              <button data-panel={key} className="plain" type="button" onClick={() => select(key)}>
-                {info}
-                <span aria-hidden="true">›</span>
-              </button>
-            ) : (
-              info
-            )}
-          </div>
-        );
-      })}
-    </div>
+    <>
+      <AccountGroup title="Условия кредитной карты">
+        {!t && <small>Условия не настроены · Срок не указан</small>}
+        {keys.filter((k) => !plans.includes(k)).map(row)}
+      </AccountGroup>
+      <AccountGroup title="Планирование">{plans.map(row)}</AccountGroup>
+    </>
   );
 }

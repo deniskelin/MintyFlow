@@ -25,6 +25,7 @@ test('returning to rules retains the draft and restores focus; forecast is saved
   await expect(dialog).toContainText('Выключено · по типу счёта');
   const savings = dialog.locator('[name=savings]');
   await savings.selectOption('true');
+  await fillDate(page, 'since', '2026-12-12');
   await action(/^←/);
   await expect(dialog.getByRole('button', { name: /Правила учёта/ })).toBeFocused();
   await action(/Правила учёта/);
@@ -108,4 +109,31 @@ test('each product keeps its own terms without posting illustrative amounts', as
     await action(/^←/);
     await action('Закрыть');
   }
+});
+
+test('account groups, credit choices and full-width controls fit a narrow phone', async ({ page, portfolio }) => {
+  expect(portfolio.account('Кредитка 1')).toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { open, dialog, action } = await settings(page);
+  await open('Кредитка 1');
+  await expect(
+    dialog.getByRole('region', { name: 'Планирование' }).getByRole('button', { name: /Погашение задолженности/ }),
+  ).toBeVisible();
+  await action(/Правила учёта/);
+  await expect(dialog.getByRole('heading', { name: 'Правила учёта' })).toHaveCSS('font-size', '20px');
+  await expect(dialog.getByRole('radio', { name: 'Собственные средства и доступный лимит' })).toBeChecked();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await action(/^←/);
+  await action(/Льготный период/);
+  const interest = dialog.locator('summary').filter({ hasText: /^Проценты$/ });
+  const width = await interest.evaluate((el) => el.parentElement.clientWidth);
+  await interest.click({ position: { x: width - 8, y: 22 } });
+  await expect(dialog.locator('input[name=annual]')).toBeVisible();
+  const buttons = dialog.locator('.account-buttons button');
+  await expect(buttons).toHaveCount(2);
+  expect(
+    await buttons.evaluateAll((nodes) =>
+      nodes.every((el) => el.offsetWidth === el.parentElement.clientWidth && el.offsetHeight >= 44),
+    ),
+  ).toBe(true);
 });

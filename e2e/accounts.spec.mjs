@@ -39,7 +39,7 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await fill(page, 'limit', '500000');
   await page.locator('dialog[open]').locator('summary').filter({ hasText: 'Правила учёта' }).click();
   await page.locator('select[name=free]').selectOption('true');
-  await page.locator('select[name=creditMode]').selectOption('LIMIT');
+  await page.getByRole('radio', { name: 'Собственные средства и доступный лимит' }).check();
   await button(page, 'Сохранить').click();
   await expect(page.locator('.metrics strong').last()).toHaveText('40 000 ₽');
   await expect(page.locator('.summary')).toContainText('540 000 ₽');

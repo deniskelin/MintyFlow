@@ -230,6 +230,7 @@ export function Bank({
       )}
       {(open || navigation) && (
         <Dialog
+          className="account-settings"
           title={navigation ? 'Внести данные выписки' : accountsRu.bankTitle}
           description={card.name + ' · ' + label(today())}
           initialFocus=".account-back"

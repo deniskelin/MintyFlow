@@ -6,11 +6,6 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.account-heading h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 18px;
-}
 .account-menu form label,
 .account-panel label {
   margin: 0;
@@ -60,7 +55,11 @@
 .account-buttons {
   margin: 16px 0 0;
 }
-.account-buttons button {
+.account-settings .account-buttons button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  flex: 0 1 auto;
   margin: 0;
 }
 .account-panel select,
@@ -82,4 +81,181 @@
 
 .account-panel [hidden] {
   display: none;
+}
+
+.dialog.account-settings {
+  --control-height: 44px;
+  --text-small: 14px;
+  --text-base: 16px;
+  font-size: 16px;
+  overflow-wrap: break-word;
+}
+.account-settings .dialog-header > div {
+  min-width: 0;
+}
+.account-settings .dialog-header h2 {
+  font-size: 20px;
+  line-height: 1.3;
+}
+.account-settings .dialog-header p {
+  font-size: 18px;
+  color: var(--text);
+  font-weight: 600;
+}
+.account-settings button,
+.account-settings select,
+.account-settings label > .date-field .period-trigger {
+  min-height: 44px;
+  font-size: 15px;
+}
+.account-settings button:is(.dismiss, .icon-button) {
+  min-width: 44px;
+  height: 44px;
+}
+.account-settings :is(p, label, legend) {
+  font-size: 16px;
+}
+.account-settings small,
+.account-settings label small {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.account-menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.account-group,
+.account-modes {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.account-menu .account-group h3 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--accent);
+}
+.account-heading strong,
+.account-menu form input {
+  font-size: 18px;
+}
+.account-menu small {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.account-group > small {
+  margin: 4px 0 12px;
+}
+.account-group:has(> button[data-panel]) {
+  padding-bottom: 4px;
+}
+.account-group button[data-panel] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+  min-height: 64px;
+  text-align: left;
+  white-space: normal;
+  font-size: 16px;
+  line-height: 1.35;
+  background: transparent;
+  padding: 10px 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+}
+.account-group button[data-panel] + button[data-panel] {
+  border-top: 1px solid var(--border);
+}
+.account-group button[data-panel]:hover {
+  background: var(--accent-soft);
+}
+.account-group button[data-panel] span:first-child {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: break-word;
+  font-weight: 600;
+}
+.account-group button[data-panel] small {
+  margin-top: 4px;
+}
+.account-group button[data-panel] span[aria-hidden] {
+  color: var(--accent);
+  font-size: 22px;
+}
+.account-menu .account-archive {
+  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  padding-top: 4px;
+}
+.account-menu .account-archive button[data-panel] span[aria-hidden] {
+  color: var(--danger);
+}
+.account-modes {
+  padding: 8px 12px;
+}
+.account-modes legend {
+  font-weight: 600;
+  max-width: 100%;
+}
+.account-modes label,
+.account-panel .account-modes label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  font-weight: 400;
+  cursor: pointer;
+  margin: 0;
+}
+.account-modes input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex: none;
+  margin: 0;
+}
+.account-modes label + label {
+  border-top: 1px solid var(--border);
+}
+.account-settings details.form-section {
+  border-top: 1px solid var(--border);
+}
+.account-settings details.form-section > summary {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 4px;
+  font-size: 16px;
+}
+.account-settings details.form-section > summary:hover {
+  background: var(--accent-soft);
+}
+.account-settings details.form-section[open] {
+  padding-bottom: 14px;
+}
+.account-settings details.form-section[open] > summary {
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+.account-settings .account-buttons {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+@media (max-width: 540px) {
+  .dialog.account-settings {
+    padding: 16px;
+  }
+  .account-settings .account-buttons button {
+    width: 100%;
+  }
 }

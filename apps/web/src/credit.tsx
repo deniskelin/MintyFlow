@@ -295,6 +295,7 @@ export function Settings({
   );
   return (
     <Dialog
+      className="account-settings"
       title={review ? 'Проверка условий' : sections[section]}
       description={card.name}
       close={() => {
@@ -311,7 +312,7 @@ export function Settings({
             </p>
           )}
           <Impact preview={review.preview} previous={report} />
-          <div className="credit-pair">
+          <div className="account-buttons">
             <button className="secondary" disabled={busy} onClick={() => setReview(undefined)}>
               Вернуться к условиям
             </button>

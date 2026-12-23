@@ -1,3 +1,4 @@
+import { AccountGroup } from './account-group';
 import { offlineRuntimeSnapshot } from './offline';
 import { Activity, useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
@@ -6,7 +7,7 @@ import { DatePicker } from './date-picker';
 import { MoneyInput } from './money-input';
 import type { Account, AccountType } from './contracts';
 import type { Portfolio } from './workspace';
-import { RuleFields, ForecastFields } from './account-rules';
+import { CreditModeChoices, RuleFields, ForecastFields } from './account-rules';
 import { ProductFields, productLabels, productSummary, readProduct } from './account-product';
 import { CardMenu, sections, type Section } from './card-menu';
 import { Settings } from './credit';
@@ -156,7 +157,14 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
         <Settings card={account} {...{ date, item, report, reload, ...navigation }} section={section as Section} />
       );
     return (
-      <Dialog size="md" title={title} description={account.name} close={exit} initialFocus=".account-back">
+      <Dialog
+        className="account-settings"
+        size="md"
+        title={title}
+        description={account.name}
+        close={exit}
+        initialFocus=".account-back"
+      >
         <button className="plain account-back" type="button" onClick={back} disabled={busy}>
           ← Настройки счёта
         </button>
@@ -167,18 +175,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
             {section === 'rules' && (
               <>
                 <RuleFields type={selected} account={account} />
-                {base === 'CREDIT' && (
-                  <label>
-                    Что включать в свободные деньги
-                    <select name="creditMode" defaultValue={account.rule?.creditMode ?? 'OWN'}>
-                      {Object.entries(text.modes).map(([v, t]) => (
-                        <option key={v} value={v}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                {base === 'CREDIT' && <CreditModeChoices account={account} />}
                 <label>
                   С какой даты действуют правила
                   <DatePicker
@@ -245,97 +242,97 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
     <>
       {menu && (
         <Dialog
+          className="account-settings"
           size="md"
           title={text.editAccount}
           close={exit}
           initialFocus={section ? '[data-panel="' + section + '"]' : '.account-menu button'}
         >
           <div className="account-menu">
-            <div className="account-heading">
-              <h3>{name || account.name}</h3>
-              <strong>{rubles(account.balance)}</strong>
-            </div>
-            <small>{context} · Тип задан при создании</small>
-            <form onSubmit={save}>
-              <label>
-                Название счёта
-                <input
-                  name="name"
-                  readOnly={dirty}
-                  required
-                  maxLength={80}
-                  value={name}
-                  onChange={(e) => rename(e.target.value)}
-                />
-              </label>
-              {changed && (
+            <AccountGroup title="Основная информация">
+              <div className="account-heading">
+                <span>Остаток</span>
+                <strong>{rubles(account.balance)}</strong>
+              </div>
+              <small>{context} · Тип задан при создании</small>
+              <form onSubmit={save}>
+                <label>
+                  Название счёта
+                  <input
+                    name="name"
+                    readOnly={dirty}
+                    required
+                    maxLength={80}
+                    value={name}
+                    onChange={(e) => rename(e.target.value)}
+                  />
+                </label>
+                {changed && (
+                  <div className="account-buttons">
+                    <button className="secondary" type="button" onClick={() => rename(account.name)}>
+                      Отмена
+                    </button>
+                    <button disabled={busy || !name.trim() || dirty}>Сохранить</button>
+                  </div>
+                )}
+              </form>
+              {error && <p role="alert">{error}</p>}
+              {dirty && section && (
                 <div className="account-buttons">
-                  <button className="secondary" type="button" onClick={() => rename(account.name)}>
-                    Отмена
+                  <button type="button" className="secondary" onClick={cancel}>
+                    Отменить изменения
                   </button>
-                  <button disabled={busy || !name.trim() || dirty}>Сохранить</button>
+                  <button type="button" onClick={() => showMenu(false)}>
+                    Продолжить редактирование
+                  </button>
                 </div>
               )}
-            </form>
-            {error && <p role="alert">{error}</p>}
-            {dirty && section && (
-              <div className="account-buttons">
-                <button type="button" className="secondary" onClick={cancel}>
-                  Отменить изменения
-                </button>
-                <button type="button" onClick={() => showMenu(false)}>
-                  Продолжить редактирование
-                </button>
-              </div>
-            )}
-            <h3>Учёт</h3>
-            {action(
-              'rules',
-              text.rules,
-              (Object.keys(ru.flags) as (keyof typeof ru.flags)[])
-                .filter((k) => account.flags[k])
-                .map((k) => ru.flags[k])
-                .join(' · ') || text.excluded,
-            )}
-            {action(
-              'forecast',
-              'Прогнозирование',
-              [
-                account.overdueIncome ? 'Просроченные доходы' : '',
-                account.overdueExpense ? 'Просроченные расходы' : '',
-                account.forbidNegative ? 'Запрет минуса' : '',
-              ]
-                .filter(Boolean)
-                .join(' · ') || 'Просроченные операции исключены',
-            )}
-            {base === 'CREDIT' && (
-              <>
-                <h3>Условия кредитной карты</h3>
-                {!account.credit && <small>Условия не настроены · Срок не указан</small>}
-                <CardMenu card={account} select={go} />
-              </>
-            )}
-            {productLabels[base] && (
-              <>
-                <h3>Условия счёта</h3>
-                {action('product', productLabels[base], productSummary(account))}
-              </>
-            )}
-            {loan &&
-              action(
-                'loan',
-                base === 'LOAN' ? 'Условия кредита' : 'Возврат займа',
-                base === 'LOAN' ? 'График, ставка и досрочное погашение' : 'Срок и получение возврата',
+            </AccountGroup>
+            <AccountGroup title="Учёт">
+              {action(
+                'rules',
+                text.rules,
+                (Object.keys(ru.flags) as (keyof typeof ru.flags)[])
+                  .filter((k) => account.flags[k])
+                  .map((k) => ru.flags[k])
+                  .join(' · ') || text.excluded,
               )}
-            <h3>Управление</h3>
-            {report &&
-              action('statement', 'Внести данные выписки', 'Обновить долг, доступный кредит и сроки погашения')}
-            {action(
-              'balance',
-              'Исправить остаток на дату',
-              'Сверить сумму и внести корректировку без дохода или расхода',
+              {action(
+                'forecast',
+                'Прогнозирование',
+                [
+                  account.overdueIncome ? 'Просроченные доходы' : '',
+                  account.overdueExpense ? 'Просроченные расходы' : '',
+                  account.forbidNegative ? 'Запрет минуса' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'Просроченные операции исключены',
+              )}
+            </AccountGroup>
+            {base === 'CREDIT' && <CardMenu card={account} select={go} />}
+            {(productLabels[base] || loan) && (
+              <AccountGroup title="Условия счёта">
+                {productLabels[base] && action('product', productLabels[base], productSummary(account))}
+                {loan &&
+                  action(
+                    'loan',
+                    base === 'LOAN' ? 'Условия кредита' : 'Возврат займа',
+                    base === 'LOAN' ? 'График, ставка и досрочное погашение' : 'Срок и получение возврата',
+                  )}
+              </AccountGroup>
             )}
-            {action('archive', text.archiveAccount, 'Сохранить историю и исключить счёт из активных')}
+            <AccountGroup title="Управление">
+              {report &&
+                action('statement', 'Внести данные выписки', 'Обновить долг, доступный кредит и сроки погашения')}
+              {action(
+                'balance',
+                'Исправить остаток на дату',
+                'Сверить сумму и внести корректировку без дохода или расхода',
+              )}
+            </AccountGroup>
+            <div className="account-group account-archive">
+              {action('archive', text.archiveAccount, 'Сохранить историю и исключить счёт из активных')}
+            </div>
           </div>
         </Dialog>
       )}

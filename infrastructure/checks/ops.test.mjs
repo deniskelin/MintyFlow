@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { atLeastVersion, parseVersion } from './doctor.mjs';
+import { atLeastVersion, localPostgresStatus, parseVersion } from './doctor.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
 import { renderReleaseStatus } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
@@ -21,6 +21,30 @@ describe('ops helpers', () => {
     assert.equal(atLeastVersion('2.25.0', '2.24.4'), true);
     assert.equal(atLeastVersion('2.23.9', '2.24.4'), false);
     assert.equal(atLeastVersion('bad', '2.24.4'), false);
+  });
+
+  test('reports local PostgreSQL availability and Docker fallback', () => {
+    const missing = localPostgresStatus({
+      env: {},
+      platform: 'win32',
+      run: () => ({ ok: false, text: '' }),
+    });
+    assert.equal(missing.level, 'warn');
+    assert.match(missing.detail, /mise run e2e -- <аргументы>/);
+    assert.match(missing.detail, /PG_BIN/);
+
+    const seen = [];
+    const found = localPostgresStatus({
+      env: { PG_BIN: 'C:/pg/bin' },
+      platform: 'win32',
+      run: (command) => {
+        seen.push(command);
+        return { ok: true, text: 'initdb (PostgreSQL) 17.2' };
+      },
+    });
+    assert.equal(found.level, 'ok');
+    assert.match(found.detail, /PostgreSQL\) 17\.2/);
+    assert.equal(seen[0], resolve('C:/pg/bin', 'initdb.exe'));
   });
 
   test('builds worktree path only for a harness-prefixed branch', () => {

@@ -43,6 +43,10 @@ function freePort() {
   });
 }
 
+export function postgresBinaryMessage(name) {
+  return `Не найдена программа PostgreSQL «${name}». Установите PostgreSQL 17 и добавьте его bin в PATH или задайте PG_BIN. Без локальной PostgreSQL запускайте браузерные сценарии через Docker: mise run e2e -- <аргументы> (или mise run e2e-linux -- <аргументы>).`;
+}
+
 function pgBinary(name) {
   const executable = isWindows ? `${name}.exe` : name;
   const candidates = [];
@@ -52,9 +56,7 @@ function pgBinary(name) {
     const result = spawnSync(candidate, ['--version'], { encoding: 'utf8' });
     if (!result.error && result.status === 0) return candidate;
   }
-  fail(
-    `Не найдена программа PostgreSQL «${name}». Установите PostgreSQL 17 и добавьте его bin в PATH или задайте PG_BIN.`,
-  );
+  fail(postgresBinaryMessage(name));
 }
 
 function runChecked(label, command, commandArgs, options = {}) {
@@ -370,7 +372,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`Ошибка локальных тестов: ${error.message}`);
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`Ошибка локальных тестов: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

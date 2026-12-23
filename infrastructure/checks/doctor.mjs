@@ -55,6 +55,36 @@ function portOpen(port) {
   });
 }
 
+export function localPostgresStatus({ env = process.env, platform = process.platform, run = capture } = {}) {
+  const isWindows = platform === 'win32';
+  const find = (name) => {
+    const executable = isWindows ? `${name}.exe` : name;
+    const candidates = [];
+    if (env.PG_BIN) candidates.push(resolve(env.PG_BIN, executable));
+    candidates.push(executable);
+    for (const candidate of candidates) {
+      const result = run(candidate, ['--version']);
+      if (result.ok) return { command: candidate, version: result.text.split(/\r?\n/)[0] };
+    }
+    return null;
+  };
+  const initdb = find('initdb');
+  const pgCtl = find('pg_ctl');
+  if (initdb && pgCtl) {
+    return {
+      level: 'ok',
+      label: 'PostgreSQL для e2e-local',
+      detail: `${initdb.version} (${initdb.command})`,
+    };
+  }
+  return {
+    level: 'warn',
+    label: 'PostgreSQL для e2e-local',
+    detail:
+      'initdb/pg_ctl не найдены; mise run api-test-local и e2e-local недоступны. Используйте Docker: mise run e2e -- <аргументы> (или mise run e2e-linux -- <аргументы>) либо установите PostgreSQL 17 и задайте PG_BIN',
+  };
+}
+
 export async function collectDiagnostics() {
   const checks = [];
   const add = (level, label, detail) => checks.push({ level, label, detail });
@@ -126,6 +156,9 @@ export async function collectDiagnostics() {
   const mise = capture('mise', ['--version']);
   if (mise.ok) add('ok', 'mise', mise.stdout);
   else add('warn', 'mise', 'команда недоступна; задачи запускаются напрямую');
+
+  const postgres = localPostgresStatus();
+  add(postgres.level, postgres.label, postgres.detail);
 
   if (docker.ok) {
     const proxy = capture('docker', ['info', '--format', '{{.HTTPProxy}}|{{.HTTPSProxy}}']);

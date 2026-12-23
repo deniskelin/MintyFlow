@@ -124,6 +124,7 @@ export type CreditPolicyBodyInput = z.infer<typeof creditPolicyBodySchema>;
 
 export const creditSaveInputSchema = creditPolicyObject
   .extend({
+    accountLimit: unsignedAmountInputSchema.optional(),
     revision: z.number(),
   })
   .superRefine(refineCreditPolicy);
@@ -186,3 +187,10 @@ export type CreditSpendPreview = z.infer<typeof creditSpendPreviewSchema>;
 export type CreditSpendResponse = z.infer<typeof creditSpendResponseSchema>;
 
 export { creditReportSchema, statementComparisonSchema, statementSchema, statementValuesSchema };
+
+const plannedTransfer = z.object({ due: dateSchema, amount: moneySchema, account: z.string() }).nullable();
+export const creditPreviewSchema = z.object({
+  report: creditReportSchema,
+  changes: z.array(z.object({ draw: z.boolean(), before: plannedTransfer, after: plannedTransfer })),
+});
+export type CreditPreview = z.infer<typeof creditPreviewSchema>;

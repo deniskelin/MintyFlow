@@ -104,7 +104,6 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Сохранить').click();
   const account = page.locator('button.account-row').filter({ hasText: 'Сверка' });
   await account.click();
-  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить остаток').click();
   await fill(page, 'actualBalance', '100000');
   await fill(page, 'comment', 'Выписка');
@@ -137,13 +136,11 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await expect(adjustment).toHaveCount(1);
   await goToSection(page, 'Счета');
   await account.click();
-  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить остаток').click();
   await fill(page, 'actualBalance', '0');
   await button(page, 'Внести корректировку').click();
   await expect(account.locator('strong')).toHaveText('0 ₽');
   await account.click();
-  await page.locator('dialog[open]').getByText('Действия', { exact: true }).click();
   await button(page, 'Архивировать счёт').click();
   await button(page, 'Подтвердить').click();
   await expect(account).toContainText('В архиве');

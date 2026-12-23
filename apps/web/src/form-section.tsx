@@ -6,14 +6,17 @@ import { ru } from './ru';
 export function FormSection({
   title = ru.formOptions,
   actions = false,
+  expanded = false,
   children,
 }: {
   title?: string;
   actions?: boolean;
+  expanded?: boolean;
   children: ReactNode;
 }) {
   return (
     <details
+      open={expanded}
       className={actions ? 'form-section entity-actions' : 'form-section'}
       onInvalidCapture={(event) => {
         event.currentTarget.open = true;

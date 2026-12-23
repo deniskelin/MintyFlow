@@ -110,7 +110,11 @@ async function saveCredit(tx: Tx, portfolioId: string, id: string, body: CreditS
   await validateDraws(tx, portfolioId, id, credit);
   const updated = await tx.account.update({
     where: { id },
-    data: { credit: CreditPolicyStore.encode(credit), creditRevision: { increment: 1 } },
+    data: {
+      ...(body.accountLimit !== undefined ? { limit: BigInt(body.accountLimit) } : {}),
+      credit: CreditPolicyStore.encode(credit),
+      creditRevision: { increment: 1 },
+    },
   });
   return calculate(tx, portfolioId, updated);
 }
@@ -258,6 +262,42 @@ export const CreditReport = {
   actualize: actualizeCredits,
   reports: creditReports,
   save: saveCredit,
+  async preview(tx: Tx, portfolioId: string, id: string, body: CreditSaveInput, userId: string) {
+    // One leg per transfer, keyed by the rule rather than transient row IDs.
+    async function transfers() {
+      const rows = await tx.operation.findMany({
+        where: {
+          portfolioId,
+          accountId: { not: id },
+          kind: { in: ['TRANSFER_IN', 'TRANSFER_OUT'] },
+          closed: false,
+          suspended: false,
+          cancelled: false,
+          purgeAt: null,
+          OR: [id + '/', id + ':draw/', id + ':recurring/'].map((startsWith) => ({ creditKey: { startsWith } })),
+        },
+        select: { creditKey: true, due: true, amount: true, account: { select: { name: true } } },
+        orderBy: { due: 'asc' },
+      });
+      return new Map(
+        rows.map((row) => [
+          row.creditKey!,
+          { due: row.due, amount: String(row.amount), account: row.account?.name ?? '' },
+        ]),
+      );
+    }
+    const before = await transfers();
+    const report = await saveCredit(tx, portfolioId, id, body, userId);
+    const after = await transfers();
+    const changes = [...new Set([...before.keys(), ...after.keys()])]
+      .filter((key) => !isDeepStrictEqual(before.get(key), after.get(key)))
+      .map((key) => ({
+        draw: !key.startsWith(id + '/'),
+        before: before.get(key) ?? null,
+        after: after.get(key) ?? null,
+      }));
+    return { report, changes };
+  },
   reconcile: reconcileStatement,
   checkDraw,
 };

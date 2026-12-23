@@ -1020,15 +1020,17 @@ export function CreditCards(props: Props) {
                     {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
                     {rubles(card.limit)}
                   </small>
-                  <details className="terms-summary">
-                    <summary>Условия карты</summary>
-                    <CardMenu card={card} />
-                    {editable && (
-                      <button className="secondary" onClick={() => select(card.id)}>
-                        Изменить условия
-                      </button>
-                    )}
-                  </details>
+                  {card.credit && (
+                    <details className="terms-summary">
+                      <summary>Условия карты</summary>
+                      <CardMenu card={card} />
+                      {editable && (
+                        <button className="secondary" onClick={() => select(card.id)}>
+                          Изменить условия
+                        </button>
+                      )}
+                    </details>
+                  )}
                   {editable && <CardTemplates card={card} portfolioId={item.id} reload={reload} />}
                   {report && (
                     <CardObligations

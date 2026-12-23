@@ -294,6 +294,7 @@ test('opens terms from the account and previews changes without committing them'
   await page.goto('/');
   await goToSection(page, 'Счета');
   const row = page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' });
+  await expect(page.locator('.terms-summary')).toHaveCount(0);
   await row.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Условия кредитной карты')).toBeVisible();
@@ -314,6 +315,8 @@ test('opens terms from the account and previews changes without committing them'
   await button(page, 'Применить').click();
   await expect(dialog).toHaveCount(0);
   expect((await saved()).limit).toBe('55000000');
+  await page.locator('.terms-summary summary').click();
+  await expect(page.locator('.terms-summary')).toContainText('Цикл 30 дн. + 20 дн.');
   await row.click();
   await expect(dialog).toContainText('Цикл 30 дн. + 20 дн.');
 });

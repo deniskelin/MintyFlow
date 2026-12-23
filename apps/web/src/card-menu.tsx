@@ -55,7 +55,6 @@ export function CardMenu({ card, select }: { card: Account; select?: (key: Secti
   };
   return (
     <div className="card-menu">
-      {!select && !t && <p>Условия ещё не настроены</p>}
       {(Object.keys(sections) as Section[]).map((key) => {
         const info = (
           <span>

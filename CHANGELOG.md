@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.6.0](https://github.com/deniskelin/MintyFlow/compare/v2.5.5...v2.6.0) (2026-12-23)
+
+
+### Features
+
+* **accounts:** единые настройки и условия счетов, безопасная сверка долга ([#332](https://github.com/deniskelin/MintyFlow/issues/332)) ([6e859cb](https://github.com/deniskelin/MintyFlow/commit/6e859cb684b94aa8eb17b7468c947a761c70fa24))
+* **accounts:** объединить настройки счёта и условия карты с предпросмотром платежей ([#329](https://github.com/deniskelin/MintyFlow/issues/329)) ([12488e8](https://github.com/deniskelin/MintyFlow/commit/12488e856e40b18582c5a739ff210c25338d9d86))
+
+
+### Bug Fixes
+
+* **accounts:** открывать все настройки счёта в центральном окне ([#331](https://github.com/deniskelin/MintyFlow/issues/331)) ([886ea03](https://github.com/deniskelin/MintyFlow/commit/886ea03339ae9ff0a7cfcb571e87ed7863f900d6))
+* **tooling:** улучшить навигацию UX-аудита, e2e-local и очистку worktree ([#333](https://github.com/deniskelin/MintyFlow/issues/333)) ([09839e2](https://github.com/deniskelin/MintyFlow/commit/09839e2cff01266dca454f701dfa6a43b4e2e8a6))
+
 ## [2.5.5](https://github.com/deniskelin/MintyFlow/compare/v2.5.4...v2.5.5) (2026-12-22)
 
 

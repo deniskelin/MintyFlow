@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.0](https://github.com/deniskelin/MintyFlow/compare/v2.6.0...v2.7.0) (2026-12-23)
+
+
+### Features
+
+* **accounts:** наглядные блоки, крупный текст и кнопки в настройках счетов ([#334](https://github.com/deniskelin/MintyFlow/issues/334)) ([e67b25d](https://github.com/deniskelin/MintyFlow/commit/e67b25d7bd825b3b02437e4753fc577a1e6585a5))
+
 ## [2.6.0](https://github.com/deniskelin/MintyFlow/compare/v2.5.5...v2.6.0) (2026-12-23)
 
 

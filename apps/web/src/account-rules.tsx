@@ -79,3 +79,18 @@ export function ForecastFields({ account }: { account?: Account }) {
     </>
   );
 }
+
+export function CreditModeChoices({ account }: { account?: Account }) {
+  const mode = account?.rule?.creditMode ?? 'OWN';
+  return (
+    <fieldset className="account-modes">
+      <legend>Что включать в свободные деньги</legend>
+      {Object.entries(accountsRu.modes).map(([v, t]) => (
+        <label key={v}>
+          <input type="radio" name="creditMode" value={v} defaultChecked={mode === v} />
+          {t}
+        </label>
+      ))}
+    </fieldset>
+  );
+}

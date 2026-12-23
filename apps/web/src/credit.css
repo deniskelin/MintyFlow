@@ -135,7 +135,6 @@
   }
 }
 
-.account-menu,
 .card-menu,
 .card-menu span,
 .card-modes span,
@@ -145,40 +144,23 @@
   min-width: 0;
   overflow-wrap: break-word;
 }
-.account-menu h3,
 .card-menu h3 {
   margin: 18px 0 4px;
   font-size: 15px;
   color: var(--accent);
 }
-.account-menu h2,
-.account-menu p,
 .card-impact p {
   margin: 0;
 }
-.account-menu button.plain,
 .terms-summary .card-menu > div {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   padding: 12px 4px;
-  text-align: left;
   border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  white-space: normal;
 }
-.terms-summary .card-menu > div {
-  display: block;
-}
-.account-menu button.plain span:first-child,
 .card-modes label span {
   display: grid;
   gap: 4px;
   text-align: left;
 }
-.account-menu small,
 .card-modes small,
 .card-menu small {
   font-weight: 400;
@@ -214,16 +196,11 @@
   display: none;
 }
 
-.account-menu button.plain span:first-child,
 .terms-summary .card-menu span {
   color: var(--text);
   font-weight: 600;
 }
-.account-menu button.plain span:first-child small,
 .terms-summary .card-menu small {
   color: var(--text-muted);
   font-weight: 400;
-}
-.account-menu button.plain:hover {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }

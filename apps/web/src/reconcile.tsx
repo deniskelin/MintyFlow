@@ -86,6 +86,7 @@ export function Reconcile({ item, account, date, close, reload, back, exit, canc
   }
   return (
     <Dialog
+      className="account-settings"
       title="Исправить остаток на дату"
       description={account.name}
       initialFocus=".account-back"
@@ -235,6 +236,7 @@ export function ArchiveAccount({ item, account, date, close, reload, back, exit,
   );
   return (
     <Dialog
+      className="account-settings"
       title={restore ? accountsRu.restoreAccount : accountsRu.archiveAccount}
       description={account.name + ' · ' + rubles(account.balance)}
       initialFocus=".account-back"

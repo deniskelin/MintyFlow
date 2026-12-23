@@ -9,7 +9,7 @@ import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
-import { RuleFields, ForecastFields } from './account-rules';
+import { CreditModeChoices, RuleFields, ForecastFields } from './account-rules';
 import { formValues } from './api';
 import { DatePicker } from './date-picker';
 import { Icon } from './ui';
@@ -265,18 +265,7 @@ export function EditorForm({
           </label>
           <FormSection title={accountsRu.rules}>
             <RuleFields key={typeId} type={copy ?? selected} inherit={isAccount} />{' '}
-            {isAccount && selected.base === 'CREDIT' && (
-              <label>
-                {accountsRu.creditMode}
-                <select name="creditMode" defaultValue={'OWN'}>
-                  {Object.entries(accountsRu.modes).map(([key, title]) => (
-                    <option key={key} value={key}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            {isAccount && selected.base === 'CREDIT' && <CreditModeChoices />}
             {isAccount && <ForecastFields />}
           </FormSection>
         </div>

@@ -551,6 +551,7 @@ aside button[aria-pressed='true'] {
   grid-template-columns: var(--shell-sidebar) minmax(0, 1fr);
   grid-template-rows: auto;
   align-items: start;
+  align-content: start;
   gap: 0;
   width: 100%;
   max-width: none;

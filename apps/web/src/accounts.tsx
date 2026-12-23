@@ -151,7 +151,7 @@ export function EditorForm({
     const report = item.credits.find((r) => r.id === account.id);
     if (!section)
       return (
-        <Dialog close={close} size="md" mobile="sheet" initialFocus=".account-menu button">
+        <Dialog close={close} size="md" initialFocus=".account-menu button">
           <div className="account-menu">
             <h2>{account.name}</h2>
             <p>
@@ -239,6 +239,7 @@ export function EditorForm({
   }
   return (
     <Dialog
+      size={account ? 'md' : 'sm'}
       close={() => {
         if (!busy) close();
       }}

@@ -298,7 +298,6 @@ export function Settings({
       }}
       initialFocus=".credit-form > details[open] > summary"
       size="md"
-      mobile="sheet"
     >
       {review && (
         <div>
@@ -319,12 +318,7 @@ export function Settings({
         </div>
       )}
       <div hidden={!!review} inert={!!review}>
-        <form
-          onChange={() => update((n) => n + 1)}
-          ref={form}
-          className="operation-form credit-form"
-          onSubmit={submit}
-        >
+        <form onChange={() => update((n) => n + 1)} ref={form} className="credit-form" onSubmit={submit}>
           <button
             type="button"
             className="plain"

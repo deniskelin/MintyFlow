@@ -218,8 +218,8 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
         </details>
       )}
       {open && (
-        <Dialog close={close}>
-          <form className="operation-form credit-form" onSubmit={submit}>
+        <Dialog size="md" close={close}>
+          <form className="credit-form" onSubmit={submit}>
             <h2>{accountsRu.bankTitle}</h2>
             <strong>
               {card.name} · {label(today())}

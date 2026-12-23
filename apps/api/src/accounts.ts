@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   HttpCode,
@@ -101,6 +102,7 @@ export class AccountsController {
   ) {
     const { tx, portfolioId } = ctx;
     if (body.introLoan && (id || body.introRevision === undefined)) throw new BadRequestException();
+    if (body.edit && (!id || body.renameOnly)) throw new BadRequestException();
     const name = nameOf(body);
     const creditMode: CreditMode = body.creditMode ?? 'OWN';
     if (!Object.values(CreditMode).includes(creditMode)) throw new BadRequestException();
@@ -118,14 +120,44 @@ export class AccountsController {
     };
     if (id) {
       const since = dateOnly(body.since ?? '');
-      const account = await tx.account.findFirst({ where: { id, archivedOn: null, type: { portfolioId } } });
+      const account = await tx.account.findFirst({
+        where: { id, archivedOn: null, type: { portfolioId } },
+        include: { type: { select: { base: true } } },
+      });
       if (!account) throw new NotFoundException();
       if (since < account.opening) throw new BadRequestException();
+      const edit = body.edit;
+      if (edit?.section === 'limit') {
+        if (account.type.base !== 'CREDIT') throw new BadRequestException();
+        if (account.credit !== null || account.creditRevision !== edit.revision) throw new ConflictException();
+        await tx.account.update({
+          where: { id },
+          data: { limit: BigInt(edit.value), creditRevision: { increment: 1 } },
+        });
+        return;
+      }
+      if (edit?.section === 'product') {
+        const terms = edit.value;
+        if (
+          terms &&
+          (terms.base !== account.type.base ||
+            (terms.base === 'DEPOSIT' && terms.maturity <= account.opening) ||
+            (terms.base === 'BROKERAGE' && terms.asOf < account.opening))
+        )
+          throw new BadRequestException();
+        await tx.account.update({ where: { id }, data: { productTerms: terms ?? Prisma.DbNull } });
+        return;
+      }
+      if (edit?.section === 'forecast') {
+        const { overdueIncome, overdueExpense, forbidNegative } = edit;
+        await tx.account.update({ where: { id }, data: { overdueIncome, overdueExpense, forbidNegative } });
+        return;
+      }
       if (body.renameOnly) {
         await tx.account.update({ where: { id }, data: { name } });
         return;
       }
-      await tx.account.update({ where: { id }, data: config });
+      if (edit?.section !== 'rules') await tx.account.update({ where: { id }, data: config });
       await tx.accountRule.upsert({
         where: { accountId_since: { accountId: id, since } },
         create: { accountId: id, since, ...rule },

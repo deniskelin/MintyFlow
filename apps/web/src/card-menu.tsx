@@ -66,7 +66,7 @@ export function CardMenu({ card, select }: { card: Account; select?: (key: Secti
           <div key={key}>
             {key === 'planning' && <h3>Планирование</h3>}
             {select ? (
-              <button className="plain" type="button" onClick={() => select(key)}>
+              <button data-panel={key} className="plain" type="button" onClick={() => select(key)}>
                 {info}
                 <span aria-hidden="true">›</span>
               </button>

@@ -272,6 +272,7 @@ model TypeRule {
 }
 
 model Account {
+  productTerms Json?
   loanPlan LoanPlan?
   credit Json?
   creditRevision Int @default(0)

@@ -278,6 +278,7 @@ function offlineAccount(account: OfflineAccount) {
     forbidNegative: account.forbidNegative,
     archivedOn: account.archivedOn,
     rules: account.rules.map(offlineRule),
+    productTerms: account.productTerms,
     credit: account.credit,
     creditRevision: account.creditRevision,
     statements: account.statements,

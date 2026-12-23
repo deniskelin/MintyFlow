@@ -1,0 +1,85 @@
+.account-heading,
+.account-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.account-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+}
+.account-menu form label,
+.account-panel label {
+  margin: 0;
+}
+.account-menu form,
+.account-panel,
+.account-rules,
+.account-rules > div {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.account-panel {
+  margin-top: 14px;
+}
+.account-rules > div {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  gap: 5px;
+}
+.account-rules small,
+.account-panel small {
+  display: block;
+  color: var(--text-muted);
+  line-height: 1.45;
+  font-weight: 400;
+}
+.account-rules label small {
+  margin: 5px 0;
+}
+.account-rules small[role='status'] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.account-panel .toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+.account-panel .toggle input {
+  width: 20px;
+  min-height: 20px;
+  flex: none;
+  margin: 0;
+}
+.account-buttons {
+  margin: 16px 0 0;
+}
+.account-buttons button {
+  margin: 0;
+}
+.account-panel select,
+.account-rules select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.account-back {
+  margin: 0;
+  text-align: left;
+}
+.account-menu form input {
+  margin-top: 5px;
+}
+.account-menu button[data-panel='archive'] span:first-child {
+  color: var(--danger);
+}
+
+.account-panel [hidden] {
+  display: none;
+}

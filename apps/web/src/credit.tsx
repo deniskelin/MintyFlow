@@ -83,10 +83,13 @@ export function Settings({
   reload,
   section,
   back,
-}: CardProps & { section: Section; back: () => void }) {
+  exit,
+  cancel,
+  touch,
+}: CardProps & { section: Section; cancel: () => void; touch: () => void; back: () => void; exit: () => void }) {
   const t = card.credit;
   const [mode, set] = useState(t?.mode ?? 'MANUAL'),
-    [planning, plan] = useState(t?.planning ?? (section === 'limit' ? 'ONLY' : 'AUTO')),
+    [planning, plan] = useState(t?.planning ?? 'ONLY'),
     [strategy, choose] = useState(t?.strategy ?? 'GRACE');
   const independent = t?.interestLimit === 'LINKED' ? undefined : t?.interestLimit;
   const [interestMode, chooseLimit] = useState(
@@ -95,16 +98,18 @@ export function Settings({
   const [feePeriod, chooseFeePeriod] = useState(t?.period ?? 'MONTH');
   const [interestPeriod, chooseInterestPeriod] = useState(independent?.period ?? 'MONTH');
   const [recurring, setRecurring] = useState(!!t?.recurringDraw);
-  const [manual, edit] = useState<
+  function edit(next: typeof manual) {
+    touch();
+    setManual(next);
+  }
+  const [manual, setManual] = useState<
     { due: string; amount: string; minimum?: string | undefined; asOf?: string | undefined }[]
   >(
-    (t?.manual ?? (mode === 'MANUAL' && debt(card) > 0n ? [{ amount: String(debt(card)), due: today() }] : [])).map(
-      (b) => ({
-        ...b,
-        amount: rubles(b.amount, false),
-        ...(b.minimum === undefined ? {} : { minimum: rubles(b.minimum, false) }),
-      }),
-    ),
+    (t?.manual ?? []).map((b) => ({
+      ...b,
+      amount: rubles(b.amount, false),
+      ...(b.minimum === undefined ? {} : { minimum: rubles(b.minimum, false) }),
+    })),
   );
   const [error, fail] = useState(''),
     [busy, wait] = useState(false);
@@ -197,7 +202,7 @@ export function Settings({
         alerts: f.getAll('alerts'),
         reminders: (v.reminders ?? '').split(',').filter(Boolean).map(Number),
         graceDays: (v.graceDays ?? '').split(',').filter(Boolean).map(Number),
-        accountLimit: kopecks(v.accountLimit ?? ''),
+        accountLimit: kopecks(v.accountLimit ?? rubles(card.limit, false)),
         revision: card.creditRevision,
         manual: manual
           .filter((b) => b.due)
@@ -290,11 +295,10 @@ export function Settings({
   );
   return (
     <Dialog
+      title={review ? 'Проверка условий' : sections[section]}
+      description={card.name}
       close={() => {
-        if (!busy) {
-          if (review) setReview(undefined);
-          else close();
-        }
+        if (!busy) exit();
       }}
       initialFocus=".credit-form > details[open] > summary"
       size="md"
@@ -319,28 +323,24 @@ export function Settings({
       )}
       <div hidden={!!review} inert={!!review}>
         <form onChange={() => update((n) => n + 1)} ref={form} className="credit-form" onSubmit={submit}>
-          <button
-            type="button"
-            className="plain"
-            onClick={() => {
-              if (!revision || window.confirm('Выйти без сохранения изменений?')) back();
-            }}
-          >
+          <button type="button" className="plain" onClick={back} disabled={busy}>
             ← Настройки счёта
           </button>
-          <h2>{card.name}</h2>
-          <FormSection title={sections.limit} expanded={section === 'limit'}>
-            <Money name="accountLimit" title="Кредитный лимит, ₽" value={card.limit} />
-            <small>
-              Укажите общую сумму, которую одобрил банк. Изменение лимита влияет на доступный кредит и плановые
-              снятия. Долг останется прежним.
-            </small>
-          </FormSection>
+          {t && (
+            <FormSection title={sections.limit} expanded={section === 'limit'}>
+              <Money name="accountLimit" title="Кредитный лимит, ₽" value={card.limit} />
+              <small>
+                Укажите общую сумму, которую одобрил банк. Изменение лимита влияет на доступный кредит и плановые
+                снятия. Долг останется прежним.
+              </small>
+            </FormSection>
+          )}
           <FormSection title={sections.grace} expanded={section === 'grace'}>
             <label>
               {'С какой даты учитывать условия'}
               <DatePicker
                 name="start"
+                onChange={touch}
                 min={card.opening}
                 defaultValue={t?.start ?? card.opening}
                 required
@@ -351,24 +351,7 @@ export function Settings({
               <legend>Как банк определяет срок погашения?</legend>
               {(Object.keys(descriptions) as Policy['mode'][]).map((k) => (
                 <label key={k} className="credit-check">
-                  <input
-                    type="radio"
-                    name="mode"
-                    value={k}
-                    checked={mode === k}
-                    onChange={() => {
-                      if (
-                        !t &&
-                        mode === 'MANUAL' &&
-                        manual.length === 1 &&
-                        manual[0]?.due === today() &&
-                        manual[0].amount === rubles(String(debt(card)), false) &&
-                        !manual[0].minimum
-                      )
-                        edit([]);
-                      set(k);
-                    }}
-                  />
+                  <input type="radio" name="mode" value={k} checked={mode === k} onChange={() => set(k)} />
                   <span>
                     {k === 'MANUAL' ? 'По выписке банка' : accountsRu.creditModes[k]}
                     <small>{descriptions[k]}</small>
@@ -377,7 +360,10 @@ export function Settings({
               ))}
             </fieldset>
             {mode === 'MANUAL' ? (
-              manualRows
+              <>
+                {!manual.length && <p>Срок не указан. Добавьте платёж, если у вас есть выписка.</p>}
+                {manualRows}
+              </>
             ) : (
               <>
                 {mode === 'CYCLE' && (
@@ -507,7 +493,13 @@ export function Settings({
             </label>
             <label>
               {accountsRu.drawReset}
-              <DatePicker name="reset" defaultValue={t?.reset} clearable ariaLabel={accountsRu.drawReset} />
+              <DatePicker
+                name="reset"
+                onChange={touch}
+                defaultValue={t?.reset}
+                clearable
+                ariaLabel={accountsRu.drawReset}
+              />
             </label>
             <label>
               {'На какую сумму начисляется комиссия'}
@@ -577,6 +569,7 @@ export function Settings({
                   {'С какой даты учитывать условия'}
                   <DatePicker
                     name="interestStart"
+                    onChange={touch}
                     required
                     min={card.opening}
                     defaultValue={independent?.start ?? t?.start ?? card.opening}
@@ -607,6 +600,7 @@ export function Settings({
                   {accountsRu.drawReset}
                   <DatePicker
                     name="interestReset"
+                    onChange={touch}
                     defaultValue={independent?.reset}
                     clearable
                     ariaLabel={accountsRu.drawReset}
@@ -661,6 +655,7 @@ export function Settings({
               {accountsRu.paymentDue}
               <DatePicker
                 name="paymentDue"
+                onChange={touch}
                 defaultValue={t?.paymentDue}
                 clearable
                 ariaLabel={accountsRu.paymentDue}
@@ -726,7 +721,12 @@ export function Settings({
             <small>Выберите события и укажите, за сколько дней напоминать о них.</small> <AlertFields policy={t} />
           </FormSection>
           {error && <p role="alert">{error}</p>}
-          <button disabled={busy}>Проверить изменения</button>
+          <div className="account-buttons">
+            <button className="secondary" type="button" disabled={busy} onClick={cancel}>
+              Отмена
+            </button>
+            <button disabled={busy}>Проверить изменения</button>
+          </div>
         </form>
       </div>
     </Dialog>

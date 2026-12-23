@@ -140,8 +140,18 @@ export async function createPortfolio(api, { name = 'Семья', minimum = '0' 
   return apiPost(api, '/api/portfolios', { name, minimum: money(minimum) });
 }
 
+function appToday() {
+  // Веб-клиент и API по умолчанию используют часовой пояс пользователя Europe/Moscow.
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 export async function getPortfolios(api) {
-  return (await apiGet(api, '/api/portfolios')).portfolios;
+  return (await apiGet(api, `/api/portfolios?today=${appToday()}`)).portfolios;
 }
 
 export async function getPortfolio(api, id) {

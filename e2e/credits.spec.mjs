@@ -19,9 +19,11 @@ test('plans a credit card draw and reconciles the statement', async ({ page, por
   await button(page, 'Условия счёта').click();
   await expect(page.getByRole('dialog')).toContainText('Обязательный платёж и округление');
   await fillDate(page, 'start', '2027-01-01');
+  await button(page, 'Добавить срок').click();
   await fillDate(page, 'due0', '2027-01-11');
   await fill(page, 'bill0', '260000');
   await page.locator('.credit-form summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await page.locator('select[name=planning]').selectOption('AUTO');
   await page.locator('select[name=source]').selectOption({ label: 'Зарплатный' });
   await page.locator('.credit-form summary').filter({ hasText: 'Лимит снятий' }).click();
   await fill(page, 'cap', '40000');
@@ -300,13 +302,6 @@ test('opens terms from the account and previews changes without committing them'
   await expect(dialog.getByText('Условия кредитной карты')).toBeVisible();
   await dialog.getByRole('button', { name: /Кредитный лимит/ }).click();
   await fill(page, 'accountLimit', '550000');
-  await dialog.locator('summary').filter({ hasText: 'Льготный период' }).click();
-  await dialog.locator('input[name=mode][value=CYCLE]').check();
-  await fill(page, 'cycle', '30');
-  await fill(page, 'grace', '20');
-  await expect(dialog.locator('.card-example').first()).toContainText('19.01.2027');
-  await dialog.locator('summary').filter({ hasText: 'Погашение задолженности' }).click();
-  await page.locator('select[name=planning]').selectOption('ONLY');
   await button(page, 'Проверить изменения').click();
   await expect(dialog).toContainText('500 000 ₽ → 550 000 ₽');
   const saved = async () =>
@@ -315,6 +310,17 @@ test('opens terms from the account and previews changes without committing them'
   await button(page, 'Применить').click();
   await expect(dialog).toHaveCount(0);
   expect((await saved()).limit).toBe('55000000');
+  await row.click();
+  await dialog.getByRole('button', { name: /Льготный период/ }).click();
+  await dialog.locator('input[name=mode][value=CYCLE]').check();
+  await fill(page, 'cycle', '30');
+  await fill(page, 'grace', '20');
+  await expect(dialog.locator('.card-example').first()).toContainText('19.01.2027');
+  await dialog.locator('summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await page.locator('select[name=planning]').selectOption('ONLY');
+  await button(page, 'Проверить изменения').click();
+  await button(page, 'Применить').click();
+  await expect(dialog).toHaveCount(0);
   await page.locator('.terms-summary summary').click();
   await expect(page.locator('.terms-summary')).toContainText('Цикл 30 дн. + 20 дн.');
   await row.click();
@@ -330,7 +336,7 @@ test('account settings keep the same centered dialog across sections', async ({ 
     await page.setViewportSize({ width, height: 844 });
     await page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' }).click();
     const menu = await dialog.boundingBox();
-    for (const name of [/Кредитный лимит/, /Общая информация/, /Правила учёта/, /Льготный период/]) {
+    for (const name of [/Кредитный лимит/, /Прогнозирование/, /Правила учёта/, /Льготный период/]) {
       await dialog.getByRole('button', { name }).click();
       const box = await dialog.boundingBox();
       expect(box.x).toBe(menu.x);
@@ -340,4 +346,24 @@ test('account settings keep the same centered dialog across sections', async ({ 
     }
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
   }
+});
+
+test('changing only a limit never creates card terms or bills', async ({ page, user, portfolio }) => {
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Кредитный лимит/ })
+    .click();
+  await fill(page, 'accountLimit', '510000');
+  await button(page, 'Проверить изменения').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Срок не указан');
+  await button(page, 'Применить').click();
+  await expect(dialog).toHaveCount(0);
+  const saved = await getPortfolio(user.api, portfolio.id);
+  const id = portfolio.account('Кредитка 1').id;
+  expect(saved.accounts.find((a) => a.id === id)).toMatchObject({ limit: '51000000', credit: null });
+  expect(saved.credits.some((r) => r.id === id)).toBe(false);
 });

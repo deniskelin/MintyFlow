@@ -378,7 +378,27 @@ export const accountTypeSchema = z.object({
 });
 export type AccountType = z.infer<typeof accountTypeSchema>;
 
+const yieldFields = { annualBp: z.number().int().min(0).max(100000), compound: z.boolean() };
+export const productTermsSchema = z.discriminatedUnion('base', [
+  z.object({
+    base: z.literal('DEBIT'),
+    fee: unsignedAmountInputSchema,
+    period: z.enum(['MONTH', 'YEAR']),
+    waiver: z.string().max(300),
+  }),
+  z.object({ base: z.literal('SAVINGS'), ...yieldFields, method: z.enum(['DAILY', 'MINIMUM']) }),
+  z.object({ base: z.literal('DEPOSIT'), ...yieldFields, maturity: dateSchema, renew: z.boolean() }),
+  z.object({
+    base: z.literal('BROKERAGE'),
+    method: z.enum(['MARKET', 'COST']),
+    market: unsignedAmountInputSchema,
+    cost: unsignedAmountInputSchema,
+    asOf: dateSchema,
+  }),
+]);
+export type ProductTerms = z.infer<typeof productTermsSchema>;
 export const accountSchema = z.object({
+  productTerms: productTermsSchema.nullish(),
   id: idSchema,
   typeId: idSchema,
   name: z.string(),
@@ -645,6 +665,23 @@ export const typeFlagsInputSchema = z.object({
 export const accountRuleChoiceSchema = z.boolean().nullable().optional();
 export const accountInputSchema = z.object({
   renameOnly: z.boolean().optional(),
+  edit: z
+    .discriminatedUnion('section', [
+      z.object({
+        section: z.literal('limit'),
+        value: unsignedAmountInputSchema,
+        revision: z.number().int().nonnegative(),
+      }),
+      z.object({ section: z.literal('product'), value: productTermsSchema.nullable() }),
+      z.object({
+        section: z.literal('forecast'),
+        overdueIncome: z.boolean(),
+        overdueExpense: z.boolean(),
+        forbidNegative: z.boolean(),
+      }),
+      z.object({ section: z.literal('rules') }),
+    ])
+    .optional(),
   introLoan: z
     .object({
       sourceId: idSchema,

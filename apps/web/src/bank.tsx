@@ -117,7 +117,17 @@ function Differences({ previous, current, charged }: Comparison) {
     </div>
   );
 }
-export function Bank({ item, card, report, reload, compact }: Props & { compact?: boolean; reload: () => void }) {
+export function Bank({
+  item,
+  card,
+  report,
+  reload,
+  navigation,
+}: Props & {
+  navigation?: { touch: () => void; cancel: () => void; back: () => void; exit: () => void; close: () => void };
+  reload: () => void;
+}) {
+  const compact = !!navigation;
   const [open, show] = useState(false),
     [preview, set] = useState<Comparison>(),
     [busy, wait] = useState(false),
@@ -175,6 +185,7 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
         if ('previous' in response) set(response);
       } else {
         close();
+        navigation?.close();
         reload();
       }
     } catch (err) {
@@ -194,7 +205,7 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
             : text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual + accountsRu.interestHint}
         </small>
       </p>
-      {!item.archived && item.role !== 'VIEWER' && (
+      {!compact && !item.archived && item.role !== 'VIEWER' && (
         <button
           disabled={!!offlineRuntimeSnapshot()}
           title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
@@ -217,13 +228,23 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
           ))}
         </details>
       )}
-      {open && (
-        <Dialog size="md" close={close}>
+      {(open || navigation) && (
+        <Dialog
+          title={navigation ? 'Внести данные выписки' : accountsRu.bankTitle}
+          description={card.name + ' · ' + label(today())}
+          initialFocus=".account-back"
+          size="md"
+          close={() => {
+            if (!busy) (navigation?.exit ?? close)();
+          }}
+        >
           <form className="credit-form" onSubmit={submit}>
-            <h2>{accountsRu.bankTitle}</h2>
-            <strong>
-              {card.name} · {label(today())}
-            </strong>
+            {navigation && (
+              <button type="button" disabled={busy} className="plain account-back" onClick={navigation.back}>
+                ← Настройки счёта
+              </button>
+            )}
+
             <div hidden={!!preview}>
               {scalarKeys.map((k) => (
                 <label key={k}>
@@ -266,7 +287,10 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
                     type="button"
                     aria-label={accountsRu.deleteBill}
                     title={accountsRu.deleteBill}
-                    onClick={() => setBills(bills.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      navigation?.touch();
+                      setBills(bills.filter((_, j) => j !== i));
+                    }}
                   >
                     <Icon name="close" size={18} />
                   </button>
@@ -275,7 +299,10 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
               <button
                 type="button"
                 className="secondary"
-                onClick={() => setBills([...bills, { due: today(), grace: '0', minimum: '0' }])}
+                onClick={() => {
+                  navigation?.touch();
+                  setBills([...bills, { due: today(), grace: '0', minimum: '0' }]);
+                }}
               >
                 {accountsRu.addBill}
               </button>
@@ -294,7 +321,14 @@ export function Bank({ item, card, report, reload, compact }: Props & { compact?
               </>
             )}
             {error && <p role="alert">{error}</p>}
-            <button disabled={busy}>{preview ? accountsRu.bankApply : accountsRu.bankCompare}</button>
+            <div className="account-buttons">
+              {navigation && !preview && (
+                <button className="secondary" type="button" disabled={busy} onClick={navigation.cancel}>
+                  Отмена
+                </button>
+              )}
+              <button disabled={busy}>{preview ? accountsRu.bankApply : accountsRu.bankCompare}</button>
+            </div>
           </form>
         </Dialog>
       )}

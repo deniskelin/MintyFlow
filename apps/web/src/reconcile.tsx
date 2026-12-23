@@ -9,11 +9,30 @@ import type { Data, Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
 
 type Account = Portfolio['accounts'][number];
-type Props = { item: Portfolio; account: Account; date: string; close: () => void; reload: () => void };
-export function Reconcile({ item, account, date, close, reload }: Props) {
+type Props = {
+  back: () => void;
+  cancel: () => void;
+  touch: () => void;
+  exit: () => void;
+  item: Portfolio;
+  account: Account;
+  date: string;
+  close: () => void;
+  reload: () => void;
+};
+export function Reconcile({ item, account, date, close, reload, back, exit, cancel, touch }: Props) {
   const [day, changeDay] = useState(date);
   const [snapshot, update] = useState({ day: date, balance: account.balance });
   const [amount, enter] = useState('');
+  const signed = account.base === 'CREDIT' || account.base === 'LOAN';
+  const [debt, isDebt] = useState(BigInt(account.balance) <= 0n);
+  const [accepted, approve] = useState(false);
+  function actual() {
+    if (!signed) return kopecks(amount, true);
+    const value = BigInt(kopecks(amount));
+    return String(debt ? -value : value);
+  }
+
   const [error, report] = useState('');
   const [busy, working] = useState(false);
   const expected = day === snapshot.day ? snapshot.balance : null;
@@ -39,21 +58,22 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
   function difference() {
     if (expected === null || !amount) return null;
     try {
-      return BigInt(kopecks(amount, true)) - BigInt(expected);
+      return BigInt(actual()) - BigInt(expected);
     } catch {
       return null;
     }
   }
   const delta = difference();
+  const crossing = signed && delta !== null && expected !== null && BigInt(expected) * BigInt(actual()) < 0n;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!delta) return;
+    if (!delta || (crossing && !accepted)) return;
     working(true);
     try {
       const comment = new FormData(event.currentTarget).get('comment');
       await portfolioClient.reconcileAccount(item.id, account.id, {
         date: day,
-        balance: kopecks(amount, true),
+        balance: actual(),
         expected,
         comment,
       });
@@ -66,14 +86,19 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
   }
   return (
     <Dialog
+      title="Исправить остаток на дату"
+      description={account.name}
+      initialFocus=".account-back"
       size="md"
       close={() => {
-        if (!busy) close();
+        if (!busy) exit();
       }}
     >
       <form onSubmit={submit}>
-        <h2>{accountsRu.reconcile}</h2>
-        <p>{account.name}</p>
+        <button type="button" className="plain account-back" disabled={busy} onClick={back}>
+          ← Настройки счёта
+        </button>
+
         <label>
           {ru.opDate}
           <DatePicker
@@ -82,20 +107,49 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
             min={account.opening}
             value={day}
             onChange={(next) => {
+              touch();
               changeDay(next);
+              approve(false);
               report('');
             }}
             ariaLabel={ru.opDate}
           />
         </label>
+        {signed && (
+          <>
+            <label>
+              Что показывает банк?
+              <select
+                value={debt ? 'debt' : 'own'}
+                onChange={(e) => {
+                  isDebt(e.target.value === 'debt');
+                  approve(false);
+                }}
+              >
+                <option value="debt">Задолженность</option>
+                <option value="own">Собственные средства</option>
+              </select>
+            </label>
+            <small>Введите сумму без знака. Задолженность учитывается со знаком минус.</small>
+          </>
+        )}
         <label>
-          {accountsRu.bankBalance}
-          <MoneyInput name="actualBalance" required value={amount} onValueChange={enter} />
+          {signed ? (debt ? 'Сумма задолженности, ₽' : 'Собственные средства, ₽') : accountsRu.bankBalance}
+          <MoneyInput
+            name="actualBalance"
+            required
+            value={amount}
+            onValueChange={(v) => {
+              enter(v);
+              approve(false);
+            }}
+          />
         </label>
         <div className="plan-info">
           <p>
             {accountsRu.bookBalance} · {expected === null ? '—' : rubles(expected)}
           </p>
+          {delta !== null && <p>Новый баланс · {rubles(actual())}</p>}
           <strong>
             {ru.adjustment} · {delta === null ? '—' : (delta > 0n ? '+' : '') + rubles(String(delta))}
           </strong>
@@ -116,13 +170,24 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
             {error}
           </p>
         )}
-        <button disabled={busy || !delta}>{accountsRu.applyAdjustment}</button>
+        {crossing && (
+          <label className="toggle">
+            <input type="checkbox" checked={accepted} onChange={(e) => approve(e.target.checked)} />
+            Подтверждаю смену знака баланса
+          </label>
+        )}
+        <div className="account-buttons">
+          <button type="button" className="secondary" disabled={busy} onClick={cancel}>
+            Отмена
+          </button>
+          <button disabled={busy || !delta || (crossing && !accepted)}>{accountsRu.applyAdjustment}</button>
+        </div>
       </form>
     </Dialog>
   );
 }
 
-export function ArchiveAccount({ item, account, date, close, reload }: Props) {
+export function ArchiveAccount({ item, account, date, close, reload, back, exit, cancel }: Props) {
   const [error, report] = useState('');
   const [busy, working] = useState(false);
   const [choices, choose] = useState<Record<string, string>>({});
@@ -170,16 +235,21 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
   );
   return (
     <Dialog
+      title={restore ? accountsRu.restoreAccount : accountsRu.archiveAccount}
+      description={account.name + ' · ' + rubles(account.balance)}
+      initialFocus=".account-back"
       size="md"
       close={() => {
-        if (!busy) close();
+        if (!busy) exit();
       }}
     >
       <form onSubmit={submit}>
-        <h2>{restore ? accountsRu.restoreAccount : accountsRu.archiveAccount}</h2>
-        <p>
-          {account.name} · {rubles(account.balance)}
-        </p>
+        {!restore && (
+          <button className="plain account-back" type="button" disabled={busy} onClick={back}>
+            ← Настройки счёта
+          </button>
+        )}
+
         {!restore && (
           <>
             <small>
@@ -229,7 +299,12 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
             {error}
           </p>
         )}
-        <button disabled={blocked || busy}>{ru.confirm}</button>
+        <div className="account-buttons">
+          <button type="button" className="secondary" disabled={busy} onClick={restore ? exit : cancel}>
+            Отмена
+          </button>
+          <button disabled={blocked || busy}>{ru.confirm}</button>
+        </div>
       </form>
     </Dialog>
   );

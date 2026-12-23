@@ -86,6 +86,7 @@ import {
 import {
   creditReportSchema,
   creditSaveInputSchema,
+  creditPreviewSchema,
   creditSpendInputSchema,
   creditSpendResponseSchema,
   creditStatementInputSchema,
@@ -378,6 +379,12 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     path: '/api/portfolios/:portfolioId/credit/:id',
     body: creditSaveInputSchema,
     response: creditReportSchema,
+  },
+  {
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/credit/:id/preview',
+    body: creditSaveInputSchema,
+    response: creditPreviewSchema,
   },
   {
     method: 'POST',

@@ -322,6 +322,11 @@ export function drawAllowances(
     ? { free, interestFree: usage.interest.after }
     : { free };
 }
+export function withdrawalFee(value: Kopeks, free: Kopeks, t: Pick<Limits, 'low' | 'high' | 'basis' | 'feeRate'>) {
+  if (value <= free) return ZERO;
+  const fee = max(kopeks(BigInt(t.low)), portion(t.basis === 'ALL' ? value : sub(value, free), t.feeRate));
+  return BigInt(t.high) ? min(kopeks(BigInt(t.high)), fee) : fee;
+}
 export function drawPlan(
   t: Limits,
   d: Draw,
@@ -347,9 +352,7 @@ export function drawPlan(
           : ZERO;
   const available = max(ZERO, p.available);
   function commission(value: Kopeks) {
-    if (!d.applyFee || value <= p.free) return ZERO;
-    const fee = max(kopeks(BigInt(t.low)), portion(t.basis === 'ALL' ? value : sub(value, p.free), t.feeRate));
-    return BigInt(t.high) ? min(kopeks(BigInt(t.high)), fee) : fee;
+    return d.applyFee ? withdrawalFee(value, p.free, t) : ZERO;
   }
   function requested() {
     switch (d.kind) {

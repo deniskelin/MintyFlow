@@ -117,7 +117,7 @@ function Differences({ previous, current, charged }: Comparison) {
     </div>
   );
 }
-export function Bank({ item, card, report, reload }: Props & { reload: () => void }) {
+export function Bank({ item, card, report, reload, compact }: Props & { compact?: boolean; reload: () => void }) {
   const [open, show] = useState(false),
     [preview, set] = useState<Comparison>(),
     [busy, wait] = useState(false),
@@ -185,7 +185,7 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
   }
   return (
     <>
-      <p>
+      <p hidden={compact}>
         {text.interestEstimate} · {rubles(report.interest)}
         <br />
         <small>
@@ -204,7 +204,7 @@ export function Bank({ item, card, report, reload }: Props & { reload: () => voi
           {accountsRu.bankTitle}
         </button>
       )}
-      {card.statements.length > 0 && (
+      {!compact && card.statements.length > 0 && (
         <details>
           <summary>
             {accountsRu.bankHistory} ({card.statements.length})

@@ -1,7 +1,7 @@
 import { Body, Controller, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import type { CreditSaveInput, CreditSpendInput, CreditStatementInput } from '@mintyflow/contracts';
 import { AuthGuard } from '../access.js';
-import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from '../portfolio-request.js';
+import { PortfolioRollback, Portfolio, PortfolioWrite, type WritePortfolioRequest } from '../portfolio-request.js';
 import { CreditReport } from './report.js';
 import { spendCredit } from './spend.js';
 
@@ -26,6 +26,16 @@ export class CreditController {
     @Body() body: CreditSpendInput,
   ) {
     return spendCredit(ctx.tx, ctx.portfolioId, id, body, ctx.userId);
+  }
+
+  @Post(':id/preview')
+  @PortfolioWrite()
+  async preview(
+    @Portfolio() ctx: WritePortfolioRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CreditSaveInput,
+  ) {
+    throw new PortfolioRollback(await CreditReport.preview(ctx.tx, ctx.portfolioId, id, body, ctx.userId));
   }
 
   @Post(':id')

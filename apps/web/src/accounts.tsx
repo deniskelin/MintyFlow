@@ -1,3 +1,6 @@
+import { CardMenu, type Section } from './card-menu';
+import { Settings } from './credit';
+import { Bank } from './bank';
 import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -106,10 +109,19 @@ type Props = {
   open?: boolean | undefined;
   onToggle?: (() => void) | undefined;
 };
-function EditorForm({ item, all, date, reload, editor, close }: Props & { editor: Editor; close: () => void }) {
+export function EditorForm({
+  item,
+  all,
+  date,
+  reload,
+  editor,
+  close,
+  initial,
+}: Props & { initial?: Section; editor: Editor; close: () => void }) {
   const account = editor.kind === 'account' ? editor.existing : undefined;
   const type = editor.kind === 'type' ? editor.existing : undefined;
   const isAccount = editor.kind === 'account';
+  const [section, go] = useState<Section | 'general' | 'rules' | undefined>(initial);
   const [copy, setCopy] = useState<AccountType>();
   const [action, choose] = useState<'balance' | 'archive'>();
   const [typeId, setType] = useState(
@@ -135,6 +147,63 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
   if (account && (account.archivedOn || action === 'archive'))
     return <ArchiveAccount {...{ account, date, item, close, reload }} />;
   if (account && action === 'balance') return <Reconcile {...{ account, date: start, item, close, reload }} />;
+  if (account) {
+    const report = item.credits.find((r) => r.id === account.id);
+    if (!section)
+      return (
+        <Dialog close={close} size="md" mobile="sheet" initialFocus=".account-menu button">
+          <div className="account-menu">
+            <h2>{account.name}</h2>
+            <p>
+              {label(selected)}
+              {selected.base === 'CREDIT' && ' · Лимит ' + rubles(account.limit)}
+            </p>
+            <h3>Основное</h3>
+            <button className="plain" onClick={() => go('general')}>
+              <span>
+                Общая информация<small>Название и тип счёта</small>
+              </span>
+              ›
+            </button>
+            <button className="plain" onClick={() => go('rules')}>
+              <span>
+                {accountsRu.rules}
+                <small>
+                  {flags
+                    .filter((key) => account.flags[key])
+                    .map((key) => ru.flags[key])
+                    .join(' · ') || accountsRu.excluded}
+                </small>
+              </span>
+              ›
+            </button>
+            {selected.base === 'CREDIT' && (
+              <>
+                <h3>Условия кредитной карты</h3>
+                <CardMenu card={account} select={go} />
+              </>
+            )}
+            <h3>Управление</h3>
+            {report && (
+              <>
+                <small>Сверка обновит задолженность, доступный кредит и сроки по данным банка.</small>
+                <Bank card={account} item={item} report={report} reload={reload} compact />
+              </>
+            )}
+            <button className="secondary" onClick={() => choose('balance')}>
+              {accountsRu.reconcile}
+            </button>
+            <button className="plain" onClick={() => choose('archive')}>
+              {accountsRu.archiveAccount}
+            </button>
+          </div>
+        </Dialog>
+      );
+    if (section !== 'general' && section !== 'rules')
+      return (
+        <Settings {...{ card: account, item, date, report, reload, close, section }} back={() => go(undefined)} />
+      );
+  }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const values = formValues(new FormData(e.currentTarget));
@@ -158,7 +227,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
               : {}),
           }
         : { base: selected.base };
-      const input = { ...values, ...settings, ...rules };
+      const input = { ...values, ...settings, ...rules, ...(section === 'general' ? { renameOnly: true } : {}) };
       if (isAccount) await portfolioClient.saveAccount(item.id, editor.existing?.id, input);
       else await portfolioClient.saveAccountType(item.id, editor.existing?.id, input);
       close();
@@ -177,16 +246,15 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
       <form onSubmit={save}>
         <h2>{title}</h2>
         {account && (
-          <FormSection actions>
-            <div className="account-actions">
-              <button type="button" className="secondary" onClick={() => choose('balance')}>
-                {accountsRu.reconcile}
-              </button>
-              <button type="button" className="plain" onClick={() => choose('archive')}>
-                {accountsRu.archiveAccount}
-              </button>
-            </div>
-          </FormSection>
+          <>
+            <button type="button" className="plain" onClick={() => go(undefined)}>
+              ← {account.name}
+            </button>
+            <p>
+              {label(selected)}
+              {selected.base === 'CREDIT' && ' · Лимит ' + rubles(account.limit)}
+            </p>
+          </>
         )}
         {!isAccount && !type && sources.length > 0 && (
           <label>
@@ -209,111 +277,115 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
           </label>
         )}
         <div key={copy?.id}>
-          {!type && (
-            <label>
-              {isAccount ? accountsRu.accountName : accountsRu.typeName}
-              <input name="name" required maxLength={80} defaultValue={account?.name ?? copy?.name ?? ''} />
-            </label>
-          )}
-          {!editor.existing && (
-            <label>
-              {isAccount ? accountsRu.accountType : accountsRu.baseType}
-              <select name="typeId" value={typeId} onChange={(e) => setType(e.target.value)}>
-                {item.types
-                  .filter((t) => isAccount || !t.name)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {label(t)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          {!isAccount && !type && (
-            <div className="pin-row">
+          <div hidden={section === 'rules'}>
+            {!type && (
               <label>
-                {accountsRu.icon}
-                <input name="icon" maxLength={10} required defaultValue={copy?.icon ?? '●'} />
+                {isAccount ? accountsRu.accountName : accountsRu.typeName}
+                <input name="name" required maxLength={80} defaultValue={account?.name ?? copy?.name ?? ''} />
               </label>
+            )}
+            {!editor.existing && (
               <label>
-                {accountsRu.color}
-                <input name="color" type="color" defaultValue={copy?.color ?? '#059669'} />
-              </label>
-            </div>
-          )}
-          {isAccount && !account && (
-            <>
-              <label>
-                {ru.balance}
-                <MoneyInput name="balance" required defaultValue="0" />
-              </label>
-              {['CREDIT', 'LOAN'].includes(selected.base) && <small>{accountsRu.debtHint}</small>}
-              {selected.base === 'RECEIVABLE' && <small>{accountsRu.loanHint}</small>}
-              {selected.base === 'CREDIT' && (
-                <label>
-                  {accountsRu.limit}
-                  <MoneyInput name="limit" defaultValue="0" required />
-                </label>
-              )}
-            </>
-          )}
-          <label>
-            {isAccount && !account ? accountsRu.opening : accountsRu.since}
-            <DatePicker
-              required
-              name={isAccount && !account ? 'opening' : 'since'}
-              min={account?.opening}
-              defaultValue={start}
-              ariaLabel={isAccount && !account ? accountsRu.opening : accountsRu.since}
-            />
-          </label>
-          <FormSection title={accountsRu.rules}>
-            <fieldset className="flags" key={typeId}>
-              <legend>{accountsRu.rules}</legend>
-              {flags.map((flag) => (
-                <label key={flag}>
-                  {ru.flags[flag]}
-                  <select
-                    name={flag}
-                    defaultValue={
-                      isAccount
-                        ? String(account?.rule?.[flag] ?? 'inherit')
-                        : String((copy ?? selected).flags[flag])
-                    }
-                  >
-                    {isAccount && (
-                      <option value="inherit">
-                        {accountsRu.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
+                {isAccount ? accountsRu.accountType : accountsRu.baseType}
+                <select name="typeId" value={typeId} onChange={(e) => setType(e.target.value)}>
+                  {item.types
+                    .filter((t) => isAccount || !t.name)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {label(t)}
                       </option>
-                    )}
-                    {(selected.base !== 'RECEIVABLE' || flag !== 'free') && (
-                      <option value="true">{ru.enabled}</option>
-                    )}
-                    <option value="false">{ru.flagOff}</option>
-                  </select>
-                </label>
-              ))}
-            </fieldset>
-            {isAccount && selected.base === 'CREDIT' && (
-              <label>
-                {accountsRu.creditMode}
-                <select name="creditMode" defaultValue={account?.rule?.creditMode ?? 'OWN'}>
-                  {Object.entries(accountsRu.modes).map(([key, title]) => (
-                    <option key={key} value={key}>
-                      {title}
-                    </option>
-                  ))}
+                    ))}
                 </select>
               </label>
             )}
-            {isAccount &&
-              (['overdueIncome', 'overdueExpense', 'forbidNegative'] as const).map((key) => (
-                <label className="toggle" key={key}>
-                  <input name={key} type="checkbox" defaultChecked={account?.[key] ?? key === 'overdueExpense'} />
-                  {accountsRu[key]}
+            {!isAccount && !type && (
+              <div className="pin-row">
+                <label>
+                  {accountsRu.icon}
+                  <input name="icon" maxLength={10} required defaultValue={copy?.icon ?? '●'} />
                 </label>
-              ))}
-          </FormSection>
+                <label>
+                  {accountsRu.color}
+                  <input name="color" type="color" defaultValue={copy?.color ?? '#059669'} />
+                </label>
+              </div>
+            )}
+            {isAccount && !account && (
+              <>
+                <label>
+                  {ru.balance}
+                  <MoneyInput name="balance" required defaultValue="0" />
+                </label>
+                {['CREDIT', 'LOAN'].includes(selected.base) && <small>{accountsRu.debtHint}</small>}
+                {selected.base === 'RECEIVABLE' && <small>{accountsRu.loanHint}</small>}
+                {selected.base === 'CREDIT' && (
+                  <label>
+                    {accountsRu.limit}
+                    <MoneyInput name="limit" defaultValue="0" required />
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+          <div hidden={section === 'general'}>
+            <label>
+              {isAccount && !account ? accountsRu.opening : 'С какой даты действуют правила'}
+              <DatePicker
+                required
+                name={isAccount && !account ? 'opening' : 'since'}
+                min={account?.opening}
+                defaultValue={start}
+                ariaLabel={isAccount && !account ? accountsRu.opening : 'С какой даты действуют правила'}
+              />
+            </label>
+            <FormSection title={accountsRu.rules} expanded={section === 'rules'}>
+              <fieldset className="flags" key={typeId}>
+                <legend>{accountsRu.rules}</legend>
+                {flags.map((flag) => (
+                  <label key={flag}>
+                    {ru.flags[flag]}
+                    <select
+                      name={flag}
+                      defaultValue={
+                        isAccount
+                          ? String(account?.rule?.[flag] ?? 'inherit')
+                          : String((copy ?? selected).flags[flag])
+                      }
+                    >
+                      {isAccount && (
+                        <option value="inherit">
+                          {accountsRu.inherit} · {selected.flags[flag] ? ru.enabled : ru.flagOff}
+                        </option>
+                      )}
+                      {(selected.base !== 'RECEIVABLE' || flag !== 'free') && (
+                        <option value="true">{ru.enabled}</option>
+                      )}
+                      <option value="false">{ru.flagOff}</option>
+                    </select>
+                  </label>
+                ))}
+              </fieldset>
+              {isAccount && selected.base === 'CREDIT' && (
+                <label>
+                  {accountsRu.creditMode}
+                  <select name="creditMode" defaultValue={account?.rule?.creditMode ?? 'OWN'}>
+                    {Object.entries(accountsRu.modes).map(([key, title]) => (
+                      <option key={key} value={key}>
+                        {title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {isAccount &&
+                (['overdueIncome', 'overdueExpense', 'forbidNegative'] as const).map((key) => (
+                  <label className="toggle" key={key}>
+                    <input name={key} type="checkbox" defaultChecked={account?.[key] ?? key === 'overdueExpense'} />
+                    {accountsRu[key]}
+                  </label>
+                ))}
+            </FormSection>
+          </div>
         </div>
         {error && (
           <p role="alert" className="error">

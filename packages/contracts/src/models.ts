@@ -644,6 +644,7 @@ export const typeFlagsInputSchema = z.object({
 
 export const accountRuleChoiceSchema = z.boolean().nullable().optional();
 export const accountInputSchema = z.object({
+  renameOnly: z.boolean().optional(),
   introLoan: z
     .object({
       sourceId: idSchema,

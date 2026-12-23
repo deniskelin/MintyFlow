@@ -121,6 +121,10 @@ export class AccountsController {
       const account = await tx.account.findFirst({ where: { id, archivedOn: null, type: { portfolioId } } });
       if (!account) throw new NotFoundException();
       if (since < account.opening) throw new BadRequestException();
+      if (body.renameOnly) {
+        await tx.account.update({ where: { id }, data: { name } });
+        return;
+      }
       await tx.account.update({ where: { id }, data: config });
       await tx.accountRule.upsert({
         where: { accountId_since: { accountId: id, since } },

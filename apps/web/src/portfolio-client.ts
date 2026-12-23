@@ -15,6 +15,8 @@ import {
   acceptResponse,
   analyticsReportSchema,
   creditReportSchema,
+  creditPreviewSchema,
+  type CreditPreview,
   creditSpendResponseSchema,
   creditStatementResponseSchema,
   detailedProjectionDayListSchema,
@@ -403,6 +405,13 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         conflict: 'operation',
       }),
 
+    previewCredit: (portfolioId: string, cardId: string, input: object) =>
+      request<CreditPreview>({
+        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/preview',
+        body: input,
+        schema: creditPreviewSchema,
+        conflict: 'card',
+      }),
     saveCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditReport>({
         path: '/' + encode(portfolioId) + '/credit/' + encode(cardId),

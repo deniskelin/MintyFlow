@@ -1,3 +1,8 @@
+import { CardMenu, sections, type Section } from './card-menu';
+import { EditorForm } from './accounts';
+import { descriptions, examples, Impact } from './card-examples';
+import type { CreditPreview } from '@mintyflow/contracts';
+import { useEffect, useRef } from 'react';
 import { defaultDrawKind, hasInterestAllowance } from '@mintyflow/core';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
@@ -48,10 +53,40 @@ function Money({ name, title, value = '0' }: { name: string; title: string; valu
     </label>
   );
 }
-function Settings({ card, report, item, close, reload }: CardProps) {
+function OptionalAmount({
+  name,
+  title,
+  value,
+  enable,
+}: {
+  name: string;
+  title: string;
+  value: string;
+  enable: string;
+}) {
+  const [active, toggle] = useState(value !== '0');
+  return (
+    <>
+      <label className="credit-check">
+        <input type="checkbox" checked={active} onChange={(e) => toggle(e.target.checked)} />
+        {enable}
+      </label>
+      {active ? <Money name={name} title={title} value={value} /> : <input type="hidden" name={name} value="0" />}
+    </>
+  );
+}
+export function Settings({
+  card,
+  report,
+  item,
+  close,
+  reload,
+  section,
+  back,
+}: CardProps & { section: Section; back: () => void }) {
   const t = card.credit;
   const [mode, set] = useState(t?.mode ?? 'MANUAL'),
-    [planning, plan] = useState(t?.planning ?? 'AUTO'),
+    [planning, plan] = useState(t?.planning ?? (section === 'limit' ? 'ONLY' : 'AUTO')),
     [strategy, choose] = useState(t?.strategy ?? 'GRACE');
   const independent = t?.interestLimit === 'LINKED' ? undefined : t?.interestLimit;
   const [interestMode, chooseLimit] = useState(
@@ -63,11 +98,13 @@ function Settings({ card, report, item, close, reload }: CardProps) {
   const [manual, edit] = useState<
     { due: string; amount: string; minimum?: string | undefined; asOf?: string | undefined }[]
   >(
-    (t?.manual ?? (mode === 'MANUAL' ? [{ amount: String(debt(card)), due: today() }] : [])).map((b) => ({
-      ...b,
-      amount: rubles(b.amount, false),
-      ...(b.minimum === undefined ? {} : { minimum: rubles(b.minimum, false) }),
-    })),
+    (t?.manual ?? (mode === 'MANUAL' && debt(card) > 0n ? [{ amount: String(debt(card)), due: today() }] : [])).map(
+      (b) => ({
+        ...b,
+        amount: rubles(b.amount, false),
+        ...(b.minimum === undefined ? {} : { minimum: rubles(b.minimum, false) }),
+      }),
+    ),
   );
   const [error, fail] = useState(''),
     [busy, wait] = useState(false);
@@ -78,6 +115,38 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         (type) => type.id === a.typeId && !['CREDIT', 'LOAN', 'BROKERAGE', 'RECEIVABLE'].includes(type.base),
       ),
   );
+  const [revision, update] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  const [sample, show] = useState<ReturnType<typeof examples>>();
+  const [review, setReview] = useState<{ data: { accountLimit: string }; preview: CreditPreview }>();
+  useEffect(() => {
+    const el = form.current!;
+    function refresh() {
+      try {
+        show(examples(el, mode));
+      } catch {
+        show(undefined);
+      }
+    }
+    refresh();
+    const observer = new MutationObserver(refresh);
+    const start = el.querySelector('input[name=start]');
+    if (start) observer.observe(start, { attributes: true, attributeFilter: ['value'] });
+    return () => observer.disconnect();
+  }, [mode, planning, strategy, interestMode, feePeriod, interestPeriod, revision]);
+  async function apply() {
+    if (!review) return;
+    wait(true);
+    try {
+      await portfolioClient.saveCredit(item.id, card.id, review.data);
+      await Promise.resolve(reload());
+      close();
+    } catch (err) {
+      fail((err as Error).message);
+      setReview(undefined);
+      wait(false);
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget),
@@ -85,6 +154,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
     try {
       wait(true);
       fail('');
+      delete v.interestMode;
       const data = {
         ...t,
         ...v,
@@ -127,6 +197,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
         alerts: f.getAll('alerts'),
         reminders: (v.reminders ?? '').split(',').filter(Boolean).map(Number),
         graceDays: (v.graceDays ?? '').split(',').filter(Boolean).map(Number),
+        accountLimit: kopecks(v.accountLimit ?? ''),
         revision: card.creditRevision,
         manual: manual
           .filter((b) => b.due)
@@ -142,8 +213,8 @@ function Settings({ card, report, item, close, reload }: CardProps) {
             .map(([k, val]) => [k.slice(7), val]),
         ),
         eligible: mode === 'MANUAL' ? t?.eligible : f.getAll('eligible'),
-        cycle: Number(v.cycle || 30),
-        grace: Number(v.grace || 50),
+        cycle: Number(v.cycle || t?.cycle || 30),
+        grace: Number(v.grace || t?.grace || 50),
         closingDay: Number(v.closingDay || t?.closingDay || 1),
         paymentDay: Number(v.paymentDay || t?.paymentDay || 11),
         minimum: kopecks(v.minimum ?? ''),
@@ -158,9 +229,13 @@ function Settings({ card, report, item, close, reload }: CardProps) {
             ? { day: Number(v.recurringDay || 1), destination: v.recurringDestination }
             : null,
       };
-      await portfolioClient.saveCredit(item.id, card.id, data);
-      close();
-      reload();
+
+      const preview = await portfolioClient.previewCredit(item.id, card.id, data);
+      setReview({ data, preview });
+      requestAnimationFrame(() =>
+        form.current?.closest('dialog')?.querySelector<HTMLElement>('.card-impact h2')?.focus(),
+      );
+      wait(false);
     } catch (err) {
       fail((err as Error).message);
       wait(false);
@@ -181,7 +256,7 @@ function Settings({ card, report, item, close, reload }: CardProps) {
             />
           </label>
           <label>
-            {accountsRu.creditAmount}
+            {'Сумма по выписке, ₽'}
             <MoneyInput
               name={'bill' + i}
               required
@@ -214,187 +289,353 @@ function Settings({ card, report, item, close, reload }: CardProps) {
     </>
   );
   return (
-    <Dialog close={close}>
-      <form className="operation-form credit-form" onSubmit={submit}>
-        <h2>{card.name}</h2>
-        <label>
-          {accountsRu.creditStart}
-          <DatePicker
-            name="start"
-            min={card.opening}
-            defaultValue={t?.start ?? card.opening}
-            required
-            ariaLabel={accountsRu.creditStart}
-          />
-        </label>
-        <label>
-          {accountsRu.graceMode}
-          <select name="mode" value={mode} onChange={(e) => set(e.target.value as Policy['mode'])}>
-            {options(accountsRu.creditModes)}
-          </select>
-        </label>
-        {mode === 'MANUAL' ? (
-          manualRows
-        ) : (
-          <>
-            {mode === 'CYCLE' && (
+    <Dialog
+      close={() => {
+        if (!busy) {
+          if (review) setReview(undefined);
+          else close();
+        }
+      }}
+      initialFocus=".credit-form > details[open] > summary"
+      size="md"
+      mobile="sheet"
+    >
+      {review && (
+        <div>
+          {review.data.accountLimit !== card.limit && (
+            <p>
+              Кредитный лимит · {rubles(card.limit)} → {rubles(review.data.accountLimit)}
+            </p>
+          )}
+          <Impact preview={review.preview} previous={report} />
+          <div className="credit-pair">
+            <button className="secondary" disabled={busy} onClick={() => setReview(undefined)}>
+              Вернуться к условиям
+            </button>
+            <button disabled={busy} onClick={apply}>
+              Применить
+            </button>
+          </div>
+        </div>
+      )}
+      <div hidden={!!review} inert={!!review}>
+        <form
+          onChange={() => update((n) => n + 1)}
+          ref={form}
+          className="operation-form credit-form"
+          onSubmit={submit}
+        >
+          <button
+            type="button"
+            className="plain"
+            onClick={() => {
+              if (!revision || window.confirm('Выйти без сохранения изменений?')) back();
+            }}
+          >
+            ← Настройки счёта
+          </button>
+          <h2>{card.name}</h2>
+          <FormSection title={sections.limit} expanded={section === 'limit'}>
+            <Money name="accountLimit" title="Кредитный лимит, ₽" value={card.limit} />
+            <small>
+              Укажите общую сумму, которую одобрил банк. Изменение лимита влияет на доступный кредит и плановые
+              снятия. Долг останется прежним.
+            </small>
+          </FormSection>
+          <FormSection title={sections.grace} expanded={section === 'grace'}>
+            <label>
+              {'С какой даты учитывать условия'}
+              <DatePicker
+                name="start"
+                min={card.opening}
+                defaultValue={t?.start ?? card.opening}
+                required
+                ariaLabel={'С какой даты учитывать условия'}
+              />
+            </label>
+            <fieldset className="card-modes">
+              <legend>Как банк определяет срок погашения?</legend>
+              {(Object.keys(descriptions) as Policy['mode'][]).map((k) => (
+                <label key={k} className="credit-check">
+                  <input
+                    type="radio"
+                    name="mode"
+                    value={k}
+                    checked={mode === k}
+                    onChange={() => {
+                      if (
+                        !t &&
+                        mode === 'MANUAL' &&
+                        manual.length === 1 &&
+                        manual[0]?.due === today() &&
+                        manual[0].amount === rubles(String(debt(card)), false) &&
+                        !manual[0].minimum
+                      )
+                        edit([]);
+                      set(k);
+                    }}
+                  />
+                  <span>
+                    {k === 'MANUAL' ? 'По выписке банка' : accountsRu.creditModes[k]}
+                    <small>{descriptions[k]}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            {mode === 'MANUAL' ? (
+              manualRows
+            ) : (
+              <>
+                {mode === 'CYCLE' && (
+                  <label>
+                    {'Продолжительность расчётного периода, дней'}
+                    <input type="number" name="cycle" min="1" max="366" required defaultValue={t?.cycle ?? 30} />
+                  </label>
+                )}
+                {mode === 'CALENDAR' && (
+                  <>
+                    <label>
+                      {accountsRu.creditClosingDay}
+                      <input
+                        type="number"
+                        name="closingDay"
+                        min="1"
+                        max="31"
+                        required
+                        defaultValue={t?.closingDay ?? 1}
+                      />
+                    </label>
+                    <label>
+                      {accountsRu.creditPaymentDay}
+                      <input
+                        type="number"
+                        name="paymentDay"
+                        min="1"
+                        max="31"
+                        required
+                        defaultValue={t?.paymentDay ?? 11}
+                      />
+                    </label>
+                  </>
+                )}
+                {mode !== 'CALENDAR' && (
+                  <label>
+                    {'Продолжительность льготы, дней'}
+                    <input type="number" name="grace" min="1" max="730" required defaultValue={t?.grace ?? 50} />
+                  </label>
+                )}
+                <strong>На какие операции действует льгота?</strong>
+                {Object.entries(ru.creditKinds).map(([k, title]) => (
+                  <label className="credit-check" key={k}>
+                    <input
+                      type="checkbox"
+                      name="eligible"
+                      value={k}
+                      defaultChecked={(t?.eligible ?? ['PURCHASE']).includes(k)}
+                    />
+                    {title}
+                  </label>
+                ))}
+                <FormSection title={accountsRu.manualObligations}>{manualRows}</FormSection>
+              </>
+            )}
+
+            <p className="card-example">{sample?.grace}</p>
+          </FormSection>
+          <FormSection title={sections.minimum} expanded={section === 'minimum'}>
+            <small>
+              Банк рассчитывает долю долга и сравнивает её с минимальной суммой. Платёж ограничен суммой
+              обязательства.
+            </small>
+            <Money name="rate" title="Процент от задолженности, %" value={String(t?.rate ?? 500)} />
+            <Money name="minimum" title="Минимальная сумма платежа, ₽" value={t?.minimum} />
+            <FormSection title="Дополнительные условия">
+              <OptionalAmount
+                name="minimumCap"
+                enable="Ограничить долю долга до применения минимума"
+                title="Максимальная доля долга, %"
+                value={String(t?.minimumCap ?? 0)}
+              />
+              <OptionalAmount
+                name="minimumStep"
+                enable="Округлять платёж вверх"
+                title="Шаг округления, ₽"
+                value={t?.minimumStep ?? '0'}
+              />
+            </FormSection>
+            <p className="card-example">Примеры для одного платежа · {sample?.minimum}</p>
+          </FormSection>
+          <FormSection title={sections.interest} expanded={section === 'interest'}>
+            <Money name="annual" title={accountsRu.annualRate} value={String(t?.annual ?? 0)} />
+            <label>
+              {accountsRu.interestCorrection}
+              <MoneyInput name="interest" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
+            </label>
+            <small>{accountsRu.interestHint}</small>
+          </FormSection>
+          <FormSection title={accountsRu.drawLimits} expanded={section === 'fees'}>
+            <small>
+              Выберите операции, которые расходуют общий бесплатный лимит. При превышении банк может взять комиссию
+              со всей суммы или только с разницы.
+            </small>
+            <Money title={accountsRu.drawCap} name="cap" value={t?.cap} />
+            <Money title={accountsRu.drawPaidCap} name="paidCap" value={t?.paidCap} />
+            {['WITHDRAW', 'TRANSFER'].map((k) => (
+              <label key={k} className="credit-check">
+                <input
+                  name="applies"
+                  type="checkbox"
+                  value={k}
+                  defaultChecked={(t?.applies ?? ['WITHDRAW']).includes(k)}
+                />
+                {ru.creditKinds[k as 'WITHDRAW' | 'TRANSFER']}
+              </label>
+            ))}
+            <label>
+              {accountsRu.drawPeriod}
+              <select
+                name="period"
+                value={feePeriod}
+                onChange={(e) => chooseFeePeriod(e.target.value as Policy['period'])}
+              >
+                {options(accountsRu.drawPeriods)}
+              </select>
+            </label>
+            {feePeriod === 'MONTH_DAY' && (
               <label>
-                {accountsRu.creditPeriod}
-                <input type="number" name="cycle" min="1" max="366" required defaultValue={t?.cycle ?? 30} />
+                {accountsRu.drawMonthDay}
+                <input name="monthDay" type="number" min="1" max="31" required defaultValue={t?.monthDay ?? 1} />
               </label>
             )}
-            {mode === 'CALENDAR' && (
+            <label hidden={feePeriod !== 'DAYS'}>
+              {accountsRu.drawDays}
+              <input name="days" type="number" min="1" defaultValue={t?.days ?? 30} />
+            </label>
+            <label>
+              {accountsRu.drawReset}
+              <DatePicker name="reset" defaultValue={t?.reset} clearable ariaLabel={accountsRu.drawReset} />
+            </label>
+            <label>
+              {'На какую сумму начисляется комиссия'}
+              <select name="basis" defaultValue={t?.basis}>
+                {options(accountsRu.drawBases)}
+              </select>
+            </label>
+            <Money title={accountsRu.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
+            <Money name="low" title={accountsRu.drawLow} value={t?.low} />
+            <OptionalAmount
+              name="high"
+              title="Максимальная комиссия, ₽"
+              value={t?.high ?? '0'}
+              enable="Ограничить максимальную комиссию"
+            />
+            <div className="card-example">
+              Примеры при полном бесплатном лимите без учёта доступного кредита{sample?.fees}
+            </div>
+          </FormSection>
+          <FormSection title={accountsRu.interestLimit} expanded={section === 'allowance'}>
+            <small>Даже за снятие без комиссии банк может начислить проценты. Проверьте льготу отдельно.</small>
+            <label>
+              {accountsRu.interestLimitMode}
+              <select name="interestMode" value={interestMode} onChange={(e) => chooseLimit(e.target.value)}>
+                {options(accountsRu.interestLimits)}
+              </select>
+            </label>
+            <small>{accountsRu.interestLimitHint}</small>
+            {interestMode === 'CUSTOM' && (
               <>
+                <Money name="interestCap" title={accountsRu.interestCap} value={independent?.cap} />
+                {(['WITHDRAW', 'TRANSFER'] as const).map((k) => (
+                  <label key={k} className="credit-check">
+                    <input
+                      type="checkbox"
+                      name="interestApplies"
+                      value={k}
+                      defaultChecked={(independent?.applies ?? ['WITHDRAW']).includes(k)}
+                    />
+                    {ru.creditKinds[k]}
+                  </label>
+                ))}
                 <label>
-                  {accountsRu.creditClosingDay}
-                  <input
-                    type="number"
-                    name="closingDay"
-                    min="1"
-                    max="31"
+                  {accountsRu.drawPeriod}
+                  <select
+                    name="interestPeriod"
+                    value={interestPeriod}
+                    onChange={(e) => chooseInterestPeriod(e.target.value as Policy['period'])}
+                  >
+                    {options(accountsRu.drawPeriods)}
+                  </select>
+                </label>
+                {interestPeriod === 'MONTH_DAY' && (
+                  <label>
+                    {accountsRu.drawMonthDay}
+                    <input
+                      name="interestMonthDay"
+                      type="number"
+                      min="1"
+                      max="31"
+                      required
+                      defaultValue={independent?.monthDay ?? 1}
+                    />
+                  </label>
+                )}
+                <label>
+                  {'С какой даты учитывать условия'}
+                  <DatePicker
+                    name="interestStart"
                     required
-                    defaultValue={t?.closingDay ?? 1}
+                    min={card.opening}
+                    defaultValue={independent?.start ?? t?.start ?? card.opening}
+                    ariaLabel={'С какой даты учитывать условия'}
+                  />
+                </label>
+                <label hidden={interestPeriod !== 'DAYS'}>
+                  {accountsRu.drawDays}
+                  <input
+                    name="interestDays"
+                    type="number"
+                    min="1"
+                    max="3660"
+                    defaultValue={independent?.days ?? 30}
+                  />
+                </label>
+                <label hidden={interestPeriod !== 'CYCLE'}>
+                  {'Продолжительность расчётного периода, дней'}
+                  <input
+                    name="interestCycle"
+                    type="number"
+                    min="1"
+                    max="366"
+                    defaultValue={independent?.cycle ?? t?.cycle ?? 30}
                   />
                 </label>
                 <label>
-                  {accountsRu.creditPaymentDay}
-                  <input
-                    type="number"
-                    name="paymentDay"
-                    min="1"
-                    max="31"
-                    required
-                    defaultValue={t?.paymentDay ?? 11}
+                  {accountsRu.drawReset}
+                  <DatePicker
+                    name="interestReset"
+                    defaultValue={independent?.reset}
+                    clearable
+                    ariaLabel={accountsRu.drawReset}
                   />
                 </label>
               </>
             )}
-            {mode !== 'CALENDAR' && (
-              <label>
-                {accountsRu.graceLength}
-                <input type="number" name="grace" min="1" max="730" required defaultValue={t?.grace ?? 50} />
-              </label>
-            )}
-            {Object.entries(ru.creditKinds).map(([k, title]) => (
-              <label className="credit-check" key={k}>
-                <input
-                  type="checkbox"
-                  name="eligible"
-                  value={k}
-                  defaultChecked={(t?.eligible ?? ['PURCHASE']).includes(k)}
-                />
-                {title}
-              </label>
-            ))}
-            <FormSection title={accountsRu.manualObligations}>{manualRows}</FormSection>
-          </>
-        )}
-        <label>
-          {accountsRu.creditPayment}
-          <select name="planning" value={planning} onChange={(e) => plan(e.target.value as Policy['planning'])}>
-            {options(accountsRu.creditPlans)}
-          </select>
-        </label>
-        {planning !== 'ONLY' && (
-          <label>
-            {accountsRu.creditSource}
-            <select name="source" required defaultValue={t?.source ?? ''}>
-              <option value="">{ru.noAccount}</option>
-              {sources.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          {accountsRu.creditStrategy}
-          <select name="strategy" value={strategy} onChange={(e) => choose(e.target.value as Policy['strategy'])}>
-            {options(accountsRu.creditStrategies)}
-          </select>
-        </label>
-        {strategy === 'PERCENT' && (
-          <Money name="percent" title={accountsRu.cardPercent} value={String(t?.percent ?? 10000)} />
-        )}
-        {strategy === 'FIXED' && <Money name="fixed" title={accountsRu.cardFixed} value={t?.fixed} />}
-        <Money name="rate" title={accountsRu.cardRate} value={String(t?.rate ?? 500)} />
-        <Money name="minimum" title={accountsRu.cardMinimum} value={t?.minimum} />
-        <Money name="minimumCap" title={accountsRu.cardRateCap} value={String(t?.minimumCap ?? 0)} />
-        <Money name="minimumStep" title={accountsRu.cardRoundStep} value={t?.minimumStep} />
-        <label>
-          {accountsRu.creditLeadDays}
-          <input type="number" name="leadDays" min="0" max="730" defaultValue={t?.leadDays ?? 0} />
-        </label>
-        <label>
-          {accountsRu.paymentDue}
-          <DatePicker name="paymentDue" defaultValue={t?.paymentDue} clearable ariaLabel={accountsRu.paymentDue} />
-        </label>
-        <Money name="annual" title={accountsRu.annualRate} value={String(t?.annual ?? 0)} />
-        <label>
-          {accountsRu.interestCorrection}
-          <MoneyInput name="interest" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
-        </label>
-        <small>{accountsRu.interestHint}</small>
-        <AlertFields policy={t} />
-        <FormSection title={accountsRu.drawLimits}>
-          <Money title={accountsRu.drawCap} name="cap" value={t?.cap} />
-          <Money title={accountsRu.drawPaidCap} name="paidCap" value={t?.paidCap} />
-          {['WITHDRAW', 'TRANSFER'].map((k) => (
-            <label key={k} className="credit-check">
-              <input
-                name="applies"
-                type="checkbox"
-                value={k}
-                defaultChecked={(t?.applies ?? ['WITHDRAW']).includes(k)}
-              />
-              {ru.creditKinds[k as 'WITHDRAW' | 'TRANSFER']}
-            </label>
-          ))}
-          <label>
-            {accountsRu.drawPeriod}
-            <select
-              name="period"
-              value={feePeriod}
-              onChange={(e) => chooseFeePeriod(e.target.value as Policy['period'])}
-            >
-              {options(accountsRu.drawPeriods)}
-            </select>
-          </label>
-          {feePeriod === 'MONTH_DAY' && (
+          </FormSection>
+          <FormSection title={sections.planning} expanded={section === 'planning'}>
+            <small>
+              Автоматический режим добавляет переводы в календарь. В режиме предложения вы сами подтверждаете
+              создание. Просмотр показывает только сроки.
+            </small>
             <label>
-              {accountsRu.drawMonthDay}
-              <input name="monthDay" type="number" min="1" max="31" required defaultValue={t?.monthDay ?? 1} />
+              {accountsRu.creditPayment}
+              <select name="planning" value={planning} onChange={(e) => plan(e.target.value as Policy['planning'])}>
+                {options(accountsRu.creditPlans)}
+              </select>
             </label>
-          )}
-          <label>
-            {accountsRu.drawDays}
-            <input name="days" type="number" min="1" defaultValue={t?.days ?? 30} />
-          </label>
-          <label>
-            {accountsRu.drawReset}
-            <DatePicker name="reset" defaultValue={t?.reset} clearable ariaLabel={accountsRu.drawReset} />
-          </label>
-          <label>
-            {accountsRu.drawBasis}
-            <select name="basis" defaultValue={t?.basis}>
-              {options(accountsRu.drawBases)}
-            </select>
-          </label>
-          <Money title={accountsRu.drawRate} name="feeRate" value={String(t?.feeRate ?? 0)} />
-          <Money name="low" title={accountsRu.drawLow} value={t?.low} />
-          <Money name="high" title={accountsRu.drawHigh} value={t?.high} />
-        </FormSection>
-        <FormSection title={accountsRu.recurringDrawTitle}>
-          <label className="credit-check">
-            <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} />
-            {accountsRu.recurringDrawEnable}
-          </label>
-          {recurring && (
-            <>
+            {planning !== 'ONLY' && (
               <label>
-                {accountsRu.recurringDrawDestination}
-                <select name="recurringDestination" required defaultValue={t?.recurringDraw?.destination ?? ''}>
+                {accountsRu.creditSource}
+                <select name="source" required defaultValue={t?.source ?? ''}>
                   <option value="">{ru.noAccount}</option>
                   {sources.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -403,128 +644,97 @@ function Settings({ card, report, item, close, reload }: CardProps) {
                   ))}
                 </select>
               </label>
-              <label>
-                {accountsRu.recurringDrawDay}
-                <input
-                  type="number"
-                  name="recurringDay"
-                  min="1"
-                  max="31"
-                  required
-                  defaultValue={t?.recurringDraw?.day ?? t?.monthDay ?? 18}
-                />
-              </label>
-              <small>{accountsRu.recurringDrawHint}</small>
-            </>
-          )}
-        </FormSection>
-        <FormSection title={accountsRu.interestLimit}>
-          <label>
-            {accountsRu.interestLimitMode}
-            <select value={interestMode} onChange={(e) => chooseLimit(e.target.value)}>
-              {options(accountsRu.interestLimits)}
-            </select>
-          </label>
-          <small>{accountsRu.interestLimitHint}</small>
-          {interestMode === 'CUSTOM' && (
-            <>
-              <Money name="interestCap" title={accountsRu.interestCap} value={independent?.cap} />
-              {(['WITHDRAW', 'TRANSFER'] as const).map((k) => (
-                <label key={k} className="credit-check">
-                  <input
-                    type="checkbox"
-                    name="interestApplies"
-                    value={k}
-                    defaultChecked={(independent?.applies ?? ['WITHDRAW']).includes(k)}
-                  />
-                  {ru.creditKinds[k]}
-                </label>
-              ))}
-              <label>
-                {accountsRu.drawPeriod}
-                <select
-                  name="interestPeriod"
-                  value={interestPeriod}
-                  onChange={(e) => chooseInterestPeriod(e.target.value as Policy['period'])}
-                >
-                  {options(accountsRu.drawPeriods)}
-                </select>
-              </label>
-              {interestPeriod === 'MONTH_DAY' && (
+            )}
+            <label>
+              {'Какую сумму погашать'}
+              <select
+                name="strategy"
+                value={strategy}
+                onChange={(e) => choose(e.target.value as Policy['strategy'])}
+              >
+                {options(accountsRu.creditStrategies)}
+              </select>
+            </label>
+            {strategy === 'PERCENT' && (
+              <Money name="percent" title={accountsRu.cardPercent} value={String(t?.percent ?? 10000)} />
+            )}
+            {strategy === 'FIXED' && <Money name="fixed" title={accountsRu.cardFixed} value={t?.fixed} />}
+            <label>
+              {'За сколько дней до срока планировать платёж'}
+              <input type="number" name="leadDays" min="0" max="730" defaultValue={t?.leadDays ?? 0} />
+            </label>
+            <label>
+              {accountsRu.paymentDue}
+              <DatePicker
+                name="paymentDue"
+                defaultValue={t?.paymentDue}
+                clearable
+                ariaLabel={accountsRu.paymentDue}
+              />
+            </label>
+            <p className="card-example">{sample?.planning}</p>
+            {!!report?.payments.length && (
+              <FormSection title={accountsRu.distribution}>
+                {report.payments.map((p) => (
+                  <label key={p.group}>
+                    {label(p.date)} · {rubles(p.amount)}
+                    <select name={'target-' + p.group} defaultValue={t?.targets[p.group] ?? ''}>
+                      <option value="">{accountsRu.byDeadline}</option>
+                      {report.bills.map((b) => (
+                        <option value={b.due} key={b.due}>
+                          {label(b.due)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </FormSection>
+            )}
+          </FormSection>
+          <FormSection title={accountsRu.recurringDrawTitle} expanded={section === 'recurring'}>
+            <small>
+              После полного погашения в срок запланируем снятие в пределах доступного кредита и обоих бесплатных
+              лимитов.
+            </small>
+            <label className="credit-check">
+              <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} />
+              {accountsRu.recurringDrawEnable}
+            </label>
+            {recurring && (
+              <>
                 <label>
-                  {accountsRu.drawMonthDay}
+                  {accountsRu.recurringDrawDestination}
+                  <select name="recurringDestination" required defaultValue={t?.recurringDraw?.destination ?? ''}>
+                    <option value="">{ru.noAccount}</option>
+                    {sources.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {accountsRu.recurringDrawDay}
                   <input
-                    name="interestMonthDay"
                     type="number"
+                    name="recurringDay"
                     min="1"
                     max="31"
                     required
-                    defaultValue={independent?.monthDay ?? 1}
+                    defaultValue={t?.recurringDraw?.day ?? t?.monthDay ?? 18}
                   />
                 </label>
-              )}
-              <label>
-                {accountsRu.creditStart}
-                <DatePicker
-                  name="interestStart"
-                  required
-                  min={card.opening}
-                  defaultValue={independent?.start ?? t?.start ?? card.opening}
-                  ariaLabel={accountsRu.creditStart}
-                />
-              </label>
-              <label>
-                {accountsRu.drawDays}
-                <input
-                  name="interestDays"
-                  type="number"
-                  min="1"
-                  max="3660"
-                  defaultValue={independent?.days ?? 30}
-                />
-              </label>
-              <label>
-                {accountsRu.creditPeriod}
-                <input
-                  name="interestCycle"
-                  type="number"
-                  min="1"
-                  max="366"
-                  defaultValue={independent?.cycle ?? t?.cycle ?? 30}
-                />
-              </label>
-              <label>
-                {accountsRu.drawReset}
-                <DatePicker
-                  name="interestReset"
-                  defaultValue={independent?.reset}
-                  clearable
-                  ariaLabel={accountsRu.drawReset}
-                />
-              </label>
-            </>
-          )}
-        </FormSection>
-        {!!report?.payments.length && (
-          <FormSection title={accountsRu.distribution}>
-            {report.payments.map((p) => (
-              <label key={p.group}>
-                {label(p.date)} · {rubles(p.amount)}
-                <select name={'target-' + p.group} defaultValue={t?.targets[p.group] ?? ''}>
-                  <option value="">{accountsRu.byDeadline}</option>
-                  {report.bills.map((b) => (
-                    <option value={b.due} key={b.due}>
-                      {label(b.due)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+                <small>{accountsRu.recurringDrawHint}</small>
+              </>
+            )}
           </FormSection>
-        )}
-        {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>{ru.save}</button>
-      </form>
+          <FormSection title={sections.alerts} expanded={section === 'alerts'}>
+            <small>Выберите события и укажите, за сколько дней напоминать о них.</small> <AlertFields policy={t} />
+          </FormSection>
+          {error && <p role="alert">{error}</p>}
+          <button disabled={busy}>Проверить изменения</button>
+        </form>
+      </div>
     </Dialog>
   );
 }
@@ -810,6 +1020,17 @@ export function CreditCards(props: Props) {
                     {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
                     {rubles(card.limit)}
                   </small>
+                  {card.credit && (
+                    <details className="terms-summary">
+                      <summary>Условия карты</summary>
+                      <CardMenu card={card} />
+                      {editable && (
+                        <button className="secondary" onClick={() => select(card.id)}>
+                          Изменить условия
+                        </button>
+                      )}
+                    </details>
+                  )}
                   {editable && <CardTemplates card={card} portfolioId={item.id} reload={reload} />}
                   {report && (
                     <CardObligations
@@ -839,10 +1060,11 @@ export function CreditCards(props: Props) {
         {error && <p role="alert">{error}</p>}
       </div>
       {current && (
-        <Settings
+        <EditorForm
           {...props}
-          card={current}
-          report={item.credits.find((r) => r.id === id)}
+          all={[item]}
+          editor={{ kind: 'account', existing: current }}
+          initial="grace"
           close={() => select('')}
         />
       )}

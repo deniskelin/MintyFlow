@@ -996,25 +996,53 @@ export function CreditCards(props: Props) {
             {cards.map((card) => {
               const report = item.credits.find((r) => r.id === card.id),
                 openBills = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
+              const usage = card.limit === '0' ? null : Number((debt(card) * 100n) / BigInt(card.limit));
               return (
                 <article key={card.id}>
-                  <div className="line">
-                    <strong>
-                      {card.name} · {money(debt(card))}
-                    </strong>
-                    {editable && (
-                      <FormSection actions>
-                        <button className="secondary" onClick={() => select(card.id)}>
-                          {accountsRu.creditSettings}
-                        </button>
-                      </FormSection>
-                    )}
+                  <div className="credit-card-overview">
+                    <div className="credit-card-head">
+                      <div className="credit-card-identity">
+                        <strong>
+                          {card.name} · {money(debt(card))}
+                        </strong>
+                        <small>
+                          {accountsRu.cardUsage} · {usage === null ? '—' : usage + '%'} · {rubles(card.limit)}
+                        </small>
+                      </div>
+                      {editable && (
+                        <FormSection actions>
+                          <button className="secondary" onClick={() => select(card.id)}>
+                            {accountsRu.creditSettings}
+                          </button>
+                        </FormSection>
+                      )}
+                    </div>
+                    <div className="credit-usage-meter" aria-hidden="true">
+                      <span style={{ width: `${usage === null ? 0 : Math.min(100, Math.max(0, usage))}%` }} />
+                    </div>
                   </div>
-                  <small>
-                    {accountsRu.cardUsage} ·{' '}
-                    {card.limit === '0' ? '—' : String((debt(card) * 100n) / BigInt(card.limit)) + '%'} ·{' '}
-                    {rubles(card.limit)}
-                  </small>
+                  {report && (
+                    <CardObligations
+                      card={card}
+                      report={report}
+                      item={item}
+                      reload={reload}
+                      busy={busy}
+                      offer={offer}
+                    />
+                  )}
+                  {report && !openBills?.length && <p>{accountsRu.cardNoBills}</p>}
+                  {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
+                  {report && (
+                    <>
+                      <Warnings card={card} item={item} report={report} />
+                      <div className="credit-tools">
+                        <Bank card={card} report={report} item={item} reload={reload} />
+                        <BalanceSpend card={card} report={report} item={item} reload={reload} />
+                      </div>
+                      <Costs reports={[report]} date={date} />
+                    </>
+                  )}
                   {card.credit && (
                     <details className="terms-summary">
                       <summary>Условия карты</summary>
@@ -1027,26 +1055,6 @@ export function CreditCards(props: Props) {
                     </details>
                   )}
                   {editable && <CardTemplates card={card} portfolioId={item.id} reload={reload} />}
-                  {report && (
-                    <CardObligations
-                      card={card}
-                      report={report}
-                      item={item}
-                      reload={reload}
-                      busy={busy}
-                      offer={offer}
-                    />
-                  )}
-                  {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
-                  {report && (
-                    <>
-                      <Warnings card={card} item={item} report={report} />
-                      <Bank card={card} report={report} item={item} reload={reload} />
-                      <BalanceSpend card={card} report={report} item={item} reload={reload} />
-                      <Costs reports={[report]} date={date} />
-                    </>
-                  )}
-                  {report && !openBills?.length && <p>{accountsRu.cardNoBills}</p>}
                 </article>
               );
             })}

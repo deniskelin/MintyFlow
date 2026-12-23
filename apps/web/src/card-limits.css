@@ -39,25 +39,168 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
-  margin-block: 12px;
+  margin-block: 0;
+}
+.card-allowance-wrap {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
 }
 .card-allowance {
   display: grid;
-  gap: 6px;
-  border-left: 3px solid var(--accent);
-  padding-left: 12px;
+  gap: 8px;
   align-content: start;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
 }
-.card-allowances small {
-  display: block;
-  margin-top: 6px;
+.card-allowance-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.card-allowance-title {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.card-allowance-reset {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--text-muted);
+}
+.card-allowance-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+  font-size: var(--text-small);
+  color: var(--text-muted);
+}
+.card-allowance-summary strong,
+.card-allowance-plan strong {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.card-allowance-plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-small);
+  color: var(--text-muted);
+}
+.card-allowance-hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.card-allowance > .error {
+  font-size: var(--text-small);
 }
 .card-obligation {
-  border-top: 1px solid var(--border);
-  padding-block: 10px;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
 }
 .card-obligation p {
-  margin-block: 6px;
+  margin: 0;
+}
+.card-obligation-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.card-obligation-deadline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.card-obligation-deadline small {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.card-obligation-deadline strong {
+  font-size: 16px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.card-obligation-head button {
+  margin: 0;
+  min-height: var(--control-height);
+}
+.card-obligation-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px 14px;
+  min-width: 0;
+}
+.card-obligation-figure {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.card-obligation-figure small {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.card-obligation-figure strong {
+  font-size: 17px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.card-obligation-primary strong {
+  font-size: 20px;
+}
+.cards .card-obligation-plan {
+  margin: 0;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+}
+.cards .card-obligation-plan summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 6px 0;
+  font-size: var(--text-small);
+}
+.card-obligation-plan p {
+  margin: 0;
+  font-size: var(--text-small);
+}
+.card-obligation-standalone {
+  display: flex;
+  justify-content: flex-end;
+}
+.card-obligation-standalone button {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .cards .card-obligation-plan summary {
+    min-height: var(--control-height-touch);
+  }
 }
 
 .card-summary {

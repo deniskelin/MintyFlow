@@ -36,33 +36,52 @@ function Limit({
   usage: Usage;
   available: bigint | null;
 }) {
-  const excess = BigInt(usage.used) + BigInt(usage.planned) - BigInt(cap);
+  const capValue = BigInt(cap);
+  const used = BigInt(usage.used);
+  const planned = BigInt(usage.planned);
+  const excess = used + planned - capValue;
+  const clamped = used > capValue ? capValue : used;
+  const progress = capValue > 0n ? Number((clamped * 100n) / capValue) : 0;
+  const limited = available === null || BigInt(available) !== BigInt(usage.free);
   return (
     <div className="card-allowance" role="group" aria-label={title}>
-      <strong>
-        {text.withdrawn} {title.toLowerCase()} {rubles(usage.used).replace(' ₽', '')} {text.of} {rubles(cap)}
-      </strong>
-      <span>
-        {text.free} {rubles(usage.free)}
-      </span>
-      <span>
-        {text.planned} {rubles(usage.planned)}
-      </span>
-      <span>
-        {text.after} {rubles(usage.after)}
-      </span>
+      <div className="card-allowance-head">
+        <strong className="card-allowance-title">
+          {text.withdrawn} {title.toLowerCase()} {rubles(usage.used).replace(' ₽', '')} {text.of} {rubles(cap)}
+        </strong>
+        {usage.next && (
+          <small className="card-allowance-reset">
+            {text.drawNext} {label(usage.next)}
+          </small>
+        )}
+      </div>
+      <div className="card-meter" aria-hidden="true">
+        <span style={{ width: `${progress}%` }} />
+      </div>
+      <div className="card-allowance-summary">
+        <span>
+          {text.free} <strong>{rubles(usage.free)}</strong>
+        </span>
+        {limited && (
+          <span>
+            {text.now} · <strong>{money(available)}</strong>
+          </span>
+        )}
+      </div>
+      {planned > 0n && (
+        <div className="card-allowance-plan">
+          <span>
+            {text.planned} <strong>{rubles(usage.planned)}</strong>
+          </span>
+          <span>
+            {text.after} <strong>{rubles(usage.after)}</strong>
+          </span>
+        </div>
+      )}
       {excess > 0n && (
         <span className="error">
           {text.excess} {money(excess)}
         </span>
-      )}
-      <span>
-        {text.now} · {money(available)}
-      </span>
-      {usage.next && (
-        <small>
-          {text.drawNext} {label(usage.next)}
-        </small>
       )}
     </div>
   );
@@ -88,9 +107,9 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
   return (
     <div className="card-allowances">
       {rule && usage.interest && (
-        <div>
+        <div className="card-allowance-wrap">
           <Limit title={titles.interest} cap={rule.cap} usage={usage.interest} available={row.interest} />
-          <small>{row.interest === null ? text.check : text.drawGraceHint}</small>
+          <small className="card-allowance-hint">{row.interest === null ? text.check : text.drawGraceHint}</small>
         </div>
       )}
       {policy.applies.length > 0 && (
@@ -98,15 +117,19 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
       )}
       {paid && (
         <div className="card-allowance" role="group" aria-label={text.paidTitle}>
-          <strong>
-            {text.paidTitle} · {rubles(String(paid.cap))}
-          </strong>
-          <span>
-            {text.paidUsed} {rubles(String(paid.used))}
-          </span>
-          <span>
-            {text.paidLeft} {rubles(String(paid.left))}
-          </span>
+          <div className="card-allowance-head">
+            <strong className="card-allowance-title">
+              {text.paidTitle} · {rubles(String(paid.cap))}
+            </strong>
+          </div>
+          <div className="card-allowance-summary">
+            <span>
+              {text.paidUsed} <strong>{rubles(String(paid.used))}</strong>
+            </span>
+            <span>
+              {text.paidLeft} <strong>{rubles(String(paid.left))}</strong>
+            </span>
+          </div>
           {paid.exceeded && <span className="error">{text.paidExceeded}</span>}
         </div>
       )}
@@ -211,15 +234,17 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
                 );
               })}
             </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">{text.total}</th>
-                <td data-label={text.available}>{money(summary.available)}</td>
-                <td data-label={titles.interest}>{total(summary.interest)}</td>
-                <td data-label={titles.fee}>{total(summary.fee)}</td>
-                <td />
-              </tr>
-            </tfoot>
+            {summary.rows.length > 1 && (
+              <tfoot>
+                <tr>
+                  <th scope="row">{text.total}</th>
+                  <td data-label={text.available}>{money(summary.available)}</td>
+                  <td data-label={titles.interest}>{total(summary.interest)}</td>
+                  <td data-label={titles.fee}>{total(summary.fee)}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       )}

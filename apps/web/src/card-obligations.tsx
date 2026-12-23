@@ -5,7 +5,6 @@ import type { Portfolio } from './workspace';
 import { TransferForm } from './transfer';
 import { rubles } from './finance';
 import { today } from './timezone';
-import { availableCredit } from './card-summary';
 import { Icon } from './ui';
 
 const label = (date: string) => date.split('-').reverse().join('.');
@@ -26,16 +25,10 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
   const source = item.accounts.find((a) => a.id === policy.source && !a.archivedOn);
   const close = () => setPay(false);
   const editable = !item.archived && item.role !== 'VIEWER';
+  const canPay = editable && (first || BigInt(report.debt) > 0n);
   return (
     <>
-      <p>
-        {text.debt} {rubles(report.debt)} · {text.available} {rubles(String(availableCredit({ ...card, report })))}
-      </p>
-      <p>
-        {text.minimum} {rubles(report.minimum)}
-        {(policy.paymentDue || first) && ' ' + text.until + ' ' + label(policy.paymentDue || first!.due)}
-      </p>
-      {open.map((bill) => {
+      {open.map((bill, index) => {
         const due = BigInt(bill.amount) - BigInt(bill.paid);
         const auto = policy.planning === 'AUTO' ? BigInt(bill.remaining) : 0n;
         const gap = due - BigInt(bill.covered) - auto;
@@ -44,15 +37,31 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
         const minimumDone = BigInt(bill.paid) >= BigInt(bill.minimum) && BigInt(bill.paid) > 0n;
         return (
           <div className="card-obligation" key={bill.due}>
-            <strong>
-              {text.deadline} · {label(bill.due)}
-            </strong>
-            <p>
-              {text.grace} {rubles(String(due))}
-            </p>
-            <p>
-              {text.minimum} {rubles(String(minimumLeft))}
-            </p>
+            <div className="card-obligation-head">
+              <div className="card-obligation-deadline">
+                <small>{text.deadline}</small>
+                <strong>{label(bill.due)}</strong>
+              </div>
+              {index === 0 && canPay && (
+                <button className="secondary" onClick={() => setPay(true)}>
+                  {text.repay}
+                </button>
+              )}
+            </div>
+            <div className="card-obligation-figures">
+              <div className="card-obligation-figure card-obligation-primary">
+                <small>{text.grace}</small>
+                <strong>{rubles(String(due))}</strong>
+              </div>
+              <div className="card-obligation-figure">
+                <small>{text.minimum}</small>
+                <strong>{rubles(String(minimumLeft))}</strong>
+              </div>
+              <div className="card-obligation-figure">
+                <small>{text.gap}</small>
+                <strong>{rubles(String(gap > 0n ? gap : 0n))}</strong>
+              </div>
+            </div>
             {minimumDone && due > 0n && (
               <p role="alert" className="card-warning">
                 <Icon name="warning" size={18} />
@@ -63,10 +72,7 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
               </p>
             )}
             {!minimumDone && BigInt(bill.paid) > 0n && <p>{text.minimumPending}</p>}
-            <p>
-              {text.gap} {rubles(String(gap > 0n ? gap : 0n))}
-            </p>
-            <details>
+            <details className="card-obligation-plan">
               <summary>{text.plan}</summary>
               <p>
                 {text.cardPaid} · {rubles(bill.paid)}
@@ -84,6 +90,13 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
           </div>
         );
       })}
+      {!open.length && canPay && (
+        <div className="card-obligation-standalone">
+          <button className="secondary" onClick={() => setPay(true)}>
+            {text.repay}
+          </button>
+        </div>
+      )}
       {report.bills
         .filter((bill) => bill.late)
         .map((bill) => (
@@ -94,13 +107,6 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
             </span>
           </p>
         ))}
-      {editable && (first || BigInt(report.debt) > 0n) && (
-        <div>
-          <button className="secondary" onClick={() => setPay(true)}>
-            {text.repay}
-          </button>
-        </div>
-      )}
       {pay && (
         <TransferForm
           payment

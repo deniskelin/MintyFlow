@@ -196,15 +196,31 @@ export function Bank({
   }
   return (
     <>
-      <p hidden={compact}>
-        {text.interestEstimate} · {rubles(report.interest)}
-        <br />
-        <small>
-          {card.credit?.interest
-            ? text.manual
-            : text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual + accountsRu.interestHint}
-        </small>
-      </p>
+      {compact ? (
+        <p hidden>
+          {text.interestEstimate} · {rubles(report.interest)}
+          <br />
+          <small>
+            {card.credit?.interest
+              ? text.manual
+              : text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual + accountsRu.interestHint}
+          </small>
+        </p>
+      ) : (
+        <div className="credit-bank-info">
+          <p className="credit-interest">
+            {text.interestEstimate} · <strong>{rubles(report.interest)}</strong>
+          </p>
+          {card.credit?.interest ? (
+            <small>{text.manual}</small>
+          ) : (
+            <details className="credit-rate">
+              <summary>{text.rate + rubles(String(card.credit?.annual ?? 0), false) + text.annual.trim()}</summary>
+              <p>{accountsRu.interestHint}</p>
+            </details>
+          )}
+        </div>
+      )}
       {!compact && !item.archived && item.role !== 'VIEWER' && (
         <button
           disabled={!!offlineRuntimeSnapshot()}
@@ -216,7 +232,7 @@ export function Bank({
         </button>
       )}
       {!compact && card.statements.length > 0 && (
-        <details>
+        <details className="credit-history">
           <summary>
             {accountsRu.bankHistory} ({card.statements.length})
           </summary>

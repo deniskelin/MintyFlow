@@ -1,3 +1,4 @@
+import { openSync, closeSync, writeSync, mkdirSync, fstatSync, readSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPnpm } from './pnpm.mjs';
@@ -11,20 +12,49 @@ export const fastChecks = [
   ['Тесты контрактов', ['--filter', '@mintyflow/contracts', 'test']],
   ['Тесты веб-клиента', ['--filter', '@mintyflow/web', 'test']],
   ['Тесты хранилища API', ['--filter', '@mintyflow/api', 'exec', 'vitest', 'run', 'test/storage.test.ts']],
-  ['Форматирование, ESLint и типы', ['lint']],
+  ['Форматирование и ESLint', ['lint']],
   ['Типы TypeScript', ['typecheck']],
 ];
 
 function main() {
-  for (const [label, args] of fastChecks) {
-    console.log(`\n== ${label}`);
-    const result = runPnpm(args, { cwd: root, stdio: 'inherit', env: process.env });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Шаг «${label}» завершился с кодом ${result.status}`);
+  const quiet = process.argv.slice(2).includes('--quiet');
+  let fd;
+  if (quiet) {
+    const dir = resolve(root, '.local/checks');
+    mkdirSync(dir, { recursive: true });
+    const path = resolve(dir, 'fast-' + Date.now() + '-' + process.pid + '.log');
+    fd = openSync(path, 'wx+', 0o600);
+    console.log('Полный лог — ' + path);
   }
-  console.log('\nБыстрые локальные проверки пройдены. Полный набор: mise run test и pnpm e2e.');
+  try {
+    for (const [label, args] of fastChecks) {
+      const header = '\n== ' + label;
+      if (quiet) writeSync(fd, header + '\n');
+      else console.log(header);
+      const offset = quiet ? fstatSync(fd).size : 0;
+      const start = Date.now();
+      const result = runPnpm(args, { cwd: root, stdio: quiet ? ['ignore', fd, fd] : 'inherit', env: process.env });
+      if (result.error) throw result.error;
+      if (result.status !== 0) {
+        if (quiet) {
+          const end = fstatSync(fd).size;
+          const tail = Buffer.alloc(Math.min(4000, end - offset));
+          readSync(fd, tail, 0, tail.length, end - tail.length);
+          console.error(tail.toString().trimEnd().split('\n').slice(-40).join('\n'));
+        }
+        throw new Error('Шаг «' + label + '» завершился с кодом ' + (result.signal ?? result.status));
+      }
+      if (quiet) console.log('✓ ' + label + ' ' + ((Date.now() - start) / 1000).toFixed(1) + ' с');
+    }
+    console.log(
+      quiet
+        ? fastChecks.length + '/' + fastChecks.length + ' пройдено'
+        : '\nБыстрые локальные проверки пройдены. Полный набор: mise run test и pnpm e2e.',
+    );
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     main();

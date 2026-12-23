@@ -165,3 +165,8 @@ run = [
   "docker run --rm --network none --entrypoint bash mintyflow-backup-test:local rotation.test.sh",
   "docker run --rm --network none --tmpfs /work:mode=0711 --tmpfs /target:mode=0755 --tmpfs /run:mode=0755 --entrypoint bash mintyflow-backup-test:local roundtrip.test.sh",
 ]
+
+[tasks.token-report]
+description = "Показать расход токенов MintyFlow в OpenCode и Codex"
+tools = { node = "24" }
+run = "node infrastructure/checks/token-report.mjs"

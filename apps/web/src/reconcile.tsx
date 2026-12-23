@@ -66,6 +66,7 @@ export function Reconcile({ item, account, date, close, reload }: Props) {
   }
   return (
     <Dialog
+      size="md"
       close={() => {
         if (!busy) close();
       }}
@@ -169,6 +170,7 @@ export function ArchiveAccount({ item, account, date, close, reload }: Props) {
   );
   return (
     <Dialog
+      size="md"
       close={() => {
         if (!busy) close();
       }}

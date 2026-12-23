@@ -320,3 +320,24 @@ test('opens terms from the account and previews changes without committing them'
   await row.click();
   await expect(dialog).toContainText('Цикл 30 дн. + 20 дн.');
 });
+
+test('account settings keep the same centered dialog across sections', async ({ page, portfolio }) => {
+  expect(portfolio.account('Кредитка 1')).toBeTruthy();
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  const dialog = page.getByRole('dialog');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' }).click();
+    const menu = await dialog.boundingBox();
+    for (const name of [/Кредитный лимит/, /Общая информация/, /Правила учёта/, /Льготный период/]) {
+      await dialog.getByRole('button', { name }).click();
+      const box = await dialog.boundingBox();
+      expect(box.x).toBe(menu.x);
+      expect(Math.abs(box.y + box.height / 2 - page.viewportSize().height / 2)).toBeLessThan(2);
+      expect(box.width).toBe(menu.width);
+      await dialog.getByRole('button', { name: /^←/ }).click();
+    }
+    await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  }
+});

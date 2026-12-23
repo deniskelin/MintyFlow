@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.0](https://github.com/deniskelin/MintyFlow/compare/v2.7.0...v2.8.0) (2026-12-23)
+
+
+### Features
+
+* **accounts:** разбить раздел кредитных карт на компактные блоки ([#337](https://github.com/deniskelin/MintyFlow/issues/337)) ([fecc1de](https://github.com/deniskelin/MintyFlow/commit/fecc1de032f11e535b9c1f397b1aee933880d62a))
+
 ## [2.7.0](https://github.com/deniskelin/MintyFlow/compare/v2.6.0...v2.7.0) (2026-12-23)
 
 

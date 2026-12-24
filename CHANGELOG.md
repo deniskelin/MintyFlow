@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.2](https://github.com/deniskelin/MintyFlow/compare/v2.8.1...v2.8.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **web:** выровнять мобильную шапку администратора и отступы на Главной ([#341](https://github.com/deniskelin/MintyFlow/issues/341)) ([76c19c4](https://github.com/deniskelin/MintyFlow/commit/76c19c421a5a55ed9b1af81c0de6585c73881ae3))
+
 ## [2.8.1](https://github.com/deniskelin/MintyFlow/compare/v2.8.0...v2.8.1) (2026-12-23)
 
 

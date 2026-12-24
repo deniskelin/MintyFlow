@@ -7,7 +7,7 @@ test('first admin can skip setup and sign in again on a new device', async ({ pa
   await fill(page, 'email', ADMIN.email);
   await fill(page, 'password', ADMIN.password);
   await button(page, 'Создать аккаунт').click();
-  await expect(page.getByText('Администратор', { exact: true })).toBeVisible();
+  await expect(button(page, 'Администратор')).toBeVisible();
   await expect(button(page, 'Настроить свои финансы')).toBeVisible();
   await button(page, 'Пропустить').click();
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();

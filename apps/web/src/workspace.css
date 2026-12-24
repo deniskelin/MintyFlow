@@ -995,10 +995,19 @@ aside button[aria-pressed='true'] {
   }
   .workspace > .topline button.admin-open {
     flex: none;
-    min-height: 32px;
-    padding: 4px 6px;
-    font-size: 10px;
-    white-space: nowrap;
+    justify-content: center;
+    width: var(--control-height-touch);
+    min-width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
+    height: var(--control-height-touch);
+    padding: 0;
+    border-radius: 12px;
+  }
+  .workspace > .topline button.admin-open .admin-icon {
+    display: block;
+  }
+  .workspace > .topline button.admin-open .admin-label {
+    display: none;
   }
   .workspace > .topline button.profile {
     flex: 0 1 auto;
@@ -1009,6 +1018,9 @@ aside button[aria-pressed='true'] {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .workspace > .topline button.admin-open ~ button.profile {
+    max-width: 55%;
   }
   .workspace > .topline .sync-indicator {
     flex: 0 1 auto;
@@ -1167,5 +1179,9 @@ aside button[aria-pressed='true'] {
 @media (max-width: 360px) {
   .workspace > .topline .wordmark span {
     display: none;
+  }
+  .workspace-main,
+  .workspace > .ledger.workspace-main {
+    padding-top: 12px;
   }
 }

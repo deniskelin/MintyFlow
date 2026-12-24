@@ -718,12 +718,29 @@ export function Access() {
         {session.user.isAdmin && (
           <button
             className="badge admin-open"
+            aria-label={ru.admin}
+            title={ru.admin}
             onClick={() => {
               setSettingsSection('admin');
               setSettingsOpen(true);
             }}
           >
-            {ru.admin}
+            <svg
+              className="admin-icon"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3 5 6v5c0 4.4 2.9 8 7 10 4.1-2 7-5.6 7-10V6l-7-3Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span className="admin-label">{ru.admin}</span>
           </button>
         )}
         <SyncIndicator />

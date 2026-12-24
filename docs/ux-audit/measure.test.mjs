@@ -442,3 +442,34 @@ test('spacing probes distinguish nearby small targets and full-size neighbours',
   await page.setContent('<input id=x type=checkbox><label for=x style="margin-left:40px">X</label>');
   assert.equal((await page.evaluate(measure)).spacingException.review, 1);
 });
+
+test('flags tight vertical gaps between stacked blocks', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(`
+    <style>
+      .home-tools, .home-quick, .home-grid, .workspace-main > div { height: 20px; }
+      .home-quick { margin-bottom: 8px; }
+      .workspace-main > div { margin-bottom: 4px; }
+    </style>
+    <div class="home">
+      <div class="home-tools">Инструменты</div>
+      <div class="home-quick">Действия</div>
+      <div class="home-grid">Карточки</div>
+    </div>
+    <div class="workspace-main"><div class="line"></div><div class="cal-controls"></div></div>
+  `);
+  assert.deepEqual((await page.evaluate(measure)).tightGaps, []);
+  await page.addStyleTag({ content: '.home-quick { margin-bottom: 0; }' });
+  const tight = await page.evaluate(measure);
+  assert.equal(tight.tightGaps.length, 1);
+  assert.deepEqual(tight.tightGaps[0], {
+    container: '.home',
+    gap: 0,
+    first: 'home-quick',
+    second: 'home-grid',
+  });
+  await page.addStyleTag({ content: '.home-quick { margin-bottom: 3px; }' });
+  assert.deepEqual((await page.evaluate(measure)).tightGaps, []);
+});

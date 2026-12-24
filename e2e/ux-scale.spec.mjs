@@ -322,6 +322,7 @@ async function expectLayout(page, label) {
   expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
   const geometry = await page.evaluate(measure);
   expect(geometry.small24, `${label}: small24`).toBe(0);
+  expect(geometry.tightGaps, `${label}: слипшиеся по вертикали блоки`).toEqual([]);
   expect(geometry.effectiveSmall24, `${label}: effectiveSmall24`).toBe(0);
   expect(geometry.spacingException.conflict, `${label}: конфликты расстояний`).toBe(0);
   expect(geometry.spacingException.review, `${label}: неоднозначные расстояния`).toBe(0);

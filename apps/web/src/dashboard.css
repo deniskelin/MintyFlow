@@ -735,6 +735,12 @@
     min-height: 44px;
   }
 }
+@media (max-width: 360px) {
+  .home-title.sheet {
+    gap: 8px;
+  }
+}
+
 @media (max-width: 380px) {
   .tile button.stat {
     padding: 10px;

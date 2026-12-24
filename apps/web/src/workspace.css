@@ -1180,4 +1180,8 @@ aside button[aria-pressed='true'] {
   .workspace > .topline .wordmark span {
     display: none;
   }
+  .workspace-main,
+  .workspace > .ledger.workspace-main {
+    padding-top: 12px;
+  }
 }

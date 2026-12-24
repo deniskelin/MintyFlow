@@ -33,6 +33,10 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
   await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
 
+  const quickBox = await page.locator('.home-quick .daily-actions button').first().boundingBox();
+  const freeBox = await page.locator('.tile-free').boundingBox();
+  expect(freeBox.y - (quickBox.y + quickBox.height)).toBeGreaterThanOrEqual(8);
+
   const topline = await page.locator('.topline').boundingBox();
   expect(topline.height).toBeLessThanOrEqual(56);
   await expect(page.locator('.topline .wordmark')).toBeVisible();

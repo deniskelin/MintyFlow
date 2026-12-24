@@ -690,7 +690,7 @@
     min-height: 44px;
   }
   .home-quick {
-    margin-bottom: 0;
+    margin-bottom: 8px;
   }
   .home-quick .daily-actions > button {
     flex: 1 1 0;

@@ -29,7 +29,21 @@ test('admin manages users, journal, role, reset code and registration in the bro
   const blockedPage = await blockedContext.newPage();
   try {
     await adminPage.goto('/');
-    await adminPage.getByRole('button', { name: 'Администратор', exact: true }).click();
+    const adminButton = adminPage.getByRole('button', { name: 'Администратор', exact: true });
+    const profileButton = adminPage.locator('button.profile');
+    for (const width of [390, 320]) {
+      await adminPage.setViewportSize({ width, height: 844 });
+      await expect(adminButton.locator('.admin-label')).toBeHidden();
+      const adminBox = await adminButton.boundingBox();
+      const profileBox = await profileButton.boundingBox();
+      expect(adminBox.width).toBeLessThanOrEqual(44);
+      expect(adminBox.height).toBeGreaterThanOrEqual(44);
+      expect(profileBox.height).toBeGreaterThanOrEqual(44);
+      expect(profileBox.x + profileBox.width).toBeLessThanOrEqual(width);
+      expect(await adminPage.locator('html').evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    await adminButton.click();
     await expect(adminPage.getByRole('heading', { name: 'Администрирование', exact: true })).toBeVisible();
 
     await adminPage.locator('input[name=query]').fill(user.email);

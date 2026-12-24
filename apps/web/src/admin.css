@@ -24,6 +24,9 @@
   filter: none;
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+.workspace > .topline button.admin-open .admin-icon {
+  display: none;
+}
 .admin-header {
   display: flex;
   justify-content: space-between;

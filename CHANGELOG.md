@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.3](https://github.com/deniskelin/MintyFlow/compare/v2.8.2...v2.8.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **tooling:** skip locked worktrees during merged cleanup ([#355](https://github.com/deniskelin/MintyFlow/issues/355)) ([133afd0](https://github.com/deniskelin/MintyFlow/commit/133afd053bf5a3dd50eadcb08c1d4ed9ec96cfe4))
+
 ## [2.8.2](https://github.com/deniskelin/MintyFlow/compare/v2.8.1...v2.8.2) (2026-12-24)
 
 

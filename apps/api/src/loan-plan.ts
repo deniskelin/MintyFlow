@@ -32,12 +32,13 @@ import { coreEnvelopes } from './envelopes.js';
 import { Database } from './database.js';
 import {
   Portfolio,
+  PortfolioPreview,
   PortfolioRead,
-  PortfolioRollback,
   PortfolioWrite,
   type ReadPortfolioRequest,
   type WritePortfolioRequest,
 } from './portfolio-request.js';
+import { PortfolioRollback } from './portfolio-write.js';
 import { amendLoan } from './loan-amendments.js';
 import { paymentLegs, storedRows } from './loan-projection.js';
 import { today, horizon } from './schedule.js';
@@ -328,7 +329,7 @@ export class LoanPlanController {
   }
   @Post(':id/preview')
   @HttpCode(200)
-  @PortfolioWrite()
+  @PortfolioPreview()
   async preview(
     @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
@@ -346,5 +347,6 @@ export class LoanPlanController {
   ) {
     const { token, ...proposal } = loanApplySchema.parse(body);
     await revision(ctx, id, proposal, token);
+    ctx.declareAudit({ category: 'portfolio', action: 'loan.plan', entityId: id });
   }
 }

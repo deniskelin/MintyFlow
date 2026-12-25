@@ -14,7 +14,7 @@ import { audit } from './audit.js';
 import { Database } from './database.js';
 import { progressOf } from './core-adapters.js';
 import { accountFor } from './operations.js';
-import { writePortfolios } from './plan.js';
+import { writePortfolio } from './portfolio-write.js';
 import { writable } from './portfolio-access.js';
 import { validInternalToken, telegramInternalToken } from './telegram-config.js';
 import { claimDeliveries, generateDeliveries, recordDelivery } from './telegram-delivery.js';
@@ -245,48 +245,74 @@ export class TelegramInternalController {
     const portfolioId = delivery.portfolioId;
     const operationId = delivery.operationId;
     try {
-      return await writePortfolios(this.db, async (tx) => {
-        await writable(tx, portfolioId, account.userId);
-        const operation = await tx.operation.findFirst({
-          where: { id: operationId, portfolioId, suspended: false, purgeAt: null },
-          include: { payments: true },
-        });
-        if (!operation) return { ok: false, message: 'Операция не найдена. Откройте приложение.' };
-        if (operation.cancelled) return { ok: false, message: 'Операция отменена. Откройте приложение.' };
-        if (operation.closed) return { ok: false, message: 'Операция уже выполнена.' };
-        if (
-          operation.group ||
-          operation.creditKey ||
-          !operation.accountId ||
-          (operation.kind !== 'INCOME' && operation.kind !== 'EXPENSE')
-        )
-          return {
-            ok: false,
-            message: 'Подтвердите операцию в приложении — для неё нужны дополнительные данные.',
-          };
-        const { outstanding } = progressOf(operation);
-        if (outstanding <= 0n) return { ok: false, message: 'Операция уже выполнена.' };
-        const accountId = await accountFor(
-          tx,
-          portfolioId,
-          { accountId: operation.accountId, date: day, amount: String(outstanding) },
-          operation.kind,
-          true,
-        );
-        if (!accountId) return { ok: false, message: 'Не удалось определить счёт операции.' };
-        await tx.operation.update({
-          where: { id: operation.id },
-          data: {
-            closed: true,
-            payments: {
-              create: { authorId: account.userId, accountId, date: day, amount: outstanding },
+      return await writePortfolio({
+        db: this.db,
+        actorId: account.userId,
+        mutate: async (tx, write) => {
+          await writable(tx, portfolioId, account.userId);
+          const operation = await tx.operation.findFirst({
+            where: { id: operationId, portfolioId, suspended: false, purgeAt: null },
+            include: { payments: true },
+          });
+          if (!operation) {
+            write.declareNoAudit();
+            return { ok: false, message: 'Операция не найдена. Откройте приложение.' };
+          }
+          if (operation.cancelled) {
+            write.declareNoAudit();
+            return { ok: false, message: 'Операция отменена. Откройте приложение.' };
+          }
+          if (operation.closed) {
+            write.declareNoAudit();
+            return { ok: false, message: 'Операция уже выполнена.' };
+          }
+          if (
+            operation.group ||
+            operation.creditKey ||
+            !operation.accountId ||
+            (operation.kind !== 'INCOME' && operation.kind !== 'EXPENSE')
+          ) {
+            write.declareNoAudit();
+            return {
+              ok: false,
+              message: 'Подтвердите операцию в приложении — для неё нужны дополнительные данные.',
+            };
+          }
+          const { outstanding } = progressOf(operation);
+          if (outstanding <= 0n) {
+            write.declareNoAudit();
+            return { ok: false, message: 'Операция уже выполнена.' };
+          }
+          const accountId = await accountFor(
+            tx,
+            portfolioId,
+            { accountId: operation.accountId, date: day, amount: String(outstanding) },
+            operation.kind,
+            true,
+          );
+          if (!accountId) {
+            write.declareNoAudit();
+            return { ok: false, message: 'Не удалось определить счёт операции.' };
+          }
+          await tx.operation.update({
+            where: { id: operation.id },
+            data: {
+              closed: true,
+              payments: {
+                create: { authorId: account.userId, accountId, date: day, amount: outstanding },
+              },
             },
-          },
-        });
-        return {
-          ok: true,
-          message: `Подтверждено: ${operation.name || (operation.kind === 'INCOME' ? 'Доход' : 'Расход')} · ${money(outstanding)}`,
-        };
+          });
+          write.declareAudit({
+            category: 'operations',
+            action: 'operation.confirm',
+            entityId: operation.id,
+          });
+          return {
+            ok: true,
+            message: `Подтверждено: ${operation.name || (operation.kind === 'INCOME' ? 'Доход' : 'Расход')} · ${money(outstanding)}`,
+          };
+        },
       });
     } catch (error) {
       if (error instanceof ForbiddenException)

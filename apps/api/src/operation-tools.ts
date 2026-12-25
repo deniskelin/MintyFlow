@@ -72,10 +72,12 @@ export class ToolsController {
           }
         : {}),
     };
-    return tx.operationTemplate.create({
+    const result = await tx.operationTemplate.create({
       data: { name, portfolioId, data: TemplateStore.encodeData(data) },
       select: { id: true },
     });
+    ctx.declareAudit({ category: 'operations', action: 'template.create', entityId: result.id });
+    return result;
   }
 
   @Post('templates/:id/remove')
@@ -85,6 +87,7 @@ export class ToolsController {
     const { tx, portfolioId } = ctx;
     if (!(await tx.operationTemplate.deleteMany({ where: { portfolioId, id } })).count)
       throw new NotFoundException();
+    ctx.declareAudit({ category: 'operations', action: 'template.remove', entityId: id });
   }
 
   @Post('batch')
@@ -208,5 +211,10 @@ export class ToolsController {
           });
       } else throw new BadRequestException();
     }
+    ctx.declareAudit({
+      category: 'operations',
+      action: 'operation.batch',
+      metadata: { action: body.action, count: items.length },
+    });
   }
 }

@@ -56,7 +56,10 @@ export class ExchangeController {
     const token = createHash('sha256')
       .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
       .digest('hex');
-    if (body.confirm === undefined) return { token, duplicates };
+    if (body.confirm === undefined) {
+      ctx.declareNoAudit();
+      return { token, duplicates };
+    }
     if (body.confirm !== token) throw new ConflictException();
     const selected = [...(body.selected ?? [])].sort((a, b) => a - b);
     for (const i of selected)
@@ -64,6 +67,7 @@ export class ExchangeController {
         ...rows[i]!,
         allowNegative: body.allowNegative === true,
       });
+    ctx.declareAudit({ category: 'exchange', action: 'operations.import', metadata: { count: selected.length } });
     return { created: selected.length };
   }
 

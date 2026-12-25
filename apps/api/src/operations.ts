@@ -210,7 +210,9 @@ export class OperationsController {
   @Post()
   @PortfolioWrite()
   async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: CreateOperationInput) {
-    return createOperation(ctx.tx, ctx.portfolioId, ctx.userId, body);
+    const result = await createOperation(ctx.tx, ctx.portfolioId, ctx.userId, body);
+    ctx.declareAudit({ category: 'operations', action: 'operation.create', entityId: result.id });
+    return result;
   }
 
   @Post('order')
@@ -270,6 +272,11 @@ export class OperationsController {
         data: { position },
       });
     }
+    ctx.declareAudit({
+      category: 'operations',
+      action: 'operation.order',
+      metadata: { first, second },
+    });
   }
 
   @Post(':id/confirm')
@@ -297,6 +304,7 @@ export class OperationsController {
       where: { id },
       data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
     });
+    ctx.declareAudit({ category: 'operations', action: 'operation.confirm', entityId: id });
   }
 
   @Post(':id/cancel')
@@ -316,6 +324,7 @@ export class OperationsController {
     if (op.group) throw new BadRequestException();
     remainder(op, kopeks(0n), body);
     await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+    ctx.declareAudit({ category: 'operations', action: 'operation.cancel', entityId: id });
   }
 
   @Post(':id/refund')
@@ -344,7 +353,7 @@ export class OperationsController {
       await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
     }
     const refundId = reference(body, 'id') ?? undefined;
-    return tx.operation.create({
+    const result = await tx.operation.create({
       data: {
         ...(refundId ? { id: refundId } : {}),
         name: op.name,
@@ -362,5 +371,12 @@ export class OperationsController {
       },
       select: { id: true },
     });
+    ctx.declareAudit({
+      category: 'operations',
+      action: 'operation.refund',
+      entityId: id,
+      metadata: { refundId: result.id },
+    });
+    return result;
   }
 }

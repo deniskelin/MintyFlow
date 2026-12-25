@@ -21,6 +21,12 @@ export class CalendarController {
     const { tx, portfolioId, userId } = ctx;
     const action = body.action;
     if (action !== 'SEEN') await ctx.requireWrite();
+    ctx.declareAudit({
+      category: 'calendar',
+      action: 'calendar.' + action.toLowerCase(),
+      entityId: portfolioId,
+      metadata: { action },
+    });
     const where = { id: portfolioId };
     const p = await tx.portfolio.findUniqueOrThrow({ where });
     if (action === 'SEEN' || action === 'DISMISS') {

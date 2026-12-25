@@ -1,17 +1,12 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
 import type { Request } from 'express';
 import type { Prisma, User } from './generated/prisma/client.js';
+import type { PortfolioAuditDeclaration } from './portfolio-audit.js';
 
 type Tx = Prisma.TransactionClient;
 const PORTFOLIO_REQUEST = 'mintyflow:portfolio-request';
 
 export type PortfolioRole = 'OWNER' | 'MANAGER' | 'VIEWER';
-
-export type PortfolioAuditHint = {
-  action?: string;
-  entityId?: string | null;
-  metadata?: Record<string, unknown>;
-};
 
 type PortfolioContextBase = {
   user: User;
@@ -22,13 +17,13 @@ type PortfolioContextBase = {
 
 export type ReadPortfolioRequest = PortfolioContextBase & { tx: null; archived: boolean };
 
-export type WritePortfolioRequest = PortfolioContextBase & {
-  tx: Tx;
-  requireWrite(): Promise<void>;
-  audit?: PortfolioAuditHint;
-};
+export type WritePortfolioRequest = PortfolioContextBase &
+  PortfolioAuditDeclaration & {
+    tx: Tx;
+    requireWrite(): Promise<void>;
+  };
 
-export type TransactionRequest = {
+export type TransactionRequest = PortfolioAuditDeclaration & {
   user: User;
   userId: string;
   tx: Tx;
@@ -49,20 +44,13 @@ export type PortfolioRequestContext =
 type PortfolioHttpRequest = Request & { portfolioRequest?: PortfolioRequestContext };
 
 export type PortfolioWriteMode = 'writable' | 'owner' | 'any' | 'lifecycle';
-export type PortfolioRequestMode = 'read' | 'transaction' | PortfolioWriteMode;
-
-// Откат транзакции с возвратом значения: используется предпросмотром изменений.
-export class PortfolioRollback<T = unknown> extends Error {
-  constructor(readonly result: T) {
-    super('portfolio-rollback');
-    this.name = 'PortfolioRollback';
-  }
-}
+export type PortfolioRequestMode = 'read' | 'transaction' | 'preview' | PortfolioWriteMode;
 
 // Шов запроса портфеля: обработчик получает сессию, портфель, роль и (для записи) транзакцию.
 export const PortfolioRead = () => SetMetadata(PORTFOLIO_REQUEST, 'read');
 export const PortfolioWrite = (mode: PortfolioWriteMode = 'writable') => SetMetadata(PORTFOLIO_REQUEST, mode);
 export const PortfolioTransaction = () => SetMetadata(PORTFOLIO_REQUEST, 'transaction');
+export const PortfolioPreview = () => SetMetadata(PORTFOLIO_REQUEST, 'preview');
 
 export const Portfolio = createParamDecorator((_data: unknown, context: ExecutionContext) => {
   const request = context.switchToHttp().getRequest<PortfolioHttpRequest>();

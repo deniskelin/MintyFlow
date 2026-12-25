@@ -75,7 +75,6 @@ export class EnvelopesController {
       where: { portfolioId_categoryId_month: { portfolioId, categoryId, month } },
       select: { id: true },
     });
-    ctx.audit = { action: existing ? 'envelope.update' : 'envelope.create' };
     const row = existing
       ? await tx.budgetEnvelope.update({
           where: { id: existing.id },
@@ -86,7 +85,14 @@ export class EnvelopesController {
           data: { portfolioId, categoryId, month, amount },
           select: envelopeSelect,
         });
-    return presentEnvelope(row);
+    const result = presentEnvelope(row);
+    ctx.declareAudit({
+      category: 'portfolio',
+      action: existing ? 'envelope.update' : 'envelope.create',
+      entityId: result.id,
+      metadata: { month },
+    });
+    return result;
   }
 
   @Post(':id/remove')
@@ -96,5 +102,6 @@ export class EnvelopesController {
     const { tx, portfolioId } = ctx;
     const result = await tx.budgetEnvelope.deleteMany({ where: { id, portfolioId } });
     if (!result.count) throw new NotFoundException();
+    ctx.declareAudit({ category: 'portfolio', action: 'envelope.remove', entityId: id });
   }
 }

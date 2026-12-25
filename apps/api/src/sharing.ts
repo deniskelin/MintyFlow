@@ -38,6 +38,7 @@ export class SharingController {
     const expiresAt = new Date(Date.now() + 86400000);
     await tx.invitation.deleteMany({ where: { expiresAt: { lte: new Date() } } });
     await tx.invitation.create({ data: { tokenHash: tokenHash(token), portfolioId, role, expiresAt } });
+    ctx.declareAudit({ category: 'sharing', action: 'invitation.create', metadata: { role } });
     return { token, expiresAt };
   }
 
@@ -46,12 +47,19 @@ export class SharingController {
   @PortfolioWrite('owner')
   async cancel(@Portfolio() ctx: WritePortfolioRequest) {
     await ctx.tx.invitation.deleteMany({ where: { portfolioId: ctx.portfolioId } });
+    ctx.declareAudit({ category: 'sharing', action: 'invitation.revoke' });
   }
 
   @Post('accept')
   @PortfolioTransaction()
   async accept(@Portfolio() ctx: TransactionRequest, @Body() body: AcceptInput) {
-    return join(ctx.tx, ctx.userId, body.token);
+    const result = await join(ctx.tx, ctx.userId, body.token);
+    ctx.declareAudit({
+      category: 'sharing',
+      action: 'invitation.accept',
+      metadata: { portfolioId: result.portfolioId },
+    });
+    return result;
   }
 
   @Post(':id/members/:member')
@@ -66,6 +74,7 @@ export class SharingController {
     const { tx, portfolioId, userId } = ctx;
     const action = body.action;
     if (action === 'TRANSFER') await this.access.confirm(cookie, body);
+    ctx.declareAudit({ category: 'sharing', action: 'member.change', metadata: { member, action } });
     const where = { portfolioId, userId: member };
     if (action === 'MANAGER' || action === 'VIEWER') {
       const result = await tx.membership.updateMany({ where, data: { role: action } });
@@ -97,5 +106,6 @@ export class SharingController {
   async leave(@Portfolio() ctx: WritePortfolioRequest) {
     if (ctx.role === 'OWNER') throw new ForbiddenException();
     await ctx.tx.membership.deleteMany({ where: { portfolioId: ctx.portfolioId, userId: ctx.userId } });
+    ctx.declareAudit({ category: 'sharing', action: 'member.leave' });
   }
 }

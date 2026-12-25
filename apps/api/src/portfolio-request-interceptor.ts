@@ -11,26 +11,19 @@ import { Reflector } from '@nestjs/core';
 import { from, lastValueFrom, type Observable } from 'rxjs';
 import { idSchema } from '@mintyflow/contracts';
 import { Access, rememberSession, rememberedSession } from './access.js';
-import { audit, clientOf } from './audit.js';
+import { clientOf } from './audit.js';
 import { Database } from './database.js';
-import { accessible, lock, permission, recordActor, touchedPortfolios } from './portfolio-access.js';
-import { portfolioAudit } from './portfolio-audit.js';
-import { actualizePlan } from './plan.js';
+import { accessible, lock, permission, recordActor } from './portfolio-access.js';
 import {
   PORTFOLIO_REQUEST,
-  PortfolioRollback,
-  type LifecyclePortfolioRequest,
   type PortfolioHttpRequest,
+  type PortfolioRequestContext,
   type PortfolioRequestMode,
+  type LifecyclePortfolioRequest,
   type WritePortfolioRequest,
 } from './portfolio-request.js';
-import {
-  beginSyncCommand,
-  cachedSyncCommand,
-  commandContext,
-  completeSyncCommand,
-  type SyncCommandContext,
-} from './sync-command.js';
+import { writePortfolio, type PortfolioWriteScope } from './portfolio-write.js';
+import { commandContext, type SyncCommandContext } from './sync-command.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 @Injectable()
@@ -56,15 +49,17 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
     if (mode === 'transaction') {
       const command = this.commandFor(request, userId);
       return from(
-        this.runTransaction(
-          request,
-          next,
-          (tx) => {
-            request.portfolioRequest = { user: session.user, userId, tx };
-          },
-          command,
+        this.run(request, next, {
           userId,
-        ),
+          ...(command ? { command } : {}),
+          prepare: (tx, write) => ({
+            user: session.user,
+            userId,
+            tx,
+            declareAudit: write.declareAudit,
+            declareNoAudit: write.declareNoAudit,
+          }),
+        }),
       );
     }
 
@@ -96,13 +91,16 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const command = this.commandFor(request, userId);
+    const preview = mode === 'preview';
+    const writeMode = mode;
+    const command = preview ? undefined : this.commandFor(request, userId);
     return from(
-      this.runTransaction(
-        request,
-        next,
-        async (tx) => {
-          if (mode === 'lifecycle') {
+      this.run(request, next, {
+        userId,
+        ...(command ? { command } : {}),
+        ...(preview ? { preview: true } : {}),
+        prepare: async (tx, write) => {
+          if (writeMode === 'lifecycle') {
             const portfolio = await lock(tx, portfolioId);
             const now = Date.now();
             if (!portfolio || (portfolio.purgeAt && portfolio.purgeAt.getTime() <= now))
@@ -115,6 +113,8 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
               portfolioId,
               role: 'OWNER',
               tx,
+              declareAudit: write.declareAudit,
+              declareNoAudit: write.declareNoAudit,
               async requireWrite() {
                 await recordActor(tx, userId);
               },
@@ -125,30 +125,30 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
                 purgeAt: portfolio.purgeAt,
               },
             };
-            request.portfolioRequest = lifecycle;
-            return;
+            return lifecycle;
           }
           // permission() блокирует строку портфеля и проверяет архив/удаление.
           const role = await permission(tx, portfolioId, userId);
-          if (mode === 'writable' && role === 'VIEWER') throw new ForbiddenException();
-          if (mode === 'owner' && role !== 'OWNER') throw new ForbiddenException();
-          if (mode !== 'any') await recordActor(tx, userId);
+          if ((writeMode === 'writable' || writeMode === 'preview') && role === 'VIEWER')
+            throw new ForbiddenException();
+          if (writeMode === 'owner' && role !== 'OWNER') throw new ForbiddenException();
+          if (writeMode !== 'any' || preview) await recordActor(tx, userId);
           const portfolioRequest: WritePortfolioRequest = {
             user: session.user,
             userId,
             portfolioId,
             role,
             tx,
+            declareAudit: write.declareAudit,
+            declareNoAudit: write.declareNoAudit,
             async requireWrite() {
               if (role === 'VIEWER') throw new ForbiddenException();
               await recordActor(tx, userId);
             },
           };
-          request.portfolioRequest = portfolioRequest;
+          return portfolioRequest;
         },
-        command,
-        userId,
-      ),
+      }),
     );
   }
 
@@ -159,59 +159,32 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
     return commandContext(userId, key, endpoint, request.body);
   }
 
-  private async runTransaction(
+  private run(
     request: PortfolioHttpRequest,
     next: CallHandler,
-    prepare: (tx: Prisma.TransactionClient) => Promise<void> | void,
-    command: SyncCommandContext | undefined,
-    userId: string,
+    params: {
+      userId: string;
+      command?: SyncCommandContext;
+      preview?: boolean;
+      prepare: (
+        tx: Prisma.TransactionClient,
+        write: PortfolioWriteScope,
+      ) => PortfolioRequestContext | Promise<PortfolioRequestContext>;
+    },
   ) {
-    let rollback: { result: unknown } | undefined;
-    try {
-      return await this.db.$transaction(
-        async (tx) => {
-          if (command) {
-            const existing = await beginSyncCommand(tx, command);
-            if (existing.cached) return existing.value;
-          }
-          await prepare(tx);
-          try {
-            const result = await lastValueFrom(next.handle() as Observable<unknown>);
-            const portfolioIds = touchedPortfolios(tx);
-            for (const id of portfolioIds) await actualizePlan(tx, id);
-            const hint =
-              request.portfolioRequest && 'audit' in request.portfolioRequest
-                ? request.portfolioRequest.audit
-                : undefined;
-            const event = portfolioAudit(request, result, hint);
-            if (event) {
-              await audit(tx, {
-                actorId: userId,
-                category: event.category,
-                action: event.action,
-                portfolioIds,
-                entityId: event.entityId ?? null,
-                ...(event.metadata === undefined ? {} : { metadata: event.metadata }),
-              });
-            }
-            if (command) await completeSyncCommand(tx, command, result);
-            return result;
-          } catch (error) {
-            if (error instanceof PortfolioRollback) rollback = { result: error.result };
-            throw error;
-          } finally {
-            delete request.portfolioRequest;
-          }
-        },
-        { timeout: 20000 },
-      );
-    } catch (error) {
-      if (rollback) return rollback.result;
-      if (command) {
-        const prior = await cachedSyncCommand(this.db, command);
-        if (prior.found) return prior.value;
-      }
-      throw error;
-    }
+    return writePortfolio({
+      db: this.db,
+      actorId: params.userId,
+      ...(params.command ? { command: params.command } : {}),
+      ...(params.preview ? { preview: true } : {}),
+      mutate: async (tx, write) => {
+        request.portfolioRequest = await params.prepare(tx, write);
+        try {
+          return await lastValueFrom(next.handle() as Observable<unknown>);
+        } finally {
+          delete request.portfolioRequest;
+        }
+      },
+    });
   }
 }

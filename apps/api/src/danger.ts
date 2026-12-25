@@ -19,7 +19,7 @@ import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { lock, recordActor } from './portfolio-access.js';
 import { notifyOwnershipTransfer, notifyPortfolioDeletion } from './portfolio-notifications.js';
-import { writePortfolios } from './plan.js';
+import { writePortfolio } from './portfolio-write.js';
 
 export const RESET_PHRASE = 'СБРОСИТЬ';
 export const DELETE_PHRASE = 'Удалить аккаунт';
@@ -216,20 +216,20 @@ export class DangerController {
     assertPhrase(body.phrase, RESET_PHRASE);
     const { userId } = await this.access.confirm(cookie, body);
     if (initial.userId !== userId) throw new UnauthorizedException();
-    await writePortfolios(
-      this.db,
-      async (tx) => {
+    await writePortfolio({
+      db: this.db,
+      actorId: userId,
+      mutate: async (tx, write) => {
         await disposeOwnedPortfolios(tx, userId, body.transfers);
         await tx.user.update({ where: { id: userId }, data: { selection: [], intro: {}, onboarded: false } });
+        write.declareAudit({
+          category: 'profile',
+          action: 'account.reset',
+          targetUserId: userId,
+          metadata: { transfers: body.transfers.length },
+        });
       },
-      {
-        actorId: userId,
-        targetUserId: userId,
-        category: 'profile',
-        action: 'account.reset',
-        metadata: { transfers: body.transfers.length },
-      },
-    );
+    });
   }
 
   @Post('delete-account')
@@ -243,9 +243,10 @@ export class DangerController {
     assertPhrase(body.phrase, initial.user.email ?? DELETE_PHRASE);
     const { userId } = await this.access.confirm(cookie, body);
     if (initial.userId !== userId) throw new UnauthorizedException();
-    await writePortfolios(
-      this.db,
-      async (tx) => {
+    await writePortfolio({
+      db: this.db,
+      actorId: userId,
+      mutate: async (tx, write) => {
         const admins = await lockAdmins(tx);
         const [current] = await tx.$queryRaw<{ id: string; email: string | null; isAdmin: boolean }[]>`
         SELECT id, email, "isAdmin" FROM "User" WHERE id = ${userId}::uuid FOR UPDATE
@@ -287,17 +288,16 @@ export class DangerController {
         // После удаления аккаунта триггеры журнала не должны ссылаться на удалённого автора.
         await tx.$queryRaw`SELECT set_config('mintyflow.actor', '', true)`;
         await tx.user.delete({ where: { id: userId } });
+        write.declareAudit({
+          category: 'profile',
+          action: 'account.delete',
+          targetUserId: userId,
+          metadata: { transfers: body.transfers.length },
+          // Устройства удаляются вместе с аккаунтом, поэтому событие остаётся без устройства.
+          deviceId: null,
+        });
       },
-      {
-        actorId: userId,
-        targetUserId: userId,
-        category: 'profile',
-        action: 'account.delete',
-        metadata: { transfers: body.transfers.length },
-        // Устройства удаляются вместе с аккаунтом, поэтому событие остаётся без устройства.
-        deviceId: null,
-      },
-    );
+    });
     response.clearCookie(cookieName, cookieOptions);
     response.clearCookie(clientCookie, cookieOptions);
     response.clearCookie(deviceCookie, cookieOptions);

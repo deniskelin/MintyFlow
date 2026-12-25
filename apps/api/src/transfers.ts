@@ -144,6 +144,12 @@ export class TransfersController {
       });
       position = created.position;
     }
+    ctx.declareAudit({
+      category: 'operations',
+      action: 'transfer.create',
+      entityId: group,
+      metadata: { from, to },
+    });
     return { group };
   }
 
@@ -159,6 +165,7 @@ export class TransfersController {
     const date = dateOnly(body.date),
       value = amount(body);
     await settleTransfer(tx, group, authorId, body, date, value);
+    ctx.declareAudit({ category: 'operations', action: 'transfer.confirm', entityId: group });
   }
 }
 

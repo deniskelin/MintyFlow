@@ -74,6 +74,7 @@ export class AccountsController {
         create: { typeId: id, since, ...data },
         update: data,
       });
+      ctx.declareAudit({ category: 'accounts', action: 'type.update', metadata: { typeId: id } });
       return;
     }
     const base = body.base;
@@ -90,6 +91,7 @@ export class AccountsController {
     await tx.accountType.create({
       data: { portfolioId, base, name: nameOf(body), color, icon, rules: { create: { since, ...data } } },
     });
+    ctx.declareAudit({ category: 'accounts', action: 'type.create' });
   }
 
   @Post(['accounts', 'accounts/:id'])
@@ -126,6 +128,7 @@ export class AccountsController {
       });
       if (!account) throw new NotFoundException();
       if (since < account.opening) throw new BadRequestException();
+      ctx.declareAudit({ category: 'accounts', action: 'account.update', metadata: { accountId: id } });
       const edit = body.edit;
       if (edit?.section === 'limit') {
         if (account.type.base !== 'CREDIT') throw new BadRequestException();
@@ -188,6 +191,7 @@ export class AccountsController {
     const account = await tx.account.create({
       data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },
     });
+    ctx.declareAudit({ category: 'accounts', action: 'account.create' });
     if (body.introLoan) await createIntroLoan(ctx, account.id, opening, balance, body.introLoan);
     if (body.introRevision !== undefined)
       await linkIntro(ctx, body.introRevision, type.base === 'LOAN' ? 'loan' : 'account', account.id);

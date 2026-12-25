@@ -314,6 +314,7 @@ export class SnapshotsController {
       },
       select: summarySelect,
     });
+    ctx.declareAudit({ category: 'portfolio', action: 'snapshot.create', entityId: row.id });
     return present(row);
   }
 
@@ -479,5 +480,6 @@ export class SnapshotsController {
   async remove(@Portfolio() ctx: WritePortfolioRequest, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     const result = await ctx.tx.planSnapshot.deleteMany({ where: { id, portfolioId: ctx.portfolioId } });
     if (!result.count) throw new NotFoundException();
+    ctx.declareAudit({ category: 'portfolio', action: 'snapshot.remove', entityId: id });
   }
 }

@@ -102,6 +102,11 @@ export function auditDeviceView(device: AuditDeviceRecord) {
   };
 }
 
+export function scrubAuditMetadata(metadata: unknown): Record<string, unknown> {
+  const clean = scrub(metadata ?? {});
+  return clean && typeof clean === 'object' && !Array.isArray(clean) ? (clean as Record<string, unknown>) : {};
+}
+
 export async function audit(sink: Sink, input: AuditInput) {
   await sink.auditEvent.create({
     data: {
@@ -112,7 +117,7 @@ export async function audit(sink: Sink, input: AuditInput) {
       portfolioIds: input.portfolioIds ?? [],
       entityId: input.entityId ?? null,
       result: input.result ?? 'SUCCESS',
-      metadata: scrub(input.metadata ?? {}) ?? {},
+      metadata: scrubAuditMetadata(input.metadata) as Prisma.InputJsonValue,
       ip: input.client?.ip ?? null,
       userAgent: input.client?.userAgent ?? null,
       deviceId: input.deviceId !== undefined ? input.deviceId : currentAuditDevice(),

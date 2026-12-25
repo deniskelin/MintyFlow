@@ -29,7 +29,7 @@ services:
   test:
     extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
     build:
-      target: domain
+      target: test
     environment:
       PGHOST: db
       PGDATABASE: mintyflow
@@ -38,8 +38,6 @@ services:
       TOTP_KEY_FILE: /run/security/totp-key
       PIN_KEY_FILE: /run/security/pin-key
     volumes:
-      - ./apps/api/src:/workspace/apps/api/src:ro
-      - ./apps/api/test:/workspace/apps/api/test:ro
       - ./apps/api/vitest.config.mts:/workspace/apps/api/vitest.config.mts:ro
       - ./version.txt:/workspace/version.txt:ro
       - credentials:/run/mintyflow:ro

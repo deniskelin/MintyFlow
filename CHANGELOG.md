@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.1](https://github.com/deniskelin/MintyFlow/compare/v2.10.0...v2.10.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **tooling:** quiet docker builds and improve diagnostics ([#366](https://github.com/deniskelin/MintyFlow/issues/366)) ([7765968](https://github.com/deniskelin/MintyFlow/commit/77659683bc1fb6faa319b13acbedc1de56d28a34))
+
 ## [2.10.0](https://github.com/deniskelin/MintyFlow/compare/v2.9.2...v2.10.0) (2026-12-25)
 
 

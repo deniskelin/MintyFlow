@@ -14,29 +14,22 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { storedRows } from './loan-projection.js';
-import { readIntro, updateIntro } from './intro.js';
-import { loanDraftSchema, type IntroInput } from '@mintyflow/contracts';
+import { updateIntro } from './intro.js';
+import type { IntroInput } from '@mintyflow/contracts';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
 import { Access, AuthGuard, nameOf } from './access.js';
 import { Database } from './database.js';
 import { Prisma, AccountBase } from './generated/prisma/client.js';
-import { typeQuery, balances, dateOnly, operationQuery } from './accounts.js';
+import { typeQuery, dateOnly, operationQuery } from './accounts.js';
 import { accessible } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
-import {
-  calendarVersion as currentCalendar,
-  forecastReport,
-  spendingRoomView,
-  toDateOnly,
-  type DateOnly,
-} from '@mintyflow/core';
-import { coreEnvelopes, envelopeSelect, presentEnvelope } from './envelopes.js';
-import { CreditReport } from './credit/index.js';
+import { forecastReport, spendingRoomView } from '@mintyflow/core';
+import { coreEnvelopes } from './envelopes.js';
 import { reference } from './operations.js';
 import type { CategoryInput, PortfolioSettingsInput } from '@mintyflow/contracts';
 import { ReadsPlan } from './plan-read.js';
+import { PortfolioProjection, portfolioSelection } from './portfolio-projection.js';
 import {
   Portfolio,
   PortfolioRead,
@@ -44,9 +37,6 @@ import {
   type ReadPortfolioRequest,
   type WritePortfolioRequest,
 } from './portfolio-request.js';
-import { PortfolioStorage } from './storage/portfolio.js';
-import { TemplateStore } from './storage/collections.js';
-import { SeriesPlan } from './series/index.js';
 
 export async function projectFor(
   tx: Prisma.TransactionClient,
@@ -101,254 +91,6 @@ const defaults = [
   'Досуг',
   'Другие расходы',
 ];
-export const portfolioSelection = () =>
-  ({
-    calendarVersion: true,
-    calendarDismissed: true,
-    calendarSeen: true,
-    calendarChanges: true,
-    ownerId: true,
-    archived: true,
-    types: typeQuery,
-    operations: operationQuery,
-    envelopes: {
-      orderBy: [{ month: 'asc' }, { createdAt: 'asc' }],
-      select: envelopeSelect,
-    },
-    series: {
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        revision: true,
-        schedule: true,
-        versions: true,
-        pauses: true,
-        operations: {
-          where: { suspended: false, purgeAt: null, closed: false, payments: { none: {} } },
-          orderBy: { slot: 'asc' },
-          select: {
-            slot: true,
-            due: true,
-            accountId: true,
-            categoryId: true,
-            comment: true,
-            amount: true,
-            exception: true,
-            cancelled: true,
-          },
-        },
-      },
-    },
-    templates: { orderBy: { name: 'asc' }, select: { id: true, name: true, data: true } },
-    members: {
-      select: {
-        userId: true,
-        role: true,
-        welcomePending: true,
-        user: { select: { email: true, telegramAccount: { select: { username: true } } } },
-      },
-    },
-    _count: { select: { goals: true, invites: { where: { expiresAt: { gt: new Date() } } } } },
-    id: true,
-    name: true,
-    color: true,
-    minimum: true,
-    categories: {
-      orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
-      select: { id: true, name: true, archived: true },
-    },
-  }) satisfies Prisma.PortfolioSelect;
-
-export async function loadLoanRules(tx: Prisma.TransactionClient, ids: string[]) {
-  const plans = await tx.loanPlan.findMany({
-    where: { account: { type: { portfolioId: { in: ids } } } },
-    select: { accountId: true, terms: true, account: { select: { type: { select: { portfolioId: true } } } } },
-  });
-  return (id: string) => {
-    const rules = plans.filter((p) => p.account.type.portfolioId === id);
-    if (!rules.length) return {};
-    return {
-      loanRules: Object.fromEntries(
-        rules.map((p) => {
-          const terms = loanDraftSchema.safeParse(p.terms).data;
-          return [
-            p.accountId,
-            { priority: terms?.priority, flatPenalty: terms?.flatPenalty, dailyPenalty: terms?.dailyPenalty },
-          ];
-        }),
-      ),
-    };
-  };
-}
-
-export function presentPortfolio(
-  row: Prisma.PortfolioGetPayload<{ select: ReturnType<typeof portfolioSelection> }>,
-  userId: string,
-  date: DateOnly = toDateOnly(new Date().toISOString().slice(0, 10)),
-  today: DateOnly = date,
-) {
-  const {
-    calendarVersion,
-    calendarDismissed,
-    calendarSeen,
-    calendarChanges,
-    members,
-    ownerId,
-    _count,
-    types,
-    operations,
-    envelopes,
-    templates,
-    ...portfolio
-  } = row;
-  const role = ownerId === userId ? 'OWNER' : members.find((m) => m.userId === userId)?.role;
-  if (!role) throw new NotFoundException();
-  const changes = PortfolioStorage.decodeCalendarChanges(calendarChanges);
-  return {
-    ...portfolio,
-    calendar: {
-      loaded: calendarVersion >= currentCalendar,
-      offer:
-        calendarVersion < currentCalendar &&
-        planningDay().startsWith('2026-12') &&
-        !calendarDismissed.includes(userId) &&
-        !portfolio.archived &&
-        role !== 'VIEWER',
-      changes: calendarSeen.includes(userId) || portfolio.archived ? [] : changes,
-    },
-    series: portfolio.series.map((s) => ({
-      ...s,
-      schedule: SeriesPlan.schedule(s.schedule),
-      versions: SeriesPlan.versions(s.versions),
-      pauses: SeriesPlan.pauses(s.pauses),
-      operations: s.operations.map((o) => ({ ...o, amount: String(o.amount) })),
-    })),
-    ...balances(types, date, operations, today, coreEnvelopes(envelopes)),
-    hasGoals: _count.goals > 0,
-    envelopes: envelopes.map(presentEnvelope),
-    templates: templates.map((template) => ({
-      ...template,
-      data: TemplateStore.decodeData(template.data),
-    })),
-    minimum: portfolio.minimum.toString(),
-    role,
-    ...(role === 'OWNER'
-      ? {
-          members: members.map((m) => ({
-            id: m.userId,
-            role: m.role,
-            email:
-              m.user.email ??
-              (m.user.telegramAccount?.username ? '@' + m.user.telegramAccount.username : 'Telegram'),
-          })),
-          invites: _count.invites,
-        }
-      : {}),
-  };
-}
-
-type OfflineRow = Prisma.PortfolioGetPayload<{ select: ReturnType<typeof portfolioSelection> }>;
-type OfflineType = OfflineRow['types'][number];
-type OfflineAccount = OfflineType['accounts'][number];
-type OfflineOperation = OfflineRow['operations'][number];
-type OfflineRule = OfflineAccount['rules'][number] | OfflineType['rules'][number];
-
-function offlineRule(rule: OfflineRule) {
-  const creditMode = 'creditMode' in rule && typeof rule.creditMode === 'string' ? rule.creditMode : undefined;
-  return {
-    since: rule.since,
-    free: rule.free ?? null,
-    savings: rule.savings ?? null,
-    net: rule.net ?? null,
-    ...(creditMode ? { creditMode } : {}),
-  };
-}
-
-function offlineAccount(account: OfflineAccount) {
-  return {
-    id: account.id,
-    typeId: account.typeId,
-    name: account.name,
-    currency: account.currency,
-    opening: account.opening,
-    balance: String(account.balance),
-    limit: String(account.limit),
-    overdueIncome: account.overdueIncome,
-    overdueExpense: account.overdueExpense,
-    forbidNegative: account.forbidNegative,
-    archivedOn: account.archivedOn,
-    rules: account.rules.map(offlineRule),
-    productTerms: account.productTerms,
-    credit: account.credit,
-    creditRevision: account.creditRevision,
-    statements: account.statements,
-    createdAt: account.createdAt.toISOString(),
-  };
-}
-
-function offlineType(type: OfflineType) {
-  return {
-    id: type.id,
-    name: type.name,
-    base: type.base,
-    color: type.color,
-    icon: type.icon,
-    rules: type.rules.map(offlineRule),
-    accounts: type.accounts.map(offlineAccount),
-  };
-}
-
-function offlineOperation(operation: OfflineOperation) {
-  return {
-    id: operation.id,
-    portfolioId: operation.portfolioId,
-    authorId: operation.authorId,
-    kind: operation.kind,
-    group: operation.group,
-    transfer: operation.transfer,
-    loanPenalty: operation.loanPenalty,
-    detached: operation.detached,
-    cancelled: operation.cancelled,
-    sourceId: operation.sourceId,
-    name: operation.name,
-    comment: operation.comment,
-    categoryId: operation.categoryId,
-    accountId: operation.accountId,
-    planned: operation.planned,
-    due: operation.due,
-    amount: String(operation.amount),
-    position: String(operation.position),
-    revision: operation.revision,
-    closed: operation.closed,
-    tags: operation.tags,
-    initialPlan: operation.initialPlan,
-    creditKey: operation.creditKey,
-    creditTransfer: operation.creditTransfer,
-    seriesId: operation.seriesId,
-    slot: operation.slot,
-    scheduled: operation.scheduled,
-    manualDate: operation.manualDate,
-    provisional: operation.provisional,
-    exception: operation.exception,
-    suspended: operation.suspended,
-    payments: operation.payments.map((payment) => ({
-      id: payment.id,
-      operationId: payment.operationId,
-      accountId: payment.accountId,
-      authorId: payment.authorId,
-      date: payment.date,
-      amount: String(payment.amount),
-      batch: payment.batch,
-      createdAt: payment.createdAt.toISOString(),
-    })),
-    splits: operation.splits.map((split) => ({
-      operationId: split.operationId,
-      categoryId: split.categoryId,
-      amount: String(split.amount),
-    })),
-  };
-}
-
 function settings(body: PortfolioSettingsInput) {
   const color = body.color ?? '#059669';
   const minimum = body.minimum ?? '0';
@@ -383,62 +125,10 @@ export class PortfoliosController {
     const { user } = await this.access.require(cookie);
     const todayDate = dateOnly(today);
     const day = date === undefined ? todayDate : dateOnly(date);
-    const { portfolios, trash, reports, plans } = await this.db.$transaction(
-      async (tx) => {
-        const [portfolios, trash] = await Promise.all([
-          tx.portfolio.findMany({
-            where: accessible(user.id),
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: portfolioSelection(),
-          }),
-          tx.portfolio.findMany({
-            where: { ownerId: user.id, purgeAt: { gt: new Date() } },
-            select: { id: true, name: true, purgeAt: true },
-            orderBy: { purgeAt: 'asc' },
-          }),
-        ]);
-        const plans = await loadLoanRules(
-          tx,
-          portfolios.map((p) => p.id),
-        );
-        return { portfolios, trash, plans, reports: await CreditReport.reports(tx, user.id) };
-      },
-      { isolationLevel: 'RepeatableRead', timeout: 20000 },
-    );
-    const selected = new Set(user.selection);
-    const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
-    const combined = balances(
-      active.flatMap((p) => p.types),
-      day,
-      active.flatMap((p) => p.operations),
-      todayDate,
-      coreEnvelopes(active.flatMap((p) => p.envelopes)),
-    );
-    return {
-      welcomeId: portfolios.find(
-        (p) => !p.archived && p.members.some((m) => m.userId === user.id && m.welcomePending),
-      )?.id,
-      seenHints: user.seenHints,
-      intro: readIntro(
-        user.intro,
-        portfolios.filter(
-          (p) =>
-            !p.archived &&
-            (p.ownerId === user.id || p.members.some((m) => m.userId === user.id && m.role !== 'VIEWER')),
-        ),
-      ),
-      onboarded: user.onboarded,
-      trash,
-      summary: combined.totals,
-      rows: combined.rows,
-      allSelected: !selected.size,
-      selection: active.map((p) => p.id),
-      portfolios: portfolios.map((row) => ({
-        ...presentPortfolio(row, user.id, day, todayDate),
-        ...plans(row.id),
-        credits: reports.filter((r) => row.types.some((t) => t.accounts.some((a) => a.id === r.id))),
-      })),
-    };
+    return this.db.$transaction((tx) => PortfolioProjection.workspace(tx, user, day, todayDate), {
+      isolationLevel: 'RepeatableRead',
+      timeout: 20000,
+    });
   }
 
   @Get('offline')
@@ -450,64 +140,10 @@ export class PortfoliosController {
   ) {
     const { user } = await this.access.requireTrusted(cookie);
     const serverToday = planningDay();
-    const { portfolios, trash, reports, plans } = await this.db.$transaction(
-      async (tx) => {
-        const [portfolios, trash] = await Promise.all([
-          tx.portfolio.findMany({
-            where: accessible(user.id),
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: portfolioSelection(),
-          }),
-          tx.portfolio.findMany({
-            where: { ownerId: user.id, purgeAt: { gt: new Date() } },
-            select: { id: true, name: true, purgeAt: true },
-            orderBy: { purgeAt: 'asc' },
-          }),
-        ]);
-        const plans = await tx.loanPlan.findMany({
-          where: { account: { type: { portfolioId: { in: portfolios.map((p) => p.id) } } } },
-          select: { accountId: true, revision: true, terms: true, sourceId: true, rows: true },
-        });
-        return { portfolios, trash, plans, reports: await CreditReport.reports(tx, user.id) };
-      },
-      { isolationLevel: 'RepeatableRead', timeout: 20000 },
-    );
-    const byAccount = new Map(
-      plans.map(({ accountId, revision, sourceId, terms, rows }) => [
-        accountId,
-        { revision, sourceId, terms: loanDraftSchema.safeParse(terms).data ?? {}, rows: storedRows.parse(rows) },
-      ]),
-    );
-    const selected = new Set(user.selection);
-    const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
-    const body = {
-      userId: user.id,
-      today: serverToday,
-      onboarded: user.onboarded,
-      allSelected: !selected.size,
-      selection: active.map((p) => p.id),
-      trash: trash.map((item) => ({ ...item, purgeAt: item.purgeAt!.toISOString() })),
-      portfolios: portfolios.map((row) => {
-        const meta: Record<string, unknown> = { ...presentPortfolio(row, user.id, serverToday, serverToday) };
-        delete meta.types;
-        delete meta.accounts;
-        delete meta.rows;
-        delete meta.totals;
-        delete meta.cancelledTransfers;
-        const loanPlans = row.types.flatMap((type) =>
-          type.accounts.filter(({ id }) => byAccount.has(id)).map(({ id }) => [id, byAccount.get(id)] as const),
-        );
-        return {
-          ...meta,
-          types: row.types.map(offlineType),
-          loanPlans: Object.fromEntries(loanPlans),
-          operations: row.operations.map(offlineOperation),
-          credits: reports.filter((report) =>
-            row.types.some((type) => type.accounts.some((account) => account.id === report.id)),
-          ),
-        };
-      }),
-    };
+    const body = await this.db.$transaction((tx) => PortfolioProjection.offline(tx, user, serverToday), {
+      isolationLevel: 'RepeatableRead',
+      timeout: 20000,
+    });
     const etag = '"' + createHash('sha256').update(JSON.stringify(body)).digest('hex') + '"';
     response.setHeader('ETag', etag);
     if (ifNoneMatch === etag) {
@@ -663,7 +299,7 @@ export class PortfoliosController {
         select: portfolioSelection(),
       }),
     ]);
-    return { ...presentPortfolio(portfolio, userId), credits: [] };
+    return PortfolioProjection.created(portfolio, userId);
   }
 
   @Post(':id/settings')

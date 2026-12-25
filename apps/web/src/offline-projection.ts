@@ -6,38 +6,13 @@ import {
   kopeks,
   spendingRoomView,
   type ReadOperation,
-  type ReadType,
 } from '@mintyflow/core';
-import type { LoanPlanView, LoanRow, Portfolio, WorkspaceData } from '@mintyflow/contracts';
+import type { OfflinePortfolio, OfflineSnapshot, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { loanSettlement } from './offline-loan';
 import { loanPlanRu } from './loan-plan-ru';
 import { ru } from './ru';
 
-export type OfflinePortfolio = Omit<
-  Portfolio,
-  'types' | 'accounts' | 'rows' | 'totals' | 'cancelledTransfers' | 'credits'
-> & {
-  types: ReadType[];
-  operations: ReadOperation[];
-  credits: unknown[];
-  loanPlans?: Record<
-    string,
-    Pick<LoanPlanView, 'terms' | 'sourceId' | 'revision'> & {
-      rows: (LoanRow & { group: string; prepaymentSource?: string })[];
-    }
-  >;
-};
-
-export type OfflineSnapshot = {
-  userId: string;
-  version: string;
-  today: string;
-  onboarded: boolean;
-  allSelected: boolean;
-  selection: string[];
-  trash: { id: string; name: string; purgeAt: string }[];
-  portfolios: OfflinePortfolio[];
-};
+export type { OfflinePortfolio, OfflineSnapshot } from '@mintyflow/contracts';
 
 export type OutboxAction = 'create' | 'confirm' | 'cancel' | 'refund' | 'transfer-create' | 'transfer-confirm';
 export type OutboxStatus = 'pending' | 'sending' | 'conflict' | 'error' | 'blocked';
@@ -891,6 +866,35 @@ export function projectOfflineSnapshot(base: OfflineSnapshot, outbox: OutboxComm
   return snapshot;
 }
 
+function balanceRows(rows: ReturnType<typeof balanceView>['rows']): Portfolio['rows'] {
+  // ReadRow deliberately widens operation kinds and transfer to strings for tolerant parsing.
+  return rows as Portfolio['rows'];
+}
+
+function balanceAccounts(accounts: ReturnType<typeof balanceView>['accounts']): Portfolio['accounts'] {
+  // BalanceView omits the account base that it spreads from the enclosing type at runtime.
+  return accounts as Portfolio['accounts'];
+}
+
+function offlinePortfolio(portfolio: OfflinePortfolio, date: string, today: string): Portfolio {
+  const { types, operations, loanPlans, ...meta } = portfolio;
+  const view = balanceView(types, date, operations, today);
+  return {
+    ...meta,
+    ...view,
+    accounts: balanceAccounts(view.accounts),
+    rows: balanceRows(view.rows),
+    loanRules: Object.fromEntries(
+      Object.entries(loanPlans ?? {}).map(([id, { terms }]) => [
+        id,
+        'annual' in terms
+          ? { priority: terms.priority, flatPenalty: terms.flatPenalty, dailyPenalty: terms.dailyPenalty }
+          : {},
+      ]),
+    ),
+  };
+}
+
 export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today: string): WorkspaceData {
   const active = snapshot.portfolios.filter(
     (portfolio) => !portfolio.archived && snapshot.selection.includes(portfolio.id),
@@ -901,30 +905,13 @@ export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today:
     active.flatMap((portfolio) => portfolio.operations),
     today,
   );
-  const portfolios = snapshot.portfolios.map((portfolio) => {
-    const view = balanceView(portfolio.types, date, portfolio.operations, today);
-    const meta: Record<string, unknown> = { ...portfolio };
-    delete meta.types;
-    delete meta.operations;
-    delete meta.loanPlans;
-    meta.loanRules = Object.fromEntries(
-      Object.entries(portfolio.loanPlans ?? {}).map(([id, { terms }]) => [
-        id,
-        'annual' in terms
-          ? { priority: terms.priority, flatPenalty: terms.flatPenalty, dailyPenalty: terms.dailyPenalty }
-          : {},
-      ]),
-    );
-    return { ...meta, ...view } as unknown as Portfolio;
-  });
-  const data = {
+  return {
     onboarded: snapshot.onboarded,
-    portfolios,
+    portfolios: snapshot.portfolios.map((portfolio) => offlinePortfolio(portfolio, date, today)),
     selection: snapshot.selection,
     allSelected: snapshot.allSelected,
     summary: combined.totals,
-    rows: combined.rows,
+    rows: balanceRows(combined.rows),
     trash: snapshot.trash,
-  } as unknown as WorkspaceData;
-  return data;
+  };
 }

@@ -7,6 +7,7 @@ import {
   MAX_DEVICE_IDLE_MINUTES,
   MAX_TRUST_DAYS,
   deviceListSchema,
+  offlineSnapshotSchema,
   preferencesResponseSchema,
   grantSchema,
   recoveryCodesResponseSchema,
@@ -17,6 +18,7 @@ import {
   timezoneResponseSchema,
   totpStartResponseSchema,
   trustedSessionSchema,
+  workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { exchangeTests } from './exchange';
 import { portfolioTests } from './portfolios';
@@ -313,16 +315,7 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   expect(snapshotResponse.headers.get('cache-control')).toBe('no-store');
   const etag = snapshotResponse.headers.get('etag');
   expect(etag).toMatch(/^"[a-f0-9]{64}"$/);
-  type OfflineTestSnapshot = {
-    today: string;
-    userId: string;
-    version: string;
-    portfolios: {
-      types: { rules?: unknown }[];
-      operations: { amount?: unknown; position?: unknown }[];
-    }[];
-  };
-  const snapshot = (await snapshotResponse.json()) as OfflineTestSnapshot;
+  const snapshot = await json(snapshotResponse, offlineSnapshotSchema);
   expect(snapshot).toMatchObject({ today: '2026-12-12' });
   expect(typeof snapshot.userId).toBe('string');
   expect(snapshot.version).toBe(etag!.slice(1, -1));
@@ -331,6 +324,35 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
   expect(withOperations!.types[0]).toHaveProperty('rules');
   expect(withOperations!.operations[0]).toHaveProperty('amount');
   expect(typeof withOperations!.operations[0]!.position).toBe('string');
+  const workspace = await json(
+    await fetch(origin + '/api/portfolios?date=2026-12-12&today=2026-12-12', { headers: { cookie } }),
+    workspaceDataSchema,
+  );
+  expect(snapshot.portfolios.map((item) => item.id)).toEqual(workspace.portfolios.map((item) => item.id));
+  for (const [index, offlinePortfolio] of snapshot.portfolios.entries()) {
+    const onlinePortfolio = workspace.portfolios[index]!;
+    expect(offlinePortfolio).toMatchObject({
+      id: onlinePortfolio.id,
+      name: onlinePortfolio.name,
+      color: onlinePortfolio.color,
+      minimum: onlinePortfolio.minimum,
+      archived: onlinePortfolio.archived,
+      calendar: onlinePortfolio.calendar,
+      series: onlinePortfolio.series,
+      templates: onlinePortfolio.templates,
+      categories: onlinePortfolio.categories,
+      envelopes: onlinePortfolio.envelopes,
+      role: onlinePortfolio.role,
+      credits: onlinePortfolio.credits,
+      ...(onlinePortfolio.members ? { members: onlinePortfolio.members } : {}),
+      ...(onlinePortfolio.invites !== undefined ? { invites: onlinePortfolio.invites } : {}),
+      ...(onlinePortfolio.hasGoals !== undefined ? { hasGoals: onlinePortfolio.hasGoals } : {}),
+    });
+    expect(offlinePortfolio).not.toHaveProperty('accounts');
+    expect(offlinePortfolio).not.toHaveProperty('rows');
+    expect(offlinePortfolio).not.toHaveProperty('totals');
+    expect(offlinePortfolio).not.toHaveProperty('cancelledTransfers');
+  }
   const unchanged = await fetch(origin + '/api/portfolios/offline?today=2026-12-12', {
     headers: { cookie, 'if-none-match': etag! },
   });

@@ -106,9 +106,9 @@ function groupOperations(snapshot: OfflineSnapshot, group: string) {
   );
 }
 export async function enqueueOfflineCommand(path: string, data: object): Promise<unknown>;
-export async function enqueueOfflineCommand(request?: OfflineCommandRequest): Promise<unknown>;
+export async function enqueueOfflineCommand(request: OfflineCommandRequest): Promise<unknown>;
 export async function enqueueOfflineCommand(
-  requestOrPath?: OfflineCommandRequest | string,
+  requestOrPath: OfflineCommandRequest | string,
   data?: object,
 ): Promise<unknown> {
   const runtime = offlineRuntimeForSync();

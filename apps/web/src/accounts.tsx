@@ -14,6 +14,8 @@ import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
+import { offlineRuntimeSnapshot } from './offline';
+import { offlineBlocked } from './offline-capability';
 import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
 import { CreditModeChoices, RuleFields, ForecastFields } from './account-rules';
@@ -97,8 +99,13 @@ export function EditorForm({
       ? label(type)
       : accountsRu.addType;
   if (account) return <AccountSettings {...{ account, item, selected, date, reload, close, initial }} />;
+  const saveBlocked = offlineBlocked(isAccount ? 'saveAccount' : 'saveAccountType', !!offlineRuntimeSnapshot());
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (saveBlocked) {
+      setError(ru.offlineUnavailable);
+      return;
+    }
     const values = formValues(new FormData(e.currentTarget));
     setBusy(true);
     try {
@@ -222,12 +229,15 @@ export function EditorForm({
             {isAccount && <ForecastFields />}
           </FormSection>
         </div>
+        {saveBlocked && <p role="status">{ru.offlineUnavailable}</p>}
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
         )}
-        <button disabled={busy}>{ru.save}</button>
+        <button disabled={busy || saveBlocked} title={saveBlocked ? ru.offlineUnavailable : undefined}>
+          {ru.save}
+        </button>
       </form>
     </Dialog>
   );

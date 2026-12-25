@@ -898,7 +898,7 @@ export async function reloadOfflineRuntimeFromStorage() {
   runtime.projected = undefined;
 }
 
-export function offlineFinance(request?: OfflineReadRequest): unknown {
+export function offlineFinance(request: OfflineReadRequest): unknown {
   const snapshot = offlineRuntimeSnapshot();
   if (!snapshot) throw new Error(ru.offlineExpired);
   if (!request) throw new Error(ru.offlineUnavailable);

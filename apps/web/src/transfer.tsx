@@ -1,4 +1,5 @@
 import { offlineRuntimeSnapshot } from './offline';
+import { offlineReady } from './offline-capability';
 import { loanPaymentRu as pay } from './loan-payment-ru';
 import { navRu } from './navigation.ru';
 import { useState, type FormEvent } from 'react';
@@ -62,6 +63,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
   const interest = parts.find((p) => p.kind === 'INTEREST');
   const [manual, setManual] = useState(false);
   const loanPayment = row?.transfer === 'LOAN_PAYMENT';
+  const offline = offlineReady(row ? 'confirmTransfer' : 'createTransfer', !!offlineRuntimeSnapshot());
   const contract = recipient?.accountId
     ? portfolios.find((p) => p.loanRules?.[recipient.accountId!])?.loanRules?.[recipient.accountId]
     : undefined;
@@ -302,13 +304,13 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             {row && !loanPayment && <RemainderOptions row={row} />}
             {loanPayment && (
               <>
-                {!offlineRuntimeSnapshot() && row.loanPenalty === undefined && row.date < today() && (
+                {!offline && row.loanPenalty === undefined && row.date < today() && (
                   <label>
                     {pay.penalty}
                     <MoneyInput name="bankPenalty" />
                   </label>
                 )}
-                <small>{offlineRuntimeSnapshot() ? pay.offline : pay.hint}</small>
+                <small>{offline ? pay.offline : pay.hint}</small>
                 <small>
                   {pay.priority} ·{' '}
                   {contract?.priority === 'INTEREST'
@@ -347,9 +349,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             <button disabled={busy}>
               {error === ru.negativeWarning ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
             </button>
-            {row && !(loanPayment && offlineRuntimeSnapshot()) && (
-              <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />
-            )}
+            {row && !(loanPayment && offline) && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
           </>
         )}
         {row && original && recipient && parts.every((p) => !!p.accountId && lookup(p.accountId)?.editable) && (

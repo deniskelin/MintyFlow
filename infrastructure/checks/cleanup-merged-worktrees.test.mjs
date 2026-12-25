@@ -50,7 +50,7 @@ test('cleanup-merged-worktrees в dry-run только показывает, а 
 });
 
 test('cleanup-merged-worktrees пропускает грязные worktree и чужие/неслитые ветки', (t) => {
-  const { root, path, branch, head } = fixture(t);
+  const { root, path, branch, head, run } = fixture(t);
   writeFileSync(join(path, 'dirty.txt'), 'dirty');
   const dirty = cleanupMergedWorktrees(
     root,
@@ -61,6 +61,16 @@ test('cleanup-merged-worktrees пропускает грязные worktree и �
   assert.match(dirty.skipped.join('\n'), /незакоммиченные/);
   assert.equal(existsSync(path), true);
   rmSync(join(path, 'dirty.txt'));
+  run('worktree', 'lock', '--reason', 'busy', path);
+  const locked = cleanupMergedWorktrees(
+    root,
+    ['--apply'],
+    gh({ number: 14, baseRefName: 'main', headRefName: branch, headRefOid: head, mergedAt: '2026-01-01' }),
+  );
+  assert.equal(locked.removed.length, 0);
+  assert.match(locked.skipped.join('\n'), /заблокирована/);
+  assert.equal(existsSync(path), true);
+  run('worktree', 'unlock', path);
   const foreign = cleanupMergedWorktrees(
     root,
     ['--apply'],

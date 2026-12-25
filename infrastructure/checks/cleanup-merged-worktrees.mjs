@@ -45,7 +45,7 @@ export function cleanupMergedWorktrees(root, args = [], gh = ghCli, run = git) {
       continue;
     }
     const branch = field.slice(BRANCH.length);
-    if (worktree.fields.includes('locked')) {
+    if (worktree.fields.some((item) => item === 'locked' || item.startsWith('locked '))) {
       skipped.push(`${worktree.path} (${branch}): worktree заблокирована`);
       continue;
     }

@@ -9,7 +9,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
 
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Аккаунт').click();
   const timezone = page.locator('.timezone-form select[name=timezone]');
   await expect(timezone).toHaveValue('Europe/Moscow');
@@ -17,7 +17,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await button(page, 'Сохранить часовой пояс').click();
   await expect(page.getByText('Часовой пояс сохранён')).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Аккаунт').click();
   await expect(timezone).toHaveValue('Asia/Vladivostok');
 

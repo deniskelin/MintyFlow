@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Introduction } from './intro';
 import { ContextHint, InvitedWelcome } from './guidance';
 import { ru } from './ru';
@@ -20,6 +20,7 @@ import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
 import { HomeContext } from './home-context';
+import { WorkspaceSidebar } from './workspace-sidebar';
 import { NavigationContext, useNavigation, type Destination, type SettingsTarget } from './navigation-context';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
@@ -363,10 +364,13 @@ function readDeepLink() {
 type WorkspaceProps = {
   introRequested?: boolean;
   consumeIntro?: () => void;
-  openSettings?: (section: SettingsTarget) => void;
+  openSettings?: ((section?: SettingsTarget) => void) | undefined;
+  closeSettings?: (() => void) | undefined;
+  settings?: ReactNode;
   onLogout?: (() => void) | undefined;
   invite: string;
   viewerId: string;
+  timezone?: string | undefined;
   offline?: boolean;
 };
 export function Workspace(props: WorkspaceProps) {
@@ -384,8 +388,11 @@ function WorkspaceContent({
   offline,
   invite,
   viewerId,
+  timezone,
   home,
   openSettings,
+  closeSettings,
+  settings,
   onLogout,
 }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
@@ -409,6 +416,7 @@ function WorkspaceContent({
   const [editor, edit] = useState<Editor>();
   const revision = useRef(0);
   const section = journal ?? current;
+  const settingsOpen = settings != null;
   const [welcomeId, showWelcome] = useState<string>();
   const pendingWelcome = data?.welcomeId;
   useEffect(() => {
@@ -422,7 +430,7 @@ function WorkspaceContent({
   }, [section, welcomeId]);
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [section]);
+  }, [section, settingsOpen]);
   useEffect(() => {
     if (!pending) return;
     const targets: Partial<Record<Destination, string>> = {
@@ -496,12 +504,27 @@ function WorkspaceContent({
       window.removeEventListener('mintyflow-sync', refresh);
     };
   }, [date]);
+  const wasSettingsOpen = useRef(settingsOpen);
+  useEffect(() => {
+    const was = wasSettingsOpen.current;
+    wasSettingsOpen.current = settingsOpen;
+    if (was && !settingsOpen) void reload();
+  }, [settingsOpen]);
+  const activeTimezone = useRef(timezone);
+  useEffect(() => {
+    if (!timezone || activeTimezone.current === timezone) return;
+    activeTimezone.current = timezone;
+    changeDate(today());
+  }, [timezone]);
   const add = (
     <button
       className="new-portfolio"
       title={accountsRu.newPortfolio}
       aria-label={accountsRu.newPortfolio}
-      onClick={() => edit({ type: 'portfolio' })}
+      onClick={() => {
+        if (settingsOpen) closeSettings?.();
+        edit({ type: 'portfolio' });
+      }}
     >
       <svg
         width="18"
@@ -521,6 +544,100 @@ function WorkspaceContent({
     </button>
   );
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
+  const overview =
+    current === 'analytics' || current === 'overview' || (!current && (data?.portfolios.length ?? 0) > 1);
+  const bin = data ? <Bin trash={data.trash} reload={reload} /> : null;
+  function visit(target: Destination, id: string) {
+    if (target === 'settings' || target === 'security' || target === 'telegram') {
+      openSettings?.(target === 'settings' ? undefined : target);
+      return;
+    }
+    closeSettings?.();
+    setJump(undefined);
+    requestDestination(target);
+    resetJournal((n) => n + 1);
+    select(target === 'capital' || target === 'credit' || target === 'plan' ? 'analytics' : id);
+    setJournal(
+      target === 'series' || target === 'history' || target === 'exchange'
+        ? 'operations'
+        : target === 'scenarios' || target === 'calendar'
+          ? 'forecast'
+          : undefined,
+    );
+  }
+  function leaveSettings() {
+    if (settingsOpen) closeSettings?.();
+  }
+  function sidebarSelect(id: string) {
+    leaveSettings();
+    setJump(undefined);
+    setJournal(undefined);
+    select(id);
+  }
+  function sidebarOpen(page: 'operations' | 'forecast') {
+    leaveSettings();
+    setJournal(page);
+  }
+  const navigation = {
+    open: visit,
+    pending,
+    settingsAvailable: !!openSettings,
+    complete: () => requestDestination(undefined),
+  };
+  const sidebarNavigate = {
+    overview: () => sidebarSelect('overview'),
+    analytics: () => sidebarSelect('analytics'),
+    accounts: () => sidebarSelect(selected?.id ?? data?.portfolios[0]?.id ?? 'overview'),
+    operations: () => sidebarOpen('operations'),
+    forecast: () => sidebarOpen('forecast'),
+  };
+  const editorDialog = editor && (
+    <Edit
+      editor={editor}
+      close={() => edit(undefined)}
+      saved={(id) => {
+        edit(undefined);
+        void reload(id);
+      }}
+    />
+  );
+  if (settingsOpen)
+    return (
+      <NavigationContext value={navigation}>
+        {data && selected ? (
+          <PortfolioNavigation
+            analytics={current === 'analytics'}
+            active="settings"
+            data={data}
+            single={overview ? undefined : selected}
+            date={loadedDate}
+            select={sidebarSelect}
+            open={sidebarOpen}
+            reload={reload}
+            createPortfolio={add}
+            bin={bin}
+            onLogout={onLogout}
+          />
+        ) : (
+          <WorkspaceSidebar
+            data={data}
+            active="settings"
+            navigate={sidebarNavigate}
+            addOperation={undefined}
+            combinedPressed={overview}
+            onCombined={() => sidebarSelect('overview')}
+            portfolioPressed={(id) => !overview && selected?.id === id}
+            onPortfolio={sidebarSelect}
+            createPortfolio={add}
+            bin={bin}
+            onLogout={onLogout}
+          />
+        )}
+        <div className="workspace-main">{settings}</div>
+        {invite && <Accept token={invite} joined={reload} />}
+        {editorDialog}
+      </NavigationContext>
+    );
   if (error)
     return (
       <div className="workspace-main">
@@ -546,7 +663,6 @@ function WorkspaceContent({
     !journal &&
     current === welcomeId;
   const topic = journal ?? (current === 'analytics' ? current : 'accounts');
-  const overview = current === 'analytics' || current === 'overview' || (!current && data.portfolios.length > 1);
   const hint = !offline &&
     !invite &&
     selected &&
@@ -555,34 +671,9 @@ function WorkspaceContent({
     !invited && (
       <ContextHint key={topic} hint={topic} seen={data.seenHints ?? []} local={localHints} reload={reload} />
     );
-  const bin = <Bin trash={data.trash} reload={reload} />;
-  function visit(target: Destination, id: string) {
-    if (target === 'security' || target === 'telegram') {
-      openSettings?.(target);
-      return;
-    }
-    setJump(undefined);
-    requestDestination(target);
-    resetJournal((n) => n + 1);
-    select(target === 'capital' || target === 'credit' || target === 'plan' ? 'analytics' : id);
-    setJournal(
-      target === 'series' || target === 'history' || target === 'exchange'
-        ? 'operations'
-        : target === 'scenarios' || target === 'calendar'
-          ? 'forecast'
-          : undefined,
-    );
-  }
 
   return (
-    <NavigationContext
-      value={{
-        open: visit,
-        pending,
-        settingsAvailable: !!openSettings,
-        complete: () => requestDestination(undefined),
-      }}
-    >
+    <NavigationContext value={navigation}>
       {!offline && !invite && (
         <div className="workspace-notices">
           {invited && <InvitedWelcome key={selected.id} item={selected} close={() => showWelcome(undefined)} />}
@@ -689,16 +780,7 @@ function WorkspaceContent({
         </div>
       )}
       {invite && <Accept token={invite} joined={reload} />}
-      {editor && (
-        <Edit
-          editor={editor}
-          close={() => edit(undefined)}
-          saved={(id) => {
-            edit(undefined);
-            void reload(id);
-          }}
-        />
-      )}
+      {editorDialog}
     </NavigationContext>
   );
 }

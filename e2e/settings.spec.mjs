@@ -96,7 +96,7 @@ test('danger zone resets own portfolios after confirmation and returns to onboar
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Опасная зона').click();
   await expect(page.getByRole('heading', { name: 'Опасная зона' })).toBeVisible();
   await expect(button(page, 'Удалить аккаунт')).toBeEnabled();
@@ -114,12 +114,12 @@ test('danger zone resets own portfolios after confirmation and returns to onboar
   await expect(page.getByRole('status')).toHaveText('Все ваши портфели удалены. Аккаунт и настройки сохранены.');
   await button(page, 'Перейти к портфелям').click();
   await expect(page.getByText('Первый портфель')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Настройки/ })).toContainText(user.email);
+  await expect(page.getByRole('button', { name: /— Настройки$/ })).toContainText(user.email);
 });
 
 test('danger zone deletes the account after confirmation and returns to login', async ({ page, user }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Опасная зона').click();
   await button(page, 'Удалить аккаунт').click();
   await expect(page.getByRole('heading', { name: 'Подтвердите удаление аккаунта' })).toBeVisible();
@@ -186,7 +186,7 @@ test('Telegram account without a password resets data through the active session
     await expect(page.getByRole('status')).toHaveText('Все ваши портфели удалены. Аккаунт и настройки сохранены.');
     await button(page, 'Перейти к портфелям').click();
     await expect(page.getByText('Первый портфель')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Настройки/ })).toContainText('Telegram-аккаунт');
+    await expect(page.getByRole('button', { name: /— Настройки$/ })).toContainText('Telegram-аккаунт');
   } finally {
     await telegram.api.dispose();
     await context.close();

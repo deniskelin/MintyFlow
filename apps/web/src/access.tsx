@@ -694,6 +694,10 @@ export function Access() {
   async function refreshSettings() {
     await refresh(true);
   }
+  function closeSettings() {
+    setSettingsOpen(false);
+    setSettingsSection(undefined);
+  }
   function accountDeleted() {
     suppressTelegramAutoAuth();
     ++revision.current;
@@ -755,43 +759,42 @@ export function Access() {
           {accountLabel}
         </button>
       </div>
-      {settingsOpen ? (
-        <div className="workspace-main">
-          <Settings
-            onIntro={() => {
-              setIntroUser(session.user.id);
-              setSettingsOpen(false);
-            }}
-            user={session.user}
-            initialSection={settingsSection}
-            trust={!!trust}
-            busy={busy}
-            error={error}
-            refresh={refreshSettings}
-            lock={lock}
-            logout={logout}
-            forgetCurrent={forgetCurrent}
-            onClose={() => {
-              setSettingsOpen(false);
-              setSettingsSection(undefined);
-            }}
-            onDeleted={accountDeleted}
-          />
-        </div>
-      ) : (
-        <Workspace
-          introRequested={introUser === session.user.id}
-          consumeIntro={() => setIntroUser('')}
-          openSettings={(section) => {
-            setSettingsSection(section);
-            setSettingsOpen(true);
-          }}
-          onLogout={() => void logout()}
-          viewerId={session.user.id}
-          key={session.user.id + ':' + session.user.timezone}
-          invite={invite}
-        />
-      )}
+      <Workspace
+        introRequested={introUser === session.user.id}
+        consumeIntro={() => setIntroUser('')}
+        openSettings={(section) => {
+          setSettingsSection(section);
+          setSettingsOpen(true);
+        }}
+        closeSettings={closeSettings}
+        settings={
+          settingsOpen ? (
+            <Settings
+              onIntro={() => {
+                setIntroUser(session.user.id);
+                closeSettings();
+              }}
+              user={session.user}
+              initialSection={settingsSection}
+              onSectionChange={(section) => setSettingsSection(section ?? undefined)}
+              trust={!!trust}
+              busy={busy}
+              error={error}
+              refresh={refreshSettings}
+              lock={lock}
+              logout={logout}
+              forgetCurrent={forgetCurrent}
+              onClose={closeSettings}
+              onDeleted={accountDeleted}
+            />
+          ) : undefined
+        }
+        onLogout={() => void logout()}
+        viewerId={session.user.id}
+        timezone={session.user.timezone}
+        key={session.user.id}
+        invite={invite}
+      />
     </div>
   );
 }

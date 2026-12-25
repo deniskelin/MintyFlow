@@ -133,6 +133,7 @@ function AccountSection({
 export function Settings({
   user,
   initialSection,
+  onSectionChange,
   trust,
   busy,
   error,
@@ -146,6 +147,7 @@ export function Settings({
 }: {
   user: SettingsUser;
   initialSection?: Section | undefined;
+  onSectionChange?: ((section: Section | null) => void) | undefined;
   trust: boolean;
   busy: boolean;
   error: string;
@@ -166,8 +168,19 @@ export function Settings({
   const navRef = useRef<HTMLElement>(null);
   const pendingFocus = useRef<'content' | 'nav' | null>(null);
 
+  function changeSection(next: Section | null) {
+    setSection(next);
+    onSectionChange?.(next);
+  }
+
   useEffect(() => {
-    if (!user.isAdmin && section === 'admin') setSection('account');
+    if (!initialSection) return;
+    setCredentials(false);
+    setSection(initialSection);
+  }, [initialSection]);
+
+  useEffect(() => {
+    if (!user.isAdmin && section === 'admin') changeSection('account');
   }, [user.isAdmin, section]);
 
   useEffect(() => {
@@ -198,13 +211,13 @@ export function Settings({
   function back() {
     pendingFocus.current = 'nav';
     setCredentials(false);
-    setSection(mobileLayout() ? null : 'account');
+    changeSection(mobileLayout() ? null : 'account');
   }
 
   function openSection(next: Section) {
     pendingFocus.current = 'content';
     setCredentials(false);
-    setSection(next);
+    changeSection(next);
   }
 
   let content: ReactNode;
@@ -248,7 +261,7 @@ export function Settings({
           onDeviceChange={() => bumpDevicesRevision((value) => value + 1)}
           onChange={() => {
             setCredentials(false);
-            setSection('account');
+            changeSection('account');
             void refresh();
           }}
         />
@@ -285,7 +298,7 @@ export function Settings({
         </button>
       </div>
       <div className="settings-shell" data-section={section ?? 'none'}>
-        <nav className="settings-nav" aria-label={ru.settingsTitle} ref={navRef}>
+        <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav} ref={navRef}>
           {sections.map((item) => (
             <button
               key={item.key}

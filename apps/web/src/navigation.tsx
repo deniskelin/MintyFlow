@@ -2,11 +2,14 @@ import { navRu } from './navigation.ru';
 import { useEffect, useState } from 'react';
 import { Dialog } from './finance';
 import { ru } from './ru';
+import { settingsRu } from './settings-ru';
 import { useHomeContext } from './home-context';
 import { useNavigation, type Destination } from './navigation-context';
 import type { Portfolio } from './workspace';
 import './navigation.css';
 
+export const settingsIcon =
+  'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z';
 const icons = {
   overview: 'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
   operations: 'M3 7h17l-4-4M21 17H4l4 4',
@@ -15,8 +18,10 @@ const icons = {
   accounts: 'M3 5h18v14H3ZM3 10h18M7 15h4',
   calendar: 'M3 5h18v16H3ZM3 10h18M7 3v4M17 3v4M8 15h2',
   more: 'M4 6h16M4 12h16M4 18h16',
+  settings: settingsIcon,
 };
-export type Section = Exclude<keyof typeof icons, 'calendar' | 'more'>;
+export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'settings'>;
+export type NavigationPage = Section | 'settings';
 type Link = Section | Destination;
 const primary: Section[] = ['overview', 'operations', 'analytics', 'forecast', 'accounts'];
 const defaults: Section[] = ['overview', 'operations', 'forecast'];
@@ -26,7 +31,7 @@ const groups: [string, Link[]][] = [
   [navRu.finance, ['accounts', 'operations', 'newAccount', 'loans', 'newLoan', 'series', 'history']],
   [navRu.budget, ['envelopes', 'goals']],
   [navRu.analytics, ['analytics', 'plan', 'capital', 'credit']],
-  [navRu.settings, ['members', 'categories', 'telegram', 'exchange', 'security']],
+  [navRu.settings, ['settings', 'members', 'categories', 'telegram', 'exchange', 'security']],
 ];
 const labels: Record<Link, string> = {
   overview: ru.overview,
@@ -51,6 +56,7 @@ const labels: Record<Link, string> = {
   telegram: navRu.telegram,
   exchange: navRu.exchange,
   security: ru.security,
+  settings: settingsRu.settingsOpen,
 };
 const mobileLabels: Record<Section, string> = {
   overview: navRu.home,
@@ -118,11 +124,11 @@ export function Navigation({
   add,
   onLogout,
 }: {
-  active: Section;
+  active: NavigationPage;
   collapsed: boolean;
   onToggle: () => void;
   open: Record<Section, () => void>;
-  portfolio: Portfolio;
+  portfolio?: Portfolio | undefined;
   add: ((action?: QuickAction) => void) | undefined;
   onLogout?: (() => void) | undefined;
 }) {
@@ -137,12 +143,12 @@ export function Navigation({
     return () => media.removeEventListener('change', update);
   }, []);
   const toggleLabel = collapsed ? navRu.expandMenu : navRu.collapseMenu;
-  const writable = !portfolio.archived && portfolio.role !== 'VIEWER';
+  const writable = !!portfolio && !portfolio.archived && portfolio.role !== 'VIEWER';
   const available = (key: Link) =>
-    key === 'newLoan' || key === 'newAccount'
-      ? writable
-      : key === 'security' || key === 'telegram'
-        ? nav.settingsAvailable
+    key === 'settings' || key === 'security' || key === 'telegram'
+      ? nav.settingsAvailable
+      : key === 'newLoan' || key === 'newAccount'
+        ? writable
         : true;
   const favorites = preferences.favorites ?? [];
   const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
@@ -153,7 +159,7 @@ export function Navigation({
   function follow(key: Link) {
     close();
     if (isSection(key)) open[key]();
-    else nav.open(key, portfolio.id);
+    else nav.open(key, portfolio?.id ?? '');
   }
   function route(key: Section) {
     const title = compact ? mobileLabels[key] : ru[key];
@@ -185,9 +191,12 @@ export function Navigation({
     </button>
   );
   const more = compact ? navRu.more : navRu.all;
+  const moreCurrent = compact
+    ? active === 'settings' || !shortcuts.includes(active)
+    : active === 'settings' || (preferences.visibility?.[active] === 'hide' && !favorites.includes(active));
   return (
     <>
-      <nav className="workspace-nav">
+      <nav className="workspace-nav" aria-label={settingsRu.settingsMenu}>
         {!compact && (
           <button
             type="button"
@@ -232,15 +241,7 @@ export function Navigation({
           className="plain"
           title={more}
           aria-label={more}
-          aria-current={
-            (
-              compact
-                ? !shortcuts.includes(active)
-                : preferences.visibility?.[active] === 'hide' && !favorites.includes(active)
-            )
-              ? 'page'
-              : undefined
-          }
+          aria-current={moreCurrent ? 'page' : undefined}
           onClick={() => show('all')}
         >
           <Icon path={icons.more} />
@@ -250,7 +251,7 @@ export function Navigation({
       {panel === 'all' && (
         <Dialog close={close} title={navRu.all} mobile="sheet">
           <div className="navigation-menu">
-            <small>{portfolio.name}</small>
+            {portfolio && <small>{portfolio.name}</small>}
             {pinned.length > 0 && (
               <div className="pinned-links">
                 <strong>{navRu.pinned}</strong>
@@ -269,7 +270,11 @@ export function Navigation({
                   const label = dialogLabel(key);
                   return (
                     <div className="navigation-link" key={key}>
-                      <button className="plain" onClick={() => follow(key)}>
+                      <button
+                        className="plain"
+                        aria-current={active === key ? 'page' : undefined}
+                        onClick={() => follow(key)}
+                      >
                         {label}
                       </button>
                       <button

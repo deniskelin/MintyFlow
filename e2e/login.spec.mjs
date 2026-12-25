@@ -15,7 +15,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Безопасность').click();
   await button(page, 'Добавить ключ').click();
   await fill(page, 'password', user.password);
@@ -25,12 +25,12 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await button(page, 'Аккаунт').click();
   await button(page, 'Выйти').click();
   await button(page, 'Войти с ключом доступа').click();
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Устройства и действия').click();
   await expect(button(page, 'Забыть устройство')).toBeVisible();
   await setDeviceInfo(page, user, { name: 'Тестовый телефон' });
   await setDevicePin(page, user, '012345');
-  await page.getByRole('button', { name: /Настройки/ }).click();
+  await page.getByRole('button', { name: /— Настройки$/ }).click();
   await button(page, 'Заблокировать').click();
   await fill(page, 'pin', '012345');
   await button(page, 'Разблокировать').click();
@@ -42,7 +42,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     await other.locator('input[name=email]').fill(user.email);
     await other.locator('input[name=password]').fill(user.password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
-    await other.getByRole('button', { name: /Настройки/ }).click();
+    await other.getByRole('button', { name: /— Настройки$/ }).click();
     await other.getByRole('button', { name: 'Устройства и действия' }).click();
     const card = other.locator('.device').filter({ hasText: 'Тестовый телефон' });
     await card.getByRole('button', { name: 'Забыть устройство', exact: true }).click();

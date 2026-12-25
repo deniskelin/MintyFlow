@@ -16,7 +16,8 @@ export type Destination =
   | 'members'
   | 'plan'
   | 'credit'
-  | 'capital';
+  | 'capital'
+  | 'settings';
 export type SettingsTarget = 'security' | 'telegram';
 export const NavigationContext = createContext<{
   open: (target: Destination, id: string) => void;

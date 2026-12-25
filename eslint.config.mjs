@@ -43,6 +43,22 @@ export default defineConfig(
     },
   },
   {
+    files: ['packages/contracts/src/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@mintyflow/core', '@mintyflow/core/*'],
+              message: 'packages/contracts/src must stay independent of @mintyflow/core; allow it only in tests.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.mjs', 'apps/web/sw.js'],
     extends: [js.configs.recommended],
     languageOptions: {

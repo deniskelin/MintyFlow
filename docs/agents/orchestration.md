@@ -41,6 +41,10 @@
 
 5. Независимые задачи можно запускать пачкой (ориентир — до 4 одновременно). После запуска завершите ход: Orca сама разбудит координатора сообщениями `worker_done`, `question`, `escalation`.
 
+### Планирование волны для пересекающихся задач
+
+Перед веерным запуском сверьте предполагаемые файлы задач. Если задачи меняют одни и те же модули (например, `portfolio-client.ts`, `offline-*`, `packages/contracts/src/routes.ts`), не запускайте их отдельными параллельными воркерами: объедините в одну спецификацию или ведите волнами от базового рефакторинга к зависимым. Если параллельный запуск всё же нужен, заранее зафиксируйте интеграционную ветку и порядок merge, а конфликтные файлы сводите в одном месте.
+
 6. Управление и чтение результата — только через Orca:
    - отправить сообщение/уточнение: `orchestration send --to dispatch:<dispatch_id> ...`;
    - прочитать вывод: `orchestration worker-read --dispatch <dispatch_id>`;
@@ -82,6 +86,7 @@
 - Координатор перед интеграцией/merge сверяет `git rev-parse <ветка>` с `HEAD SHA` из последнего `worker_done` и проверяет `git log <base>..<branch>` на неожиданные или поздние коммиты после отчёта. При расхождении запросите новый `worker_done` и не сливайте вслепую.
 - Для merge используйте `mise run merge-pr -- <PR>` из основной копии или другой worktree, **не из worktree с веткой этого PR** (авторитетные правила — в [p0-worktrees.md](../ops/p0-worktrees.md#безопасный-merge-любого-pr)). Обёртка получает PR через `gh api`, проверяет, что это PR в `main` того же репозитория, отказывается сливать из worktree с веткой PR, вызывает `gh pr merge ... --squash --match-head-commit <sha>` без `--delete-branch`, повторно подтверждает merge и печатает следующие шаги очистки. **Не запускайте `gh pr merge --delete-branch` изнутри удаляемой worktree:** Git/gh может удалить `.git`-связку активной worktree, оставить каталог с файлами и сломать последующие команды в нём.
 - Worktree и ветку удаляйте отдельно после подтверждённого merge. Управляемую worktree из основной копии очищайте через `mise run worktree-cleanup -- <PR> --dry-run`, затем `mise run worktree-cleanup -- <PR> --apply` (подробности — в [p0-worktrees.md](../ops/p0-worktrees.md)). Внешние/Orca worktree удаляйте штатно: `orca worktree rm --worktree path:"<путь>"` или через интерфейс Orca, либо `git worktree remove <путь>` из основной копии; локальную ветку после удаления worktree удаляйте compare-and-delete по проверенному SHA из `merge-pr`: `git -C "<mainPath>" update-ref -d "refs/heads/<ветка>" <sha>`. Не удаляйте каталог рекурсивно по одному лишь чистому `git status`: при `Directory not empty` или другой ошибке остановитесь, проверьте `git worktree list --porcelain` и разберите остатки вручную; `git worktree prune` допустим только для отсутствующих на диске каталогов.
+- Если дочерние ветки влиты squash-коммитом через общую интеграционную ветку, их SHA не попадают в историю `main` как предки. Удаляйте их worktree через `orca worktree rm` или `git worktree remove`, а локальные ветки — compare-and-delete по SHA из последнего `worker_done`; `cleanup-merged-worktrees` такие ветки не увидит.
 - Завершившиеся retained-воркеры при необходимости освобождайте через `orchestration worker-release --dispatch <dispatch_id>` и проверяйте `orchestration worker-list --environment local`.
 
 Подробности по Windows/worktree — в [диагностике](diagnostics.md#windows-git-и-worktree).

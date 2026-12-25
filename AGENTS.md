@@ -10,10 +10,11 @@
 
 ### Оркестрация в Orca
 
-Если сессия запущена под управлением Orca (`ORCA_CLI_COMMAND` / `ORCA_TERMINAL_HANDLE`) и нужны параллельные дочерние агенты, запускайте их через **Orca orchestration** (`orca orchestration worker-start --environment local ...`), а не через встроенный `subagent` харнесса. Встроенные сабагенты не видны Orca как дочерние воркеры: у них нет статуса, `dispatch_id` и `worker_done`. Подробная инструкция и команды — в [docs/agents/orchestration.md](docs/agents/orchestration.md).
+Если сессия запущена под управлением Orca (`ORCA_CLI_COMMAND` / `ORCA_TERMINAL_HANDLE`) и нужны параллельные дочерние агенты, запускайте их через **Orca orchestration** (`orca orchestration worker-start --environment local ...`), а не через встроенный `subagent` харнесса. Встроенные сабагенты не видны Orca как дочерние воркеры: у них нет статуса, `dispatch_id` и `worker_done`. Перед первым `worker-start` прочитайте [docs/agents/orchestration.md](docs/agents/orchestration.md): там префикс ветки `opencode/*`, рецепт с `worktree create --branch` и `worker-start --worktree branch:...`, планирование волны для пересекающихся задач и очистка воркеров после squash-merge.
 
 ### Навигация
 
+- Архитектурные швы и доменные решения: [docs/architecture/architecture.md](docs/architecture/architecture.md), [docs/architecture/portfolio-write.md](docs/architecture/portfolio-write.md), [docs/adr/](docs/adr/), [GLOSSARY.md](GLOSSARY.md).
 - Разработка, соглашения, локальные команды и TDD: [docs/guides/development.md](docs/guides/development.md).
 - Тестирование: `mise run lint`, `mise run test`, `pnpm e2e`, `mise run test-backup`; без Docker доступны `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (нужен PostgreSQL 17 в PATH или `PG_BIN`; без него браузерные сценарии — `mise run e2e -- <аргументы>` через Docker). Назначение проверок и команды — в разделе [«Проверки Pull Request»](docs/guides/development.md#проверки-pull-request).
 - UX-аудит и замеры интерфейса (размеры целей и шрифтов, контраст, переполнение, axe): `docs/ux-audit/measure.mjs`, `docs/ux-audit/legacy-css-inventory.md`, сценарии `e2e/ux-scale.spec.mjs`, `e2e/accessibility.spec.mjs`, `e2e/ux-matrix-audit.spec.mjs`; запуск — `mise run e2e -- e2e/<spec>.mjs`; методика и остаточные исключения — [отчёт](docs/ux-audit/2026-12-22/ux-improvement-report-2026-12-22-v2.md), раздел [«UX-аудит и замеры интерфейса»](docs/guides/development.md#ux-аудит-и-замеры-интерфейса).

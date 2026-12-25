@@ -12,7 +12,7 @@ import type { Portfolio } from './workspace';
 import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
 import { CardSummary } from './card-limits';
-import { availableCredit } from './card-summary';
+import { nextPayment, openCardBills, portfolioOpenBills, summarizeCards } from './card-summary';
 import { Icon } from './ui';
 import type { CreditSpendResponse } from '@mintyflow/contracts';
 
@@ -132,13 +132,11 @@ export function Bank({
     [preview, set] = useState<Comparison>(),
     [busy, wait] = useState(false),
     [error, fail] = useState('');
-  const initialBills: BillValue[] = report.bills
-    .filter((b) => BigInt(b.amount) > BigInt(b.paid))
-    .map((b) => ({
-      due: b.due,
-      grace: rubles(String(BigInt(b.amount) - BigInt(b.paid)), false),
-      minimum: rubles(String(BigInt(b.minimum) > BigInt(b.paid) ? BigInt(b.minimum) - BigInt(b.paid) : 0n), false),
-    }));
+  const initialBills: BillValue[] = openCardBills(report.bills, card.credit?.planning).map((b) => ({
+    due: b.due,
+    grace: rubles(String(b.outstanding), false),
+    minimum: rubles(String(b.minimumLeft), false),
+  }));
   const [bills, setBills] = useState<BillValue[]>(initialBills);
   const initial = {
     debt: report.debt,
@@ -577,13 +575,7 @@ export function warningLabels(card: Account, item: Portfolio, report: CreditRepo
     .filter((k) => card.credit?.alerts?.includes(k) ?? true)
     .map((k) => ru.alertKinds[k as keyof typeof ru.alertKinds]);
   if (report.bills.some((bill) => bill.late)) labels.push(text.latePayment);
-  if (
-    report.bills.some((bill) => {
-      const due = BigInt(bill.amount) - BigInt(bill.paid);
-      const minimumDone = BigInt(bill.paid) >= BigInt(bill.minimum) && BigInt(bill.paid) > 0n;
-      return due > 0n && minimumDone;
-    })
-  )
+  if (openCardBills(report.bills, card.credit?.planning).some((bill) => bill.minimumDone))
     labels.push(text.minimumDoneGraceLost);
   return [...new Set(labels)];
 }
@@ -639,24 +631,18 @@ export function CreditSummary({ items, date }: { items: Portfolio[]; date: strin
   );
   if (!cards.length) return null;
   const reports = items.flatMap((i) => i.credits);
-  const bills = reports
-    .flatMap((r) => r.bills)
-    .filter((b) => BigInt(b.amount) > BigInt(b.paid))
-    .sort((a, b) => a.due.localeCompare(b.due));
-  const limit = cards.reduce((s, c) => s + BigInt(c.limit), 0n),
-    debt = cards.reduce((s, c) => s + (BigInt(c.balance) < 0n ? -BigInt(c.balance) : 0n), 0n);
-  const next = bills
-    .filter((b) => b.due >= date && Date.parse(b.due) - Date.parse(date) <= 30 * 86400000)
-    .reduce((sum, b) => sum + BigInt(b.amount) - BigInt(b.paid), 0n);
+  const summary = summarizeCards(cards, date);
+  const bills = portfolioOpenBills(reports);
+  const next = nextPayment(reports, date);
   return (
     <section className="sheet cards">
       <h2>{accountsRu.cardsTitle}</h2>
       <div className="card-stats">
         {[
-          [accountsRu.totalLimit, rubles(String(limit))],
-          [accountsRu.cardDebt, rubles(String(debt))],
-          [accountsRu.cardUsage, limit ? String((debt * 100n) / limit) + '%' : '—'],
-          [accountsRu.cardAvailable, rubles(String(cards.reduce((sum, c) => sum + availableCredit(c), 0n)))],
+          [accountsRu.totalLimit, rubles(String(summary.limit))],
+          [accountsRu.cardDebt, rubles(String(summary.debt))],
+          [accountsRu.cardUsage, summary.usagePercent === null ? '—' : summary.usagePercent + '%'],
+          [accountsRu.cardAvailable, rubles(String(summary.available))],
           [accountsRu.nearest, bills.length ? label(bills[0]!.due) : '—'],
           [accountsRu.cardNext, rubles(String(next))],
         ].map(([k, v]) => (

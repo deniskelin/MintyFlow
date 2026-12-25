@@ -6,6 +6,7 @@ import { TransferForm } from './transfer';
 import { rubles } from './finance';
 import { today } from './timezone';
 import { Icon } from './ui';
+import { openCardBills } from './card-summary';
 
 const label = (date: string) => date.split('-').reverse().join('.');
 type Props = {
@@ -20,7 +21,7 @@ type Props = {
 export function CardObligations({ item, card, report, reload, busy, offer }: Props) {
   const [pay, setPay] = useState(false);
   const policy = card.credit!;
-  const open = report.bills.filter((b) => BigInt(b.amount) > BigInt(b.paid));
+  const open = openCardBills(report.bills, policy.planning);
   const first = open[0];
   const source = item.accounts.find((a) => a.id === policy.source && !a.archivedOn);
   const close = () => setPay(false);
@@ -29,12 +30,10 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
   return (
     <>
       {open.map((bill, index) => {
-        const due = BigInt(bill.amount) - BigInt(bill.paid);
-        const auto = policy.planning === 'AUTO' ? BigInt(bill.remaining) : 0n;
-        const gap = due - BigInt(bill.covered) - auto;
-        const minimumLeft =
-          BigInt(bill.minimum) > BigInt(bill.paid) ? BigInt(bill.minimum) - BigInt(bill.paid) : 0n;
-        const minimumDone = BigInt(bill.paid) >= BigInt(bill.minimum) && BigInt(bill.paid) > 0n;
+        const due = bill.outstanding;
+        const gap = bill.gap;
+        const minimumLeft = bill.minimumLeft;
+        const minimumDone = bill.minimumDone;
         return (
           <div className="card-obligation" key={bill.due}>
             <div className="card-obligation-head">
@@ -59,7 +58,7 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
               </div>
               <div className="card-obligation-figure">
                 <small>{text.gap}</small>
-                <strong>{rubles(String(gap > 0n ? gap : 0n))}</strong>
+                <strong>{rubles(String(gap))}</strong>
               </div>
             </div>
             {minimumDone && due > 0n && (
@@ -71,7 +70,7 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
                 </span>
               </p>
             )}
-            {!minimumDone && BigInt(bill.paid) > 0n && <p>{text.minimumPending}</p>}
+            {bill.minimumPending && <p>{text.minimumPending}</p>}
             <details className="card-obligation-plan">
               <summary>{text.plan}</summary>
               <p>
@@ -123,7 +122,7 @@ export function CardObligations({ item, card, report, reload, busy, offer }: Pro
             splits: [],
             from: source?.id,
             to: card.id,
-            amount: first ? String(BigInt(first.amount) - BigInt(first.paid)) : report.debt,
+            amount: first ? String(first.outstanding) : report.debt,
           }}
           close={close}
           back={close}

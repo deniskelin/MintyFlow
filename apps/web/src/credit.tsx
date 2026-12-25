@@ -14,7 +14,7 @@ import { ManualLoans } from './manual-loans';
 import { CardSummary, WithdrawalLimits } from './card-limits';
 import { CardObligations } from './card-obligations';
 import { CardTemplates } from './card-templates';
-import { availableCredit } from './card-summary';
+import { cardView, nextPayment, summarizeCards } from './card-summary';
 import { AlertFields, BalanceSpend, Bank, Costs, Warnings, warningLabels } from './bank';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
@@ -37,7 +37,6 @@ type Props = {
 type CardProps = Props & { card: Account; report?: CreditReport | undefined; close: () => void };
 const label = (v: string) => v.split('-').reverse().join('.');
 const money = (v: bigint) => rubles(String(v));
-const debt = (card: Account) => (BigInt(card.balance) < 0n ? -BigInt(card.balance) : 0n);
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([v, t]) => (
     <option key={v} value={v}>
@@ -883,12 +882,10 @@ export function CreditCards(props: Props) {
   );
   if (!cards.length && !loans.length) return null;
   const editable = !item.archived && item.role !== 'VIEWER' && !!openSettings;
-  const total = cards.reduce((sum, c) => sum + debt(c), 0n),
-    available = cards.reduce((sum, c) => sum + availableCredit(c), 0n);
-  const next = item.credits
-    .flatMap((r) => r.bills)
-    .filter((b) => b.due >= date && Date.parse(b.due) - Date.parse(date) <= 30 * 86400000)
-    .reduce((sum, b) => sum + BigInt(b.amount) - BigInt(b.paid), 0n);
+  const cardSummary = summarizeCards(cards, date);
+  const total = cardSummary.debt,
+    available = cardSummary.available;
+  const next = nextPayment(item.credits, date);
   const warnings = [
     ...item.credits.flatMap((report) => {
       const card = cards.find((entry) => entry.id === report.id);
@@ -958,19 +955,19 @@ export function CreditCards(props: Props) {
             </div>
             <CardSummary items={[item]} />
             {cards.map((card) => {
-              const report = item.credits.find((r) => r.id === card.id),
-                openBills = report?.bills.filter((b) => BigInt(b.paid) < BigInt(b.amount));
-              const usage = card.limit === '0' ? null : Number((debt(card) * 100n) / BigInt(card.limit));
+              const report = item.credits.find((r) => r.id === card.id);
+              const view = cardView({ ...card, report }, date);
               return (
                 <article key={card.id}>
                   <div className="credit-card-overview">
                     <div className="credit-card-head">
                       <div className="credit-card-identity">
                         <strong>
-                          {card.name} · {money(debt(card))}
+                          {card.name} · {money(view.debt)}
                         </strong>
                         <small>
-                          {accountsRu.cardUsage} · {usage === null ? '—' : usage + '%'} · {rubles(card.limit)}
+                          {accountsRu.cardUsage} · {view.usagePercent === null ? '—' : view.usagePercent + '%'} ·{' '}
+                          {rubles(card.limit)}
                         </small>
                       </div>
                       {editable && (
@@ -982,7 +979,7 @@ export function CreditCards(props: Props) {
                       )}
                     </div>
                     <div className="credit-usage-meter" aria-hidden="true">
-                      <span style={{ width: `${usage === null ? 0 : Math.min(100, Math.max(0, usage))}%` }} />
+                      <span style={{ width: `${view.usageMeter}%` }} />
                     </div>
                   </div>
                   {report && (
@@ -995,7 +992,7 @@ export function CreditCards(props: Props) {
                       offer={offer}
                     />
                   )}
-                  {report && !openBills?.length && <p>{accountsRu.cardNoBills}</p>}
+                  {report && !view.openBills?.length && <p>{accountsRu.cardNoBills}</p>}
                   {report && <Withdrawals card={card} report={report} item={item} reload={reload} />}
                   {report && (
                     <>

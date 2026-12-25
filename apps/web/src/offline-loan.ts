@@ -7,7 +7,7 @@ import {
   signed,
   type ReadOperation,
 } from '@mintyflow/core';
-import type { OfflinePortfolio } from './offline-projection';
+import type { OfflinePortfolio } from './offline/types';
 import { ru } from './ru';
 
 // Рассчитываем все проводки до изменения снимка. Повторно полученный снимок

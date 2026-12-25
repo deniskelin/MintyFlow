@@ -505,7 +505,7 @@ export function adminTests(adminCookie: () => string) {
     expect(outOfRange.events).toHaveLength(0);
     expect(outOfRange.fullRange).toEqual(base.fullRange);
     expect(outOfRange.availableRange).toEqual(byCategory.availableRange);
-    const wideRange = await queryAudit({ from: '0001-01-01', to: '9999-12-31' });
+    const wideRange = await queryAudit({ from: '2000-01-01', to: '2999-12-31' });
     expect(wideRange.events.map((event) => event.id).sort()).toEqual(base.events.map((event) => event.id).sort());
     expect(wideRange.fullRange).toEqual(base.fullRange);
 

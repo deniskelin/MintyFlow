@@ -213,22 +213,13 @@ pnpm exec playwright test e2e/settings-visual.spec.mjs
 pnpm exec playwright test e2e/settings-visual.spec.mjs --update-snapshots
 ```
 
-Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../../.github/workflows/visual-baselines.yml). Запустите его из `main`, при необходимости указав ветку с UI-изменениями, скачайте артефакт и закоммитьте обновлённые `*-linux.png`. Перед копированием снимков убедитесь, что артефакт снят с проверяемого коммита: SHA из `linux-baselines-sha.txt` должен совпадать с `git rev-parse HEAD` в ветке PR.
+Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../../.github/workflows/visual-baselines.yml). Команда ниже запускает его, ждёт завершения, скачивает артефакт, проверяет совпадение SHA из `linux-baselines-sha.txt` с локальным `HEAD` и копирует только `*-linux.png` в три каталога эталонов, печатая изменённые файлы:
 
 ```sh
-gh workflow run visual-baselines.yml --ref main -f branch=opencode/your-branch
-run=$(gh run list --workflow visual-baselines.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-mise run watch-ci -- run "$run"
-rm -rf .local/visual-baselines
-gh run download "$run" -n visual-linux-snapshots -D .local/visual-baselines
-cat .local/visual-baselines/linux-baselines-sha.txt
-git rev-parse HEAD
-cp .local/visual-baselines/visual.spec.mjs-snapshots/*-linux.png e2e/visual.spec.mjs-snapshots/
-cp .local/visual-baselines/journal-visual.spec.mjs-snapshots/*-linux.png e2e/journal-visual.spec.mjs-snapshots/
-cp .local/visual-baselines/settings-visual.spec.mjs-snapshots/*-linux.png e2e/settings-visual.spec.mjs-snapshots/
+mise run visual-baselines
 ```
 
-Перед обновлением эталонов просмотрите различия `git diff --stat` и изменённые PNG: обновляйте снимки только после осознанного изменения интерфейса или шрифтов, а не для маскировки регрессии. Для одного размера или темы используйте `-g`, например `pnpm exec playwright test e2e/visual.spec.mjs -g "390x844 dark"`.
+По умолчанию workflow снимает эталоны с текущего коммита `HEAD`. При необходимости удалённую ветку или SHA можно указать через `--ref` (`mise run visual-baselines -- --ref opencode/your-branch`), но артефакт всё равно должен совпадать с локальным `HEAD` — иначе команда завершится ошибкой. Перед запуском изменения должны быть отправлены в ветку. После копирования просмотрите `git diff --stat` и изменённые PNG; обновляйте снимки только после осознанного изменения интерфейса или шрифтов, а не для маскировки регрессии. Для одного размера или темы используйте `-g`, например `pnpm exec playwright test e2e/visual.spec.mjs -g "390x844 dark"`.
 
 При изменении интерфейса обновляйте Linux-эталоны в том же PR или отдельным PR сразу после слияния UI-изменений. Пока эталоны не обновлены, не сливайте следующие UI-PR. Слияние релизного PR запускает публикацию и автоматический деплой; дождитесь их завершения, прежде чем сливать следующие PR, чтобы статусы выпуска и продакшена было проще проверять. Порядок ручного повтора описан в [docs/production.md](../production.md#политика-выпуска).
 

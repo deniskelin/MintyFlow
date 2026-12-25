@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException } from '@nestjs/common';
 import { expect, test } from 'vitest';
 import { portfolioPresentSchema, sessionSchema } from '@mintyflow/contracts';
-import { Database } from '../src/database.js';
-import { lock } from '../src/portfolio-access.js';
-import { commandContext } from '../src/sync-command.js';
-import { PortfolioRollback, writePortfolio, type PortfolioWriteScope } from '../src/portfolio-write.js';
-import type { Prisma } from '../src/generated/prisma/client.js';
+import { Database } from '../../src/database.js';
+import { lock } from '../../src/portfolio-access.js';
+import { commandContext } from '../../src/sync-command.js';
+import { PortfolioRollback, writePortfolio, type PortfolioWriteScope } from '../../src/portfolio-write.js';
+import type { Prisma } from '../../src/generated/prisma/client.js';
 import { api, json, origin } from './http.js';
 
 async function createPortfolio(cookie: () => string) {

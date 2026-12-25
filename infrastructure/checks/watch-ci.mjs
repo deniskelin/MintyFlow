@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_INTERVAL_SECONDS = 30;
 export const DEFAULT_TIMEOUT_SECONDS = 1800;
+export const DEFAULT_PROGRESS_SECONDS = 300;
 export const DEFAULT_LOG_PATH = '.local/ci-watch.log';
 export const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 export const USAGE =
@@ -211,6 +212,25 @@ function logPrChanges(log, data, checks, previousMeta, previousChecks) {
   return { meta, checks: current };
 }
 
+function maybeProgress(context, detail) {
+  if (context.progressPrinted || context.now() - context.startedAt < context.progressMs) return;
+  context.progressPrinted = true;
+  const elapsed = Math.round((context.now() - context.startedAt) / 1000);
+  const target = context.target === 'pr' ? `PR #${context.id}` : `run ${context.id}`;
+  const line = `Ожидание CI (${target}): прошло ${elapsed} с, ${detail}`;
+  context.log(`прогресс (${elapsed} с): ${detail}`);
+  context.print(line);
+}
+
+function formatRunProgress(data) {
+  return `status=${formatState(data.status, data.conclusion)} name=${data.name ?? '—'}`;
+}
+
+function formatPrProgress(data, checks) {
+  const pending = checks.filter((check) => !isCheckCompleted(check));
+  return `state=${data.state ?? 'unknown'} mergeState=${data.mergeStateStatus ?? '—'} ожидает проверок=${pending.length}`;
+}
+
 async function waitNext(context) {
   const remaining = context.deadline - context.now();
   if (remaining <= 0) return false;
@@ -241,6 +261,7 @@ async function watchRun(context) {
         const success = String(data.conclusion ?? '').toLowerCase() === 'success';
         return finish(context, success ? 0 : 1, formatRunSummary(id, data));
       }
+      maybeProgress(context, formatRunProgress(data));
     } catch (error) {
       lastError = error;
       log(`ошибка gh: ${error.message}`);
@@ -288,6 +309,7 @@ async function watchPr(context) {
         const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
         return finish(context, 1, `${base}; failed: ${failedList}`);
       }
+      maybeProgress(context, formatPrProgress(data, checks));
     } catch (error) {
       lastError = error;
       log(`ошибка gh: ${error.message}`);
@@ -317,6 +339,7 @@ export async function runWatch({
   id,
   interval = DEFAULT_INTERVAL_SECONDS,
   timeout = DEFAULT_TIMEOUT_SECONDS,
+  progressAfter = DEFAULT_PROGRESS_SECONDS,
   logPath = DEFAULT_LOG_PATH,
   gh = defaultGh,
   sleep = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms)),
@@ -330,6 +353,8 @@ export async function runWatch({
     throw new WatchCiError('Интервал должен быть положительным числом.');
   if (!Number.isFinite(timeout) || timeout <= 0)
     throw new WatchCiError('Таймаут должен быть положительным числом.');
+  if (!Number.isFinite(progressAfter) || progressAfter <= 0)
+    throw new WatchCiError('Порог прогресса должен быть положительным числом.');
   const log = createLogFile(logPath, now);
   const startedAt = now();
   const context = {
@@ -337,6 +362,10 @@ export async function runWatch({
     id: String(id),
     interval,
     timeout,
+    progressAfter,
+    progressMs: progressAfter * 1000,
+    progressPrinted: false,
+    startedAt,
     intervalMs: interval * 1000,
     deadline: startedAt + timeout * 1000,
     now,

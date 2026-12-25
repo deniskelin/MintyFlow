@@ -60,7 +60,8 @@ Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) з
 | `mise run merge-pr -- <PR>` | Безопасный squash merge любого PR из основной копии или другой worktree (не из worktree PR): проверка PR, `--match-head-commit`, подтверждение merge и шаги compare-and-delete очистки ([правила](../ops/p0-worktrees.md#безопасный-merge-любого-pr)) |
 | `pnpm check:fast` / `mise run check-local`                                                   | Быстрые проверки без Docker и сети: сборка и тесты ядра и контрактов, тесты веба и модульные тесты API (`test:unit`), lint и typecheck                                                           |
 | `mise run api-test-local`                                                                    | Интеграционные API-тесты без Docker на временной локальной PostgreSQL 17 (нужен `initdb`/`pg_ctl` в PATH или `PG_BIN`)                                                          |
-| `mise run api-test-docker -- [аргументы vitest]`                                             | Интеграционные API-тесты в Docker; без аргументов — весь набор, с аргументами — отдельный файл/фильтр Vitest (например, `test/auth.test.ts`). Контейнеры останавливаются и при ошибке |
+| `mise run api-test-docker -- [аргументы vitest]`                                             | Интеграционные API-тесты в Docker; без аргументов — весь набор, с аргументами — отдельный файл/фильтр Vitest (например, `test/integration/auth.test.ts`); `--no-build` переиспользует образы. Контейнеры останавливаются и при ошибке |
+| `mise run cleanup-merged-worktrees -- [--apply]`                                             | После закрытия сессий удаляет чистые worktree и локальные ветки, чьи PR уже слиты в `main`; без `--apply` только показывает план                                                          |
 | `mise run e2e-local`                                                                         | Браузерные E2E-сценарии без Docker на временной локальной PostgreSQL и встроенном статическом прокси                                                                             |
 | `mise run test`                                                                              | Образы клиента и API, версия в health и `/version.txt`, миграции на чистой PostgreSQL, тесты ядра и контрактов, тесты веб-клиента, Vitest через Caddy и отсутствие расхождений схемы с Prisma; локально проект Compose уникален для worktree (`MINTYFLOW_TEST_PROJECT` переопределяет имя, в CI — `mintyflow-test`) |
 | `mise run e2e-linux` | Полный E2E в Linux через Docker, включая снимки Chromium |
@@ -94,14 +95,14 @@ Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) з
 
 ### API integration tests
 
-Интеграционные API-тесты лежат в `apps/api/test` и проверяют HTTP API и PostgreSQL: в Docker — `mise run test`, локально — `mise run api-test-local`. Быстрый прогон одного файла или фильтра в Docker — `mise run api-test-docker -- test/auth.test.ts` (без аргументов запускается весь набор `test:integration`); после ошибки контейнеры всё равно останавливаются. Модульные тесты без БД — `pnpm --filter @mintyflow/api test:unit`, весь набор — `pnpm --filter @mintyflow/api test:integration`.
+Интеграционные API-тесты лежат в `apps/api/test/integration`, модульные — в `apps/api/test/unit`. В Docker — `mise run test`, локально — `mise run api-test-local`. Быстрый прогон одного файла или фильтра в Docker — `mise run api-test-docker -- test/integration/auth.test.ts` (без аргументов запускается весь набор `test:integration`, `--no-build` пропускает сборку образов); после ошибки контейнеры всё равно останавливаются. Модульные тесты без БД — `pnpm --filter @mintyflow/api test:unit`, весь интеграционный набор — `pnpm --filter @mintyflow/api test:integration`.
 `apps/api/vitest.config.mts` включает legacy-декораторы Nest и `reflect-metadata`, поэтому тесты могут импортировать серверные модули напрямую (например, `writePortfolio`), не только через HTTP.
 
-- `apps/api/test/http.ts` — общий шов: `origin`/`internalOrigin` (переменные `MINTYFLOW_TEST_ORIGIN`/`MINTYFLOW_INTERNAL_ORIGIN`), `api(cookie, path, body)`, `post(path, body, cookie, requestOrigin)`, `json(response, schema)`, `jsonObject(response)`.
+- `apps/api/test/integration/http.ts` — общий шов: `origin`/`internalOrigin` (переменные `MINTYFLOW_TEST_ORIGIN`/`MINTYFLOW_INTERNAL_ORIGIN`), `api(cookie, path, body)`, `post(path, body, cookie, requestOrigin)`, `json(response, schema)`, `jsonObject(response)`.
 - Схемы ответов берите из `@mintyflow/contracts` (`workspaceDataSchema`, `portfolioPresentSchema`, `grantSchema` и т. п.) и читайте ответы через `json(response, schema)`; для сырого объекта используйте `jsonObject` и явный интерфейс вместо `any`.
-- Примеры: `apps/api/test/auth.test.ts` (точка входа и общие фикстуры), `apps/api/test/sync.ts` (идемпотентные офлайн-команды), `apps/api/test/contracts.ts` (проверка контрактов и приоритета ошибок).
+- Примеры: `apps/api/test/integration/auth.test.ts` (точка входа и общие фикстуры), `apps/api/test/integration/sync.ts` (идемпотентные офлайн-команды), `apps/api/test/integration/contracts.ts` (проверка контрактов и приоритета ошибок).
 - Env тестового API берите из `infrastructure/compose/compose.test.yaml`: `CONTRACT_VALIDATION=1`, `TEST_RATE_LIMIT_TOTAL=1000`, `TEST_CONFIRM_LIMIT=1000`, `TEST_TELEGRAM_TTL_MS=4000`, `TEST_PLANNING_DATE=2026-12-12`, Telegram-переменные. Без `TEST_RATE_LIMIT_TOTAL` файл `auth.test.ts` превышает общий лимит подтверждений (60/мин) и получает 429; `TEST_CONFIRM_LIMIT` отдельно поднимает лимит `confirm:*`, не ослабляя лимит входа по email.
-- Для прямых запросов к общей PostgreSQL используйте `withTestDatabase` из `apps/api/test/database.ts`. Интеграционные сценарии делят одну БД: фикстуры, вставленные напрямую (например, временные строки для проверки ошибок), удаляйте в `finally`, иначе последующие тесты рабочего пространства унаследуют повреждённые данные и упадут.
+- Для прямых запросов к общей PostgreSQL используйте `withTestDatabase` из `apps/api/test/integration/database.ts`. Интеграционные сценарии делят одну БД: фикстуры, вставленные напрямую (например, временные строки для проверки ошибок), удаляйте в `finally`, иначе последующие тесты рабочего пространства унаследуют повреждённые данные и упадут.
 
 ### Полный E2E в Linux перед PR
 
@@ -119,11 +120,11 @@ Vite-конфиг клиента (`apps/web/vite.config.mjs`) читает ко�
 
 ### Нагрузка на кредитные графики
 
-В `mise run test` входят два сценария `apps/api/test/loan-load.ts`. Для отдельного прогона на чистой временной базе выполните из корня репозитория
+В `mise run test` входят два сценария `apps/api/test/integration/loan-load.ts`. Для отдельного прогона на чистой временной базе выполните из корня репозитория
 
 ```bash
 docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml build api web migrate test
-docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/auth.test.ts -t "loan load"
+docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml run --rm test pnpm --filter @mintyflow/api exec vitest run test/integration/auth.test.ts -t "loan load"
 docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/compose.test.yaml down -v
 ```
 

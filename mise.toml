@@ -85,6 +85,11 @@ description = "Запустить интеграционные API-тесты в
 tools = { node = "24" }
 run = "node infrastructure/checks/test-compose.mjs api"
 
+[tasks.cleanup-merged-worktrees]
+description = "Удалить чистые worktree и локальные ветки слитых в main PR (после закрытия сессий; без --apply — dry-run)"
+tools = { node = "24" }
+run = "node infrastructure/checks/cleanup-merged-worktrees.mjs"
+
 [tasks.e2e-local]
 description = "Запустить браузерные E2E-тесты без Docker"
 tools = { node = "24" }

@@ -122,5 +122,13 @@ test('Compose resolves shared build args for application, tests and Linux browse
     assert.equal(build.args.HTTPS_PROXY, 'http://lower.invalid');
     assert.equal(build.args.NO_PROXY, 'localhost');
   }
+  assert.equal(services.test.build.target, 'test');
+  for (const volume of services.test.volumes ?? []) {
+    const target = String(volume.target ?? '');
+    assert.ok(
+      !target.startsWith('/workspace/apps/api/src') && !target.startsWith('/workspace/apps/api/test'),
+      'test-образ не должен перекрывать исходники и сгенерированный Prisma-клиент bind-mount-ами',
+    );
+  }
   assert.equal(services.browser.build.args.PLAYWRIGHT_VERSION, env.PLAYWRIGHT_VERSION);
 });

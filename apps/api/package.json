@@ -5,8 +5,8 @@
     "build": "prisma generate && tsc",
     "typecheck": "tsc --noEmit",
     "start": "node dist/main.js",
-    "test:unit": "vitest run test/device-info.test.ts test/audit-time.test.ts test/bot-commands.test.ts test/telegram-config.test.ts test/timezone.test.ts test/storage.test.ts test/loan-amendments.test.ts test/portfolio-routes.test.ts",
-    "test:integration": "vitest run test"
+    "test:unit": "vitest run test/unit",
+    "test:integration": "vitest run test/integration"
   },
   "dependencies": {
     "@mintyflow/contracts": "workspace:*",

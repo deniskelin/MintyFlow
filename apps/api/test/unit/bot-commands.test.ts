@@ -4,7 +4,7 @@ import {
   parseBotCommand,
   validCallbackLoginToken,
   validMessageLoginToken,
-} from '../src/bot/commands.js';
+} from '../../src/bot/commands.js';
 
 describe('Telegram bot command parsing', () => {
   const token = 'a'.repeat(43);

@@ -354,6 +354,47 @@ describe('watch-ci', () => {
     assert.match(readFileSync(logPath, 'utf8'), /финал: PR #15 \(MERGED\)/);
   });
 
+  test('долгое ожидание печатает одну строку прогресса', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const gh = async () => {
+      calls++;
+      if (calls < 3)
+        return {
+          state: 'OPEN',
+          headRefOid: 'deadbeef',
+          mergeStateStatus: 'BLOCKED',
+          statusCheckRollup: [{ name: 'checks', status: 'IN_PROGRESS', conclusion: null }],
+        };
+      return {
+        state: 'OPEN',
+        headRefOid: 'deadbeef',
+        mergeStateStatus: 'CLEAN',
+        statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      };
+    };
+    const result = await runWatch({
+      target: 'pr',
+      id: '88',
+      logPath,
+      gh,
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+      interval: 10,
+      progressAfter: 10,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(calls, 3);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /Ожидание CI \(PR #88\): прошло 10 с/);
+    assert.match(lines[0], /ожидает проверок=1/);
+    assert.match(lines[1], /PR #88 .*checks: checks:SUCCESS/);
+    assert.match(readFileSync(logPath, 'utf8'), /прогресс \(10 с\)/);
+  });
+
   test('неверные аргументы отклоняются с понятной ошибкой и exit 1', () => {
     assert.throws(() => parseWatchArgs([]), /режим/);
     assert.throws(() => parseWatchArgs(['status', '1']), /Неизвестный режим/);

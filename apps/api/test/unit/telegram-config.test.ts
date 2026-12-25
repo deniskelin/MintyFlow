@@ -6,7 +6,7 @@ import {
   mergeEvents,
   parseEventsInput,
   validClock,
-} from '../src/telegram-config.js';
+} from '../../src/telegram-config.js';
 
 const originalTtl = process.env.TEST_TELEGRAM_TTL_MS;
 

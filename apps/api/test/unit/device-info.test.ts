@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { detectDevice } from '../src/device-info.js';
+import { detectDevice } from '../../src/device-info.js';
 
 const agents = {
   windowsChrome:

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { amendLoan } from '../src/loan-amendments';
+import { amendLoan } from '../../src/loan-amendments';
 
 const rows = ['2027-01-31', '2027-02-28', '2027-03-31'].map((due) => ({
   due,

@@ -6,7 +6,7 @@ import {
   nextDateOnly,
   startOfLocalDay,
   startOfNextLocalDay,
-} from '../src/audit-time.js';
+} from '../../src/audit-time.js';
 
 describe('audit timezone helpers', () => {
   test('normalizes stored timezone and falls back to UTC', () => {

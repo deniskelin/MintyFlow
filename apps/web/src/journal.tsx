@@ -1,4 +1,5 @@
 import { offlineRuntimeSnapshot } from './offline';
+import { offlineBlocked } from './offline-capability';
 import { actions, Navigation, Icon, ThemeToggle, type Section, type QuickAction } from './navigation';
 import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
@@ -842,6 +843,7 @@ export function Journal({
     if (writable) edit({ portfolioId: writable.id, action });
   };
   const overviewLabel = selectionLabel(data);
+  const batchBlocked = offlineBlocked('batchOperations', !!offlineRuntimeSnapshot());
   const portfolioSelect = (
     <select aria-label={operationsRu.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>
       <option value="">
@@ -994,8 +996,8 @@ export function Journal({
               )}
               {single && canWrite(single) && visible.some((r) => !r.actual) && (
                 <button
-                  disabled={!!offlineRuntimeSnapshot()}
-                  title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+                  disabled={batchBlocked}
+                  title={batchBlocked ? ru.offlineUnavailable : undefined}
                   className="secondary"
                   onClick={() => tool('batch')}
                 >

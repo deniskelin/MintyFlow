@@ -5,6 +5,7 @@ import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { offlineRuntimeSnapshot } from './offline';
+import { offlineBlocked } from './offline-capability';
 import type { Portfolio } from './workspace';
 import { debtRu as ru } from './debt-strategies-ru';
 import { RepaymentGoals } from './loan-prepayment';
@@ -149,7 +150,8 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!navigator.onLine || offlineRuntimeSnapshot()) {
+    const offline = !!offlineRuntimeSnapshot();
+    if (!navigator.onLine || offlineBlocked('previewDebts', offline) || offlineBlocked('applyDebts', offline)) {
       fail(ru.offline);
       return;
     }

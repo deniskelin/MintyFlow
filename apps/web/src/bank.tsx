@@ -1,4 +1,5 @@
 import { offlineRuntimeSnapshot } from './offline';
+import { offlineBlocked } from './offline-capability';
 import { cardRu as text } from './card-ru';
 import { useState, type FormEvent } from 'react';
 import { type Account, today } from './account-shared';
@@ -138,6 +139,7 @@ export function Bank({
     minimum: rubles(String(b.minimumLeft), false),
   }));
   const [bills, setBills] = useState<BillValue[]>(initialBills);
+  const blocked = offlineBlocked('reconcileCredit', !!offlineRuntimeSnapshot());
   const initial = {
     debt: report.debt,
     available: report.available,
@@ -221,8 +223,8 @@ export function Bank({
       )}
       {!compact && !item.archived && item.role !== 'VIEWER' && (
         <button
-          disabled={!!offlineRuntimeSnapshot()}
-          title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+          disabled={blocked}
+          title={blocked ? ru.offlineUnavailable : undefined}
           className="secondary"
           onClick={openDialog}
         >
@@ -426,11 +428,12 @@ export function BalanceSpend({ item, card, report, reload }: Props & { reload: (
   }
   if (item.archived || item.role === 'VIEWER') return null;
   const options = preview?.action === 'INCREASE' ? increaseKinds : spendKinds;
+  const blocked = offlineBlocked('spendCredit', !!offlineRuntimeSnapshot());
   return (
     <>
       <button
-        disabled={!!offlineRuntimeSnapshot()}
-        title={offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
+        disabled={blocked}
+        title={blocked ? ru.offlineUnavailable : undefined}
         className="secondary"
         onClick={openDialog}
       >

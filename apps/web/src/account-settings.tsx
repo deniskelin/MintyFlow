@@ -1,5 +1,6 @@
 import { AccountGroup } from './account-group';
 import { offlineRuntimeSnapshot } from './offline';
+import { offlineBlocked } from './offline-capability';
 import { Activity, useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
@@ -40,6 +41,9 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
   const base = selected.base;
   const report = item.credits.find((r) => r.id === account.id);
   const loan = base === 'LOAN' || base === 'RECEIVABLE';
+  const offline = !!offlineRuntimeSnapshot();
+  const statementBlocked = offlineBlocked('reconcileCredit', offline);
+  const saveBlocked = offlineBlocked('saveAccount', offline);
   const changed = name !== account.name;
   const confirmLoss = () => window.confirm('Отменить несохранённые изменения?');
   function exit() {
@@ -79,6 +83,10 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
     const v = Object.fromEntries(f) as Record<string, string>;
     const choice = (k: string) => (v[k] === 'inherit' ? null : v[k] === 'true');
     fail('');
+    if (saveBlocked) {
+      fail(ru.offlineUnavailable);
+      return;
+    }
     try {
       let patch: object;
       if (menu && (dirty || !changed || busy)) return;
@@ -117,22 +125,25 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
       wait(false);
     }
   }
-  const action = (key: Panel, title: string, hint: string) => (
-    <button
-      type="button"
-      className="plain"
-      data-panel={key}
-      disabled={key === 'statement' && !!offlineRuntimeSnapshot()}
-      title={key === 'statement' && offlineRuntimeSnapshot() ? ru.offlineUnavailable : undefined}
-      onClick={() => go(key)}
-    >
-      <span>
-        {title}
-        <small>{hint}</small>
-      </span>
-      <span aria-hidden="true">›</span>
-    </button>
-  );
+  const action = (key: Panel, title: string, hint: string) => {
+    const unavailable = key === 'statement' && statementBlocked;
+    return (
+      <button
+        type="button"
+        className="plain"
+        data-panel={key}
+        disabled={unavailable}
+        title={unavailable ? ru.offlineUnavailable : undefined}
+        onClick={() => go(key)}
+      >
+        <span>
+          {title}
+          <small>{hint}</small>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+    );
+  };
   const context = selected.name || text.bases[base];
   const title =
     section === 'rules'
@@ -216,6 +227,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
                 <p>Срок не указан. Изменится только лимит. Платежи и условия карты не создаются.</p>
               </>
             )}
+            {saveBlocked && <p role="status">{ru.offlineUnavailable}</p>}
             {error && <p role="alert">{error}</p>}
             <div className="account-buttons">
               <button
@@ -229,7 +241,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
               >
                 {limit ? 'Изменить' : 'Отмена'}
               </button>
-              <button disabled={busy}>
+              <button disabled={busy || saveBlocked} title={saveBlocked ? ru.offlineUnavailable : undefined}>
                 {section === 'limit' ? (limit ? 'Применить' : 'Проверить изменения') : ru.save}
               </button>
             </div>
@@ -272,10 +284,16 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
                     <button className="secondary" type="button" onClick={() => rename(account.name)}>
                       Отмена
                     </button>
-                    <button disabled={busy || !name.trim() || dirty}>Сохранить</button>
+                    <button
+                      disabled={busy || !name.trim() || dirty || saveBlocked}
+                      title={saveBlocked ? ru.offlineUnavailable : undefined}
+                    >
+                      Сохранить
+                    </button>
                   </div>
                 )}
               </form>
+              {saveBlocked && <p role="status">{ru.offlineUnavailable}</p>}
               {error && <p role="alert">{error}</p>}
               {dirty && section && (
                 <div className="account-buttons">

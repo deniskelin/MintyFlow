@@ -19,6 +19,7 @@ import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { DatePicker } from './date-picker';
 import { ru } from './ru';
 import { offlineRuntimeMeta, offlineRuntimeSnapshot } from './offline';
+import { offlineBlocked } from './offline-capability';
 import type { Portfolio } from './workspace';
 
 const Simulation = lazy(() => import('./offline-prepayment'));
@@ -149,7 +150,9 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
       item.types.some((t) => t.id === a.typeId && !['CREDIT', 'LOAN', 'RECEIVABLE', 'BROKERAGE'].includes(t.base)),
   );
   function online() {
-    if (navigator.onLine && !offlineRuntimeSnapshot()) return true;
+    const offline = !!offlineRuntimeSnapshot();
+    if (navigator.onLine && !offlineBlocked('previewLoan', offline) && !offlineBlocked('applyLoan', offline))
+      return true;
     fail(copy.offline);
     return false;
   }

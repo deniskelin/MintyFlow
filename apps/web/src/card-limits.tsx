@@ -4,26 +4,13 @@ import { rubles } from './finance';
 import { offlineRuntimeMeta } from './offline';
 import { formatDateTime, today } from './timezone';
 import type { Portfolio } from './workspace';
-import { summarizeCards, cardAvailability } from './card-summary';
+import { summarizeCards, cardView, allowanceUsage } from './card-summary';
 import './card-limits.css';
 
 const label = (date: string) => date.split('-').reverse().join('.');
 const money = (value: bigint | null) => (value === null ? text.unknown : rubles(String(value)));
 const titles = { interest: text.interest, fee: text.fee };
 type Usage = NonNullable<CreditReport['withdrawalUsage']>['fee'];
-function paidUsage(policy: { cap?: string; paidCap?: string } | null | undefined, usage: Usage) {
-  const paidCap = BigInt(policy?.paidCap ?? '0');
-  if (paidCap <= 0n) return null;
-  const cap = BigInt(policy?.cap ?? '0');
-  const used = BigInt(usage.used) + BigInt(usage.planned);
-  const over = used > cap ? used - cap : 0n;
-  return {
-    cap: paidCap,
-    used: over,
-    left: over < paidCap ? paidCap - over : 0n,
-    exceeded: over > paidCap,
-  };
-}
 
 function Limit({
   title,
@@ -36,13 +23,7 @@ function Limit({
   usage: Usage;
   available: bigint | null;
 }) {
-  const capValue = BigInt(cap);
-  const used = BigInt(usage.used);
-  const planned = BigInt(usage.planned);
-  const excess = used + planned - capValue;
-  const clamped = used > capValue ? capValue : used;
-  const progress = capValue > 0n ? Number((clamped * 100n) / capValue) : 0;
-  const limited = available === null || BigInt(available) !== BigInt(usage.free);
+  const { planned, excess, progress, limited } = allowanceUsage(cap, usage, available);
   return (
     <div className="card-allowance" role="group" aria-label={title}>
       <div className="card-allowance-head">
@@ -95,7 +76,7 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
   const policy = card.credit!;
   const usage = report.withdrawalUsage;
   const rule = policy.interestLimit === 'LINKED' ? policy : policy.interestLimit;
-  const row = cardAvailability({ ...card, report }, reportDay());
+  const view = cardView({ ...card, report }, reportDay());
   if (!usage)
     return (
       <p>
@@ -103,17 +84,17 @@ export function WithdrawalLimits({ card, report }: { card: Account; report: Cred
         {report.usage.next && ' · ' + text.drawNext + ' ' + label(report.usage.next)}
       </p>
     );
-  const paid = paidUsage(policy, usage.fee);
+  const paid = view.paid;
   return (
     <div className="card-allowances">
       {rule && usage.interest && (
         <div className="card-allowance-wrap">
-          <Limit title={titles.interest} cap={rule.cap} usage={usage.interest} available={row.interest} />
-          <small className="card-allowance-hint">{row.interest === null ? text.check : text.drawGraceHint}</small>
+          <Limit title={titles.interest} cap={rule.cap} usage={usage.interest} available={view.interest} />
+          <small className="card-allowance-hint">{view.interest === null ? text.check : text.drawGraceHint}</small>
         </div>
       )}
       {policy.applies.length > 0 && (
-        <Limit title={titles.fee} cap={policy.cap} usage={usage.fee} available={row.fee} />
+        <Limit title={titles.fee} cap={policy.cap} usage={usage.fee} available={view.fee} />
       )}
       {paid && (
         <div className="card-allowance" role="group" aria-label={text.paidTitle}>
@@ -187,10 +168,8 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
               </tr>
             </thead>
             <tbody>
-              {summary.rows.map(({ card, available, interest, fee }) => {
+              {summary.rows.map(({ card, available, interest, fee, paid, openBills }) => {
                 const usage = card.report?.withdrawalUsage;
-                const paid = usage ? paidUsage(card.credit, usage.fee) : null;
-                const bills = card.report?.bills.filter((b) => BigInt(b.amount) > BigInt(b.paid));
                 return (
                   <tr key={card.id}>
                     <th scope="row">
@@ -220,13 +199,13 @@ export function CardSummary({ items, widget = false }: { items: Portfolio[]; wid
                       )}
                     </td>
                     <td data-label={text.grace}>
-                      {bills?.length
-                        ? bills.map((b) => (
+                      {openBills?.length
+                        ? openBills.map((b) => (
                             <div key={b.due}>
-                              {money(BigInt(b.amount) - BigInt(b.paid))} {text.until} {label(b.due)}
+                              {money(b.outstanding)} {text.until} {label(b.due)}
                             </div>
                           ))
-                        : bills
+                        : openBills
                           ? '—'
                           : text.unknown}
                     </td>

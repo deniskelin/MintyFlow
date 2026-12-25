@@ -12,14 +12,21 @@ import {
   type OutboxCommand,
 } from './offline';
 import {
+  applyCommandEdit,
   baseRevisionsFor,
+  commandCanRebase,
+  commandConflictMessage,
+  commandServerState,
+  commandStillPermitted,
   findPriorCommand,
+  isCommandConflict,
   labelForAction,
-  offlineCommandRequestFromPath,
   parseOfflineCommand,
-  type OfflineCommandRequest,
-} from './offline-projection';
-import { loanPlanRu } from './loan-plan-ru';
+} from './offline/engine';
+import { offlineCommandPath, offlineCommandRequestFromPath } from './offline-projection';
+import { formatAmount, groupOperations } from './offline/shared';
+import type { OfflineCommandRequest } from './offline/types';
+import { negativeOutcomeFromStatus } from './negative-confirmation';
 import { ru } from './ru';
 
 type QueueState = { commands: OutboxCommand[]; syncing: boolean; notice: string };
@@ -73,42 +80,10 @@ export function offlineQueueActive() {
   return !!offlineRuntimeForSync();
 }
 
-function formatAmount(kopecks: unknown) {
-  try {
-    const value = BigInt(String(kopecks));
-    const sign = value < 0n ? '−' : '';
-    const abs = value < 0n ? -value : value;
-    const rub = abs / 100n;
-    const fraction = (abs % 100n).toString().padStart(2, '0');
-    return sign + rub.toLocaleString('ru-RU') + (fraction === '00' ? '' : ',' + fraction) + ' ₽';
-  } catch {
-    return typeof kopecks === 'string' || typeof kopecks === 'number' || typeof kopecks === 'bigint'
-      ? String(kopecks)
-      : '';
-  }
-}
-
-function stringValue(value: unknown) {
-  return typeof value === 'string' ? value : '';
-}
-
-function findPortfolioByAccount(snapshot: OfflineSnapshot, accountId: string) {
-  return snapshot.portfolios.find((portfolio) =>
-    portfolio.types.some((type) => type.accounts.some((account) => account.id === accountId)),
-  );
-}
-
-function groupOperations(snapshot: OfflineSnapshot, group: string) {
-  return snapshot.portfolios.flatMap((portfolio) =>
-    portfolio.operations
-      .filter((operation) => operation.group === group)
-      .map((operation) => ({ portfolioId: portfolio.id, operation })),
-  );
-}
 export async function enqueueOfflineCommand(path: string, data: object): Promise<unknown>;
-export async function enqueueOfflineCommand(request?: OfflineCommandRequest): Promise<unknown>;
+export async function enqueueOfflineCommand(request: OfflineCommandRequest): Promise<unknown>;
 export async function enqueueOfflineCommand(
-  requestOrPath?: OfflineCommandRequest | string,
+  requestOrPath: OfflineCommandRequest | string,
   data?: object,
 ): Promise<unknown> {
   const runtime = offlineRuntimeForSync();
@@ -121,6 +96,7 @@ export async function enqueueOfflineCommand(
   const parsed = parseOfflineCommand(
     { snapshot, base: runtime.baseSnapshot, outbox: runtime.outbox, newId: () => crypto.randomUUID() },
     request,
+    offlineCommandPath(request),
   );
   const command: OutboxCommand = {
     id: crypto.randomUUID(),
@@ -161,7 +137,7 @@ export async function retryOfflineCommand(id: string) {
   const runtime = offlineRuntimeForSync();
   if (!runtime) return;
   const outbox = runtime.outbox.map((command): OutboxCommand => {
-    if (command.id !== id || command.body.loanRevision !== undefined) return command;
+    if (command.id !== id || !commandCanRebase(command)) return command;
     const body = refreshBaseRevisions(command, runtime.baseSnapshot);
     return {
       ...command,
@@ -208,12 +184,8 @@ export async function editOfflineCommand(
   const runtime = offlineRuntimeForSync();
   if (!runtime) return;
   const target = runtime.outbox.find((command) => command.id === id);
-  if (!target || target.body.loanRevision !== undefined) return;
-  const body = { ...target.body };
-  if (patch.amount !== undefined) body.amount = patch.amount;
-  if (patch.name !== undefined && target.action === 'create') body.name = patch.name;
-  if (patch.comment !== undefined && target.action === 'create') body.comment = patch.comment;
-  if (patch.date !== undefined) body.date = patch.date;
+  if (!target || !commandCanRebase(target)) return;
+  const body = applyCommandEdit(target.action, target.body, patch);
   const summary = labelForAction(target.action, body);
   const outbox = runtime.outbox.map((command): OutboxCommand =>
     command.id === id
@@ -250,21 +222,9 @@ export function describeServerState(command: OutboxCommand, snapshot: OfflineSna
     return '';
   };
   if (command.targetGroup) {
+    const described = commandServerState(command, snapshot, describe);
+    if (described !== undefined) return described;
     const rows = groupOperations(snapshot, command.targetGroup);
-    if (command.body.loanRevision !== undefined) {
-      const incoming = rows.find((r) => r.operation.kind === 'TRANSFER_IN');
-      const id = incoming?.operation.accountId;
-      if (!id) return ru.offlineSyncNoServerState;
-      const plan = snapshot.portfolios.find((p) => p.id === incoming.portfolioId)?.loanPlans?.[id];
-      const legs = rows.map((r) => r.operation).filter((o) => o.kind !== 'TRANSFER_IN');
-      const paid = legs.reduce((s, l) => s + (l.payments ?? []).reduce((a, p) => a + BigInt(p.amount), 0n), 0n);
-      return [
-        loanPlanRu.version + (plan?.revision ?? 0),
-        incoming.operation.due,
-        formatAmount(legs.reduce((s, l) => s + BigInt(l.amount), 0n)),
-        ru.paidAmount + ' ' + formatAmount(paid),
-      ].join(' · ');
-    }
     if (rows.length)
       return rows
         .map((item) => describe(item.operation.id))
@@ -283,8 +243,8 @@ function errorMessage(status: number, body: unknown) {
   if (status === 401) return ru.offlineNeedConnection;
   if (status === 403 || status === 404) return ru.denied;
   if (status === 422) {
-    const code = body && typeof body === 'object' && 'code' in body ? String(body.code) : '';
-    return code === 'negative' ? ru.negativeWarning : ru.negativeBlocked;
+    const negative = negativeOutcomeFromStatus(status, body);
+    if (negative) return negative.message;
   }
   if (status === 429) return ru.tooMany;
   return ru.connectionError;
@@ -318,11 +278,7 @@ async function runSync(): Promise<boolean> {
       );
       const keep = commands.filter(
         (c) =>
-          available.has(c.portfolioId) &&
-          c.userId === source.userId &&
-          (c.body.transfer !== 'LOAN_PAYMENT' ||
-            c.action !== 'transfer-create' ||
-            available.has(findPortfolioByAccount(source, stringValue(c.body.to))?.id ?? '')),
+          available.has(c.portfolioId) && c.userId === source.userId && commandStillPermitted(c, source, available),
       );
       if (keep.length !== commands.length) setOfflineQueueNotice(ru.offlineQueueNoticeDropped);
       return keep;
@@ -390,14 +346,11 @@ async function runSync(): Promise<boolean> {
       } catch {
         responseBody = undefined;
       }
-      if (
-        response.status === 409 ||
-        (command.body.loanRevision !== undefined && [403, 404].includes(response.status))
-      ) {
+      if (isCommandConflict(command, response.status)) {
         remaining.set(command.id, {
           ...command,
           status: 'conflict',
-          error: command.body.loanRevision !== undefined ? ru.offlineLoanConflict : ru.opConflict,
+          error: commandConflictMessage(command),
           conflict: responseBody,
         });
         failed.add(command.id);

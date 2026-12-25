@@ -1,12 +1,13 @@
 import { expectTypeOf } from 'expect-type';
-import type {
-  Account,
-  AnalyticsLine,
-  CreditReport,
-  Entry,
-  HistoryRow,
-  Portfolio,
-  WorkspaceData,
+import {
+  routeAddress,
+  type Account,
+  type AnalyticsLine,
+  type CreditReport,
+  type Entry,
+  type HistoryRow,
+  type Portfolio,
+  type WorkspaceData,
 } from '../../src/index.js';
 
 expectTypeOf<WorkspaceData['rows']>().toEqualTypeOf<Entry[]>();
@@ -36,3 +37,15 @@ expectTypeOf<Entry>().not.toBeAny();
 // @ts-expect-error суммы передаются строками, а не числами
 const amount: Entry['amount'] = 100;
 void amount;
+
+expectTypeOf(routeAddress('health.get')).toEqualTypeOf<string>();
+expectTypeOf(
+  routeAddress('portfolios.projection', {
+    params: { id: 'id' },
+    query: { date: '2026-12-01' },
+  }),
+).toEqualTypeOf<string>();
+// @ts-expect-error для маршрута с параметром нужен id
+routeAddress('portfolios.projection');
+// @ts-expect-error неизвестный параметр маршрута
+routeAddress('portfolios.projection', { params: { portfolioId: 'id' } });

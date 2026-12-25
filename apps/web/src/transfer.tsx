@@ -1,4 +1,5 @@
 import { offlineRuntimeSnapshot } from './offline';
+import { offlineReady } from './offline-capability';
 import { loanPaymentRu as pay } from './loan-payment-ru';
 import { navRu } from './navigation.ru';
 import { useState, type FormEvent } from 'react';
@@ -7,6 +8,12 @@ import { operationsRu } from './operations-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import {
+  confirmNegativeBalance,
+  negativeFailure,
+  negativeWritePayload,
+  type NegativeConfirmationChallenge,
+} from './negative-confirmation';
 import { today } from './account-shared';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
@@ -62,11 +69,17 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
   const interest = parts.find((p) => p.kind === 'INTEREST');
   const [manual, setManual] = useState(false);
   const loanPayment = row?.transfer === 'LOAN_PAYMENT';
+  const offline = offlineReady(row ? 'confirmTransfer' : 'createTransfer', !!offlineRuntimeSnapshot());
   const contract = recipient?.accountId
     ? portfolios.find((p) => p.loanRules?.[recipient.accountId!])?.loanRules?.[recipient.accountId]
     : undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>();
+  function clearError(value: string) {
+    setError(value);
+    setNegativeChallenge(undefined);
+  }
   const debit = lookup(from),
     credit = lookup(to);
   const transfer =
@@ -97,37 +110,46 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
     setBusy(true);
     try {
       const money = (key: string) => kopecks(String(values[key] || '0'));
-      const body = {
-        ...values,
-        tags: tags(String(values.tags ?? '')),
-        expectedPaid: row?.paid,
-        ...(loanPayment && manual
-          ? {
-              allocation: {
-                principal: money('principalPart'),
-                fee: money('feePart'),
-                interest: money('interestPart'),
-              },
-            }
-          : {}),
-        ...(loanPayment ? { bankPenalty: values.bankPenalty ? money('bankPenalty') : undefined } : {}),
-        from,
-        to,
-        transfer,
-        amount: money('amount'),
-        fee: money('fee'),
-        creditTransfer: !!values.creditTransfer,
-        rate: money('rate'),
-        interest: money('interest'),
-        done: !!values.done,
-        allowNegative: error === ru.negativeWarning,
-      };
+      const body = negativeWritePayload(
+        {
+          ...values,
+          tags: tags(String(values.tags ?? '')),
+          expectedPaid: row?.paid,
+          ...(loanPayment && manual
+            ? {
+                allocation: {
+                  principal: money('principalPart'),
+                  fee: money('feePart'),
+                  interest: money('interestPart'),
+                },
+              }
+            : {}),
+          ...(loanPayment ? { bankPenalty: values.bankPenalty ? money('bankPenalty') : undefined } : {}),
+          from,
+          to,
+          transfer,
+          amount: money('amount'),
+          fee: money('fee'),
+          creditTransfer: !!values.creditTransfer,
+          rate: money('rate'),
+          interest: money('interest'),
+          done: !!values.done,
+        },
+        negativeChallenge ? confirmNegativeBalance(negativeChallenge) : undefined,
+      );
 
       if (row) await portfolioClient.confirmTransfer(row.group ?? '', body);
       else await portfolioClient.createTransfer(body);
       saved(String(values.date));
     } catch (e) {
-      setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      const failure = negativeFailure(e);
+      if (failure) {
+        setError(failure.message);
+        setNegativeChallenge(failure.challenge);
+      } else {
+        setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+        setNegativeChallenge(undefined);
+      }
       setBusy(false);
     }
   }
@@ -137,7 +159,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
         if (!busy) close();
       }}
     >
-      <form className="operation-form" onSubmit={submit} onChange={() => setError('')}>
+      <form className="operation-form" onSubmit={submit} onChange={() => clearError('')}>
         <h2>{name}</h2>
         {row ? (
           <div className="plan-info">
@@ -302,13 +324,13 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
             {row && !loanPayment && <RemainderOptions row={row} />}
             {loanPayment && (
               <>
-                {!offlineRuntimeSnapshot() && row.loanPenalty === undefined && row.date < today() && (
+                {!offline && row.loanPenalty === undefined && row.date < today() && (
                   <label>
                     {pay.penalty}
                     <MoneyInput name="bankPenalty" />
                   </label>
                 )}
-                <small>{offlineRuntimeSnapshot() ? pay.offline : pay.hint}</small>
+                <small>{offline ? pay.offline : pay.hint}</small>
                 <small>
                   {pay.priority} ·{' '}
                   {contract?.priority === 'INTEREST'
@@ -345,10 +367,10 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
               </p>
             )}
             <button disabled={busy}>
-              {error === ru.negativeWarning ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
+              {negativeChallenge ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
             </button>
-            {row && !(loanPayment && offlineRuntimeSnapshot()) && (
-              <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />
+            {row && !(loanPayment && offline) && (
+              <CancelRemainder {...{ row, saved, busy, setBusy, setError: clearError }} />
             )}
           </>
         )}

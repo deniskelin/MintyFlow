@@ -1,7 +1,8 @@
-import type { WorkspaceData } from '@mintyflow/contracts';
+import { workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
 import { describe, expect, test } from 'vitest';
 import {
   offlineCommandPath,
+  offlineCommandRequestFromPath,
   offlineRead,
   offlineReadPath,
   parseOfflineCommand,
@@ -12,6 +13,8 @@ import {
   type OutboxCommand,
   type ParsedOfflineCommand,
 } from './offline-projection';
+import { applyCommandEdit, commandStillPermitted, labelForAction } from './offline/engine';
+import { loanPlanRu } from './loan-plan-ru';
 import { ru } from './ru';
 
 const portfolioId = '10000000-0000-4000-8000-000000000001';
@@ -28,6 +31,7 @@ const transferGroup = '50000000-0000-4000-8000-000000000001';
 const transferOutId = '40000000-0000-4000-8000-000000000004';
 const transferInId = '40000000-0000-4000-8000-000000000005';
 const generatedId = '60000000-0000-4000-8000-000000000001';
+const categoryId = '70000000-0000-4000-8000-000000000001';
 
 type RawAccount = {
   id: string;
@@ -149,9 +153,10 @@ function makeSnapshot(): OfflineSnapshot {
         calendar: { loaded: true, offer: false, changes: [] },
         series: [],
         templates: [],
-        categories: [{ id: 'cat-1', name: 'Еда', archived: false }],
+        categories: [{ id: categoryId, name: 'Еда', archived: false }],
         cancelledTransfers: 0,
         envelopes: [],
+        credits: [],
         types: [debitType, loanType],
         operations: [
           operation({
@@ -405,6 +410,110 @@ describe('offline projection reads', () => {
     expect(offlineReadPath(request)).toMatch(/^[/?]/);
   });
 
+  test('offline workspace materialises the canonical portfolio shape and keeps read parity', () => {
+    const source = snapshot();
+    const data = offlineRead(source, {
+      kind: 'workspace',
+      date: '2026-12-12',
+      today: '2026-12-12',
+    }) as WorkspaceData;
+    const wire = JSON.parse(JSON.stringify(data)) as unknown;
+    expect(workspaceDataSchema.parse(wire)).toMatchObject({
+      onboarded: true,
+      selection: [portfolioId],
+      allSelected: true,
+    });
+    const portfolio = data.portfolios.find((item) => item.id === portfolioId)!;
+    const offline = source.portfolios.find((item) => item.id === portfolioId)!;
+    expect(portfolio).toMatchObject({
+      id: offline.id,
+      name: offline.name,
+      color: offline.color,
+      minimum: offline.minimum,
+      archived: offline.archived,
+      calendar: offline.calendar,
+      series: offline.series,
+      templates: offline.templates,
+      categories: offline.categories,
+      envelopes: offline.envelopes,
+      credits: offline.credits,
+      role: offline.role,
+    });
+    expect(portfolio.loanRules).toEqual({ [loanAccountId]: {} });
+    expect(portfolio).not.toHaveProperty('operations');
+    expect(portfolio).not.toHaveProperty('loanPlans');
+    const projection = offlineRead(source, {
+      kind: 'projection',
+      portfolioId,
+      date: '2026-12-12',
+      today: '2026-12-12',
+    });
+    expect(projection).toEqual(portfolio);
+    const second = data.portfolios.find((item) => item.id === otherPortfolioId)!;
+    expect(second.loanRules).toEqual({});
+  });
+
+  test('builds byte-identical offline read paths and query order', () => {
+    expect(offlineReadPath({ kind: 'workspace', date: '2026-12-12', today: '2026-12-12' })).toBe(
+      '?date=2026-12-12&today=2026-12-12',
+    );
+    expect(
+      offlineReadPath({
+        kind: 'projection',
+        portfolioId,
+        date: '2026-12-12',
+        today: '2026-12-12',
+      }),
+    ).toBe('/' + portfolioId + '/projection?date=2026-12-12&today=2026-12-12');
+    expect(
+      offlineReadPath({
+        kind: 'accountBalance',
+        portfolioId,
+        accountId: expenseAccountId,
+        date: '2026-12-12',
+      }),
+    ).toBe('/' + portfolioId + '/accounts/' + expenseAccountId + '/balance?date=2026-12-12');
+    expect(offlineReadPath({ kind: 'loanPlan', portfolioId, accountId: loanAccountId })).toBe(
+      '/' + portfolioId + '/loans/' + loanAccountId,
+    );
+    expect(
+      offlineReadPath({
+        kind: 'forecast',
+        input: { metric: 'free', start: '2026-12-01', today: '2026-12-12' },
+      }),
+    ).toBe('/forecast?metric=free&start=2026-12-01&today=2026-12-12');
+    expect(
+      offlineReadPath({
+        kind: 'forecast',
+        input: {
+          metric: 'free',
+          months: 12,
+          start: '2026-12-01',
+          today: '2026-12-12',
+          portfolio: portfolioId,
+        },
+      }),
+    ).toBe('/forecast?metric=free&months=12&start=2026-12-01&today=2026-12-12&portfolio=' + portfolioId);
+    expect(
+      offlineReadPath({
+        kind: 'analytics',
+        input: { from: '2026-12-01', to: '2026-12-31', today: '2026-12-12', portfolio: portfolioId },
+      }),
+    ).toBe('/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-12&portfolio=' + portfolioId);
+    expect(offlineReadPath({ kind: 'spending', today: '2026-12-12', through: '2026-12-31' })).toBe(
+      '/spending?today=2026-12-12&through=2026-12-31',
+    );
+    expect(
+      offlineReadPath({
+        kind: 'portfolioSpending',
+        portfolioId,
+        today: '2026-12-12',
+        through: '2026-12-31',
+        before: operationId,
+      }),
+    ).toBe('/' + portfolioId + '/spending?today=2026-12-12&through=2026-12-31&before=' + operationId);
+  });
+
   test('read validation rejects invalid dates, foreign portfolios and archived accounts', () => {
     expect(() => offlineRead(snapshot(), { kind: 'workspace', date: '2026-02-29', today: '2026-12-12' })).toThrow(
       ru.badData,
@@ -623,6 +732,59 @@ describe('offline command parsing and optimistic projection', () => {
     verify(parsed, projectOfflineSnapshot(current, [command(parsed)]));
   });
 
+  test('builds byte-identical offline command endpoints for stored outbox commands', () => {
+    expect(offlineCommandPath({ kind: 'operation.create', portfolioId, input: {} })).toBe(
+      '/' + portfolioId + '/operations',
+    );
+    expect(
+      offlineCommandPath({
+        kind: 'operation.confirm',
+        portfolioId,
+        operationId: openOperationId,
+        input: {},
+      }),
+    ).toBe('/' + portfolioId + '/operations/' + openOperationId + '/confirm');
+    expect(
+      offlineCommandPath({
+        kind: 'operation.cancel',
+        portfolioId,
+        operationId: openOperationId,
+        input: {},
+      }),
+    ).toBe('/' + portfolioId + '/operations/' + openOperationId + '/cancel');
+    expect(
+      offlineCommandPath({
+        kind: 'operation.refund',
+        portfolioId,
+        operationId: operationId,
+        input: {},
+      }),
+    ).toBe('/' + portfolioId + '/operations/' + operationId + '/refund');
+    expect(offlineCommandPath({ kind: 'transfer.create', input: {} })).toBe('/transfers');
+    expect(offlineCommandPath({ kind: 'transfer.confirm', groupId: transferGroup, input: {} })).toBe(
+      '/transfers/' + transferGroup + '/confirm',
+    );
+    expect(offlineCommandRequestFromPath('/' + portfolioId + '/operations', { name: 'Кофе' })).toEqual({
+      kind: 'operation.create',
+      portfolioId,
+      input: { name: 'Кофе' },
+    });
+    expect(
+      offlineCommandRequestFromPath('/' + portfolioId + '/operations/' + openOperationId + '/confirm', {}),
+    ).toEqual({
+      kind: 'operation.confirm',
+      portfolioId,
+      operationId: openOperationId,
+      input: {},
+    });
+    expect(offlineCommandRequestFromPath('/transfers/' + transferGroup + '/confirm', {})).toEqual({
+      kind: 'transfer.confirm',
+      groupId: transferGroup,
+      input: {},
+    });
+    expect(offlineCommandRequestFromPath('/' + portfolioId + '/operations/batch', {})).toBeUndefined();
+  });
+
   test('rejects unsupported access, invalid bodies and expired/read-only portfolios', () => {
     const current = snapshot();
     current.portfolios[0]!.role = 'VIEWER';
@@ -652,5 +814,211 @@ describe('offline command parsing and optimistic projection', () => {
         { kind: 'operation.cancel', portfolioId, operationId: operationId, input: {} },
       ),
     ).toThrow(ru.offlineQueueInvalid);
+  });
+
+  test('each command builds its own label and shares the loan payment override', () => {
+    const create = labelForAction('create', {
+      kind: 'INCOME',
+      name: ' Зарплата ',
+      amount: '500000',
+      date: '2026-12-10',
+    });
+    expect(create).toContain('Доход');
+    expect(create).toContain('«Зарплата»');
+    expect(create).toContain('10.12.2026');
+    expect(create).toContain('₽');
+
+    const expense = labelForAction('create', {
+      kind: 'EXPENSE',
+      amount: '5000',
+      date: '2026-12-12',
+    });
+    expect(expense).not.toContain('«');
+    expect(expense).toContain('Расход');
+
+    const confirm = labelForAction('confirm', { amount: '4000', date: '2026-12-12' }, 'Подписка');
+    expect(confirm).toContain('Подтверждение операции');
+    expect(confirm).toContain('Подписка');
+    expect(confirm).toContain('12.12.2026');
+
+    expect(labelForAction('cancel', {}, 'Подписка')).toBe('Отмена плана операции · Подписка');
+
+    const refund = labelForAction('refund', { amount: '2000', date: '2026-12-13' }, 'Продукты');
+    expect(refund).toContain('Возврат');
+    expect(refund).toContain('Продукты');
+    expect(refund).toContain('13.12.2026');
+
+    const transfer = labelForAction('transfer-create', {
+      amount: '5000',
+      date: '2026-12-12',
+    });
+    expect(transfer).toContain('Перевод');
+    expect(transfer).toContain('12.12.2026');
+
+    const transferConfirm = labelForAction('transfer-confirm', {
+      amount: '7000',
+      date: '2026-12-12',
+    });
+    expect(transferConfirm).toContain('Подтверждение перевода');
+    expect(transferConfirm).not.toContain('операции');
+
+    const loanCreate = labelForAction('transfer-create', {
+      amount: '10000',
+      date: '2026-12-12',
+      transfer: 'LOAN_PAYMENT',
+    });
+    expect(loanCreate).toContain(ru.transferTypes.LOAN_PAYMENT);
+    expect(loanCreate).not.toContain('Перевод ·');
+
+    const loanConfirm = labelForAction('transfer-confirm', {
+      amount: '10000',
+      date: '2026-12-12',
+      loanRevision: 2,
+    });
+    expect(loanConfirm).toContain(ru.transferTypes.LOAN_PAYMENT);
+    expect(loanConfirm).toContain(loanPlanRu.version + 2);
+    expect(loanConfirm).not.toContain('Подтверждение перевода');
+  });
+
+  test('operation dependencies chain onto locally created operations', () => {
+    const base = snapshot();
+    const createParsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'operation.create',
+        portfolioId,
+        input: {
+          date: '2026-12-12',
+          amount: '5000',
+          kind: 'EXPENSE',
+          name: 'Кофе',
+          accountId: expenseAccountId,
+        },
+      },
+    );
+    const createCommand = command(createParsed, 'cmd-create');
+    const projected = projectOfflineSnapshot(base, [createCommand]);
+
+    const confirm = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => generatedId },
+      {
+        kind: 'operation.confirm',
+        portfolioId,
+        operationId: generatedId,
+        input: { date: '2026-12-12', amount: '5000', accountId: expenseAccountId },
+      },
+    );
+    expect(confirm.dependsOn).toEqual(['cmd-create']);
+    expect(confirm.body.baseRevisions).toBeUndefined();
+
+    const cancel = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => generatedId },
+      { kind: 'operation.cancel', portfolioId, operationId: generatedId, input: {} },
+    );
+    expect(cancel.dependsOn).toEqual(['cmd-create']);
+    expect(cancel.body.baseRevisions).toBeUndefined();
+
+    const refundId = '60000000-0000-4000-8000-000000000002';
+    const refund = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => refundId },
+      {
+        kind: 'operation.refund',
+        portfolioId,
+        operationId: generatedId,
+        input: { date: '2026-12-13', amount: '1000' },
+      },
+    );
+    expect(refund.dependsOn).toEqual(['cmd-create']);
+    expect(refund.body.baseRevisions).toBeUndefined();
+  });
+
+  test('transfer confirmation depends on a locally created transfer', () => {
+    const base = snapshot();
+    const createParsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'transfer.create',
+        input: {
+          from: expenseAccountId,
+          to: incomeAccountId,
+          date: '2026-12-12',
+          amount: '5000',
+        },
+      },
+    );
+    const createCommand = command(createParsed, 'cmd-transfer');
+    const projected = projectOfflineSnapshot(base, [createCommand]);
+    const confirm = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => generatedId },
+      {
+        kind: 'transfer.confirm',
+        groupId: generatedId,
+        input: { date: '2026-12-12', amount: '5000' },
+      },
+    );
+    expect(confirm.dependsOn).toEqual(['cmd-transfer']);
+    expect(confirm.body.baseRevisions).toBeUndefined();
+    expect(confirm.targetIds).toEqual(['cmd-transfer-0', 'cmd-transfer-1']);
+  });
+
+  test('queue edits keep command-specific fields', () => {
+    const created = applyCommandEdit(
+      'create',
+      { date: '2026-12-12', amount: '5000', kind: 'EXPENSE', name: 'Кофе', comment: 'Утро' },
+      { amount: '6000', name: 'Чай', comment: 'Вечер', date: '2026-12-13' },
+    );
+    expect(created).toEqual({
+      date: '2026-12-13',
+      amount: '6000',
+      kind: 'EXPENSE',
+      name: 'Чай',
+      comment: 'Вечер',
+    });
+    const confirm = applyCommandEdit(
+      'confirm',
+      { date: '2026-12-12', amount: '5000', name: 'Кофе', comment: 'Утро' },
+      { amount: '6000', name: 'Чай', comment: 'Вечер', date: '2026-12-13' },
+    );
+    expect(confirm).toEqual({
+      date: '2026-12-13',
+      amount: '6000',
+      name: 'Кофе',
+      comment: 'Утро',
+    });
+  });
+
+  test('loan payment transfers require the destination portfolio to stay available', () => {
+    const base = snapshot();
+    const parsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'transfer.create',
+        input: {
+          from: expenseAccountId,
+          to: incomeAccountId,
+          date: '2026-12-12',
+          amount: '5000',
+          transfer: 'LOAN_PAYMENT',
+        },
+      },
+    );
+    const loanTransfer = command(parsed, 'cmd-loan-transfer');
+    expect(commandStillPermitted(loanTransfer, base, new Set([portfolioId]))).toBe(true);
+    expect(commandStillPermitted(loanTransfer, base, new Set([otherPortfolioId]))).toBe(false);
+
+    const plainParsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'transfer.create',
+        input: {
+          from: expenseAccountId,
+          to: incomeAccountId,
+          date: '2026-12-12',
+          amount: '5000',
+        },
+      },
+    );
+    const plainTransfer = command(plainParsed, 'cmd-plain-transfer');
+    expect(commandStillPermitted(plainTransfer, base, new Set([otherPortfolioId]))).toBe(true);
   });
 });

@@ -130,6 +130,192 @@ describe('PortfolioClient', () => {
     });
   });
 
+  test('строит неизменные URL всех методов через контрактный builder', async () => {
+    const requests: PortfolioTransportRequest[] = [];
+    const client = createPortfolioClient(
+      createMemoryTransport((request) => {
+        requests.push(request);
+        return { status: 204 };
+      }),
+    );
+    const token = 'a'.repeat(64);
+    await client.createPortfolio({});
+    await client.updatePortfolio(uuid, {});
+    await client.saveCategory(uuid, undefined, {});
+    await client.saveCategory(uuid, uuid, {});
+    await client.saveAccount(uuid, undefined, {});
+    await client.saveAccount(uuid, uuid, {});
+    await client.saveAccountType(uuid, undefined, {});
+    await client.saveAccountType(uuid, uuid, {});
+    await client.reconcileAccount(uuid, uuid, {});
+    await client.archiveAccount(uuid, uuid, {});
+    await client.intro({ revision: 0, action: 'start' });
+    await client.skipOnboarding();
+    await client.selectPortfolios([uuid]);
+    await client.changeLifecycle(uuid, {});
+    await client.createTransfer({});
+    await client.confirmTransfer(uuid, {});
+    await client.createOperation(uuid, {});
+    await client.confirmOperation(uuid, uuid, {});
+    await client.cancelOperation(uuid, uuid, {});
+    await client.refundOperation(uuid, uuid, {});
+    await client.orderOperations(uuid, {});
+    await client.batchOperations(uuid, {});
+    await client.saveTemplate(uuid, uuid, {});
+    await client.removeTemplate(uuid, uuid);
+    await client.previewCredit(uuid, uuid, {});
+    await client.saveCredit(uuid, uuid, {});
+    await client.reconcileCredit(uuid, uuid, {});
+    await client.spendCredit(uuid, uuid, {});
+    await client.previewSeries(uuid, {});
+    await client.createSeries(uuid, {});
+    await client.changeSeries(uuid, uuid, {});
+    await client.applyCalendar(uuid, 'RU');
+    await client.previewMove(uuid, {});
+    await client.confirmMove(uuid, {});
+    await client.undoMove(uuid, uuid, 'undo');
+    await client.history(uuid);
+    await client.operationsLifecycle(uuid, {});
+    await client.importPreview(uuid, {});
+    await client.importConfirm(uuid, {});
+    await client.exportOperations({});
+    await client.listGoals(uuid, '2026-12-19');
+    await client.saveGoal(uuid, undefined, {});
+    await client.saveGoal(uuid, uuid, {});
+    await client.removeGoal(uuid, uuid);
+    await client.saveEnvelope(uuid, {});
+    await client.removeEnvelope(uuid, uuid);
+    await client.listSnapshots(uuid);
+    await client.createSnapshot(uuid, {});
+    await client.removeSnapshot(uuid, uuid);
+    await client.compareSnapshot(uuid, uuid, '2026-12-19', '12');
+    await client.previewDebts(uuid, { date: '2026-12-01', sourceId: uuid, amount: '1', order: [] });
+    await client.applyDebts(uuid, {
+      date: '2026-12-01',
+      sourceId: uuid,
+      amount: '1',
+      order: [],
+      token,
+      strategy: 'manual',
+    });
+    await client.previewPrepayment(uuid, uuid, { date: '2026-12-01', sourceId: uuid, amount: '1' });
+    await client.applyPrepayment(uuid, uuid, {
+      date: '2026-12-01',
+      sourceId: uuid,
+      amount: '1',
+      token,
+      strategy: 'term',
+    });
+    await client.loanPlan(uuid, uuid);
+    await client.previewLoan(uuid, uuid, {
+      revision: 0,
+      sourceId: uuid,
+      rows: [{ due: '2026-12-01', principal: '1', interest: '0', fee: '0' }],
+      reason: 'test',
+    });
+    await client.applyLoan(uuid, uuid, {
+      revision: 0,
+      sourceId: uuid,
+      rows: [{ due: '2026-12-01', principal: '1', interest: '0', fee: '0' }],
+      reason: 'test',
+      token,
+    });
+    await client.listScenarios(uuid);
+    await client.saveScenario(uuid, undefined, {});
+    await client.saveScenario(uuid, uuid, {});
+    await client.removeScenario(uuid, uuid);
+    await client.compareScenario(uuid, uuid, '2026-12-19', '12');
+    await client.acceptInvitation('token');
+    await client.createInvitation(uuid, {});
+    await client.revokeInvitations(uuid);
+    await client.leavePortfolio(uuid);
+    await client.changeMember(uuid, uuid, {});
+    await client.forecast({
+      metric: 'free',
+      months: 12,
+      start: '2026-12-01',
+      today: '2026-12-19',
+      portfolio: uuid,
+    });
+    await client.analytics({ from: '2026-12-01', to: '2026-12-31', today: '2026-12-19', portfolio: uuid });
+    await client.spending('2026-12-19', '2026-12-31');
+    await client.portfolioSpending(uuid, '2026-12-19', '2026-12-31', uuid);
+
+    expect(requests.map((request) => request.method + ' ' + request.url)).toEqual([
+      'POST /api/portfolios',
+      'POST /api/portfolios/' + uuid + '/settings',
+      'POST /api/portfolios/' + uuid + '/categories',
+      'POST /api/portfolios/' + uuid + '/categories/' + uuid,
+      'POST /api/portfolios/' + uuid + '/accounts',
+      'POST /api/portfolios/' + uuid + '/accounts/' + uuid,
+      'POST /api/portfolios/' + uuid + '/types',
+      'POST /api/portfolios/' + uuid + '/types/' + uuid,
+      'POST /api/portfolios/' + uuid + '/accounts/' + uuid + '/reconcile',
+      'POST /api/portfolios/' + uuid + '/accounts/' + uuid + '/archive',
+      'POST /api/portfolios/intro',
+      'POST /api/portfolios/skip',
+      'POST /api/portfolios/selection',
+      'POST /api/portfolios/' + uuid + '/lifecycle',
+      'POST /api/portfolios/transfers',
+      'POST /api/portfolios/transfers/' + uuid + '/confirm',
+      'POST /api/portfolios/' + uuid + '/operations',
+      'POST /api/portfolios/' + uuid + '/operations/' + uuid + '/confirm',
+      'POST /api/portfolios/' + uuid + '/operations/' + uuid + '/cancel',
+      'POST /api/portfolios/' + uuid + '/operations/' + uuid + '/refund',
+      'POST /api/portfolios/' + uuid + '/operations/order',
+      'POST /api/portfolios/' + uuid + '/operations/batch',
+      'POST /api/portfolios/' + uuid + '/operations/' + uuid + '/template',
+      'POST /api/portfolios/' + uuid + '/operations/templates/' + uuid + '/remove',
+      'POST /api/portfolios/' + uuid + '/credit/' + uuid + '/preview',
+      'POST /api/portfolios/' + uuid + '/credit/' + uuid,
+      'POST /api/portfolios/' + uuid + '/credit/' + uuid + '/statement',
+      'POST /api/portfolios/' + uuid + '/credit/' + uuid + '/spend',
+      'POST /api/portfolios/' + uuid + '/series/preview',
+      'POST /api/portfolios/' + uuid + '/series',
+      'POST /api/portfolios/' + uuid + '/series/' + uuid + '/change',
+      'POST /api/portfolios/' + uuid + '/calendar',
+      'POST /api/portfolios/' + uuid + '/calendar/move',
+      'POST /api/portfolios/' + uuid + '/calendar/move',
+      'POST /api/portfolios/' + uuid + '/calendar/move',
+      'GET /api/portfolios/' + uuid + '/operations/history',
+      'POST /api/portfolios/' + uuid + '/operations/lifecycle',
+      'POST /api/portfolios/' + uuid + '/operations/import',
+      'POST /api/portfolios/' + uuid + '/operations/import',
+      'POST /api/portfolios/exchange/export',
+      'GET /api/portfolios/' + uuid + '/goals?today=2026-12-19',
+      'POST /api/portfolios/' + uuid + '/goals',
+      'POST /api/portfolios/' + uuid + '/goals/' + uuid,
+      'POST /api/portfolios/' + uuid + '/goals/' + uuid + '/remove',
+      'POST /api/portfolios/' + uuid + '/envelopes',
+      'POST /api/portfolios/' + uuid + '/envelopes/' + uuid + '/remove',
+      'GET /api/portfolios/' + uuid + '/snapshots',
+      'POST /api/portfolios/' + uuid + '/snapshots',
+      'POST /api/portfolios/' + uuid + '/snapshots/' + uuid + '/remove',
+      'GET /api/portfolios/' + uuid + '/snapshots/' + uuid + '/compare?today=2026-12-19&horizon=12',
+      'POST /api/portfolios/' + uuid + '/debt-strategies/preview',
+      'POST /api/portfolios/' + uuid + '/debt-strategies/apply',
+      'POST /api/portfolios/' + uuid + '/loans/' + uuid + '/prepayment/preview',
+      'POST /api/portfolios/' + uuid + '/loans/' + uuid + '/prepayment/apply',
+      'GET /api/portfolios/' + uuid + '/loans/' + uuid,
+      'POST /api/portfolios/' + uuid + '/loans/' + uuid + '/preview',
+      'POST /api/portfolios/' + uuid + '/loans/' + uuid + '/apply',
+      'GET /api/portfolios/' + uuid + '/scenarios',
+      'POST /api/portfolios/' + uuid + '/scenarios',
+      'POST /api/portfolios/' + uuid + '/scenarios/' + uuid,
+      'POST /api/portfolios/' + uuid + '/scenarios/' + uuid + '/remove',
+      'GET /api/portfolios/' + uuid + '/scenarios/' + uuid + '/compare?today=2026-12-19&horizon=12',
+      'POST /api/portfolios/accept',
+      'POST /api/portfolios/' + uuid + '/invitations',
+      'POST /api/portfolios/' + uuid + '/revoke-invitations',
+      'POST /api/portfolios/' + uuid + '/leave',
+      'POST /api/portfolios/' + uuid + '/members/' + uuid,
+      'GET /api/portfolios/forecast?metric=free&months=12&start=2026-12-01&today=2026-12-19&portfolio=' + uuid,
+      'GET /api/portfolios/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-19&portfolio=' + uuid,
+      'GET /api/portfolios/spending?today=2026-12-19&through=2026-12-31',
+      'GET /api/portfolios/' + uuid + '/spending?today=2026-12-19&through=2026-12-31&before=' + uuid,
+    ]);
+  });
+
   test('переводит статусы и конфликты в типизированные ошибки сценария', async () => {
     let status = 409;
     let body: unknown = {};

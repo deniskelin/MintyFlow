@@ -35,11 +35,15 @@ services:
       PGDATABASE: mintyflow
       PGUSER: mintyflow
       PGPASSWORD_FILE: /run/mintyflow/pg-password
+      TOTP_KEY_FILE: /run/security/totp-key
+      PIN_KEY_FILE: /run/security/pin-key
     volumes:
       - ./apps/api/src:/workspace/apps/api/src:ro
       - ./apps/api/test:/workspace/apps/api/test:ro
+      - ./apps/api/vitest.config.mts:/workspace/apps/api/vitest.config.mts:ro
       - ./version.txt:/workspace/version.txt:ro
       - credentials:/run/mintyflow:ro
+      - security:/run/security:ro
     networks: [app, data]
     depends_on:
       web:

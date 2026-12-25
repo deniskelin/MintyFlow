@@ -63,7 +63,7 @@ function cleanupSteps({ number, branch, mainPath, worktreePath, managed, sha }) 
   }
   if (worktreePath) {
     return [
-      `Ветка ${branch} выписана в worktree "${worktreePath}". Удалите её штатно из основной копии: для Orca — orca worktree rm --worktree path:"${worktreePath}", для обычной worktree — ${main}git worktree remove "${worktreePath}".`,
+      `Ветка ${branch} выписана в worktree "${worktreePath}". Удалите её после завершения сессии в этой копии: для Orca — orca worktree rm --worktree path:"${worktreePath}", для обычной worktree — ${main}git worktree remove "${worktreePath}".`,
       `После удаления worktree удалите локальную ветку, только если она всё ещё указывает на проверенный HEAD ${sha}: ${removeRef}.`,
       ...common,
     ];

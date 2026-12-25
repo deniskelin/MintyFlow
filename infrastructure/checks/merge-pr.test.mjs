@@ -107,6 +107,7 @@ test('prints Orca and manual cleanup steps for an unregistered linked worktree',
   assert.equal(result.worktreePath, path);
   assert.equal(result.managed, false);
   const steps = result.steps.join('\n');
+  assert.match(steps, /после завершения сессии/);
   assert.match(steps, /orca worktree rm --worktree path:/);
   assert.match(steps, /git worktree remove/);
   const removeRef = `git -C "${root}" update-ref -d "refs/heads/${branch}" ${head}`;

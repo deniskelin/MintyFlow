@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import {
   adminUsersSchema,
   dangerOverviewSchema,
@@ -14,8 +13,8 @@ import {
   statementComparisonSchema,
   workspaceDataSchema,
 } from '@mintyflow/contracts';
-import { Pool } from 'pg';
 import { expect, test } from 'vitest';
+import { withTestDatabase } from './database';
 import { api, json, origin, post } from './http';
 
 const password = 'MintyFlow test fixture 2026';
@@ -82,17 +81,7 @@ type ForeignPortfolioState = {
 };
 
 async function foreignPortfolioState(portfolioId: string, accountName: string): Promise<ForeignPortfolioState> {
-  const secretFile = process.env.PGPASSWORD_FILE;
-  const password = secretFile ? readFileSync(secretFile, 'utf8').trim() : (process.env.PGPASSWORD ?? '');
-  const pool = new Pool({
-    host: process.env.PGHOST ?? 'localhost',
-    port: Number(process.env.PGPORT ?? 5432),
-    user: process.env.PGUSER ?? 'mintyflow',
-    database: process.env.PGDATABASE ?? 'mintyflow',
-    password,
-    connectionTimeoutMillis: 1500,
-  });
-  try {
+  return await withTestDatabase(async (pool) => {
     const portfolio = await pool.query<{
       lastMove: unknown;
       calendarDismissed: string[];
@@ -130,9 +119,7 @@ async function foreignPortfolioState(portfolioId: string, accountName: string): 
         }),
       },
     };
-  } finally {
-    await pool.end();
-  }
+  });
 }
 
 export function dangerTests(cookie: () => string) {

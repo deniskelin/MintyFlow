@@ -38,8 +38,10 @@ import {
   planSnapshotSchema,
   portfolioPresentSchema,
   portfolioSpendingResponseSchema,
+  portfolioRouteMount,
   restoredResponseSchema,
   revisionResponse,
+  routeAddress,
   scenarioCompareSchema,
   scenarioListSchema,
   snapshotCompareSchema,
@@ -214,15 +216,6 @@ type RequestOptions<T> = {
   offline: OfflineRoute;
 };
 
-const encode = (value: string | number) => encodeURIComponent(String(value));
-
-function query(params: Record<string, string | number | undefined>) {
-  const entries = Object.entries(params)
-    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
-    .map(([key, value]) => key + '=' + encode(value));
-  return entries.length ? '?' + entries.join('&') : '';
-}
-
 export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
 
 export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
@@ -237,7 +230,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
     const response = await transport({
       method,
-      url: '/api/portfolios' + options.path,
+      url: portfolioRouteMount + options.path,
       headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       timeoutMs: options.timeoutMs ?? 10000,
@@ -285,9 +278,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       const read: OfflineReadRequest = { kind: 'workspace', date, today };
       return request<WorkspaceData>({
         capability: 'workspace',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: workspaceDataSchema,
-        offline: readRoute(read),
       });
     },
 
@@ -295,9 +288,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       const read: OfflineReadRequest = { kind: 'projection', portfolioId, date, today };
       return request<Portfolio>({
         capability: 'projection',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: portfolioPresentSchema,
-        offline: readRoute(read),
       });
     },
 
@@ -305,99 +298,147 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       const read: OfflineReadRequest = { kind: 'accountBalance', portfolioId, accountId, date };
       return request<AccountBalance>({
         capability: 'accountBalance',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: accountBalanceResponseSchema,
-        offline: readRoute(read),
       });
     },
 
     createPortfolio: (input: object) =>
       request<Portfolio>({
         capability: 'createPortfolio',
-        path: '',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.create', { relativeTo: portfolioRouteMount }),
         body: input,
         schema: portfolioPresentSchema,
-        offline: onlineOnly,
       }),
 
     updatePortfolio: (portfolioId: string, input: object) =>
       request<Portfolio>({
         capability: 'updatePortfolio',
-        path: '/' + encode(portfolioId) + '/settings',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.settings.save', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: portfolioPresentSchema,
-        offline: onlineOnly,
       }),
 
     saveCategory: (portfolioId: string, categoryId: string | undefined, input: object) =>
       request<void>({
         capability: 'saveCategory',
-        path: '/' + encode(portfolioId) + '/categories' + (categoryId ? '/' + encode(categoryId) : ''),
+        offline: onlineOnly,
+        path: categoryId
+          ? routeAddress('portfolios.categories.item.save', {
+              params: { id: portfolioId, category: categoryId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('portfolios.categories.save', {
+              params: { id: portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: null,
-        offline: onlineOnly,
       }),
 
     saveAccount: (portfolioId: string, accountId: string | undefined, input: object) =>
       request<void>({
         capability: 'saveAccount',
-        path: '/' + encode(portfolioId) + '/accounts' + (accountId ? '/' + encode(accountId) : ''),
+        offline: onlineOnly,
+        path: accountId
+          ? routeAddress('portfolios.accounts.item.save', {
+              params: { portfolioId, id: accountId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('portfolios.accounts.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: null,
-        offline: onlineOnly,
       }),
 
     saveAccountType: (portfolioId: string, typeId: string | undefined, input: object) =>
       request<void>({
         capability: 'saveAccountType',
-        path: '/' + encode(portfolioId) + '/types' + (typeId ? '/' + encode(typeId) : ''),
+        offline: onlineOnly,
+        path: typeId
+          ? routeAddress('portfolios.types.item.save', {
+              params: { portfolioId, id: typeId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('portfolios.types.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: null,
-        offline: onlineOnly,
       }),
 
     reconcileAccount: (portfolioId: string, accountId: string, input: object) =>
       request<{ id: string }>({
         capability: 'reconcileAccount',
-        path: '/' + encode(portfolioId) + '/accounts/' + encode(accountId) + '/reconcile',
+        offline: onlineOnly,
+        path: routeAddress('accounts.reconcile', {
+          params: { portfolioId, id: accountId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: idResponse,
         conflict: 'reconcile',
-        offline: onlineOnly,
       }),
 
     archiveAccount: (portfolioId: string, accountId: string, input: object) =>
       request<void>({
         capability: 'archiveAccount',
-        path: '/' + encode(portfolioId) + '/accounts/' + encode(accountId) + '/archive',
+        offline: onlineOnly,
+        path: routeAddress('accounts.archive', {
+          params: { portfolioId, id: accountId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         conflict: 'archive',
-        offline: onlineOnly,
       }),
 
     intro: (body: IntroInput) =>
-      request<void>({ capability: 'intro', path: '/intro', body, schema: null, offline: onlineOnly }),
+      request<void>({
+        capability: 'intro',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.intro', { relativeTo: portfolioRouteMount }),
+        body,
+        schema: null,
+      }),
     skipOnboarding: () =>
-      request<void>({ capability: 'skipOnboarding', path: '/skip', body: {}, schema: null, offline: onlineOnly }),
+      request<void>({
+        capability: 'skipOnboarding',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.skip', { relativeTo: portfolioRouteMount }),
+        body: {},
+        schema: null,
+      }),
 
     selectPortfolios: (ids: string[] | undefined) =>
       request<void>({
         capability: 'selectPortfolios',
-        path: '/selection',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.selection.save', { relativeTo: portfolioRouteMount }),
         body: { ids },
         schema: null,
-        offline: onlineOnly,
       }),
 
     changeLifecycle: (portfolioId: string, input: object) =>
       request<void>({
         capability: 'changeLifecycle',
-        path: '/' + encode(portfolioId) + '/lifecycle',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.lifecycle', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         confirmUnauthorized: true,
-        offline: onlineOnly,
       }),
 
     createTransfer: (input: object) => {
@@ -407,11 +448,11 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<{ group: string }>({
         capability: 'createTransfer',
+        offline: commandRoute(command),
         path: offlineCommandPath(command),
         body: input,
         schema: groupResponse,
         conflict: 'operation',
-        offline: commandRoute(command),
       });
     },
 
@@ -423,11 +464,11 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<void>({
         capability: 'confirmTransfer',
+        offline: commandRoute(command),
         path: offlineCommandPath(command),
         body: input,
         schema: null,
         conflict: 'operation',
-        offline: commandRoute(command),
       });
     },
 
@@ -439,11 +480,11 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<{ id: string }>({
         capability: 'createOperation',
+        offline: commandRoute(command),
         path: offlineCommandPath(command),
         body: input,
         schema: idResponse,
         conflict: 'operation',
-        offline: commandRoute(command),
       });
     },
 
@@ -456,11 +497,11 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<{ id: string }>({
         capability: 'confirmOperation',
+        offline: commandRoute(command),
         path: offlineCommandPath(command),
         body: input,
         schema: idResponse,
         conflict: 'operation',
-        offline: commandRoute(command),
       });
     },
 
@@ -473,11 +514,11 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<void>({
         capability: 'cancelOperation',
+        offline: commandRoute(command),
         path: offlineCommandPath(command),
         body: input,
         schema: null,
         conflict: 'operation',
-        offline: commandRoute(command),
       });
     },
 
@@ -490,440 +531,577 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<{ id: string }>({
         capability: 'refundOperation',
+        offline: commandRoute(command),
         path: offlineCommandPath(command),
         body: input,
         schema: idResponse,
         conflict: 'operation',
-        offline: commandRoute(command),
       });
     },
 
     orderOperations: (portfolioId: string, input: object) =>
       request<void>({
         capability: 'orderOperations',
-        path: '/' + encode(portfolioId) + '/operations/order',
+        offline: onlineOnly,
+        path: routeAddress('operations.order', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
 
     batchOperations: (portfolioId: string, input: object) =>
       request<void>({
         capability: 'batchOperations',
-        path: '/' + encode(portfolioId) + '/operations/batch',
+        offline: onlineOnly,
+        path: routeAddress('operations.batch', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         timeoutMs: 25000,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
 
     saveTemplate: (portfolioId: string, operationId: string, input: object) =>
       request<{ id: string }>({
         capability: 'saveTemplate',
-        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/template',
+        offline: onlineOnly,
+        path: routeAddress('operations.templates.save', {
+          params: { portfolioId, id: operationId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: idResponse,
         conflict: 'template',
-        offline: onlineOnly,
       }),
 
     removeTemplate: (portfolioId: string, templateId: string) =>
       request<void>({
         capability: 'removeTemplate',
-        path: '/' + encode(portfolioId) + '/operations/templates/' + encode(templateId) + '/remove',
+        offline: onlineOnly,
+        path: routeAddress('operations.templates.remove', {
+          params: { portfolioId, id: templateId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
 
     previewCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditPreview>({
         capability: 'previewCredit',
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/preview',
+        offline: onlineOnly,
+        path: routeAddress('credit.preview', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditPreviewSchema,
         conflict: 'card',
-        offline: onlineOnly,
       }),
     saveCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditReport>({
         capability: 'saveCredit',
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId),
+        offline: onlineOnly,
+        path: routeAddress('credit.save', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditReportSchema,
         conflict: 'card',
-        offline: onlineOnly,
       }),
 
     reconcileCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditReport | StatementComparison>({
         capability: 'reconcileCredit',
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/statement',
+        offline: onlineOnly,
+        path: routeAddress('credit.statement', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditStatementResponseSchema,
         conflict: 'card',
-        offline: onlineOnly,
       }),
 
     spendCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditSpendResponse>({
         capability: 'spendCredit',
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/spend',
+        offline: onlineOnly,
+        path: routeAddress('credit.spend', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditSpendResponseSchema,
         conflict: 'card',
-        offline: onlineOnly,
       }),
 
     previewSeries: (portfolioId: string, schedule: object) =>
       request<Occurrence[]>({
         capability: 'previewSeries',
-        path: '/' + encode(portfolioId) + '/series/preview',
+        offline: onlineOnly,
+        path: routeAddress('series.preview', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: { schedule },
         schema: occurrenceListSchema,
-        offline: onlineOnly,
       }),
 
     createSeries: (portfolioId: string, input: object) =>
       request<{ id: string }>({
         capability: 'createSeries',
-        path: '/' + encode(portfolioId) + '/series',
+        offline: onlineOnly,
+        path: routeAddress('series.create', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: idResponse,
         conflict: 'series',
-        offline: onlineOnly,
       }),
 
     changeSeries: (portfolioId: string, seriesId: string, input: object) =>
       request<{ revision: number }>({
         capability: 'changeSeries',
-        path: '/' + encode(portfolioId) + '/series/' + encode(seriesId) + '/change',
+        offline: onlineOnly,
+        path: routeAddress('series.change', {
+          params: { portfolioId, id: seriesId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: revisionResponse,
         conflict: 'series',
-        offline: onlineOnly,
       }),
 
     applyCalendar: (portfolioId: string, action: string) =>
       request<{ ok: boolean }>({
         capability: 'applyCalendar',
-        path: '/' + encode(portfolioId) + '/calendar',
+        offline: onlineOnly,
+        path: routeAddress('calendar.apply', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: { action },
         schema: okResponse,
-        offline: onlineOnly,
       }),
 
     previewMove: (portfolioId: string, input: object) =>
       request<MovePreview>({
         capability: 'previewMove',
-        path: '/' + encode(portfolioId) + '/calendar/move',
+        offline: onlineOnly,
+        path: routeAddress('calendar.move', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: movePreviewSchema,
         timeoutMs: 25000,
         conflict: 'calendar',
-        offline: onlineOnly,
       }),
 
     confirmMove: (portfolioId: string, input: object) =>
       request<{ undo: string }>({
         capability: 'confirmMove',
-        path: '/' + encode(portfolioId) + '/calendar/move',
+        offline: onlineOnly,
+        path: routeAddress('calendar.move', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: undoResponseSchema,
         timeoutMs: 25000,
         conflict: 'calendar',
-        offline: onlineOnly,
       }),
 
     undoMove: (portfolioId: string, operationId: string, undo: string) =>
       request<{ restored: boolean }>({
         capability: 'undoMove',
-        path: '/' + encode(portfolioId) + '/calendar/move',
+        offline: onlineOnly,
+        path: routeAddress('calendar.move', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: { id: operationId, undo },
         schema: restoredResponseSchema,
         timeoutMs: 25000,
         conflict: 'calendar',
-        offline: onlineOnly,
       }),
 
     history: (portfolioId: string) =>
       request<HistoryRow[]>({
         capability: 'history',
-        path: '/' + encode(portfolioId) + '/operations/history',
-        schema: historyRowListSchema,
         offline: onlineOnly,
+        path: routeAddress('operations.history', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: historyRowListSchema,
       }),
 
     operationsLifecycle: (portfolioId: string, input: object) =>
       request<void>({
         capability: 'operationsLifecycle',
-        path: '/' + encode(portfolioId) + '/operations/lifecycle',
+        offline: onlineOnly,
+        path: routeAddress('operations.lifecycle', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         conflict: 'history',
         confirmUnauthorized: true,
-        offline: onlineOnly,
       }),
 
     importPreview: (portfolioId: string, input: object) =>
       request<{ token: string; duplicates: number[] }>({
         capability: 'importPreview',
-        path: '/' + encode(portfolioId) + '/operations/import',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.operations.import', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: importPreviewResponseSchema,
         timeoutMs: 25000,
         conflict: 'file-stale',
         fileSize: true,
-        offline: onlineOnly,
       }),
 
     importConfirm: (portfolioId: string, input: object) =>
       request<{ created: number }>({
         capability: 'importConfirm',
-        path: '/' + encode(portfolioId) + '/operations/import',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.operations.import', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: importConfirmResponseSchema,
         timeoutMs: 25000,
         conflict: 'file-stale',
         fileSize: true,
-        offline: onlineOnly,
       }),
 
     exportOperations: (input: object) =>
       request<ExportRow[]>({
         capability: 'exportOperations',
-        path: '/exchange/export',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.exchange.export', { relativeTo: portfolioRouteMount }),
         body: input,
         schema: exportRowListSchema,
         timeoutMs: 25000,
-        offline: onlineOnly,
       }),
 
     listGoals: (portfolioId: string, today: string) =>
       request<GoalView[]>({
         capability: 'listGoals',
-        path: '/' + encode(portfolioId) + '/goals' + query({ today }),
-        schema: goalViewListSchema,
         offline: onlineOnly,
+        path: routeAddress('goals.list', {
+          params: { portfolioId },
+          query: { today },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: goalViewListSchema,
       }),
 
     saveGoal: (portfolioId: string, goalId: string | undefined, input: object) =>
       request<PlanGoal>({
         capability: 'saveGoal',
-        path: '/' + encode(portfolioId) + '/goals' + (goalId ? '/' + encode(goalId) : ''),
+        offline: onlineOnly,
+        path: goalId
+          ? routeAddress('goals.item.save', {
+              params: { portfolioId, id: goalId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('goals.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: planGoalSchema,
-        offline: onlineOnly,
       }),
 
     removeGoal: (portfolioId: string, goalId: string) =>
       request<void>({
         capability: 'removeGoal',
-        path: '/' + encode(portfolioId) + '/goals/' + encode(goalId) + '/remove',
+        offline: onlineOnly,
+        path: routeAddress('goals.remove', {
+          params: { portfolioId, id: goalId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
-        offline: onlineOnly,
       }),
 
     saveEnvelope: (portfolioId: string, input: object) =>
       request<Envelope>({
         capability: 'saveEnvelope',
-        path: '/' + encode(portfolioId) + '/envelopes',
+        offline: onlineOnly,
+        path: routeAddress('envelopes.save', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: envelopeSchema,
-        offline: onlineOnly,
       }),
 
     removeEnvelope: (portfolioId: string, envelopeId: string) =>
       request<void>({
         capability: 'removeEnvelope',
-        path: '/' + encode(portfolioId) + '/envelopes/' + encode(envelopeId) + '/remove',
+        offline: onlineOnly,
+        path: routeAddress('envelopes.remove', {
+          params: { portfolioId, id: envelopeId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
-        offline: onlineOnly,
       }),
 
     listSnapshots: (portfolioId: string) =>
       request<PlanSnapshot[]>({
         capability: 'listSnapshots',
-        path: '/' + encode(portfolioId) + '/snapshots',
-        schema: snapshotListSchema,
         offline: onlineOnly,
+        path: routeAddress('snapshots.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: snapshotListSchema,
       }),
 
     createSnapshot: (portfolioId: string, input: object) =>
       request<PlanSnapshot>({
         capability: 'createSnapshot',
-        path: '/' + encode(portfolioId) + '/snapshots',
+        offline: onlineOnly,
+        path: routeAddress('snapshots.create', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: planSnapshotSchema,
-        offline: onlineOnly,
       }),
 
     removeSnapshot: (portfolioId: string, snapshotId: string) =>
       request<void>({
         capability: 'removeSnapshot',
-        path: '/' + encode(portfolioId) + '/snapshots/' + encode(snapshotId) + '/remove',
+        offline: onlineOnly,
+        path: routeAddress('snapshots.remove', {
+          params: { portfolioId, id: snapshotId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
-        offline: onlineOnly,
       }),
 
     compareSnapshot: (portfolioId: string, snapshotId: string, today: string, horizon: string) =>
       request<SnapshotCompare>({
         capability: 'compareSnapshot',
-        path:
-          '/' + encode(portfolioId) + '/snapshots/' + encode(snapshotId) + '/compare' + query({ today, horizon }),
-        schema: snapshotCompareSchema,
         offline: onlineOnly,
+        path: routeAddress('snapshots.compare', {
+          params: { portfolioId, id: snapshotId },
+          query: { today, horizon },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: snapshotCompareSchema,
       }),
 
     previewDebts: (portfolioId: string, body: DebtInput) =>
       request<DebtReview>({
         capability: 'previewDebts',
-        path: '/' + encode(portfolioId) + '/debt-strategies/preview',
+        offline: onlineOnly,
+        path: routeAddress('debtStrategies.preview', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: debtReviewSchema,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
     applyDebts: (portfolioId: string, body: DebtApply) =>
       request<void>({
         capability: 'applyDebts',
-        path: '/' + encode(portfolioId) + '/debt-strategies/apply',
+        offline: onlineOnly,
+        path: routeAddress('debtStrategies.apply', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: null,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
     previewPrepayment: (portfolioId: string, id: string, body: Prepayment) =>
       request<PrepaymentReview>({
         capability: 'previewPrepayment',
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/preview',
+        offline: onlineOnly,
+        path: routeAddress('loans.prepayment.preview', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: prepaymentReviewSchema,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
     applyPrepayment: (portfolioId: string, id: string, body: PrepaymentApply) =>
       request<void>({
         capability: 'applyPrepayment',
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/apply',
+        offline: onlineOnly,
+        path: routeAddress('loans.prepayment.apply', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: null,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
     loanPlan: (portfolioId: string, id: string) => {
       const read: OfflineReadRequest = { kind: 'loanPlan', portfolioId, accountId: id };
       return request<LoanPlanView>({
         capability: 'loanPlan',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: loanPlanSchema,
-        offline: readRoute(read),
       });
     },
     previewLoan: (portfolioId: string, id: string, body: LoanProposal) =>
       request<LoanImpact>({
         capability: 'previewLoan',
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/preview',
+        offline: onlineOnly,
+        path: routeAddress('loans.preview', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: loanImpactSchema,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
     applyLoan: (portfolioId: string, id: string, body: LoanProposal & { token: string }) =>
       request<void>({
         capability: 'applyLoan',
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/apply',
+        offline: onlineOnly,
+        path: routeAddress('loans.apply', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: null,
         conflict: 'operation',
-        offline: onlineOnly,
       }),
     listScenarios: (portfolioId: string) =>
       request<PlanScenario[]>({
         capability: 'listScenarios',
-        path: '/' + encode(portfolioId) + '/scenarios',
-        schema: scenarioListSchema,
         offline: onlineOnly,
+        path: routeAddress('scenarios.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: scenarioListSchema,
       }),
 
     saveScenario: (portfolioId: string, scenarioId: string | undefined, input: object) =>
       request<PlanScenario>({
         capability: 'saveScenario',
-        path: '/' + encode(portfolioId) + '/scenarios' + (scenarioId ? '/' + encode(scenarioId) : ''),
+        offline: onlineOnly,
+        path: scenarioId
+          ? routeAddress('scenarios.item.save', {
+              params: { portfolioId, id: scenarioId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('scenarios.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: planScenarioSchema,
-        offline: onlineOnly,
       }),
 
     removeScenario: (portfolioId: string, scenarioId: string) =>
       request<void>({
         capability: 'removeScenario',
-        path: '/' + encode(portfolioId) + '/scenarios/' + encode(scenarioId) + '/remove',
+        offline: onlineOnly,
+        path: routeAddress('scenarios.remove', {
+          params: { portfolioId, id: scenarioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
-        offline: onlineOnly,
       }),
 
     compareScenario: (portfolioId: string, scenarioId: string, today: string, horizon: string) =>
       request<ScenarioCompare>({
         capability: 'compareScenario',
-        path:
-          '/' + encode(portfolioId) + '/scenarios/' + encode(scenarioId) + '/compare' + query({ today, horizon }),
-        schema: scenarioCompareSchema,
         offline: onlineOnly,
+        path: routeAddress('scenarios.compare', {
+          params: { portfolioId, id: scenarioId },
+          query: { today, horizon },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: scenarioCompareSchema,
       }),
 
     acceptInvitation: (token: string) =>
       request<{ portfolioId: string }>({
         capability: 'acceptInvitation',
-        path: '/accept',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.accept', { relativeTo: portfolioRouteMount }),
         body: { token },
         schema: acceptResponse,
         conflict: 'accept',
-        offline: onlineOnly,
       }),
 
     createInvitation: (portfolioId: string, input: object) =>
       request<{ token: string; expiresAt: string }>({
         capability: 'createInvitation',
-        path: '/' + encode(portfolioId) + '/invitations',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.invitations.create', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: invitationResponse,
-        offline: onlineOnly,
       }),
 
     revokeInvitations: (portfolioId: string) =>
       request<void>({
         capability: 'revokeInvitations',
-        path: '/' + encode(portfolioId) + '/revoke-invitations',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.invitations.revoke', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
-        offline: onlineOnly,
       }),
 
     leavePortfolio: (portfolioId: string) =>
       request<void>({
         capability: 'leavePortfolio',
-        path: '/' + encode(portfolioId) + '/leave',
+        offline: onlineOnly,
+        path: routeAddress('portfolios.leave', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
-        offline: onlineOnly,
       }),
 
     changeMember: (portfolioId: string, memberId: string, input: object) =>
       request<void>({
         capability: 'changeMember',
-        path: '/' + encode(portfolioId) + '/members/' + encode(memberId),
+        offline: onlineOnly,
+        path: routeAddress('portfolios.members.change', {
+          params: { id: portfolioId, member: memberId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         confirmUnauthorized: true,
-        offline: onlineOnly,
       }),
 
     forecast: (input: { metric: string; months?: number; start: string; today: string; portfolio?: string }) => {
@@ -939,9 +1117,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<ProjectionDay[]>({
         capability: 'forecast',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: detailedProjectionDayListSchema,
-        offline: readRoute(read),
       });
     },
 
@@ -952,9 +1130,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<AnalyticsReport>({
         capability: 'analytics',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: analyticsReportSchema,
-        offline: readRoute(read),
       });
     },
 
@@ -962,9 +1140,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       const read: OfflineReadRequest = { kind: 'spending', today, through };
       return request<SpendingResult>({
         capability: 'spending',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: spendingResponseSchema,
-        offline: readRoute(read),
       });
     },
 
@@ -978,9 +1156,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       };
       return request<PortfolioSpendingResult>({
         capability: 'portfolioSpending',
+        offline: readRoute(read),
         path: offlineReadPath(read),
         schema: portfolioSpendingResponseSchema,
-        offline: readRoute(read),
       });
     },
   };

@@ -2,6 +2,7 @@ import { workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
 import { describe, expect, test } from 'vitest';
 import {
   offlineCommandPath,
+  offlineCommandRequestFromPath,
   offlineRead,
   offlineReadPath,
   parseOfflineCommand,
@@ -452,6 +453,67 @@ describe('offline projection reads', () => {
     expect(second.loanRules).toEqual({});
   });
 
+  test('builds byte-identical offline read paths and query order', () => {
+    expect(offlineReadPath({ kind: 'workspace', date: '2026-12-12', today: '2026-12-12' })).toBe(
+      '?date=2026-12-12&today=2026-12-12',
+    );
+    expect(
+      offlineReadPath({
+        kind: 'projection',
+        portfolioId,
+        date: '2026-12-12',
+        today: '2026-12-12',
+      }),
+    ).toBe('/' + portfolioId + '/projection?date=2026-12-12&today=2026-12-12');
+    expect(
+      offlineReadPath({
+        kind: 'accountBalance',
+        portfolioId,
+        accountId: expenseAccountId,
+        date: '2026-12-12',
+      }),
+    ).toBe('/' + portfolioId + '/accounts/' + expenseAccountId + '/balance?date=2026-12-12');
+    expect(offlineReadPath({ kind: 'loanPlan', portfolioId, accountId: loanAccountId })).toBe(
+      '/' + portfolioId + '/loans/' + loanAccountId,
+    );
+    expect(
+      offlineReadPath({
+        kind: 'forecast',
+        input: { metric: 'free', start: '2026-12-01', today: '2026-12-12' },
+      }),
+    ).toBe('/forecast?metric=free&start=2026-12-01&today=2026-12-12');
+    expect(
+      offlineReadPath({
+        kind: 'forecast',
+        input: {
+          metric: 'free',
+          months: 12,
+          start: '2026-12-01',
+          today: '2026-12-12',
+          portfolio: portfolioId,
+        },
+      }),
+    ).toBe('/forecast?metric=free&months=12&start=2026-12-01&today=2026-12-12&portfolio=' + portfolioId);
+    expect(
+      offlineReadPath({
+        kind: 'analytics',
+        input: { from: '2026-12-01', to: '2026-12-31', today: '2026-12-12', portfolio: portfolioId },
+      }),
+    ).toBe('/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-12&portfolio=' + portfolioId);
+    expect(offlineReadPath({ kind: 'spending', today: '2026-12-12', through: '2026-12-31' })).toBe(
+      '/spending?today=2026-12-12&through=2026-12-31',
+    );
+    expect(
+      offlineReadPath({
+        kind: 'portfolioSpending',
+        portfolioId,
+        today: '2026-12-12',
+        through: '2026-12-31',
+        before: operationId,
+      }),
+    ).toBe('/' + portfolioId + '/spending?today=2026-12-12&through=2026-12-31&before=' + operationId);
+  });
+
   test('read validation rejects invalid dates, foreign portfolios and archived accounts', () => {
     expect(() => offlineRead(snapshot(), { kind: 'workspace', date: '2026-02-29', today: '2026-12-12' })).toThrow(
       ru.badData,
@@ -668,6 +730,59 @@ describe('offline command parsing and optimistic projection', () => {
     );
     expect(parsed.endpoint).toBe(offlineCommandPath(request));
     verify(parsed, projectOfflineSnapshot(current, [command(parsed)]));
+  });
+
+  test('builds byte-identical offline command endpoints for stored outbox commands', () => {
+    expect(offlineCommandPath({ kind: 'operation.create', portfolioId, input: {} })).toBe(
+      '/' + portfolioId + '/operations',
+    );
+    expect(
+      offlineCommandPath({
+        kind: 'operation.confirm',
+        portfolioId,
+        operationId: openOperationId,
+        input: {},
+      }),
+    ).toBe('/' + portfolioId + '/operations/' + openOperationId + '/confirm');
+    expect(
+      offlineCommandPath({
+        kind: 'operation.cancel',
+        portfolioId,
+        operationId: openOperationId,
+        input: {},
+      }),
+    ).toBe('/' + portfolioId + '/operations/' + openOperationId + '/cancel');
+    expect(
+      offlineCommandPath({
+        kind: 'operation.refund',
+        portfolioId,
+        operationId: operationId,
+        input: {},
+      }),
+    ).toBe('/' + portfolioId + '/operations/' + operationId + '/refund');
+    expect(offlineCommandPath({ kind: 'transfer.create', input: {} })).toBe('/transfers');
+    expect(offlineCommandPath({ kind: 'transfer.confirm', groupId: transferGroup, input: {} })).toBe(
+      '/transfers/' + transferGroup + '/confirm',
+    );
+    expect(offlineCommandRequestFromPath('/' + portfolioId + '/operations', { name: 'Кофе' })).toEqual({
+      kind: 'operation.create',
+      portfolioId,
+      input: { name: 'Кофе' },
+    });
+    expect(
+      offlineCommandRequestFromPath('/' + portfolioId + '/operations/' + openOperationId + '/confirm', {}),
+    ).toEqual({
+      kind: 'operation.confirm',
+      portfolioId,
+      operationId: openOperationId,
+      input: {},
+    });
+    expect(offlineCommandRequestFromPath('/transfers/' + transferGroup + '/confirm', {})).toEqual({
+      kind: 'transfer.confirm',
+      groupId: transferGroup,
+      input: {},
+    });
+    expect(offlineCommandRequestFromPath('/' + portfolioId + '/operations/batch', {})).toBeUndefined();
   });
 
   test('rejects unsupported access, invalid bodies and expired/read-only portfolios', () => {

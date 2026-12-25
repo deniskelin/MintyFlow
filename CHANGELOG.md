@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.0](https://github.com/deniskelin/MintyFlow/compare/v2.8.3...v2.9.0) (2026-12-25)
+
+
+### Features
+
+* углубить архитектуру кредитов и офлайн-режима ([#357](https://github.com/deniskelin/MintyFlow/issues/357)) ([57d414b](https://github.com/deniskelin/MintyFlow/commit/57d414b9d8a21f2a559a298a1a95f18f4cac7e06))
+
 ## [2.8.3](https://github.com/deniskelin/MintyFlow/compare/v2.8.2...v2.8.3) (2026-12-25)
 
 

@@ -6,13 +6,25 @@ import {
   kopeks,
   spendingRoomView,
   type ReadOperation,
+  type ReadType,
 } from '@mintyflow/core';
-import type { OfflinePortfolio, OfflineSnapshot, Portfolio, WorkspaceData } from '@mintyflow/contracts';
+import type {
+  OfflinePortfolio as OfflinePortfolioWire,
+  OfflineSnapshot as OfflineSnapshotWire,
+  Portfolio,
+  WorkspaceData,
+} from '@mintyflow/contracts';
 import { loanSettlement } from './offline-loan';
 import { loanPlanRu } from './loan-plan-ru';
 import { ru } from './ru';
 
-export type { OfflinePortfolio, OfflineSnapshot } from '@mintyflow/contracts';
+export type OfflinePortfolio = Omit<OfflinePortfolioWire, 'types' | 'operations'> & {
+  types: ReadType[];
+  operations: ReadOperation[];
+};
+export type OfflineSnapshot = Omit<OfflineSnapshotWire, 'portfolios'> & {
+  portfolios: OfflinePortfolio[];
+};
 
 export type OutboxAction = 'create' | 'confirm' | 'cancel' | 'refund' | 'transfer-create' | 'transfer-confirm';
 export type OutboxStatus = 'pending' | 'sending' | 'conflict' | 'error' | 'blocked';

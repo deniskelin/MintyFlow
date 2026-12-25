@@ -1,4 +1,3 @@
-import type { ReadOperation, ReadType } from '@mintyflow/core';
 import { debtInputSchema, debtReviewSchema, debtApplySchema } from './debt-strategies.js';
 import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
 import {
@@ -281,11 +280,7 @@ export const offlinePortfolioSchema = portfolioPresentSchema
     operations: z.array(offlineOperationSchema),
     loanPlans: z.record(idSchema, offlineLoanPlanSchema).optional(),
   });
-type OfflineWirePortfolio = z.infer<typeof offlinePortfolioSchema>;
-export type OfflinePortfolio = Omit<OfflineWirePortfolio, 'types' | 'operations'> & {
-  types: ReadType[];
-  operations: ReadOperation[];
-};
+export type OfflinePortfolio = z.infer<typeof offlinePortfolioSchema>;
 
 export const offlineSnapshotSchema = z.object({
   userId: idSchema,
@@ -297,10 +292,7 @@ export const offlineSnapshotSchema = z.object({
   trash: z.array(z.object({ id: idSchema, name: z.string(), purgeAt: isoDateTimeSchema })),
   portfolios: z.array(offlinePortfolioSchema),
 });
-type OfflineWireSnapshot = z.infer<typeof offlineSnapshotSchema>;
-export type OfflineSnapshot = Omit<OfflineWireSnapshot, 'portfolios'> & {
-  portfolios: OfflinePortfolio[];
-};
+export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;
 
 export type ApiContract = {
   method: 'GET' | 'POST';

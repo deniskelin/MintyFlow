@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.2](https://github.com/deniskelin/MintyFlow/compare/v2.9.1...v2.9.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **tooling:** уточнить проверку ESLint с projectService ([#362](https://github.com/deniskelin/MintyFlow/issues/362)) ([75eb74b](https://github.com/deniskelin/MintyFlow/commit/75eb74b0855e4146e97b420d2936be09aac31d1f))
+
 ## [2.9.1](https://github.com/deniskelin/MintyFlow/compare/v2.9.0...v2.9.1) (2026-12-25)
 
 

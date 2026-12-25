@@ -5,7 +5,7 @@ import { Dialog, kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { DatePicker } from './date-picker';
 import { MoneyInput } from './money-input';
-import type { Account, AccountType } from './contracts';
+import type { Account, AccountType } from './account-shared';
 import type { Portfolio } from './workspace';
 import { CreditModeChoices, RuleFields, ForecastFields } from './account-rules';
 import { ProductFields, productLabels, productSummary, readProduct } from './account-product';

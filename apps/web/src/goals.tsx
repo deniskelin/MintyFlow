@@ -6,7 +6,7 @@ import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { SectionHeader, portfolioSections } from './accounts';
+import { SectionHeader, portfolioSections } from './account-shared';
 import { Icon } from './ui';
 import { today } from './timezone';
 import './goals.css';

@@ -7,7 +7,7 @@ import {
   type WorkspaceData,
   type ProjectionDay,
 } from '@mintyflow/contracts';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient as client } from './portfolio-client';

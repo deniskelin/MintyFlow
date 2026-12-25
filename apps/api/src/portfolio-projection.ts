@@ -1,10 +1,11 @@
-import { Controller, Get, NotFoundException, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from './access.js';
 import { dateOnly } from './accounts.js';
 import { toDateOnly } from '@mintyflow/core';
 import { CreditReport } from './credit/index.js';
 import { Database } from './database.js';
 import { loadLoanRules, portfolioSelection, presentPortfolio } from './portfolios.js';
+import { balanceAt } from './operations.js';
 import { ReadsPlan } from './plan-read.js';
 import { Portfolio, PortfolioRead, type ReadPortfolioRequest } from './portfolio-request.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -15,12 +16,20 @@ export const PortfolioProjection = {
     const row = await tx.portfolio.findUnique({ where: { id: portfolioId }, select: portfolioSelection() });
     if (!row) throw new NotFoundException();
     const rules = await loadLoanRules(tx, [portfolioId]);
-    const reports = await CreditReport.reports(tx, userId);
+    const reports = await CreditReport.reports(tx, userId, portfolioId);
     return {
       ...rules(portfolioId),
       ...presentPortfolio(row, userId, toDateOnly(date), toDateOnly(today)),
       credits: reports.filter((report) => row.types.some((type) => type.accounts.some((a) => a.id === report.id))),
     };
+  },
+  async accountBalance(tx: Prisma.TransactionClient, portfolioId: string, accountId: string, date: string) {
+    const account = await tx.account.findFirst({
+      where: { id: accountId, archivedOn: null, type: { portfolioId } },
+    });
+    if (!account) throw new NotFoundException();
+    const balance = await balanceAt(tx, account, date);
+    return { accountId: account.id, date, balance: String(balance) };
   },
 };
 
@@ -46,5 +55,20 @@ export class PortfolioProjectionController {
         timeout: 20000,
       },
     );
+  }
+
+  @Get(':id/accounts/:accountId/balance')
+  @ReadsPlan()
+  @PortfolioRead()
+  async balance(
+    @Portfolio() ctx: ReadPortfolioRequest,
+    @Param('accountId', new ParseUUIDPipe()) accountId: string,
+    @Query('date') date: string,
+  ) {
+    const day = dateOnly(date);
+    return this.db.$transaction((tx) => PortfolioProjection.accountBalance(tx, ctx.portfolioId, accountId, day), {
+      isolationLevel: 'RepeatableRead',
+      timeout: 20000,
+    });
   }
 }

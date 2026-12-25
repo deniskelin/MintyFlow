@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';

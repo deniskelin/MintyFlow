@@ -1,5 +1,5 @@
 import { AccountGroup } from './account-group';
-import type { Account } from './accounts';
+import type { Account } from './account-shared';
 import { accountsRu as ru } from './accounts-ru';
 import { rubles } from './finance';
 

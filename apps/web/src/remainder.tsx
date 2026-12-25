@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';

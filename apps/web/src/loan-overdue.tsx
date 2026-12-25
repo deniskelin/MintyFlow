@@ -2,7 +2,7 @@ import { lateCharge } from '@mintyflow/core';
 import type { Portfolio } from './workspace';
 import type { Entry } from './journal';
 import { kopecks, rubles } from './finance';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { loanPaymentRu as copy } from './loan-payment-ru';
 export function LoanOverdue({
   item,

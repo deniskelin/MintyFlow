@@ -5,6 +5,8 @@ import { z } from 'zod';
 import {
   introInputSchema,
   acceptInputSchema,
+  accountBalanceQuerySchema,
+  accountBalanceResponseSchema,
   accountInputSchema,
   analyticsQuerySchema,
   analyticsReportSchema,
@@ -297,6 +299,12 @@ const declaredContracts: readonly Omit<ApiContract, 'public'>[] = [
     path: '/api/portfolios/:id/projection',
     query: workspaceQuerySchema,
     response: portfolioPresentSchema,
+  },
+  {
+    method: 'GET',
+    path: '/api/portfolios/:id/accounts/:accountId/balance',
+    query: accountBalanceQuerySchema,
+    response: accountBalanceResponseSchema,
   },
   { method: 'POST', path: '/api/portfolios/intro', body: introInputSchema },
   { method: 'POST', path: '/api/portfolios/skip', body: emptyBodySchema },

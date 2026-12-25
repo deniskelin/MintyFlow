@@ -1,13 +1,13 @@
 import { offlineRuntimeSnapshot } from './offline';
 import { cardRu as text } from './card-ru';
 import { useState, type FormEvent } from 'react';
-import { today, type Account } from './accounts';
+import { type Account, today } from './account-shared';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import type { CreditReport, Policy } from './credit';
+import type { CreditPolicy as Policy, CreditReport } from './contracts';
 import type { Portfolio } from './workspace';
 import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';

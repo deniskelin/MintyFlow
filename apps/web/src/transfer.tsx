@@ -7,7 +7,7 @@ import { operationsRu } from './operations-ru';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
-import { today } from './accounts';
+import { today } from './account-shared';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { Reuse, tags, type Seed } from './operation-tools';

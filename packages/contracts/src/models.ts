@@ -634,6 +634,14 @@ export const workspaceDataSchema = z.object({
 });
 export type WorkspaceData = z.infer<typeof workspaceDataSchema>;
 
+export const accountBalanceQuerySchema = z.object({ date: dateSchema });
+export const accountBalanceResponseSchema = z.object({
+  accountId: idSchema,
+  date: dateSchema,
+  balance: moneySchema,
+});
+export type AccountBalance = z.infer<typeof accountBalanceResponseSchema>;
+
 export const taskIdSchema = z.object({ taskId: z.string() });
 export const categoryInputSchema = z.object({
   name: z.string(),

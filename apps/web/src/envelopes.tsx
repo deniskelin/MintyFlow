@@ -6,7 +6,7 @@ import { portfolioClient } from './portfolio-client';
 import { formatMonthTitle } from './period';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { SectionHeader, portfolioSections } from './accounts';
+import { SectionHeader, portfolioSections } from './account-shared';
 import { Icon } from './ui';
 import { today } from './timezone';
 import './envelopes.css';

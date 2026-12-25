@@ -13,6 +13,7 @@ import {
   type LoanProposal,
   type LoanImpact,
   acceptResponse,
+  accountBalanceResponseSchema,
   analyticsReportSchema,
   creditReportSchema,
   creditPreviewSchema,
@@ -47,6 +48,7 @@ import {
   undoResponseSchema,
   workspaceDataSchema,
   type AnalyticsReport,
+  type AccountBalance,
   type CreditReport,
   type Envelope,
   type ExportRow,
@@ -70,6 +72,12 @@ import {
 } from '@mintyflow/contracts';
 import type { ResponseSchema } from './api';
 import { offlineFinance, offlineRuntimeSnapshot, syncOfflineCache } from './offline';
+import {
+  offlineCommandPath,
+  offlineReadPath,
+  type OfflineCommandRequest,
+  type OfflineReadRequest,
+} from './offline-projection';
 import { enqueueOfflineCommand, syncOfflineOutbox } from './offline-queue';
 import { ru } from './ru';
 
@@ -179,6 +187,8 @@ type RequestOptions<T> = {
   conflict?: ConflictKind;
   fileSize?: boolean;
   confirmUnauthorized?: boolean;
+  offlineRead?: OfflineReadRequest | undefined;
+  offlineCommand?: OfflineCommandRequest | undefined;
 };
 
 const encode = (value: string | number) => encodeURIComponent(String(value));
@@ -197,8 +207,8 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     if (offlineRuntimeSnapshot()) {
       const result =
         options.body !== undefined
-          ? await enqueueOfflineCommand(options.path, options.body)
-          : offlineFinance(options.path);
+          ? await enqueueOfflineCommand(options.offlineCommand)
+          : offlineFinance(options.offlineRead);
       if (result === undefined) return undefined as T;
       return options.schema ? options.schema.parse(result) : (undefined as T);
     }
@@ -251,17 +261,32 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
   }
 
   return {
-    workspace: (date: string, today: string) =>
-      request<WorkspaceData>({
-        path: query({ date, today }),
+    workspace: (date: string, today: string) => {
+      const read: OfflineReadRequest = { kind: 'workspace', date, today };
+      return request<WorkspaceData>({
+        path: offlineReadPath(read),
         schema: workspaceDataSchema,
-      }),
+        offlineRead: read,
+      });
+    },
 
-    projection: (portfolioId: string, date: string, today: string) =>
-      request<Portfolio>({
-        path: '/' + encode(portfolioId) + '/projection' + query({ date, today }),
+    projection: (portfolioId: string, date: string, today: string) => {
+      const read: OfflineReadRequest = { kind: 'projection', portfolioId, date, today };
+      return request<Portfolio>({
+        path: offlineReadPath(read),
         schema: portfolioPresentSchema,
-      }),
+        offlineRead: read,
+      });
+    },
+
+    accountBalance: (portfolioId: string, accountId: string, date: string) => {
+      const read: OfflineReadRequest = { kind: 'accountBalance', portfolioId, accountId, date };
+      return request<AccountBalance>({
+        path: offlineReadPath(read),
+        schema: accountBalanceResponseSchema,
+        offlineRead: read,
+      });
+    },
 
     createPortfolio: (input: object) =>
       request<Portfolio>({ path: '', body: input, schema: portfolioPresentSchema }),
@@ -324,53 +349,97 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         confirmUnauthorized: true,
       }),
 
-    createTransfer: (input: object) =>
-      request<{ group: string }>({
-        path: '/transfers',
+    createTransfer: (input: object) => {
+      const command: OfflineCommandRequest = {
+        kind: 'transfer.create',
+        input: input as Record<string, unknown>,
+      };
+      return request<{ group: string }>({
+        path: offlineCommandPath(command),
         body: input,
         schema: groupResponse,
         conflict: 'operation',
-      }),
+        offlineCommand: command,
+      });
+    },
 
-    confirmTransfer: (groupId: string, input: object) =>
-      request<void>({
-        path: '/transfers/' + encode(groupId) + '/confirm',
+    confirmTransfer: (groupId: string, input: object) => {
+      const command: OfflineCommandRequest = {
+        kind: 'transfer.confirm',
+        groupId,
+        input: input as Record<string, unknown>,
+      };
+      return request<void>({
+        path: offlineCommandPath(command),
         body: input,
         schema: null,
         conflict: 'operation',
-      }),
+        offlineCommand: command,
+      });
+    },
 
-    createOperation: (portfolioId: string, input: object) =>
-      request<{ id: string }>({
-        path: '/' + encode(portfolioId) + '/operations',
+    createOperation: (portfolioId: string, input: object) => {
+      const command: OfflineCommandRequest = {
+        kind: 'operation.create',
+        portfolioId,
+        input: input as Record<string, unknown>,
+      };
+      return request<{ id: string }>({
+        path: offlineCommandPath(command),
         body: input,
         schema: idResponse,
         conflict: 'operation',
-      }),
+        offlineCommand: command,
+      });
+    },
 
-    confirmOperation: (portfolioId: string, operationId: string, input: object) =>
-      request<{ id: string }>({
-        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/confirm',
+    confirmOperation: (portfolioId: string, operationId: string, input: object) => {
+      const command: OfflineCommandRequest = {
+        kind: 'operation.confirm',
+        portfolioId,
+        operationId,
+        input: input as Record<string, unknown>,
+      };
+      return request<{ id: string }>({
+        path: offlineCommandPath(command),
         body: input,
         schema: idResponse,
         conflict: 'operation',
-      }),
+        offlineCommand: command,
+      });
+    },
 
-    cancelOperation: (portfolioId: string, operationId: string, input: object) =>
-      request<void>({
-        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/cancel',
+    cancelOperation: (portfolioId: string, operationId: string, input: object) => {
+      const command: OfflineCommandRequest = {
+        kind: 'operation.cancel',
+        portfolioId,
+        operationId,
+        input: input as Record<string, unknown>,
+      };
+      return request<void>({
+        path: offlineCommandPath(command),
         body: input,
         schema: null,
         conflict: 'operation',
-      }),
+        offlineCommand: command,
+      });
+    },
 
-    refundOperation: (portfolioId: string, operationId: string, input: object) =>
-      request<{ id: string }>({
-        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/refund',
+    refundOperation: (portfolioId: string, operationId: string, input: object) => {
+      const command: OfflineCommandRequest = {
+        kind: 'operation.refund',
+        portfolioId,
+        operationId,
+        input: input as Record<string, unknown>,
+      };
+      return request<{ id: string }>({
+        path: offlineCommandPath(command),
         body: input,
         schema: idResponse,
         conflict: 'operation',
-      }),
+        offlineCommand: command,
+      });
+    },
 
     orderOperations: (portfolioId: string, input: object) =>
       request<void>({
@@ -625,8 +694,14 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: null,
         conflict: 'operation',
       }),
-    loanPlan: (portfolioId: string, id: string) =>
-      request<LoanPlanView>({ path: '/' + encode(portfolioId) + '/loans/' + encode(id), schema: loanPlanSchema }),
+    loanPlan: (portfolioId: string, id: string) => {
+      const read: OfflineReadRequest = { kind: 'loanPlan', portfolioId, accountId: id };
+      return request<LoanPlanView>({
+        path: offlineReadPath(read),
+        schema: loanPlanSchema,
+        offlineRead: read,
+      });
+    },
     previewLoan: (portfolioId: string, id: string, body: LoanProposal) =>
       request<LoanImpact>({
         path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/preview',
@@ -701,44 +776,59 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         confirmUnauthorized: true,
       }),
 
-    forecast: (input: { metric: string; months?: number; start: string; today: string; portfolio?: string }) =>
-      request<ProjectionDay[]>({
-        path:
-          '/forecast' +
-          query({
-            metric: input.metric,
-            months: input.months,
-            start: input.start,
-            today: input.today,
-            portfolio: input.portfolio,
-          }),
+    forecast: (input: { metric: string; months?: number; start: string; today: string; portfolio?: string }) => {
+      const read: OfflineReadRequest = {
+        kind: 'forecast',
+        input: {
+          metric: input.metric,
+          months: input.months,
+          start: input.start,
+          today: input.today,
+          portfolio: input.portfolio,
+        },
+      };
+      return request<ProjectionDay[]>({
+        path: offlineReadPath(read),
         schema: detailedProjectionDayListSchema,
-      }),
+        offlineRead: read,
+      });
+    },
 
-    analytics: (input: { from: string; to: string; today: string; portfolio?: string }) =>
-      request<AnalyticsReport>({
-        path:
-          '/analytics' +
-          query({
-            from: input.from,
-            to: input.to,
-            today: input.today,
-            portfolio: input.portfolio,
-          }),
+    analytics: (input: { from: string; to: string; today: string; portfolio?: string }) => {
+      const read: OfflineReadRequest = {
+        kind: 'analytics',
+        input: { from: input.from, to: input.to, today: input.today, portfolio: input.portfolio },
+      };
+      return request<AnalyticsReport>({
+        path: offlineReadPath(read),
         schema: analyticsReportSchema,
-      }),
+        offlineRead: read,
+      });
+    },
 
-    spending: (today: string, through: string) =>
-      request<SpendingResult>({
-        path: '/spending' + query({ today, through }),
+    spending: (today: string, through: string) => {
+      const read: OfflineReadRequest = { kind: 'spending', today, through };
+      return request<SpendingResult>({
+        path: offlineReadPath(read),
         schema: spendingResponseSchema,
-      }),
+        offlineRead: read,
+      });
+    },
 
-    portfolioSpending: (portfolioId: string, today: string, through: string, before?: string) =>
-      request<PortfolioSpendingResult>({
-        path: '/' + encode(portfolioId) + '/spending' + query({ today, through, before }),
+    portfolioSpending: (portfolioId: string, today: string, through: string, before?: string) => {
+      const read: OfflineReadRequest = {
+        kind: 'portfolioSpending',
+        portfolioId,
+        today,
+        through,
+        before,
+      };
+      return request<PortfolioSpendingResult>({
+        path: offlineReadPath(read),
         schema: portfolioSpendingResponseSchema,
-      }),
+        offlineRead: read,
+      });
+    },
   };
 }
 

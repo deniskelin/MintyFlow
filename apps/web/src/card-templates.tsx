@@ -1,7 +1,7 @@
 import { cardRu as text } from './card-ru';
 import { useState } from 'react';
 import { cardTemplateSchema } from '@mintyflow/contracts';
-import type { Account } from './accounts';
+import type { Account } from './account-shared';
 import { applyCardTemplate } from './card-summary';
 import { useHomeContext } from './home-context';
 import { portfolioClient } from './portfolio-client';

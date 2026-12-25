@@ -66,9 +66,17 @@ async function actualizeCredits(tx: Tx, portfolioId: string) {
   });
   for (const account of cards) if (account.credit != null) await calculate(tx, portfolioId, account);
 }
-async function creditReports(tx: Tx, userId: string, now = today()) {
+async function creditReports(tx: Tx, userId: string, portfolioId?: string, now = today()) {
   const cards = await tx.account.findMany({
-    where: { archivedOn: null, type: { base: 'CREDIT', portfolio: { ...accessible(userId), archived: false } } },
+    where: {
+      archivedOn: null,
+      type: {
+        base: 'CREDIT',
+        portfolio: portfolioId
+          ? { id: portfolioId, ...accessible(userId), archived: false }
+          : { ...accessible(userId), archived: false },
+      },
+    },
     include: { type: { select: { portfolioId: true } } },
     orderBy: { id: 'asc' },
   });

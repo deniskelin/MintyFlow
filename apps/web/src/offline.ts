@@ -1,18 +1,19 @@
 import { isTelegramWebApp } from './system-info';
 import {
-  analyticsReport,
-  balanceView,
-  feeAmount,
-  forecastReport,
-  kopeks,
-  spendingRoomView,
-  type ReadOperation,
-  type ReadType,
-} from '@mintyflow/core';
-import type { LoanPlanView, LoanRow } from '@mintyflow/contracts';
-import { loanSettlement } from './offline-loan';
+  offlineRead,
+  offlineToday,
+  projectOfflineSnapshot,
+  type OfflinePortfolio,
+  type OfflineReadRequest,
+  type OfflineSnapshot,
+  type OutboxAction,
+  type OutboxCommand,
+  type OutboxStatus,
+} from './offline-projection';
 import { ru } from './ru';
-import type { Data, Portfolio } from './workspace';
+
+export { offlineToday };
+export type { OfflinePortfolio, OfflineSnapshot, OutboxAction, OutboxCommand, OutboxStatus };
 
 const DB_NAME = 'mintyflow-offline';
 const DB_VERSION = 2;
@@ -46,32 +47,6 @@ export function clearOfflineLogoutPending() {
     /* Хранилище браузера отключено. */
   }
 }
-
-export type OfflinePortfolio = Omit<
-  Portfolio,
-  'types' | 'accounts' | 'rows' | 'totals' | 'cancelledTransfers' | 'credits'
-> & {
-  types: ReadType[];
-  operations: ReadOperation[];
-  credits: unknown[];
-  loanPlans?: Record<
-    string,
-    Pick<LoanPlanView, 'terms' | 'sourceId' | 'revision'> & {
-      rows: (LoanRow & { group: string; prepaymentSource?: string })[];
-    }
-  >;
-};
-
-export type OfflineSnapshot = {
-  userId: string;
-  version: string;
-  today: string;
-  onboarded: boolean;
-  allSelected: boolean;
-  selection: string[];
-  trash: { id: string; name: string; purgeAt: string }[];
-  portfolios: OfflinePortfolio[];
-};
 
 type OfflineState = {
   schemaVersion: number;
@@ -107,26 +82,6 @@ type EncryptedSnapshot = {
   savedAt: number;
 };
 
-export type OutboxAction = 'create' | 'confirm' | 'cancel' | 'refund' | 'transfer-create' | 'transfer-confirm';
-export type OutboxStatus = 'pending' | 'sending' | 'conflict' | 'error' | 'blocked';
-export type OutboxCommand = {
-  id: string;
-  userId: string;
-  createdAt: number;
-  action: OutboxAction;
-  portfolioId: string;
-  endpoint: string;
-  body: Record<string, unknown>;
-  summary: string;
-  targetIds: string[];
-  targetGroup?: string | undefined;
-  dependsOn: string[];
-  status: OutboxStatus;
-  error?: string | undefined;
-  conflict?: unknown;
-  attempts: number;
-};
-
 export type OfflineStatus = {
   enabled: boolean;
   hasSnapshot: boolean;
@@ -157,7 +112,6 @@ export type OfflineRuntime = {
 
 let runtime: OfflineRuntime | null = null;
 let lastRefreshAttempt = 0;
-let lastData: { snapshot: OfflineSnapshot; date: string; today: string; data: Data } | undefined;
 
 export function offlineClientSupported() {
   return typeof window !== 'undefined' && !isTelegramWebApp();
@@ -172,11 +126,6 @@ export function offlineCryptoSupported() {
     typeof crypto !== 'undefined' &&
     !!crypto.subtle
   );
-}
-
-export function offlineToday() {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -428,12 +377,10 @@ export async function enableOffline(userId: string, pin: string, trustedUntil: s
     db.close();
   }
   runtime = null;
-  lastData = undefined;
 }
 
 export async function wipeOffline() {
   runtime = null;
-  lastData = undefined;
   if (typeof indexedDB === 'undefined') return;
   try {
     const db = await openDb();
@@ -449,7 +396,6 @@ export async function wipeOffline() {
 
 export function clearOfflineRuntime() {
   runtime = null;
-  lastData = undefined;
 }
 
 export function deactivateOfflineRuntime() {
@@ -511,7 +457,6 @@ export async function unlockOffline(
       lastActivity: Date.now(),
       active: activate,
     };
-    lastData = undefined;
     return {
       ok: true,
       snapshot: offlineRuntimeSnapshot() ?? decrypted,
@@ -633,7 +578,6 @@ export async function unlockOfflineBiometric(
       lastActivity: Date.now(),
       active: activate,
     };
-    lastData = undefined;
     return {
       ok: true,
       snapshot: offlineRuntimeSnapshot() ?? decrypted,
@@ -768,7 +712,6 @@ export function offlineRuntimeSnapshot() {
   const now = Date.now();
   if (Date.parse(runtime.trustedUntil) <= now || now - runtime.lastSyncAt > OFFLINE_READ_TTL) {
     runtime = null;
-    lastData = undefined;
     return null;
   }
   return projectedRuntimeSnapshot(runtime);
@@ -884,7 +827,6 @@ export async function persistOfflineOutbox(outbox: OutboxCommand[]) {
     runtime.dirty = true;
     runtime.projected = undefined;
   }
-  lastData = undefined;
 }
 
 function cacheableSnapshot(snapshot: OfflineSnapshot): OfflineSnapshot {
@@ -917,7 +859,6 @@ export async function saveServerSnapshot(input: OfflineSnapshot, etag?: string) 
     runtime.dirty = true;
     runtime.projected = undefined;
   }
-  lastData = undefined;
   return true;
 }
 
@@ -926,7 +867,6 @@ export function markOfflineRuntimeOutbox(outbox: OutboxCommand[]) {
   runtime.outbox = outbox;
   runtime.dirty = true;
   runtime.projected = undefined;
-  lastData = undefined;
 }
 
 export async function reloadOfflineRuntimeFromStorage() {
@@ -956,444 +896,11 @@ export async function reloadOfflineRuntimeFromStorage() {
   }
   runtime.dirty = true;
   runtime.projected = undefined;
-  lastData = undefined;
 }
 
-function stringValue(value: unknown, fallback = '') {
-  return typeof value === 'string' ? value : fallback;
-}
-
-function findPortfolioByAccount(snapshot: OfflineSnapshot, accountId: string) {
-  return snapshot.portfolios.find((portfolio) =>
-    portfolio.types.some((type) => type.accounts.some((account) => account.id === accountId)),
-  );
-}
-
-function nextPosition(operations: ReadOperation[]) {
-  let max = 0n;
-  for (const operation of operations) {
-    try {
-      const value = BigInt(operation.position);
-      if (value > max) max = value;
-    } catch {
-      /* Пропускаем некорректную позицию. */
-    }
-  }
-  return String(max + 1n);
-}
-
-function localPayment(operationId: string, accountId: string, date: string, amount: string, position: number) {
-  return {
-    id: `${operationId}-pay-${position}`,
-    operationId,
-    accountId,
-    date,
-    amount,
-    batch: null,
-  };
-}
-
-function localSplit(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((part): part is Record<string, unknown> => !!part && typeof part === 'object')
-    .map((part) => ({ categoryId: stringValue(part.categoryId), amount: stringValue(part.amount) }))
-    .filter((part) => part.categoryId && part.amount);
-}
-
-function applyOptimisticCommand(snapshot: OfflineSnapshot, command: OutboxCommand) {
-  const body = command.body;
-  const portfolio = snapshot.portfolios.find((item) => item.id === command.portfolioId) ?? snapshot.portfolios[0];
-  if (!portfolio) return;
-  const operations = portfolio.operations;
-  const date = stringValue(body.date, offlineToday());
-  const amount = stringValue(body.amount, '0');
-  if (command.action === 'create') {
-    const id = stringValue(body.id, command.id);
-    if (operations.some((item) => item.id === id)) return;
-    const kind = stringValue(body.kind) === 'INCOME' ? 'INCOME' : 'EXPENSE';
-    const closed = body.done === true;
-    const accountId = stringValue(body.accountId) || null;
-    const categoryId = stringValue(body.categoryId) || null;
-    const splits = localSplit(body.splits);
-    operations.push({
-      id,
-      portfolioId: portfolio.id,
-      kind,
-      name: stringValue(body.name) || (kind === 'INCOME' ? 'Доход' : 'Расход'),
-      comment: stringValue(body.comment),
-      categoryId,
-      accountId,
-      planned: date,
-      due: date,
-      amount,
-      position: nextPosition(operations),
-      revision: 0,
-      closed,
-      cancelled: false,
-      tags: Array.isArray(body.tags) ? body.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-      payments: closed && accountId ? [localPayment(id, accountId, date, amount, 1)] : [],
-      splits,
-    });
-    return;
-  }
-  if (command.action === 'confirm') {
-    const id = command.targetIds[0];
-    const operation = operations.find((item) => item.id === id);
-    if (!operation) return;
-    const accountId = stringValue(body.accountId) || operation.accountId;
-    if (!accountId) return;
-    const paid = (operation.payments ?? []).reduce((sum, payment) => {
-      try {
-        return sum + BigInt(String(payment.amount));
-      } catch {
-        return sum;
-      }
-    }, 0n);
-    const value = (() => {
-      try {
-        return BigInt(amount);
-      } catch {
-        return 0n;
-      }
-    })();
-    const outstanding =
-      operation.closed || operation.cancelled || paid >= BigInt(operation.amount)
-        ? 0n
-        : BigInt(operation.amount) - paid;
-    const choice = stringValue(body.remainder, 'FINISH');
-    const closed = value >= outstanding || choice === 'FINISH';
-    const due = !closed && choice === 'MOVE' ? stringValue(body.nextDate, operation.due) : operation.due;
-    operation.closed = closed;
-    operation.due = due;
-    operation.payments = [
-      ...(operation.payments ?? []),
-      localPayment(operation.id, accountId, date, amount, (operation.payments?.length ?? 0) + 1),
-    ];
-    return;
-  }
-  if (command.action === 'cancel') {
-    const operation = operations.find((item) => item.id === command.targetIds[0]);
-    if (operation) {
-      operation.cancelled = true;
-      operation.exception = !!operation.seriesId;
-    }
-    return;
-  }
-  if (command.action === 'refund') {
-    const source = operations.find((item) => item.id === command.targetIds[0]);
-    if (!source) return;
-    const id = stringValue(body.id, command.id);
-    if (operations.some((item) => item.id === id)) return;
-    if (body.cancelRemainder === true) {
-      source.cancelled = true;
-      source.exception = !!source.seriesId;
-    }
-    operations.push({
-      id,
-      portfolioId: portfolio.id,
-      kind: 'REFUND',
-      name: source.name,
-      comment: '',
-      categoryId: source.categoryId ?? null,
-      accountId: stringValue(body.accountId) || null,
-      planned: date,
-      due: date,
-      amount,
-      position: nextPosition(operations),
-      revision: 0,
-      closed: false,
-      cancelled: false,
-      sourceId: source.id,
-      tags: source.tags ?? [],
-      payments: [],
-      splits: [],
-    });
-    return;
-  }
-  if (command.action === 'transfer-create') {
-    const group = stringValue(body.group, command.id);
-    if (snapshot.portfolios.some((item) => item.operations.some((op) => op.group === group))) return;
-    const from = stringValue(body.from);
-    const to = stringValue(body.to);
-    const feeBase = stringValue(body.fee, '0');
-    const rate = stringValue(body.rate, '0');
-    const interest = stringValue(body.interest, '0');
-    let fee: string;
-    try {
-      fee = String(feeAmount(kopeks(BigInt(amount)), kopeks(BigInt(feeBase)), kopeks(BigInt(rate))));
-    } catch {
-      fee = feeBase;
-    }
-    const closed = body.done === true;
-    const legs: { kind: ReadOperation['kind']; accountId: string; amount: string }[] = [
-      { kind: 'TRANSFER_OUT', accountId: from, amount },
-      { kind: 'TRANSFER_IN', accountId: to, amount },
-    ];
-    if (fee !== '0') legs.push({ kind: 'FEE', accountId: stringValue(body.feeAccount) || from, amount: fee });
-    if (interest !== '0') legs.push({ kind: 'INTEREST', accountId: from, amount: interest });
-    for (const [index, leg] of legs.entries()) {
-      const target = findPortfolioByAccount(snapshot, leg.accountId);
-      if (!target) continue;
-      const id = `${command.id}-${index}`;
-      target.operations.push({
-        id,
-        portfolioId: target.id,
-        kind: leg.kind,
-        name: '',
-        comment: '',
-        categoryId: null,
-        accountId: leg.accountId,
-        planned: date,
-        due: date,
-        amount: leg.amount,
-        position: nextPosition(target.operations),
-        revision: 0,
-        closed,
-        cancelled: false,
-        group,
-        transfer: stringValue(body.transfer),
-        creditTransfer: !!body.creditTransfer,
-        tags: Array.isArray(body.tags) ? body.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-        payments: closed ? [localPayment(id, leg.accountId, date, leg.amount, 1)] : [],
-        splits: [],
-      });
-    }
-    return;
-  }
-  if (command.action === 'transfer-confirm') {
-    const group = command.targetGroup ?? command.targetIds[0];
-    const rows = snapshot.portfolios.flatMap((item) => item.operations).filter((op) => op.group === group);
-    if (!rows.length) return;
-    if (rows.some((r) => r.transfer === 'LOAN_PAYMENT')) {
-      try {
-        const { payments } = loanSettlement(portfolio, rows, body);
-        for (const { row, amount, accountId, closed } of payments) {
-          row.closed = closed;
-          if (amount)
-            row.payments = [
-              ...(row.payments ?? []),
-              { accountId, amount: String(amount), date, batch: command.id },
-            ];
-        }
-      } catch {
-        // До сверки оставляем серверное состояние без повторного списания.
-      }
-      return;
-    }
-    if (body.cancelRemainder === true) {
-      for (const row of rows) if (!row.closed) row.cancelled = true;
-      return;
-    }
-    const replacement = stringValue(body.from);
-    for (const row of rows) {
-      if (row.closed) continue;
-      const accountId = row.kind === 'TRANSFER_OUT' && replacement ? replacement : (row.accountId ?? replacement);
-      if (!accountId) continue;
-      const paymentAmount = row.kind === 'FEE' || row.kind === 'INTEREST' ? String(row.amount) : amount;
-      if (row.kind === 'TRANSFER_OUT' || row.kind === 'TRANSFER_IN') row.amount = amount;
-      if (row.kind === 'TRANSFER_OUT' && replacement) row.accountId = replacement;
-      row.payments = [
-        ...(row.payments ?? []),
-        localPayment(row.id, accountId, date, paymentAmount, (row.payments?.length ?? 0) + 1),
-      ];
-      row.closed = true;
-    }
-  }
-}
-
-export function projectOfflineSnapshot(base: OfflineSnapshot, outbox: OutboxCommand[]) {
-  const snapshot = JSON.parse(JSON.stringify(base)) as OfflineSnapshot;
-  const commands = [...outbox]
-    .filter((command) => command.status === 'pending' || command.status === 'sending')
-    .sort((a, b) => a.createdAt - b.createdAt);
-  for (const command of commands) applyOptimisticCommand(snapshot, command);
-  return snapshot;
-}
-
-export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today: string): Data {
-  if (lastData && lastData.snapshot === snapshot && lastData.date === date && lastData.today === today)
-    return lastData.data;
-  const active = snapshot.portfolios.filter(
-    (portfolio) => !portfolio.archived && snapshot.selection.includes(portfolio.id),
-  );
-  const combined = balanceView(
-    active.flatMap((portfolio) => portfolio.types),
-    date,
-    active.flatMap((portfolio) => portfolio.operations),
-    today,
-  );
-  const portfolios = snapshot.portfolios.map((portfolio) => {
-    const view = balanceView(portfolio.types, date, portfolio.operations, today);
-    const meta: Record<string, unknown> = { ...portfolio };
-    delete meta.types;
-    delete meta.operations;
-    delete meta.loanPlans;
-    meta.loanRules = Object.fromEntries(
-      Object.entries(portfolio.loanPlans ?? {}).map(([id, { terms }]) => [
-        id,
-        'annual' in terms
-          ? { priority: terms.priority, flatPenalty: terms.flatPenalty, dailyPenalty: terms.dailyPenalty }
-          : {},
-      ]),
-    );
-    return { ...meta, ...view } as unknown as Portfolio;
-  });
-  const data = {
-    onboarded: snapshot.onboarded,
-    portfolios,
-    selection: snapshot.selection,
-    allSelected: snapshot.allSelected,
-    summary: combined.totals,
-    rows: combined.rows,
-    trash: snapshot.trash,
-  } as unknown as Data;
-  lastData = { snapshot, date, today, data };
-  return data;
-}
-
-function validDate(text: string) {
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(text) ||
-    text < '0001-01-01' ||
-    !Number.isFinite(Date.parse(text)) ||
-    new Date(text).toISOString().slice(0, 10) !== text
-  )
-    throw new Error(ru.badData);
-  return text;
-}
-
-function optionalReference(text: string | null) {
-  if (text == null || text === '') return null;
-  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text)) throw new Error(ru.badData);
-  return text;
-}
-
-function parseRequest(path: string) {
-  const normalized = path.startsWith('/') || path.startsWith('?') ? path : '/' + path;
-  const index = normalized.indexOf('?');
-  return {
-    pathname: index < 0 ? normalized : normalized.slice(0, index),
-    query: new URLSearchParams(index < 0 ? '' : normalized.slice(index + 1)),
-  };
-}
-
-function parsePath(path: string) {
-  const { pathname, query } = parseRequest(path);
-  return { pathname: pathname === '/' ? '' : pathname, query };
-}
-
-export function offlineFinance(path = '', data?: object): unknown {
+export function offlineFinance(request?: OfflineReadRequest): unknown {
   const snapshot = offlineRuntimeSnapshot();
-  if (!snapshot) {
-    if (data !== undefined) throw new Error(ru.offlineNeedConnection);
-    throw new Error(ru.offlineExpired);
-  }
-  if (data !== undefined) throw new Error(ru.offlineReadOnly);
-  const { pathname, query } = parsePath(path);
-  if (pathname === '') {
-    const date = query.get('date') ? validDate(query.get('date')!) : offlineToday();
-    const today = query.get('today') ? validDate(query.get('today')!) : offlineToday();
-    return buildOfflineData(snapshot, date, today);
-  }
-  const loan = /^\/([^/]+)\/loans\/([^/]+)$/.exec(pathname);
-  if (loan) {
-    const portfolio = snapshot.portfolios.find((p) => p.id === loan[1]);
-    const id = loan[2]!;
-    if (!portfolio?.types.some((t) => t.base === 'LOAN' && t.accounts.some((a) => a.id === id)))
-      throw new Error(ru.denied);
-    if (!portfolio.loanPlans) throw new Error(ru.offlineNeedConnection);
-    const plan = portfolio.loanPlans[id];
-    if (!plan) return { revision: 0, sourceId: null, terms: {}, rows: [], history: [] };
-    const locked = new Set(
-      portfolio.operations.filter((o) => o.closed || o.cancelled || o.payments?.length).map((o) => o.group),
-    );
-    return { ...plan, history: [], rows: plan.rows.map((r) => ({ ...r, locked: locked.has(r.group) })) };
-  }
-  if (pathname === '/forecast') {
-    const start = validDate(query.get('start') ?? offlineToday().slice(0, 7) + '-01');
-    const today = validDate(query.get('today') ?? offlineToday());
-    const months = Number(query.get('months') ?? '12');
-    if (!start.endsWith('-01') || start > '9996-12-01' || !Number.isInteger(months) || months < 1 || months > 36)
-      throw new Error(ru.badData);
-    const portfolio = optionalReference(query.get('portfolio'));
-    const scope = portfolio
-      ? snapshot.portfolios.filter((item) => item.id === portfolio)
-      : snapshot.portfolios.filter((item) => !item.archived && snapshot.selection.includes(item.id));
-    if (portfolio && !scope.length) throw new Error(ru.denied);
-    const metric = query.get('metric') ?? '';
-    const accounts = scope.flatMap((item) =>
-      item.types.flatMap((type) => type.accounts.map((account) => ({ ...account, base: type.base }))),
-    );
-    if (
-      metric &&
-      !['free', 'available', 'savings', 'net', 'debt'].includes(metric) &&
-      !accounts.some((account) => account.id === metric)
-    )
-      throw new Error(ru.denied);
-    return forecastReport(
-      scope.flatMap((item) => item.types),
-      scope.flatMap((item) => item.operations),
-      start,
-      months,
-      today,
-      metric,
-    );
-  }
-  if (pathname === '/analytics') {
-    const from = validDate(query.get('from') ?? '');
-    const to = validDate(query.get('to') ?? '');
-    const today = validDate(query.get('today') ?? '');
-    const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
-    if (to < from || monthIndex(to) - monthIndex(from) + 1 > 36 || to > '9998-12-31' || today > '9996-12-31')
-      throw new Error(ru.badData);
-    const portfolio = optionalReference(query.get('portfolio'));
-    const scope = snapshot.portfolios.filter(
-      (item) => !item.archived && (portfolio ? item.id === portfolio : snapshot.selection.includes(item.id)),
-    );
-    if (portfolio && !scope.length) throw new Error(ru.denied);
-    return analyticsReport(scope, from, to, today);
-  }
-  if (pathname === '/spending') {
-    const today = validDate(query.get('today') ?? '');
-    const through = validDate(query.get('through') ?? '');
-    const end = new Date(today);
-    end.setUTCMonth(end.getUTCMonth() + 36, 1);
-    if (through < today || Date.parse(through) >= end.getTime()) throw new Error(ru.badData);
-    const scope = snapshot.portfolios.filter((item) => !item.archived && snapshot.selection.includes(item.id));
-    const minimum = scope.reduce((sum, item) => sum + BigInt(item.minimum), 0n);
-    const result = spendingRoomView(
-      scope.flatMap((item) => item.types),
-      scope.flatMap((item) => item.operations),
-      today,
-      through,
-      minimum,
-    );
-    return { own: result.own, low: result.low, lowDate: result.lowDate, minimum: result.minimum };
-  }
-  const singleSpending = /^([a-f0-9-]+)\/spending$/i.exec(pathname.slice(1));
-  if (singleSpending) {
-    const today = validDate(query.get('today') ?? '');
-    const through = validDate(query.get('through') ?? '');
-    const end = new Date(today);
-    end.setUTCMonth(end.getUTCMonth() + 36, 1);
-    if (through < today || Date.parse(through) >= end.getTime()) throw new Error(ru.badData);
-    const item = snapshot.portfolios.find((portfolio) => portfolio.id === singleSpending[1] && !portfolio.archived);
-    if (!item) throw new Error(ru.denied);
-    const before = optionalReference(query.get('before'));
-    if (
-      before &&
-      !item.operations.some(
-        (operation) =>
-          operation.id === before &&
-          operation.kind === 'INCOME' &&
-          !operation.closed &&
-          !operation.cancelled &&
-          operation.due === through,
-      )
-    )
-      throw new Error(ru.duplicate);
-    return spendingRoomView(item.types, item.operations, today, through, item.minimum, before ?? undefined);
-  }
-  throw new Error(ru.offlineUnavailable);
+  if (!snapshot) throw new Error(ru.offlineExpired);
+  if (!request) throw new Error(ru.offlineUnavailable);
+  return offlineRead(snapshot, request);
 }

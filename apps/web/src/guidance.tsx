@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Hint, Portfolio } from '@mintyflow/contracts';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { rubles } from './finance';
 import { useNavigation } from './navigation-context';
 import { portfolioClient } from './portfolio-client';

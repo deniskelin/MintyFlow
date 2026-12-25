@@ -42,10 +42,17 @@ export function taskSteps(name, project, extraArgs = []) {
     ];
   if (name === 'api') {
     const compose = (...args) => composeTaskArgs(project, ...args);
-    const command = extraArgs.length
-      ? ['pnpm', '--filter', '@mintyflow/api', 'exec', 'vitest', 'run', ...extraArgs]
+    const noBuild = extraArgs.includes('--no-build');
+    const vitestArgs = extraArgs.filter((arg) => arg !== '--no-build');
+    const command = vitestArgs.length
+      ? ['pnpm', '--filter', '@mintyflow/api', 'exec', 'vitest', 'run', ...vitestArgs]
       : ['pnpm', '--filter', '@mintyflow/api', 'test:integration'];
-    return [compose('down'), compose('build'), compose('run', '--rm', 'test', ...command), compose('down')];
+    return [
+      compose('down'),
+      ...(noBuild ? [] : [compose('build', 'api', 'web', 'test', 'migrate')]),
+      compose('run', '--rm', 'test', ...command),
+      compose('down'),
+    ];
   }
   if (name === 'test') {
     const compose = (...args) => composeTaskArgs(project, ...args);

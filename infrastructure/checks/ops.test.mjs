@@ -79,11 +79,18 @@ describe('ops helpers', () => {
     const steps = taskSteps('test', 'my-project');
     assert(steps.every((args) => args.includes('my-project')));
     assert.match(steps.at(-1).join(' '), /down$/);
-    const apiSteps = taskSteps('api', 'my-project', ['test/auth.test.ts']);
+    const apiSteps = taskSteps('api', 'my-project', ['test/integration/auth.test.ts']);
     assert(apiSteps.every((args) => args.includes('my-project')));
-    assert(apiSteps.some((args) => args.join(' ').includes('vitest run test/auth.test.ts')));
+    assert(apiSteps.some((args) => args.join(' ').includes('vitest run test/integration/auth.test.ts')));
+    assert(
+      apiSteps.some((args) => args.slice(-5).join(' ') === 'build api web test migrate'),
+      'API-режим собирает только необходимые сервисы',
+    );
     assert.match(apiSteps.at(-1).join(' '), /down$/);
     assert.match(taskSteps('api', 'my-project').join('\n'), /test:integration/);
+    const noBuild = taskSteps('api', 'my-project', ['--no-build', 'test/integration/auth.test.ts']);
+    assert(!noBuild.some((args) => args.includes('build')));
+    assert(noBuild.some((args) => args.join(' ').includes('vitest run test/integration/auth.test.ts')));
   });
 
   test('selects the newest valid backup and rejects an empty directory', () => {

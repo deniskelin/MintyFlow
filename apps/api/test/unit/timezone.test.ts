@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'vitest';
-import { localDate, quietNow, todayIn, validTimezone } from '../src/timezone.js';
+import { localDate, quietNow, todayIn, validTimezone } from '../../src/timezone.js';
 
 const originalPlanningDate = process.env.TEST_PLANNING_DATE;
 

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { buildPolicy } from '../src/credit/policy.js';
-import { CreditPolicyStore, StatementStore } from '../src/storage/credit.js';
-import { decodePauses, decodeSchedule, decodeVersions, SeriesPlanStore } from '../src/storage/series.js';
-import { PortfolioStorage } from '../src/storage/portfolio.js';
-import { SnapshotStore } from '../src/storage/snapshots.js';
-import { StorageFormatError } from '../src/storage/common.js';
+import { buildPolicy } from '../../src/credit/policy.js';
+import { CreditPolicyStore, StatementStore } from '../../src/storage/credit.js';
+import { decodePauses, decodeSchedule, decodeVersions, SeriesPlanStore } from '../../src/storage/series.js';
+import { PortfolioStorage } from '../../src/storage/portfolio.js';
+import { SnapshotStore } from '../../src/storage/snapshots.js';
+import { StorageFormatError } from '../../src/storage/common.js';
 
 describe('storage adapters', () => {
   test('credit policy decodes legacy data and versioned envelopes', () => {

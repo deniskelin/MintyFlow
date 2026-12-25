@@ -9,7 +9,8 @@ import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
-import { Accounts, Metrics, SectionHeader, portfolioSections, today, type PortfolioSectionKey } from './accounts';
+import { Accounts, EditorForm, Metrics } from './accounts';
+import { SectionHeader, portfolioSections, today, type Account, type PortfolioSectionKey } from './account-shared';
 import { Icon } from './ui';
 import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards } from './credit';
@@ -140,6 +141,7 @@ function Details({
   const navigation = useNavigation();
   const [collapsed, setCollapsed] = useState<Partial<Record<PortfolioSectionKey, boolean>>>({});
   const canEdit = item.role !== 'VIEWER' && !item.archived;
+  const [cardEditor, setCardEditor] = useState<Account>();
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
   const hasLoans = item.accounts.some(
@@ -275,7 +277,19 @@ function Details({
         date={date}
         open={isOpen('credits')}
         onToggle={() => toggle('credits')}
+        openSettings={setCardEditor}
       />
+      {cardEditor && (
+        <EditorForm
+          item={item}
+          all={all}
+          date={date}
+          reload={reload}
+          editor={{ kind: 'account', existing: cardEditor }}
+          initial="grace"
+          close={() => setCardEditor(undefined)}
+        />
+      )}
       <Accounts
         item={item}
         date={date}

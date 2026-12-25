@@ -44,6 +44,9 @@ describe('PortfolioClient', () => {
         }
         if (request.url.includes('/forecast')) return { body: [] };
         if (request.url.includes('/export')) return { body: [] };
+        if (request.url.includes('/balance')) {
+          return { body: { accountId: uuid, date: '2026-12-01', balance: '30000000' } };
+        }
         if (request.url.includes('/projection')) {
           return {
             body: {
@@ -115,6 +118,14 @@ describe('PortfolioClient', () => {
     expect(requests[6]).toMatchObject({
       method: 'GET',
       url: '/api/portfolios/' + uuid + '/projection?date=2026-12-01&today=2026-12-19',
+      timeoutMs: 10000,
+    });
+
+    const balance = await client.accountBalance(uuid, uuid, '2026-12-01');
+    expect(balance).toEqual({ accountId: uuid, date: '2026-12-01', balance: '30000000' });
+    expect(requests[7]).toMatchObject({
+      method: 'GET',
+      url: '/api/portfolios/' + uuid + '/accounts/' + uuid + '/balance?date=2026-12-01',
       timeoutMs: 10000,
     });
   });

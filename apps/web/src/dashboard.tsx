@@ -4,7 +4,7 @@ import { preferencesResponseSchema, preferencesSchema, type Preferences } from '
 import { request } from './security';
 import { accountPreferences, asAccountSettings } from './preferences';
 import { Fragment, useEffect, useState, useRef } from 'react';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { GapHighlight, type Day } from './calendar';
 import { ClosingChart } from './closing-chart';
 import { Dialog, rubles } from './finance';

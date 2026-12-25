@@ -1,8 +1,15 @@
 import { AccountSettings } from './account-settings';
+import {
+  portfolioSections,
+  SectionHeader,
+  type Account,
+  type AccountType,
+  type PortfolioSectionKey,
+} from './account-shared';
 import type { Section } from './card-menu';
 import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
@@ -12,10 +19,8 @@ import type { Portfolio } from './workspace';
 import { CreditModeChoices, RuleFields, ForecastFields } from './account-rules';
 import { formValues } from './api';
 import { DatePicker } from './date-picker';
-import { Icon } from './ui';
-import type { Account, AccountType, PortfolioTotals } from './contracts';
+import type { PortfolioTotals } from './contracts';
 import './accounts.css';
-export type { Account, AccountType };
 type Flag = keyof typeof ru.flags;
 type Totals = PortfolioTotals;
 export interface AccountData {
@@ -25,60 +30,8 @@ export interface AccountData {
 }
 const flags = Object.keys(ru.flags) as Flag[];
 const label = (type: AccountType) => (type.name ? type.icon + ' ' + type.name : accountsRu.bases[type.base]);
-export { today } from './timezone';
-export const portfolioSections = {
-  credits: 'portfolio-credits',
-  accounts: 'portfolio-accounts',
-  categories: 'portfolio-categories',
-  envelopes: 'portfolio-envelopes',
-  goals: 'portfolio-goals',
-} as const;
-export type PortfolioSectionKey = keyof typeof portfolioSections;
-export function SectionHeader({
-  id,
-  title,
-  level = 2,
-  open,
-  onToggle,
-  actions,
-  warning,
-}: {
-  id: string;
-  title: string;
-  level?: 2 | 3;
-  open?: boolean | undefined;
-  onToggle?: (() => void) | undefined;
-  actions?: ReactNode | undefined;
-  warning?: ReactNode | undefined;
-}) {
-  const Heading = level === 2 ? 'h2' : 'h3';
-  return (
-    <div className="portfolio-section-head">
-      <div className="portfolio-section-title">
-        <Heading id={id + '-heading'} tabIndex={-1}>
-          {title}
-        </Heading>
-        <div className="portfolio-section-controls">
-          {actions && <div className="portfolio-section-actions">{actions}</div>}
-          {onToggle && open !== undefined && (
-            <button
-              type="button"
-              className="plain portfolio-section-toggle"
-              aria-expanded={open}
-              aria-controls={id + '-content'}
-              aria-label={`${open ? accountsRu.collapseSection : accountsRu.expandSection} «${title}»`}
-              onClick={onToggle}
-            >
-              <Icon name="chevronDown" />
-              <span>{open ? accountsRu.collapse : accountsRu.expand}</span>
-            </button>
-          )}
-        </div>
-      </div>
-      {warning}
-    </div>
-  );
-}
+export { SectionHeader, portfolioSections };
+export type { Account, AccountType, PortfolioSectionKey };
 export function Metrics({ totals }: { totals: Totals }) {
   return (
     <>

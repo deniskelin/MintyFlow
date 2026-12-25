@@ -1,6 +1,6 @@
 import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
-import { today } from './accounts';
+import { today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';

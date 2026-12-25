@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
-import { portfolioClient } from './portfolio-client';
+import { PortfolioClientError, portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { today } from './accounts';
-import type { Data, Portfolio } from './workspace';
+import type { Portfolio } from './workspace';
 import { DatePicker } from './date-picker';
 
 type Account = Portfolio['accounts'][number];
@@ -40,15 +39,13 @@ export function Reconcile({ item, account, date, close, reload, back, exit, canc
     let active = true;
     if (day && day !== snapshot.day) {
       portfolioClient
-        .workspace(day, today())
-        .then((data: Data) => {
-          if (!active) return;
-          const a = data.portfolios.find((p) => p.id === item.id)?.accounts.find((a) => a.id === account.id);
-          if (a && !a.archivedOn) update({ day, balance: a.balance });
-          else report(ru.denied);
+        .accountBalance(item.id, account.id, day)
+        .then((result) => {
+          if (active) update({ day, balance: result.balance });
         })
-        .catch(() => {
-          if (active) report(ru.connectionError);
+        .catch((e) => {
+          if (!active) return;
+          report(e instanceof PortfolioClientError && e.kind === 'denied' ? ru.denied : ru.connectionError);
         });
     }
     return () => {

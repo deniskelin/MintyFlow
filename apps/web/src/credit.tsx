@@ -1,12 +1,12 @@
 import { CardMenu, sections, type Section } from './card-menu';
-import { EditorForm } from './accounts';
 import { descriptions, examples, Impact } from './card-examples';
-import type { CreditPreview } from '@mintyflow/contracts';
-import { useEffect, useRef } from 'react';
+import type { CreditPreview, CreditSaveInput } from '@mintyflow/contracts';
+import { useLayoutEffect, useRef } from 'react';
 import { defaultDrawKind, hasInterestAllowance } from '@mintyflow/core';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
-import { type Account, SectionHeader, portfolioSections, today } from './accounts';
+import { type Account, SectionHeader, portfolioSections, today } from './account-shared';
+import { createCreditPolicyDraft, type CreditPolicyDraft } from './credit-policy-draft';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -23,17 +23,16 @@ import { Icon } from './ui';
 import type { Portfolio } from './workspace';
 import './credit.css';
 import { DatePicker } from './date-picker';
-import type { CreditPolicy, CreditReport as ContractCreditReport } from './contracts';
+import type { CreditPolicy as Policy, CreditReport } from './contracts';
 type Bill = { due: string; amount: string };
-type Draw = CreditPolicy['draws'][number];
-export type Policy = CreditPolicy;
-export type CreditReport = ContractCreditReport;
+type Draw = Policy['draws'][number];
 type Props = {
   item: Portfolio;
   reload: () => void;
   date: string;
   open?: boolean | undefined;
   onToggle?: (() => void) | undefined;
+  openSettings?: ((card: Account) => void) | undefined;
 };
 type CardProps = Props & { card: Account; report?: CreditReport | undefined; close: () => void };
 const label = (v: string) => v.split('-').reverse().join('.');
@@ -92,7 +91,7 @@ export function Settings({
     [planning, plan] = useState(t?.planning ?? 'ONLY'),
     [strategy, choose] = useState(t?.strategy ?? 'GRACE');
   const independent = t?.interestLimit === 'LINKED' ? undefined : t?.interestLimit;
-  const [interestMode, chooseLimit] = useState(
+  const [interestMode, chooseLimit] = useState<'NONE' | 'LINKED' | 'CUSTOM'>(
     independent ? 'CUSTOM' : t?.interestLimit === 'LINKED' ? 'LINKED' : 'NONE',
   );
   const [feePeriod, chooseFeePeriod] = useState(t?.period ?? 'MONTH');
@@ -122,23 +121,60 @@ export function Settings({
   );
   const [revision, update] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  const [draft, setDraft] = useState<CreditPolicyDraft>();
+  const [draftError, setDraftError] = useState('');
   const [sample, show] = useState<ReturnType<typeof examples>>();
-  const [review, setReview] = useState<{ data: { accountLimit: string }; preview: CreditPreview }>();
-  useEffect(() => {
-    const el = form.current!;
-    function refresh() {
+  const [review, setReview] = useState<{ data: CreditSaveInput; preview: CreditPreview }>();
+  function changed() {
+    touch();
+    update((n) => n + 1);
+  }
+  useLayoutEffect(() => {
+    const el = form.current;
+    if (!el) return;
+    try {
+      const data = new FormData(el);
+      const values: Record<string, string> = {};
+      for (const [key, value] of data.entries()) if (typeof value === 'string') values[key] = value;
+      const multiple: Record<string, string[]> = {};
+      for (const key of new Set(data.keys()))
+        multiple[key] = data.getAll(key).map((value) => (typeof value === 'string' ? value : ''));
+      const next = createCreditPolicyDraft({
+        existing: t,
+        state: { mode, planning, strategy, interestMode, feePeriod, interestPeriod, recurring, manual },
+        values,
+        multiple,
+        cardLimit: card.limit,
+        revision: card.creditRevision,
+        accounts: item.accounts.map((account) => ({ id: account.id, name: account.name })),
+      });
+      setDraft(next);
+      setDraftError('');
       try {
-        show(examples(el, mode));
+        show(examples(next));
       } catch {
         show(undefined);
       }
+    } catch (err) {
+      setDraft(undefined);
+      setDraftError((err as Error).message);
+      show(undefined);
     }
-    refresh();
-    const observer = new MutationObserver(refresh);
-    const start = el.querySelector('input[name=start]');
-    if (start) observer.observe(start, { attributes: true, attributeFilter: ['value'] });
-    return () => observer.disconnect();
-  }, [mode, planning, strategy, interestMode, feePeriod, interestPeriod, revision]);
+  }, [
+    mode,
+    planning,
+    strategy,
+    interestMode,
+    feePeriod,
+    interestPeriod,
+    recurring,
+    manual,
+    revision,
+    card.limit,
+    card.creditRevision,
+    item.accounts,
+    t,
+  ]);
   async function apply() {
     if (!review) return;
     wait(true);
@@ -154,89 +190,15 @@ export function Settings({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget),
-      v = Object.fromEntries(f) as Record<string, string>;
+    if (!draft) {
+      fail(draftError || ru.badData);
+      return;
+    }
     try {
       wait(true);
       fail('');
-      delete v.interestMode;
-      const data = {
-        ...t,
-        ...v,
-        mode,
-        interestLimit:
-          interestMode === 'NONE'
-            ? undefined
-            : interestMode === 'LINKED'
-              ? 'LINKED'
-              : {
-                  start: v.interestStart,
-                  period: interestPeriod,
-                  days: Number(v.interestDays || 30),
-                  cycle: Number(v.interestCycle || 30),
-                  monthDay: Number(v.interestMonthDay || 1),
-                  cap: kopecks(v.interestCap ?? ''),
-                  applies: f.getAll('interestApplies'),
-                  ...(v.interestReset
-                    ? {
-                        reset: v.interestReset,
-                        used: v.interestReset === independent?.reset ? independent.used : '0',
-                      }
-                    : {}),
-                },
-        planning,
-        strategy,
-        period: feePeriod,
-        days: Number(v.days || 30),
-        monthDay: Number(v.monthDay || 1),
-        cap: kopecks(v.cap ?? ''),
-        paidCap: kopecks(v.paidCap ?? ''),
-        feeRate: Number(kopecks(v.feeRate ?? '')),
-        low: kopecks(v.low ?? ''),
-        high: kopecks(v.high ?? ''),
-        applies: f.getAll('applies'),
-        reset: v.reset ?? t?.reset,
-        used: v.reset !== t?.reset && v.reset ? '0' : t?.used,
-        annual: Number(kopecks(v.annual ?? '')),
-        interest: v.interest ? kopecks(v.interest) : '',
-        alerts: f.getAll('alerts'),
-        reminders: (v.reminders ?? '').split(',').filter(Boolean).map(Number),
-        graceDays: (v.graceDays ?? '').split(',').filter(Boolean).map(Number),
-        accountLimit: kopecks(v.accountLimit ?? rubles(card.limit, false)),
-        revision: card.creditRevision,
-        manual: manual
-          .filter((b) => b.due)
-          .map((b) => ({
-            due: b.due,
-            amount: kopecks(b.amount),
-            ...(b.minimum ? { minimum: kopecks(b.minimum) } : {}),
-            ...(b.asOf ? { asOf: b.asOf } : {}),
-          })),
-        targets: Object.fromEntries(
-          Object.entries(v)
-            .filter(([k, val]) => k.startsWith('target-') && val)
-            .map(([k, val]) => [k.slice(7), val]),
-        ),
-        eligible: mode === 'MANUAL' ? t?.eligible : f.getAll('eligible'),
-        cycle: Number(v.cycle || t?.cycle || 30),
-        grace: Number(v.grace || t?.grace || 50),
-        closingDay: Number(v.closingDay || t?.closingDay || 1),
-        paymentDay: Number(v.paymentDay || t?.paymentDay || 11),
-        minimum: kopecks(v.minimum ?? ''),
-        rate: Number(kopecks(v.rate ?? '')),
-        minimumCap: Number(kopecks(v.minimumCap ?? '')),
-        minimumStep: kopecks(v.minimumStep ?? ''),
-        percent: Number(kopecks(v.percent || '100')),
-        fixed: kopecks(v.fixed || '0'),
-        leadDays: Number(v.leadDays || 0),
-        recurringDraw:
-          recurring && v.recurringDestination
-            ? { day: Number(v.recurringDay || 1), destination: v.recurringDestination }
-            : null,
-      };
-
-      const preview = await portfolioClient.previewCredit(item.id, card.id, data);
-      setReview({ data, preview });
+      const preview = await portfolioClient.previewCredit(item.id, card.id, draft.policy);
+      setReview({ data: draft.policy, preview });
       requestAnimationFrame(() =>
         form.current?.closest('dialog')?.querySelector<HTMLElement>('.card-impact h2')?.focus(),
       );
@@ -306,7 +268,7 @@ export function Settings({
     >
       {review && (
         <div>
-          {review.data.accountLimit !== card.limit && (
+          {review.data.accountLimit !== undefined && review.data.accountLimit !== card.limit && (
             <p>
               Кредитный лимит · {rubles(card.limit)} → {rubles(review.data.accountLimit)}
             </p>
@@ -341,7 +303,7 @@ export function Settings({
               {'С какой даты учитывать условия'}
               <DatePicker
                 name="start"
-                onChange={touch}
+                onChange={changed}
                 min={card.opening}
                 defaultValue={t?.start ?? card.opening}
                 required
@@ -496,7 +458,7 @@ export function Settings({
               {accountsRu.drawReset}
               <DatePicker
                 name="reset"
-                onChange={touch}
+                onChange={changed}
                 defaultValue={t?.reset}
                 clearable
                 ariaLabel={accountsRu.drawReset}
@@ -524,7 +486,11 @@ export function Settings({
             <small>Даже за снятие без комиссии банк может начислить проценты. Проверьте льготу отдельно.</small>
             <label>
               {accountsRu.interestLimitMode}
-              <select name="interestMode" value={interestMode} onChange={(e) => chooseLimit(e.target.value)}>
+              <select
+                name="interestMode"
+                value={interestMode}
+                onChange={(e) => chooseLimit(e.target.value as 'NONE' | 'LINKED' | 'CUSTOM')}
+              >
                 {options(accountsRu.interestLimits)}
               </select>
             </label>
@@ -570,7 +536,7 @@ export function Settings({
                   {'С какой даты учитывать условия'}
                   <DatePicker
                     name="interestStart"
-                    onChange={touch}
+                    onChange={changed}
                     required
                     min={card.opening}
                     defaultValue={independent?.start ?? t?.start ?? card.opening}
@@ -601,7 +567,7 @@ export function Settings({
                   {accountsRu.drawReset}
                   <DatePicker
                     name="interestReset"
-                    onChange={touch}
+                    onChange={changed}
                     defaultValue={independent?.reset}
                     clearable
                     ariaLabel={accountsRu.drawReset}
@@ -656,7 +622,7 @@ export function Settings({
               {accountsRu.paymentDue}
               <DatePicker
                 name="paymentDue"
-                onChange={touch}
+                onChange={changed}
                 defaultValue={t?.paymentDue}
                 clearable
                 ariaLabel={accountsRu.paymentDue}
@@ -905,20 +871,18 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
   );
 }
 export function CreditCards(props: Props) {
-  const { item, date, reload, open = true, onToggle } = props;
+  const { item, date, reload, open = true, onToggle, openSettings } = props;
   const section = portfolioSections.credits;
   const cards = item.accounts.filter(
     (a) => !a.archivedOn && item.types.some((t) => t.id === a.typeId && t.base === 'CREDIT'),
   );
-  const [id, select] = useState(''),
-    [error, fail] = useState(''),
+  const [error, fail] = useState(''),
     [busy, wait] = useState(false);
   const loans = item.accounts.filter(
     (a) => !a.archivedOn && item.types.some((t) => t.id === a.typeId && ['LOAN', 'RECEIVABLE'].includes(t.base)),
   );
   if (!cards.length && !loans.length) return null;
-  const current = cards.find((a) => a.id === id);
-  const editable = !item.archived && item.role !== 'VIEWER';
+  const editable = !item.archived && item.role !== 'VIEWER' && !!openSettings;
   const total = cards.reduce((sum, c) => sum + debt(c), 0n),
     available = cards.reduce((sum, c) => sum + availableCredit(c), 0n);
   const next = item.credits
@@ -1011,7 +975,7 @@ export function CreditCards(props: Props) {
                       </div>
                       {editable && (
                         <FormSection actions>
-                          <button className="secondary" onClick={() => select(card.id)}>
+                          <button className="secondary" onClick={() => openSettings?.(card)}>
                             {accountsRu.creditSettings}
                           </button>
                         </FormSection>
@@ -1048,7 +1012,7 @@ export function CreditCards(props: Props) {
                       <summary>Условия карты</summary>
                       <CardMenu card={card} />
                       {editable && (
-                        <button className="secondary" onClick={() => select(card.id)}>
+                        <button className="secondary" onClick={() => openSettings?.(card)}>
                           Изменить условия
                         </button>
                       )}
@@ -1062,15 +1026,6 @@ export function CreditCards(props: Props) {
         )}
         {error && <p role="alert">{error}</p>}
       </div>
-      {current && (
-        <EditorForm
-          {...props}
-          all={[item]}
-          editor={{ kind: 'account', existing: current }}
-          initial="grace"
-          close={() => select('')}
-        />
-      )}
     </section>
   );
 }

@@ -61,9 +61,7 @@ export function MonthClose({
     setLoading(true);
     setError('');
     try {
-      const data = await portfolioClient.workspace(day, day);
-      const current = data.portfolios.find((portfolio) => portfolio.id === item.id);
-      if (!current) throw new Error(ru.denied);
+      const current = await portfolioClient.projection(item.id, day, day);
       setFresh(current);
       try {
         const report = await portfolioClient.analytics({

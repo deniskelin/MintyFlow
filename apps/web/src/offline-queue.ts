@@ -8,17 +8,19 @@ import {
   reloadOfflineRuntimeFromStorage,
   saveServerSnapshot,
   unlockOfflineForSync,
-  type OfflinePortfolio,
-  type OfflineRuntime,
   type OfflineSnapshot,
-  type OutboxAction,
   type OutboxCommand,
 } from './offline';
+import {
+  baseRevisionsFor,
+  findPriorCommand,
+  labelForAction,
+  offlineCommandRequestFromPath,
+  parseOfflineCommand,
+  type OfflineCommandRequest,
+} from './offline-projection';
 import { loanPlanRu } from './loan-plan-ru';
-import { loanSettlement } from './offline-loan';
 import { ru } from './ru';
-
-const UUID_PATTERN = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 
 type QueueState = { commands: OutboxCommand[]; syncing: boolean; notice: string };
 const listeners = new Set<() => void>();
@@ -90,61 +92,10 @@ function stringValue(value: unknown) {
   return typeof value === 'string' ? value : '';
 }
 
-function labelForAction(action: OutboxAction, body: Record<string, unknown>, sourceName = '') {
-  const amount = formatAmount(body.amount);
-  const date = typeof body.date === 'string' ? body.date.split('-').reverse().join('.') : '';
-  if (body.transfer === 'LOAN_PAYMENT' || body.loanRevision !== undefined)
-    return [
-      ru.transferTypes.LOAN_PAYMENT,
-      amount,
-      date,
-      typeof body.loanRevision === 'number' ? loanPlanRu.version + body.loanRevision : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  if (action === 'create') {
-    const kind = body.kind === 'INCOME' ? 'Доход' : 'Расход';
-    const name = typeof body.name === 'string' && body.name.trim() ? '«' + body.name.trim() + '»' : '';
-    return [kind, name, amount, date].filter(Boolean).join(' · ');
-  }
-  if (action === 'confirm') return ['Подтверждение операции', sourceName, amount, date].filter(Boolean).join(' · ');
-  if (action === 'cancel') return ['Отмена плана операции', sourceName].filter(Boolean).join(' · ');
-  if (action === 'refund') return ['Возврат', sourceName, amount, date].filter(Boolean).join(' · ');
-  if (action === 'transfer-create') return ['Перевод', amount, date].filter(Boolean).join(' · ');
-  return ['Подтверждение перевода', amount, date].filter(Boolean).join(' · ');
-}
-
-function isUuid(value: string) {
-  return new RegExp('^' + UUID_PATTERN + '$', 'i').test(value);
-}
-
-function findOperation(snapshot: OfflineSnapshot, portfolioId: string, id: string) {
-  const portfolio = snapshot.portfolios.find((item) => item.id === portfolioId);
-  return portfolio?.operations.find((operation) => operation.id === id);
-}
-
 function findPortfolioByAccount(snapshot: OfflineSnapshot, accountId: string) {
   return snapshot.portfolios.find((portfolio) =>
     portfolio.types.some((type) => type.accounts.some((account) => account.id === accountId)),
   );
-}
-
-function accountExists(portfolio: OfflinePortfolio, accountId: string) {
-  return portfolio.types.some((type) =>
-    type.accounts.some((account) => account.id === accountId && !account.archivedOn),
-  );
-}
-
-function validateDate(value: unknown, optional = false) {
-  if (value === undefined || value === null || value === '') {
-    if (optional) return;
-    throw new Error(ru.offlineQueueInvalid);
-  }
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(ru.offlineQueueInvalid);
-}
-
-function validateAmount(value: unknown) {
-  if (typeof value !== 'string' || !/^[1-9]\d{0,17}$/.test(value)) throw new Error(ru.offlineQueueInvalid);
 }
 
 function groupOperations(snapshot: OfflineSnapshot, group: string) {
@@ -154,218 +105,23 @@ function groupOperations(snapshot: OfflineSnapshot, group: string) {
       .map((operation) => ({ portfolioId: portfolio.id, operation })),
   );
 }
-
-function baseRevisionsFor(snapshot: OfflineSnapshot, targets: string[], group: string | undefined) {
-  const revisions: Record<string, number> = {};
-  if (group) {
-    for (const item of groupOperations(snapshot, group)) {
-      if (typeof item.operation.revision === 'number') revisions[item.operation.id] = item.operation.revision;
-    }
-    return revisions;
-  }
-  for (const id of targets) {
-    for (const portfolio of snapshot.portfolios) {
-      const operation = portfolio.operations.find((item) => item.id === id);
-      if (operation && typeof operation.revision === 'number') revisions[id] = operation.revision;
-    }
-  }
-  return revisions;
-}
-
-function findPriorCommand(outbox: OutboxCommand[], targets: string[], group: string | undefined) {
-  const targetSet = new Set(targets);
-  for (let i = outbox.length - 1; i >= 0; i--) {
-    const command = outbox[i];
-    if (!command) continue;
-    if (group && command.targetGroup === group) return command;
-    if (command.targetIds.some((id) => targetSet.has(id))) return command;
-    const createdId =
-      command.action === 'create' || command.action === 'refund' ? stringValue(command.body.id) : '';
-    if (createdId && targetSet.has(createdId)) return command;
-    if (command.action === 'transfer-create' && group && command.body.group === group) return command;
-  }
-  return undefined;
-}
-
-function allowedPortfolio(snapshot: OfflineSnapshot, portfolioId: string) {
-  const portfolio = snapshot.portfolios.find((item) => item.id === portfolioId);
-  if (!portfolio || portfolio.archived || portfolio.role === 'VIEWER') throw new Error(ru.offlineReadOnly);
-  return portfolio;
-}
-
-type ParsedCommand = {
-  action: OutboxAction;
-  portfolioId: string;
-  endpoint: string;
-  body: Record<string, unknown>;
-  targetIds: string[];
-  targetGroup?: string | undefined;
-  summary: string;
-  baseRevisions?: Record<string, number> | undefined;
-  dependsOn: string[];
-  result: unknown;
-};
-
-function parseOfflineCommand(runtime: OfflineRuntime, path: string, data: object): ParsedCommand {
-  const snapshot = offlineRuntimeSnapshot();
-  if (!snapshot || Date.now() - runtime.lastSyncAt > OFFLINE_WRITE_TTL) throw new Error(ru.offlineNeedConnection);
-  const body = { ...(data as Record<string, unknown>) };
-  const portfolioMatch = new RegExp('^/(' + UUID_PATTERN + ')/operations$', 'i').exec(path);
-  if (portfolioMatch) {
-    const portfolioId = portfolioMatch[1];
-    if (!portfolioId) throw new Error(ru.offlineQueueInvalid);
-    const portfolio = allowedPortfolio(snapshot, portfolioId);
-    const rawId = stringValue(body.id);
-    const id = isUuid(rawId) ? rawId : crypto.randomUUID();
-    body.id = id;
-    validateDate(body.date);
-    validateAmount(body.amount);
-    if (body.kind !== 'INCOME' && body.kind !== 'EXPENSE') throw new Error(ru.offlineQueueInvalid);
-    const accountId = typeof body.accountId === 'string' ? body.accountId : '';
-    if (accountId && !accountExists(portfolio, accountId)) throw new Error(ru.offlineQueueInvalid);
-    if (body.done === true && !accountId) throw new Error(ru.offlineQueueInvalid);
-    if (
-      typeof body.categoryId === 'string' &&
-      body.categoryId &&
-      !portfolio.categories.some((c) => c.id === body.categoryId && !c.archived)
-    )
-      throw new Error(ru.offlineQueueInvalid);
-    return {
-      action: 'create',
-      portfolioId,
-      endpoint: path,
-      body,
-      targetIds: [id],
-      summary: labelForAction('create', body),
-      dependsOn: [],
-      result: { id },
-    };
-  }
-  const operationMatch = new RegExp(
-    '^/(' + UUID_PATTERN + ')/operations/(' + UUID_PATTERN + ')/(confirm|cancel|refund)$',
-    'i',
-  ).exec(path);
-  if (operationMatch) {
-    const portfolioId = operationMatch[1];
-    const operationId = operationMatch[2];
-    const action = operationMatch[3] as 'confirm' | 'cancel' | 'refund' | undefined;
-    if (!portfolioId || !operationId || !action) throw new Error(ru.offlineQueueInvalid);
-    const portfolio = allowedPortfolio(snapshot, portfolioId);
-    const operation = findOperation(snapshot, portfolioId, operationId);
-    if (!operation) throw new Error(ru.offlineQueueInvalid);
-    if (action === 'confirm') {
-      validateDate(body.date);
-      validateAmount(body.amount);
-      if (operation.closed || operation.cancelled || operation.group) throw new Error(ru.offlineQueueInvalid);
-      if (
-        body.accountId !== undefined &&
-        body.accountId !== '' &&
-        typeof body.accountId === 'string' &&
-        !accountExists(portfolio, body.accountId)
-      )
-        throw new Error(ru.offlineQueueInvalid);
-    } else if (action === 'cancel') {
-      if (operation.closed || operation.cancelled || operation.group) throw new Error(ru.offlineQueueInvalid);
-    } else {
-      validateDate(body.date);
-      validateAmount(body.amount);
-      if (operation.kind !== 'EXPENSE') throw new Error(ru.offlineQueueInvalid);
-      if (typeof body.id !== 'string' || !isUuid(body.id)) body.id = crypto.randomUUID();
-      if (typeof body.accountId === 'string' && body.accountId && !accountExists(portfolio, body.accountId))
-        throw new Error(ru.offlineQueueInvalid);
-    }
-    const targetIds = action === 'refund' ? [operationId, String(body.id)] : [operationId];
-    const prior = findPriorCommand(runtime.outbox, targetIds, undefined);
-    const baseRevisions = prior ? undefined : baseRevisionsFor(runtime.baseSnapshot, [operationId], undefined);
-    return {
-      action,
-      portfolioId,
-      endpoint: path,
-      body: baseRevisions && Object.keys(baseRevisions).length ? { ...body, baseRevisions } : body,
-      targetIds,
-      summary: labelForAction(action, body, operation.name),
-      dependsOn: prior ? [prior.id] : [],
-      result: action === 'refund' ? { id: body.id } : undefined,
-    };
-  }
-  if (/^\/transfers$/i.test(path)) {
-    const from = stringValue(body.from);
-    const to = stringValue(body.to);
-    validateDate(body.date);
-    validateAmount(body.amount);
-    if (!isUuid(from) || !isUuid(to) || from === to) throw new Error(ru.offlineQueueInvalid);
-    const fromPortfolio = findPortfolioByAccount(snapshot, from);
-    const toPortfolio = findPortfolioByAccount(snapshot, to);
-    if (!fromPortfolio || !toPortfolio) throw new Error(ru.offlineQueueInvalid);
-    allowedPortfolio(snapshot, fromPortfolio.id);
-    allowedPortfolio(snapshot, toPortfolio.id);
-    if (!accountExists(fromPortfolio, from) || !accountExists(toPortfolio, to))
-      throw new Error(ru.offlineQueueInvalid);
-    const rawGroup = stringValue(body.group);
-    const group = isUuid(rawGroup) ? rawGroup : crypto.randomUUID();
-    body.group = group;
-    return {
-      action: 'transfer-create',
-      portfolioId: fromPortfolio.id,
-      endpoint: path,
-      body,
-      targetIds: [],
-      targetGroup: group,
-      summary: labelForAction('transfer-create', body),
-      dependsOn: [],
-      result: { group },
-    };
-  }
-  const transferMatch = new RegExp('^/transfers/(' + UUID_PATTERN + ')/confirm$', 'i').exec(path);
-  if (transferMatch) {
-    const group = transferMatch[1];
-    if (!group) throw new Error(ru.offlineQueueInvalid);
-    validateDate(body.date);
-    validateAmount(body.amount);
-    const rows = groupOperations(snapshot, group);
-    if (!rows.length) throw new Error(ru.offlineQueueInvalid);
-    for (const item of rows) allowedPortfolio(snapshot, item.portfolioId);
-    const replacement = typeof body.from === 'string' ? body.from : '';
-    const firstRow = rows[0];
-    if (!firstRow) throw new Error(ru.offlineQueueInvalid);
-    const portfolio = snapshot.portfolios.find((item) => item.id === firstRow.portfolioId);
-    if (!portfolio) throw new Error(ru.offlineQueueInvalid);
-    if (replacement && !accountExists(portfolio, replacement)) throw new Error(ru.offlineQueueInvalid);
-    if (rows.some((r) => r.operation.transfer === 'LOAN_PAYMENT')) {
-      try {
-        body.loanRevision = loanSettlement(
-          portfolio,
-          rows.map((r) => r.operation),
-          body,
-        ).revision;
-      } catch (error) {
-        if (error instanceof RangeError) throw new Error(ru.badData, { cause: error });
-        throw error;
-      }
-    }
-    const prior = findPriorCommand(runtime.outbox, [], group);
-    if (prior && body.loanRevision !== undefined && prior.status !== 'pending')
-      throw new Error(ru.offlineLoanConflict);
-    const baseRevisions = prior ? undefined : baseRevisionsFor(runtime.baseSnapshot, [], group);
-    return {
-      action: 'transfer-confirm',
-      portfolioId: firstRow.portfolioId,
-      endpoint: path,
-      body: baseRevisions && Object.keys(baseRevisions).length ? { ...body, baseRevisions } : body,
-      targetIds: rows.map((item) => item.operation.id),
-      targetGroup: group,
-      summary: labelForAction('transfer-confirm', body),
-      dependsOn: prior ? [prior.id] : [],
-      result: undefined,
-    };
-  }
-  throw new Error(ru.offlineReadOnly);
-}
-
-export async function enqueueOfflineCommand(path: string, data: object) {
+export async function enqueueOfflineCommand(path: string, data: object): Promise<unknown>;
+export async function enqueueOfflineCommand(request?: OfflineCommandRequest): Promise<unknown>;
+export async function enqueueOfflineCommand(
+  requestOrPath?: OfflineCommandRequest | string,
+  data?: object,
+): Promise<unknown> {
   const runtime = offlineRuntimeForSync();
   if (!runtime?.active) throw new Error(ru.offlineReadOnly);
-  const parsed = parseOfflineCommand(runtime, path, data);
+  const request =
+    typeof requestOrPath === 'string' ? offlineCommandRequestFromPath(requestOrPath, data ?? {}) : requestOrPath;
+  const snapshot = offlineRuntimeSnapshot();
+  if (!snapshot || Date.now() - runtime.lastSyncAt > OFFLINE_WRITE_TTL) throw new Error(ru.offlineNeedConnection);
+  if (!request) throw new Error(ru.offlineReadOnly);
+  const parsed = parseOfflineCommand(
+    { snapshot, base: runtime.baseSnapshot, outbox: runtime.outbox, newId: () => crypto.randomUUID() },
+    request,
+  );
   const command: OutboxCommand = {
     id: crypto.randomUUID(),
     userId: runtime.userId,
@@ -386,7 +142,6 @@ export async function enqueueOfflineCommand(path: string, data: object) {
   if (navigator.onLine) void syncOfflineOutbox();
   return parsed.result;
 }
-
 function refreshBaseRevisions(command: OutboxCommand, base: OfflineSnapshot) {
   const body = { ...command.body };
   delete body.baseRevisions;

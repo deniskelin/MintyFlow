@@ -84,6 +84,135 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   expect(await navLabels()).toEqual(defaultLabels);
 });
 
+test('settings use the unified menu and portfolio reaches settings from it', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.locator('.tile-free')).toBeVisible();
+    const nav = page.locator('nav.workspace-nav');
+    if (viewport.width <= 720) {
+      await button(nav, 'Ещё').click();
+      await button(page.locator('.navigation-menu .navigation-link'), 'Открыть настройки').click();
+    } else {
+      await button(page.locator('.workspace-sidebar'), 'Настройки').click();
+    }
+    await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+    await expect(nav).toBeVisible();
+    await expect(page.locator('.settings-nav')).toBeVisible();
+    await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
+    await button(nav, viewport.width <= 720 ? 'Главная' : 'Счета').click();
+    await expect(page.locator('.workspace-main')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: viewport.width <= 720 ? 'Финансовый обзор' : 'Семья', exact: true }),
+    ).toBeVisible();
+    await expect(page.locator('.settings-page')).toHaveCount(0);
+    await expect(page.locator('.workspace-sidebar')).toBeVisible();
+  }
+});
+
+test('unified menu routes between settings, journal and portfolios from both entry points', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await apiPost(user.api, '/api/portfolios', { name: 'Дача', minimum: '0' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const nav = page.locator('nav.workspace-nav');
+
+  await button(nav, 'Все возможности').click();
+  const menu = page.locator('.navigation-menu');
+  const openSettings = menu.getByRole('button', { name: 'Открыть настройки', exact: true });
+  await expect(openSettings).toBeVisible();
+  await openSettings.click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(nav).toBeVisible();
+  await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
+
+  await page.locator('.settings-nav').getByRole('button', { name: 'Безопасность', exact: true }).click();
+  await expect(
+    page.locator('.settings-content').getByRole('heading', { name: 'Безопасность', exact: true }),
+  ).toBeVisible();
+
+  await button(nav, 'Операции').click();
+  await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
+  await expect(page.locator('.settings-page')).toHaveCount(0);
+  await expect(nav.locator('[aria-current="page"]')).toContainText('Операции');
+
+  await button(page.locator('.workspace-sidebar'), 'Настройки').click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(page.locator('.settings-nav')).toBeVisible();
+
+  const dacha = page.locator('.workspace-sidebar .portfolio-panel .choices button[title="Дача"]');
+  await dacha.click();
+  await expect(page.getByRole('heading', { name: 'Дача', exact: true })).toBeVisible();
+  await expect(page.locator('.settings-page')).toHaveCount(0);
+  await expect(dacha).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('menu opens a requested settings section and mobile settings keep the bottom menu', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const nav = page.locator('nav.workspace-nav');
+
+  await button(nav, 'Все возможности').click();
+  await page
+    .locator('.navigation-menu .navigation-link')
+    .getByRole('button', { name: 'Безопасность', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(
+    page.locator('.settings-content').getByRole('heading', { name: 'Безопасность', exact: true }),
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await button(nav, 'Ещё').click();
+  await button(page.locator('.navigation-menu'), 'Открыть настройки').click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(button(nav, 'Ещё')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.settings-nav')).toBeVisible();
+
+  await page.locator('.settings-nav').getByRole('button', { name: 'Устройства и действия', exact: true }).click();
+  await expect(
+    page.locator('.settings-content').getByRole('heading', { name: 'Устройства и действия', exact: true }),
+  ).toBeVisible();
+  await button(page, 'К разделам').click();
+  await expect(page.locator('.settings-nav')).toBeVisible();
+
+  await button(nav, 'Главная').click();
+  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.locator('.settings-page')).toHaveCount(0);
+});
+
+test('collapsed sidebar keeps settings available and remembers its state', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await button(page, 'Свернуть меню').click();
+  await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
+
+  await button(page, 'Настройки').click();
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
+  await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
+
+  await button(page.locator('nav.workspace-nav'), 'Счета').click();
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+  await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
+});
+
 test('shell keeps the sidebar outside content and uses the full available width', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   for (const [width, height, sidebar] of [

@@ -371,7 +371,7 @@ button.danger:hover:not(:disabled) {
 .admin-confirm .plain {
   margin-top: 2px;
 }
-@container admin-panel (max-width: 860px) {
+@container admin-panel (max-width: 820px) {
   .admin-table-wrap {
     display: none;
   }

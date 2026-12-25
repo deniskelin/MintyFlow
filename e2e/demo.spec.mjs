@@ -97,7 +97,7 @@ test('anonymous family demo recalculates, resets and stays isolated on login', a
   await fill(page, 'email', user.email);
   await fill(page, 'password', user.password);
   await button(page, 'Войти').click();
-  await expect(page.getByRole('button', { name: /Настройки/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /— Настройки$/ })).toBeVisible();
   expect(await page.evaluate(() => globalThis.demoEffects)).toEqual([]);
   expect(await getPortfolios(user.api)).toEqual(before);
   expect(requests).toEqual([]);

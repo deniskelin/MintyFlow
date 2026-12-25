@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.1](https://github.com/deniskelin/MintyFlow/compare/v2.9.0...v2.9.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **tooling:** усилить guardrails архитектуры и оркестрации ([#359](https://github.com/deniskelin/MintyFlow/issues/359)) ([c107ab5](https://github.com/deniskelin/MintyFlow/commit/c107ab5d3196788627ecc5a7585cbeb5f0b1f524))
+
 ## [2.9.0](https://github.com/deniskelin/MintyFlow/compare/v2.8.3...v2.9.0) (2026-12-25)
 
 

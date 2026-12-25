@@ -672,6 +672,7 @@ export class PortfoliosController {
   async change(@Portfolio() ctx: WritePortfolioRequest, @Body() body: PortfolioSettingsInput) {
     const data = settings(body);
     await ctx.tx.portfolio.update({ where: { id: ctx.portfolioId }, data });
+    ctx.declareAudit({ category: 'portfolio', action: 'portfolio.settings', entityId: ctx.portfolioId });
   }
 
   @Post([':id/categories', ':id/categories/:category'])
@@ -699,5 +700,16 @@ export class PortfoliosController {
         throw new ConflictException();
       throw error;
     }
+    ctx.declareAudit({
+      category: 'portfolio',
+      action: id
+        ? body.archived === true
+          ? 'category.archive'
+          : body.archived === false
+            ? 'category.restore'
+            : 'category.update'
+        : 'category.create',
+      ...(id ? { entityId: id } : {}),
+    });
   }
 }

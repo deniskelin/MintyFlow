@@ -15,6 +15,7 @@ import { Access, AuthGuard } from './access.js';
 import type { ArchiveLifecycleInput, SelectionInput } from '@mintyflow/contracts';
 import { accessible, lock } from './portfolio-access.js';
 import { Database } from './database.js';
+import { writePortfolio } from './portfolio-write.js';
 import { notifyPortfolioDeletion } from './portfolio-notifications.js';
 import { Portfolio, PortfolioWrite, type LifecyclePortfolioRequest } from './portfolio-request.js';
 
@@ -28,33 +29,33 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
   ) {}
   onModuleInit() {
     const clean = () =>
-      this.db
-        .$transaction(
-          async (tx) => {
-            const now = new Date();
-            const expired = await tx.portfolio.findMany({
-              where: { purgeAt: { lte: now } },
-              select: { id: true },
-              orderBy: { id: 'asc' },
+      writePortfolio({
+        db: this.db,
+        actorId: '',
+        mutate: async (tx, write) => {
+          const now = new Date();
+          const expired = await tx.portfolio.findMany({
+            where: { purgeAt: { lte: now } },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+          });
+          const removed: string[] = [];
+          for (const item of expired) {
+            const locked = await lock(tx, item.id);
+            if (!locked?.purgeAt || locked.purgeAt.getTime() > now.getTime()) continue;
+            await notifyPortfolioDeletion(tx, {
+              portfolioId: item.id,
+              portfolioName: locked.name,
+              actorId: locked.ownerId,
+              at: now,
             });
-            const removed: string[] = [];
-            for (const item of expired) {
-              const locked = await lock(tx, item.id);
-              if (!locked?.purgeAt || locked.purgeAt.getTime() > now.getTime()) continue;
-              await notifyPortfolioDeletion(tx, {
-                portfolioId: item.id,
-                portfolioName: locked.name,
-                actorId: locked.ownerId,
-                at: now,
-              });
-              removed.push(item.id);
-            }
-            await tx.operation.deleteMany({ where: { purgeAt: { lte: now } } });
-            if (removed.length) await tx.portfolio.deleteMany({ where: { id: { in: removed } } });
-          },
-          { timeout: 20000 },
-        )
-        .catch(() => Logger.error('Не удалось очистить корзину портфелей.'));
+            removed.push(item.id);
+          }
+          await tx.operation.deleteMany({ where: { purgeAt: { lte: now } } });
+          if (removed.length) await tx.portfolio.deleteMany({ where: { id: { in: removed } } });
+          write.declareNoAudit();
+        },
+      }).catch(() => Logger.error('Не удалось очистить корзину портфелей.'));
     this.timer = setInterval(() => {
       void clean();
     }, 60000);
@@ -96,6 +97,14 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
     const action = body.action;
     if (action === 'PURGE' && body.confirm !== true) throw new BadRequestException();
     if (action === 'PURGE') await this.access.confirm(cookie, body);
+    ctx.declareAudit({
+      category: 'portfolio',
+      action:
+        'portfolio.' +
+        (['RESTORE', 'ARCHIVE', 'TRASH', 'PURGE'].includes(action) ? action.toLowerCase() : 'lifecycle'),
+      entityId: id,
+      metadata: { action },
+    });
     const now = Date.now();
     if (action === 'RESTORE' && (item.archived || item.purgeAt)) {
       await tx.portfolio.update({ where: { id }, data: { archived: false, purgeAt: null } });

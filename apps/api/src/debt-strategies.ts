@@ -21,7 +21,8 @@ import { AuthGuard } from './access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { coreOperation, coreAccount, progressOf } from './core-adapters.js';
 import { goalSelect } from './goals.js';
-import { Portfolio, PortfolioWrite, PortfolioRollback, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioPreview, Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioRollback } from './portfolio-write.js';
 import { paymentLegs, storedRows, type StoredRow } from './loan-projection.js';
 import { preparePrepayment, repaymentForecast } from './loan-prepayment.js';
 import { today, horizon } from './schedule.js';
@@ -266,7 +267,7 @@ async function compare(ctx: WritePortfolioRequest, input: DebtInput, apply?: Deb
 export class DebtStrategiesController {
   @Post('preview')
   @HttpCode(200)
-  @PortfolioWrite()
+  @PortfolioPreview()
   async preview(@Portfolio() ctx: WritePortfolioRequest, @Body() body: unknown) {
     await compare(ctx, debtInputSchema.parse(body));
   }
@@ -277,5 +278,6 @@ export class DebtStrategiesController {
     const data = debtApplySchema.parse(body);
     const { date, sourceId, amount, order } = data;
     await compare(ctx, debtInputSchema.parse({ date, sourceId, amount, order }), data);
+    ctx.declareAudit({ category: 'portfolio', action: 'loan.debtStrategy', entityId: ctx.portfolioId });
   }
 }

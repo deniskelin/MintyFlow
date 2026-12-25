@@ -7,7 +7,8 @@ import { Prisma } from './generated/prisma/client.js';
 import { lockGroups } from './history.js';
 import { dateOnly } from './accounts.js';
 import { CreditReport } from './credit/index.js';
-import { Portfolio, PortfolioRollback, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
+import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioRollback } from './portfolio-write.js';
 import { projectFor } from './portfolios.js';
 import { SeriesPlan } from './series/index.js';
 import { PortfolioStorage } from './storage/portfolio.js';
@@ -96,6 +97,12 @@ export class MovesController {
       if (last.schedule && series) await SeriesPlan.saveSchedule(tx, series.id, last.schedule);
       await sync(tx, rows);
       await tx.portfolio.update({ where: { id: portfolioId }, data: { lastMove: Prisma.DbNull } });
+      ctx.declareAudit({
+        category: 'calendar',
+        action: 'calendar.move.undo',
+        entityId: id,
+        metadata: { scope: body.scope || 'ONE' },
+      });
       return { restored: true };
     }
     const from = dateOnly(body.from ?? ''),
@@ -191,6 +198,12 @@ export class MovesController {
     await tx.portfolio.update({
       where: { id: portfolioId },
       data: { lastMove: PortfolioStorage.encodeLastMove(lastMove) },
+    });
+    ctx.declareAudit({
+      category: 'calendar',
+      action: 'calendar.move',
+      entityId: id,
+      metadata: { scope: body.scope || 'ONE' },
     });
     return { undo };
   }

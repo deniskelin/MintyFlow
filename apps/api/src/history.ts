@@ -168,6 +168,11 @@ export class HistoryController {
       for (const unit of units.values())
         await tx.operation.updateMany({ where: { id: { in: unit } }, data: { trashId: randomUUID(), purgeAt } });
     }
+    ctx.declareAudit({
+      category: 'operations',
+      action: restore ? 'operation.restore' : 'operation.trash',
+      metadata: { count: ids.length },
+    });
   }
 
   @Post('accounts/:id/reconcile')
@@ -215,7 +220,7 @@ export class HistoryController {
       if (plans.reduce((sum, row) => sum + progress(row).outstanding, 0n) > balance) throw new ConflictException();
     }
     const amount = delta > 0n ? delta : -delta;
-    return tx.operation.create({
+    const result = await tx.operation.create({
       data: {
         portfolioId,
         authorId,
@@ -231,6 +236,13 @@ export class HistoryController {
       },
       select: { id: true },
     });
+    ctx.declareAudit({
+      category: 'accounts',
+      action: 'account.reconcile',
+      entityId: id,
+      metadata: { operationId: result.id },
+    });
+    return result;
   }
 
   @Post('accounts/:id/archive')
@@ -260,6 +272,7 @@ export class HistoryController {
     if (!!account.archivedOn !== restore) throw new ConflictException();
     if (restore) {
       await tx.account.update({ where: { id }, data: { archivedOn: null } });
+      ctx.declareAudit({ category: 'accounts', action: 'account.restore', entityId: id });
       return;
     }
     const date = dateOnly(body.date ?? '');
@@ -320,5 +333,6 @@ export class HistoryController {
       await tx.operation.updateMany({ where: { ...where, ...target }, data: { accountId } });
     }
     await tx.account.update({ where: { id }, data: { archivedOn: date } });
+    ctx.declareAudit({ category: 'accounts', action: 'account.archive', entityId: id });
   }
 }

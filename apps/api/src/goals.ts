@@ -179,6 +179,7 @@ export class GoalsController {
       },
       select: goalSelect,
     });
+    ctx.declareAudit({ category: 'portfolio', action: 'goal.create', entityId: row.id });
     return present(row);
   }
 
@@ -207,6 +208,7 @@ export class GoalsController {
       },
       select: goalSelect,
     });
+    ctx.declareAudit({ category: 'portfolio', action: 'goal.update', entityId: id });
     return present(row);
   }
 
@@ -217,5 +219,6 @@ export class GoalsController {
     const { tx, portfolioId } = ctx;
     const result = await tx.planGoal.deleteMany({ where: { id, portfolioId } });
     if (!result.count) throw new NotFoundException();
+    ctx.declareAudit({ category: 'portfolio', action: 'goal.remove', entityId: id });
   }
 }

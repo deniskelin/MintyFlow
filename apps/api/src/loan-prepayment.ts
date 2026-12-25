@@ -39,7 +39,8 @@ import { operationQuery, typeQuery } from './accounts.js';
 import { coreOperation, coreAccount, progressOf } from './core-adapters.js';
 import { coreEnvelopes } from './envelopes.js';
 import { contributionSum, goalSelect, present } from './goals.js';
-import { Portfolio, PortfolioWrite, PortfolioRollback, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioPreview, Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioRollback } from './portfolio-write.js';
 import { paymentLegs, storedRows, type StoredRow } from './loan-projection.js';
 import { today, horizon } from './schedule.js';
 
@@ -293,7 +294,7 @@ async function compare(ctx: WritePortfolioRequest, id: string, input: Prepayment
 export class LoanPrepaymentController {
   @Post('preview')
   @HttpCode(200)
-  @PortfolioWrite()
+  @PortfolioPreview()
   async preview(
     @Portfolio() ctx: WritePortfolioRequest,
     @Param('id', ParseUUIDPipe) id: string,
@@ -312,5 +313,6 @@ export class LoanPrepaymentController {
     const data = prepaymentApplySchema.parse(body);
     const { amount, date, sourceId } = data;
     await compare(ctx, id, { date, sourceId, amount }, data);
+    ctx.declareAudit({ category: 'portfolio', action: 'loan.prepayment', entityId: id });
   }
 }

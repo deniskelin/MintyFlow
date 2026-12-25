@@ -247,6 +247,7 @@ export class ScenariosController {
       },
       select: scenarioSelect,
     });
+    ctx.declareAudit({ category: 'portfolio', action: 'scenario.create', entityId: row.id });
     return present(row);
   }
 
@@ -266,6 +267,7 @@ export class ScenariosController {
       data: { name: data.name, changes: ScenarioStore.encodeChanges(data.changes) },
       select: scenarioSelect,
     });
+    ctx.declareAudit({ category: 'portfolio', action: 'scenario.update', entityId: id });
     return present(row);
   }
 
@@ -275,6 +277,7 @@ export class ScenariosController {
   async remove(@Portfolio() ctx: WritePortfolioRequest, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     const result = await ctx.tx.planScenario.deleteMany({ where: { id, portfolioId: ctx.portfolioId } });
     if (!result.count) throw new NotFoundException();
+    ctx.declareAudit({ category: 'portfolio', action: 'scenario.remove', entityId: id });
   }
 
   @Get(':id/compare')

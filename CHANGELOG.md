@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0](https://github.com/deniskelin/MintyFlow/compare/v2.9.2...v2.10.0) (2026-12-25)
+
+
+### Features
+
+* **web:** unify portfolio and settings navigation menu ([#364](https://github.com/deniskelin/MintyFlow/issues/364)) ([1d87750](https://github.com/deniskelin/MintyFlow/commit/1d87750033afa069efe853ae939e3b68dd122d04))
+
 ## [2.9.2](https://github.com/deniskelin/MintyFlow/compare/v2.9.1...v2.9.2) (2026-12-25)
 
 

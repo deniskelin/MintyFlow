@@ -38,8 +38,10 @@ import {
   planSnapshotSchema,
   portfolioPresentSchema,
   portfolioSpendingResponseSchema,
+  portfolioRouteMount,
   restoredResponseSchema,
   revisionResponse,
+  routeAddress,
   scenarioCompareSchema,
   scenarioListSchema,
   snapshotCompareSchema,
@@ -191,15 +193,6 @@ type RequestOptions<T> = {
   offlineCommand?: OfflineCommandRequest | undefined;
 };
 
-const encode = (value: string | number) => encodeURIComponent(String(value));
-
-function query(params: Record<string, string | number | undefined>) {
-  const entries = Object.entries(params)
-    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
-    .map(([key, value]) => key + '=' + encode(value));
-  return entries.length ? '?' + entries.join('&') : '';
-}
-
 export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
 
 export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
@@ -215,7 +208,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
     const response = await transport({
       method,
-      url: '/api/portfolios' + options.path,
+      url: portfolioRouteMount + options.path,
       headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       timeoutMs: options.timeoutMs ?? 10000,
@@ -289,39 +282,73 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     },
 
     createPortfolio: (input: object) =>
-      request<Portfolio>({ path: '', body: input, schema: portfolioPresentSchema }),
+      request<Portfolio>({
+        path: routeAddress('portfolios.create', { relativeTo: portfolioRouteMount }),
+        body: input,
+        schema: portfolioPresentSchema,
+      }),
 
     updatePortfolio: (portfolioId: string, input: object) =>
       request<Portfolio>({
-        path: '/' + encode(portfolioId) + '/settings',
+        path: routeAddress('portfolios.settings.save', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: portfolioPresentSchema,
       }),
 
     saveCategory: (portfolioId: string, categoryId: string | undefined, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/categories' + (categoryId ? '/' + encode(categoryId) : ''),
+        path: categoryId
+          ? routeAddress('portfolios.categories.item.save', {
+              params: { id: portfolioId, category: categoryId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('portfolios.categories.save', {
+              params: { id: portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: null,
       }),
 
     saveAccount: (portfolioId: string, accountId: string | undefined, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/accounts' + (accountId ? '/' + encode(accountId) : ''),
+        path: accountId
+          ? routeAddress('portfolios.accounts.item.save', {
+              params: { portfolioId, id: accountId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('portfolios.accounts.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: null,
       }),
 
     saveAccountType: (portfolioId: string, typeId: string | undefined, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/types' + (typeId ? '/' + encode(typeId) : ''),
+        path: typeId
+          ? routeAddress('portfolios.types.item.save', {
+              params: { portfolioId, id: typeId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('portfolios.types.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: null,
       }),
 
     reconcileAccount: (portfolioId: string, accountId: string, input: object) =>
       request<{ id: string }>({
-        path: '/' + encode(portfolioId) + '/accounts/' + encode(accountId) + '/reconcile',
+        path: routeAddress('accounts.reconcile', {
+          params: { portfolioId, id: accountId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: idResponse,
         conflict: 'reconcile',
@@ -329,21 +356,41 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     archiveAccount: (portfolioId: string, accountId: string, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/accounts/' + encode(accountId) + '/archive',
+        path: routeAddress('accounts.archive', {
+          params: { portfolioId, id: accountId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         conflict: 'archive',
       }),
 
-    intro: (body: IntroInput) => request<void>({ path: '/intro', body, schema: null }),
-    skipOnboarding: () => request<void>({ path: '/skip', body: {}, schema: null }),
+    intro: (body: IntroInput) =>
+      request<void>({
+        path: routeAddress('portfolios.intro', { relativeTo: portfolioRouteMount }),
+        body,
+        schema: null,
+      }),
+    skipOnboarding: () =>
+      request<void>({
+        path: routeAddress('portfolios.skip', { relativeTo: portfolioRouteMount }),
+        body: {},
+        schema: null,
+      }),
 
     selectPortfolios: (ids: string[] | undefined) =>
-      request<void>({ path: '/selection', body: { ids }, schema: null }),
+      request<void>({
+        path: routeAddress('portfolios.selection.save', { relativeTo: portfolioRouteMount }),
+        body: { ids },
+        schema: null,
+      }),
 
     changeLifecycle: (portfolioId: string, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/lifecycle',
+        path: routeAddress('portfolios.lifecycle', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         confirmUnauthorized: true,
@@ -443,7 +490,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     orderOperations: (portfolioId: string, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/operations/order',
+        path: routeAddress('operations.order', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         conflict: 'operation',
@@ -451,7 +501,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     batchOperations: (portfolioId: string, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/operations/batch',
+        path: routeAddress('operations.batch', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         timeoutMs: 25000,
@@ -460,7 +513,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     saveTemplate: (portfolioId: string, operationId: string, input: object) =>
       request<{ id: string }>({
-        path: '/' + encode(portfolioId) + '/operations/' + encode(operationId) + '/template',
+        path: routeAddress('operations.templates.save', {
+          params: { portfolioId, id: operationId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: idResponse,
         conflict: 'template',
@@ -468,7 +524,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     removeTemplate: (portfolioId: string, templateId: string) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/operations/templates/' + encode(templateId) + '/remove',
+        path: routeAddress('operations.templates.remove', {
+          params: { portfolioId, id: templateId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
         conflict: 'operation',
@@ -476,14 +535,20 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     previewCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditPreview>({
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/preview',
+        path: routeAddress('credit.preview', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditPreviewSchema,
         conflict: 'card',
       }),
     saveCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditReport>({
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId),
+        path: routeAddress('credit.save', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditReportSchema,
         conflict: 'card',
@@ -491,7 +556,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     reconcileCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditReport | StatementComparison>({
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/statement',
+        path: routeAddress('credit.statement', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditStatementResponseSchema,
         conflict: 'card',
@@ -499,7 +567,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     spendCredit: (portfolioId: string, cardId: string, input: object) =>
       request<CreditSpendResponse>({
-        path: '/' + encode(portfolioId) + '/credit/' + encode(cardId) + '/spend',
+        path: routeAddress('credit.spend', {
+          params: { portfolioId, id: cardId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: creditSpendResponseSchema,
         conflict: 'card',
@@ -507,14 +578,20 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     previewSeries: (portfolioId: string, schedule: object) =>
       request<Occurrence[]>({
-        path: '/' + encode(portfolioId) + '/series/preview',
+        path: routeAddress('series.preview', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: { schedule },
         schema: occurrenceListSchema,
       }),
 
     createSeries: (portfolioId: string, input: object) =>
       request<{ id: string }>({
-        path: '/' + encode(portfolioId) + '/series',
+        path: routeAddress('series.create', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: idResponse,
         conflict: 'series',
@@ -522,7 +599,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     changeSeries: (portfolioId: string, seriesId: string, input: object) =>
       request<{ revision: number }>({
-        path: '/' + encode(portfolioId) + '/series/' + encode(seriesId) + '/change',
+        path: routeAddress('series.change', {
+          params: { portfolioId, id: seriesId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: revisionResponse,
         conflict: 'series',
@@ -530,14 +610,20 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     applyCalendar: (portfolioId: string, action: string) =>
       request<{ ok: boolean }>({
-        path: '/' + encode(portfolioId) + '/calendar',
+        path: routeAddress('calendar.apply', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: { action },
         schema: okResponse,
       }),
 
     previewMove: (portfolioId: string, input: object) =>
       request<MovePreview>({
-        path: '/' + encode(portfolioId) + '/calendar/move',
+        path: routeAddress('calendar.move', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: movePreviewSchema,
         timeoutMs: 25000,
@@ -546,7 +632,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     confirmMove: (portfolioId: string, input: object) =>
       request<{ undo: string }>({
-        path: '/' + encode(portfolioId) + '/calendar/move',
+        path: routeAddress('calendar.move', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: undoResponseSchema,
         timeoutMs: 25000,
@@ -555,7 +644,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     undoMove: (portfolioId: string, operationId: string, undo: string) =>
       request<{ restored: boolean }>({
-        path: '/' + encode(portfolioId) + '/calendar/move',
+        path: routeAddress('calendar.move', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: { id: operationId, undo },
         schema: restoredResponseSchema,
         timeoutMs: 25000,
@@ -564,13 +656,19 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     history: (portfolioId: string) =>
       request<HistoryRow[]>({
-        path: '/' + encode(portfolioId) + '/operations/history',
+        path: routeAddress('operations.history', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         schema: historyRowListSchema,
       }),
 
     operationsLifecycle: (portfolioId: string, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/operations/lifecycle',
+        path: routeAddress('operations.lifecycle', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         conflict: 'history',
@@ -579,7 +677,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     importPreview: (portfolioId: string, input: object) =>
       request<{ token: string; duplicates: number[] }>({
-        path: '/' + encode(portfolioId) + '/operations/import',
+        path: routeAddress('portfolios.operations.import', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: importPreviewResponseSchema,
         timeoutMs: 25000,
@@ -589,7 +690,10 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     importConfirm: (portfolioId: string, input: object) =>
       request<{ created: number }>({
-        path: '/' + encode(portfolioId) + '/operations/import',
+        path: routeAddress('portfolios.operations.import', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: importConfirmResponseSchema,
         timeoutMs: 25000,
@@ -599,7 +703,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     exportOperations: (input: object) =>
       request<ExportRow[]>({
-        path: '/exchange/export',
+        path: routeAddress('portfolios.exchange.export', { relativeTo: portfolioRouteMount }),
         body: input,
         schema: exportRowListSchema,
         timeoutMs: 25000,
@@ -607,89 +711,134 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     listGoals: (portfolioId: string, today: string) =>
       request<GoalView[]>({
-        path: '/' + encode(portfolioId) + '/goals' + query({ today }),
+        path: routeAddress('goals.list', {
+          params: { portfolioId },
+          query: { today },
+          relativeTo: portfolioRouteMount,
+        }),
         schema: goalViewListSchema,
       }),
 
     saveGoal: (portfolioId: string, goalId: string | undefined, input: object) =>
       request<PlanGoal>({
-        path: '/' + encode(portfolioId) + '/goals' + (goalId ? '/' + encode(goalId) : ''),
+        path: goalId
+          ? routeAddress('goals.item.save', {
+              params: { portfolioId, id: goalId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('goals.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: planGoalSchema,
       }),
 
     removeGoal: (portfolioId: string, goalId: string) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/goals/' + encode(goalId) + '/remove',
+        path: routeAddress('goals.remove', {
+          params: { portfolioId, id: goalId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
       }),
 
     saveEnvelope: (portfolioId: string, input: object) =>
       request<Envelope>({
-        path: '/' + encode(portfolioId) + '/envelopes',
+        path: routeAddress('envelopes.save', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: envelopeSchema,
       }),
 
     removeEnvelope: (portfolioId: string, envelopeId: string) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/envelopes/' + encode(envelopeId) + '/remove',
+        path: routeAddress('envelopes.remove', {
+          params: { portfolioId, id: envelopeId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
       }),
 
     listSnapshots: (portfolioId: string) =>
       request<PlanSnapshot[]>({
-        path: '/' + encode(portfolioId) + '/snapshots',
+        path: routeAddress('snapshots.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         schema: snapshotListSchema,
       }),
 
     createSnapshot: (portfolioId: string, input: object) =>
       request<PlanSnapshot>({
-        path: '/' + encode(portfolioId) + '/snapshots',
+        path: routeAddress('snapshots.create', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: planSnapshotSchema,
       }),
 
     removeSnapshot: (portfolioId: string, snapshotId: string) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/snapshots/' + encode(snapshotId) + '/remove',
+        path: routeAddress('snapshots.remove', {
+          params: { portfolioId, id: snapshotId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
       }),
 
     compareSnapshot: (portfolioId: string, snapshotId: string, today: string, horizon: string) =>
       request<SnapshotCompare>({
-        path:
-          '/' + encode(portfolioId) + '/snapshots/' + encode(snapshotId) + '/compare' + query({ today, horizon }),
+        path: routeAddress('snapshots.compare', {
+          params: { portfolioId, id: snapshotId },
+          query: { today, horizon },
+          relativeTo: portfolioRouteMount,
+        }),
         schema: snapshotCompareSchema,
       }),
 
     previewDebts: (portfolioId: string, body: DebtInput) =>
       request<DebtReview>({
-        path: '/' + encode(portfolioId) + '/debt-strategies/preview',
+        path: routeAddress('debtStrategies.preview', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: debtReviewSchema,
         conflict: 'operation',
       }),
     applyDebts: (portfolioId: string, body: DebtApply) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/debt-strategies/apply',
+        path: routeAddress('debtStrategies.apply', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: null,
         conflict: 'operation',
       }),
     previewPrepayment: (portfolioId: string, id: string, body: Prepayment) =>
       request<PrepaymentReview>({
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/preview',
+        path: routeAddress('loans.prepayment.preview', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: prepaymentReviewSchema,
         conflict: 'operation',
       }),
     applyPrepayment: (portfolioId: string, id: string, body: PrepaymentApply) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/prepayment/apply',
+        path: routeAddress('loans.prepayment.apply', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: null,
         conflict: 'operation',
@@ -704,48 +853,71 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     },
     previewLoan: (portfolioId: string, id: string, body: LoanProposal) =>
       request<LoanImpact>({
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/preview',
+        path: routeAddress('loans.preview', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: loanImpactSchema,
         conflict: 'operation',
       }),
     applyLoan: (portfolioId: string, id: string, body: LoanProposal & { token: string }) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/loans/' + encode(id) + '/apply',
+        path: routeAddress('loans.apply', {
+          params: { portfolioId, id },
+          relativeTo: portfolioRouteMount,
+        }),
         body,
         schema: null,
         conflict: 'operation',
       }),
     listScenarios: (portfolioId: string) =>
       request<PlanScenario[]>({
-        path: '/' + encode(portfolioId) + '/scenarios',
+        path: routeAddress('scenarios.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         schema: scenarioListSchema,
       }),
 
     saveScenario: (portfolioId: string, scenarioId: string | undefined, input: object) =>
       request<PlanScenario>({
-        path: '/' + encode(portfolioId) + '/scenarios' + (scenarioId ? '/' + encode(scenarioId) : ''),
+        path: scenarioId
+          ? routeAddress('scenarios.item.save', {
+              params: { portfolioId, id: scenarioId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('scenarios.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
         body: input,
         schema: planScenarioSchema,
       }),
 
     removeScenario: (portfolioId: string, scenarioId: string) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/scenarios/' + encode(scenarioId) + '/remove',
+        path: routeAddress('scenarios.remove', {
+          params: { portfolioId, id: scenarioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
       }),
 
     compareScenario: (portfolioId: string, scenarioId: string, today: string, horizon: string) =>
       request<ScenarioCompare>({
-        path:
-          '/' + encode(portfolioId) + '/scenarios/' + encode(scenarioId) + '/compare' + query({ today, horizon }),
+        path: routeAddress('scenarios.compare', {
+          params: { portfolioId, id: scenarioId },
+          query: { today, horizon },
+          relativeTo: portfolioRouteMount,
+        }),
         schema: scenarioCompareSchema,
       }),
 
     acceptInvitation: (token: string) =>
       request<{ portfolioId: string }>({
-        path: '/accept',
+        path: routeAddress('portfolios.accept', { relativeTo: portfolioRouteMount }),
         body: { token },
         schema: acceptResponse,
         conflict: 'accept',
@@ -753,24 +925,40 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     createInvitation: (portfolioId: string, input: object) =>
       request<{ token: string; expiresAt: string }>({
-        path: '/' + encode(portfolioId) + '/invitations',
+        path: routeAddress('portfolios.invitations.create', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: invitationResponse,
       }),
 
     revokeInvitations: (portfolioId: string) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/revoke-invitations',
+        path: routeAddress('portfolios.invitations.revoke', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: {},
         schema: null,
       }),
 
     leavePortfolio: (portfolioId: string) =>
-      request<void>({ path: '/' + encode(portfolioId) + '/leave', body: {}, schema: null }),
+      request<void>({
+        path: routeAddress('portfolios.leave', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
+      }),
 
     changeMember: (portfolioId: string, memberId: string, input: object) =>
       request<void>({
-        path: '/' + encode(portfolioId) + '/members/' + encode(memberId),
+        path: routeAddress('portfolios.members.change', {
+          params: { id: portfolioId, member: memberId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
         confirmUnauthorized: true,

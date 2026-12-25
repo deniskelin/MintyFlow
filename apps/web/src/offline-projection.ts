@@ -8,7 +8,15 @@ import {
   type ReadOperation,
   type ReadType,
 } from '@mintyflow/core';
-import type { LoanPlanView, LoanRow, Portfolio, WorkspaceData } from '@mintyflow/contracts';
+import {
+  matchRouteAddress,
+  portfolioRouteMount,
+  routeAddress,
+  type LoanPlanView,
+  type LoanRow,
+  type Portfolio,
+  type WorkspaceData,
+} from '@mintyflow/contracts';
 import { loanSettlement } from './offline-loan';
 import { loanPlanRu } from './loan-plan-ru';
 import { ru } from './ru';
@@ -118,14 +126,6 @@ export type ParsedOfflineCommand = {
 
 const UUID_PATTERN = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 
-const encode = (value: string | number) => encodeURIComponent(String(value));
-function query(params: Record<string, string | number | undefined>) {
-  const entries = Object.entries(params)
-    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
-    .map(([key, value]) => key + '=' + encode(value));
-  return entries.length ? '?' + entries.join('&') : '';
-}
-
 export function offlineToday() {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -134,91 +134,115 @@ export function offlineToday() {
 export function offlineReadPath(request: OfflineReadRequest): string {
   switch (request.kind) {
     case 'workspace':
-      return query({ date: request.date, today: request.today });
+      return routeAddress('portfolios.workspace', {
+        query: { date: request.date, today: request.today },
+        relativeTo: portfolioRouteMount,
+      });
     case 'projection':
-      return (
-        '/' + encode(request.portfolioId) + '/projection' + query({ date: request.date, today: request.today })
-      );
+      return routeAddress('portfolios.projection', {
+        params: { id: request.portfolioId },
+        query: { date: request.date, today: request.today },
+        relativeTo: portfolioRouteMount,
+      });
     case 'accountBalance':
-      return (
-        '/' +
-        encode(request.portfolioId) +
-        '/accounts/' +
-        encode(request.accountId) +
-        '/balance' +
-        query({ date: request.date })
-      );
+      return routeAddress('portfolios.accounts.balance', {
+        params: { id: request.portfolioId, accountId: request.accountId },
+        query: { date: request.date },
+        relativeTo: portfolioRouteMount,
+      });
     case 'loanPlan':
-      return '/' + encode(request.portfolioId) + '/loans/' + encode(request.accountId);
+      return routeAddress('loans.get', {
+        params: { portfolioId: request.portfolioId, id: request.accountId },
+        relativeTo: portfolioRouteMount,
+      });
     case 'forecast':
-      return (
-        '/forecast' +
-        query({
+      return routeAddress('portfolios.forecast', {
+        query: {
           metric: request.input.metric,
           months: request.input.months,
           start: request.input.start,
           today: request.input.today,
           portfolio: request.input.portfolio,
-        })
-      );
+        },
+        relativeTo: portfolioRouteMount,
+      });
     case 'analytics':
-      return (
-        '/analytics' +
-        query({
+      return routeAddress('portfolios.analytics', {
+        query: {
           from: request.input.from,
           to: request.input.to,
           today: request.input.today,
           portfolio: request.input.portfolio,
-        })
-      );
+        },
+        relativeTo: portfolioRouteMount,
+      });
     case 'spending':
-      return '/spending' + query({ today: request.today, through: request.through });
+      return routeAddress('portfolios.spending', {
+        query: { today: request.today, through: request.through },
+        relativeTo: portfolioRouteMount,
+      });
     case 'portfolioSpending':
-      return (
-        '/' +
-        encode(request.portfolioId) +
-        '/spending' +
-        query({ today: request.today, through: request.through, before: request.before })
-      );
+      return routeAddress('portfolios.spending.byId', {
+        params: { id: request.portfolioId },
+        query: { today: request.today, through: request.through, before: request.before },
+        relativeTo: portfolioRouteMount,
+      });
   }
 }
 
 export function offlineCommandPath(request: OfflineCommandRequest): string {
   switch (request.kind) {
     case 'operation.create':
-      return '/' + encode(request.portfolioId) + '/operations';
+      return routeAddress('operations.create', {
+        params: { portfolioId: request.portfolioId },
+        relativeTo: portfolioRouteMount,
+      });
     case 'operation.confirm':
-      return '/' + encode(request.portfolioId) + '/operations/' + encode(request.operationId) + '/confirm';
+      return routeAddress('operations.confirm', {
+        params: { portfolioId: request.portfolioId, id: request.operationId },
+        relativeTo: portfolioRouteMount,
+      });
     case 'operation.cancel':
-      return '/' + encode(request.portfolioId) + '/operations/' + encode(request.operationId) + '/cancel';
+      return routeAddress('operations.cancel', {
+        params: { portfolioId: request.portfolioId, id: request.operationId },
+        relativeTo: portfolioRouteMount,
+      });
     case 'operation.refund':
-      return '/' + encode(request.portfolioId) + '/operations/' + encode(request.operationId) + '/refund';
+      return routeAddress('operations.refund', {
+        params: { portfolioId: request.portfolioId, id: request.operationId },
+        relativeTo: portfolioRouteMount,
+      });
     case 'transfer.create':
-      return '/transfers';
+      return routeAddress('transfers.create', { relativeTo: portfolioRouteMount });
     case 'transfer.confirm':
-      return '/transfers/' + encode(request.groupId) + '/confirm';
+      return routeAddress('transfers.confirm', {
+        params: { group: request.groupId },
+        relativeTo: portfolioRouteMount,
+      });
   }
 }
 
 // Совместимость с прежним адресным вызовом очереди; основной путь — типизированный запрос.
 export function offlineCommandRequestFromPath(path: string, data: object): OfflineCommandRequest | undefined {
   const input = data as Record<string, unknown>;
-  const portfolio = new RegExp('^/(' + UUID_PATTERN + ')/operations$', 'i').exec(path);
-  if (portfolio?.[1]) return { kind: 'operation.create', portfolioId: portfolio[1], input };
-  const operation = new RegExp(
-    '^/(' + UUID_PATTERN + ')/operations/(' + UUID_PATTERN + ')/(confirm|cancel|refund)$',
-    'i',
-  ).exec(path);
-  if (operation?.[1] && operation[2] && operation[3])
-    return {
-      kind: ('operation.' + operation[3]) as 'operation.confirm' | 'operation.cancel' | 'operation.refund',
-      portfolioId: operation[1],
-      operationId: operation[2],
-      input,
-    };
-  if (/^\/transfers$/i.test(path)) return { kind: 'transfer.create', input };
-  const transfer = new RegExp('^/transfers/(' + UUID_PATTERN + ')/confirm$', 'i').exec(path);
-  if (transfer?.[1]) return { kind: 'transfer.confirm', groupId: transfer[1], input };
+  const options = { caseInsensitive: true, relativeTo: portfolioRouteMount } as const;
+  const created = matchRouteAddress('operations.create', path, options);
+  if (created?.portfolioId && isUuid(created.portfolioId))
+    return { kind: 'operation.create', portfolioId: created.portfolioId, input };
+  const operationRoutes = [
+    ['operations.confirm', 'operation.confirm'],
+    ['operations.cancel', 'operation.cancel'],
+    ['operations.refund', 'operation.refund'],
+  ] as const;
+  for (const [routeId, kind] of operationRoutes) {
+    const match = matchRouteAddress(routeId, path, options);
+    if (match?.portfolioId && match.id && isUuid(match.portfolioId) && isUuid(match.id))
+      return { kind, portfolioId: match.portfolioId, operationId: match.id, input };
+  }
+  if (matchRouteAddress('transfers.create', path, options)) return { kind: 'transfer.create', input };
+  const transfer = matchRouteAddress('transfers.confirm', path, options);
+  if (transfer?.group && isUuid(transfer.group))
+    return { kind: 'transfer.confirm', groupId: transfer.group, input };
   return undefined;
 }
 

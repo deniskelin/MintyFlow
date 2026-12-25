@@ -7,6 +7,7 @@ import {
   signed,
   type ReadOperation,
 } from '@mintyflow/core';
+import { negativeError } from './negative-confirmation';
 import type { OfflinePortfolio } from './offline-projection';
 import { ru } from './ru';
 
@@ -82,8 +83,8 @@ export function loanSettlement(portfolio: OfflinePortfolio, rows: ReadOperation[
       if (balance > 0n) throw new Error(ru.loanTooMuch);
     } else if (delta < 0n && balance < -BigInt(account.limit)) {
       if (account.forbidNegative || type.base === 'CREDIT' || type.base === 'RECEIVABLE')
-        throw new Error(ru.negativeBlocked);
-      if (!body.allowNegative) throw new Error(ru.negativeWarning);
+        throw negativeError('blocked');
+      if (!body.allowNegative) throw negativeError('negative');
     }
   }
   return { revision, payments };

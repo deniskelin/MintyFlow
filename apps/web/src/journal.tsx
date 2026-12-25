@@ -8,6 +8,12 @@ import { operationsRu } from './operations-ru';
 import { Dialog, rubles, kopecks, selectionLabel } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import {
+  confirmNegativeBalance,
+  negativeFailure,
+  negativeWritePayload,
+  type NegativeConfirmationChallenge,
+} from './negative-confirmation';
 import { today } from './account-shared';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
@@ -90,8 +96,13 @@ function OperationForm({
   const item = portfolios.find((p) => p.id === portfolioId);
   const [done, setDone] = useState(!!row || draft.action === 'EXPENSE' || draft.action === 'INCOME');
   const [error, setError] = useState('');
+  const [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>();
   const [busy, setBusy] = useState(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  function clearError(value: string) {
+    setError(value);
+    setNegativeChallenge(undefined);
+  }
   useEffect(() => {
     if (!busy && error) errorRef.current?.focus();
   }, [busy, error]);
@@ -229,22 +240,31 @@ function OperationForm({
           schedule: recurringSchedule,
         });
       } else {
-        const body = {
-          ...values,
-          tags: tags(String(values.tags ?? '')),
-          splits: splitValues(form, amount),
-          expectedPaid: row?.paid,
-          kind,
-          done,
-          amount,
-          allowNegative: error === ru.negativeWarning,
-        };
+        const body = negativeWritePayload(
+          {
+            ...values,
+            tags: tags(String(values.tags ?? '')),
+            splits: splitValues(form, amount),
+            expectedPaid: row?.paid,
+            kind,
+            done,
+            amount,
+          },
+          negativeChallenge ? confirmNegativeBalance(negativeChallenge) : undefined,
+        );
         if (row) await portfolioClient.confirmOperation(portfolioId, row.id, body);
         else await portfolioClient.createOperation(portfolioId, body);
       }
       saved(opDate);
     } catch (e) {
-      setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      const failure = negativeFailure(e);
+      if (failure) {
+        setError(failure.message);
+        setNegativeChallenge(failure.challenge);
+      } else {
+        setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+        setNegativeChallenge(undefined);
+      }
       setBusy(false);
     }
   }
@@ -261,7 +281,7 @@ function OperationForm({
         if (!busy) close();
       }}
     >
-      <form className="operation-form" onSubmit={submit} onChange={() => setError('')}>
+      <form className="operation-form" onSubmit={submit} onChange={() => clearError('')}>
         <h2>{info?.title ?? operationsRu.createOperation}</h2>
         {row && (
           <div className="plan-info">
@@ -455,9 +475,9 @@ function OperationForm({
               )}
               {markDone && !accounts.length && <p>{operationsRu.opAccountWarning}</p>}
               <button disabled={busy || (markDone && !accounts.length)}>
-                {error === ru.negativeWarning ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
+                {negativeChallenge ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
               </button>
-              {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError }} />}
+              {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError: clearError }} />}
             </div>
           </>
         )}

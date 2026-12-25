@@ -1,6 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Dialog, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
+import {
+  confirmNegativeBalance,
+  negativeFailure,
+  negativeWritePayload,
+  type NegativeConfirmation,
+  type NegativeConfirmationChallenge,
+} from './negative-confirmation';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
 import { readWorkbook } from './workbook';
@@ -58,7 +65,8 @@ function ImportPanel({
   const [review, check] = useState<Review>(),
     [selected, select] = useState<number[]>([]),
     [error, fail] = useState(''),
-    [negative, allow] = useState(false);
+    [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>(),
+    [negativeConfirmation, setNegativeConfirmation] = useState<NegativeConfirmation>();
   function populate(rows: string[][]) {
     if (rows.length > 301) throw Error(ru.fileSize);
     if (rows.length < 2 || rows[0]!.length < 2) throw Error();
@@ -118,7 +126,8 @@ function ImportPanel({
     });
     wait(true);
     fail('');
-    allow(false);
+    setNegativeChallenge(undefined);
+    setNegativeConfirmation(undefined);
     try {
       if (new TextEncoder().encode(JSON.stringify(rows)).length > 90000) throw Error(ru.fileSize);
       const { token, duplicates } = rows.length
@@ -136,15 +145,27 @@ function ImportPanel({
     wait(true);
     fail('');
     try {
-      const result = await portfolioClient.importConfirm(p.id, {
-        rows: r.rows,
-        selected,
-        confirm: r.token,
-        allowNegative: negative,
-      });
+      const result = await portfolioClient.importConfirm(
+        p.id,
+        negativeWritePayload(
+          {
+            rows: r.rows,
+            selected,
+            confirm: r.token,
+          },
+          negativeConfirmation,
+        ),
+      );
       finish(result.created);
     } catch (e) {
-      fail(message(e));
+      const failure = negativeFailure(e);
+      if (failure) {
+        fail(failure.message);
+        setNegativeChallenge(failure.challenge);
+      } else {
+        fail(message(e));
+        setNegativeChallenge(undefined);
+      }
     } finally {
       wait(false);
     }
@@ -196,9 +217,17 @@ function ImportPanel({
             {error}
           </p>
         )}
-        {(error === ru.negativeWarning || negative) && (
+        {(negativeChallenge || negativeConfirmation) && (
           <label className="toggle">
-            <input type="checkbox" checked={negative} onChange={(e) => allow(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={!!negativeConfirmation}
+              onChange={(e) =>
+                setNegativeConfirmation(
+                  e.target.checked && negativeChallenge ? confirmNegativeBalance(negativeChallenge) : undefined,
+                )
+              }
+            />
             {operationsRu.fileNegative}
           </label>
         )}

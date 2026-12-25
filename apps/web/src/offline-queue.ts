@@ -20,6 +20,7 @@ import {
   type OfflineCommandRequest,
 } from './offline-projection';
 import { loanPlanRu } from './loan-plan-ru';
+import { negativeOutcomeFromStatus } from './negative-confirmation';
 import { ru } from './ru';
 
 type QueueState = { commands: OutboxCommand[]; syncing: boolean; notice: string };
@@ -283,8 +284,8 @@ function errorMessage(status: number, body: unknown) {
   if (status === 401) return ru.offlineNeedConnection;
   if (status === 403 || status === 404) return ru.denied;
   if (status === 422) {
-    const code = body && typeof body === 'object' && 'code' in body ? String(body.code) : '';
-    return code === 'negative' ? ru.negativeWarning : ru.negativeBlocked;
+    const negative = negativeOutcomeFromStatus(status, body);
+    if (negative) return negative.message;
   }
   if (status === 429) return ru.tooMany;
   return ru.connectionError;

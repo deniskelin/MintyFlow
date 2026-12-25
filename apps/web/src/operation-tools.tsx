@@ -3,6 +3,12 @@ import { useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import {
+  confirmNegativeBalance,
+  negativeFailure,
+  negativeWritePayload,
+  type NegativeConfirmationChallenge,
+} from './negative-confirmation';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
 import type { Entry } from './journal';
@@ -202,6 +208,11 @@ export function Batch({
   const [selected, select] = useState<Entry[]>([]);
   const [busy, working] = useState(false);
   const [error, report] = useState('');
+  const [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>();
+  function clearError(value: string) {
+    report(value);
+    setNegativeChallenge(undefined);
+  }
   const pending = rows.filter((r) => !r.actual);
   const accounts = item.accounts.filter(
     (a) =>
@@ -214,16 +225,28 @@ export function Batch({
     working(true);
     try {
       const days = Number(data.days || 0);
-      await portfolioClient.batchOperations(item.id, {
-        ...data,
-        action,
-        days,
-        allowNegative: error === ru.negativeWarning,
-        items: selected.map(({ id, date, paid, accountId }) => ({ id, date, paid, accountId })),
-      });
+      await portfolioClient.batchOperations(
+        item.id,
+        negativeWritePayload(
+          {
+            ...data,
+            action,
+            days,
+            items: selected.map(({ id, date, paid, accountId }) => ({ id, date, paid, accountId })),
+          },
+          negativeChallenge ? confirmNegativeBalance(negativeChallenge) : undefined,
+        ),
+      );
       saved(new Date(Date.parse(selected[0]!.date) + days * 86400000).toISOString().slice(0, 10));
     } catch (e) {
-      report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      const failure = negativeFailure(e);
+      if (failure) {
+        report(failure.message);
+        setNegativeChallenge(failure.challenge);
+      } else {
+        report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+        setNegativeChallenge(undefined);
+      }
       working(false);
     }
   }
@@ -239,7 +262,7 @@ export function Batch({
         if (!busy) close();
       }}
     >
-      <form className="operation-form" onSubmit={submit} onChange={() => report('')}>
+      <form className="operation-form" onSubmit={submit} onChange={() => clearError('')}>
         <h2>{operationsRu.batchTitle}</h2>
         <label>
           {operationsRu.batchAction}
@@ -327,9 +350,7 @@ export function Batch({
           </p>
         )}
         <button disabled={busy || invalid || !selected.length}>
-          {error === ru.negativeWarning
-            ? operationsRu.allowNegative
-            : operationsRu.batchApply + ' (' + selected.length + ')'}
+          {negativeChallenge ? operationsRu.allowNegative : operationsRu.batchApply + ' (' + selected.length + ')'}
         </button>
       </form>
     </Dialog>

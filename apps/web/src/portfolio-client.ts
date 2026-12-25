@@ -79,6 +79,7 @@ import {
   type OfflineReadRequest,
 } from './offline-projection';
 import { enqueueOfflineCommand, syncOfflineOutbox } from './offline-queue';
+import { negativeClientKind, negativeOutcomeFromStatus, type NegativeOutcome } from './negative-confirmation';
 import { ru } from './ru';
 
 export type PortfolioErrorKind =
@@ -107,6 +108,7 @@ export class PortfolioClientError extends Error {
   constructor(
     readonly kind: PortfolioErrorKind,
     message: string,
+    readonly negativeOutcome?: NegativeOutcome,
   ) {
     super(message);
     this.name = 'PortfolioClientError';
@@ -221,11 +223,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       timeoutMs: options.timeoutMs ?? 10000,
     });
     if (response.status === 422) {
-      const error: unknown = await response.json();
-      const negative = !!error && typeof error === 'object' && 'code' in error && error.code === 'negative';
-      throw negative
-        ? new PortfolioClientError('negative-warning', ru.negativeWarning)
-        : new PortfolioClientError('negative-blocked', ru.negativeBlocked);
+      const body: unknown = await response.json();
+      const negative = negativeOutcomeFromStatus(response.status, body);
+      if (negative) throw new PortfolioClientError(negativeClientKind(negative), negative.message, negative);
     }
     if (response.status === 413 && options.fileSize) {
       throw new PortfolioClientError('file-size', ru.fileSize);

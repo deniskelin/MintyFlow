@@ -192,6 +192,7 @@
   outline-offset: 2px;
 }
 
+/* Порог зависит от полезной ширины основной колонки после сайдбара и меню настроек. */
 @container journal-table (max-width: 820px) {
   .journal-grid,
   .journal-grid tbody,

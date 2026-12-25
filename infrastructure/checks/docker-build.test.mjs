@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { inspectBuild, networkSummary, retryBuild } from './docker-build.mjs';
+import { captureBuildLog, inspectBuild, networkSummary, retryBuild } from './docker-build.mjs';
 import { composeTaskArgs, taskSteps } from './test-compose.mjs';
 
 test('retry waits twice at most and returns the last build status', async () => {
@@ -25,6 +25,47 @@ test('retry waits twice at most and returns the last build status', async () => 
     1,
   );
   assert.equal(runs, 3);
+});
+
+test('build logs stay out of stdout and failures show the tail', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'p0-docker-log-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'build.log');
+  let stdout = '';
+  let stderr = '';
+  const quiet = captureBuildLog({
+    logFile: file,
+    verbose: false,
+    stdout: { write: (value) => (stdout += value) },
+    stderr: { write: (value) => (stderr += value) },
+  });
+  quiet.write('stdout', 'step 1\n');
+  quiet.write('stderr', 'step 2\n');
+  quiet.flush(0);
+  assert.equal(stdout, '');
+  assert.equal(stderr, '');
+  assert.match(readFileSync(file, 'utf8'), /step 1\nstep 2/);
+  quiet.flush(1);
+  assert.equal(stdout, '');
+  assert.match(stderr, /Сборка Docker не удалась/);
+  assert.match(stderr, /step 1\nstep 2/);
+
+  let verboseOut = '';
+  let verboseErr = '';
+  const verbose = captureBuildLog({
+    logFile: file,
+    header: '$ docker build\n',
+    verbose: true,
+    stdout: { write: (value) => (verboseOut += value) },
+    stderr: { write: (value) => (verboseErr += value) },
+  });
+  verbose.write('stdout', 'streamed out\n');
+  verbose.write('stderr', 'streamed err\n');
+  verbose.flush(1);
+  assert.equal(verboseOut, 'streamed out\n');
+  assert.match(verboseErr, /streamed err\n/);
+  assert.match(verboseErr, /полный журнал/);
+  assert.match(readFileSync(file, 'utf8'), /^\$ docker build\nstreamed out\nstreamed err/);
 });
 
 test('unknown, permanent and interrupted failures never retry', async () => {

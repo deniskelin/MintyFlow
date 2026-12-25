@@ -168,9 +168,11 @@ describe('перенос строк ru.ts в локальные словари',
   test('новые записи в существующих словарях соответствуют старым путям ru.ts', () => {
     const addedReused = collectAddedReusedLeaves();
     const preexisting = new Set(Object.values(baseline.existing).flat());
-    for (const path of addedReused.keys()) {
-      expect(Object.hasOwn(baseline.entries, path), path).toBe(true);
-      expect(preexisting.has(path), path).toBe(false);
+    for (const [path, matches] of addedReused) {
+      const dictionaries = [...new Set(matches.map((match) => match.dictionary))].join(', ');
+      const hint = `новый ключ в переиспользуемом словаре ${dictionaries}; новые строки добавляйте в основной словарь (ru.ts или доменный *-ru.ts потока), а reused-словари сохраняют только baseline-пути`;
+      expect(Object.hasOwn(baseline.entries, path), `${path} (${dictionaries}): ${hint}`).toBe(true);
+      expect(preexisting.has(path), `${path} (${dictionaries}): ${hint}`).toBe(false);
     }
   });
 });

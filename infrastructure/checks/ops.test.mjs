@@ -127,5 +127,24 @@ describe('ops helpers', () => {
     assert.match(text, /отличается от релиза 1\.3\.0/);
     assert.match(text, /git pull --ff-only origin main/);
     assert.match(text, /статусом failure/);
+
+    const worktree = renderReleaseStatus({
+      repository: 'deniskelin/MintyFlow',
+      release: { tag_name: 'v2.10.1', published_at: '2026-12-17T05:59:27Z', assets: [{ name: 'images.txt' }] },
+      drafts: [],
+      releasePullRequest: null,
+      releaseRuns: [],
+      productionRuns: [],
+      local: {
+        head: '1111111',
+        describe: 'v2.10.0',
+        version: '2.10.0',
+        branch: 'opencode/retro-tooling',
+        mainPath: 'D:/docker/MintyFlow',
+      },
+    }).join('\n');
+    assert.match(worktree, /отдельной worktree \(opencode\/retro-tooling\)/);
+    assert.match(worktree, /после слияния ветки это ожидаемо/);
+    assert.match(worktree, /git -C "D:\/docker\/MintyFlow" pull --ff-only origin main/);
   });
 });

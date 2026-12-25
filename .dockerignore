@@ -24,6 +24,7 @@
 !apps/*/src/
 !apps/*/src/**
 apps/api/src/generated/
+!apps/api/vitest.config.mts
 !apps/api/prisma.config.ts
 !apps/api/prisma/
 !apps/api/prisma/**

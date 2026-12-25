@@ -79,6 +79,11 @@ describe('ops helpers', () => {
     const steps = taskSteps('test', 'my-project');
     assert(steps.every((args) => args.includes('my-project')));
     assert.match(steps.at(-1).join(' '), /down$/);
+    const apiSteps = taskSteps('api', 'my-project', ['test/auth.test.ts']);
+    assert(apiSteps.every((args) => args.includes('my-project')));
+    assert(apiSteps.some((args) => args.join(' ').includes('vitest run test/auth.test.ts')));
+    assert.match(apiSteps.at(-1).join(' '), /down$/);
+    assert.match(taskSteps('api', 'my-project').join('\n'), /test:integration/);
   });
 
   test('selects the newest valid backup and rejects an empty directory', () => {

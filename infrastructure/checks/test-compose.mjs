@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,12 +34,19 @@ export function composeTaskArgs(project, ...args) {
   ];
 }
 
-export function taskSteps(name, project) {
+export function taskSteps(name, project, extraArgs = []) {
   if (name === 'lint')
     return [
       composeTaskArgs(project, 'build', 'checks'),
       composeTaskArgs(project, 'run', '--rm', '--no-deps', 'checks'),
     ];
+  if (name === 'api') {
+    const compose = (...args) => composeTaskArgs(project, ...args);
+    const command = extraArgs.length
+      ? ['pnpm', '--filter', '@mintyflow/api', 'exec', 'vitest', 'run', ...extraArgs]
+      : ['pnpm', '--filter', '@mintyflow/api', 'test:integration'];
+    return [compose('down'), compose('build'), compose('run', '--rm', 'test', ...command), compose('down')];
+  }
   if (name === 'test') {
     const compose = (...args) => composeTaskArgs(project, ...args);
     return [
@@ -70,25 +78,40 @@ export function taskSteps(name, project) {
 
 async function main() {
   const name = process.argv[2];
+  const extraArgs = process.argv
+    .slice(3)
+    .filter((arg, index) => !(index === 0 && arg === '--'))
+    .filter(Boolean);
   const project = testProjectName(root, process.env);
-  const steps = taskSteps(name, project);
+  const steps = taskSteps(name, project, extraArgs);
+  mkdirSync(resolve(root, '.local'), { recursive: true });
+  writeFileSync(resolve(root, '.local', 'test-compose-project.txt'), project + '\n');
   console.log(`Проект Compose: ${project}`);
-  for (const args of steps) {
-    const prefix = composeTaskArgs(project);
-    if (args[prefix.length] === 'build') {
-      const status = await build(prefix, args.slice(prefix.length + 1));
-      if (status !== 0) {
-        process.exitCode = status;
+  let completed = false;
+  try {
+    for (const args of steps) {
+      const prefix = composeTaskArgs(project);
+      if (args[prefix.length] === 'build') {
+        const status = await build(prefix, args.slice(prefix.length + 1));
+        if (status !== 0) {
+          process.exitCode = status;
+          return;
+        }
+        continue;
+      }
+      const result = spawnSync('docker', args, { cwd: root, stdio: 'inherit', env: process.env });
+      if (result.error) throw result.error;
+      if (result.status !== 0) {
+        console.error(`Команда docker ${args.join(' ')} завершилась с кодом ${result.status}.`);
+        process.exitCode = result.status ?? 1;
         return;
       }
-      continue;
     }
-    const result = spawnSync('docker', args, { cwd: root, stdio: 'inherit', env: process.env });
-    if (result.error) throw result.error;
-    if (result.status !== 0) {
-      console.error(`Команда docker ${args.join(' ')} завершилась с кодом ${result.status}.`);
-      process.exitCode = result.status ?? 1;
-      return;
+    completed = true;
+  } finally {
+    if (!completed && (name === 'test' || name === 'api')) {
+      console.error('Остановка контейнеров после ошибки...');
+      spawnSync('docker', composeTaskArgs(project, 'down'), { cwd: root, stdio: 'inherit', env: process.env });
     }
   }
 }

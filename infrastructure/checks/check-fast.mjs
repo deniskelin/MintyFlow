@@ -11,7 +11,7 @@ export const fastChecks = [
   ['Сборка контрактов', ['--filter', '@mintyflow/contracts', 'build']],
   ['Тесты контрактов', ['--filter', '@mintyflow/contracts', 'test']],
   ['Тесты веб-клиента', ['--filter', '@mintyflow/web', 'test']],
-  ['Тесты хранилища API', ['--filter', '@mintyflow/api', 'exec', 'vitest', 'run', 'test/storage.test.ts']],
+  ['Тесты модулей API', ['--filter', '@mintyflow/api', 'test:unit']],
   ['Форматирование и ESLint', ['lint']],
   ['Типы TypeScript', ['typecheck']],
 ];

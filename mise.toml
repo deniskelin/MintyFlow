@@ -80,6 +80,11 @@ description = "Запустить интеграционные API-тесты б
 tools = { node = "24" }
 run = "node infrastructure/checks/local-tests.mjs --api"
 
+[tasks.api-test-docker]
+description = "Запустить интеграционные API-тесты в Docker (аргументы передаются в vitest)"
+tools = { node = "24" }
+run = "node infrastructure/checks/test-compose.mjs api"
+
 [tasks.e2e-local]
 description = "Запустить браузерные E2E-тесты без Docker"
 tools = { node = "24" }

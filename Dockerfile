@@ -44,6 +44,11 @@ COPY .prettierignore .prettierrc.json eslint.config.mjs playwright.config.mjs ./
 ENV TURBO_TELEMETRY_DISABLED=1
 CMD ["sh", "-ec", "pnpm lint && pnpm typecheck"]
 
+FROM domain AS test
+COPY apps/api/src apps/api/src
+COPY apps/api/test apps/api/test
+COPY apps/api/vitest.config.mts apps/api/vitest.config.mts
+
 FROM domain AS api-build
 COPY apps/api apps/api
 RUN pnpm --filter @mintyflow/api exec tsc

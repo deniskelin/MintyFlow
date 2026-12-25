@@ -99,6 +99,11 @@ run = "node infrastructure/checks/e2e-run.mjs"
 description = "Запустить браузерные сценарии Playwright"
 run = "pnpm e2e"
 
+[tasks.visual-baselines]
+description = "Снять Linux-эталоны в GitHub Actions, проверить SHA и обновить снимки"
+tools = { node = "24" }
+run = "node infrastructure/checks/visual-baselines.mjs"
+
 [tasks.watch-ci]
 description = "Дождаться запуска CI или проверок PR без шума в контексте"
 tools = { node = "24" }

@@ -62,6 +62,11 @@ export function creditTests(cookie: () => string) {
     }));
     expect((await call(path, { ...terms, draws, revision: 1 })).status).toBe(201);
     const first = await state();
+    const firstProjection = await json(
+      await call(root + '/projection?date=' + date + '&today=' + date),
+      portfolioPresentSchema,
+    );
+    expect(firstProjection).toEqual(first);
     expect(first.credits[0]!.draws.map((d) => d.value)).toEqual(['1000000', '4000000']);
     expect(first.credits[0]!.withdrawalUsage?.interest?.planned).toBe('5000000');
     expect((await call(path, { ...terms, draws: [...draws].reverse(), revision: 2 })).ok).toBe(true);

@@ -1,29 +1,15 @@
-import type { LoanPlanView, LoanRow, Portfolio } from '@mintyflow/contracts';
+import type {
+  OfflinePortfolio as OfflinePortfolioWire,
+  OfflineSnapshot as OfflineSnapshotWire,
+} from '@mintyflow/contracts';
 import type { ReadOperation, ReadType } from '@mintyflow/core';
 
-export type OfflinePortfolio = Omit<
-  Portfolio,
-  'types' | 'accounts' | 'rows' | 'totals' | 'cancelledTransfers' | 'credits'
-> & {
+export type OfflinePortfolio = Omit<OfflinePortfolioWire, 'types' | 'operations'> & {
   types: ReadType[];
   operations: ReadOperation[];
-  credits: unknown[];
-  loanPlans?: Record<
-    string,
-    Pick<LoanPlanView, 'terms' | 'sourceId' | 'revision'> & {
-      rows: (LoanRow & { group: string; prepaymentSource?: string })[];
-    }
-  >;
 };
 
-export type OfflineSnapshot = {
-  userId: string;
-  version: string;
-  today: string;
-  onboarded: boolean;
-  allSelected: boolean;
-  selection: string[];
-  trash: { id: string; name: string; purgeAt: string }[];
+export type OfflineSnapshot = Omit<OfflineSnapshotWire, 'portfolios'> & {
   portfolios: OfflinePortfolio[];
 };
 

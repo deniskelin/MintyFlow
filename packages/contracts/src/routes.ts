@@ -1,8 +1,25 @@
 import { debtInputSchema, debtReviewSchema, debtApplySchema } from './debt-strategies.js';
 import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
-import { loanPlanSchema, loanProposalSchema, loanImpactSchema, loanApplySchema } from './loan-plan.js';
+import {
+  loanPlanSchema,
+  loanProposalSchema,
+  loanImpactSchema,
+  loanApplySchema,
+  loanRowSchema,
+} from './loan-plan.js';
 import { z } from 'zod';
 import {
+  accountBaseSchema,
+  creditModeSchema,
+  dateSchema,
+  idSchema,
+  isoDateTimeSchema,
+  moneySchema,
+  operationKindSchema,
+  transferKindSchema,
+} from './primitives.js';
+import {
+  creditPolicySchema,
   introInputSchema,
   acceptInputSchema,
   accountBalanceQuerySchema,
@@ -32,6 +49,7 @@ import {
   portfolioPresentSchema,
   portfolioSettingsInputSchema,
   portfolioSpendingResponseSchema,
+  productTermsSchema,
   projectionDaySchema,
   reconcileInputSchema,
   refundInputSchema,
@@ -42,6 +60,7 @@ import {
   seriesPreviewInputSchema,
   spendingQuerySchema,
   spendingResponseSchema,
+  statementSchema,
   transferConfirmInputSchema,
   transferInputSchema,
   typeInputSchema,
@@ -149,6 +168,131 @@ import {
   auditPageSchema,
   auditQuerySchema,
 } from './admin.js';
+
+const offlineRuleSchema = z.object({
+  since: dateSchema,
+  free: z.boolean().nullable(),
+  savings: z.boolean().nullable(),
+  net: z.boolean().nullable(),
+  creditMode: creditModeSchema.optional(),
+});
+
+const offlineAccountSchema = z.object({
+  id: idSchema,
+  typeId: idSchema,
+  name: z.string(),
+  currency: z.string(),
+  opening: dateSchema,
+  balance: moneySchema,
+  limit: moneySchema,
+  overdueIncome: z.boolean(),
+  overdueExpense: z.boolean(),
+  forbidNegative: z.boolean(),
+  archivedOn: dateSchema.nullable(),
+  rules: z.array(offlineRuleSchema),
+  productTerms: productTermsSchema.nullish(),
+  credit: creditPolicySchema.nullable(),
+  creditRevision: z.number(),
+  statements: z.array(statementSchema),
+  createdAt: isoDateTimeSchema,
+});
+
+const offlineTypeSchema = z.object({
+  id: idSchema,
+  name: z.string().nullable(),
+  base: accountBaseSchema,
+  color: z.string().nullable(),
+  icon: z.string().nullable(),
+  rules: z.array(offlineRuleSchema),
+  accounts: z.array(offlineAccountSchema),
+});
+
+const offlineOperationSchema = z.object({
+  id: idSchema,
+  portfolioId: idSchema,
+  authorId: idSchema.nullable(),
+  kind: operationKindSchema,
+  group: idSchema.nullable(),
+  transfer: transferKindSchema.nullable(),
+  loanPenalty: z.string().nullable(),
+  detached: z.boolean(),
+  cancelled: z.boolean(),
+  sourceId: idSchema.nullable(),
+  name: z.string(),
+  comment: z.string(),
+  categoryId: idSchema.nullable(),
+  accountId: idSchema.nullable(),
+  planned: dateSchema,
+  due: dateSchema,
+  amount: moneySchema,
+  position: moneySchema,
+  revision: z.number(),
+  closed: z.boolean(),
+  tags: z.array(z.string()),
+  initialPlan: z.unknown().nullable(),
+  creditKey: z.string().nullable(),
+  creditTransfer: z.boolean(),
+  seriesId: idSchema.nullable(),
+  slot: z.string().nullable(),
+  scheduled: dateSchema.nullable(),
+  manualDate: z.boolean(),
+  provisional: z.boolean(),
+  exception: z.boolean(),
+  suspended: z.boolean(),
+  payments: z.array(
+    z.object({
+      id: idSchema,
+      operationId: idSchema,
+      accountId: idSchema,
+      authorId: idSchema.nullable(),
+      date: dateSchema,
+      amount: moneySchema,
+      batch: idSchema.nullable(),
+      createdAt: isoDateTimeSchema,
+    }),
+  ),
+  splits: z.array(
+    z.object({
+      operationId: idSchema,
+      categoryId: idSchema,
+      amount: moneySchema,
+    }),
+  ),
+});
+
+const offlineLoanPlanSchema = z.object({
+  revision: loanPlanSchema.shape.revision,
+  sourceId: loanPlanSchema.shape.sourceId,
+  terms: loanPlanSchema.shape.terms,
+  rows: loanRowSchema.extend({ group: idSchema, prepaymentSource: idSchema.optional() }).array(),
+});
+
+export const offlinePortfolioSchema = portfolioPresentSchema
+  .omit({
+    types: true,
+    accounts: true,
+    rows: true,
+    totals: true,
+    cancelledTransfers: true,
+  })
+  .extend({
+    types: z.array(offlineTypeSchema),
+    operations: z.array(offlineOperationSchema),
+    loanPlans: z.record(idSchema, offlineLoanPlanSchema).optional(),
+  });
+export type OfflinePortfolio = z.infer<typeof offlinePortfolioSchema>;
+
+export const offlineSnapshotSchema = z.object({
+  userId: idSchema,
+  version: z.string(),
+  today: dateSchema,
+  onboarded: z.boolean(),
+  allSelected: z.boolean(),
+  selection: z.array(idSchema),
+  trash: z.array(z.object({ id: idSchema, name: z.string(), purgeAt: isoDateTimeSchema })),
+  portfolios: z.array(offlinePortfolioSchema),
+});
+export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;
 
 export type ApiContract = {
   method: 'GET' | 'POST';

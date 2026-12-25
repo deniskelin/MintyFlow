@@ -5,6 +5,7 @@ import { offlineToday } from './offline/shared';
 import type {
   OfflineCommandContext,
   OfflineCommandRequest,
+  OfflinePortfolio,
   OfflineSnapshot,
   ParsedOfflineCommand,
 } from './offline/types';
@@ -315,6 +316,35 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
   }
 }
 
+function balanceRows(rows: ReturnType<typeof balanceView>['rows']): Portfolio['rows'] {
+  // ReadRow deliberately widens operation kinds and transfer to strings for tolerant parsing.
+  return rows as Portfolio['rows'];
+}
+
+function balanceAccounts(accounts: ReturnType<typeof balanceView>['accounts']): Portfolio['accounts'] {
+  // BalanceView omits the account base that it spreads from the enclosing type at runtime.
+  return accounts as Portfolio['accounts'];
+}
+
+function offlinePortfolio(portfolio: OfflinePortfolio, date: string, today: string): Portfolio {
+  const { types, operations, loanPlans, ...meta } = portfolio;
+  const view = balanceView(types, date, operations, today);
+  return {
+    ...meta,
+    ...view,
+    accounts: balanceAccounts(view.accounts),
+    rows: balanceRows(view.rows),
+    loanRules: Object.fromEntries(
+      Object.entries(loanPlans ?? {}).map(([id, { terms }]) => [
+        id,
+        'annual' in terms
+          ? { priority: terms.priority, flatPenalty: terms.flatPenalty, dailyPenalty: terms.dailyPenalty }
+          : {},
+      ]),
+    ),
+  };
+}
+
 export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today: string): WorkspaceData {
   const active = snapshot.portfolios.filter(
     (portfolio) => !portfolio.archived && snapshot.selection.includes(portfolio.id),
@@ -325,30 +355,13 @@ export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today:
     active.flatMap((portfolio) => portfolio.operations),
     today,
   );
-  const portfolios = snapshot.portfolios.map((portfolio) => {
-    const view = balanceView(portfolio.types, date, portfolio.operations, today);
-    const meta: Record<string, unknown> = { ...portfolio };
-    delete meta.types;
-    delete meta.operations;
-    delete meta.loanPlans;
-    meta.loanRules = Object.fromEntries(
-      Object.entries(portfolio.loanPlans ?? {}).map(([id, { terms }]) => [
-        id,
-        'annual' in terms
-          ? { priority: terms.priority, flatPenalty: terms.flatPenalty, dailyPenalty: terms.dailyPenalty }
-          : {},
-      ]),
-    );
-    return { ...meta, ...view } as unknown as Portfolio;
-  });
-  const data = {
+  return {
     onboarded: snapshot.onboarded,
-    portfolios,
+    portfolios: snapshot.portfolios.map((portfolio) => offlinePortfolio(portfolio, date, today)),
     selection: snapshot.selection,
     allSelected: snapshot.allSelected,
     summary: combined.totals,
-    rows: combined.rows,
+    rows: balanceRows(combined.rows),
     trash: snapshot.trash,
-  } as unknown as WorkspaceData;
-  return data;
+  };
 }

@@ -15,6 +15,33 @@ export function projectionTests(cookie: () => string) {
     expect(projection).toEqual(workspace.portfolios.find((item) => item.id === created.id));
   });
 
+  test('projection slice matches workspace portfolio with accounts', async () => {
+    const c = cookie();
+    const created = await json(await api(c, '', { name: 'Проекция со счётом' }), portfolioPresentSchema);
+    const typeId = created.types.find((type) => type.base === 'DEBIT')!.id;
+    const accountResponse = await api(c, '/' + created.id + '/accounts', {
+      name: 'Основной',
+      typeId,
+      opening: '2026-12-01',
+      balance: '150000',
+      limit: '0',
+    });
+    expect(accountResponse.status).toBe(204);
+    const projection = await json(
+      await api(c, '/' + created.id + '/projection?date=2026-12-12&today=2026-12-12'),
+      portfolioPresentSchema,
+    );
+    const workspace = await json(await api(c, '?date=2026-12-12&today=2026-12-12'), workspaceDataSchema);
+    expect(projection).toEqual(workspace.portfolios.find((item) => item.id === created.id));
+    expect(projection.accounts).toMatchObject([{ name: 'Основной', balance: '150000', base: 'DEBIT' }]);
+    const other = await json(await api(c, '', { name: 'Без счетов' }), portfolioPresentSchema);
+    const otherProjection = await json(
+      await api(c, '/' + other.id + '/projection?date=2026-12-12&today=2026-12-12'),
+      portfolioPresentSchema,
+    );
+    expect(otherProjection.accounts).toEqual([]);
+  });
+
   test('account balance slice matches workspace and is scoped to the portfolio', async () => {
     const c = cookie();
     const created = await json(await api(c, '', { name: 'Остаток счёта' }), portfolioPresentSchema);

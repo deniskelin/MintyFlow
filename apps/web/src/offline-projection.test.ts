@@ -1,4 +1,4 @@
-import type { WorkspaceData } from '@mintyflow/contracts';
+import { workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
 import { describe, expect, test } from 'vitest';
 import {
   offlineCommandPath,
@@ -30,6 +30,7 @@ const transferGroup = '50000000-0000-4000-8000-000000000001';
 const transferOutId = '40000000-0000-4000-8000-000000000004';
 const transferInId = '40000000-0000-4000-8000-000000000005';
 const generatedId = '60000000-0000-4000-8000-000000000001';
+const categoryId = '70000000-0000-4000-8000-000000000001';
 
 type RawAccount = {
   id: string;
@@ -151,9 +152,10 @@ function makeSnapshot(): OfflineSnapshot {
         calendar: { loaded: true, offer: false, changes: [] },
         series: [],
         templates: [],
-        categories: [{ id: 'cat-1', name: 'Еда', archived: false }],
+        categories: [{ id: categoryId, name: 'Еда', archived: false }],
         cancelledTransfers: 0,
         envelopes: [],
+        credits: [],
         types: [debitType, loanType],
         operations: [
           operation({
@@ -405,6 +407,49 @@ describe('offline projection reads', () => {
 
   test.each(cases)('$name read path', ({ request }) => {
     expect(offlineReadPath(request)).toMatch(/^[/?]/);
+  });
+
+  test('offline workspace materialises the canonical portfolio shape and keeps read parity', () => {
+    const source = snapshot();
+    const data = offlineRead(source, {
+      kind: 'workspace',
+      date: '2026-12-12',
+      today: '2026-12-12',
+    }) as WorkspaceData;
+    const wire = JSON.parse(JSON.stringify(data)) as unknown;
+    expect(workspaceDataSchema.parse(wire)).toMatchObject({
+      onboarded: true,
+      selection: [portfolioId],
+      allSelected: true,
+    });
+    const portfolio = data.portfolios.find((item) => item.id === portfolioId)!;
+    const offline = source.portfolios.find((item) => item.id === portfolioId)!;
+    expect(portfolio).toMatchObject({
+      id: offline.id,
+      name: offline.name,
+      color: offline.color,
+      minimum: offline.minimum,
+      archived: offline.archived,
+      calendar: offline.calendar,
+      series: offline.series,
+      templates: offline.templates,
+      categories: offline.categories,
+      envelopes: offline.envelopes,
+      credits: offline.credits,
+      role: offline.role,
+    });
+    expect(portfolio.loanRules).toEqual({ [loanAccountId]: {} });
+    expect(portfolio).not.toHaveProperty('operations');
+    expect(portfolio).not.toHaveProperty('loanPlans');
+    const projection = offlineRead(source, {
+      kind: 'projection',
+      portfolioId,
+      date: '2026-12-12',
+      today: '2026-12-12',
+    });
+    expect(projection).toEqual(portfolio);
+    const second = data.portfolios.find((item) => item.id === otherPortfolioId)!;
+    expect(second.loanRules).toEqual({});
   });
 
   test('read validation rejects invalid dates, foreign portfolios and archived accounts', () => {

@@ -74,8 +74,35 @@ export function measure() {
     }
     spacingException[status]++;
   }
+  const tightGaps = [];
+  const gapContainers = ['.home', '.detail', '.reports', '.workspace-main', '.settings-nav'];
+  for (const selector of gapContainers) {
+    for (const parent of [...scope.querySelectorAll(selector)].filter(visible)) {
+      const children = [...parent.children]
+        .filter((el) => !el.matches('.home-tools, .visually-hidden') && visible(el))
+        .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+        .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+      for (let index = 0; index + 1 < children.length; index += 1) {
+        const first = children[index];
+        const second = children[index + 1];
+        if (second.rect.top < first.rect.bottom - 0.5) continue;
+        const overlap =
+          Math.min(first.rect.right, second.rect.right) - Math.max(first.rect.left, second.rect.left);
+        if (overlap <= 0) continue;
+        const gap = second.rect.top - first.rect.bottom;
+        if (gap < 3)
+          tightGaps.push({
+            container: selector,
+            gap: Math.round(gap * 10) / 10,
+            first: String(first.el.className || first.el.tagName).slice(0, 40),
+            second: String(second.el.className || second.el.tagName).slice(0, 40),
+          });
+      }
+    }
+  }
   return {
     spacingException,
+    tightGaps,
     viewport: innerWidth + 'x' + innerHeight,
     height: root.scrollHeight,
     overflowX: Math.max(0, root.scrollWidth - root.clientWidth),

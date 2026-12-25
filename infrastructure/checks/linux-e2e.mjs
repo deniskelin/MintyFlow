@@ -14,19 +14,30 @@ const files = [
 ];
 const prefix = ['compose', '-p', project, ...files.flatMap((f) => ['-f', f])];
 function compose(...args) {
-  execFileSync('docker', [...prefix, ...args], {
-    env,
-    stdio: 'inherit',
-  });
+  execFileSync('docker', [...prefix, ...args], { env, stdio: 'inherit' });
+}
+function quietCompose(...args) {
+  try {
+    return execFileSync('docker', [...prefix, ...args], {
+      encoding: 'utf8',
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 10 * 1024 * 1024,
+    });
+  } catch (error) {
+    if (error.stdout) process.stderr.write(error.stdout);
+    if (error.stderr) process.stderr.write(error.stderr);
+    throw error;
+  }
 }
 
 try {
   if (await build(prefix, ['api', 'web', 'migrate', 'browser'], env)) throw new Error('Сборка E2E не удалась.');
-  compose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
+  quietCompose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
   compose('run', '--rm', '--no-deps', '-T', 'browser', '--reporter=list', ...process.argv.slice(2));
 } catch (error) {
   process.exitCode = error.status || 1;
   console.error(error.message);
 } finally {
-  compose('down', '--volumes', '--rmi', 'local');
+  quietCompose('down', '--volumes', '--rmi', 'local');
 }

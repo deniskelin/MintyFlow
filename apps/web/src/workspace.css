@@ -544,6 +544,7 @@ aside button[aria-pressed='true'] {
 }
 
 /* Оболочка 0C: панель навигации слева, заголовок и основная сетка. */
+/* При изменении ширины панели проверьте @container admin-panel и journal-table. */
 .workspace {
   --shell-sidebar: var(--sidebar);
   --shell-padding: clamp(16px, 2vw, 32px);

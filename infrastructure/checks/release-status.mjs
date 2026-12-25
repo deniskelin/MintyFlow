@@ -26,6 +26,13 @@ export function localVersion() {
   }
 }
 
+function primaryWorktree() {
+  const line = git('worktree', 'list', '--porcelain')
+    .split(/\r?\n/)
+    .find((item) => item.startsWith('worktree '));
+  return line ? line.slice('worktree '.length).trim() : '';
+}
+
 export function collectReleaseStatus() {
   const release = latestRelease();
   const drafts = releaseDrafts();
@@ -50,6 +57,8 @@ export function collectReleaseStatus() {
       head: git('rev-parse', '--short', 'HEAD'),
       describe: git('describe', '--tags', '--always', '--dirty'),
       version: localVersion(),
+      branch: git('branch', '--show-current'),
+      mainPath: primaryWorktree(),
       remaining: git('log', '--oneline', '--max-count=5'),
     },
   };
@@ -88,9 +97,18 @@ export function renderReleaseStatus(status) {
   if (status.release?.tag_name && status.local.version) {
     const latest = status.release.tag_name.replace(/^v/, '');
     if (latest !== status.local.version) {
-      lines.push(
-        `Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}; обновите рабочую копию: git pull --ff-only origin main`,
-      );
+      const { branch, mainPath } = status.local;
+      if (branch && branch !== 'main') {
+        const primary = mainPath ? ` ${mainPath}` : '';
+        const explicit = mainPath ? ` (git -C "${mainPath}" pull --ff-only origin main)` : '';
+        lines.push(
+          `Внимание: локальная версия ${status.local.version} относится к отдельной worktree (${branch}) и отличается от релиза ${latest}; после слияния ветки это ожидаемо — обновите основную копию${primary}: git pull --ff-only origin main${explicit}`,
+        );
+      } else {
+        lines.push(
+          `Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}; обновите рабочую копию: git pull --ff-only origin main`,
+        );
+      }
     }
   }
   const production = status.productionRuns[0];

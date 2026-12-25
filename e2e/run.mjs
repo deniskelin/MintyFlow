@@ -14,11 +14,20 @@ const stack = [
   'infrastructure/compose/compose.e2e.yaml',
 ];
 const env = { ...process.env, MINTYFLOW_E2E_PORT: E2E_PORT, MINTYFLOW_E2E_ORIGIN: BASE_URL };
-const compose = (...args) =>
-  execFileSync('docker', [...stack, ...args], {
-    stdio: 'inherit',
-    env,
-  });
+const compose = (...args) => {
+  try {
+    return execFileSync('docker', [...stack, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env,
+      maxBuffer: 10 * 1024 * 1024,
+    });
+  } catch (error) {
+    if (error.stdout) process.stderr.write(error.stdout);
+    if (error.stderr) process.stderr.write(error.stderr);
+    throw error;
+  }
+};
 export default async function setup() {
   rmSync(ADMIN_STATE, { force: true });
   if (E2E_EXTERNAL) {

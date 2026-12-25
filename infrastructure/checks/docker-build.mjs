@@ -1,9 +1,47 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(import.meta.dirname, '../..');
+export const buildLogPath = resolve(root, '.local', 'docker-build.log');
+
+function logLabel(path) {
+  return relative(root, path).replaceAll('\\', '/');
+}
+
+export function captureBuildLog({
+  logFile = buildLogPath,
+  header = '',
+  verbose = process.env.MINTYFLOW_BUILD_VERBOSE === '1',
+  stdout = process.stdout,
+  stderr = process.stderr,
+} = {}) {
+  mkdirSync(dirname(logFile), { recursive: true });
+  writeFileSync(logFile, header);
+  let tail = '';
+  return {
+    get tail() {
+      return tail;
+    },
+    write(stream, data) {
+      appendFileSync(logFile, data);
+      tail = (tail + data).slice(-16384);
+      if (verbose) (stream === 'stderr' ? stderr : stdout).write(data);
+    },
+    flush(status) {
+      if (status === 0) return;
+      const label = logLabel(logFile);
+      if (verbose) {
+        stderr.write(`Сборка Docker не удалась (статус ${status ?? 'signal'}); полный журнал: ${label}\n`);
+      } else {
+        stderr.write(`Сборка Docker не удалась (статус ${status ?? 'signal'}); хвост журнала ${label}:\n${tail}`);
+        if (tail && !tail.endsWith('\n')) stderr.write('\n');
+      }
+    },
+  };
+}
 
 export function networkSummary(args) {
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'NPM_REGISTRY', 'PRISMA_ENGINES_MIRROR']) {
@@ -42,16 +80,19 @@ export function inspectBuild(compose = ['compose'], env = process.env) {
 
 function attempt(args, env) {
   return new Promise((resolve, reject) => {
+    const capture = captureBuildLog({
+      header: '$ docker ' + args.join(' ') + '\n',
+      verbose: env.MINTYFLOW_BUILD_VERBOSE === '1',
+    });
     const child = spawn('docker', args, { cwd: root, env, stdio: ['inherit', 'pipe', 'pipe'] });
-    let tail = '';
     for (const stream of ['stdout', 'stderr']) {
-      child[stream].setEncoding('utf8').on('data', (data) => {
-        process[stream].write(data);
-        tail = (tail + data).slice(-16384);
-      });
+      child[stream].setEncoding('utf8').on('data', (data) => capture.write(stream, data));
     }
     child.on('error', reject);
-    child.on('close', (status) => resolve({ status, tail }));
+    child.on('close', (status) => {
+      capture.flush(status);
+      resolve({ status, tail: capture.tail });
+    });
   });
 }
 
@@ -76,9 +117,11 @@ export async function retryBuild(run, wait = sleep) {
   }
 }
 
-export function build(compose, services = [], env = process.env) {
+export async function build(compose, services = [], env = process.env) {
   console.log(inspectBuild(compose, env));
-  return retryBuild(() => attempt([...compose, 'build', ...services], env));
+  const status = await retryBuild(() => attempt([...compose, 'build', ...services], env));
+  console.log(`Docker build ${status === 0 ? 'завершён' : 'не выполнен'}; журнал: ${logLabel(buildLogPath)}`);
+  return status;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

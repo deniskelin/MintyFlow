@@ -12,6 +12,8 @@ import {
   type OutboxCommand,
   type ParsedOfflineCommand,
 } from './offline-projection';
+import { applyCommandEdit, commandStillPermitted, labelForAction } from './offline/engine';
+import { loanPlanRu } from './loan-plan-ru';
 import { ru } from './ru';
 
 const portfolioId = '10000000-0000-4000-8000-000000000001';
@@ -652,5 +654,211 @@ describe('offline command parsing and optimistic projection', () => {
         { kind: 'operation.cancel', portfolioId, operationId: operationId, input: {} },
       ),
     ).toThrow(ru.offlineQueueInvalid);
+  });
+
+  test('each command builds its own label and shares the loan payment override', () => {
+    const create = labelForAction('create', {
+      kind: 'INCOME',
+      name: ' Зарплата ',
+      amount: '500000',
+      date: '2026-12-10',
+    });
+    expect(create).toContain('Доход');
+    expect(create).toContain('«Зарплата»');
+    expect(create).toContain('10.12.2026');
+    expect(create).toContain('₽');
+
+    const expense = labelForAction('create', {
+      kind: 'EXPENSE',
+      amount: '5000',
+      date: '2026-12-12',
+    });
+    expect(expense).not.toContain('«');
+    expect(expense).toContain('Расход');
+
+    const confirm = labelForAction('confirm', { amount: '4000', date: '2026-12-12' }, 'Подписка');
+    expect(confirm).toContain('Подтверждение операции');
+    expect(confirm).toContain('Подписка');
+    expect(confirm).toContain('12.12.2026');
+
+    expect(labelForAction('cancel', {}, 'Подписка')).toBe('Отмена плана операции · Подписка');
+
+    const refund = labelForAction('refund', { amount: '2000', date: '2026-12-13' }, 'Продукты');
+    expect(refund).toContain('Возврат');
+    expect(refund).toContain('Продукты');
+    expect(refund).toContain('13.12.2026');
+
+    const transfer = labelForAction('transfer-create', {
+      amount: '5000',
+      date: '2026-12-12',
+    });
+    expect(transfer).toContain('Перевод');
+    expect(transfer).toContain('12.12.2026');
+
+    const transferConfirm = labelForAction('transfer-confirm', {
+      amount: '7000',
+      date: '2026-12-12',
+    });
+    expect(transferConfirm).toContain('Подтверждение перевода');
+    expect(transferConfirm).not.toContain('операции');
+
+    const loanCreate = labelForAction('transfer-create', {
+      amount: '10000',
+      date: '2026-12-12',
+      transfer: 'LOAN_PAYMENT',
+    });
+    expect(loanCreate).toContain(ru.transferTypes.LOAN_PAYMENT);
+    expect(loanCreate).not.toContain('Перевод ·');
+
+    const loanConfirm = labelForAction('transfer-confirm', {
+      amount: '10000',
+      date: '2026-12-12',
+      loanRevision: 2,
+    });
+    expect(loanConfirm).toContain(ru.transferTypes.LOAN_PAYMENT);
+    expect(loanConfirm).toContain(loanPlanRu.version + 2);
+    expect(loanConfirm).not.toContain('Подтверждение перевода');
+  });
+
+  test('operation dependencies chain onto locally created operations', () => {
+    const base = snapshot();
+    const createParsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'operation.create',
+        portfolioId,
+        input: {
+          date: '2026-12-12',
+          amount: '5000',
+          kind: 'EXPENSE',
+          name: 'Кофе',
+          accountId: expenseAccountId,
+        },
+      },
+    );
+    const createCommand = command(createParsed, 'cmd-create');
+    const projected = projectOfflineSnapshot(base, [createCommand]);
+
+    const confirm = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => generatedId },
+      {
+        kind: 'operation.confirm',
+        portfolioId,
+        operationId: generatedId,
+        input: { date: '2026-12-12', amount: '5000', accountId: expenseAccountId },
+      },
+    );
+    expect(confirm.dependsOn).toEqual(['cmd-create']);
+    expect(confirm.body.baseRevisions).toBeUndefined();
+
+    const cancel = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => generatedId },
+      { kind: 'operation.cancel', portfolioId, operationId: generatedId, input: {} },
+    );
+    expect(cancel.dependsOn).toEqual(['cmd-create']);
+    expect(cancel.body.baseRevisions).toBeUndefined();
+
+    const refundId = '60000000-0000-4000-8000-000000000002';
+    const refund = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => refundId },
+      {
+        kind: 'operation.refund',
+        portfolioId,
+        operationId: generatedId,
+        input: { date: '2026-12-13', amount: '1000' },
+      },
+    );
+    expect(refund.dependsOn).toEqual(['cmd-create']);
+    expect(refund.body.baseRevisions).toBeUndefined();
+  });
+
+  test('transfer confirmation depends on a locally created transfer', () => {
+    const base = snapshot();
+    const createParsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'transfer.create',
+        input: {
+          from: expenseAccountId,
+          to: incomeAccountId,
+          date: '2026-12-12',
+          amount: '5000',
+        },
+      },
+    );
+    const createCommand = command(createParsed, 'cmd-transfer');
+    const projected = projectOfflineSnapshot(base, [createCommand]);
+    const confirm = parseOfflineCommand(
+      { snapshot: projected, base, outbox: [createCommand], newId: () => generatedId },
+      {
+        kind: 'transfer.confirm',
+        groupId: generatedId,
+        input: { date: '2026-12-12', amount: '5000' },
+      },
+    );
+    expect(confirm.dependsOn).toEqual(['cmd-transfer']);
+    expect(confirm.body.baseRevisions).toBeUndefined();
+    expect(confirm.targetIds).toEqual(['cmd-transfer-0', 'cmd-transfer-1']);
+  });
+
+  test('queue edits keep command-specific fields', () => {
+    const created = applyCommandEdit(
+      'create',
+      { date: '2026-12-12', amount: '5000', kind: 'EXPENSE', name: 'Кофе', comment: 'Утро' },
+      { amount: '6000', name: 'Чай', comment: 'Вечер', date: '2026-12-13' },
+    );
+    expect(created).toEqual({
+      date: '2026-12-13',
+      amount: '6000',
+      kind: 'EXPENSE',
+      name: 'Чай',
+      comment: 'Вечер',
+    });
+    const confirm = applyCommandEdit(
+      'confirm',
+      { date: '2026-12-12', amount: '5000', name: 'Кофе', comment: 'Утро' },
+      { amount: '6000', name: 'Чай', comment: 'Вечер', date: '2026-12-13' },
+    );
+    expect(confirm).toEqual({
+      date: '2026-12-13',
+      amount: '6000',
+      name: 'Кофе',
+      comment: 'Утро',
+    });
+  });
+
+  test('loan payment transfers require the destination portfolio to stay available', () => {
+    const base = snapshot();
+    const parsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'transfer.create',
+        input: {
+          from: expenseAccountId,
+          to: incomeAccountId,
+          date: '2026-12-12',
+          amount: '5000',
+          transfer: 'LOAN_PAYMENT',
+        },
+      },
+    );
+    const loanTransfer = command(parsed, 'cmd-loan-transfer');
+    expect(commandStillPermitted(loanTransfer, base, new Set([portfolioId]))).toBe(true);
+    expect(commandStillPermitted(loanTransfer, base, new Set([otherPortfolioId]))).toBe(false);
+
+    const plainParsed = parseOfflineCommand(
+      { snapshot: base, base, outbox: [], newId: () => generatedId },
+      {
+        kind: 'transfer.create',
+        input: {
+          from: expenseAccountId,
+          to: incomeAccountId,
+          date: '2026-12-12',
+          amount: '5000',
+        },
+      },
+    );
+    const plainTransfer = command(plainParsed, 'cmd-plain-transfer');
+    expect(commandStillPermitted(plainTransfer, base, new Set([otherPortfolioId]))).toBe(true);
   });
 });

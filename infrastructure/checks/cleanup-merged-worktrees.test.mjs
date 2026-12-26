@@ -80,3 +80,16 @@ test('cleanup-merged-worktrees пропускает грязные worktree и �
   assert.match(foreign.skipped.join('\n'), /нет подтверждённого merged PR/);
   assert.throws(() => cleanupMergedWorktrees(root, ['--bogus'], gh({})), /Использование/);
 });
+
+test('bulk cleanup skips ignored files', (t) => {
+  const { root, path, branch, head } = fixture(t);
+  writeFileSync(join(path, '.worktrees'), 'ignored');
+  writeFileSync(join(root, '.git', 'info', 'exclude'), '/.worktrees\n');
+  const result = cleanupMergedWorktrees(
+    root,
+    ['--apply'],
+    gh({ number: 7, baseRefName: 'main', headRefName: branch, headRefOid: head, mergedAt: '2026-01-01' }),
+  );
+  assert.match(result.skipped.join(' '), /игнорируемые/);
+  assert.ok(existsSync(path));
+});

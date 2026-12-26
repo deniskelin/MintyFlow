@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { dirname, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adrNumberingIssues } from './adr.mjs';
@@ -71,6 +71,20 @@ function checkCommands(line, { tasks, scripts }, fail) {
   }
 }
 
+export function exactPath(root, path) {
+  let current = root;
+  for (const part of path.split('/').filter(Boolean)) {
+    if (
+      part === '..' ||
+      !lstatSync(current, { throwIfNoEntry: false })?.isDirectory() ||
+      !readdirSync(current).includes(part)
+    )
+      return false;
+    current = resolve(current, part);
+  }
+  return existsSync(current);
+}
+
 export function validateDocs(files, env) {
   const issues = validateDocsPolicy(files);
   const anchors = new Map(files.map(({ file, source }) => [file, headings(source)]));
@@ -132,7 +146,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const mise = readFileSync(resolve(root, 'mise.toml'), 'utf8');
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
   const issues = validateDocs(files, {
-    exists: (path) => existsSync(resolve(root, path)),
+    exists: (path) => exactPath(root, path),
     tasks: new Set([...mise.matchAll(/^\[tasks\.([\w:-]+)\]/gm)].map((match) => match[1])),
     scripts: new Set(Object.keys(pkg.scripts)),
   });

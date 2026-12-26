@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, realpathSync, renameSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { git, records, repository, verifyManaged } from './managed-worktree.mjs';
+import { git, records, repository, verifyExternal, verifyManaged } from './managed-worktree.mjs';
+import { registerRetained } from './retained-cleanup.mjs';
 import { worktreePlan } from './worktree.mjs';
 
-const outputs = new Set(['test-results', 'playwright-report', 'apps/api/src/generated']);
+const outputs = new Set(['.local/checks', 'test-results', 'playwright-report', 'apps/api/src/generated']);
 for (const project of ['', 'apps/web/', 'apps/api/', 'packages/core/', 'packages/contracts/']) {
   for (const dir of ['node_modules', 'dist', 'coverage', '.turbo']) outputs.add(project + dir);
 }
@@ -32,10 +33,13 @@ function inventory(path) {
       if (name === '.git') continue;
       const stat = lstatSync(join(path, name));
       if (stat.isFile() && tracked.has(name)) continue;
-      if (stat.isDirectory() && outputs.has(name) && !parents.has(name)) {
+      if (name === '.local/ci-watch.log' && stat.isFile()) {
+        git(path, 'check-ignore', '-q', '--', name);
+        keep.push(name);
+      } else if (stat.isDirectory() && outputs.has(name) && !parents.has(name)) {
         git(path, 'check-ignore', '-q', '--', name + '/');
         keep.push(name);
-      } else if (stat.isDirectory() && parents.has(name)) visit(name + '/');
+      } else if (stat.isDirectory() && (parents.has(name) || name === '.local')) visit(name + '/');
       else throw new Error(`Неизвестный файл или ссылка: ${name}`);
     }
   }
@@ -60,7 +64,8 @@ function inspect(root, target, sha) {
   for (const cwd of [process.cwd(), process.env.MISE_ORIGINAL_CWD, process.env.INIT_CWD].filter(Boolean)) {
     if (inside(path, realpathSync.native(cwd))) throw new Error('Текущая worktree');
   }
-  verifyManaged(root, target);
+  if (target.external) verifyExternal(root, target);
+  else verifyManaged(root, target);
   const keep = inventory(path);
   if (
     git(path, 'symbolic-ref', 'HEAD') !== ref ||
@@ -98,9 +103,18 @@ function github(...args) {
 }
 
 export function cleanup(root, args, gh = github, mutate = git) {
-  const [number, mode = '--dry-run', ...extra] = args;
-  if (!/^[1-9]\d*$/.test(number) || extra.length || !['--dry-run', '--apply', '--merge'].includes(mode)) {
-    throw new Error('worktree-cleanup <номер PR> [--dry-run|--apply|--merge]');
+  const [number, ...options] = args;
+  const external = options[0] === '--external';
+  if (external) options.shift();
+  const path = external ? options.shift() : null;
+  const [mode = '--dry-run', ...extra] = options;
+  if (
+    (external && (!path || !isAbsolute(path) || mode === '--merge')) ||
+    !/^[1-9]\d*$/.test(number) ||
+    extra.length ||
+    !['--dry-run', '--apply', '--merge'].includes(mode)
+  ) {
+    throw new Error('worktree-cleanup <номер PR> [--external <абсолютный путь>] [--dry-run|--apply|--merge]');
   }
   const repo = repository(root);
   function read() {
@@ -117,6 +131,10 @@ export function cleanup(root, args, gh = github, mutate = git) {
   }
   let pr = read();
   const target = worktreePlan(pr.head.ref, root);
+  if (external) {
+    target.path = resolve(path);
+    target.external = true;
+  }
   const sha = pr.head.sha;
   if (mode === '--merge') {
     if (pr.state !== 'open' || pr.merged !== false) throw new Error('Ожидался открытый PR');
@@ -142,6 +160,7 @@ export function cleanup(root, args, gh = github, mutate = git) {
     const dest = mkdtempSync(join(dirname(target.path), '.retained-'));
     console.log('Каталоги сохраняются в', dest);
     for (const name of keep) renameSync(join(target.path, name), join(dest, name.replaceAll('/', '__')));
+    registerRetained(root, dest, { number, sha, repo, outputs: keep.map((name) => name.replaceAll('/', '__')) });
     if (inspect(root, target, sha).length) throw new Error('Новые файлы во время очистки');
   }
   mutate(root, 'worktree', 'remove', '--', target.path);

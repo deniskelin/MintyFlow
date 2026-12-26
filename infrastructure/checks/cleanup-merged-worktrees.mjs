@@ -66,6 +66,10 @@ export function cleanupMergedWorktrees(root, args = [], gh = ghCli, run = git) {
       skipped.push(`${worktree.path} (${branch}): есть незакоммиченные или неотслеживаемые файлы`);
       continue;
     }
+    if (run(worktree.path, 'status', '--porcelain', '--ignored=matching', '--untracked-files=normal')) {
+      skipped.push(worktree.path + ': есть игнорируемые файлы, используйте адресную worktree-cleanup');
+      continue;
+    }
     let prs;
     try {
       prs = parseGh(

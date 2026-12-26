@@ -65,8 +65,18 @@ run = "node infrastructure/checks/check-fast.mjs"
 description = "Создать worktree и ветку от актуального origin/main"
 run = "node infrastructure/checks/worktree.mjs"
 
+[tasks.agent-doctor]
+description = "Диагностика инструментов, скиллов и инструкций агента"
+tools = { node = "24" }
+run = "node infrastructure/checks/agent-doctor.mjs"
+
+[tasks.retained-cleanup]
+description = "Размер сохранённых каталогов и адресная очистка после проверки"
+tools = { node = "24" }
+run = "node infrastructure/checks/retained-cleanup.mjs"
+
 [tasks.worktree-cleanup]
-description = "Проверить управляемую worktree по номеру PR (--apply или --merge для выполнения)"
+description = "Проверить worktree (для внешней добавьте --external <путь>) по номеру PR (--apply или --merge для выполнения)"
 tools = { node = "24" }
 run = "node infrastructure/checks/worktree-cleanup.mjs"
 

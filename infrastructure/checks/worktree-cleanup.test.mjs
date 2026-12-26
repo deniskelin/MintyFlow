@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { retainedCleanup } from './retained-cleanup.mjs';
 import { cleanup } from './worktree-cleanup.mjs';
 import { git, records, registerManaged } from './managed-worktree.mjs';
 import { worktreePlan } from './worktree.mjs';
@@ -26,7 +27,7 @@ function fixture(t, managed = true) {
   run('config', 'user.email', 'test@example.invalid');
   run('config', 'commit.gpgsign', 'false');
   run('remote', 'add', 'origin', 'git@github.com:example/demo.git');
-  writeFileSync(join(root, '.gitignore'), '.worktrees/\n.env\nnode_modules/\n');
+  writeFileSync(join(root, '.gitignore'), '.worktrees/\n.env\nnode_modules/\n.local/\n');
   run('add', '.gitignore');
   run('commit', '-m', 'base');
   const target = worktreePlan('codex/demo', root);
@@ -76,6 +77,15 @@ test('dry-run preserves HEAD, squash cleanup retains pnpm junction and external 
   assert.match(retained, /^\.retained-/);
   assert.equal(readFileSync(join(root, '.worktrees', retained, 'node_modules', 'unknown'), 'utf8'), 'safe');
   assert.equal(run('rev-parse', 'HEAD'), pr.merge_commit_sha);
+  const [item] = retainedCleanup(root, []);
+  assert.equal(item.size, 4);
+  assert.throws(() => retainedCleanup(root, ['../unsafe', '--apply']));
+  writeFileSync(join(item.path, 'extra'), 'safe');
+  assert.throws(() => retainedCleanup(root, [item.name, '--apply']));
+  rmSync(join(item.path, 'extra'));
+  retainedCleanup(root, [item.name, '--apply']);
+  assert.ok(!existsSync(item.path));
+  assert.equal(readFileSync(join(external, 'sentinel'), 'utf8'), 'safe');
 });
 
 test('rejects unregistered worktree', (t) => {
@@ -206,4 +216,28 @@ test('merge pins HEAD, waits for confirmation and rechecks the worktree', (t) =>
     /Неизвестный/,
   );
   assert.ok(existsSync(path));
+});
+
+test('external cleanup requires the exact linked path and retains generated outputs', (t) => {
+  const { root, path, run, pr } = fixture(t, false);
+  const dest = join(root, 'external-worktree');
+  run('worktree', 'move', path, dest);
+  const invoke = (p, mode) => cleanup(root, ['7', '--external', p, mode], () => JSON.stringify(pr));
+  assert.throws(() => invoke(path, '--apply'));
+  assert.throws(() => invoke(dest, '--merge'));
+  mkdirSync(join(dest, '.local', 'checks'), { recursive: true });
+  mkdirSync(join(dest, 'node_modules'));
+  writeFileSync(join(dest, '.local', 'ci-watch.log'), 'log');
+  writeFileSync(join(dest, '.env'), 'private');
+  assert.throws(() => invoke(dest, '--apply'));
+  rmSync(join(dest, '.env'));
+  invoke(dest, '--dry-run');
+  assert.ok(existsSync(dest));
+  invoke(dest, '--apply');
+  assert.ok(!existsSync(dest));
+  const [item] = retainedCleanup(root, []);
+  assert.ok(existsSync(join(item.path, '.local__checks')));
+  run('remote', 'set-url', 'origin', 'https://github.com/other/demo.git');
+  assert.throws(() => retainedCleanup(root, [item.name, '--apply']));
+  assert.ok(existsSync(item.path));
 });

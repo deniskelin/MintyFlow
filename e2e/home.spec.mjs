@@ -1,4 +1,5 @@
 import { contrastOf } from './contrast.mjs';
+import { seedDecember } from './december.mjs';
 import {
   addAccount,
   addOperation,
@@ -26,7 +27,7 @@ test('daily overview adapts to the first loan and preserves forecast when hidden
       .poll(async () => (await apiGet(user.api, '/api/auth/preferences')).preferences.visibility?.loans)
       .toBe(mode);
   };
-  await expect(home.locator('.home-grid > .tile').first()).toHaveClass(/tile-free/);
+  await expect(home.locator('.home-empty')).toBeVisible();
   await expect(button(home, 'Добавить счёт')).toBeVisible();
   await expect(link).toHaveCount(0);
   await settings('show');
@@ -35,6 +36,7 @@ test('daily overview adapts to the first loan and preserves forecast when hidden
   await expect(link).toHaveCount(0);
   await addAccount(user.api, p.id, { name: 'Кредит', base: 'LOAN', balance: '-5000' });
   await page.reload();
+  await expect(home.locator('.home-briefing')).toBeVisible();
   await expect(link).toBeVisible();
   await expect(home.locator('.tile-debt')).toContainText('5 000 ₽');
   await expect(room).toContainText('₽');
@@ -44,11 +46,11 @@ test('daily overview adapts to the first loan and preserves forecast when hidden
   await expect(room).toHaveText(value);
   await expect(link).toHaveCount(0);
   await expect(home.locator('.tile-debt')).toHaveCount(0);
-  await button(home, 'Добавить · Расход').click();
+  await page.getByRole('button', { name: 'Операция', exact: true }).filter({ visible: true }).last().click();
   await expect(page.locator('dialog')).toBeVisible();
 });
 
-test('free money is the primary metric and spending room is explained as secondary', async ({
+test('calm overview puts the verdict first and keeps both calculations explainable', async ({
   page,
   portfolio,
 }) => {
@@ -58,6 +60,11 @@ test('free money is the primary metric and spending room is explained as seconda
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await page.goto('/');
+    const hero = page.locator('.home-briefing');
+    await expect(hero).toBeVisible();
+    await expect(hero).toHaveClass(/is-calm/);
+    await expect(hero).toContainText('Ближайших разрывов нет');
+    await expect(hero).toContainText('Проверено до');
     const free = page.locator('.tile-free');
     const room = page.locator('.tile-room');
     await expect(free).toBeVisible();
@@ -65,27 +72,24 @@ test('free money is the primary metric and spending room is explained as seconda
     await expect(room).toContainText('Можно потратить');
     await expect(free.locator('strong')).not.toHaveText((await room.locator('strong').innerText()).trim());
     const styles = await page.evaluate(() => {
-      const freeTile = document.querySelector('.tile-free');
-      const roomTile = document.querySelector('.tile-room');
-      const freeButton = freeTile.querySelector('button.stat');
+      const hero = document.querySelector('.home-briefing');
+      const free = document.querySelector('.tile-free');
       return {
-        freeBg: getComputedStyle(freeTile).backgroundImage,
-        roomBg: getComputedStyle(roomTile).backgroundImage,
-        freeColor: getComputedStyle(freeButton).color,
-        freeNoteColor: getComputedStyle(freeTile.querySelector('.stat-note')).color,
-        freeNote: freeTile.querySelector('.stat-note')?.textContent?.trim(),
-        roomNote: roomTile.querySelector('.stat-note')?.textContent?.trim(),
+        heroBg: getComputedStyle(hero).backgroundImage,
+        freeColor: getComputedStyle(free.querySelector('strong')).color,
+        freeNoteColor: getComputedStyle(free.querySelector('.stat-note')).color,
+        freeNote: free.querySelector('.stat-note')?.textContent?.trim(),
+        roomNote: document.querySelector('.tile-room .stat-note')?.textContent?.trim(),
       };
     });
-    expect(styles.freeBg).toContain('rgb(7, 89, 71)');
-    expect(styles.freeBg).toContain('rgb(9, 129, 97)');
-    expect(styles.roomBg).toBe('none');
+    expect(styles.heroBg).toContain('rgb(7, 89, 71)');
+    expect(styles.heroBg).toContain('rgb(9, 129, 97)');
     expect(styles.freeColor).toBe('rgb(255, 255, 255)');
     expect(styles.freeNoteColor).toBe('rgb(242, 253, 250)');
-    expect(styles.freeNote).toBe('Сейчас на свободных счетах');
-    expect(styles.roomNote).toBe('После планов до даты и сверх минимума');
-    expect(await contrastOf(room.locator('strong'))).toBeGreaterThanOrEqual(4.5);
-    expect(await contrastOf(room.locator('.stat-note'))).toBeGreaterThanOrEqual(4.5);
+    expect(styles.freeNote).toContain('Сейчас на свободных счетах');
+    expect(styles.freeNote).toContain('12 декабря');
+    expect(styles.roomNote).toContain('До 31 декабря');
+    expect(styles.roomNote).toContain('сверх минимума');
   }
 
   // Ручной выбор светлой темы сохраняется вопреки тёмной системной.
@@ -98,14 +102,42 @@ test('free money is the primary metric and spending room is explained as seconda
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-  await page.locator('.tile-free button.stat').click();
+  await page.locator('.tile-free').click();
   await expect(page.locator('dialog[open]')).toContainText('Будущие плановые операции здесь не учтены');
   await page.keyboard.press('Escape');
-  await page.locator('.tile-room button.stat').click();
+  await page.locator('.tile-room').click();
   await expect(page.locator('dialog[open]')).toContainText('сверх неснижаемого остатка');
 });
 
-test('attention separates overdue from product hints and does not stretch cards', async ({
+test('gap briefing leads the page and is not repeated in attention', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  await page.goto('/');
+  await seedDecember(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  const hero = page.locator('.home-briefing.is-alert');
+  await expect(hero).toBeVisible();
+  await expect(hero).toHaveAttribute('data-status', 'gap');
+  await expect(hero).toContainText('13 декабря');
+  await expect(hero).toContainText('Не хватит');
+  await expect(hero).toContainText('50 000 ₽');
+  await expect(hero).toContainText('Минимум −50 000 ₽');
+  await expect(hero).toContainText('К вечеру 50 000 ₽');
+  await expect(hero.locator('.home-briefing-primary')).toContainText('Разобрать 13 декабря');
+  const attention = page.locator('.tile-attention');
+  await expect(attention).not.toContainText('Нехватка на счёте');
+  await expect(attention).toContainText('Кредитка 2');
+  const heroBox = await hero.boundingBox();
+  const attentionBox = await attention.boundingBox();
+  const flowBox = await page.locator('.home-flow').boundingBox();
+  expect(heroBox.y + heroBox.height).toBeLessThanOrEqual(attentionBox.y);
+  expect(attentionBox.y + attentionBox.height).toBeLessThanOrEqual(flowBox.y);
+  await hero.locator('.home-briefing-primary').click();
+  await expect(page.locator('.cal-panel')).toContainText('13 декабря');
+});
+
+test('attention separates overdue from product hints and keeps order above the forecast', async ({
   page,
   user,
   portfolio,
@@ -147,9 +179,9 @@ test('attention separates overdue from product hints and does not stretch cards'
     const offers = page.locator('.home-offers');
     await expect(offers).toContainText('Загрузить производственный календарь');
     const attentionBox = await page.locator('.tile-attention').boundingBox();
-    const nextBox = await page.locator('.tile-next').boundingBox();
-    expect(attentionBox.height).toBeLessThan(nextBox.height);
-    expect(await page.locator('.tile-attention').evaluate((el) => getComputedStyle(el).alignSelf)).toBe('start');
+    const flowBox = await page.locator('.home-flow').boundingBox();
+    expect(attentionBox.y + attentionBox.height).toBeLessThanOrEqual(flowBox.y);
+    expect(attentionBox.width).toBeGreaterThanOrEqual(flowBox.width);
   }
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
@@ -157,34 +189,67 @@ test('attention separates overdue from product hints and does not stretch cards'
   await expect(page.locator('.calendar-notice')).toBeVisible();
 });
 
-test('widget order persists after reload and keyboard close returns focus', async ({ page, portfolio }) => {
+test('home settings hide optional blocks and return focus', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.clock.setFixedTime(fixedNow);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await expect(page.locator('.tile-free')).toBeVisible();
-  const order = () =>
-    page
-      .locator('.home-grid .tile')
-      .evaluateAll((items) =>
-        items.map((item) => [...item.classList].find((name) => name.startsWith('tile-') && name !== 'tile-wide')),
-      );
-  const initial = await order();
-  expect(initial.slice(0, 2)).toEqual(['tile-free', 'tile-room']);
+  await expect(page.locator('.tile-savings')).toHaveCount(1);
   const settingsButton = page.getByRole('button', { name: 'Настроить главную', exact: true });
   await settingsButton.focus();
   await page.keyboard.press('Enter');
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Настроить главную', exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Выполнить раньше · Остаток на конец месяца', exact: true }).click();
+  await dialog.getByLabel('Накопления', { exact: true }).uncheck();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(settingsButton).toBeFocused();
-  const moved = await order();
-  expect(moved.slice(0, 4)).toEqual(['tile-free', 'tile-room', 'tile-end', 'tile-gap']);
+  await expect(page.locator('.tile-savings')).toHaveCount(0);
   await page.reload();
-  await expect.poll(order).toEqual(moved);
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await expect(page.locator('.tile-savings')).toHaveCount(0);
+  await expect(page.locator('.tile-net')).toHaveCount(1);
+});
+
+test('more metrics are disclosed on demand and open explanations', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const more = page.locator('.home-more');
+  await expect(more).toBeVisible();
+  await expect(more).not.toHaveAttribute('open', '');
+  await expect(more.locator('.tile-net')).not.toBeVisible();
+  const summary = more.locator('summary');
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(more).toHaveAttribute('open', '');
+  await expect(more.locator('.tile-net')).toBeVisible();
+  await more.locator('.tile-net .stat').click();
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog).toContainText('Чистый капитал');
+  await expect(dialog).toContainText('Зарплатный');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('forecast failure shows a local retry and recovers', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  await page.route('**/api/portfolios/forecast*', (route) => route.abort());
+  await page.goto('/');
+  const hero = page.locator('.home-briefing.is-error');
+  await expect(hero).toBeVisible();
+  await expect(hero).toContainText('Не удалось проверить остатки');
+  await expect(hero).toContainText('Не удалось связаться с сервером');
+  const retry = hero.getByRole('button', { name: 'Проверить ещё раз', exact: true });
+  await expect(retry).toBeVisible();
+  await page.unroute('**/api/portfolios/forecast*');
+  await retry.click();
+  await expect(page.locator('.home-briefing.is-calm')).toBeVisible();
+  await expect(page.locator('.tile-free strong')).not.toHaveText('…');
 });
 
 test('context hints are compact, dismissible and stay disabled across screens', async ({
@@ -196,6 +261,7 @@ test('context hints are compact, dismissible and stay disabled across screens', 
   await page.clock.setFixedTime(fixedNow);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
+  await expect(page.locator('.home-briefing')).toBeVisible();
   await goToSection(page, 'Операции');
   const hint = page.locator('.context-hint');
   await expect(hint).toBeVisible();
@@ -228,38 +294,49 @@ test('context hints are compact, dismissible and stay disabled across screens', 
   }
 });
 
-test('mobile first screen keeps the primary metric and quick actions visible at 320x568', async ({
-  page,
-  portfolio,
-}) => {
+test('mobile first screen keeps verdict, both figures and quick entry at 320x568', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.clock.setFixedTime(fixedNow);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
-  await expect(page.locator('.tile-free')).toBeVisible();
+  const hero = page.locator('.home-briefing');
+  await expect(hero).toBeVisible();
+  await expect(hero.locator('.home-briefing-title')).toContainText('Ближайших разрывов нет');
   const navBox = await page.locator('nav.workspace-nav').boundingBox();
   for (const selector of [
-    '.tile-free button.stat > span:first-child',
-    '.tile-free button.stat strong',
-    '.tile-room button.stat > span:first-child',
-    '.tile-room button.stat strong',
+    '.home-briefing-title',
+    '.home-briefing-primary',
+    '.tile-free strong',
+    '.tile-room strong',
   ]) {
-    const box = await page.locator(selector).boundingBox();
-    expect(box.y + box.height).toBeLessThanOrEqual(navBox.y + 1);
-  }
-  const quick = page.locator('.home-quick .daily-actions button');
-  await expect(quick).toHaveCount(3);
-  for (let i = 0; i < 3; i += 1) {
-    const box = await quick.nth(i).boundingBox();
-    expect(box.y + box.height).toBeLessThanOrEqual(navBox.y + 1);
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    const box = await page.locator(selector).first().boundingBox();
+    expect(box, selector).not.toBeNull();
+    expect(box.y, selector).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, selector).toBeLessThanOrEqual(navBox.y + 1);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await button(page, 'Добавить · Расход').click();
+  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Операция', exact: true }).click();
   await expect(page.locator('dialog[open]')).toBeVisible();
+  await button(page, 'Запланировать').click();
+  await expect(page.locator('dialog[open] .operation-form')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
+
+test('mobile 390x844 shows verdict and attention before the navigation', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const hero = page.locator('.home-briefing');
+  await expect(hero).toBeVisible();
+  const navBox = await page.locator('nav.workspace-nav').boundingBox();
+  const heroBox = await hero.boundingBox();
+  const attentionBox = await page.locator('.tile-attention').boundingBox();
+  const flowBox = await page.locator('.home-flow').boundingBox();
+  expect(heroBox.y + heroBox.height).toBeLessThanOrEqual(navBox.y + 1);
+  expect(attentionBox.y + attentionBox.height).toBeLessThanOrEqual(navBox.y + 1);
+  expect(flowBox.y).toBeLessThan(navBox.y);
 });
 
 test('long names and amounts do not overflow the home screen', async ({ page, user, portfolio }) => {
@@ -280,13 +357,13 @@ test('long names and amounts do not overflow the home screen', async ({ page, us
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
     await page.goto('/');
-    await expect(page.locator('.tile-free')).toBeVisible();
+    await expect(page.locator('.home-briefing')).toBeVisible();
     await expect(page.locator('.tile-next')).toContainText('Очень длинное название операции');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
     ).toBeLessThanOrEqual(1);
     const overflow = await page
-      .locator('.home-grid .tile')
+      .locator('.home-briefing, .home-figure, .tile-next, .home-accounts, .home-more, .home-attention')
       .evaluateAll((items) => items.map((item) => item.scrollWidth - item.clientWidth));
     expect(Math.max(...overflow)).toBeLessThanOrEqual(1);
   }

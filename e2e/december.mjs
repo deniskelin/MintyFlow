@@ -69,19 +69,22 @@ export async function december(page) {
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    for (const [id, value] of Object.entries({
-      free: '150 000 ₽',
-      room: '0 ₽',
-      gap: '50 000 ₽',
-      net: '−50 000 ₽',
-      end: '250 000 ₽',
-    }))
-      await expect(page.locator('.tile-' + id + ' strong').first()).toHaveText(value);
+    for (const [selector, value] of [
+      ['.tile-free strong', '150 000 ₽'],
+      ['.tile-room strong', '0 ₽'],
+      ['.home-briefing-number', '50 000 ₽'],
+      ['.tile-net strong', '−50 000 ₽'],
+      ['.tile-end strong', '250 000 ₽'],
+    ])
+      await expect(page.locator(selector).first()).toHaveText(value);
 
-    const warning = page.locator('.tile-gap button');
+    const warning = page.locator('.home-briefing');
     await expect(warning).toContainText('13 декабря');
+    await expect(warning).toContainText('Минимум −50 000 ₽');
     await expect(warning).toContainText('К вечеру 50 000 ₽');
     await expect(page.locator('.home-title')).toContainText('Декабрь');
+    const openGap = warning.locator('.home-briefing-primary');
+    await expect(openGap).toContainText('Разобрать 13 декабря');
     const chart = page.locator('.tile-chart');
     await expect(chart).toContainText('Минимум −50 000 ₽');
     await expect(chart).toContainText('К вечеру 50 000 ₽');
@@ -94,7 +97,7 @@ export async function december(page) {
     await page.locator('html').evaluate((node) => node.scrollTo(0, 0));
     if (process.env.MINTYFLOW_PREVIEW)
       await page.screenshot({ path: 'test-results/home-' + width + '.png', fullPage: true });
-    await warning.click();
+    await openGap.click();
     if (width > 1150) await expect(page.locator('.scope-label')).toContainText('Декабрь');
     else
       await expect(

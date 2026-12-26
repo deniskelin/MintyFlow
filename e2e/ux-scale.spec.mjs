@@ -90,7 +90,8 @@ const screens = [
 
 const mobilePrimaryActions = [
   'nav.workspace-nav > button',
-  '.home-quick .daily-actions > button',
+  '.home-briefing-primary',
+  '.home-figure',
   '.home-tools button',
   '.home-title .line button',
   '.summary .line button',
@@ -285,7 +286,7 @@ async function layoutProblems(page, rootSelector = 'body') {
     const overlaps = [];
     const groups = [
       'nav.workspace-nav > button',
-      '.home-quick .daily-actions > button',
+      '.home-briefing-primary',
       '.cal-control-actions > button',
       '.cal-period > button',
       '.topline > button, .topline > .sync-indicator',
@@ -595,7 +596,9 @@ test('плотности normal/compact/roomy не ломают Главную �
           expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
           if (screen === 'home') {
             await expectNoBoxOverflow(
-              page.locator('.home-grid .tile, .tile button.stat, .tile-next, .tile-attention, .cal-box'),
+              page.locator(
+                '.home-briefing, .home-figure, .home-attention, .home-flow, .tile-next, .home-accounts, .home-more, .cal-box',
+              ),
               label,
             );
           } else {
@@ -605,7 +608,7 @@ test('плотности normal/compact/roomy не ломают Главную �
             const gapsPadding = await gaps.evaluate((element) => getComputedStyle(element).padding);
             expect(gapsPadding, `${label}: у списка разрывов нет двойного отступа`).toBe('0px');
           }
-          const box = page.locator('.cal-box:not(.cal-gaps)').first();
+          const box = page.locator(screen === 'home' ? '.home-flow' : '.cal-box:not(.cal-gaps)').first();
           const padding = await box.evaluate((element) => getComputedStyle(element).padding);
           if (density === 'compact') expect(padding, label).toBe('9px');
           if (density === 'roomy') expect(padding, label).toBe('21px');

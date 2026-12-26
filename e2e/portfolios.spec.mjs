@@ -16,9 +16,10 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
   await button(page, 'Выбрать портфели').click();
   await page.getByLabel('Семья', { exact: true }).uncheck();
   await button(page, 'Сохранить').click();
-  await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
+  await expect(page.locator('.home-empty')).toBeVisible();
+  await expect(button(page, 'Добавить счёт')).toBeVisible();
   await page.reload();
-  await expect(page.locator('.tile-free strong')).toHaveText('0 ₽');
+  await expect(page.locator('.home-empty')).toBeVisible();
   const accounts = page.getByLabel('Показатель', { exact: true });
   await goToSection(page, 'Прогноз');
   await expect(accounts).toBeVisible();

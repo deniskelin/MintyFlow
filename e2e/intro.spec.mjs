@@ -64,7 +64,9 @@ test('continues across devices, saves real balances and series, finishes and hid
     await click(other, 'Завершить');
     await expect(other.getByText(/Дальнейшие шаги/)).toBeVisible();
     await expect(button(other, '○ Поставить цель накоплений')).toBeVisible();
-    await expect(other.locator('.home-grid .tile').first()).toHaveClass(/tile-end/);
+    await expect(
+      other.locator('.home-links').getByRole('button', { name: 'Цели накоплений', exact: true }),
+    ).toBeVisible();
     await other.getByText(/Дальнейшие шаги/).click();
     await expect(button(other, 'Скрыть навсегда')).toBeHidden();
     await other.getByText(/Дальнейшие шаги/).click();
@@ -130,7 +132,9 @@ test('existing user can skip every optional step and restart with just credit', 
   await expect(page.getByText(/Дальнейшие шаги/)).toBeVisible();
   const data = await workspace(user.api);
   expect(data.intro.goals).toEqual(['loans']);
-  await expect(page.locator('.home-grid .tile').first()).toHaveClass(/tile-debt/);
+  await expect(
+    page.locator('.home-links').getByRole('button', { name: 'Кредиты и долги', exact: true }),
+  ).toBeVisible();
   expect(data.portfolios.map((p) => p.id)).toEqual([portfolio.id]);
   expect(data.portfolios[0].accounts).toHaveLength(2);
   await apiPost(user.api, '/api/portfolios/skip');

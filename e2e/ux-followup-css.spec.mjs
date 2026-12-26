@@ -181,11 +181,13 @@ test('плотности compact и roomy не ломают Главную и П
           await expect(page.locator('.tile-next')).toBeVisible();
           await expect(page.locator('.tile-attention')).toBeVisible();
           await expectNoBoxOverflow(
-            page.locator('.home-grid .tile, .tile button.stat, .tile-next, .tile-attention, .cal-box'),
+            page.locator(
+              '.home-briefing, .home-figure, .tile button.stat, .tile-next, .home-attention, .home-accounts, .home-more',
+            ),
             label,
           );
           const padding = await page
-            .locator('.cal-box:not(.cal-gaps)')
+            .locator('.home-flow')
             .first()
             .evaluate((element) => getComputedStyle(element).padding);
           if (density === 'compact') expect(padding, label).toBe('9px');
@@ -431,7 +433,9 @@ test('длинные UUID, email и названия не переполняют
   const userSelectors = [
     '.workspace-nav > button',
     '.home-title .line button',
-    '.home-quick .daily-actions > button',
+    '.home-briefing-primary',
+    '.home-figure',
+    '.home-figure strong',
     '.tile button.stat',
     '.tile button.stat strong',
     '.tile-next .account-row',
@@ -479,9 +483,14 @@ test('длинные UUID, email и названия не переполняют
       await expect(page.locator('.tile-free')).toBeVisible();
       expect(await rootOverflow(page), `${label}: Главная`).toBeLessThanOrEqual(1);
       await expectNoAggressiveWrap(page, userSelectors, `${label}: Главная`);
-      await expectNoBoxOverflow(page.locator('.home-grid .tile, .tile button.stat'), `${label}: Главная`);
+      await expectNoBoxOverflow(
+        page.locator(
+          '.home-briefing, .home-figure, .home-more-grid .tile, .tile button.stat, .tile-next, .home-account-row',
+        ),
+        `${label}: Главная`,
+      );
       expect(await brokenWords(page.locator('.workspace-nav')), `${label}: меню`).toEqual([]);
-      expect(await brokenWords(page.locator('.home-quick')), `${label}: быстрые действия`).toEqual([]);
+      expect(await brokenWords(page.locator('.home-briefing')), `${label}: вывод`).toEqual([]);
       expect(await brokenWords(page.locator('.home-title')), `${label}: заголовок`).toEqual([]);
 
       // Счета: длинные счета, категории и email участника в диалоге.

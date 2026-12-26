@@ -4,7 +4,6 @@ import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
 import { Dialog, rubles, selectionLabel } from './finance';
 import { portfolioClient } from './portfolio-client';
-import { CreditSummary } from './bank';
 import { Analytics } from './analytics';
 import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
@@ -105,7 +104,6 @@ export function Overview({
       ) : (
         <>
           <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date, reload }} />
-          {home.preferences.visibility?.loans !== 'hide' && <CreditSummary date={date} items={selectedActive} />}
           {selectedActive.length !== 1 && (
             <section className="sheet">
               <h2>{ru.flags.free}</h2>

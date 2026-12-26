@@ -17,29 +17,50 @@ test('December warning in both themes with reduced motion and keyboard', async (
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto('/');
-        const warning = page.locator('.tile-gap button');
-        await expect(warning).toHaveAccessibleName(/13 декабря.*Минимум −50\s000 ₽.*К вечеру 50\s000 ₽/);
+        const hero = page.locator('.home-briefing.is-alert');
+        await expect(hero).toBeVisible();
+        await expect(hero).toHaveAttribute('data-status', 'gap');
+        await expect(hero).toContainText('13 декабря');
+        await expect(hero).toContainText('Минимум −50 000 ₽');
+        await expect(hero).toContainText('К вечеру 50 000 ₽');
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
         await page.evaluate(() => document.fonts.ready);
         expect(await page.locator('html').evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
-        expect(await warning.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-        for (const part of await warning.locator('span, strong, b').all()) {
+        expect(await hero.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        for (const part of [
+          hero.locator('.home-briefing-kicker'),
+          hero.locator('.home-briefing-title'),
+          hero.locator('.home-briefing-number'),
+          hero.locator('.home-briefing-text'),
+        ]) {
           expect(await contrastOf(part)).toBeGreaterThanOrEqual(4.5);
         }
-        const durations = await warning.evaluate((el) => {
+        const durations = await hero.evaluate((el) => {
           const style = getComputedStyle(el);
           return [style.animationDuration, style.transitionDuration].flatMap((value) =>
             value.split(',').map((seconds) => Number.parseFloat(seconds) * 1000),
           );
         });
         expect(Math.max(...durations)).toBeLessThanOrEqual(0.01);
-        for (let i = 0; i < 50 && !(await warning.evaluate((el) => el === document.activeElement)); i++) {
+        const cta = hero.locator('.home-briefing-primary');
+        await expect(cta).toHaveAccessibleName(/Разобрать 13 декабря/);
+        await page.evaluate(() => {
+          document.documentElement.scrollTo(0, 0);
+          document.activeElement?.blur?.();
+        });
+        let reached = false;
+        for (let i = 0; i < 80; i += 1) {
           await page.keyboard.press('Tab');
+          if (await cta.evaluate((el) => el === document.activeElement)) {
+            reached = true;
+            break;
+          }
         }
-        await expect(warning).toBeFocused();
-        await expect(warning).not.toHaveCSS('outline-style', 'none');
-        await expect(warning).toBeInViewport({ ratio: 1 });
-        const unobscured = await warning.evaluate((el) => {
+        expect(reached, 'Кнопка разбора дня доступна с клавиатуры').toBe(true);
+        await expect(cta).toBeFocused();
+        await expect(cta).not.toHaveCSS('outline-style', 'none');
+        await expect(cta).toBeInViewport({ ratio: 1 });
+        const unobscured = await cta.evaluate((el) => {
           const { left, right, top, bottom } = el.getBoundingClientRect();
           return [top + 2, bottom - 2].every((y) => el.contains(document.elementFromPoint((left + right) / 2, y)));
         });

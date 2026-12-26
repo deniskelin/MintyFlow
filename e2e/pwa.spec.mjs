@@ -24,7 +24,7 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
     await expect(dateField).toHaveCSS('color-scheme', colorScheme);
   }
   await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
-  await expect(page.locator('.tile-gap')).toContainText('Без разрывов');
+  await expect(page.locator('.home-briefing')).toContainText('Ближайших разрывов нет');
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await tab('Прогноз').click();

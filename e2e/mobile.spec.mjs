@@ -31,11 +31,8 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
   await page.setViewportSize({ width: 320, height: 568 });
 
   await goToSection(page, 'Сводный обзор');
+  await expect(page.locator('.home-briefing')).toBeVisible();
   await expect(page.locator('.tile-free')).toBeVisible();
-
-  const quickBox = await page.locator('.home-quick .daily-actions button').first().boundingBox();
-  const freeBox = await page.locator('.tile-free').boundingBox();
-  expect(freeBox.y - (quickBox.y + quickBox.height)).toBeGreaterThanOrEqual(8);
 
   const topline = await page.locator('.topline').boundingBox();
   expect(topline.height).toBeLessThanOrEqual(56);
@@ -73,8 +70,8 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
     );
   }
   const navBox = await page.locator('nav.workspace-nav').boundingBox();
-  const firstMetric = page.locator('.tile-room button.stat').first();
-  const metricTitle = await firstMetric.locator('span').first().boundingBox();
+  const firstMetric = page.locator('.tile-room').first();
+  const metricTitle = await firstMetric.locator('.home-figure-label').boundingBox();
   const metricAmount = await firstMetric.locator('strong').boundingBox();
   expect(metricTitle.y + metricTitle.height).toBeLessThanOrEqual(navBox.y + 1);
   expect(metricAmount.y + metricAmount.height).toBeLessThanOrEqual(navBox.y + 1);

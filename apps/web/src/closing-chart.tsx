@@ -14,12 +14,14 @@ export function ClosingChart({
   length,
   onLengthChange,
   select,
+  bare = false,
 }: {
   days: Day[];
   date: string;
   length: number;
   onLengthChange: (months: number) => void;
   select: (date: string) => void;
+  bare?: boolean;
 }) {
   const [chosen, choose] = useState('');
   if (!days.length) return null;
@@ -42,9 +44,8 @@ export function ClosingChart({
     ru.intradayLow + ' ' + rubles(current.low),
     ru.evening + ' ' + rubles(current.close),
   ];
-  return (
-    <details className="cal-box cal-chart closing-chart" open>
-      <summary>{dashboardRu.closingChart}</summary>
+  const body = (
+    <>
       <div className="cal-line">
         <button type="button" className="plain" onClick={() => select(current.date)}>
           {caption.map((part) => (
@@ -135,6 +136,13 @@ export function ClosingChart({
         ))}
       </div>
       <small>{dashboardRu.chartKey}</small>
+    </>
+  );
+  if (bare) return <div className="cal-chart closing-chart">{body}</div>;
+  return (
+    <details className="cal-box cal-chart closing-chart" open>
+      <summary>{dashboardRu.closingChart}</summary>
+      {body}
     </details>
   );
 }

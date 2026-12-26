@@ -1184,6 +1184,27 @@ aside button[aria-pressed='true'] {
   }
   .workspace-main,
   .workspace > .ledger.workspace-main {
-    padding-top: 12px;
+    padding-top: 10px;
+  }
+  .workspace-sidebar > .portfolio-panel {
+    gap: 4px;
+    padding: 2px 4px;
+  }
+  .workspace-sidebar > .portfolio-panel .choices {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .workspace-sidebar > .portfolio-panel .choices button {
+    padding: 4px 6px;
+    gap: 0 4px;
+    font-size: 11px;
+  }
+  .workspace-sidebar > .portfolio-panel .choices button small {
+    font-size: 9.5px;
+    line-height: 1.15;
+  }
+  .workspace-sidebar > .portfolio-panel .choices button i {
+    width: 8px;
+    height: 8px;
   }
 }

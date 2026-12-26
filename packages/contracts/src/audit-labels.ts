@@ -125,5 +125,6 @@ export const auditActionLabels = {
   'family.link.create': 'Привязка зачисления к взносу',
   'family.link.update': 'Изменение привязки зачисления к взносу',
   'family.link.remove': 'Отвязка зачисления от взноса',
+  'goal.schedule': 'План пополнений цели',
 } as const satisfies Record<string, string>;
 export type AuditActionLabel = keyof typeof auditActionLabels;

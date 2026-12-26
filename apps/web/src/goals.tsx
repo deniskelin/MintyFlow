@@ -1,4 +1,5 @@
 import { FormSection } from './form-section';
+import { GoalSchedulePanel } from './goal-schedule';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { GoalContribution, GoalView, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
@@ -37,10 +38,12 @@ export function Goals({
   item,
   open = true,
   onToggle,
+  reload,
 }: {
   item: Portfolio;
   open?: boolean | undefined;
   onToggle?: (() => void) | undefined;
+  reload?: (() => void) | undefined;
 }) {
   const section = portfolioSections.goals;
   const [goals, setGoals] = useState<GoalView[]>();
@@ -48,6 +51,7 @@ export function Goals({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [scheduleId, setScheduleId] = useState<string>();
   const [editingId, setEditingId] = useState<string>();
   const [name, setName] = useState('');
   const [targetAmount, setTargetAmount] = useState('');
@@ -210,6 +214,7 @@ export function Goals({
     setNotice('');
     try {
       await portfolioClient.removeGoal(item.id, goal.id);
+      if (scheduleId === goal.id) setScheduleId(undefined);
       if (editingId === goal.id) {
         resetForm();
         setFormOpen(false);
@@ -274,6 +279,19 @@ export function Goals({
                     {writable && (
                       <FormSection actions>
                         <div className="goal-actions">
+                          <button
+                            className="plain"
+                            type="button"
+                            disabled={busy}
+                            aria-expanded={scheduleId === goal.id}
+                            onClick={() => {
+                              setScheduleId((current) => (current === goal.id ? undefined : goal.id));
+                              setNotice('');
+                              setError('');
+                            }}
+                          >
+                            {text.schedule}
+                          </button>
                           <button className="plain" type="button" disabled={busy} onClick={() => startEdit(goal)}>
                             {text.edit}
                           </button>
@@ -327,6 +345,18 @@ export function Goals({
                       {text.accounts}: {accountNames}
                     </small>
                   )}
+                  {goal.linkedTransfers && goal.linkedTransfers.length > 0 && (
+                    <ul className="goal-contributions goal-linked-transfers">
+                      {goal.linkedTransfers.map((transfer) => (
+                        <li key={transfer.groupId}>
+                          {text.scheduleLinked}: {dayLabel(transfer.date)} · {rubles(transfer.remaining)}{' '}
+                          {text.scheduleLinkedRemaining}
+                          {BigInt(transfer.paid) > 0n && ` · ${rubles(transfer.paid)} ${text.scheduleLinkedPaid}`}
+                          {transfer.cancelled && ` · ${text.scheduleLinkedCancelled}`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {goal.contributions.length > 0 && (
                     <ul className="goal-contributions">
                       {goal.contributions.map((entry, index) => (
@@ -336,6 +366,17 @@ export function Goals({
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {writable && scheduleId === goal.id && (
+                    <GoalSchedulePanel
+                      item={item}
+                      goal={goal}
+                      onClose={() => setScheduleId(undefined)}
+                      onApplied={async () => {
+                        await loadGoals();
+                        reload?.();
+                      }}
+                    />
                   )}
                 </article>
               );

@@ -294,6 +294,7 @@ function offlineOperation(operation: OfflineOperation) {
     portfolioId: operation.portfolioId,
     authorId: operation.authorId,
     payerId: operation.payerId,
+    goalId: operation.goalId,
     kind: operation.kind,
     group: operation.group,
     transfer: operation.transfer,

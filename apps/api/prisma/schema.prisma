@@ -319,6 +319,7 @@ model PlanGoal {
   createdAt     DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
   accounts      PlanGoalAccount[]
+  operations    Operation[]
 
   @@index([portfolioId, createdAt])
 }
@@ -486,6 +487,8 @@ model Operation {
   sourceId    String?   @db.Uuid
   source      Operation? @relation("Refund", fields:[sourceId],references:[id],onDelete:NoAction)
   refunds     Operation[] @relation("Refund")
+  goalId      String?   @db.Uuid
+  goal        PlanGoal? @relation(fields: [goalId], references: [id], onDelete: SetNull)
   name        String
   comment     String
   categoryId  String?   @db.Uuid
@@ -508,6 +511,7 @@ model Operation {
   @@index([trashId])
   @@index([group])
   @@index([sourceId])
+  @@index([goalId])
 }
 
 model RecurringSeries {

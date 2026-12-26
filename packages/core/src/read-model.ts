@@ -89,6 +89,7 @@ export type ReadEnvelope = {
 export type ReadOperation = {
   id: string;
   portfolioId: string;
+  goalId?: string | null;
   kind:
     | 'ADJUST_UP'
     | 'ADJUST_DOWN'

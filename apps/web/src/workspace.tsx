@@ -360,7 +360,7 @@ function Details({
         </div>
       </section>
       <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
-      <Goals item={item} open={isOpen('goals')} onToggle={() => toggle('goals')} />
+      <Goals item={item} reload={reload} open={isOpen('goals')} onToggle={() => toggle('goals')} />
       <FamilyContributions item={item} open={isOpen('family')} onToggle={() => toggle('family')} />
     </section>
   );

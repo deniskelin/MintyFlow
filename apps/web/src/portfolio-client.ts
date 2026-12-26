@@ -29,8 +29,11 @@ import {
   idResponse,
   importConfirmResponseSchema,
   importPreviewResponseSchema,
+  importRuleListSchema,
+  importRuleSchema,
   type ImportConfirmResponse,
   type ImportPreviewResponse,
+  type ImportRule,
   invitationResponse,
   movePreviewSchema,
   gapRepairResultSchema,
@@ -850,6 +853,58 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         body: input,
         schema: exportRowListSchema,
         timeoutMs: 25000,
+      }),
+
+    listImportRules: (portfolioId: string) =>
+      request<ImportRule[]>({
+        capability: 'listImportRules',
+        offline: onlineOnly,
+        path: routeAddress('importRules.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: importRuleListSchema,
+      }),
+
+    saveImportRule: (portfolioId: string, ruleId: string | undefined, input: object) =>
+      request<ImportRule>({
+        capability: 'saveImportRule',
+        offline: onlineOnly,
+        path: ruleId
+          ? routeAddress('importRules.update', {
+              params: { portfolioId, id: ruleId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('importRules.create', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
+        body: input,
+        schema: importRuleSchema,
+      }),
+
+    orderImportRules: (portfolioId: string, ids: string[]) =>
+      request<ImportRule[]>({
+        capability: 'orderImportRules',
+        offline: onlineOnly,
+        path: routeAddress('importRules.order', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: { ids },
+        schema: importRuleListSchema,
+      }),
+
+    removeImportRule: (portfolioId: string, ruleId: string) =>
+      request<void>({
+        capability: 'removeImportRule',
+        offline: onlineOnly,
+        path: routeAddress('importRules.remove', {
+          params: { portfolioId, id: ruleId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
       }),
 
     listGoals: (portfolioId: string, today: string) =>

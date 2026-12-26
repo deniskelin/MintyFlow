@@ -20,6 +20,7 @@ import { accessible } from './portfolio-access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import { PortfolioRollback } from './portfolio-write.js';
 import { ReadsPlan } from './plan-read.js';
+import { applyImportRules, sortedImportRules, type ImportRuleDefinition } from './import-rule-match.js';
 import { classifyImportRows, matchPlan, type ImportPlan } from './statement-match.js';
 import type { Prisma } from './generated/prisma/client.js';
 
@@ -114,33 +115,91 @@ function searchRow(row: ImportInput['rows'][number]) {
   };
 }
 
-function previewImport(rows: ImportInput['rows'], existing: readonly ImportOperation[]) {
+const ruleSelect = {
+  id: true,
+  kind: true,
+  accountId: true,
+  description: true,
+  normalized: true,
+  categoryId: true,
+  tags: true,
+  enabled: true,
+  position: true,
+} satisfies Prisma.ImportRuleSelect;
+
+type ImportRuleRow = Prisma.ImportRuleGetPayload<{ select: typeof ruleSelect }>;
+
+async function loadImportRules(tx: Prisma.TransactionClient, portfolioId: string) {
+  const [ruleRows, categories] = await Promise.all([
+    tx.importRule.findMany({
+      where: { portfolioId },
+      select: ruleSelect,
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+    }),
+    tx.category.findMany({
+      where: { portfolioId },
+      select: { id: true, archived: true },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
+  const rules: ImportRuleDefinition[] = sortedImportRules(
+    ruleRows.map((row: ImportRuleRow) => ({
+      id: row.id,
+      kind: row.kind,
+      accountId: row.accountId,
+      description: row.description,
+      normalized: row.normalized,
+      categoryId: row.categoryId,
+      tags: row.tags,
+      enabled: row.enabled,
+      position: row.position,
+    })),
+  );
+  const activeCategories = new Set(
+    categories.filter((category) => !category.archived).map((category) => category.id),
+  );
+  return { rules, activeCategories, categories };
+}
+
+function previewImport(
+  rows: ImportInput['rows'],
+  existing: readonly ImportOperation[],
+  rules: readonly ImportRuleDefinition[],
+  activeCategories: ReadonlySet<string>,
+) {
   const { plans, facts, openPlans } = matchPlansFor(existing);
   const classified = classifyImportRows(rows.map(searchRow), { facts, openPlans, plans });
-  const previewRows: ImportPreviewRow[] = classified.infos.map((info) => ({
-    classification: info.classification,
-    duplicate: info.duplicate,
-    ambiguous: info.ambiguous,
-    suggestedPlanId: info.suggestedPlanId,
-    plans: info.plans.map((match) => ({
-      id: match.id,
-      kind: match.kind,
-      name: match.name,
-      due: match.due,
-      planned: match.planned,
-      amount: String(match.amount),
-      paid: String(match.paid),
-      outstanding: String(match.outstanding),
-      accountId: match.accountId,
-      categoryId: match.categoryId,
-      comment: match.comment,
-      tags: match.tags,
-      revision: match.revision,
-      dateDeltaDays: match.dateDeltaDays,
-      amountDelta: String(match.amountDelta),
-      reasons: match.reasons,
-    })),
-  }));
+  const previewRows: ImportPreviewRow[] = classified.infos.map((info, index) => {
+    const row = rows[index]!;
+    const applied = applyImportRules(row, rules, activeCategories);
+    return {
+      classification: info.classification,
+      duplicate: info.duplicate,
+      ambiguous: info.ambiguous,
+      suggestedPlanId: info.suggestedPlanId,
+      plans: info.plans.map((match) => ({
+        id: match.id,
+        kind: match.kind,
+        name: match.name,
+        due: match.due,
+        planned: match.planned,
+        amount: String(match.amount),
+        paid: String(match.paid),
+        outstanding: String(match.outstanding),
+        accountId: match.accountId,
+        categoryId: match.categoryId,
+        comment: match.comment,
+        tags: match.tags,
+        revision: match.revision,
+        dateDeltaDays: match.dateDeltaDays,
+        amountDelta: String(match.amountDelta),
+        reasons: match.reasons,
+      })),
+      before: { categoryId: row.categoryId || null, tags: row.tags ?? [] },
+      result: { categoryId: applied.categoryId, tags: applied.tags },
+      rule: applied.rule,
+    };
+  });
   return { previewRows, duplicates: classified.duplicates, plans, classified };
 }
 
@@ -150,6 +209,8 @@ function importToken(
   rows: ImportInput['rows'],
   duplicates: readonly number[],
   existing: readonly ImportOperation[],
+  rules: readonly ImportRuleDefinition[],
+  categories: readonly { id: string; archived: boolean }[],
 ) {
   const state = existing.map((operation) => [
     operation.id,
@@ -174,8 +235,32 @@ function importToken(
     operation.payments.map((payment) => [payment.date, String(payment.amount), payment.accountId]),
     operation.refunds.map((refund) => refund.id),
   ]);
+  // Категория, теги и ручные пометки строки можно менять в предпросмотре без
+  // пересборки токена: сервер всё равно заново применяет правила и проверяет права.
+  const canonicalRows = rows.map((row) => ({
+    kind: row.kind,
+    date: row.date,
+    amount: row.amount,
+    accountId: row.accountId ?? null,
+    name: row.name ?? '',
+    comment: row.comment ?? '',
+    done: row.done ?? false,
+    allowNegative: row.allowNegative ?? null,
+  }));
+  const ruleState = rules.map((rule) => [
+    rule.id,
+    rule.kind,
+    rule.accountId,
+    rule.description,
+    rule.normalized,
+    rule.categoryId,
+    rule.tags,
+    rule.enabled,
+    rule.position,
+  ]);
+  const categoryState = categories.map((category) => [category.id, category.archived]);
   return createHash('sha256')
-    .update(JSON.stringify([userId, portfolioId, rows, duplicates, state]))
+    .update(JSON.stringify([userId, portfolioId, canonicalRows, duplicates, state, ruleState, categoryState]))
     .digest('hex');
 }
 
@@ -200,8 +285,9 @@ export class ExchangeController {
     const { tx, portfolioId, userId } = ctx;
     const rows = body.rows;
     const existing = await loadImportOperations(tx, portfolioId);
-    const { previewRows, duplicates, plans } = previewImport(rows, existing);
-    const token = importToken(userId, portfolioId, rows, duplicates, existing);
+    const { rules, activeCategories, categories } = await loadImportRules(tx, portfolioId);
+    const { previewRows, duplicates, plans } = previewImport(rows, existing, rules, activeCategories);
+    const token = importToken(userId, portfolioId, rows, duplicates, existing, rules, categories);
     if (body.confirm === undefined) {
       ctx.declareNoAudit();
       throw new PortfolioRollback({ token, duplicates, rows: previewRows });
@@ -274,8 +360,11 @@ export class ExchangeController {
     for (const action of actions) {
       const row = rows[action.index]!;
       if (action.action === 'create') {
+        const applied = applyImportRules(row, rules, activeCategories);
         await createOperation(tx, portfolioId, userId, {
           ...row,
+          categoryId: applied.categoryId,
+          tags: applied.tags,
           allowNegative: row.allowNegative ?? body.allowNegative,
         });
         created++;

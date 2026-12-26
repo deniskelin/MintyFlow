@@ -1,7 +1,9 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Dialog, rubles } from './finance';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
-import type { ImportChoice, ImportMatchReason, ImportPreviewRow } from './contracts';
+import type { ImportChoice, ImportMatchReason, ImportPreviewRow, ImportRule } from './contracts';
+import { ImportRulesPanel } from './import-rules';
+import { suggestImportRule, type ImportRuleSuggestion } from './import-rule-suggest';
 import {
   confirmNegativeBalance,
   negativeFailure,
@@ -25,8 +27,16 @@ type Props = {
   onOpenImport?: (() => void) | undefined;
 };
 type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
+type ImportRowInput = Row & { manual?: { category?: boolean; tags?: boolean } };
+type RowEdit = {
+  categoryId?: string | null | undefined;
+  categoryManual?: boolean | undefined;
+  tags?: string[] | undefined;
+  tagsManual?: boolean | undefined;
+  tagsText?: string | undefined;
+};
 type Review = {
-  rows: Row[];
+  rows: ImportRowInput[];
   numbers: number[];
   errors: string[];
   token: string;
@@ -34,6 +44,22 @@ type Review = {
   info: ImportPreviewRow[];
 };
 type Decision = { planId: string | null; completion: 'partial' | 'finish'; nextDate?: string | undefined };
+
+function mergeRows(rows: readonly ImportRowInput[], edits: Record<number, RowEdit>): ImportRowInput[] {
+  return rows.map((row, index) => {
+    const edit = edits[index];
+    if (!edit?.categoryManual && !edit?.tagsManual) return row;
+    return {
+      ...row,
+      ...(edit.categoryManual ? { categoryId: edit.categoryId ?? null } : {}),
+      ...(edit.tagsManual ? { tags: edit.tags ?? [] } : {}),
+      manual: {
+        ...(edit.categoryManual ? { category: true } : {}),
+        ...(edit.tagsManual ? { tags: true } : {}),
+      },
+    };
+  });
+}
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : ru.connectionError);
 const reasonLabels: Record<ImportMatchReason, string> = {
   direction: operationsRu.fileReasonDirection,
@@ -120,11 +146,34 @@ function ImportPanel({
   const [review, check] = useState<Review>(),
     [selected, select] = useState<number[]>([]),
     [decisions, setDecisions] = useState<Record<number, Decision>>({}),
+    [edits, setEdits] = useState<Record<number, RowEdit>>({}),
+    [rules, setRules] = useState<ImportRule[]>([]),
+    [suggestionDismissed, setSuggestionDismissed] = useState(false),
+    [ruleNotice, setRuleNotice] = useState(''),
     [conflict, setConflict] = useState<number[]>([]),
     [error, fail] = useState(''),
     [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>(),
     [negativeConfirmation, setNegativeConfirmation] = useState<NegativeConfirmation>();
   const groupId = useId();
+  useEffect(() => {
+    let active = true;
+    void portfolioClient
+      .listImportRules(p.id)
+      .then((rows) => {
+        if (active) setRules(rows);
+      })
+      .catch(() => {
+        if (active) setRules([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [p.id]);
+  const accountLabel = (id: string | null | undefined) =>
+    id ? (p.accounts.find((item) => item.id === id)?.name ?? ru.noAccount) : ru.noAccount;
+  const categoryLabel = (id: string | null | undefined) =>
+    id ? (p.categories.find((item) => item.id === id)?.name ?? ru.noCategory) : ru.noCategory;
+  const tagsLabel = (tags: readonly string[]) => (tags.length ? tags.join(', ') : operationsRu.rulesNoTags);
   function populate(rows: string[][]) {
     if (rows.length > 301) throw Error(ru.fileSize);
     if (rows.length < 2 || rows[0]!.length < 2) throw Error();
@@ -157,6 +206,9 @@ function ImportPanel({
     set([]);
     fail('');
     setConflict([]);
+    setEdits({});
+    setSuggestionDismissed(false);
+    setRuleNotice('');
     check(undefined);
     if (!f) return;
     await load(async () => {
@@ -242,6 +294,9 @@ function ImportPanel({
     setNegativeChallenge(undefined);
     setNegativeConfirmation(undefined);
     try {
+      setEdits({});
+      setSuggestionDismissed(false);
+      setRuleNotice('');
       await applyPreview(rows, numbers, errors);
     } catch (e) {
       fail(message(e));
@@ -255,7 +310,61 @@ function ImportPanel({
     fail('');
     setConflict([]);
     try {
-      await applyPreview(review.rows, review.numbers, review.errors, { review, decisions, selected });
+      const rows = mergeRows(review.rows, edits);
+      await applyPreview(rows, review.numbers, review.errors, { review, decisions, selected });
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  function changeCategory(index: number, value: string) {
+    setRuleNotice('');
+    setEdits((current) => ({
+      ...current,
+      [index]: {
+        ...current[index],
+        categoryId: value || null,
+        categoryManual: true,
+      },
+    }));
+  }
+  function changeTags(index: number, value: string) {
+    setRuleNotice('');
+    setEdits((current) => ({
+      ...current,
+      [index]: {
+        ...current[index],
+        tagsText: value,
+        tags: value
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        tagsManual: true,
+      },
+    }));
+  }
+  async function saveSuggestion(suggestion: ImportRuleSuggestion) {
+    wait(true);
+    fail('');
+    setRuleNotice('');
+    try {
+      const saved = await portfolioClient.saveImportRule(p.id, undefined, {
+        kind: suggestion.kind,
+        accountId: suggestion.accountId,
+        description: suggestion.description,
+        categoryId: suggestion.categoryId,
+        tags: suggestion.tags,
+      });
+      setRules((current) =>
+        [...current, saved].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)),
+      );
+      setSuggestionDismissed(true);
+      setRuleNotice(operationsRu.rulesSaved);
+      if (review) {
+        const rows = mergeRows(review.rows, edits);
+        await applyPreview(rows, review.numbers, review.errors, { review, decisions, selected });
+      }
     } catch (e) {
       fail(message(e));
     } finally {
@@ -335,7 +444,7 @@ function ImportPanel({
         p.id,
         negativeWritePayload(
           {
-            rows: r.rows,
+            rows: mergeRows(r.rows, edits),
             selected,
             choices,
             confirm: r.token,
@@ -361,9 +470,10 @@ function ImportPanel({
       wait(false);
     }
   }
-  function renderRow(r: Row, index: number) {
+  function renderRow(r: ImportRowInput, index: number) {
     if (!review) return null;
     const info = review.info[index]!;
+    const edit = edits[index];
     const decision = decisions[index] ?? defaultDecision(r, info, review.duplicates, index);
     const plan = planById(info, decision.planId);
     const status =
@@ -376,10 +486,12 @@ function ImportPanel({
     const less = !!plan && amount < BigInt(plan.outstanding);
     const more = !!plan && amount > BigInt(plan.outstanding);
     const remainder = plan ? BigInt(plan.outstanding) - amount : 0n;
-    const accountName = p.accounts.find((item) => item.id === r.accountId)?.name ?? ru.noAccount;
-    const categoryName = r.categoryId
-      ? (p.categories.find((item) => item.id === r.categoryId)?.name ?? ru.noCategory)
-      : ru.noCategory;
+    const accountName = accountLabel(r.accountId);
+    const effectiveCategoryId = edit?.categoryManual ? (edit.categoryId ?? null) : info.result.categoryId;
+    const effectiveTags = edit?.tagsManual ? (edit.tags ?? []) : info.result.tags;
+    const categoryName = categoryLabel(effectiveCategoryId);
+    const tagsText = edit?.tagsManual ? (edit.tagsText ?? effectiveTags.join(', ')) : effectiveTags.join(', ');
+    const manuallyEdited = edit?.categoryManual === true || edit?.tagsManual === true;
     const planAccount = plan
       ? (p.accounts.find((item) => item.id === plan.accountId)?.name ?? ru.noAccount)
       : ru.noAccount;
@@ -427,6 +539,7 @@ function ImportPanel({
           <small>
             {formatDmy(r.date)} · {accountName} · {categoryName} · {r.done ? ru.performed : ru.plannedStatus}
           </small>
+          {manuallyEdited && <small>{operationsRu.fileRuleManualEdited}</small>}
           {conflictRow && <b className="error">⚠ {operationsRu.fileConflictRow}</b>}
           {info.duplicate && !conflictRow && <b className="error">⚠ {operationsRu.fileDuplicate}</b>}
           {info.classification === 'already-recorded' && <small>{operationsRu.fileAlreadyHint}</small>}
@@ -546,6 +659,65 @@ function ImportPanel({
           {plan && more && <small>{operationsRu.fileOverpayHint}</small>}
           {plan && !less && !more && <small>{operationsRu.fileExactHint}</small>}
           {info.classification === 'plan-match' && !plan && <small>{operationsRu.filePlanHint}</small>}
+          {plan && <small>{operationsRu.filePlanKeeps}</small>}
+          {!plan && info.rule && (
+            <div className="import-rule">
+              <small>
+                <strong>
+                  {operationsRu.fileRuleApplied}: «{info.rule.description}»
+                </strong>
+                {info.rule.appliedCategory &&
+                  ` · ${operationsRu.fileRuleCategoryApplied}: ${categoryLabel(info.rule.categoryId)}`}
+                {info.rule.appliedTags.length > 0 &&
+                  ` · ${operationsRu.fileRuleTagsAdded}: ${info.rule.appliedTags.join(', ')}`}
+                {info.rule.categorySkipped === 'protected' && ` · ${operationsRu.fileRuleCategoryProtected}`}
+                {info.rule.categorySkipped === 'unavailable' && ` · ${operationsRu.fileRuleCategoryUnavailable}`}
+              </small>
+              {info.rule.overlapping.length > 0 && (
+                <small>
+                  {operationsRu.fileRuleOverlap}: {info.rule.overlapping.map((item) => item.description).join(', ')}
+                </small>
+              )}
+              <small>
+                {operationsRu.fileRuleBefore}: {categoryLabel(info.before.categoryId)} ·{' '}
+                {tagsLabel(info.before.tags)}
+              </small>
+              <small>
+                {operationsRu.fileRuleAfter}: {categoryLabel(info.result.categoryId)} ·{' '}
+                {tagsLabel(info.result.tags)}
+              </small>
+            </div>
+          )}
+          {!plan && (
+            <div className="import-row-fields">
+              <label>
+                {operationsRu.fileCategory}
+                <select
+                  aria-label={`${operationsRu.fileCategory}: ${operationsRu.fileLine} ${review.numbers[index]}`}
+                  value={effectiveCategoryId ?? ''}
+                  onChange={(event) => changeCategory(index, event.target.value)}
+                >
+                  <option value="">{ru.noCategory}</option>
+                  {p.categories
+                    .filter((category) => !category.archived)
+                    .map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                {operationsRu.fileTags}
+                <input
+                  aria-label={`${operationsRu.fileTags}: ${operationsRu.fileLine} ${review.numbers[index]}`}
+                  value={tagsText}
+                  placeholder={operationsRu.fileTagsPlaceholder}
+                  onChange={(event) => changeTags(index, event.target.value)}
+                />
+              </label>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -557,6 +729,27 @@ function ImportPanel({
       'plan-match': operationsRu.fileStatusMatch,
       new: operationsRu.fileStatusNew,
     };
+    const suggestion =
+      suggestionDismissed || busy
+        ? null
+        : suggestImportRule(
+            review.rows.map((row, index) => {
+              const info = review.info[index]!;
+              const edit = edits[index];
+              return {
+                index,
+                kind: row.kind as 'INCOME' | 'EXPENSE',
+                name: row.name,
+                accountId: row.accountId || null,
+                categoryId: edit?.categoryManual ? (edit.categoryId ?? null) : info.result.categoryId,
+                tags: edit?.tagsManual ? (edit.tags ?? []) : info.result.tags,
+                beforeCategoryId: info.before.categoryId,
+                beforeTags: info.before.tags,
+                manualCategory: edit?.categoryManual === true,
+              };
+            }),
+            rules,
+          );
     return (
       <div>
         <h3>{operationsRu.fileReview}</h3>
@@ -591,6 +784,45 @@ function ImportPanel({
             );
           })}
         </div>
+        {suggestion && (
+          <section className="import-suggestion" aria-labelledby={`${groupId}-suggestion`}>
+            <h4 id={`${groupId}-suggestion`}>{operationsRu.rulesSuggestionTitle}</h4>
+            <p>
+              {operationsRu.rulesSuggestionCondition}: «{suggestion.description}» · {ru.opTypes[suggestion.kind]} ·{' '}
+              {suggestion.accountId ? accountLabel(suggestion.accountId) : operationsRu.rulesAnyAccount}
+            </p>
+            <p>
+              {operationsRu.rulesSuggestionMatches}: {suggestion.count}
+            </p>
+            <div>
+              <strong>{operationsRu.rulesSuggestionExamples}</strong>
+              <ul className="import-suggestion-examples">
+                {suggestion.examples.map((example) => (
+                  <li key={example.index}>
+                    <strong>{example.name}</strong>: {operationsRu.fileRuleBefore}{' '}
+                    {categoryLabel(example.beforeCategoryId)} · {tagsLabel(example.beforeTags)} →{' '}
+                    {operationsRu.fileRuleAfter} {categoryLabel(example.afterCategoryId)} ·{' '}
+                    {tagsLabel(example.afterTags)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <small>{operationsRu.rulesSuggestionHint}</small>
+            <div className="file-actions">
+              <button type="button" disabled={busy} onClick={() => void saveSuggestion(suggestion)}>
+                {operationsRu.rulesSuggestionSave}
+              </button>
+              <button type="button" className="plain" onClick={() => setSuggestionDismissed(true)}>
+                {operationsRu.rulesSuggestionDecline}
+              </button>
+            </div>
+          </section>
+        )}
+        {ruleNotice && (
+          <p role="status" className="success">
+            {ruleNotice}
+          </p>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}
@@ -889,12 +1121,18 @@ function ExportPanel({
   );
 }
 export function Exchange(props: Props) {
-  const [mode, open] = useState<'import' | 'export'>(),
+  const [mode, open] = useState<'import' | 'export' | 'rules'>(),
     [id, pick] = useState(''),
     [busy, wait] = useState(false),
     [result, done] = useState<{ created: number; confirmed: number }>();
   const writable = props.portfolios.filter((p) => !p.archived && p.role !== 'VIEWER');
   const p = writable.find((p) => p.id === id);
+  const title =
+    mode === 'import'
+      ? operationsRu.fileImport
+      : mode === 'export'
+        ? operationsRu.fileExport
+        : operationsRu.rulesTitle;
   return (
     <>
       {writable.length > 0 && (
@@ -913,16 +1151,43 @@ export function Exchange(props: Props) {
       <button className="secondary" onClick={() => open('export')}>
         {operationsRu.fileExport}
       </button>
+      {writable.length > 0 && (
+        <button
+          className="secondary"
+          onClick={() => {
+            pick(writable.find((p) => props.scope.includes(p))?.id ?? writable[0]!.id);
+            done(undefined);
+            open('rules');
+          }}
+        >
+          {operationsRu.rulesOpen}
+        </button>
+      )}
       {mode && (
         <Dialog
           close={() => {
             if (!busy) open(undefined);
           }}
         >
-          <h2>{mode === 'import' ? operationsRu.fileImport : operationsRu.fileExport}</h2>
+          <h2>{title}</h2>
           <fieldset className="file-panel" disabled={busy}>
             {mode === 'export' ? (
               <ExportPanel {...props} busy={busy} wait={wait} />
+            ) : mode === 'rules' ? (
+              <>
+                <Picker name={operationsRu.rulesPortfolio} value={id} set={pick}>
+                  {writable.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </Picker>
+                {p ? (
+                  <ImportRulesPanel key={p.id} p={p} wait={wait} busy={busy} />
+                ) : (
+                  <p>{operationsRu.fileNoAccess}</p>
+                )}
+              </>
             ) : result ? (
               <>
                 {result.created > 0 && (

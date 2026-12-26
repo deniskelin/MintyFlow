@@ -6,10 +6,13 @@ import {
   idResponse,
   importConfirmResponseSchema,
   importPreviewResponseSchema,
+  importRuleListSchema,
+  importRuleSchema,
   portfolioPresentSchema,
   workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
+import { withTestDatabase } from './database';
 import { api, json, origin } from './http';
 
 type Call = (path: string, data?: object) => Promise<Response>;
@@ -671,6 +674,387 @@ export function exchangeTests(cookie: () => string) {
     );
     expect(preview.rows.map((item) => item.classification)).toEqual(['new', 'new', 'new']);
     expect(preview.rows.every((item) => item.plans.length === 0)).toBe(true);
+  });
+
+  test('applies import rules with normalization, order, protection and repeat import', async () => {
+    const { root, account, state } = await accountSetup(
+      call,
+      'Правила импорта ' + randomUUID().slice(0, 8),
+      '2028-02-01',
+      '2000000',
+    );
+    const addCategory = async (name: string) => {
+      const status = (await call(root + '/categories', { name })).status;
+      expect([204, 409]).toContain(status);
+      return (await state()).categories.find((item) => item.name === name)!.id;
+    };
+    const transport = await addCategory('Транспорт');
+    const food = await addCategory('Еда');
+    const rules = root + '/import-rules';
+    expect((await call(rules)).status).toBe(200);
+    const first = await json(
+      await call(rules, {
+        kind: 'EXPENSE',
+        description: '  Метро  ',
+        categoryId: transport,
+        tags: ['Поездки', ' поездки ', 'Дом'],
+      }),
+      importRuleSchema,
+    );
+    expect(first).toMatchObject({
+      kind: 'EXPENSE',
+      description: 'Метро',
+      categoryId: transport,
+      accountId: null,
+      tags: ['Поездки', 'Дом'],
+      enabled: true,
+      position: 0,
+    });
+    const second = await json(
+      await call(rules, {
+        kind: 'EXPENSE',
+        description: 'москва',
+        categoryId: food,
+        tags: ['Город'],
+      }),
+      importRuleSchema,
+    );
+    expect(second.position).toBe(1);
+    expect((await json(await call(rules), importRuleListSchema)).map((item) => item.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+    expect((await call(rules, { kind: 'EXPENSE', description: '   ', categoryId: transport })).status).toBe(400);
+    expect((await call(rules, { kind: 'EXPENSE', description: 'Кафе' })).status).toBe(400);
+    expect(
+      (await call(rules, { kind: 'EXPENSE', description: 'Кафе', accountId: randomUUID(), tags: ['X'] })).status,
+    ).toBe(404);
+    const other = await json(
+      await call('', { name: 'Чужой портфель ' + randomUUID().slice(0, 8) }),
+      portfolioPresentSchema,
+    );
+    expect(await json(await call(rules), importRuleListSchema)).toHaveLength(2);
+
+    const rows = [
+      {
+        kind: 'EXPENSE',
+        date: '2028-02-05',
+        amount: '10000',
+        accountId: account.id,
+        name: 'МЕТРО Москва',
+        tags: ['Дом'],
+        done: true,
+      },
+      {
+        kind: 'EXPENSE',
+        date: '2028-02-06',
+        amount: '20000',
+        accountId: account.id,
+        name: 'метро  Москва',
+        done: true,
+      },
+      {
+        kind: 'EXPENSE',
+        date: '2028-02-07',
+        amount: '30000',
+        accountId: account.id,
+        name: 'Метро Маркет',
+        done: true,
+      },
+      {
+        kind: 'EXPENSE',
+        date: '2028-02-08',
+        amount: '40000',
+        accountId: account.id,
+        name: 'Продукты',
+        done: true,
+      },
+      {
+        kind: 'INCOME',
+        date: '2028-02-09',
+        amount: '50000',
+        accountId: account.id,
+        name: 'Метро',
+        done: true,
+      },
+    ];
+    const path = root + '/operations/import';
+    const preview = await json(await call(path, { rows }), importPreviewResponseSchema);
+    expect(preview.rows[0]).toMatchObject({
+      classification: 'new',
+      before: { categoryId: null, tags: ['Дом'] },
+      result: { categoryId: transport, tags: ['Дом', 'Поездки'] },
+      rule: {
+        id: first.id,
+        appliedCategory: true,
+        appliedTags: ['Поездки'],
+        categorySkipped: null,
+        overlapping: [{ id: second.id, description: 'москва' }],
+      },
+    });
+    expect(preview.rows[1]).toMatchObject({
+      result: { categoryId: transport, tags: ['Поездки', 'Дом'] },
+      rule: { id: first.id, appliedCategory: true, categorySkipped: null },
+    });
+    expect(preview.rows[2]).toMatchObject({
+      result: { categoryId: transport, tags: ['Поездки', 'Дом'] },
+      rule: { id: first.id, overlapping: [] },
+    });
+    expect(preview.rows[3]).toMatchObject({
+      result: { categoryId: null, tags: [] },
+      rule: null,
+    });
+    expect(preview.rows[4]).toMatchObject({
+      result: { categoryId: null, tags: [] },
+      rule: null,
+    });
+
+    const disabled = await json(await call(rules + '/' + first.id, { ...first, enabled: false }), importRuleSchema);
+    expect(disabled.enabled).toBe(false);
+    const withSecond = await json(await call(path, { rows: rows.slice(0, 2) }), importPreviewResponseSchema);
+    expect(withSecond.rows[0]).toMatchObject({
+      result: { categoryId: food, tags: ['Дом', 'Город'] },
+      rule: { id: second.id, appliedCategory: true, overlapping: [] },
+    });
+    expect(withSecond.rows[1]).toMatchObject({
+      result: { categoryId: food, tags: ['Город'] },
+      rule: { id: second.id },
+    });
+    await call(rules + '/' + first.id, { ...first, enabled: true });
+
+    const reordered = await json(
+      await call(rules + '/order', { ids: [second.id, first.id] }),
+      importRuleListSchema,
+    );
+    expect(reordered.map((item) => [item.id, item.position])).toEqual([
+      [second.id, 0],
+      [first.id, 1],
+    ]);
+    const orderedPreview = await json(await call(path, { rows: rows.slice(0, 1) }), importPreviewResponseSchema);
+    expect(orderedPreview.rows[0]).toMatchObject({
+      result: { categoryId: food, tags: ['Дом', 'Город'] },
+      rule: { id: second.id, overlapping: [{ id: first.id, description: 'Метро' }] },
+    });
+    expect((await call(rules + '/order', { ids: [first.id] })).status).toBe(400);
+    await call(rules + '/order', { ids: [first.id, second.id] });
+
+    const refined = await json(
+      await call(rules + '/' + first.id, {
+        ...first,
+        description: 'метро москва',
+        tags: ['Поездки'],
+      }),
+      importRuleSchema,
+    );
+    expect(refined.description).toBe('метро москва');
+    const refinedPreview = await json(await call(path, { rows }), importPreviewResponseSchema);
+    expect(refinedPreview.rows.map((row) => row.rule?.id ?? null)).toEqual([first.id, first.id, null, null, null]);
+    expect(refinedPreview.rows[0]!.result).toEqual({
+      categoryId: transport,
+      tags: ['Дом', 'Поездки'],
+    });
+
+    const protectedRows = [
+      { ...rows[0]!, categoryId: food },
+      { ...rows[1]!, categoryId: null, tags: ['Своё'], manual: { category: true, tags: true } },
+      rows[2]!,
+      rows[3]!,
+      rows[4]!,
+    ];
+    const protectedPreview = await json(await call(path, { rows: protectedRows }), importPreviewResponseSchema);
+    expect(protectedPreview.rows[0]).toMatchObject({
+      result: { categoryId: food, tags: ['Дом', 'Поездки'] },
+      rule: { appliedCategory: false, appliedTags: ['Поездки'], categorySkipped: 'protected' },
+    });
+    expect(protectedPreview.rows[1]).toMatchObject({
+      result: { categoryId: null, tags: ['Своё'] },
+      rule: { appliedCategory: false, appliedTags: [], categorySkipped: 'protected' },
+    });
+
+    const saved = await call(path, {
+      rows: protectedRows,
+      selected: [0, 1, 2, 3, 4],
+      confirm: protectedPreview.token,
+      choices: [0, 1, 2, 3, 4].map((index) => ({ index, action: 'create' as const })),
+    });
+    expect(saved.status).toBe(201);
+    expect(await json(saved, importConfirmResponseSchema)).toEqual({ created: 5, confirmed: 0 });
+    const exported = await json(
+      await call('/exchange/export', {
+        from: '2028-02-01',
+        to: '2028-02-28',
+        portfolios: [(await state()).id],
+      }),
+      exportRowListSchema,
+    );
+    const byName = new Map(exported.map((item) => [item.name, item]));
+    expect(byName.get('МЕТРО Москва')).toMatchObject({
+      date: '2028-02-05',
+      amount: '-10000',
+      accountId: account.id,
+      categoryId: food,
+      tags: ['Дом', 'Поездки'],
+    });
+    expect(byName.get('метро  Москва')).toMatchObject({
+      date: '2028-02-06',
+      amount: '-20000',
+      accountId: account.id,
+      categoryId: null,
+      tags: ['Своё'],
+    });
+    expect(byName.get('Метро Маркет')).toMatchObject({ categoryId: null, tags: [] });
+    expect(byName.get('Продукты')).toMatchObject({ categoryId: null, tags: [] });
+    expect(byName.get('Метро')).toMatchObject({ kind: 'INCOME', categoryId: null, tags: [] });
+
+    const repeat = await json(await call(path, { rows: protectedRows }), importPreviewResponseSchema);
+    expect(repeat.duplicates).toEqual([0, 1, 2, 3, 4]);
+    expect(repeat.rows.every((row) => row.classification === 'already-recorded')).toBe(true);
+    const conflict = await call(path, {
+      rows: protectedRows,
+      selected: [0],
+      confirm: repeat.token,
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: 'import-conflict', rows: [0] });
+    const afterRepeat = await json(
+      await call('/exchange/export', {
+        from: '2028-02-01',
+        to: '2028-02-28',
+        portfolios: [(await state()).id],
+      }),
+      exportRowListSchema,
+    );
+    expect(afterRepeat).toHaveLength(5);
+
+    const stalePreview = await json(
+      await call(path, {
+        rows: [
+          {
+            kind: 'EXPENSE',
+            date: '2028-02-15',
+            amount: '7000',
+            accountId: account.id,
+            name: 'метро  Москва',
+            done: true,
+          },
+        ],
+      }),
+      importPreviewResponseSchema,
+    );
+    await call(rules + '/' + first.id, { ...refined, description: 'поезд' });
+    const stale = await call(path, {
+      rows: [
+        {
+          kind: 'EXPENSE',
+          date: '2028-02-15',
+          amount: '7000',
+          accountId: account.id,
+          name: 'метро  Москва',
+          done: true,
+        },
+      ],
+      selected: [0],
+      confirm: stalePreview.token,
+      choices: [{ index: 0, action: 'create' }],
+    });
+    expect(stale.status).toBe(409);
+    expect((await state()).rows.filter((row) => row.name === 'метро  Москва')).toHaveLength(1);
+    expect(other.id).toBeTruthy();
+  });
+
+  test('isolates rules by portfolio, survives archived and deleted categories and checks rights', async () => {
+    const { portfolio, root, account, state } = await accountSetup(
+      call,
+      'Изоляция правил ' + randomUUID().slice(0, 8),
+      '2028-03-01',
+    );
+    expect((await call(root + '/categories', { name: 'Удаляемая' })).status).toBe(204);
+    const removable = (await state()).categories.find((item) => item.name === 'Удаляемая')!;
+    const rulesPath = root + '/import-rules';
+    const rule = await json(
+      await call(rulesPath, {
+        kind: 'EXPENSE',
+        description: 'Кафе',
+        categoryId: removable.id,
+        tags: ['Еда'],
+      }),
+      importRuleSchema,
+    );
+    expect((await call(root + '/categories/' + removable.id, { name: 'Удаляемая', archived: true })).status).toBe(
+      204,
+    );
+    const path = root + '/operations/import';
+    const row = {
+      kind: 'EXPENSE',
+      date: '2028-03-05',
+      amount: '5000',
+      accountId: account.id,
+      name: 'Кафе Москва',
+      done: true,
+    };
+    const archived = await json(await call(path, { rows: [row] }), importPreviewResponseSchema);
+    expect(archived.rows[0]).toMatchObject({
+      result: { categoryId: null, tags: ['Еда'] },
+      rule: { id: rule.id, appliedCategory: false, categorySkipped: 'unavailable', appliedTags: ['Еда'] },
+    });
+    await withTestDatabase(async (pool) => {
+      await pool.query('DELETE FROM "Category" WHERE id = $1', [removable.id]);
+    });
+    const listed = await json(await call(rulesPath), importRuleListSchema);
+    expect(listed.find((item) => item.id === rule.id)).toMatchObject({ categoryId: null, tags: ['Еда'] });
+    const deleted = await json(await call(path, { rows: [row] }), importPreviewResponseSchema);
+    expect(deleted.rows[0]).toMatchObject({
+      result: { categoryId: null, tags: ['Еда'] },
+      rule: { id: rule.id, appliedCategory: false, categorySkipped: null, appliedTags: ['Еда'] },
+    });
+
+    const other = await accountSetup(call, 'Другой портфель ' + randomUUID().slice(0, 8), '2028-03-01');
+    const foreignRule = await json(
+      await call(other.root + '/import-rules', {
+        kind: 'EXPENSE',
+        description: 'Кафе',
+        categoryId: other.category.id,
+        tags: ['Чужое'],
+      }),
+      importRuleSchema,
+    );
+    const isolated = await json(await call(path, { rows: [row] }), importPreviewResponseSchema);
+    expect(isolated.rows[0]).toMatchObject({ result: { categoryId: null, tags: ['Еда'] } });
+    expect(isolated.rows[0]!.rule?.tags).toEqual(['Еда']);
+    expect((await call(rulesPath + '/' + foreignRule.id, { ...foreignRule, tags: ['Чужое'] })).status).toBe(404);
+    expect((await call(rulesPath + '/' + foreignRule.id + '/remove', {})).status).toBe(404);
+
+    const invitation = await call(root + '/invitations', { role: 'VIEWER' });
+    const { token } = (await invitation.json()) as { token: string };
+    const registered = await fetch(origin + '/api/auth/register', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `rules-${randomUUID().slice(0, 8)}@example.test`,
+        password: 'MintyFlow test fixture 2026',
+        invite: token,
+      }),
+    });
+    expect(registered.status).toBe(201);
+    const viewer = registered.headers.get('set-cookie')!.split(';')[0]!;
+    const viewerCall: Call = (viewerPath, data) =>
+      fetch(origin + '/api/portfolios' + viewerPath, {
+        method: data ? 'POST' : 'GET',
+        headers: { cookie: viewer, origin, 'content-type': 'application/json' },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+    expect((await viewerCall(rulesPath)).status).toBe(403);
+    expect((await viewerCall(rulesPath, { kind: 'EXPENSE', description: 'Кафе', tags: ['X'] })).status).toBe(403);
+    expect((await viewerCall(rulesPath + '/order', { ids: [rule.id] })).status).toBe(403);
+    expect(
+      (await viewerCall(rulesPath + '/' + rule.id, { kind: 'EXPENSE', description: 'Кафе', tags: ['X'] })).status,
+    ).toBe(403);
+    expect((await viewerCall(rulesPath + '/' + rule.id + '/remove', {})).status).toBe(403);
+    expect((await viewerCall(other.root + '/import-rules')).status).toBe(404);
+
+    expect((await call('/' + portfolio.id + '/lifecycle', { action: 'ARCHIVE' })).status).toBe(204);
+    expect((await call(rulesPath)).status).toBe(403);
+    expect((await call(rulesPath, { kind: 'EXPENSE', description: 'Кафе', tags: ['X'] })).status).toBe(403);
   });
 
   test('viewer cannot preview or confirm an import', async () => {

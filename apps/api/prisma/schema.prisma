@@ -214,6 +214,7 @@ model Portfolio {
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]
   operations Operation[]
+  importRules ImportRule[]
   snapshots  PlanSnapshot[]
   scenarios  PlanScenario[]
   envelopes  BudgetEnvelope[]
@@ -292,6 +293,7 @@ model Account {
   forbidNegative Boolean    @default(false)
   rules       AccountRule[]
   operations  Operation[]
+  importRules ImportRule[]
   payments    Payment[]
   goals       PlanGoalAccount[]
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
@@ -367,6 +369,7 @@ model Invitation {
 model Category {
   splits CategorySplit[]
   operations  Operation[]
+  importRules ImportRule[]
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
@@ -532,6 +535,34 @@ model SyncCommand {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@id([userId, key])
+}
+
+enum ImportRuleKind {
+  INCOME
+  EXPENSE
+}
+
+model ImportRule {
+  id          String         @id @default(uuid()) @db.Uuid
+  portfolioId String         @db.Uuid
+  portfolio   Portfolio      @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  position    Int
+  enabled     Boolean        @default(true)
+  kind        ImportRuleKind
+  accountId   String?        @db.Uuid
+  account     Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  description String
+  normalized  String
+  categoryId  String?        @db.Uuid
+  category    Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags        String[]       @default([])
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@unique([portfolioId, position])
+  @@index([portfolioId])
+  @@index([categoryId])
+  @@index([accountId])
 }
 
 model OperationTemplate {

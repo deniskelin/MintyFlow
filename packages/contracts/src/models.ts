@@ -941,6 +941,12 @@ export const historyLifecycleInputSchema = z.object({
   ids: z.array(idSchema),
 });
 
+export const importRowManualSchema = z.object({
+  category: z.boolean().optional(),
+  tags: z.boolean().optional(),
+});
+export type ImportRowManual = z.infer<typeof importRowManualSchema>;
+
 export const importRowSchema = z.object({
   kind: z.enum(['INCOME', 'EXPENSE']),
   date: dateSchema,
@@ -952,8 +958,61 @@ export const importRowSchema = z.object({
   done: z.boolean().optional(),
   allowNegative: z.boolean().optional(),
   tags: tagsInputSchema.optional(),
+  manual: importRowManualSchema.optional(),
   splits: z.never().optional(),
 });
+
+export const importRuleKindSchema = z.enum(['INCOME', 'EXPENSE']);
+export type ImportRuleKind = z.infer<typeof importRuleKindSchema>;
+
+export const importRuleDescriptionSchema = z.string().refine(
+  (value) => {
+    const text = value.trim().replace(/\s+/gu, ' ');
+    const normalized = text.normalize('NFKC').toLowerCase().replaceAll('ё', 'е').trim();
+    return !!normalized && text.length <= 120 && !/\p{Cc}/u.test(text);
+  },
+  { message: 'description' },
+);
+
+export const importRuleSchema = z.object({
+  id: idSchema,
+  kind: importRuleKindSchema,
+  accountId: idSchema.nullable(),
+  description: z.string(),
+  categoryId: idSchema.nullable(),
+  tags: z.array(z.string()),
+  enabled: z.boolean(),
+  position: z.number().int().nonnegative(),
+});
+export type ImportRule = z.infer<typeof importRuleSchema>;
+export const importRuleListSchema = z.array(importRuleSchema);
+
+export const importRuleInputSchema = z
+  .object({
+    kind: importRuleKindSchema,
+    accountId: optionalNullable().optional(),
+    description: importRuleDescriptionSchema,
+    categoryId: optionalNullable().optional(),
+    tags: tagsInputSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+  .superRefine((value, ctx) => {
+    const categoryId = value.categoryId || null;
+    const tags = value.tags ?? [];
+    if (!categoryId && !tags.length) {
+      ctx.addIssue({ code: 'custom', path: ['categoryId'], message: 'action' });
+    }
+  });
+export type ImportRuleInput = z.infer<typeof importRuleInputSchema>;
+
+export const importRuleOrderInputSchema = z.object({
+  ids: z
+    .array(idSchema)
+    .min(1)
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'ids' }),
+});
+export type ImportRuleOrderInput = z.infer<typeof importRuleOrderInputSchema>;
 
 export const importSelectedSchema = z
   .array(z.number().int().min(0))
@@ -996,12 +1055,33 @@ export const importPlanMatchSchema = z.object({
 });
 export type ImportPlanMatch = z.infer<typeof importPlanMatchSchema>;
 
+export const importRuleMatchSchema = z.object({
+  id: idSchema,
+  description: z.string(),
+  categoryId: idSchema.nullable(),
+  tags: z.array(z.string()),
+  appliedCategory: z.boolean(),
+  appliedTags: z.array(z.string()),
+  categorySkipped: z.enum(['protected', 'unavailable']).nullable(),
+  overlapping: z.array(z.object({ id: idSchema, description: z.string() })),
+});
+export type ImportRuleMatch = z.infer<typeof importRuleMatchSchema>;
+
+export const importRowResultSchema = z.object({
+  categoryId: idSchema.nullable(),
+  tags: z.array(z.string()),
+});
+export type ImportRowResult = z.infer<typeof importRowResultSchema>;
+
 export const importPreviewRowSchema = z.object({
   classification: z.enum(['already-recorded', 'plan-match', 'new']),
   duplicate: z.boolean(),
   ambiguous: z.boolean(),
   suggestedPlanId: idSchema.nullable(),
   plans: z.array(importPlanMatchSchema),
+  before: importRowResultSchema,
+  result: importRowResultSchema,
+  rule: importRuleMatchSchema.nullable(),
 });
 export type ImportPreviewRow = z.infer<typeof importPreviewRowSchema>;
 

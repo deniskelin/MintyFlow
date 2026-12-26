@@ -145,6 +145,8 @@ import {
   scenarioCompareSchema,
   scenarioListSchema,
   scenarioSaveInputSchema,
+  scenarioTemplatePreviewInputSchema,
+  scenarioTemplatePreviewSchema,
 } from './scenarios.js';
 import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
 import { purchaseCheckInputSchema, purchaseCheckResponseSchema, purchasePlanInputSchema } from './purchase.js';
@@ -923,6 +925,13 @@ const declaredContracts = [
     path: '/api/portfolios/:portfolioId/scenarios/:id/compare',
     query: scenarioCompareQuerySchema,
     response: scenarioCompareSchema,
+  },
+  {
+    id: 'scenarios.template.preview',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/scenarios/template/preview',
+    body: scenarioTemplatePreviewInputSchema,
+    response: scenarioTemplatePreviewSchema,
   },
 
   {

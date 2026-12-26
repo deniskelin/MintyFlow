@@ -79,8 +79,37 @@ export const scenarioImpactSchema = z.object({
 });
 export type ScenarioImpact = z.infer<typeof scenarioImpactSchema>;
 
-export const scenarioCompareSchema = z.object({
-  scenario: planScenarioSchema,
+export const scenarioGapSchema = z.object({
+  kind: z.enum(['NEW', 'WORSENED']),
+  date: dateSchema,
+  shortfall: moneySchema,
+  baseShortfall: moneySchema,
+  operationId: idSchema.nullable(),
+  operationName: z.string().nullable(),
+});
+export type ScenarioGap = z.infer<typeof scenarioGapSchema>;
+
+export const scenarioRecoverySchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('RECOVERED'),
+    date: dateSchema,
+    balance: moneySchema,
+  }),
+  z.object({
+    status: z.literal('BEYOND_HORIZON'),
+  }),
+]);
+export type ScenarioRecovery = z.infer<typeof scenarioRecoverySchema>;
+
+export const scenarioAnalysisSchema = z.object({
+  gap: scenarioGapSchema.nullable(),
+  minBalance: moneySchema,
+  minDate: dateSchema,
+  recovery: scenarioRecoverySchema.nullable(),
+});
+export type ScenarioAnalysis = z.infer<typeof scenarioAnalysisSchema>;
+
+export const scenarioComparisonSchema = z.object({
   today: dateSchema,
   through: dateSchema,
   summary: z.object({
@@ -95,5 +124,82 @@ export const scenarioCompareSchema = z.object({
   }),
   points: z.array(scenarioPointSchema),
   changes: z.array(scenarioImpactSchema),
+  analysis: scenarioAnalysisSchema,
+});
+export type ScenarioComparison = z.infer<typeof scenarioComparisonSchema>;
+
+export const scenarioCompareSchema = scenarioComparisonSchema.extend({
+  scenario: planScenarioSchema,
 });
 export type ScenarioCompare = z.infer<typeof scenarioCompareSchema>;
+
+export const scenarioTemplateDelaySchema = z.object({
+  type: z.literal('DELAY_INCOME'),
+  operationId: idSchema,
+  days: z.number().int().min(1).max(3650),
+});
+
+export const scenarioTemplateReduceSchema = z.object({
+  type: z.literal('REDUCE_INCOME'),
+  operationIds: z.array(idSchema).min(1).max(200),
+  percent: z.number().int().min(1).max(100),
+});
+
+export const scenarioTemplateExpenseSchema = z.object({
+  type: z.literal('EXTRA_EXPENSE'),
+  name: z.string().min(1).max(120),
+  amount: changeAmountSchema,
+  date: dateSchema,
+  accountId: idSchema.nullable(),
+});
+
+export const scenarioTemplateInputSchema = z.discriminatedUnion('type', [
+  scenarioTemplateDelaySchema,
+  scenarioTemplateReduceSchema,
+  scenarioTemplateExpenseSchema,
+]);
+export type ScenarioTemplateInput = z.infer<typeof scenarioTemplateInputSchema>;
+
+export const scenarioTemplatePreviewInputSchema = z.object({
+  template: scenarioTemplateInputSchema,
+  today: dateSchema,
+  horizon: z.enum(['12', '24', '36']).optional(),
+});
+export type ScenarioTemplatePreviewInput = z.infer<typeof scenarioTemplatePreviewInputSchema>;
+
+export const scenarioTemplateAffectedSchema = z.object({
+  change: z.enum(['SHIFT', 'REDUCE', 'ADD']),
+  operationId: idSchema,
+  kind: z.enum(['INCOME', 'EXPENSE']),
+  name: z.string(),
+  dateBefore: dateSchema.nullable(),
+  dateAfter: dateSchema,
+  amountBefore: moneySchema,
+  amountAfter: moneySchema,
+  accountId: idSchema.nullable(),
+});
+export type ScenarioTemplateAffected = z.infer<typeof scenarioTemplateAffectedSchema>;
+
+export const scenarioTemplateProblemSchema = z.enum([
+  'INCOME_NOT_FOUND',
+  'NO_INCOMES',
+  'INVALID_DAYS',
+  'INVALID_PERCENT',
+  'INVALID_AMOUNT',
+  'DATE_IN_PAST',
+  'INVALID_NAME',
+]);
+export type ScenarioTemplateProblem = z.infer<typeof scenarioTemplateProblemSchema>;
+
+export const scenarioTemplatePreviewSchema = z.union([
+  z.object({
+    status: z.literal('READY'),
+    changes: scenarioChangesSchema,
+    affected: z.array(scenarioTemplateAffectedSchema),
+    comparison: scenarioComparisonSchema,
+  }),
+  z.object({
+    status: scenarioTemplateProblemSchema,
+  }),
+]);
+export type ScenarioTemplatePreview = z.infer<typeof scenarioTemplatePreviewSchema>;

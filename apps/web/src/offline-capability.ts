@@ -90,6 +90,7 @@ export const offlineCapabilities = {
   saveScenario: onlineOnly,
   removeScenario: onlineOnly,
   compareScenario: onlineOnly,
+  previewScenarioTemplate: onlineOnly,
   acceptInvitation: onlineOnly,
   createInvitation: onlineOnly,
   revokeInvitations: onlineOnly,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Body,
@@ -13,7 +14,10 @@ import {
 } from '@nestjs/common';
 import {
   accountId,
+  analyzeScenarioGap,
   applyScenario,
+  assertNever,
+  buildScenarioTemplate,
   kopeks,
   operationId,
   plusDays,
@@ -24,15 +28,24 @@ import {
   type LedgerAccount,
   type Operation,
   type OperationId,
+  type ScenarioGapAnalysis,
   type ScenarioOverlay,
+  type ScenarioTemplateAffected as CoreTemplateAffected,
+  type ScenarioTemplateChange as CoreTemplateChange,
+  type ScenarioTemplateInput as CoreTemplateInput,
 } from '@mintyflow/core';
 import type {
   PlanScenario,
+  ScenarioAnalysis,
   ScenarioChange,
   ScenarioCompare,
+  ScenarioComparison,
   ScenarioImpact,
   ScenarioPoint,
   ScenarioSaveInput,
+  ScenarioTemplateAffected,
+  ScenarioTemplatePreview,
+  ScenarioTemplatePreviewInput,
 } from '@mintyflow/contracts';
 import { AuthGuard, nameOf } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
@@ -41,6 +54,7 @@ import { coreEnvelopes } from './envelopes.js';
 import { Database } from './database.js';
 import {
   Portfolio,
+  PortfolioPreview,
   PortfolioRead,
   PortfolioWrite,
   type ReadPortfolioRequest,
@@ -217,6 +231,226 @@ function overlaysFrom(changes: readonly ScenarioChange[]): ScenarioOverlay[] {
   return overlays;
 }
 
+type ScenarioBaseOperation = Operation & { name?: string | null };
+
+async function loadScenarioData(tx: Prisma.TransactionClient, portfolioId: string) {
+  const item = await tx.portfolio.findUnique({
+    where: { id: portfolioId },
+    select: {
+      types: typeQuery,
+      operations: operationQuery,
+      envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+    },
+  });
+  if (!item) throw new NotFoundException();
+  const accounts = item.types.flatMap((type) =>
+    type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
+  );
+  const baseOperations: ScenarioBaseOperation[] = item.operations.map(coreOperation);
+  return { accounts, baseOperations, envelopes: coreEnvelopes(item.envelopes) };
+}
+
+function scenarioNames(
+  operations: readonly ScenarioBaseOperation[],
+  changes: readonly ScenarioChange[],
+): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const operation of operations) if (operation.name) names[operation.id] = operation.name;
+  for (const change of changes) {
+    if (change.type === 'ADD') names[change.id] = change.name;
+    else if (change.type === 'EDIT' && change.name) names[change.operationId] = change.name;
+  }
+  return names;
+}
+
+function templateInput(input: ScenarioTemplatePreviewInput['template']): CoreTemplateInput {
+  switch (input.type) {
+    case 'DELAY_INCOME':
+      return { type: 'DELAY_INCOME', operationId: operationId(input.operationId), days: input.days };
+    case 'REDUCE_INCOME':
+      return {
+        type: 'REDUCE_INCOME',
+        operationIds: input.operationIds.map((id) => operationId(id)),
+        percent: input.percent,
+      };
+    case 'EXTRA_EXPENSE':
+      return {
+        type: 'EXTRA_EXPENSE',
+        id: operationId(randomUUID()),
+        name: input.name,
+        amount: kopeks(BigInt(input.amount)),
+        date: toDateOnly(input.date),
+        accountId: input.accountId ? accountId(input.accountId) : null,
+      };
+    default:
+      return assertNever(input);
+  }
+}
+
+function templateChanges(changes: readonly CoreTemplateChange[]): ScenarioChange[] {
+  return changes.map((change) => {
+    if (change.type === 'ADD') {
+      return {
+        type: 'ADD',
+        id: change.id,
+        kind: change.kind,
+        name: change.name,
+        amount: change.amount.toString(),
+        date: change.date,
+        accountId: change.accountId,
+      };
+    }
+    if (change.type === 'EDIT') {
+      const result: Extract<ScenarioChange, { type: 'EDIT' }> = {
+        type: 'EDIT',
+        operationId: change.operationId,
+      };
+      if (change.amount !== undefined) result.amount = change.amount.toString();
+      if (change.date !== undefined) result.date = change.date;
+      return result;
+    }
+    return { type: 'CANCEL', operationId: change.operationId };
+  });
+}
+
+function templateAffected(items: readonly CoreTemplateAffected[]): ScenarioTemplateAffected[] {
+  return items.map((item) => ({
+    ...item,
+    amountBefore: item.amountBefore.toString(),
+    amountAfter: item.amountAfter.toString(),
+  }));
+}
+
+function presentAnalysis(analysis: ScenarioGapAnalysis): ScenarioAnalysis {
+  return {
+    gap: analysis.gap
+      ? {
+          ...analysis.gap,
+          shortfall: analysis.gap.shortfall.toString(),
+          baseShortfall: analysis.gap.baseShortfall.toString(),
+        }
+      : null,
+    minBalance: analysis.minBalance.toString(),
+    minDate: analysis.minDate,
+    recovery:
+      analysis.recovery === null
+        ? null
+        : analysis.recovery.status === 'RECOVERED'
+          ? {
+              status: 'RECOVERED',
+              date: analysis.recovery.date,
+              balance: analysis.recovery.balance.toString(),
+            }
+          : { status: 'BEYOND_HORIZON' },
+  };
+}
+
+function buildScenarioComparison(input: {
+  accounts: LedgerAccount[];
+  baseOperations: ScenarioBaseOperation[];
+  envelopes: readonly Envelope[];
+  stored: readonly ScenarioChange[];
+  today: DateOnly;
+  horizon: number;
+  names: Readonly<Record<string, string>>;
+}): ScenarioComparison {
+  const { accounts, baseOperations, envelopes, stored, today, horizon, names } = input;
+  const overlays = overlaysFrom(stored);
+  const scenarioOperations = applyScenario(baseOperations, overlays, today);
+
+  const baseDays = project(accounts, baseOperations, today, HORIZON_MONTHS, today, 'free', envelopes);
+  const scenarioDays = project(accounts, scenarioOperations, today, HORIZON_MONTHS, today, 'free', envelopes);
+  const baseByDate = new Map(baseDays.map((day) => [day.date, day]));
+  const scenarioByDate = new Map(scenarioDays.map((day) => [day.date, day]));
+  const monthEnds: DateOnly[] = baseDays.filter((day) => isMonthEnd(day.date)).map((day) => toDateOnly(day.date));
+  const dates = monthEnds.slice(0, horizon);
+  if (!dates.length) throw new BadRequestException();
+  const points: ScenarioPoint[] = dates.map((date) => {
+    const baseDay = baseByDate.get(date);
+    const scenarioDay = scenarioByDate.get(date);
+    if (!baseDay || !scenarioDay) throw new BadRequestException();
+    return {
+      date,
+      baseFree: baseDay.close.toString(),
+      scenarioFree: scenarioDay.close.toString(),
+      delta: (scenarioDay.close - baseDay.close).toString(),
+    };
+  });
+  const through = dates.at(-1)!;
+  const baseToday = baseDays[0]!.close;
+  const scenarioToday = scenarioDays[0]!.close;
+  const baseline = scenarioToday - baseToday;
+  const totalDelta = BigInt(points.at(-1)!.delta);
+  const inRange = (day: { date: string }) => day.date >= today && day.date <= through;
+  const baseLow = lowest(baseDays.filter(inRange).map((day) => ({ date: day.date, low: day.low })));
+  const scenarioLow = lowest(scenarioDays.filter(inRange).map((day) => ({ date: day.date, low: day.low })));
+
+  const baseFlows = futureFlows(accounts, baseOperations, today, through, envelopes);
+  const scenarioFlows = futureFlows(accounts, scenarioOperations, today, through, envelopes);
+  const baseOpsById = new Map(baseOperations.map((operation) => [String(operation.id), operation]));
+  const info = new Map<string, { type: 'ADD' | 'EDIT' | 'CANCEL'; name: string }>();
+  for (const change of stored) {
+    if (change.type === 'ADD') {
+      info.set(change.id, { type: 'ADD', name: change.name });
+    } else {
+      const operation = baseOpsById.get(change.operationId);
+      if (!operation) continue;
+      info.set(operation.group ?? operation.id, {
+        type: change.type,
+        name: change.type === 'EDIT' ? (change.name ?? operation.name ?? '') : (operation.name ?? ''),
+      });
+    }
+  }
+  const keys = new Set([...baseFlows.keys(), ...scenarioFlows.keys()]);
+  const changes: ScenarioImpact[] = [];
+  for (const key of keys) {
+    const before = baseFlows.get(key);
+    const after = scenarioFlows.get(key);
+    const empty: Map<string, bigint> = new Map();
+    const date = changeDate(before?.dates ?? empty, after?.dates ?? empty);
+    if (date === null) continue;
+    const beforeTotal = before?.total ?? 0n;
+    const afterTotal = after?.total ?? 0n;
+    const detail = info.get(key) ?? { type: 'EDIT' as const, name: '' };
+    changes.push({
+      changeId: key,
+      type: detail.type,
+      name: detail.name,
+      date,
+      impact: (afterTotal - beforeTotal).toString(),
+      beforeFlow: before ? beforeTotal.toString() : null,
+      afterFlow: after ? afterTotal.toString() : null,
+    });
+  }
+  changes.sort((a, b) => {
+    const left = BigInt(a.impact);
+    const right = BigInt(b.impact);
+    const size = (value: bigint) => (value < 0n ? -value : value);
+    const diff = size(right) - size(left);
+    if (diff !== 0n) return diff > 0n ? 1 : -1;
+    return (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name);
+  });
+
+  const analysis = analyzeScenarioGap(baseDays, scenarioDays, today, through, names);
+  return {
+    today,
+    through,
+    summary: {
+      baseFreeToday: baseToday.toString(),
+      scenarioFreeToday: scenarioToday.toString(),
+      baseline: baseline.toString(),
+      baseLow: baseLow.value.toString(),
+      baseLowDate: baseLow.date,
+      scenarioLow: scenarioLow.value.toString(),
+      scenarioLowDate: scenarioLow.date,
+      totalDelta: totalDelta.toString(),
+    },
+    points,
+    changes,
+    analysis: presentAnalysis(analysis),
+  };
+}
+
 @Controller('api/portfolios/:portfolioId/scenarios')
 @UseGuards(AuthGuard)
 export class ScenariosController {
@@ -280,6 +514,38 @@ export class ScenariosController {
     ctx.declareAudit({ category: 'portfolio', action: 'scenario.remove', entityId: id });
   }
 
+  @Post('template/preview')
+  @HttpCode(200)
+  @ReadsPlan()
+  @PortfolioPreview()
+  async previewTemplate(
+    @Portfolio() ctx: WritePortfolioRequest,
+    @Body() body: ScenarioTemplatePreviewInput,
+  ): Promise<ScenarioTemplatePreview> {
+    const today = dateOnly(body.today);
+    const horizon = body.horizon === undefined ? 12 : Number(body.horizon);
+    if (![12, 24, 36].includes(horizon)) throw new BadRequestException();
+    const { accounts, baseOperations, envelopes } = await loadScenarioData(ctx.tx, ctx.portfolioId);
+    const result = buildScenarioTemplate(baseOperations, templateInput(body.template), today);
+    if (!result.ok) return { status: result.problem };
+    const stored = templateChanges(result.changes);
+    const comparison = buildScenarioComparison({
+      accounts,
+      baseOperations,
+      envelopes,
+      stored,
+      today,
+      horizon,
+      names: scenarioNames(baseOperations, stored),
+    });
+    return {
+      status: 'READY',
+      changes: stored,
+      affected: templateAffected(result.affected),
+      comparison,
+    };
+  }
+
   @Get(':id/compare')
   @ReadsPlan()
   @PortfolioRead()
@@ -300,115 +566,18 @@ export class ScenariosController {
           select: scenarioSelect,
         });
         if (!scenario) throw new NotFoundException();
-        const item = await tx.portfolio.findUnique({
-          where: { id: portfolioId },
-          select: {
-            types: typeQuery,
-            operations: operationQuery,
-            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
-          },
-        });
-        if (!item) throw new NotFoundException();
-        const accounts = item.types.flatMap((type) =>
-          type.accounts.map((account) => coreAccount(account, type.base, type.rules)),
-        );
-        const envelopes = coreEnvelopes(item.envelopes);
-        const baseOperations = item.operations.map(coreOperation);
+        const { accounts, baseOperations, envelopes } = await loadScenarioData(tx, portfolioId);
         const stored = ScenarioStore.decodeChanges(scenario.changes);
-        const overlays = overlaysFrom(stored);
-        const scenarioOperations = applyScenario(baseOperations, overlays, today);
-
-        const baseDays = project(accounts, baseOperations, today, HORIZON_MONTHS, today, 'free', envelopes);
-        const scenarioDays = project(accounts, scenarioOperations, today, HORIZON_MONTHS, today, 'free', envelopes);
-        const baseByDate = new Map(baseDays.map((day) => [day.date, day]));
-        const scenarioByDate = new Map(scenarioDays.map((day) => [day.date, day]));
-        const monthEnds: DateOnly[] = baseDays
-          .filter((day) => isMonthEnd(day.date))
-          .map((day) => toDateOnly(day.date));
-        const dates = monthEnds.slice(0, horizon);
-        if (!dates.length) throw new BadRequestException();
-        const points: ScenarioPoint[] = dates.map((date) => {
-          const baseDay = baseByDate.get(date);
-          const scenarioDay = scenarioByDate.get(date);
-          if (!baseDay || !scenarioDay) throw new BadRequestException();
-          return {
-            date,
-            baseFree: baseDay.close.toString(),
-            scenarioFree: scenarioDay.close.toString(),
-            delta: (scenarioDay.close - baseDay.close).toString(),
-          };
-        });
-        const through = dates.at(-1)!;
-        const baseToday = baseDays[0]!.close;
-        const scenarioToday = scenarioDays[0]!.close;
-        const baseline = scenarioToday - baseToday;
-        const totalDelta = BigInt(points.at(-1)!.delta);
-        const inRange = (day: { date: string }) => day.date >= today && day.date <= through;
-        const baseLow = lowest(baseDays.filter(inRange).map((day) => ({ date: day.date, low: day.low })));
-        const scenarioLow = lowest(scenarioDays.filter(inRange).map((day) => ({ date: day.date, low: day.low })));
-
-        const baseFlows = futureFlows(accounts, baseOperations, today, through, envelopes);
-        const scenarioFlows = futureFlows(accounts, scenarioOperations, today, through, envelopes);
-        const baseOpsById = new Map(item.operations.map((operation) => [operation.id, operation]));
-        const info = new Map<string, { type: 'ADD' | 'EDIT' | 'CANCEL'; name: string }>();
-        for (const change of stored) {
-          if (change.type === 'ADD') {
-            info.set(change.id, { type: 'ADD', name: change.name });
-          } else {
-            const operation = baseOpsById.get(change.operationId);
-            if (!operation) continue;
-            info.set(operation.group ?? operation.id, {
-              type: change.type,
-              name: change.type === 'EDIT' ? (change.name ?? operation.name) : operation.name,
-            });
-          }
-        }
-        const keys = new Set([...baseFlows.keys(), ...scenarioFlows.keys()]);
-        const changes: ScenarioImpact[] = [];
-        for (const key of keys) {
-          const before = baseFlows.get(key);
-          const after = scenarioFlows.get(key);
-          const empty: Map<string, bigint> = new Map();
-          const date = changeDate(before?.dates ?? empty, after?.dates ?? empty);
-          if (date === null) continue;
-          const beforeTotal = before?.total ?? 0n;
-          const afterTotal = after?.total ?? 0n;
-          const detail = info.get(key) ?? { type: 'EDIT' as const, name: '' };
-          changes.push({
-            changeId: key,
-            type: detail.type,
-            name: detail.name,
-            date,
-            impact: (afterTotal - beforeTotal).toString(),
-            beforeFlow: before ? beforeTotal.toString() : null,
-            afterFlow: after ? afterTotal.toString() : null,
-          });
-        }
-        changes.sort((a, b) => {
-          const left = BigInt(a.impact);
-          const right = BigInt(b.impact);
-          const size = (value: bigint) => (value < 0n ? -value : value);
-          const diff = size(right) - size(left);
-          if (diff !== 0n) return diff > 0n ? 1 : -1;
-          return (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name);
-        });
-        return {
-          scenario: present(scenario),
+        const comparison = buildScenarioComparison({
+          accounts,
+          baseOperations,
+          envelopes,
+          stored,
           today,
-          through,
-          summary: {
-            baseFreeToday: baseToday.toString(),
-            scenarioFreeToday: scenarioToday.toString(),
-            baseline: baseline.toString(),
-            baseLow: baseLow.value.toString(),
-            baseLowDate: baseLow.date,
-            scenarioLow: scenarioLow.value.toString(),
-            scenarioLowDate: scenarioLow.date,
-            totalDelta: totalDelta.toString(),
-          },
-          points,
-          changes,
-        };
+          horizon,
+          names: scenarioNames(baseOperations, stored),
+        });
+        return { scenario: present(scenario), ...comparison };
       },
       { isolationLevel: 'RepeatableRead' },
     );

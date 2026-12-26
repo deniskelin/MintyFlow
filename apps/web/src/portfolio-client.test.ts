@@ -225,6 +225,11 @@ describe('PortfolioClient', () => {
     await client.saveScenario(uuid, uuid, {});
     await client.removeScenario(uuid, uuid);
     await client.compareScenario(uuid, uuid, '2026-12-19', '12');
+    await client.previewScenarioTemplate(uuid, {
+      template: { type: 'DELAY_INCOME', operationId: uuid, days: 3 },
+      today: '2026-12-19',
+      horizon: '12',
+    });
     await client.acceptInvitation('token');
     await client.createInvitation(uuid, {});
     await client.revokeInvitations(uuid);
@@ -304,6 +309,7 @@ describe('PortfolioClient', () => {
       'POST /api/portfolios/' + uuid + '/scenarios/' + uuid,
       'POST /api/portfolios/' + uuid + '/scenarios/' + uuid + '/remove',
       'GET /api/portfolios/' + uuid + '/scenarios/' + uuid + '/compare?today=2026-12-19&horizon=12',
+      'POST /api/portfolios/' + uuid + '/scenarios/template/preview',
       'POST /api/portfolios/accept',
       'POST /api/portfolios/' + uuid + '/invitations',
       'POST /api/portfolios/' + uuid + '/revoke-invitations',

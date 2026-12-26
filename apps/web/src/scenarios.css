@@ -266,6 +266,9 @@ dialog:has(.scenarios-dialog) {
   gap: 18px;
   min-width: 0;
 }
+.scenario-compare > section {
+  min-width: 0;
+}
 .scenario-compare h3 {
   margin: 0 0 8px;
   font-size: 14px;
@@ -379,6 +382,190 @@ dialog:has(.scenarios-dialog) {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.scenario-templates {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.scenario-templates h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.scenario-templates p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.scenario-template-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.scenarios-dialog .scenario-template-card {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+  margin: 0;
+  padding: 10px;
+  min-height: 44px;
+  height: auto;
+  line-height: 1.25;
+}
+.scenario-template-card strong {
+  font-size: 13px;
+}
+.scenario-template-card small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: normal;
+}
+.scenario-template-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.scenario-template-fields > label,
+.scenario-template-fields fieldset label {
+  margin: 0;
+  min-width: 0;
+}
+.scenario-template-fields select,
+.scenario-template-fields input {
+  margin: 4px 0 0;
+  min-height: 40px;
+}
+.scenario-template-fields fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.scenario-template-fields legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.scenario-template-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.scenario-template-radios label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.scenario-template-fields .scenario-template-radios input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: none;
+}
+.scenario-income-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.scenario-template-fields .scenario-income-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  min-width: 0;
+}
+.scenario-template-fields .scenario-income-option input {
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: none;
+}
+.scenario-income-option span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.scenario-income-option small {
+  color: var(--text-muted);
+}
+.scenario-template-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.scenario-template-actions button {
+  margin: 0;
+  min-height: 40px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.scenario-template-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.scenario-template-preview-head h3 {
+  margin: 0;
+}
+.scenario-template-save {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.scenario-template-save label {
+  margin: 0;
+  min-width: 0;
+}
+.scenario-analysis {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.scenario-gap {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--background);
+  min-width: 0;
+}
+.scenario-gap p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.scenario-gap-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scenario-gap button {
+  margin: 0;
+  min-height: 40px;
+  justify-self: start;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
 @media (max-width: 720px) {
   dialog:has(.scenarios-dialog) {
     padding: 16px;
@@ -422,5 +609,23 @@ dialog:has(.scenarios-dialog) {
   }
   .scenario-metric {
     display: grid;
+  }
+  .scenario-template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scenario-template-fields select,
+  .scenario-template-fields input,
+  .scenario-template-actions button,
+  .scenario-template-save button,
+  .scenario-gap button {
+    min-height: 44px;
+  }
+  .scenario-template-fields .scenario-template-radios input,
+  .scenario-template-fields .scenario-income-option input {
+    min-height: 24px;
+  }
+  .scenario-template-radios label,
+  .scenario-template-fields .scenario-income-option {
+    min-height: 44px;
   }
 }

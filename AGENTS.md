@@ -2,6 +2,8 @@
 
 ## Начало работы
 
+**Дочерние сессии Orca.** Независимо от агента и модели все воркеры, включая ревью, запускаются из главной сессии через [`mise run orca-child`](docs/agents/orchestration.md). Каждый получает отдельную дочернюю копию от HEAD координатора. Воркер сохраняет выданную ветку и базу, пропускает создание копии и rebase на origin/main из шагов 2–3. Дополнительные запуски поручает координатору.
+
 1. Из корня проверьте `git rev-parse --show-toplevel`, `git status -sb` и `git worktree list`. Для анализа и ревью без правок используйте текущую копию без переключения веток.
 2. Перед изменениями и при возобновлении сессии обновите базу через `git fetch origin main`. [Сверьте инструкции](docs/agents/diagnostics.md#проверка-окружения-агента) через `mise run agent-doctor` или `git diff --name-only HEAD origin/main -- AGENTS.md docs/agents/`. Продолжайте в своей отдельной worktree этой задачи, включая выданную Orca. Сохраните имя уже назначенной ветки. Для новой задачи из основной, чужой или неясной копии создайте отдельную. Для одноразовой копии вне Orca предпочтительно из основного клона выполнить `mise run worktree -- <харнесс>/<задача> --managed` от свежего `origin/main`. Префикс новой ветки — `codex/`, `opencode/`, `claude/` или `feature/` при неизвестном харнессе. Сохраняйте чужие изменения и ветку основной копии.
 3. Проверьте `git log --oneline HEAD..origin/main`. Отставшую чистую ветку со своими коммитами обновите через `git rebase origin/main` и повторите lint и typecheck. [Windows и worktree](docs/agents/diagnostics.md#windows-git-и-worktree).
@@ -25,7 +27,6 @@
 | Разработка и установка | [Соглашения](docs/guides/development.md#от-требования-до-релиза), [локальная сборка](docs/guides/deployment.md#локальная-сборка) |
 | Сбой | [Диагностика](docs/agents/diagnostics.md). При сбое загрузки повторите через [HTTP-прокси](docs/agents/diagnostics.md#сеть-прокси-и-docker). |
 | Production или выпуск | До команд изучите [production](docs/production.md) и [правила выпуска](docs/guides/development.md#выпуск-версии). |
-| Параллельная работа в Orca | При `ORCA_CLI_COMMAND`, `ORCA_TERMINAL_HANDLE` или явном запросе Orca до запуска прочитайте [оркестрацию](docs/agents/orchestration.md). Дочерние воркеры — только через Orca orchestration. |
 | Инструкции и скиллы | [Зависимости и замены](docs/agents/skills.md), `writing-for-agents` и [контрольные сценарии](docs/agents/scenarios.md) |
 
 ## Проверки и завершение

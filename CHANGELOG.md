@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.13.0](https://github.com/deniskelin/MintyFlow/compare/v2.12.0...v2.13.0) (2026-12-26)
+
+
+### Features
+
+* **portfolios:** добавить выбор цветной иконки портфеля ([#400](https://github.com/deniskelin/MintyFlow/issues/400)) ([16e6a7e](https://github.com/deniskelin/MintyFlow/commit/16e6a7ef86bbbba91d3871d821055d027128a72e))
+* **web:** обновить онбординг с первым прогнозом, экскурсией и подсказками ([#398](https://github.com/deniskelin/MintyFlow/issues/398)) ([20f9069](https://github.com/deniskelin/MintyFlow/commit/20f9069badc583e100dcf8905fbd4ea472952a25))
+
 ## [2.12.0](https://github.com/deniskelin/MintyFlow/compare/v2.11.0...v2.12.0) (2026-12-26)
 
 

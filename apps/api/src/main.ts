@@ -34,6 +34,7 @@ import { EnvelopesController } from './envelopes.js';
 import { PurchaseController } from './purchase.js';
 import { GoalsController } from './goals.js';
 import { MovesController } from './moves.js';
+import { GapRepairController } from './gap-repair.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
 import { TelegramController } from './telegram.js';
@@ -82,6 +83,7 @@ class HealthController {
     SeriesController,
     HistoryController,
     MovesController,
+    GapRepairController,
     AnalyticsController,
     SnapshotsController,
     LoanPlanController,

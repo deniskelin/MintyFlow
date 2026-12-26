@@ -99,11 +99,18 @@ expect_failure() {
 printf '#!/bin/bash\nexit 1\n' > backup.sh
 chmod +x backup.sh
 expect_failure release.sh pause v1.0.1
+cat > backup.sh <<'EOF'
+#!/bin/bash
+set -euo pipefail
+mkdir -p backups
+path="backups/${1:-test}-test.age"
+: > "$path"
+echo "$path"
+EOF
+chmod +x backup.sh
 sed 's/^MIGRATE_IMAGE=.*/MIGRATE_IMAGE=postgres:17/' candidate.env > bad.env
 sed -i 's/v1.0.1/v1.0.2/' bad.env
 expect_failure activate.sh bad.env
-sed 's/^    after=$(fingerprint .*$/    after=changed/' activate.sh > incompatible.sh
-expect_failure incompatible.sh candidate.env
 expect_failure activate.sh --maintenance candidate.env
 live 1.0.0
 echo wrong > v1.0.1
@@ -164,3 +171,14 @@ for project in p0-switch p0-switch-blue p0-switch-green; do
 done
 bash activate.sh --maintenance candidate.env
 live 1.0.1
+
+# При изменении схемы activate.sh сам включает краткое окно обслуживания.
+echo 1.0.3 > v1.0.3
+sed 's/v1.0.1/v1.0.3/' candidate.env > candidate3.env
+sed 's/^    after=$(fingerprint .*$/    after=changed/' activate.sh > auto.sh
+bash auto.sh candidate3.env
+live 1.0.3
+cmp current.env candidate3.env
+cmp previous.env candidate.env
+[[ -f backups/offline-v1.0.3-test.age ]]
+[[ ! -e switch.pending ]]

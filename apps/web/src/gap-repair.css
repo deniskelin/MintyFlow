@@ -129,7 +129,7 @@
 
 .gap-repair-option-change {
   font-size: 13px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .gap-repair-comparison {
@@ -147,7 +147,7 @@
 
 .gap-repair-comparison small {
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .gap-repair-comparison em {

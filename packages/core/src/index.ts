@@ -23,6 +23,7 @@ export * from './scenario.js';
 export * from './scenario-template.js';
 export * from './envelopes.js';
 export * from './purchase-check.js';
+export * from './gap-repair.js';
 import { envelopeState, type Envelope } from './envelopes.js';
 
 export const defaults = {

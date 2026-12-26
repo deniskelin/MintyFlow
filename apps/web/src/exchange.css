@@ -70,19 +70,173 @@ dialog:has(.file-panel) {
   font-weight: 600;
 }
 .exchange-list {
-  max-height: 42dvh;
+  max-height: 48dvh;
   overflow: auto;
+}
+.import-group {
+  padding: 2px 0 8px;
+}
+.import-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+.import-count {
+  display: inline-flex;
+  min-width: 22px;
+  min-height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 .file-panel .import-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
+  align-items: flex-start;
   border-top: 1px solid var(--border);
   padding: 10px 0;
   margin: 0;
+  font-weight: 400;
+}
+.file-panel .import-row > input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
+.import-row-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.import-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.import-row-head strong {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.import-row-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.import-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.import-badge.is-already-recorded {
+  color: var(--text-muted);
+}
+.import-badge.is-plan-match {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.import-warning {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.import-row.is-conflict {
+  border-left: 3px solid var(--danger);
+  padding-left: 8px;
+}
+.import-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin: 4px 0 0;
+}
+.import-compare > div {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.import-compare dt {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.import-compare dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+.import-options {
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+}
+.import-options legend {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.import-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  margin: 4px 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.file-panel .import-option {
+  font-size: 13px;
+}
+.import-option input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 1px 0 0;
+  padding: 0;
+  flex: none;
+}
+.import-option span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.import-next-date {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.import-next-date input {
+  width: min(100%, 220px);
+  margin: 4px 0 0;
 }
 .file-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -94,8 +248,12 @@ dialog:has(.file-panel) {
   .file-check summary {
     min-height: var(--control-height-touch);
   }
-  .file-panel .import-row strong {
-    grid-column: 2;
+  .import-option {
+    min-height: 44px;
+    align-items: center;
+  }
+  .file-panel .import-row-head strong {
+    margin-left: 0;
   }
   .file-grid select,
   .file-grid input {

@@ -39,6 +39,7 @@ import {
   historyLifecycleInputSchema,
   historyRowSchema,
   importInputSchema,
+  importPreviewRowSchema,
   invitationInputSchema,
   lifecycleInputSchema,
   memberActionInputSchema,
@@ -312,9 +313,16 @@ export const revisionResponse = z.object({ revision: z.number() });
 export const invitationResponse = z.object({ token: z.string(), expiresAt: z.string() });
 export const acceptResponse = z.object({ portfolioId: z.string() });
 export const okResponse = z.object({ ok: z.boolean() });
-export const importPreviewResponseSchema = z.object({ token: z.string(), duplicates: z.array(z.number()) });
-export const importConfirmResponseSchema = z.object({ created: z.number() });
+export const importPreviewResponseSchema = z.object({
+  token: z.string(),
+  duplicates: z.array(z.number()),
+  rows: z.array(importPreviewRowSchema),
+});
+export const importConfirmResponseSchema = z.object({ created: z.number(), confirmed: z.number() });
 export const importResponse = z.union([importPreviewResponseSchema, importConfirmResponseSchema]);
+export type ImportPreviewResponse = z.infer<typeof importPreviewResponseSchema>;
+export type ImportConfirmResponse = z.infer<typeof importConfirmResponseSchema>;
+export type ImportResponse = z.infer<typeof importResponse>;
 
 const memberInput = memberActionInputSchema.extend({
   password: z.string().optional(),

@@ -97,7 +97,22 @@ describe('primitives', () => {
         calendar: 'WEEK',
       }).success,
     ).toBe(true);
-    expect(importPreviewResponseSchema.safeParse({ token: 'a'.repeat(64), duplicates: [1] }).success).toBe(true);
+    expect(
+      importPreviewResponseSchema.safeParse({
+        token: 'a'.repeat(64),
+        duplicates: [1],
+        rows: [
+          {
+            classification: 'new',
+            duplicate: false,
+            ambiguous: false,
+            suggestedPlanId: null,
+            plans: [],
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(importPreviewResponseSchema.safeParse({ token: 'a'.repeat(64), duplicates: [1] }).success).toBe(false);
     expect(entrySchema.safeParse({ id: 'bad' }).success).toBe(false);
     expect(workspaceDataSchema.safeParse({ onboarded: false }).success).toBe(false);
   });
@@ -203,6 +218,41 @@ describe('primitives', () => {
         selected: [1],
       }).success,
     ).toBe(false);
+    expect(
+      importInputSchema.safeParse({
+        rows: [{ kind: 'INCOME', date: '2027-01-10', amount: '1' }],
+        confirm: 'token',
+        selected: [0],
+        choices: [{ index: 0, action: 'create' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      importInputSchema.safeParse({
+        rows: [{ kind: 'INCOME', date: '2027-01-10', amount: '1' }],
+        confirm: 'token',
+        selected: [0],
+        choices: [{ index: 0, action: 'confirm', planId: id, completion: 'finish' }],
+      }).success,
+    ).toBe(true);
+    for (const invalid of [
+      [{ index: 0, action: 'confirm', planId: id, completion: 'other' }],
+      [{ index: 0, action: 'confirm', planId: id, completion: 'finish', nextDate: '2027-01-11' }],
+      [{ index: 1, action: 'create' }],
+      [
+        { index: 0, action: 'create' },
+        { index: 0, action: 'create' },
+      ],
+      [{ index: 0, action: 'confirm', planId: 'bad', completion: 'finish' }],
+    ]) {
+      expect(
+        importInputSchema.safeParse({
+          rows: [{ kind: 'INCOME', date: '2027-01-10', amount: '1' }],
+          confirm: 'token',
+          selected: [0],
+          choices: invalid,
+        }).success,
+      ).toBe(false);
+    }
     expect(exportInputSchema.safeParse({ from: '2026-12-01', to: '2026-12-31', portfolios: [id] }).success).toBe(
       true,
     );

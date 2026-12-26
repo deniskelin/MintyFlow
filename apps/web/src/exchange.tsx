@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Dialog, rubles } from './finance';
-import { portfolioClient } from './portfolio-client';
+import { portfolioClient, PortfolioClientError } from './portfolio-client';
+import type { ImportChoice, ImportMatchReason, ImportPreviewRow } from './contracts';
 import {
   confirmNegativeBalance,
   negativeFailure,
@@ -15,7 +16,7 @@ import { csv, fields, guess, parseRow, saveFile, type Mapping, type Separator } 
 import type { Portfolio } from './workspace';
 import './exchange.css';
 import { PeriodPicker } from './date-picker';
-import { singleMonth, type PeriodRange } from './period';
+import { formatDmy, singleMonth, type PeriodRange } from './period';
 type Props = {
   portfolios: Portfolio[];
   scope: Portfolio[];
@@ -24,8 +25,56 @@ type Props = {
   onOpenImport?: (() => void) | undefined;
 };
 type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
-type Review = { rows: Row[]; numbers: number[]; errors: string[]; token: string; duplicates: number[] };
+type Review = {
+  rows: Row[];
+  numbers: number[];
+  errors: string[];
+  token: string;
+  duplicates: number[];
+  info: ImportPreviewRow[];
+};
+type Decision = { planId: string | null; completion: 'partial' | 'finish'; nextDate?: string | undefined };
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : ru.connectionError);
+const reasonLabels: Record<ImportMatchReason, string> = {
+  direction: operationsRu.fileReasonDirection,
+  account: operationsRu.fileReasonAccount,
+  'open-account': operationsRu.fileReasonOpenAccount,
+  'same-date': operationsRu.fileReasonSameDate,
+  'near-date': operationsRu.fileReasonNearDate,
+  'amount-equal': operationsRu.fileReasonAmountEqual,
+  'amount-less': operationsRu.fileReasonAmountLess,
+  'amount-more': operationsRu.fileReasonAmountMore,
+  name: operationsRu.fileReasonName,
+  category: operationsRu.fileReasonCategory,
+  comment: operationsRu.fileReasonComment,
+  tags: operationsRu.fileReasonTags,
+};
+function planById(info: ImportPreviewRow, id: string | null | undefined) {
+  return id ? info.plans.find((plan) => plan.id === id) : undefined;
+}
+function initialDecision(row: Row, info: ImportPreviewRow, duplicate: boolean): Decision {
+  if (info.classification === 'plan-match' && !duplicate && info.suggestedPlanId) {
+    const plan = planById(info, info.suggestedPlanId);
+    if (plan) {
+      return {
+        planId: plan.id,
+        completion: BigInt(row.amount) < BigInt(plan.outstanding) ? 'partial' : 'finish',
+      };
+    }
+  }
+  return { planId: null, completion: 'finish' };
+}
+function defaultDecision(row: Row, info: ImportPreviewRow, duplicates: readonly number[], index: number): Decision {
+  return initialDecision(row, info, duplicates.includes(index));
+}
+function defaultSelected(rows: readonly Row[], info: readonly ImportPreviewRow[], duplicates: readonly number[]) {
+  return rows
+    .map((_, index) => index)
+    .filter(
+      (index) =>
+        !duplicates.includes(index) && !(info[index]!.classification === 'plan-match' && info[index]!.ambiguous),
+    );
+}
 function Picker({
   name,
   value,
@@ -53,7 +102,7 @@ function ImportPanel({
   wait,
 }: {
   p: Portfolio;
-  finish: (count: number) => void;
+  finish: (result: { created: number; confirmed: number }) => void;
   busy: boolean;
   wait: (v: boolean) => void;
 }) {
@@ -70,9 +119,12 @@ function ImportPanel({
     [actual, status] = useState(false);
   const [review, check] = useState<Review>(),
     [selected, select] = useState<number[]>([]),
+    [decisions, setDecisions] = useState<Record<number, Decision>>({}),
+    [conflict, setConflict] = useState<number[]>([]),
     [error, fail] = useState(''),
     [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>(),
     [negativeConfirmation, setNegativeConfirmation] = useState<NegativeConfirmation>();
+  const groupId = useId();
   function populate(rows: string[][]) {
     if (rows.length > 301) throw Error(ru.fileSize);
     if (rows.length < 2 || rows[0]!.length < 2) throw Error();
@@ -104,6 +156,7 @@ function ImportPanel({
     split('auto');
     set([]);
     fail('');
+    setConflict([]);
     check(undefined);
     if (!f) return;
     await load(async () => {
@@ -119,6 +172,59 @@ function ImportPanel({
       return csv(bytes, 'auto');
     });
   }
+  async function applyPreview(
+    rows: Row[],
+    numbers: number[],
+    errors: string[],
+    previous?: { review: Review; decisions: Record<number, Decision>; selected: number[] },
+  ) {
+    if (new TextEncoder().encode(JSON.stringify(rows)).length > 90000) throw Error(ru.fileSize);
+    const response = rows.length
+      ? await portfolioClient.importPreview(p.id, { rows })
+      : { token: '', duplicates: [], rows: [] };
+    const nextDecisions: Record<number, Decision> = {};
+    rows.forEach((row, index) => {
+      const info = response.rows[index]!;
+      let decision = defaultDecision(row, info, response.duplicates, index);
+      const prior = previous?.decisions[index];
+      if (prior) {
+        if (prior.planId === null) decision = { planId: null, completion: 'finish' };
+        else {
+          const plan = planById(info, prior.planId);
+          if (plan) {
+            const less = BigInt(row.amount) < BigInt(plan.outstanding);
+            decision = {
+              planId: plan.id,
+              completion: less ? prior.completion : 'finish',
+              ...(less && prior.completion === 'partial' && prior.nextDate ? { nextDate: prior.nextDate } : {}),
+            };
+          } else decision = { planId: null, completion: 'finish' };
+        }
+      }
+      nextDecisions[index] = decision;
+    });
+    const nextSelected = previous
+      ? rows
+          .map((_, index) => index)
+          .filter(
+            (index) =>
+              previous.selected.includes(index) ||
+              (!response.duplicates.includes(index) &&
+                !(response.rows[index]!.classification === 'plan-match' && response.rows[index]!.ambiguous) &&
+                response.rows[index]!.classification !== 'already-recorded'),
+          )
+      : defaultSelected(rows, response.rows, response.duplicates);
+    check({
+      rows,
+      numbers,
+      errors,
+      token: response.token,
+      duplicates: response.duplicates,
+      info: response.rows,
+    });
+    setDecisions(nextDecisions);
+    select(nextSelected);
+  }
   async function preview() {
     const rows: Row[] = [],
       numbers: number[] = [],
@@ -132,24 +238,98 @@ function ImportPanel({
     });
     wait(true);
     fail('');
+    setConflict([]);
     setNegativeChallenge(undefined);
     setNegativeConfirmation(undefined);
     try {
-      if (new TextEncoder().encode(JSON.stringify(rows)).length > 90000) throw Error(ru.fileSize);
-      const { token, duplicates } = rows.length
-        ? await portfolioClient.importPreview(p.id, { rows })
-        : { token: '', duplicates: [] };
-      check({ rows, numbers, errors, token, duplicates });
-      select(rows.map((_, i) => i).filter((i) => !duplicates.includes(i)));
+      await applyPreview(rows, numbers, errors);
     } catch (e) {
       fail(message(e));
     } finally {
       wait(false);
     }
   }
+  async function refreshPreview() {
+    if (!review) return;
+    wait(true);
+    fail('');
+    setConflict([]);
+    try {
+      await applyPreview(review.rows, review.numbers, review.errors, { review, decisions, selected });
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  function choosePlan(index: number, planId: string | null) {
+    if (!review) return;
+    const row = review.rows[index]!,
+      info = review.info[index]!;
+    const chosen = planById(info, planId);
+    setDecisions((current) => ({
+      ...current,
+      [index]: chosen
+        ? {
+            planId: chosen.id,
+            completion: BigInt(row.amount) < BigInt(chosen.outstanding) ? 'partial' : 'finish',
+          }
+        : { planId: null, completion: 'finish' },
+    }));
+    if (chosen)
+      select((current) => (current.includes(index) ? current : [...current, index].sort((a, b) => a - b)));
+  }
+  function chooseCompletion(index: number, completion: 'partial' | 'finish') {
+    setDecisions((current) => {
+      const decision = current[index] ?? { planId: null, completion: 'finish' };
+      return {
+        ...current,
+        [index]: {
+          ...decision,
+          completion,
+          ...(completion === 'finish' ? { nextDate: undefined } : {}),
+        },
+      };
+    });
+  }
+  function setNextDate(index: number, value: string) {
+    setDecisions((current) => {
+      const decision = current[index] ?? { planId: null, completion: 'finish' };
+      return { ...current, [index]: { ...decision, nextDate: value || undefined } };
+    });
+  }
+  function toggle(index: number, checked: boolean) {
+    select((current) =>
+      checked
+        ? current.includes(index)
+          ? current
+          : [...current, index].sort((a, b) => a - b)
+        : current.filter((value) => value !== index),
+    );
+  }
   async function commit(r: Review) {
     wait(true);
     fail('');
+    setConflict([]);
+    const choices: ImportChoice[] = [];
+    for (const index of selected) {
+      const row = r.rows[index]!,
+        info = r.info[index]!;
+      const decision = decisions[index] ?? defaultDecision(row, info, r.duplicates, index);
+      const plan = planById(info, decision.planId);
+      if (!plan) {
+        choices.push({ index, action: 'create' });
+        continue;
+      }
+      const partial = BigInt(row.amount) < BigInt(plan.outstanding) && decision.completion === 'partial';
+      choices.push({
+        index,
+        action: 'confirm',
+        planId: plan.id,
+        completion: partial ? 'partial' : 'finish',
+        ...(partial && decision.nextDate ? { nextDate: decision.nextDate } : {}),
+      });
+    }
     try {
       const result = await portfolioClient.importConfirm(
         p.id,
@@ -157,17 +337,22 @@ function ImportPanel({
           {
             rows: r.rows,
             selected,
+            choices,
             confirm: r.token,
           },
           negativeConfirmation,
         ),
       );
-      finish(result.created);
+      finish(result);
     } catch (e) {
       const failure = negativeFailure(e);
       if (failure) {
         fail(failure.message);
         setNegativeChallenge(failure.challenge);
+      } else if (e instanceof PortfolioClientError && e.kind === 'file-stale') {
+        setConflict(e.conflictRows?.length ? e.conflictRows : selected);
+        fail(operationsRu.fileConflictReview);
+        setNegativeChallenge(undefined);
       } else {
         fail(message(e));
         setNegativeChallenge(undefined);
@@ -176,7 +361,202 @@ function ImportPanel({
       wait(false);
     }
   }
-  if (review)
+  function renderRow(r: Row, index: number) {
+    if (!review) return null;
+    const info = review.info[index]!;
+    const decision = decisions[index] ?? defaultDecision(r, info, review.duplicates, index);
+    const plan = planById(info, decision.planId);
+    const status =
+      info.classification === 'already-recorded'
+        ? operationsRu.fileStatusRecorded
+        : info.classification === 'plan-match'
+          ? operationsRu.fileStatusMatch
+          : operationsRu.fileStatusNew;
+    const amount = BigInt(r.amount);
+    const less = !!plan && amount < BigInt(plan.outstanding);
+    const more = !!plan && amount > BigInt(plan.outstanding);
+    const remainder = plan ? BigInt(plan.outstanding) - amount : 0n;
+    const accountName = p.accounts.find((item) => item.id === r.accountId)?.name ?? ru.noAccount;
+    const categoryName = r.categoryId
+      ? (p.categories.find((item) => item.id === r.categoryId)?.name ?? ru.noCategory)
+      : ru.noCategory;
+    const planAccount = plan
+      ? (p.accounts.find((item) => item.id === plan.accountId)?.name ?? ru.noAccount)
+      : ru.noAccount;
+    const planCategory = plan?.categoryId
+      ? (p.categories.find((item) => item.id === plan.categoryId)?.name ?? ru.noCategory)
+      : null;
+    const dateDelta =
+      plan && plan.dateDeltaDays !== 0
+        ? ` · ${Math.abs(plan.dateDeltaDays)} ${operationsRu.fileDays} ${
+            plan.dateDeltaDays > 0 ? operationsRu.fileDaysAfter : operationsRu.fileDaysBefore
+          }`
+        : '';
+    const amountDelta = plan ? BigInt(plan.amountDelta) : 0n;
+    const amountDeltaText =
+      amountDelta !== 0n
+        ? ` · ${
+            amountDelta < 0n ? operationsRu.fileAmountLessDiff : operationsRu.fileAmountMoreDiff
+          } ${rubles(String(amountDelta < 0n ? -amountDelta : amountDelta))}`
+        : '';
+    const conflictRow = conflict.includes(index);
+    return (
+      <div
+        className={`import-row${conflictRow ? ' is-conflict' : ''}`}
+        key={index}
+        role="group"
+        aria-label={`${operationsRu.fileLine} ${review.numbers[index]}`}
+      >
+        <input
+          type="checkbox"
+          aria-label={`${operationsRu.fileChoose}: ${review.numbers[index]}`}
+          checked={selected.includes(index)}
+          onChange={(event) => toggle(index, event.target.checked)}
+        />
+        <div className="import-row-body">
+          <div className="import-row-head">
+            <span className={`import-badge is-${info.classification}`}>{status}</span>
+            <span className="import-row-title">
+              {review.numbers[index]} · {r.name || ru.opTypes[r.kind as keyof typeof ru.opTypes]}
+            </span>
+            <strong>
+              {r.kind === 'EXPENSE' ? '−' : '+'}
+              {rubles(r.amount)}
+            </strong>
+          </div>
+          <small>
+            {formatDmy(r.date)} · {accountName} · {categoryName} · {r.done ? ru.performed : ru.plannedStatus}
+          </small>
+          {conflictRow && <b className="error">⚠ {operationsRu.fileConflictRow}</b>}
+          {info.duplicate && !conflictRow && <b className="error">⚠ {operationsRu.fileDuplicate}</b>}
+          {info.classification === 'already-recorded' && <small>{operationsRu.fileAlreadyHint}</small>}
+          {info.classification === 'plan-match' && info.ambiguous && (
+            <p className="import-warning" role="note">
+              {operationsRu.fileAmbiguous}
+            </p>
+          )}
+          {plan && (
+            <>
+              <dl className="import-compare">
+                <div>
+                  <dt>{operationsRu.fileFact}</dt>
+                  <dd>
+                    {formatDmy(r.date)} · {rubles(r.amount)}
+                  </dd>
+                  <dd>{accountName}</dd>
+                  <dd>
+                    {r.name || ru.opTypes[r.kind as keyof typeof ru.opTypes]}
+                    {r.categoryId ? ' · ' + categoryName : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{operationsRu.filePlan}</dt>
+                  <dd>
+                    {formatDmy(plan.due)} · {rubles(plan.amount)}
+                  </dd>
+                  <dd>
+                    {operationsRu.filePlanOutstanding} · {rubles(plan.outstanding)}
+                  </dd>
+                  <dd>
+                    {planAccount} · {plan.name || ru.opTypes[plan.kind]}
+                    {planCategory ? ' · ' + planCategory : ''}
+                  </dd>
+                  {plan.paid !== '0' && (
+                    <dd>
+                      {operationsRu.filePlanPaid} · {rubles(plan.paid)}
+                    </dd>
+                  )}
+                  {plan.tags.length > 0 && <dd>{plan.tags.join(', ')}</dd>}
+                </div>
+              </dl>
+              <small>
+                {operationsRu.fileWhyMatch}: {plan.reasons.map((reason) => reasonLabels[reason]).join(' · ')}
+                {dateDelta}
+                {amountDeltaText}
+              </small>
+            </>
+          )}
+          {info.classification === 'plan-match' && (
+            <fieldset className="import-options">
+              <legend>{operationsRu.fileChoosePlan}</legend>
+              {info.plans.map((option) => (
+                <label className="import-option" key={option.id}>
+                  <input
+                    type="radio"
+                    name={`import-plan-${groupId}-${index}`}
+                    checked={decision.planId === option.id}
+                    onChange={() => choosePlan(index, option.id)}
+                  />
+                  <span>
+                    <strong>{option.name || ru.opTypes[option.kind]}</strong> · {formatDmy(option.due)} ·{' '}
+                    {rubles(option.amount)} · {operationsRu.filePlanOutstanding} {rubles(option.outstanding)}
+                    {option.id === info.suggestedPlanId && <> · {operationsRu.fileSuggested}</>}
+                  </span>
+                </label>
+              ))}
+              <label className="import-option">
+                <input
+                  type="radio"
+                  name={`import-plan-${groupId}-${index}`}
+                  checked={decision.planId === null}
+                  onChange={() => choosePlan(index, null)}
+                />
+                <span>{operationsRu.fileKeepSeparate}</span>
+              </label>
+            </fieldset>
+          )}
+          {plan && less && (
+            <fieldset className="import-options import-completion">
+              <legend>{operationsRu.smallerAmount}</legend>
+              <label className="import-option">
+                <input
+                  type="radio"
+                  name={`import-completion-${groupId}-${index}`}
+                  checked={decision.completion === 'partial'}
+                  onChange={() => chooseCompletion(index, 'partial')}
+                />
+                <span>
+                  {operationsRu.filePartialChoice} · {operationsRu.filePartialHint} {rubles(String(remainder))}
+                </span>
+              </label>
+              <label className="import-option">
+                <input
+                  type="radio"
+                  name={`import-completion-${groupId}-${index}`}
+                  checked={decision.completion === 'finish'}
+                  onChange={() => chooseCompletion(index, 'finish')}
+                />
+                <span>
+                  {operationsRu.fileFinishChoice} · {operationsRu.fileFinishHint}
+                </span>
+              </label>
+              {decision.completion === 'partial' && (
+                <label className="import-next-date">
+                  {operationsRu.fileNextDate}
+                  <input
+                    type="date"
+                    value={decision.nextDate ?? ''}
+                    min={r.date}
+                    onChange={(event) => setNextDate(index, event.target.value)}
+                  />
+                </label>
+              )}
+            </fieldset>
+          )}
+          {plan && more && <small>{operationsRu.fileOverpayHint}</small>}
+          {plan && !less && !more && <small>{operationsRu.fileExactHint}</small>}
+          {info.classification === 'plan-match' && !plan && <small>{operationsRu.filePlanHint}</small>}
+        </div>
+      </div>
+    );
+  }
+  if (review) {
+    const groups: ImportPreviewRow['classification'][] = ['already-recorded', 'plan-match', 'new'];
+    const labels: Record<ImportPreviewRow['classification'], string> = {
+      'already-recorded': operationsRu.fileStatusRecorded,
+      'plan-match': operationsRu.fileStatusMatch,
+      new: operationsRu.fileStatusNew,
+    };
     return (
       <div>
         <h3>{operationsRu.fileReview}</h3>
@@ -195,28 +575,21 @@ function ImportPanel({
               {e}
             </p>
           ))}
-          {review.rows.map((r, i) => (
-            <label className="toggle import-row" key={i}>
-              <input
-                type="checkbox"
-                checked={selected.includes(i)}
-                onChange={(e) => select(e.target.checked ? [...selected, i] : selected.filter((v) => v !== i))}
-              />
-              <span>
-                {review.numbers[i]} · {r.date} · {r.name || ru.opTypes[r.kind as keyof typeof ru.opTypes]}
-                <small>
-                  {p.accounts.find((a) => a.id === r.accountId)?.name ?? ru.noAccount} ·{' '}
-                  {p.categories.find((c) => c.id === r.categoryId)?.name ?? ru.noCategory} ·{' '}
-                  {r.done ? ru.performed : ru.plannedStatus}
-                </small>
-                {review.duplicates.includes(i) && <b className="error">⚠ {operationsRu.fileDuplicate}</b>}
-              </span>
-              <strong>
-                {r.kind === 'EXPENSE' ? '−' : '+'}
-                {rubles(r.amount)}
-              </strong>
-            </label>
-          ))}
+          {groups.map((classification) => {
+            const indices = review.info.flatMap((item, index) =>
+              item.classification === classification ? [index] : [],
+            );
+            if (!indices.length) return null;
+            const headingId = `${groupId}-${classification}`;
+            return (
+              <section className="import-group" key={classification} aria-labelledby={headingId}>
+                <h4 id={headingId}>
+                  {labels[classification]} <span className="import-count">{indices.length}</span>
+                </h4>
+                {indices.map((index) => renderRow(review.rows[index]!, index))}
+              </section>
+            );
+          })}
         </div>
         {error && (
           <p role="alert" className="error">
@@ -243,16 +616,25 @@ function ImportPanel({
             onClick={() => {
               check(undefined);
               fail('');
+              setConflict([]);
+              setNegativeChallenge(undefined);
+              setNegativeConfirmation(undefined);
             }}
           >
             {operationsRu.fileBack}
           </button>
-          <button disabled={busy || !selected.length} onClick={() => commit(review)}>
+          {conflict.length > 0 && (
+            <button className="secondary" onClick={() => void refreshPreview()}>
+              {operationsRu.fileReviewAgain}
+            </button>
+          )}
+          <button disabled={busy || !selected.length} onClick={() => void commit(review)}>
             {operationsRu.fileAccept}
           </button>
         </div>
       </div>
     );
+  }
   return (
     <div hidden={!!review}>
       <label>
@@ -510,7 +892,7 @@ export function Exchange(props: Props) {
   const [mode, open] = useState<'import' | 'export'>(),
     [id, pick] = useState(''),
     [busy, wait] = useState(false),
-    [count, done] = useState(0);
+    [result, done] = useState<{ created: number; confirmed: number }>();
   const writable = props.portfolios.filter((p) => !p.archived && p.role !== 'VIEWER');
   const p = writable.find((p) => p.id === id);
   return (
@@ -521,7 +903,7 @@ export function Exchange(props: Props) {
           onClick={() => {
             props.onOpenImport?.();
             pick(writable.find((p) => props.scope.includes(p))?.id ?? writable[0]!.id);
-            done(0);
+            done(undefined);
             open('import');
           }}
         >
@@ -541,11 +923,18 @@ export function Exchange(props: Props) {
           <fieldset className="file-panel" disabled={busy}>
             {mode === 'export' ? (
               <ExportPanel {...props} busy={busy} wait={wait} />
-            ) : count ? (
+            ) : result ? (
               <>
-                <p role="status">
-                  {operationsRu.fileDone} · {count}
-                </p>
+                {result.created > 0 && (
+                  <p role="status">
+                    {operationsRu.fileDone} · {result.created}
+                  </p>
+                )}
+                {result.confirmed > 0 && (
+                  <p role="status">
+                    {operationsRu.fileConfirmed} · {result.confirmed}
+                  </p>
+                )}
                 <button onClick={() => open(undefined)}>{ru.close}</button>
               </>
             ) : (
@@ -563,8 +952,8 @@ export function Exchange(props: Props) {
                     p={p}
                     wait={wait}
                     busy={busy}
-                    finish={(n) => {
-                      done(n);
+                    finish={(summary) => {
+                      done(summary);
                       props.reload();
                     }}
                   />

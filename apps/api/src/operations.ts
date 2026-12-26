@@ -204,6 +204,30 @@ export async function createOperation(
     select: { id: true },
   });
 }
+export async function confirmPlanPayment(
+  tx: Prisma.TransactionClient,
+  portfolioId: string,
+  authorId: string,
+  id: string,
+  body: ConfirmOperationInput,
+) {
+  const date = dateOnly(body.date);
+  const value = amount(body);
+  const operation = await tx.operation.findFirst({
+    where: { id, portfolioId, suspended: false, purgeAt: null },
+    include: { payments: true },
+  });
+  if (!operation) throw new NotFoundException();
+  if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
+  const next = remainder(operation, value, body);
+  if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding) throw new BadRequestException();
+  const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
+  if (!accountId) throw new BadRequestException();
+  await tx.operation.update({
+    where: { id },
+    data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
+  });
+}
 @Controller('api/portfolios/:portfolioId/operations')
 @UseGuards(AuthGuard)
 export class OperationsController {
@@ -287,23 +311,7 @@ export class OperationsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: ConfirmOperationInput,
   ) {
-    const { tx, portfolioId, userId: authorId } = ctx;
-    const date = dateOnly(body.date);
-    const value = amount(body);
-    const operation = await tx.operation.findFirst({
-      where: { id, portfolioId, suspended: false, purgeAt: null },
-      include: { payments: true },
-    });
-    if (!operation) throw new NotFoundException();
-    if (operation.closed || operation.group || operation.cancelled) throw new ConflictException();
-    const next = remainder(operation, value, body);
-    if (operation.kind === 'REFUND' && value > progressOf(operation).outstanding) throw new BadRequestException();
-    const accountId = await accountFor(tx, portfolioId, body, operation.kind, true);
-    if (!accountId) throw new BadRequestException();
-    await tx.operation.update({
-      where: { id },
-      data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
-    });
+    await confirmPlanPayment(ctx.tx, ctx.portfolioId, ctx.userId, id, body);
     ctx.declareAudit({ category: 'operations', action: 'operation.confirm', entityId: id });
   }
 

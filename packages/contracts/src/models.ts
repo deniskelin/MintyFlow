@@ -906,11 +906,73 @@ export const importSelectedSchema = z
   .min(1)
   .refine((indices) => new Set(indices).size === indices.length, { message: 'selected' });
 
+export const importMatchReasonSchema = z.enum([
+  'direction',
+  'account',
+  'open-account',
+  'same-date',
+  'near-date',
+  'amount-equal',
+  'amount-less',
+  'amount-more',
+  'name',
+  'category',
+  'comment',
+  'tags',
+]);
+export type ImportMatchReason = z.infer<typeof importMatchReasonSchema>;
+
+export const importPlanMatchSchema = z.object({
+  id: idSchema,
+  kind: z.enum(['INCOME', 'EXPENSE']),
+  name: z.string(),
+  due: dateSchema,
+  planned: dateSchema,
+  amount: moneySchema,
+  paid: moneySchema,
+  outstanding: moneySchema,
+  accountId: idSchema.nullable(),
+  categoryId: idSchema.nullable(),
+  comment: z.string(),
+  tags: z.array(z.string()),
+  revision: z.number().int().nonnegative(),
+  dateDeltaDays: z.number().int(),
+  amountDelta: moneySchema,
+  reasons: z.array(importMatchReasonSchema),
+});
+export type ImportPlanMatch = z.infer<typeof importPlanMatchSchema>;
+
+export const importPreviewRowSchema = z.object({
+  classification: z.enum(['already-recorded', 'plan-match', 'new']),
+  duplicate: z.boolean(),
+  ambiguous: z.boolean(),
+  suggestedPlanId: idSchema.nullable(),
+  plans: z.array(importPlanMatchSchema),
+});
+export type ImportPreviewRow = z.infer<typeof importPreviewRowSchema>;
+
+export const importChoiceSchema = z.discriminatedUnion('action', [
+  z.object({
+    index: z.number().int().min(0),
+    action: z.literal('create'),
+  }),
+  z.object({
+    index: z.number().int().min(0),
+    action: z.literal('confirm'),
+    planId: idSchema,
+    completion: z.enum(['partial', 'finish']),
+    nextDate: dateSchema.optional(),
+  }),
+]);
+export type ImportChoice = z.infer<typeof importChoiceSchema>;
+export const importChoicesSchema = z.array(importChoiceSchema).max(300);
+
 export const importInputSchema = z
   .object({
     rows: z.array(importRowSchema).min(1).max(300),
     confirm: z.string().optional(),
     selected: importSelectedSchema.optional(),
+    choices: importChoicesSchema.optional(),
     allowNegative: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
@@ -919,6 +981,19 @@ export const importInputSchema = z
     }
     if (value.confirm !== undefined && value.selected === undefined) {
       ctx.addIssue({ code: 'custom', path: ['selected'], message: 'selected' });
+    }
+    const indices = new Set<number>();
+    for (const [position, choice] of (value.choices ?? []).entries()) {
+      if (choice.index >= value.rows.length) {
+        ctx.addIssue({ code: 'custom', path: ['choices', position, 'index'], message: 'index' });
+      }
+      if (indices.has(choice.index)) {
+        ctx.addIssue({ code: 'custom', path: ['choices', position, 'index'], message: 'duplicate' });
+      }
+      indices.add(choice.index);
+      if (choice.action === 'confirm' && choice.completion === 'finish' && choice.nextDate !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['choices', position, 'nextDate'], message: 'nextDate' });
+      }
     }
   });
 export type ImportInput = z.infer<typeof importInputSchema>;

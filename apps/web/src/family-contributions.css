@@ -1,0 +1,335 @@
+.family {
+  display: grid;
+  gap: 10px;
+}
+.family h2,
+.family h3 {
+  margin: 0;
+}
+.family .portfolio-section-body > p {
+  margin: 0;
+}
+.family-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  justify-content: space-between;
+}
+.family-toolbar label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: min(220px, 100%);
+}
+.family-toolbar input,
+.family-form select,
+.family-form input {
+  min-height: 40px;
+  margin: 0;
+  width: 100%;
+}
+.family-add {
+  margin: 0;
+  justify-self: start;
+}
+.family-notice {
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.family-summary {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.family-deadline {
+  margin: 0;
+}
+.family-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.family-totals div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.family-totals dt {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+.family-totals dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+.family-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+.family-table-wrap {
+  overflow-x: auto;
+}
+.family-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.family-table caption {
+  text-align: left;
+  padding: 0 0 6px;
+  color: var(--text-muted);
+}
+.family-table th,
+.family-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  vertical-align: top;
+}
+.family-table thead th {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+  white-space: normal;
+}
+.family-table th[scope='row'] {
+  text-align: left;
+}
+.family-table tbody th {
+  display: grid;
+  gap: 2px;
+  min-width: 140px;
+}
+.family-table tbody th small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.family-table tbody th strong {
+  overflow-wrap: break-word;
+}
+.family-table tfoot th,
+.family-table tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+  border-top: 1px solid var(--border);
+}
+.family-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.family-row-actions .plain,
+.family-link-list .plain,
+.family-link-card header .plain {
+  margin: 0;
+  font-size: 13px;
+  white-space: normal;
+}
+.family-row-actions .icon-button {
+  white-space: normal;
+}
+.family-links {
+  display: grid;
+  gap: 8px;
+}
+.family-link-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  min-width: 0;
+}
+.family-link-card header {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+}
+.family-link-card header strong {
+  overflow-wrap: break-word;
+}
+.family-link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.family-link-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.family-link-list li > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.family-link-list small {
+  color: var(--text-muted);
+  overflow-wrap: break-word;
+}
+.family-form {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--background);
+  border-radius: var(--control-radius);
+  min-width: 0;
+}
+.family-pledge-form {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+}
+.family-pledge-form > small,
+.family-pledge-form .family-form-head,
+.family-pledge-form .family-form-actions {
+  grid-column: 1 / -1;
+}
+.family-link-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  margin-top: 4px;
+}
+.family-link-form > p,
+.family-link-form > small,
+.family-link-form .family-form-head,
+.family-link-form .family-form-actions {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.family-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.family-form-head button {
+  margin: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+.family-form label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+.family-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.family-form-actions button {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .family-pledge-form,
+  .family-link-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .family-toolbar input,
+  .family-form select,
+  .family-form input,
+  .family-add,
+  .family-form button,
+  .family-row-actions button,
+  .family-link-list button,
+  .family-link-card header button {
+    min-height: 44px;
+  }
+  .family-table-wrap {
+    overflow-x: visible;
+  }
+  .family-table,
+  .family-table tbody,
+  .family-table tfoot,
+  .family-table tr,
+  .family-table th,
+  .family-table td {
+    display: block;
+    width: 100%;
+  }
+  .family-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .family-table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .family-table tbody th,
+  .family-table td,
+  .family-table tfoot th,
+  .family-table tfoot td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+  .family-table tbody th {
+    display: grid;
+    text-align: left;
+  }
+  .family-table td::before,
+  .family-table tfoot td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-weight: 400;
+    text-align: left;
+    flex: 0 1 auto;
+  }
+  .family-table tbody th::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+  }
+  .family-row-actions {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .family-table tfoot tr {
+    border-bottom: 0;
+    border-top: 1px solid var(--border);
+  }
+  .family-link-card header button {
+    width: 100%;
+  }
+  .family-link-list li > button {
+    width: 100%;
+  }
+}

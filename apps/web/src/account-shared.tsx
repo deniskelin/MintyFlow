@@ -11,6 +11,7 @@ export const portfolioSections = {
   categories: 'portfolio-categories',
   envelopes: 'portfolio-envelopes',
   goals: 'portfolio-goals',
+  family: 'portfolio-family',
 } as const;
 export type PortfolioSectionKey = keyof typeof portfolioSections;
 

@@ -17,6 +17,7 @@ import { Overview, Lifecycle, Bin } from './overview';
 import { CreditCards } from './credit';
 import { Envelopes } from './envelopes';
 import { Goals } from './goals';
+import { FamilyContributions } from './family-contributions';
 import { CalendarNotice } from './series';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
@@ -280,6 +281,11 @@ function Details({
               {accountsRu.goals.title}
             </a>
           </li>
+          <li>
+            <a href={'#' + portfolioSections.family} onClick={jump('family')}>
+              {accountsRu.familyContributions.title}
+            </a>
+          </li>
         </ul>
       </nav>
       {item.role === 'OWNER' && (
@@ -355,6 +361,7 @@ function Details({
       </section>
       <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
       <Goals item={item} open={isOpen('goals')} onToggle={() => toggle('goals')} />
+      <FamilyContributions item={item} open={isOpen('family')} onToggle={() => toggle('family')} />
     </section>
   );
 }

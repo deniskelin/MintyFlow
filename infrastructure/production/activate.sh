@@ -75,8 +75,23 @@ if [[ -f current.env ]]; then
     before=$(fingerprint current.env)
     after=$(fingerprint "$next")
     if [[ "$before" != "$after" ]]; then
-      echo 'Schema or migration changed. Maintenance window required, see docs/ops/p0-switch.md.' >&2
-      exit 1
+      echo 'Schema or migration changed. Starting automatic maintenance window.' >&2
+      check_disk_space 2
+      docker exec -i "$gateway" sh -ec '
+        cat > /etc/caddy/maintenance
+        caddy reload --config /etc/caddy/maintenance --adapter caddyfile
+        mv /etc/caddy/maintenance /etc/caddy/https.Caddyfile
+      ' <<'CADDY'
+https://fiiiiig.mooo.com {
+  respond "mintyflow-maintenance" 503
+}
+CADDY
+      for project in "$EDGE_PROJECT" "$EDGE_PROJECT-blue" "$EDGE_PROJECT-green"; do
+        docker compose -p "$project" --env-file current.env --profile telegram stop telegram api
+      done
+      bash backup.sh "offline-${path#releases/}"
+      docker compose -p "$EDGE_PROJECT" --project-directory . -f "$path/compose.yaml" --env-file "$next" run --rm --no-deps -T migrate
+      exec bash "$0" --maintenance "$next"
     fi
   fi
   if [[ $active == legacy ]]; then

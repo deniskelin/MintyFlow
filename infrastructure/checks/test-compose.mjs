@@ -49,7 +49,7 @@ export function taskSteps(name, project, extraArgs = []) {
       : ['pnpm', '--filter', '@mintyflow/api', 'test:integration'];
     return [
       compose('down'),
-      ...(noBuild ? [] : [compose('build', 'api', 'web', 'test', 'migrate')]),
+      ...(noBuild ? [] : [compose('build', 'setup', 'api', 'web', 'test', 'migrate')]),
       compose('run', '--rm', 'test', ...command),
       compose('down'),
     ];

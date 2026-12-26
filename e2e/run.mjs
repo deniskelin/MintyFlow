@@ -38,7 +38,7 @@ export default async function setup() {
   const { build } = await import('../infrastructure/checks/docker-build.mjs');
   compose('down');
   try {
-    if (await build(stack, ['api', 'web', 'migrate'], env)) throw new Error('Сборка E2E не удалась.');
+    if (await build(stack, ['setup', 'api', 'web', 'migrate'], env)) throw new Error('Сборка E2E не удалась.');
     compose('up', '--no-build', '--detach', '--wait', '--wait-timeout', '120', 'web');
   } catch (error) {
     compose('down');

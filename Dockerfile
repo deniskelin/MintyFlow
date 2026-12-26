@@ -1,6 +1,7 @@
 ARG PLAYWRIGHT_VERSION=1.66.0
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG CADDY_IMAGE=caddy:2-alpine
+FROM ${NODE_IMAGE} AS setup
 FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /workspace
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -40,6 +41,9 @@ FROM domain AS checks
 COPY apps apps
 COPY e2e e2e
 COPY infrastructure infrastructure
+COPY docs/adr docs/adr
+# The migration stage generated this client. Checks run without network access.
+RUN node --input-type=module -e "import { markPrismaGenerated } from './infrastructure/checks/prepare-api.mjs'; markPrismaGenerated(process.cwd())"
 COPY .prettierignore .prettierrc.json eslint.config.mjs playwright.config.mjs ./
 ENV TURBO_TELEMETRY_DISABLED=1
 CMD ["sh", "-ec", "pnpm lint && pnpm typecheck"]

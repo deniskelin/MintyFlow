@@ -1,6 +1,11 @@
 services:
   backup:
     profiles: !override [test-backup-disabled]
+  setup:
+    extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
+    image: !reset null
+    build:
+      target: setup
   checks:
     extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
     build:

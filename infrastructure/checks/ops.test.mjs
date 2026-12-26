@@ -9,12 +9,60 @@ import { renderReleaseStatus } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { workspaceRoot, worktreePlan } from './worktree.mjs';
 
+import { adrNumberingIssues, LEGACY_ADR_DUPLICATES } from './adr.mjs';
+import { markPrismaGenerated, prismaClientState } from './prepare-api.mjs';
+
 const directories = [];
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 
 describe('ops helpers', () => {
+  test('regenerates the Prisma client when schema, migrations or config change', () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), 'mintyflow-prisma-'));
+    directories.push(repoRoot);
+    const apiRoot = join(repoRoot, 'apps/api');
+    const prismaRoot = join(apiRoot, 'prisma');
+    mkdirSync(join(prismaRoot, 'migrations/202612210001_test'), { recursive: true });
+    writeFileSync(join(prismaRoot, 'schema.prisma'), 'model A {}');
+    writeFileSync(join(prismaRoot, 'migrations/202612210001_test/migration.sql'), 'sql');
+    writeFileSync(join(prismaRoot, 'migrations/migration_lock.toml'), 'provider = "postgresql"');
+    writeFileSync(join(apiRoot, 'prisma.config.ts'), 'export default {}');
+    writeFileSync(join(apiRoot, 'package.json'), '{}');
+
+    const initial = prismaClientState(repoRoot);
+    assert.equal(initial.upToDate, false);
+    mkdirSync(join(apiRoot, 'src/generated/prisma'), { recursive: true });
+    writeFileSync(join(apiRoot, 'src/generated/prisma/client.ts'), '');
+    markPrismaGenerated(repoRoot, initial.digest);
+    assert.equal(prismaClientState(repoRoot).upToDate, true);
+
+    writeFileSync(join(prismaRoot, 'migrations/202612210001_test/migration.sql'), 'sql-changed');
+    const migrationChanged = prismaClientState(repoRoot);
+    assert.equal(migrationChanged.upToDate, false);
+    markPrismaGenerated(repoRoot, migrationChanged.digest);
+    assert.equal(prismaClientState(repoRoot).upToDate, true);
+
+    for (const file of ['prisma.config.ts', 'package.json']) {
+      writeFileSync(join(apiRoot, file), 'changed');
+      assert.equal(prismaClientState(repoRoot).upToDate, false);
+      markPrismaGenerated(repoRoot);
+    }
+    writeFileSync(join(prismaRoot, 'schema.prisma'), 'model B {}');
+    assert.equal(prismaClientState(repoRoot).upToDate, false);
+  });
+
+  test('rejects new duplicate or malformed ADR numbers while keeping the legacy baseline', () => {
+    const legacyFiles = [
+      ...Object.values(LEGACY_ADR_DUPLICATES).flat(),
+      '0001-self-hosted-monolith.md',
+      '0004-new.md',
+    ];
+    assert.deepEqual(adrNumberingIssues(legacyFiles), []);
+    assert.match(adrNumberingIssues([...legacyFiles, '0002-new.md']).join('\n'), /0002.*дублируются/);
+    assert.match(adrNumberingIssues([...legacyFiles, 'notes.md']).join('\n'), /NNNN-название\.md/);
+  });
+
   test('compares minimum tool versions', () => {
     assert.deepEqual(parseVersion('Docker Compose version v2.24.4'), [2, 24, 4]);
     assert.equal(atLeastVersion('2.24.4', '2.24.4'), true);
@@ -83,7 +131,7 @@ describe('ops helpers', () => {
     assert(apiSteps.every((args) => args.includes('my-project')));
     assert(apiSteps.some((args) => args.join(' ').includes('vitest run test/integration/auth.test.ts')));
     assert(
-      apiSteps.some((args) => args.slice(-5).join(' ') === 'build api web test migrate'),
+      apiSteps.some((args) => args.slice(-6).join(' ') === 'build setup api web test migrate'),
       'API-режим собирает только необходимые сервисы',
     );
     assert.match(apiSteps.at(-1).join(' '), /down$/);

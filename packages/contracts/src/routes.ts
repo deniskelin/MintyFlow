@@ -164,6 +164,14 @@ import {
   scenarioTemplatePreviewSchema,
 } from './scenarios.js';
 import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
+import {
+  familyContributionMonthSchema,
+  familyContributionQuerySchema,
+  familyLinkInputSchema,
+  familyLinkSchema,
+  familyPledgeSaveInputSchema,
+  familyPledgeSchema,
+} from './family-contributions.js';
 import { purchaseCheckInputSchema, purchaseCheckResponseSchema, purchasePlanInputSchema } from './purchase.js';
 import { goalListQuerySchema, goalSaveInputSchema, goalViewListSchema, planGoalSchema } from './goals.js';
 import {
@@ -1093,6 +1101,39 @@ const declaredContracts = [
     id: 'goals.remove',
     method: 'POST',
     path: '/api/portfolios/:portfolioId/goals/:id/remove',
+    body: emptyBodySchema,
+  },
+  {
+    id: 'familyContributions.list',
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/family-contributions',
+    query: familyContributionQuerySchema,
+    response: familyContributionMonthSchema,
+  },
+  {
+    id: 'familyContributions.pledge.save',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/family-contributions/pledges',
+    body: familyPledgeSaveInputSchema,
+    response: familyPledgeSchema,
+  },
+  {
+    id: 'familyContributions.pledge.remove',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/family-contributions/pledges/:id/remove',
+    body: emptyBodySchema,
+  },
+  {
+    id: 'familyContributions.link.save',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/family-contributions/links',
+    body: familyLinkInputSchema,
+    response: familyLinkSchema,
+  },
+  {
+    id: 'familyContributions.link.remove',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/family-contributions/links/:id/remove',
     body: emptyBodySchema,
   },
 

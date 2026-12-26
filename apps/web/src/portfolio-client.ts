@@ -23,6 +23,9 @@ import {
   detailedProjectionDayListSchema,
   envelopeSchema,
   exportRowListSchema,
+  familyContributionMonthSchema,
+  familyLinkSchema,
+  familyPledgeSchema,
   goalViewListSchema,
   groupResponse,
   historyRowListSchema,
@@ -67,6 +70,9 @@ import {
   type CreditReport,
   type Envelope,
   type ExportRow,
+  type FamilyContributionMonth,
+  type FamilyLink,
+  type FamilyPledge,
   type GoalView,
   type HistoryRow,
   type MovePreview,
@@ -968,6 +974,66 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         offline: onlineOnly,
         path: routeAddress('importRules.remove', {
           params: { portfolioId, id: ruleId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
+      }),
+
+    listFamilyContributions: (portfolioId: string, month: string) =>
+      request<FamilyContributionMonth>({
+        capability: 'listFamilyContributions',
+        offline: onlineOnly,
+        path: routeAddress('familyContributions.list', {
+          params: { portfolioId },
+          query: { month },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: familyContributionMonthSchema,
+      }),
+
+    saveFamilyPledge: (portfolioId: string, input: object) =>
+      request<FamilyPledge>({
+        capability: 'saveFamilyPledge',
+        offline: onlineOnly,
+        path: routeAddress('familyContributions.pledge.save', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: familyPledgeSchema,
+      }),
+
+    removeFamilyPledge: (portfolioId: string, pledgeId: string) =>
+      request<void>({
+        capability: 'removeFamilyPledge',
+        offline: onlineOnly,
+        path: routeAddress('familyContributions.pledge.remove', {
+          params: { portfolioId, id: pledgeId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
+      }),
+
+    saveFamilyLink: (portfolioId: string, input: object) =>
+      request<FamilyLink>({
+        capability: 'saveFamilyLink',
+        offline: onlineOnly,
+        path: routeAddress('familyContributions.link.save', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: familyLinkSchema,
+      }),
+
+    removeFamilyLink: (portfolioId: string, linkId: string) =>
+      request<void>({
+        capability: 'removeFamilyLink',
+        offline: onlineOnly,
+        path: routeAddress('familyContributions.link.remove', {
+          params: { portfolioId, id: linkId },
           relativeTo: portfolioRouteMount,
         }),
         body: {},

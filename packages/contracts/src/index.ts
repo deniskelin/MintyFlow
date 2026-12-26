@@ -7,6 +7,7 @@ export * from './snapshots.js';
 export * from './scenarios.js';
 export * from './envelopes.js';
 export * from './goals.js';
+export * from './family-contributions.js';
 export * from './settings.js';
 export * from './admin.js';
 export * from './audit-labels.js';

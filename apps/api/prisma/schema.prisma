@@ -70,6 +70,8 @@ model User {
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
   scenarios PlanScenario[]
+  familyPledges FamilyPledge[]
+  familyContributionLinks FamilyContributionLink[]
 }
 
 model TelegramAccount {
@@ -220,6 +222,7 @@ model Portfolio {
   scenarios  PlanScenario[]
   envelopes  BudgetEnvelope[]
   goals      PlanGoal[]
+  familyPledges FamilyPledge[]
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
@@ -328,6 +331,38 @@ model PlanGoalAccount {
 
   @@id([goalId, accountId])
   @@index([accountId])
+}
+
+model FamilyPledge {
+  id             String                   @id @default(uuid()) @db.Uuid
+  portfolioId    String                   @db.Uuid
+  portfolio      Portfolio                @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  month          String                   @db.Char(7)
+  userId         String?                  @db.Uuid
+  user           User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  promisedAmount BigInt
+  dueDate        String?                  @db.Char(10)
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime                 @updatedAt @db.Timestamptz(3)
+  links          FamilyContributionLink[]
+
+  @@unique([portfolioId, month, userId])
+  @@index([portfolioId, month])
+  @@index([userId])
+}
+
+model FamilyContributionLink {
+  id            String       @id @default(uuid()) @db.Uuid
+  pledgeId      String       @db.Uuid
+  pledge        FamilyPledge @relation(fields: [pledgeId], references: [id], onDelete: Cascade)
+  operationId   String       @unique @db.Uuid
+  operation     Operation    @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  beneficiaryId String?      @db.Uuid
+  beneficiary   User?        @relation(fields: [beneficiaryId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([pledgeId])
+  @@index([beneficiaryId])
 }
 
 model AccountRule {
@@ -463,6 +498,7 @@ model Operation {
   position    BigInt    @default(autoincrement())
   closed      Boolean   @default(false)
   payments    Payment[]
+  familyContributionLink FamilyContributionLink?
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([portfolioId, due, position])

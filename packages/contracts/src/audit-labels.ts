@@ -119,5 +119,11 @@ export const auditActionLabels = {
   'goal.create': 'Создание цели накоплений',
   'goal.update': 'Изменение цели накоплений',
   'goal.remove': 'Удаление цели накоплений',
+  'family.pledge.create': 'Создание договорённости о взносе',
+  'family.pledge.update': 'Изменение договорённости о взносе',
+  'family.pledge.remove': 'Удаление договорённости о взносе',
+  'family.link.create': 'Привязка зачисления к взносу',
+  'family.link.update': 'Изменение привязки зачисления к взносу',
+  'family.link.remove': 'Отвязка зачисления от взноса',
 } as const satisfies Record<string, string>;
 export type AuditActionLabel = keyof typeof auditActionLabels;

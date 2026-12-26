@@ -190,6 +190,11 @@ describe('PortfolioClient', () => {
     await client.removeGoal(uuid, uuid);
     await client.saveEnvelope(uuid, {});
     await client.removeEnvelope(uuid, uuid);
+    await client.listFamilyContributions(uuid, '2026-12');
+    await client.saveFamilyPledge(uuid, {});
+    await client.removeFamilyPledge(uuid, uuid);
+    await client.saveFamilyLink(uuid, {});
+    await client.removeFamilyLink(uuid, uuid);
     await client.listSnapshots(uuid);
     await client.createSnapshot(uuid, {});
     await client.removeSnapshot(uuid, uuid);
@@ -303,6 +308,11 @@ describe('PortfolioClient', () => {
       'POST /api/portfolios/' + uuid + '/goals/' + uuid + '/remove',
       'POST /api/portfolios/' + uuid + '/envelopes',
       'POST /api/portfolios/' + uuid + '/envelopes/' + uuid + '/remove',
+      'GET /api/portfolios/' + uuid + '/family-contributions?month=2026-12',
+      'POST /api/portfolios/' + uuid + '/family-contributions/pledges',
+      'POST /api/portfolios/' + uuid + '/family-contributions/pledges/' + uuid + '/remove',
+      'POST /api/portfolios/' + uuid + '/family-contributions/links',
+      'POST /api/portfolios/' + uuid + '/family-contributions/links/' + uuid + '/remove',
       'GET /api/portfolios/' + uuid + '/snapshots',
       'POST /api/portfolios/' + uuid + '/snapshots',
       'POST /api/portfolios/' + uuid + '/snapshots/' + uuid + '/remove',

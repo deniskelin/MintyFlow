@@ -53,6 +53,9 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
   verify:
+    permissions:
+      contents: read
+      pull-requests: read
     needs: prepare
     if: needs.prepare.outputs.tag != ''
     uses: ./.github/workflows/checks.yml

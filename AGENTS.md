@@ -8,6 +8,10 @@
 
 Запускайте сессию агента из корня репозитория или worktree, чтобы `AGENTS.md` и `docs/agents/*` читались автоматически; проверьте `git rev-parse --show-toplevel`. Размещайте worktree в `.worktrees/<название-задачи>` (каталог игнорируется Git) или вне репозитория, например в соседнем каталоге. Слияние выполняйте через `mise run merge-pr -- <PR>` из основной копии или другой worktree, затем удалите временную worktree и ветку по его выводу (`mise run worktree-cleanup -- <PR> --apply` для managed-копий, для остальных — `git worktree remove` и `git update-ref -d` по проверенному SHA; подробности — [docs/ops/p0-worktrees.md](docs/ops/p0-worktrees.md#безопасный-merge-любого-pr)). Особенности Windows Git и разбор сбоев — в [диагностике](docs/agents/diagnostics.md#windows-git-и-worktree).
 
+### Pull Request
+
+Заголовок PR обязан соответствовать Conventional Commits, например `feat(web): добавить иконки`. Тип выбирайте по [правилам выпуска](docs/guides/development.md#выпуск-версии). До слияния дождитесь успеха всех обязательных проверок текущего HEAD. При ошибке исправьте причину. Не обходите защиту через административное слияние.
+
 ### Оркестрация в Orca
 
 Если сессия запущена под управлением Orca (`ORCA_CLI_COMMAND` / `ORCA_TERMINAL_HANDLE`) и нужны параллельные дочерние агенты, запускайте их через **Orca orchestration** (`orca orchestration worker-start --environment local ...`), а не через встроенный `subagent` харнесса. Встроенные сабагенты не видны Orca как дочерние воркеры: у них нет статуса, `dispatch_id` и `worker_done`. Перед первым `worker-start` прочитайте [docs/agents/orchestration.md](docs/agents/orchestration.md): там префикс ветки `opencode/*`, рецепт с `worktree create --branch` и `worker-start --worktree branch:...`, планирование волны для пересекающихся задач и очистка воркеров после squash-merge.

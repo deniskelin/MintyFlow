@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.0](https://github.com/deniskelin/MintyFlow/compare/v2.11.0...v2.12.0) (2026-12-26)
+
+
+### Features
+
+* **web:** redesign home as a financial briefing ([#385](https://github.com/deniskelin/MintyFlow/issues/385)) ([be0b178](https://github.com/deniskelin/MintyFlow/commit/be0b178f24c204cbad1486bafd8fa527b526ca7e))
+
 ## [2.11.0](https://github.com/deniskelin/MintyFlow/compare/v2.10.1...v2.11.0) (2026-12-26)
 
 

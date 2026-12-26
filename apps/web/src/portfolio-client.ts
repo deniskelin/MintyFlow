@@ -26,6 +26,8 @@ import {
   familyContributionMonthSchema,
   familyLinkSchema,
   familyPledgeSchema,
+  goalScheduleApplyResponseSchema,
+  goalScheduleResponseSchema,
   goalViewListSchema,
   groupResponse,
   historyRowListSchema,
@@ -73,6 +75,8 @@ import {
   type FamilyContributionMonth,
   type FamilyLink,
   type FamilyPledge,
+  type GoalScheduleApplyResponse,
+  type GoalScheduleResponse,
   type GoalView,
   type HistoryRow,
   type MovePreview,
@@ -1079,6 +1083,33 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         }),
         body: {},
         schema: null,
+      }),
+
+    previewGoalSchedule: (portfolioId: string, goalId: string, input: object) =>
+      request<GoalScheduleResponse>({
+        capability: 'previewGoalSchedule',
+        offline: onlineOnly,
+        path: routeAddress('goals.schedule.preview', {
+          params: { portfolioId, id: goalId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: goalScheduleResponseSchema,
+        conflict: 'operation',
+      }),
+
+    applyGoalSchedule: (portfolioId: string, goalId: string, input: object, idempotencyKey?: string) =>
+      request<GoalScheduleApplyResponse>({
+        capability: 'applyGoalSchedule',
+        offline: onlineOnly,
+        path: routeAddress('goals.schedule.apply', {
+          params: { portfolioId, id: goalId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: goalScheduleApplyResponseSchema,
+        conflict: 'operation',
+        ...(idempotencyKey ? { idempotencyKey } : {}),
       }),
 
     saveEnvelope: (portfolioId: string, input: object) =>

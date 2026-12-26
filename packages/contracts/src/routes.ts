@@ -173,7 +173,16 @@ import {
   familyPledgeSchema,
 } from './family-contributions.js';
 import { purchaseCheckInputSchema, purchaseCheckResponseSchema, purchasePlanInputSchema } from './purchase.js';
-import { goalListQuerySchema, goalSaveInputSchema, goalViewListSchema, planGoalSchema } from './goals.js';
+import {
+  goalListQuerySchema,
+  goalSaveInputSchema,
+  goalScheduleApplyInputSchema,
+  goalScheduleApplyResponseSchema,
+  goalScheduleInputSchema,
+  goalScheduleResponseSchema,
+  goalViewListSchema,
+  planGoalSchema,
+} from './goals.js';
 import {
   preferencesInputSchema,
   preferencesResponseSchema,
@@ -239,6 +248,7 @@ const offlineOperationSchema = z.object({
   id: idSchema,
   portfolioId: idSchema,
   authorId: idSchema.nullable(),
+  goalId: idSchema.nullable().optional(),
   kind: operationKindSchema,
   group: idSchema.nullable(),
   transfer: transferKindSchema.nullable(),
@@ -1135,6 +1145,20 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/family-contributions/links/:id/remove',
     body: emptyBodySchema,
+  },
+  {
+    id: 'goals.schedule.preview',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/goals/:id/schedule-preview',
+    body: goalScheduleInputSchema,
+    response: goalScheduleResponseSchema,
+  },
+  {
+    id: 'goals.schedule.apply',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/goals/:id/schedule-apply',
+    body: goalScheduleApplyInputSchema,
+    response: goalScheduleApplyResponseSchema,
   },
 
   {

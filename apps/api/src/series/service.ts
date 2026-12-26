@@ -10,6 +10,7 @@ import type {
 import type { Database } from '../database.js';
 import { accessible, lock } from '../portfolio-access.js';
 import { accountFor, tagsOf } from '../operations.js';
+import { clearOperationDeliveries, validatePayer } from '../payment-assignments.js';
 import { horizon, scheduleOf, today } from '../schedule.js';
 import { calendarFor } from '../calendar.js';
 import { Prisma, type RecurringSeries } from '../generated/prisma/client.js';
@@ -25,19 +26,26 @@ function isPauseChange(body: SeriesChangeInput): body is PauseChangeInput {
 // Сброс через помечает серию устаревшей, чтобы шов записи пересчитал её повторения.
 const STALE_THROUGH = '0001-01-01';
 
-async function planOf(tx: Tx, portfolioId: string, body: SeriesPlanInput, date: DateOnly): Promise<Plan> {
+async function planOf(
+  tx: Tx,
+  portfolioId: string,
+  body: SeriesPlanInput,
+  date: DateOnly,
+): Promise<Plan & { payerId: string | null }> {
   const kind = body.kind;
   const comment = (body.comment ?? '').trim();
   const categoryId = body.categoryId || null;
   if (categoryId && !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
     throw new NotFoundException();
   const accountId = await accountFor(tx, portfolioId, { ...body, date }, kind, false);
+  const payerId = (await validatePayer(tx, portfolioId, body.payerId, kind, false)) ?? null;
   return {
     name: body.name.normalize().trim().replace(/\s+/gu, ' '),
     kind,
     comment,
     categoryId,
     accountId,
+    payerId,
     amount: body.amount,
     tags: tagsOf(body.tags),
   };
@@ -100,6 +108,7 @@ async function extend(tx: Tx, series: RecurringSeries, through: DateOnly) {
       planned: date,
       due: date,
       amount: BigInt(plan.amount),
+      payerId: plan.payerId ?? null,
       accountId: plan.accountId && archived.has(plan.accountId) ? null : plan.accountId,
     });
   }
@@ -216,6 +225,7 @@ async function changeSeries(
             comment: first.comment,
             amount: String(first.amount),
             tags: first.tags,
+            payerId: first.payerId,
           }
         : base;
       const input: SeriesPlanInput =
@@ -229,9 +239,16 @@ async function changeSeries(
               accountId: body.accountId === undefined ? source.accountId : body.accountId || null,
               comment: body.comment === undefined ? source.comment : body.comment,
               tags: source.tags,
+              payerId: body.payerId === undefined ? (source.payerId ?? null) : body.payerId || null,
             };
       plan = await planOf(tx, portfolioId, input, date);
-      const values = { ...plan, amount: BigInt(plan.amount), cancelled: false, exception: manual };
+      const values = {
+        ...plan,
+        payerId: plan.payerId ?? null,
+        amount: BigInt(plan.amount),
+        cancelled: false,
+        exception: manual,
+      };
       if (manual) {
         await tx.operation.updateMany({
           where,
@@ -253,6 +270,10 @@ async function changeSeries(
           });
         }
       }
+      await clearOperationDeliveries(
+        tx,
+        selected.map((o) => o.id),
+      );
     }
     if (!single) versions = [...versions.filter((v) => v.from < from), { from, plan, stopped: action !== 'EDIT' }];
   }

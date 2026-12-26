@@ -81,6 +81,7 @@ const food = {
   position: 2n,
   closed: false,
   cancelled: false,
+  payerId: 'u2',
   initialPlan: { date: '2026-12-12', amount: '5000000' },
   payments: [],
   splits: [
@@ -201,9 +202,11 @@ test('balance and forecast views share serialization for bigint and string money
   assert.equal(salaryRow.seriesId, null);
   assert.equal(salaryRow.provisional, false);
   assert.equal(salaryRow.exception, false);
+  assert.equal(salaryRow.payerId, null);
   assert.deepEqual(salaryRow.tags, ['work']);
   const foodRow = view.rows.find((row) => row.id === 'food');
   assert.equal(foodRow.outstanding, '5000000');
+  assert.equal(foodRow.payerId, 'u2');
   assert.equal(foodRow.splits.length, 2);
   assert.equal(foodRow.allocations.length, 2);
   const refundRow = view.rows.find((row) => row.id === 'refund');

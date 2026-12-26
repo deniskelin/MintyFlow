@@ -78,6 +78,8 @@ export class HistoryController {
             sourceId: true,
             createdAt: true,
             author,
+            payerId: true,
+            payer: author,
             name: true,
             comment: true,
             planned: true,
@@ -104,6 +106,7 @@ export class HistoryController {
     return portfolio.operations.map((o) => ({
       ...o,
       author: authorLabel(o.author),
+      payer: o.payer ? authorLabel(o.payer) : null,
       amount: String(o.amount),
       payments: o.payments.map((p) => ({ ...p, amount: String(p.amount), author: authorLabel(p.author) })),
       changes: o.changes.map((c) => ({

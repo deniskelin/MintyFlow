@@ -64,6 +64,8 @@ export const operationCreateCommand = defineOfflineCommand<'operation.create'>({
     const accountId = stringValue(body.accountId) || null;
     const categoryId = stringValue(body.categoryId) || null;
     const splits = localSplit(body.splits);
+    const payerId =
+      kind === 'EXPENSE' && !closed && typeof body.payerId === 'string' && body.payerId ? body.payerId : null;
     operations.push({
       id,
       portfolioId: portfolio.id,
@@ -79,6 +81,7 @@ export const operationCreateCommand = defineOfflineCommand<'operation.create'>({
       revision: 0,
       closed,
       cancelled: false,
+      payerId,
       tags: Array.isArray(body.tags) ? body.tags.filter((tag): tag is string => typeof tag === 'string') : [],
       payments: closed && accountId ? [localPayment(id, accountId, date, amount, 1)] : [],
       splits,

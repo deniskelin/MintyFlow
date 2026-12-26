@@ -55,6 +55,7 @@ import {
   moveInputSchema,
   moveResponseSchema,
   occurrenceSchema,
+  operationPayerInputSchema,
   orderInputSchema,
   portfolioPresentSchema,
   portfolioSettingsInputSchema,
@@ -247,6 +248,7 @@ const offlineOperationSchema = z.object({
   position: moneySchema,
   revision: z.number(),
   closed: z.boolean(),
+  payerId: idSchema.nullable().optional(),
   tags: z.array(z.string()),
   initialPlan: z.unknown().nullable(),
   creditKey: z.string().nullable(),
@@ -720,6 +722,12 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/operations/:id/confirm',
     body: confirmOperationInputSchema,
+  },
+  {
+    id: 'operations.payer',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/:id/payer',
+    body: operationPayerInputSchema,
   },
   {
     id: 'operations.cancel',

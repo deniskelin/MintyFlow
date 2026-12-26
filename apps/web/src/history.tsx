@@ -6,6 +6,7 @@ import { operationsRu } from './operations-ru';
 import { formatDateTime } from './timezone';
 import type { Portfolio } from './workspace';
 import type { HistoryRow, HistoryValue } from './contracts';
+import { payerName } from './payers';
 import './history.css';
 
 type Author = { author: string; createdAt: string };
@@ -56,6 +57,8 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
     if (typeof value === 'boolean') return value ? ru.enabled : ru.flagOff;
     if (Array.isArray(value)) return value.join(', ') || '—';
     if (key === 'accountId') return account(typeof value === 'string' ? value : null);
+    if (key === 'payerId')
+      return payerName(item, typeof value === 'string' ? value : null) ?? operationsRu.payerUnassigned;
     if (key === 'categoryId')
       return item.categories.find((c) => c.id === (typeof value === 'string' ? value : ''))?.name ?? '—';
     return key === 'due' && typeof value === 'string' ? date(value) : String(value);
@@ -181,6 +184,11 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
                         <p>
                           {operationsRu.originalPlan} · {date(o.planned)} · {movement(o, o.amount)}
                         </p>
+                        {o.payer && (
+                          <p>
+                            {operationsRu.payer}: {o.payer}
+                          </p>
+                        )}
                         {o.comment && <p>{o.comment}</p>}
                         <small>{by(o)}</small>
                         {o.payments.map((p, i) => (

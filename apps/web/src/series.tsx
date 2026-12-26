@@ -644,6 +644,20 @@ function Details({ item, plan }: { item: Portfolio; plan?: Plan }) {
         {ru.opComment}
         <input name="comment" maxLength={2000} defaultValue={plan?.comment} />
       </label>
+      {plan?.kind === 'EXPENSE' && (item.payers?.length ?? 0) > 0 && (
+        <label>
+          {operationsRu.payerLabel}
+          <select name="payerId" defaultValue={plan?.payerId ?? ''}>
+            <option value="">{operationsRu.payerUnassigned}</option>
+            {item.payers!.map((payer) => (
+              <option key={payer.id} value={payer.id}>
+                {payer.name}
+              </option>
+            ))}
+          </select>
+          <small>{operationsRu.payerHint}</small>
+        </label>
+      )}
     </>
   );
 }

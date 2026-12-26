@@ -15,6 +15,7 @@ import { AuthGuard, field } from './access.js';
 import type {
   ConfirmOperationInput,
   CreateOperationInput,
+  OperationPayerInput,
   OrderInput,
   RefundInput,
   RemainderInput,
@@ -22,6 +23,7 @@ import type {
 import { dateOnly } from './accounts.js';
 import { signed, kopeks } from '@mintyflow/core';
 import { progressOf } from './core-adapters.js';
+import { clearOperationDeliveries, eligiblePayer, validatePayer } from './payment-assignments.js';
 import { writable } from './portfolio-access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import type { OperationKind, Prisma, Account, AccountType } from './generated/prisma/client.js';
@@ -180,6 +182,7 @@ export async function createOperation(
     throw new NotFoundException();
   const accountId = await accountFor(tx, portfolioId, body, kind, closed);
   const splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
+  const payerId = await validatePayer(tx, portfolioId, reference(body, 'payerId'), kind, closed);
   const id = reference(body, 'id') ?? undefined;
   return tx.operation.create({
     data: {
@@ -188,6 +191,7 @@ export async function createOperation(
       splits: { create: splits },
       portfolioId,
       authorId,
+      payerId,
       kind,
       planned,
       due: planned,
@@ -227,6 +231,29 @@ export async function confirmPlanPayment(
     where: { id },
     data: { ...next, payments: { create: { date, amount: value, authorId, accountId } } },
   });
+  await clearOperationDeliveries(tx, [id]);
+}
+
+export async function setOperationPayer(
+  tx: Prisma.TransactionClient,
+  portfolioId: string,
+  id: string,
+  body: OperationPayerInput,
+) {
+  const payerId = body.payerId === '' ? null : body.payerId;
+  const operation = await tx.operation.findFirst({
+    where: { id, portfolioId, suspended: false, purgeAt: null },
+    select: { id: true, kind: true, group: true, closed: true, cancelled: true, payerId: true },
+  });
+  if (!operation) throw new NotFoundException();
+  if (operation.kind !== 'EXPENSE' || operation.group) throw new BadRequestException();
+  if (operation.closed || operation.cancelled) throw new ConflictException();
+  if (payerId && !(await eligiblePayer(tx, portfolioId, payerId))) throw new BadRequestException();
+  if (operation.payerId !== payerId) {
+    await tx.operation.update({ where: { id }, data: { payerId } });
+  }
+  await clearOperationDeliveries(tx, [id]);
+  return payerId;
 }
 @Controller('api/portfolios/:portfolioId/operations')
 @UseGuards(AuthGuard)
@@ -315,6 +342,23 @@ export class OperationsController {
     ctx.declareAudit({ category: 'operations', action: 'operation.confirm', entityId: id });
   }
 
+  @Post(':id/payer')
+  @HttpCode(204)
+  @PortfolioWrite()
+  async payer(
+    @Portfolio() ctx: WritePortfolioRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: OperationPayerInput,
+  ) {
+    const payerId = await setOperationPayer(ctx.tx, ctx.portfolioId, id, body);
+    ctx.declareAudit({
+      category: 'operations',
+      action: 'operation.payer',
+      entityId: id,
+      metadata: { payerId },
+    });
+  }
+
   @Post(':id/cancel')
   @HttpCode(204)
   @PortfolioWrite()
@@ -332,6 +376,7 @@ export class OperationsController {
     if (op.group) throw new BadRequestException();
     remainder(op, kopeks(0n), body);
     await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+    await clearOperationDeliveries(tx, [id]);
     ctx.declareAudit({ category: 'operations', action: 'operation.cancel', entityId: id });
   }
 
@@ -359,6 +404,7 @@ export class OperationsController {
     if (body.cancelRemainder === true) {
       remainder(op, kopeks(0n), body);
       await tx.operation.update({ where: { id }, data: { cancelled: true, exception: !!op.seriesId } });
+      await clearOperationDeliveries(tx, [id]);
     }
     const refundId = reference(body, 'id') ?? undefined;
     const result = await tx.operation.create({

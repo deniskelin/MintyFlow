@@ -419,3 +419,50 @@ describe('watch-ci', () => {
     assert.match(cli.stderr, /Неизвестный аргумент: --bogus/);
   });
 });
+
+test('PR reports step changes, repeated progress and the failed step', async () => {
+  const clock = fakeClock(),
+    { lines, print } = createPrinter();
+  let count = 0;
+  const result = await runWatch({
+    target: 'pr',
+    id: 123,
+    logPath: tempLog(),
+    interval: 5,
+    progressAfter: 10,
+    now: clock.now,
+    sleep: clock.sleep,
+    print,
+    gh: async (args) => {
+      if (args[0] === 'api')
+        return {
+          name: 'checks',
+          steps: [
+            {
+              name: count === 1 ? 'Setup' : 'Test',
+              status: count === 7 ? 'completed' : 'in_progress',
+              conclusion: count === 7 ? 'failure' : null,
+            },
+          ],
+        };
+      count++;
+      return {
+        state: 'OPEN',
+        headRefOid: 'abc',
+        statusCheckRollup: [
+          {
+            name: 'checks',
+            detailsUrl: 'https://github.com/example/demo/actions/runs/10/job/20',
+            status: count === 7 ? 'COMPLETED' : 'IN_PROGRESS',
+            conclusion: count === 7 ? 'FAILURE' : null,
+          },
+        ],
+      };
+    },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(lines[0], /checks\/Test.*предыдущий этап 5 с/);
+  assert.match(lines[1], /текущий этап 10 с/);
+  assert.match(lines[2], /текущий этап 20 с/);
+  assert.match(result.summary, /headSha=abc.*ошибка шага checks\/Test/);
+});

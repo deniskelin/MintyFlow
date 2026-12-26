@@ -23,7 +23,7 @@ export function records(root) {
     });
 }
 
-function directory(path) {
+export function directory(path) {
   if (!lstatSync(path).isDirectory() || relative(path, realpathSync.native(path))) {
     throw new Error(`Ожидался каталог без ссылок: ${path}`);
   }
@@ -44,8 +44,8 @@ export function managedRoot(root, target) {
   if (lstatSync(parent, { throwIfNoEntry: false })) directory(parent);
 }
 
-function marker(root, target) {
-  managedRoot(root, target);
+function marker(root, target, external = false) {
+  if (!external) managedRoot(root, target);
   directory(target.path);
   const pointer = join(target.path, '.git');
   const line = file(pointer);
@@ -77,6 +77,15 @@ function registration(root, target) {
 
 export function registerManaged(root, target) {
   writeFileSync(marker(root, target), registration(root, target), { flag: 'wx' });
+}
+
+export function verifyExternal(root, target) {
+  directory(root);
+  directory(join(root, '.git'));
+  if (relative(root, records(root)[0].path) || !relative(root, target.path))
+    throw new Error('Запустите из основной копии для отдельной worktree');
+  if (lstatSync(marker(root, target, true), { throwIfNoEntry: false }))
+    throw new Error('Для managed-копии уберите --external');
 }
 
 export function verifyManaged(root, target) {

@@ -110,14 +110,14 @@ test('prints Orca and manual cleanup steps for an unregistered linked worktree',
   assert.equal(result.worktreePath, path);
   assert.equal(result.managed, false);
   const steps = result.steps.join('\n');
-  assert.match(steps, /после завершения сессии/);
+  assert.match(steps, /после завершения сессии/i);
   assert.match(steps, /orca worktree rm --worktree path:/);
-  assert.match(steps, /git worktree remove/);
+  assert.match(steps, /worktree-cleanup -- 7 --external/);
   const removeRef = `git -C "${root}" update-ref -d "refs/heads/${branch}" ${head}`;
   assert.ok(steps.includes(removeRef));
-  assert.ok(steps.indexOf('git worktree remove') < steps.indexOf(removeRef));
+  assert.ok(steps.indexOf('orca worktree rm') < steps.indexOf(removeRef));
   assert.doesNotMatch(steps, /git branch -d/);
-  assert.doesNotMatch(steps, /worktree-cleanup/);
+  assert.doesNotMatch(steps, /git worktree remove/);
 });
 
 test('prints branch-only cleanup steps when no worktree holds the PR branch', (t) => {

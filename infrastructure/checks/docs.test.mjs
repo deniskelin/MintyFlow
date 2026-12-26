@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateDocs } from './docs.mjs';
+import { exactPath, validateDocs } from './docs.mjs';
 
 function check(source, extra = {}) {
   const files = [
@@ -63,4 +63,10 @@ test('flags superseded UX reports in navigation but preserves historical referen
   const files = { [old]: '', [recent]: '[старый](../2026-01-01/ux-improvement-report-a.md)' };
   assert.deepEqual(check('[отчёт](' + recent + ')', files), []);
   assert.equal(check('[отчёт](' + old + ')', files).length, 1);
+});
+
+test('matches case even on Windows', () => {
+  assert.ok(exactPath(import.meta.dirname, 'docs.mjs'));
+  assert.ok(!exactPath(import.meta.dirname, 'Docs.mjs'));
+  assert.ok(!exactPath(import.meta.dirname, 'docs.mjs/absent'));
 });

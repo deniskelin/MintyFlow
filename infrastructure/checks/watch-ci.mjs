@@ -158,7 +158,7 @@ function formatRunSummary(id, data) {
         .join(', ')}`;
     }
   }
-  return summary;
+  return summary + failedSteps(jobs);
 }
 
 function normalizeChecks(rollup) {
@@ -171,7 +171,7 @@ function normalizeChecks(rollup) {
     if (raw.status !== undefined || raw.conclusion !== undefined) {
       const status = String(raw.status ?? '').toUpperCase() || 'UNKNOWN';
       const conclusion = raw.conclusion ? String(raw.conclusion).toUpperCase() : null;
-      return { key, name, status, conclusion };
+      return { key, name, status, conclusion, detailsUrl: raw.detailsUrl };
     }
     const state = String(raw.state ?? '').toUpperCase() || 'PENDING';
     const completed = state !== 'PENDING' && state !== 'EXPECTED';
@@ -212,23 +212,59 @@ function logPrChanges(log, data, checks, previousMeta, previousChecks) {
   return { meta, checks: current };
 }
 
-function maybeProgress(context, detail) {
-  if (context.progressPrinted || context.now() - context.startedAt < context.progressMs) return;
-  context.progressPrinted = true;
-  const elapsed = Math.round((context.now() - context.startedAt) / 1000);
-  const target = context.target === 'pr' ? `PR #${context.id}` : `run ${context.id}`;
-  const line = `Ожидание CI (${target}): прошло ${elapsed} с, ${detail}`;
-  context.log(`прогресс (${elapsed} с): ${detail}`);
-  context.print(line);
+function failedSteps(jobs) {
+  const failed = jobs.flatMap((job) =>
+    (job.steps ?? [])
+      .filter((step) => ['FAILURE', 'TIMED_OUT', 'ACTION_REQUIRED'].includes(String(step.conclusion).toUpperCase()))
+      .map((step) => job.name + '/' + step.name),
+  );
+  return failed.length ? ' • ошибка шага ' + failed.join(', ') : '';
 }
 
-function formatRunProgress(data) {
-  return `status=${formatState(data.status, data.conclusion)} name=${data.name ?? '—'}`;
+function stageNames(jobs = []) {
+  return jobs
+    .flatMap((job) =>
+      (job.steps ?? [])
+        .filter((step) => String(step.status).toLowerCase() === 'in_progress')
+        .map((step) => job.name + '/' + step.name),
+    )
+    .join(', ');
 }
 
-function formatPrProgress(data, checks) {
-  const pending = checks.filter((check) => !isCheckCompleted(check));
-  return `state=${data.state ?? 'unknown'} mergeState=${data.mergeStateStatus ?? '—'} ожидает проверок=${pending.length}`;
+// Детали Actions дополняют статус PR. Ошибка чтения шагов не меняет вердикт проверок.
+async function checkJobs(context, checks) {
+  const jobs = [];
+  for (const check of checks) {
+    if (check.status !== 'IN_PROGRESS' && !(isCheckCompleted(check) && !OK_CONCLUSIONS.has(check.conclusion)))
+      continue;
+    const id = /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)(?:\?.*)?$/.exec(
+      check.detailsUrl,
+    )?.[1];
+    if (!id) continue;
+    try {
+      const job = await context.gh(['api', 'repos/{owner}/{repo}/actions/jobs/' + id]);
+      if (Array.isArray(job.steps)) jobs.push(job);
+    } catch (error) {
+      context.log('Детали шага ' + id + ': ' + error.message);
+    }
+  }
+  return jobs;
+}
+
+function maybeProgress(context, detail, sha) {
+  const now = context.now();
+  const key = sha + ' ' + detail;
+  const changed = context.stage !== undefined && context.stage !== key;
+  const duration = Math.round((now - context.stageStarted) / 1000);
+  context.stage = key;
+  if (changed) context.stageStarted = now;
+  if (!changed && now - context.lastProgress < context.progressMs) return;
+  context.lastProgress = now;
+  const elapsed = Math.round((now - context.startedAt) / 1000);
+  const target = context.target === 'pr' ? 'PR #' + context.id : 'run ' + context.id;
+  const message = detail + ' • ' + (changed ? 'предыдущий этап' : 'текущий этап') + ' ' + duration + ' с';
+  context.log('прогресс (' + elapsed + ' с): ' + message);
+  context.print('Ожидание CI (' + target + '): прошло ' + elapsed + ' с, ' + message);
 }
 
 async function waitNext(context) {
@@ -261,7 +297,7 @@ async function watchRun(context) {
         const success = String(data.conclusion ?? '').toLowerCase() === 'success';
         return finish(context, success ? 0 : 1, formatRunSummary(id, data));
       }
-      maybeProgress(context, formatRunProgress(data));
+      maybeProgress(context, stageNames(data.jobs) || formatState(data.status, data.conclusion), data.headSha);
     } catch (error) {
       lastError = error;
       log(`ошибка gh: ${error.message}`);
@@ -292,6 +328,7 @@ async function watchPr(context) {
       lastError = null;
       lastData = data;
       const checks = normalizeChecks(data.statusCheckRollup);
+      const jobs = await checkJobs(context, checks);
       const state = String(data.state ?? '').toUpperCase();
       const previousSnapshot = logPrChanges(log, data, checks, previousMeta, previousChecks);
       previousMeta = previousSnapshot.meta;
@@ -307,9 +344,15 @@ async function watchPr(context) {
         const failed = checks.filter((check) => !OK_CONCLUSIONS.has(check.conclusion));
         if (failed.length === 0) return finish(context, 0, base);
         const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
-        return finish(context, 1, `${base}; failed: ${failedList}`);
+        return finish(context, 1, `${base}; failed: ${failedList}` + failedSteps(jobs));
       }
-      maybeProgress(context, formatPrProgress(data, checks));
+      const pending = checks.filter((check) => !isCheckCompleted(check));
+      const stages = stageNames(jobs) || pending.map((check) => check.key + ' ' + check.status).join(', ');
+      maybeProgress(
+        context,
+        'ожидает проверок=' + pending.length + ' ' + stages + failedSteps(jobs),
+        data.headRefOid,
+      );
     } catch (error) {
       lastError = error;
       log(`ошибка gh: ${error.message}`);
@@ -364,7 +407,8 @@ export async function runWatch({
     timeout,
     progressAfter,
     progressMs: progressAfter * 1000,
-    progressPrinted: false,
+    lastProgress: startedAt,
+    stageStarted: startedAt,
     startedAt,
     intervalMs: interval * 1000,
     deadline: startedAt + timeout * 1000,

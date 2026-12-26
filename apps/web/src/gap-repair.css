@@ -1,0 +1,196 @@
+.gap-repair-open {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  min-height: 30px;
+  margin: 4px 0 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: normal;
+}
+
+.gap-repair-dialog {
+  max-width: min(680px, calc(100vw - 24px));
+}
+
+.gap-repair-body {
+  display: grid;
+  gap: 12px;
+  max-height: min(70vh, 680px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.gap-repair-body h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.gap-repair-body p {
+  margin: 0;
+}
+
+.gap-repair-note,
+.gap-repair-online {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.gap-repair-alert {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  border-radius: 10px;
+  background: var(--warning-soft, var(--surface));
+  font-size: 13px;
+}
+
+.gap-repair-alert ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.gap-repair-problem,
+.gap-repair-change {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.gap-repair-explanation {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warning-soft, var(--surface));
+  font-size: 13px;
+}
+
+.gap-repair-options {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.gap-repair-options legend {
+  margin-bottom: 6px;
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.gap-repair-option {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.gap-repair-option.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.gap-repair-option.unresolved {
+  border-style: dashed;
+}
+
+.gap-repair-option-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.gap-repair-option-head input {
+  margin: 0;
+  flex: none;
+}
+
+.gap-repair-option-head em,
+.gap-repair-badge {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 650;
+}
+
+.gap-repair-option-change {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.gap-repair-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px 12px;
+  font-size: 12px;
+}
+
+.gap-repair-comparison > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gap-repair-comparison small {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.gap-repair-comparison em {
+  color: var(--warning);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.gap-repair-reason-list {
+  display: grid;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.gap-repair-reason {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.gap-repair-actions {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+
+.gap-repair-actions button {
+  margin: 0;
+  min-height: 40px;
+}
+
+.gap-repair-row {
+  margin-bottom: 4px;
+}
+
+.gap-repair-panel,
+.gap-repair-gap {
+  margin-top: 6px;
+}
+
+@media (max-width: 720px) {
+  .gap-repair-actions button {
+    min-height: 44px;
+  }
+  .gap-repair-comparison {
+    grid-template-columns: 1fr;
+  }
+}

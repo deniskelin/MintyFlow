@@ -9,7 +9,7 @@ import { renderReleaseStatus } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { workspaceRoot, worktreePlan } from './worktree.mjs';
 
-import { adrNumberingIssues, LEGACY_ADR_DUPLICATES } from './adr.mjs';
+import { adrNumberingIssues } from './adr.mjs';
 import { markPrismaGenerated, prismaClientState } from './prepare-api.mjs';
 
 const directories = [];
@@ -52,15 +52,11 @@ describe('ops helpers', () => {
     assert.equal(prismaClientState(repoRoot).upToDate, false);
   });
 
-  test('rejects new duplicate or malformed ADR numbers while keeping the legacy baseline', () => {
-    const legacyFiles = [
-      ...Object.values(LEGACY_ADR_DUPLICATES).flat(),
-      '0001-self-hosted-monolith.md',
-      '0004-new.md',
-    ];
-    assert.deepEqual(adrNumberingIssues(legacyFiles), []);
-    assert.match(adrNumberingIssues([...legacyFiles, '0002-new.md']).join('\n'), /0002.*дублируются/);
-    assert.match(adrNumberingIssues([...legacyFiles, 'notes.md']).join('\n'), /NNNN-название\.md/);
+  test('allows an ADR index and rejects any duplicate or malformed numbers', () => {
+    const files = ['README.md', '0002-plan-mutated-on-write.md'];
+    assert.deepEqual(adrNumberingIssues(files), []);
+    assert.match(adrNumberingIssues([...files, '0002-working-period.md']).join('\n'), /0002.*дублируются/);
+    assert.match(adrNumberingIssues([...files, 'notes.md']).join('\n'), /NNNN-название\.md/);
   });
 
   test('compares minimum tool versions', () => {

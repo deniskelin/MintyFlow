@@ -5,8 +5,8 @@ This repository uses a single bounded context.
 ## Before exploring
 
 - Read `GLOSSARY.md` at the repository root.
-- Read relevant architectural decisions in `docs/adr/`.
-- If these files are missing, proceed silently.
+- Read relevant architectural decisions via the [ADR index](../adr/README.md).
+- Report missing references when they affect the decision.
 
 ## Vocabulary
 

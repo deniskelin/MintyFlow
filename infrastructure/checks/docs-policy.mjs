@@ -18,7 +18,7 @@ function markdownFiles(directory) {
 
 export function docFiles(rootDir = root) {
   const files = markdownFiles(join(rootDir, 'docs'));
-  for (const name of ['AGENTS.md', 'README.md']) {
+  for (const name of ['AGENTS.md', 'README.md', 'GLOSSARY.md', 'CHANGELOG.md']) {
     const path = join(rootDir, name);
     if (existsSync(path)) files.push(path);
   }

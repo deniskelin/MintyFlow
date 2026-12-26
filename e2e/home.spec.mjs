@@ -71,6 +71,9 @@ test('calm overview puts the verdict first and keeps both calculations explainab
     await expect(free).toContainText('Свободные деньги');
     await expect(room).toContainText('Можно потратить');
     await expect(free.locator('strong')).not.toHaveText((await room.locator('strong').innerText()).trim());
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.tile-free strong')).color))
+      .toBe('rgb(255, 255, 255)');
     const styles = await page.evaluate(() => {
       const hero = document.querySelector('.home-briefing');
       const free = document.querySelector('.tile-free');

@@ -1409,22 +1409,31 @@
 }
 
 @media (max-width: 360px) {
+  .workspace:has(.home) .workspace-main {
+    padding-top: 6px;
+  }
   .workspace .home-title h1 {
     font-size: 16px;
+  }
+  .workspace .home-title.sheet {
+    padding: 6px 10px;
   }
   .workspace .home-title .line button,
   .workspace .home-title .mobile-analytics {
     padding: 4px 6px;
   }
+  .home-tools {
+    margin-bottom: 2px;
+  }
   .home-briefing {
-    padding: 12px;
-    gap: 10px;
+    padding: 10px;
+    gap: 8px;
   }
   .home-briefing-title {
     font-size: 20px;
   }
   .home-briefing-actions {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 }
 

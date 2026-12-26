@@ -17,12 +17,27 @@ import { demoText as t } from './demo-ru';
 import { ru } from './ru';
 import './demo.css';
 
-export function DemoLauncher({ disabled }: { disabled: boolean }) {
+export function DemoLauncher({
+  disabled,
+  label,
+  className = 'secondary',
+}: {
+  disabled: boolean;
+  label?: string | undefined;
+  className?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="secondary" disabled={disabled} onClick={() => setOpen(true)}>
-        {t.open}
+      <button
+        type="button"
+        className={className}
+        disabled={disabled}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        {label ?? t.open}
       </button>
       {open && (
         <Dialog close={() => setOpen(false)}>

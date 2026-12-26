@@ -1,11 +1,11 @@
-import { apiGet, apiPost, button, expect, openSettingsSection, test } from './fixtures.mjs';
+import { apiGet, apiPost, button, expect, goToSection, openSettingsSection, test } from './fixtures.mjs';
 
 const workspace = (api) => apiGet(api, '/api/portfolios');
 const click = (page, text) => button(page, text).click();
 async function launch(page) {
   await page.goto('/');
   await openSettingsSection(page, 'Приложение и состояние системы');
-  await click(page, 'Мастер знакомства');
+  await click(page, 'Мастер настройки');
   await click(page, 'Настроить свои финансы');
 }
 const step = (page, text) =>
@@ -19,8 +19,6 @@ test('continues across devices, saves real balances and series, finishes and hid
   await launch(page);
   await page.getByLabel('Планирование', { exact: true }).check();
   await page.getByLabel('Накопления', { exact: true }).check();
-  await click(page, 'Далее');
-  await step(page, 'Выберите портфель');
   await click(page, 'Далее');
   await step(page, 'Счета и остатки');
   await page.getByLabel('Начальный остаток, ₽').fill('1000');
@@ -60,8 +58,10 @@ test('continues across devices, saves real balances and series, finishes and hid
     await other.getByRole('dialog').locator('[name=amount]').fill('100');
     await click(other, 'Сохранить');
     await step(other, 'Первый прогноз');
-    await expect(other.getByRole('dialog').locator('strong')).toContainText('1 800');
-    await click(other, 'Завершить');
+    await expect(other.getByRole('dialog').locator('.intro-forecast')).toContainText('1 800');
+    await button(other, 'Открыть календарь').click();
+    await expect(other.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+    await goToSection(other, 'Сводный обзор');
     await expect(other.getByText(/Дальнейшие шаги/)).toBeVisible();
     await expect(button(other, '○ Поставить цель накоплений')).toBeVisible();
     await expect(
@@ -85,12 +85,11 @@ test('continues across devices, saves real balances and series, finishes and hid
   expect(after.intro.hidden).toBe(true);
   await launch(page);
   await click(page, 'Далее');
-  await step(page, 'Выберите портфель');
-  await click(page, 'Далее');
   for (const name of ['Счета и остатки', 'Регулярный доход', 'Обязательный расход']) {
     await step(page, name);
     await click(page, 'Оставить как есть');
   }
+  await step(page, 'Первый прогноз');
   await click(page, 'Пропустить знакомство');
   await expect(button(page, 'Продолжить настройку')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -110,8 +109,6 @@ test('existing user can skip every optional step and restart with just credit', 
   await expect(button(page, 'Продолжить настройку')).toHaveCount(0);
   await launch(page);
   await click(page, 'Пропустить');
-  await step(page, 'Выберите портфель');
-  await click(page, 'Далее');
   for (const name of ['Счета и остатки', 'Регулярный доход', 'Обязательный расход', 'Действующий кредит']) {
     await step(page, name);
     await click(page, 'Пропустить');
@@ -121,14 +118,13 @@ test('existing user can skip every optional step and restart with just credit', 
   await click(page, 'Начать заново');
   await page.getByLabel('Кредиты', { exact: true }).check();
   await click(page, 'Далее');
-  await step(page, 'Выберите портфель');
-  await click(page, 'Далее');
   await step(page, 'Счета и остатки');
   await click(page, 'Пропустить');
   await step(page, 'Действующий кредит');
   await click(page, 'Пропустить');
   await step(page, 'Первый прогноз');
-  await click(page, 'Завершить');
+  await click(page, 'Открыть календарь');
+  await goToSection(page, 'Сводный обзор');
   await expect(page.getByText(/Дальнейшие шаги/)).toBeVisible();
   const data = await workspace(user.api);
   expect(data.intro.goals).toEqual(['loans']);

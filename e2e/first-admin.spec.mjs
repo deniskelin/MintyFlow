@@ -9,7 +9,8 @@ test('first admin can skip setup and sign in again on a new device', async ({ pa
   await button(page, 'Создать аккаунт').click();
   await expect(button(page, 'Администратор')).toBeVisible();
   await expect(button(page, 'Настроить свои финансы')).toBeVisible();
-  await button(page, 'Пропустить').click();
+  await button(page, 'Посмотреть на примере').waitFor();
+  await button(page, 'Пропустить знакомство').click();
   await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
   const { portfolios } = await apiGet(page.request, '/api/portfolios');
   expect(portfolios).toMatchObject([{ name: 'Личный', role: 'OWNER', accounts: [], rows: [], series: [] }]);

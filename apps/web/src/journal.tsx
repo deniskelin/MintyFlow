@@ -645,6 +645,7 @@ export function Journal({
   period,
   applyPeriod,
   resetPeriod,
+  onTopic,
   onLogout,
 }: {
   hint: React.ReactNode;
@@ -662,6 +663,7 @@ export function Journal({
   period: PeriodRange | null;
   applyPeriod: (period: PeriodRange) => void;
   resetPeriod: () => void;
+  onTopic?: ((topic: 'recurring' | 'import') => void) | undefined;
   onLogout?: (() => void) | undefined;
 }) {
   const [id, select] = useState(initial);
@@ -771,7 +773,7 @@ export function Journal({
         bin={bin}
         onLogout={onLogout}
       />
-      <section className="ledger workspace-main">
+      <section className="ledger workspace-main" data-tour={forecast ? 'calendar' : undefined}>
         {!forecast && hint}
         <div className="line">
           <div>
@@ -849,11 +851,16 @@ export function Journal({
                   {operationsRu.hideLoanPlans}
                 </label>
               )}
-              <Exchange portfolios={data.portfolios} {...{ scope, month: date.slice(0, 7), reload }} />
+              <Exchange
+                portfolios={data.portfolios}
+                {...{ scope, month: date.slice(0, 7), reload }}
+                onOpenImport={() => onTopic?.('import')}
+              />
               {single && (
                 <button
                   className="secondary"
                   onClick={() => {
+                    onTopic?.('recurring');
                     setSeriesTarget(undefined);
                     tool('series');
                   }}

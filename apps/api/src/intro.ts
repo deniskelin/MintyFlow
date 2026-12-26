@@ -19,6 +19,7 @@ export function readIntro(raw: unknown, portfolios: { id: string }[]) {
       completed: [],
       hidden: state.hidden,
       family: false,
+      ...(state.tour ? { tour: state.tour } : {}),
     };
   return state;
 }
@@ -99,6 +100,42 @@ export async function updateIntro(
     });
     return;
   }
+  if (input?.action === 'hints') {
+    const row = await tx.user.findUnique({ where: { id: userId }, select: { seenHints: true } });
+    const seen = row?.seenHints ?? [];
+    const next = input.enabled
+      ? seen.filter((hint) => hint !== 'disabled')
+      : seen.includes('disabled')
+        ? seen
+        : [...seen, 'disabled'];
+    await tx.user.update({ where: { id: userId }, data: { seenHints: next } });
+    return;
+  }
+  if (input?.action === 'hints-reset') {
+    const row = await tx.user.findUnique({ where: { id: userId }, select: { seenHints: true } });
+    const next = (row?.seenHints ?? []).filter((hint) => hint === 'disabled');
+    await tx.user.update({ where: { id: userId }, data: { seenHints: next } });
+    return;
+  }
+  if (input?.action === 'tour') {
+    const row = await tx.user.findUnique({ where: { id: userId }, select: { intro: true, onboarded: true } });
+    const parsed = introSchema.safeParse(row?.intro);
+    const state: Intro = parsed.success
+      ? parsed.data
+      : {
+          revision: 0,
+          status: row?.onboarded ? 'skipped' : 'active',
+          goals: [],
+          completed: [],
+          links: {},
+          hidden: false,
+          family: false,
+        };
+    state.tour = input.status;
+    state.revision++;
+    await tx.user.update({ where: { id: userId }, data: { intro: state } });
+    return;
+  }
   if (input?.action === 'portfolio' && input.id) await writable(tx, input.id, userId);
   const state = await current(tx, userId, input?.revision);
   const step = introStep(state);
@@ -126,6 +163,20 @@ export async function updateIntro(
     state.status = 'active';
     if (input.action === 'goals' && step === 'goals') {
       state.goals = [...new Set(input.goals)];
+      if (!state.goals.includes('family') && !state.portfolioId) {
+        const existing = await tx.portfolio.findFirst({
+          where: {
+            archived: false,
+            purgeAt: null,
+            OR: [{ ownerId: userId }, { members: { some: { userId, role: 'MANAGER' } } }],
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true },
+        });
+        state.portfolioId = existing?.id ?? (await create('Личный')).id;
+        state.family = false;
+        state.links = {};
+      }
     } else if (input.action === 'portfolio' && step === 'portfolio') {
       const id = input.id ?? (await create(input.family ? 'Семья' : 'Личный')).id;
       if (id !== state.portfolioId) state.links = {};

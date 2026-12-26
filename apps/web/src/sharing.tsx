@@ -59,7 +59,15 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
 
 type Member = PortfolioMember;
 type Change = { member: Member; action: 'REVOKE' | 'TRANSFER' };
-export function Sharing({ item, reload }: { item: Portfolio; reload: () => void }) {
+export function Sharing({
+  item,
+  reload,
+  onOpen,
+}: {
+  item: Portfolio;
+  reload: () => void;
+  onOpen?: (() => void) | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Member['role']>('VIEWER');
   const [link, setLink] = useState('');
@@ -84,7 +92,13 @@ export function Sharing({ item, reload }: { item: Portfolio; reload: () => void 
   }
   return (
     <>
-      <button className="secondary" onClick={() => setOpen(true)}>
+      <button
+        className="secondary"
+        onClick={() => {
+          onOpen?.();
+          setOpen(true);
+        }}
+      >
         {title}
       </button>
       {open && (

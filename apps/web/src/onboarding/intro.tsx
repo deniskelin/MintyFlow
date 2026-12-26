@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {
+  introProgress,
   introStep,
   introSteps,
   type Intro,
@@ -7,14 +8,16 @@ import {
   type WorkspaceData,
   type ProjectionDay,
 } from '@mintyflow/contracts';
-import { today } from './account-shared';
-import { Dialog, kopecks, rubles } from './finance';
-import { MoneyInput } from './money-input';
-import { portfolioClient as client } from './portfolio-client';
-import { useNavigation, type Destination } from './navigation-context';
-import { ru } from './ru';
-import { settingsRu } from './settings-ru';
-import './intro.css';
+import { today } from '../account-shared';
+import { Dialog, kopecks, rubles } from '../finance';
+import { MoneyInput } from '../money-input';
+import { portfolioClient as client } from '../portfolio-client';
+import { useNavigation } from '../navigation-context';
+import { ru } from '../ru';
+import { settingsRu } from '../settings-ru';
+import { FurtherSteps } from './checklist';
+import { Welcome } from './welcome';
+import './onboarding.css';
 
 const t = settingsRu.intro;
 const IntroLoan = lazy(() => import('./intro-loan'));
@@ -53,55 +56,42 @@ function FirstForecast({ id }: { id: string }) {
     );
   const end = days?.at(-1);
   if (!days || !end) return <p role="status">{ru.wait}</p>;
+  const start = days[0]!;
+  const current = start.freeOpen ?? start.open;
+  const income = days.reduce((sum, day) => sum + BigInt(day.inflow ?? day.income), 0n);
+  const expense = days.reduce((sum, day) => sum + BigInt(day.outflow ?? day.expense), 0n);
   const low = days.reduce((a, b) => (BigInt(a.low) < BigInt(b.low) ? a : b));
+  const enough = BigInt(low.low) >= 0n;
   return (
     <>
-      <p>
-        {t.end}
-        <br />
-        <strong>{rubles(end.close)}</strong>
-      </p>
-      <p className={BigInt(low.low) < 0n ? 'error' : ''}>
-        {t.low} · {low.date}
-        <br />
-        {rubles(low.low)}
-      </p>
-      <button>{t.finish}</button>
+      <strong className="intro-forecast-title">{t.forecastTitle}</strong>
+      <dl className="intro-forecast">
+        <div>
+          <dt>{t.forecastCurrent}</dt>
+          <dd>{rubles(String(current))}</dd>
+        </div>
+        <div>
+          <dt>{t.forecastIncome}</dt>
+          <dd>+{rubles(String(income))}</dd>
+        </div>
+        <div>
+          <dt>{t.forecastExpense}</dt>
+          <dd>−{rubles(String(expense))}</dd>
+        </div>
+        <div className="intro-forecast-total">
+          <dt>{t.forecastClose}</dt>
+          <dd>{rubles(end.close)}</dd>
+        </div>
+        <div className={enough ? '' : 'error'}>
+          <dt>{t.forecastMinimum}</dt>
+          <dd>
+            {rubles(low.low)} · {low.date}
+          </dd>
+        </div>
+      </dl>
+      <p className={enough ? 'success' : 'error'}>{enough ? t.forecastEnough : t.forecastGap}</p>
+      <button name="open-calendar">{t.openCalendar}</button>
     </>
-  );
-}
-
-function FurtherSteps({ item, state, hide }: { item: Portfolio; state: Intro; hide: () => void }) {
-  const nav = useNavigation();
-  const goals = state.goals;
-  const accounts = item.accounts.filter((a) => !a.archivedOn);
-  const rows: [string, boolean, Destination][] = [[ru.addAccount, accounts.length > 0, 'newAccount']];
-  if (!goals.length || goals.some((g) => g !== 'loans')) {
-    rows.push([t.regular, item.series.length > 0, 'series']);
-    if (!goals.length || goals.includes('expenses') || goals.includes('family'))
-      rows.push([t.budget, item.envelopes.length > 0, 'envelopes']);
-  }
-  if (goals.includes('savings')) rows.push([t.goal, !!item.hasGoals, 'goals']);
-  if (goals.includes('loans'))
-    rows.push([t.steps.loan, accounts.some((a) => ['LOAN', 'CREDIT'].includes(a.base)), 'newLoan']);
-  if (goals.includes('analytics')) rows.push([t.review, item.rows.length > 0, 'plan']);
-  if (item.role === 'OWNER' && (state.family || goals.includes('family')))
-    rows.push([t.invite, !!item.members?.length || !!item.invites, 'members']);
-  return (
-    <details className="sheet intro-card" open>
-      <summary>
-        {t.checklist} · {rows.filter(([, done]) => done).length} / {rows.length}
-      </summary>
-      {rows.map(([name, done, target]) => (
-        <button key={target} className="plain" onClick={() => nav.open(target, item.id)}>
-          {done ? '✓ ' : '○ '}
-          {name}
-        </button>
-      ))}
-      <button className="secondary" onClick={hide}>
-        {t.hide}
-      </button>
-    </details>
   );
 }
 
@@ -308,9 +298,10 @@ type Props = {
   consume: (() => void) | undefined;
   reload: () => Promise<void>;
   onHome: () => void;
+  onTour: () => void;
   showCard: boolean;
 };
-export function Introduction({ data, requested, consume, reload, onHome, showCard }: Props) {
+export function Introduction({ data, requested, consume, reload, onHome, onTour, showCard }: Props) {
   const [open, show] = useState(requested);
   const [choose, menu] = useState(requested);
   const [busy, wait] = useState(false);
@@ -319,12 +310,14 @@ export function Introduction({ data, requested, consume, reload, onHome, showCar
     if (requested) consume?.();
   }, [requested, consume]);
   const state = data.intro;
+  const nav = useNavigation();
   const items = data.portfolios.filter((p) => !p.archived && p.role !== 'VIEWER');
   const item = items.find((p) => p.id === state?.portfolioId);
   const revision = state?.revision ?? 0;
   const step = state && introStep(state);
+  const progress = state ? introProgress(state) : { step: 1, total: introSteps([]).length };
   const pending = state && (state.status === 'active' || state.status === 'later') && step;
-  async function run(work: () => Promise<unknown>, stay: boolean) {
+  async function run(work: () => Promise<unknown>, stay: boolean, after?: () => void) {
     if (busy) return;
     wait(true);
     setError('');
@@ -334,6 +327,7 @@ export function Introduction({ data, requested, consume, reload, onHome, showCar
       menu(false);
       show(stay);
       if (!stay) onHome();
+      after?.();
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
       await reload();
@@ -381,12 +375,19 @@ export function Introduction({ data, requested, consume, reload, onHome, showCar
             onSubmit={(event) => {
               event.preventDefault();
               const fields = new FormData(event.currentTarget, event.nativeEvent.submitter);
-              void run(() => submitStep(fields, state, step, item), step !== 'forecast');
+              const openCalendar =
+                step === 'forecast' && event.nativeEvent.submitter?.getAttribute('name') === 'open-calendar';
+              void run(
+                () => submitStep(fields, state, step, item),
+                step !== 'forecast',
+                openCalendar && item ? () => nav.open('calendar', item.id) : undefined,
+              );
             }}
           >
             <fieldset className="intro-fields" disabled={busy}>
               <small>
-                {item?.name} · {state.completed.length + 1} / {introSteps(state.goals).length}
+                {item?.name ? `${item.name} · ` : ''}
+                {progress.step} / {progress.total}
               </small>
               <h2>{t.steps[step]}</h2>
               <Fields state={state} items={items} item={item} step={step} />
@@ -430,17 +431,12 @@ export function Introduction({ data, requested, consume, reload, onHome, showCar
   if (!showCard) return message;
   if (!data.onboarded && !data.portfolios.length)
     return (
-      <section className="sheet intro-card">
-        {start}
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => void run(() => client.skipOnboarding(), false)}
-        >
-          {ru.skip}
-        </button>
-        {message}
-      </section>
+      <Welcome
+        busy={busy}
+        error={message}
+        onStart={() => act('start')}
+        onSkip={() => void run(() => client.skipOnboarding(), false)}
+      />
     );
   if (pending && step)
     return (
@@ -461,7 +457,7 @@ export function Introduction({ data, requested, consume, reload, onHome, showCar
   if (state?.status === 'finished' && !state.hidden && item)
     return (
       <>
-        <FurtherSteps item={item} state={state} hide={() => act('hide')} />
+        <FurtherSteps item={item} state={state} hide={() => act('hide')} onTour={onTour} />
         {message}
       </>
     );

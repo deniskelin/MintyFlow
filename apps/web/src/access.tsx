@@ -343,6 +343,7 @@ export function Access() {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const [introUser, setIntroUser] = useState('');
+  const [tourUser, setTourUser] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<Section | undefined>();
   const [session, setSession] = useState<Session | null>(null);
@@ -762,6 +763,8 @@ export function Access() {
       <Workspace
         introRequested={introUser === session.user.id}
         consumeIntro={() => setIntroUser('')}
+        tourRequested={tourUser === session.user.id}
+        consumeTour={() => setTourUser('')}
         openSettings={(section) => {
           setSettingsSection(section);
           setSettingsOpen(true);
@@ -772,6 +775,10 @@ export function Access() {
             <Settings
               onIntro={() => {
                 setIntroUser(session.user.id);
+                closeSettings();
+              }}
+              onTour={() => {
+                setTourUser(session.user.id);
                 closeSettings();
               }}
               user={session.user}

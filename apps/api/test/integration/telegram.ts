@@ -1,6 +1,7 @@
 import { test, expect } from 'vitest';
 import { createHmac, randomUUID } from 'node:crypto';
 import {
+  emailViewSchema,
   credentialsResponseSchema,
   grantSchema,
   invitationResponse,
@@ -86,6 +87,24 @@ function telegramCall(cookie: string, path = '', data?: object) {
 }
 
 export function telegramTests(adminCookie: () => string) {
+  test('email is off without SMTP and cannot be enabled by an unauthenticated request', async () => {
+    const path = origin + '/api/email-alerts';
+    expect((await fetch(path)).status).toBe(401);
+    expect(await json(await fetch(path, { headers: { cookie: adminCookie() } }), emailViewSchema)).toEqual({
+      available: false,
+      verified: false,
+      events: [],
+    });
+    expect(
+      (
+        await fetch(path, {
+          method: 'POST',
+          headers: { origin, cookie: adminCookie(), 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'request' }),
+        })
+      ).status,
+    ).toBe(503);
+  });
   test('Telegram links a user, sends configured notifications and authenticates via WebApp', async () => {
     const admin = (path = '', data?: object) => api(adminCookie(), path, data);
     const portfolio = await json(await admin('', { name: 'Telegram Family' }), portfolioPresentSchema);

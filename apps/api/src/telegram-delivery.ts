@@ -91,7 +91,7 @@ function outstanding(row: OpenOperation) {
   return row.closed || row.cancelled || paid >= row.amount ? 0n : row.amount - paid;
 }
 
-async function portfolioDeliveries(
+export async function portfolioDeliveries(
   tx: Tx,
   userId: string,
   chatId: string,

@@ -33,7 +33,25 @@ enum AuditResult {
   DENIED
 }
 
+model EmailAlerts {
+ userId String @id @db.Uuid
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ address String
+ events String[] @default([])
+ verified Boolean @default(false)
+ challenge String?
+ expires DateTime? @db.Timestamptz(3)
+ receipts EmailReceipt[]
+}
+model EmailReceipt {
+ key String @id
+ userId String @db.Uuid
+ settings EmailAlerts @relation(fields:[userId],references:[userId],onDelete:Cascade)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
 model User {
+  emailAlerts EmailAlerts?
   series RecurringSeries[]
   changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid

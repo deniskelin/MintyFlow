@@ -1,3 +1,4 @@
+import { emailInputSchema, emailViewSchema } from './email.js';
 import { debtInputSchema, debtReviewSchema, debtApplySchema } from './debt-strategies.js';
 import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
 import {
@@ -984,6 +985,14 @@ const declaredContracts = [
   },
 
   { id: 'telegram.config.get', method: 'GET', path: '/api/telegram/config', response: telegramConfigSchema },
+  { id: 'email.get', method: 'GET', path: '/api/email-alerts', response: emailViewSchema },
+  {
+    id: 'email.save',
+    method: 'POST',
+    path: '/api/email-alerts',
+    body: emailInputSchema,
+    response: emailViewSchema,
+  },
   { id: 'telegram.settings.get', method: 'GET', path: '/api/telegram', response: telegramSettingsViewSchema },
   {
     id: 'telegram.linkToken.create',

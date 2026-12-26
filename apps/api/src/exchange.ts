@@ -1,21 +1,191 @@
-import { Body, ConflictException, Controller, Headers, NotFoundException, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  BadRequestException,
+  ConflictException,
+  Controller,
+  Headers,
+  NotFoundException,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { allocate, signed, kopeks, toDateOnly } from '@mintyflow/core';
-import type { ExportInput, ImportInput } from '@mintyflow/contracts';
+import type { ConfirmOperationInput, ExportInput, ImportInput, ImportPreviewRow } from '@mintyflow/contracts';
 import { progressOf } from './core-adapters.js';
 import { Access, AuthGuard } from './access.js';
 import { operationQuery } from './accounts.js';
 import { Database } from './database.js';
-import { createOperation } from './operations.js';
+import { confirmPlanPayment, createOperation } from './operations.js';
 import { accessible } from './portfolio-access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioRollback } from './portfolio-write.js';
 import { ReadsPlan } from './plan-read.js';
+import { classifyImportRows, matchPlan, type ImportPlan } from './statement-match.js';
+import type { Prisma } from './generated/prisma/client.js';
 
 function uniqueIds(ids: readonly string[]) {
   return [...new Set(ids)];
 }
-const key = (kind: string, date: string, value: bigint, accountId: string | null) =>
-  [kind, date, value, accountId].join('|');
+
+const importSelect = {
+  id: true,
+  revision: true,
+  kind: true,
+  due: true,
+  planned: true,
+  amount: true,
+  accountId: true,
+  categoryId: true,
+  name: true,
+  comment: true,
+  tags: true,
+  closed: true,
+  cancelled: true,
+  group: true,
+  transfer: true,
+  sourceId: true,
+  creditKey: true,
+  creditTransfer: true,
+  loanPenalty: true,
+  payments: { select: { date: true, amount: true, accountId: true } },
+  refunds: { where: { purgeAt: null }, select: { id: true } },
+} satisfies Prisma.OperationSelect;
+
+type ImportOperation = Prisma.OperationGetPayload<{ select: typeof importSelect }>;
+
+function importConflict(rows: readonly number[]) {
+  return new ConflictException({
+    code: 'import-conflict',
+    rows: [...new Set(rows)].sort((a, b) => a - b),
+  });
+}
+
+function matchPlansFor(existing: readonly ImportOperation[]) {
+  const plans: ImportPlan[] = existing.map((operation) => {
+    const { paid, outstanding } = progressOf(operation);
+    return {
+      id: operation.id,
+      kind: operation.kind,
+      due: operation.due,
+      planned: operation.planned,
+      amount: operation.amount,
+      paid,
+      outstanding,
+      accountId: operation.accountId,
+      categoryId: operation.categoryId,
+      name: operation.name,
+      comment: operation.comment,
+      tags: operation.tags,
+      revision: operation.revision,
+      closed: operation.closed,
+      cancelled: operation.cancelled,
+      group: operation.group,
+      transfer: operation.transfer,
+      sourceId: operation.sourceId,
+      creditKey: operation.creditKey,
+      creditTransfer: operation.creditTransfer,
+      loanPenalty: operation.loanPenalty,
+      hasRefunds: operation.refunds.length > 0,
+    };
+  });
+  const facts = existing.flatMap((operation) =>
+    operation.payments.map((payment) => ({
+      kind: operation.kind,
+      date: payment.date,
+      amount: payment.amount,
+      accountId: payment.accountId,
+    })),
+  );
+  const openPlans = existing.flatMap((operation) => {
+    const { outstanding } = progressOf(operation);
+    return outstanding > 0n
+      ? [{ kind: operation.kind, due: operation.due, amount: outstanding, accountId: operation.accountId }]
+      : [];
+  });
+  return { plans, facts, openPlans };
+}
+
+function searchRow(row: ImportInput['rows'][number]) {
+  return {
+    ...row,
+    amount: BigInt(row.amount),
+    accountId: row.accountId ?? null,
+    categoryId: row.categoryId ?? null,
+  };
+}
+
+function previewImport(rows: ImportInput['rows'], existing: readonly ImportOperation[]) {
+  const { plans, facts, openPlans } = matchPlansFor(existing);
+  const classified = classifyImportRows(rows.map(searchRow), { facts, openPlans, plans });
+  const previewRows: ImportPreviewRow[] = classified.infos.map((info) => ({
+    classification: info.classification,
+    duplicate: info.duplicate,
+    ambiguous: info.ambiguous,
+    suggestedPlanId: info.suggestedPlanId,
+    plans: info.plans.map((match) => ({
+      id: match.id,
+      kind: match.kind,
+      name: match.name,
+      due: match.due,
+      planned: match.planned,
+      amount: String(match.amount),
+      paid: String(match.paid),
+      outstanding: String(match.outstanding),
+      accountId: match.accountId,
+      categoryId: match.categoryId,
+      comment: match.comment,
+      tags: match.tags,
+      revision: match.revision,
+      dateDeltaDays: match.dateDeltaDays,
+      amountDelta: String(match.amountDelta),
+      reasons: match.reasons,
+    })),
+  }));
+  return { previewRows, duplicates: classified.duplicates, plans, classified };
+}
+
+function importToken(
+  userId: string,
+  portfolioId: string,
+  rows: ImportInput['rows'],
+  duplicates: readonly number[],
+  existing: readonly ImportOperation[],
+) {
+  const state = existing.map((operation) => [
+    operation.id,
+    operation.revision,
+    operation.kind,
+    operation.due,
+    operation.planned,
+    String(operation.amount),
+    operation.accountId,
+    operation.categoryId,
+    operation.name,
+    operation.comment,
+    operation.tags,
+    operation.closed,
+    operation.cancelled,
+    operation.group,
+    operation.transfer,
+    operation.sourceId,
+    operation.creditKey,
+    operation.creditTransfer,
+    operation.loanPenalty,
+    operation.payments.map((payment) => [payment.date, String(payment.amount), payment.accountId]),
+    operation.refunds.map((refund) => refund.id),
+  ]);
+  return createHash('sha256')
+    .update(JSON.stringify([userId, portfolioId, rows, duplicates, state]))
+    .digest('hex');
+}
+
+async function loadImportOperations(tx: Prisma.TransactionClient, portfolioId: string) {
+  return tx.operation.findMany({
+    where: { ...operationQuery.where, portfolioId, kind: { in: ['INCOME', 'EXPENSE'] } },
+    select: importSelect,
+    orderBy: { id: 'asc' },
+  });
+}
 
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
@@ -29,46 +199,108 @@ export class ExchangeController {
   async importRows(@Portfolio() ctx: WritePortfolioRequest, @Body() body: ImportInput) {
     const { tx, portfolioId, userId } = ctx;
     const rows = body.rows;
-    const keys = rows.map((row) => key(row.kind, row.date, BigInt(row.amount), row.accountId || null));
-    const existing = await tx.operation.findMany({
-      where: { ...operationQuery.where, portfolioId, kind: { in: ['INCOME', 'EXPENSE'] } },
-      select: {
-        kind: true,
-        due: true,
-        amount: true,
-        accountId: true,
-        closed: true,
-        cancelled: true,
-        payments: { select: { date: true, amount: true, accountId: true } },
-      },
-    });
-    const seen = new Set<string>();
-    for (const o of existing) {
-      const { outstanding } = progressOf(o);
-      if (outstanding) seen.add(key(o.kind, o.due, outstanding, o.accountId));
-      for (const p of o.payments) seen.add(key(o.kind, p.date, p.amount, p.accountId));
-    }
-    const duplicates: number[] = [];
-    keys.forEach((v, i) => {
-      if (seen.has(v)) duplicates.push(i);
-      seen.add(v);
-    });
-    const token = createHash('sha256')
-      .update(JSON.stringify([userId, portfolioId, rows, duplicates, existing.length]))
-      .digest('hex');
+    const existing = await loadImportOperations(tx, portfolioId);
+    const { previewRows, duplicates, plans } = previewImport(rows, existing);
+    const token = importToken(userId, portfolioId, rows, duplicates, existing);
     if (body.confirm === undefined) {
       ctx.declareNoAudit();
-      return { token, duplicates };
+      throw new PortfolioRollback({ token, duplicates, rows: previewRows });
     }
-    if (body.confirm !== token) throw new ConflictException();
-    const selected = [...(body.selected ?? [])].sort((a, b) => a - b);
-    for (const i of selected)
-      await createOperation(tx, portfolioId, userId, {
-        ...rows[i]!,
-        allowNegative: body.allowNegative === true,
-      });
-    ctx.declareAudit({ category: 'exchange', action: 'operations.import', metadata: { count: selected.length } });
-    return { created: selected.length };
+    const selected = [...new Set(body.selected ?? [])].sort((a, b) => a - b);
+    const conflictRows = selected.length ? selected : rows.map((_, index) => index);
+    if (body.confirm !== token) throw importConflict(conflictRows);
+
+    const choices = new Map<number, NonNullable<ImportInput['choices']>[number]>();
+    for (const choice of body.choices ?? []) {
+      if (choice.index >= rows.length) throw new BadRequestException();
+      choices.set(choice.index, choice);
+    }
+
+    type Action =
+      | { index: number; action: 'create' }
+      | {
+          index: number;
+          action: 'confirm';
+          plan: ImportPlan;
+          completion: 'partial' | 'finish';
+          nextDate: string | undefined;
+        };
+    const actions: Action[] = [];
+    const usedPlans = new Map<string, number>();
+    const conflicts: number[] = [];
+    for (const index of selected) {
+      const row = rows[index]!;
+      const info = previewRows[index]!;
+      const choice = choices.get(index);
+      if (choice?.action === 'confirm') {
+        if (row.done !== true) throw new BadRequestException();
+        const plan = plans.find((item) => item.id === choice.planId);
+        if (!plan || !matchPlan(searchRow(row), plan)) {
+          conflicts.push(index);
+          continue;
+        }
+        if (usedPlans.has(plan.id)) {
+          conflicts.push(index, usedPlans.get(plan.id)!);
+          continue;
+        }
+        if (choice.completion === 'partial' && BigInt(row.amount) >= plan.outstanding) {
+          conflicts.push(index);
+          continue;
+        }
+        usedPlans.set(plan.id, index);
+        actions.push({
+          index,
+          action: 'confirm',
+          plan,
+          completion: choice.completion,
+          nextDate: choice.nextDate,
+        });
+        continue;
+      }
+      if (info.classification === 'already-recorded' && choice === undefined) {
+        conflicts.push(index);
+        continue;
+      }
+      if (info.classification === 'plan-match' && choice === undefined) {
+        conflicts.push(index);
+        continue;
+      }
+      actions.push({ index, action: 'create' });
+    }
+    if (conflicts.length) throw importConflict(conflicts);
+
+    let created = 0,
+      confirmed = 0;
+    for (const action of actions) {
+      const row = rows[action.index]!;
+      if (action.action === 'create') {
+        await createOperation(tx, portfolioId, userId, {
+          ...row,
+          allowNegative: row.allowNegative ?? body.allowNegative,
+        });
+        created++;
+        continue;
+      }
+      const { plan } = action;
+      const partial = action.completion === 'partial';
+      const confirm: ConfirmOperationInput = {
+        date: row.date,
+        amount: row.amount,
+        accountId: row.accountId ?? null,
+        allowNegative: row.allowNegative ?? body.allowNegative,
+        expectedPaid: String(plan.paid),
+        remainder: partial ? (action.nextDate ? 'MOVE' : 'KEEP') : 'FINISH',
+        ...(action.nextDate ? { nextDate: action.nextDate } : {}),
+      };
+      await confirmPlanPayment(tx, portfolioId, userId, plan.id, confirm);
+      confirmed++;
+    }
+    ctx.declareAudit({
+      category: 'exchange',
+      action: 'operations.import',
+      metadata: { count: selected.length, confirmed },
+    });
+    return { created, confirmed };
   }
 
   @Post('exchange/export')

@@ -13,6 +13,8 @@ import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './forecast.css';
 import { Spending, Warning } from './spending';
+import type { PurchaseDraft } from './purchase-check';
+import type { Seed } from './operation-tools';
 
 import {
   Calendar,
@@ -69,11 +71,13 @@ export function Forecast({
   reload,
   open,
   title,
+  addPurchase,
 }: {
   viewerId: string;
   jump?: string | undefined;
   scope: Portfolio[];
   add?: ((date: string) => void) | undefined;
+  addPurchase?: ((date: string, seed: Seed, purchase: PurchaseDraft) => void) | undefined;
   single?: Portfolio | undefined;
   rows: Entry[];
   date: string;
@@ -266,7 +270,15 @@ export function Forecast({
           </div>
         )}
       </div>
-      {view === 'list' && single && !single.archived && <Spending item={single} open={open} title={title} />}
+      {view === 'list' && single && !single.archived && (
+        <Spending
+          item={single}
+          open={open}
+          title={title}
+          canAdd={single.role !== 'VIEWER'}
+          onAddPurchase={addPurchase}
+        />
+      )}
       <div className="cal-period">
         {view !== 'list' && (
           <button

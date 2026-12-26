@@ -1,5 +1,24 @@
 import { button, expect, fill, getPortfolios, test } from './fixtures.mjs';
 
+test('demo purchase check finds the date after salary and adds the purchase to the plan', async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'Посмотреть пример').click();
+  const dialog = page.getByRole('dialog');
+  await button(dialog, 'Проверить покупку').click();
+  const panel = dialog.locator('.demo-purchase');
+  await panel.locator('input[name="purchasePrice"]').fill('30000');
+  await button(panel, 'Проверить').click();
+  await expect(panel).toContainText('Ближайшая дата: 15.12.2026');
+  await expect(panel).toContainText('После поступления: Зарплата Анны · 15.12.2026');
+  await expect(panel).toContainText('80 000 ₽');
+  await expect(panel).toContainText('68 000 ₽');
+  await button(panel, 'Добавить в план').click();
+  const added = dialog.getByRole('article', { name: 'Покупка', exact: true });
+  await expect(added).toHaveCount(1);
+  await expect(added).toContainText('15.12');
+  await expect(added).toContainText('30 000 ₽');
+});
+
 test('a fresh browser starts with the original family while another visitor has a gap', async ({
   browser,
   page,

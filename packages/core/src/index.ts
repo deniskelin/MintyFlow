@@ -21,6 +21,7 @@ export * from './loan-pay.js';
 export * from './credit.js';
 export * from './scenario.js';
 export * from './envelopes.js';
+export * from './purchase-check.js';
 import { envelopeState, type Envelope } from './envelopes.js';
 
 export const defaults = {

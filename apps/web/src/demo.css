@@ -14,6 +14,19 @@
 .demo button {
   margin-top: 8px;
 }
+.demo-purchase {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.demo-purchase h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.demo-purchase label {
+  display: grid;
+  gap: 4px;
+}
 .demo select {
   display: block;
   width: 100%;

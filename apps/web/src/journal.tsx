@@ -23,6 +23,7 @@ import { TransferForm } from './transfer';
 import { Exchange } from './exchange';
 import { Forecast } from './forecast';
 import { Warning } from './spending';
+import { purchaseErrorMessage, type PurchaseDraft } from './purchase-check';
 import {
   Regular,
   ScheduleFields,
@@ -71,7 +72,14 @@ export function details(row: Entry, portfolio: Portfolio) {
 function canWrite(p: Portfolio) {
   return !p.archived && p.role !== 'VIEWER';
 }
-type Draft = { action?: QuickAction | undefined; date?: string; portfolioId: string; entry?: Entry; seed?: Seed };
+type Draft = {
+  action?: QuickAction | undefined;
+  date?: string;
+  portfolioId: string;
+  entry?: Entry;
+  seed?: Seed;
+  purchase?: PurchaseDraft;
+};
 
 function OperationForm({
   copy,
@@ -125,6 +133,11 @@ function OperationForm({
   );
   const [nameText, setNameText] = useState(seed?.name ?? '');
   const [opDate, setOpDate] = useState(row ? today() : date);
+  const purchaseKey = useRef(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : 'purchase-' + Date.now(),
+  );
   const markDone = done && !repeat;
   const scheduleKey = schedule ? JSON.stringify(schedule) : '';
   useEffect(() => {
@@ -241,6 +254,64 @@ function OperationForm({
           tags: tags(String(values.tags ?? '')),
           schedule: recurringSchedule,
         });
+      } else if (!row && draft.purchase) {
+        const purchase = draft.purchase;
+        const accountId = String(values.accountId ?? '');
+        const categoryId = String(values.categoryId ?? '') || null;
+        const changed =
+          amount !== purchase.price ||
+          opDate !== purchase.date ||
+          accountId !== purchase.accountId ||
+          categoryId !== purchase.categoryId;
+        let target = {
+          date: purchase.date,
+          slot: purchase.slot,
+          token: purchase.token,
+          price: purchase.price,
+          accountId: purchase.accountId,
+          categoryId: purchase.categoryId,
+          before: purchase.before,
+        };
+        if (changed) {
+          const checked = await portfolioClient.purchaseCheck(portfolioId, {
+            today: purchase.today,
+            through: purchase.through,
+            price: amount,
+            accountId,
+            categoryId,
+            ...(purchase.before ? { before: purchase.before } : {}),
+            date: opDate,
+          });
+          if (checked.status !== 'OK' || !checked.complete || !checked.requested?.available || !checked.token)
+            throw new Error(purchaseErrorMessage(checked));
+          target = {
+            date: checked.requested.date,
+            slot: checked.requested.slot,
+            token: checked.token,
+            price: amount,
+            accountId,
+            categoryId,
+            before: purchase.before,
+          };
+        }
+        await portfolioClient.savePurchase(
+          portfolioId,
+          {
+            today: purchase.today,
+            through: purchase.through,
+            price: target.price,
+            accountId: target.accountId,
+            categoryId: target.categoryId,
+            ...(target.before ? { before: target.before } : {}),
+            date: target.date,
+            slot: target.slot,
+            token: target.token,
+            name: String(values.name ?? ''),
+            comment: String(values.comment ?? ''),
+            tags: tags(String(values.tags ?? '')),
+          },
+          purchaseKey.current,
+        );
       } else {
         const body = negativeWritePayload(
           {
@@ -747,6 +818,10 @@ export function Journal({
     </select>
   );
   const open = (row: Entry) => edit({ entry: row, portfolioId: row.portfolioId });
+  const addPurchase = writable
+    ? (date: string, seed: Seed, purchase: PurchaseDraft) =>
+        edit({ portfolioId: writable.id, date, seed, purchase })
+    : undefined;
   const newButton = writable && <AddOperation open={() => newEntry()} />;
   return (
     <>
@@ -797,6 +872,7 @@ export function Journal({
             applyPeriod={applyPeriod}
             resetPeriod={resetPeriod}
             reload={reload}
+            addPurchase={addPurchase}
             open={open}
             title={(row) => details(row, map.get(row.portfolioId)!).title}
           />

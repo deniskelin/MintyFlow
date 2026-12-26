@@ -1,4 +1,4 @@
-import { analyticsReport, balanceView, forecastReport, spendingRoomView } from '@mintyflow/core';
+import { analyticsReport, balanceView, forecastReport, purchaseCheckView, spendingRoomView } from '@mintyflow/core';
 import {
   matchRouteAddress,
   portfolioRouteMount,
@@ -65,6 +65,17 @@ export type OfflineReadRequest =
       today: string;
       through: string;
       before?: string | undefined;
+    }
+  | {
+      kind: 'purchaseCheck';
+      portfolioId: string;
+      today: string;
+      through: string;
+      price: string;
+      accountId: string;
+      categoryId?: string | null | undefined;
+      date?: string | undefined;
+      before?: string | undefined;
     };
 
 export function offlineReadPath(request: OfflineReadRequest): string {
@@ -121,6 +132,11 @@ export function offlineReadPath(request: OfflineReadRequest): string {
       return routeAddress('portfolios.spending.byId', {
         params: { id: request.portfolioId },
         query: { today: request.today, through: request.through, before: request.before },
+        relativeTo: portfolioRouteMount,
+      });
+    case 'purchaseCheck':
+      return routeAddress('portfolios.purchaseCheck', {
+        params: { id: request.portfolioId },
         relativeTo: portfolioRouteMount,
       });
   }
@@ -198,6 +214,19 @@ function validDate(text: string) {
   )
     throw new Error(ru.badData);
   return text;
+}
+
+function offlineEnvelopes(envelopes: readonly { id: string; categoryId: string; month: string; amount: string }[]) {
+  return envelopes.map((envelope) => {
+    const [year = 0, month = 0] = envelope.month.split('-').map(Number);
+    return {
+      id: envelope.id,
+      categoryId: envelope.categoryId,
+      from: envelope.month + '-01',
+      to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+      amount: envelope.amount,
+    };
+  });
 }
 
 function optionalReference(text: string | null | undefined) {
@@ -332,6 +361,48 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       )
         throw new Error(ru.duplicate);
       return spendingRoomView(item.types, item.operations, today, through, item.minimum, before ?? undefined);
+    }
+    case 'purchaseCheck': {
+      const today = validDate(request.today);
+      const through = validDate(request.through);
+      const end = new Date(today);
+      end.setUTCMonth(end.getUTCMonth() + 36, 1);
+      if (through < today || Date.parse(through) >= end.getTime()) throw new Error(ru.badData);
+      if (!/^[1-9]\d{0,17}$/.test(request.price)) throw new Error(ru.badData);
+      const item = snapshot.portfolios.find(
+        (portfolio) => portfolio.id === request.portfolioId && !portfolio.archived,
+      );
+      if (!item) throw new Error(ru.denied);
+      const categoryId = optionalReference(request.categoryId);
+      const before = optionalReference(request.before);
+      if (
+        before &&
+        !item.operations.some(
+          (operation) =>
+            operation.id === before &&
+            operation.kind === 'INCOME' &&
+            !operation.closed &&
+            !operation.cancelled &&
+            operation.due === through,
+        )
+      )
+        throw new Error(ru.duplicate);
+      const requested = request.date === undefined ? undefined : validDate(request.date);
+      if (requested !== undefined && (requested < today || requested > through)) throw new Error(ru.badData);
+      const result = purchaseCheckView(
+        item.types,
+        item.operations,
+        today,
+        through,
+        item.minimum,
+        request.price,
+        request.accountId,
+        categoryId,
+        requested,
+        offlineEnvelopes(item.envelopes ?? []),
+        before ?? undefined,
+      );
+      return { ...result, token: null };
     }
   }
 }

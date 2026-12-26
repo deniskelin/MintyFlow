@@ -30,13 +30,12 @@ test('anonymous mortgage comparison includes purchases and resets without reques
 async function loanStep(page) {
   await page.goto('/');
   await openSettingsSection(page, 'Приложение и состояние системы');
-  await button(page, 'Мастер знакомства').click();
+  await button(page, 'Мастер настройки').click();
   await button(page, 'Настроить свои финансы').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Кредиты', { exact: true }).check();
   await button(dialog, 'Далее').click();
-  await expect(dialog.getByText('Выберите портфель')).toBeVisible();
-  await button(dialog, 'Далее').click();
+  await expect(dialog.getByText('Счета и остатки')).toBeVisible();
   await dialog.getByLabel('Начальный остаток, ₽').fill('10000');
   await button(dialog, 'Сохранить').click();
   await expect(dialog.getByText('Действующий кредит')).toBeVisible();
@@ -47,7 +46,7 @@ test('skipping the credit step discards unfinished input', async ({ page, user }
   const dialog = await loanStep(page);
   await dialog.getByLabel('Остаток долга, ₽').fill('12000');
   await button(dialog, 'Пропустить').click();
-  await expect(dialog.getByText('Первый прогноз')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Первый прогноз', exact: true })).toBeVisible();
   const data = await apiGet(user.api, '/api/portfolios');
   expect(data.portfolios[0].accounts).toHaveLength(1);
   expect(data.intro.links.loan).toBeUndefined();
@@ -58,7 +57,7 @@ test('a balance alone does not invent repayments', async ({ page, user }) => {
   await dialog.getByLabel('Остаток долга, ₽').fill('5000,10');
   await dialog.getByLabel('Рассчитать аннуитетные платежи').uncheck();
   await button(dialog, 'Сохранить').click();
-  await expect(dialog.getByText('Первый прогноз')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Первый прогноз', exact: true })).toBeVisible();
   const data = await apiGet(user.api, '/api/portfolios');
   const p = data.portfolios[0];
   expect(p.accounts.find((a) => a.id === data.intro.links.loan).balance).toBe('-500010');
@@ -94,8 +93,8 @@ test('quick credit creates the schedule and links it to the first forecast', asy
   await button(dialog, 'Проверить график').click();
   await expect(dialog.getByText('Предварительная оценка')).toBeVisible();
   await button(dialog, 'Сохранить').click();
-  await expect(dialog.getByText('Первый прогноз')).toBeVisible();
-  await expect(dialog.locator('strong')).toHaveText(/(2|6)\s000 ₽/);
+  await expect(dialog.getByRole('heading', { name: 'Первый прогноз', exact: true })).toBeVisible();
+  await expect(dialog.locator('.intro-forecast')).toContainText(/(2|6)\s000 ₽/);
   const data = await apiGet(user.api, '/api/portfolios');
   const p = data.portfolios[0];
   expect(p.accounts.find((a) => a.id === data.intro.links.loan)).toMatchObject({
@@ -121,7 +120,7 @@ test('all five strategies recognize the rate entered in the wizard without chang
   await dialog.locator('input[name=annual]').fill('12,5');
   await button(dialog, 'Проверить график').click();
   await button(dialog, 'Сохранить').click();
-  await expect(dialog.getByText('Первый прогноз')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Первый прогноз', exact: true })).toBeVisible();
   const { intro, portfolios } = await apiGet(user.api, '/api/portfolios');
   const root = '/api/portfolios/' + portfolios[0].id;
   const loan = intro.links.loan;

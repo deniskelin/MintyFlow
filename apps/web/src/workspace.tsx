@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Introduction } from './intro';
-import { ContextHint, InvitedWelcome } from './guidance';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
+import type { TourStepId } from './onboarding/tour-steps';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
@@ -130,6 +130,7 @@ function Details({
   all,
   date,
   changeDate,
+  onTopic,
 }: {
   hint: React.ReactNode;
   item: Portfolio;
@@ -138,6 +139,7 @@ function Details({
   all: Portfolio[];
   date: string;
   changeDate: (date: string) => void;
+  onTopic?: ((topic: Exclude<Hint, 'disabled'>) => void) | undefined;
 }) {
   const navigation = useNavigation();
   const [collapsed, setCollapsed] = useState<Partial<Record<PortfolioSectionKey, boolean>>>({});
@@ -159,6 +161,10 @@ function Details({
   const isOpen = (key: PortfolioSectionKey) => !collapsed[key];
   const toggle = (key: PortfolioSectionKey) => setCollapsed((current) => ({ ...current, [key]: !current[key] }));
   function reveal(key: PortfolioSectionKey, done?: () => void) {
+    if (key === 'credits') onTopic?.('credits');
+    else if (key === 'envelopes') onTopic?.('budgets');
+    else if (key === 'goals') onTopic?.('savings');
+    else if (key === 'accounts') onTopic?.('accounts');
     setCollapsed((current) => (current[key] ? { ...current, [key]: false } : current));
     requestAnimationFrame(() => {
       const target = document.getElementById(portfolioSections[key]);
@@ -203,14 +209,14 @@ function Details({
       </div>
     );
   return (
-    <section className="detail">
+    <section className="detail" data-tour="accounts">
       {hint}
       <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
           <h1>{item.name}</h1>
           <div className="line">
-            {!item.archived && <Sharing item={item} reload={reload} />}
+            {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}
             {canEdit && (
               <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
                 {accountsRu.settings}
@@ -364,6 +370,8 @@ function readDeepLink() {
 type WorkspaceProps = {
   introRequested?: boolean;
   consumeIntro?: () => void;
+  tourRequested?: boolean;
+  consumeTour?: () => void;
   openSettings?: ((section?: SettingsTarget) => void) | undefined;
   closeSettings?: (() => void) | undefined;
   settings?: ReactNode;
@@ -385,6 +393,8 @@ export function Workspace(props: WorkspaceProps) {
 function WorkspaceContent({
   introRequested,
   consumeIntro,
+  tourRequested,
+  consumeTour,
   offline,
   invite,
   viewerId,
@@ -396,8 +406,10 @@ function WorkspaceContent({
   onLogout,
 }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const [data, setData] = useState<Data>();
-  const [localHints] = useState(() => new Set<Hint>());
+  const [localHints, setLocalHints] = useState(() => new Set<Hint>());
   const [error, setError] = useState('');
+  const [tourOpen, setTourOpen] = useState(false);
+  const [hintTopic, setHintTopic] = useState<Exclude<Hint, 'disabled'> | undefined>();
 
   const working = useWorkingPeriod(viewerId);
   const [journalKey, resetJournal] = useState(0);
@@ -431,6 +443,12 @@ function WorkspaceContent({
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [section, settingsOpen]);
+  useEffect(() => {
+    if (!tourRequested || !data) return;
+    if (settingsOpen) return;
+    consumeTour?.();
+    setTourOpen(true);
+  }, [tourRequested, data, settingsOpen, consumeTour]);
   useEffect(() => {
     if (!pending) return;
     const targets: Partial<Record<Destination, string>> = {
@@ -508,7 +526,10 @@ function WorkspaceContent({
   useEffect(() => {
     const was = wasSettingsOpen.current;
     wasSettingsOpen.current = settingsOpen;
-    if (was && !settingsOpen) void reload();
+    if (was && !settingsOpen) {
+      setLocalHints(new Set());
+      void reload();
+    }
   }, [settingsOpen]);
   const activeTimezone = useRef(timezone);
   useEffect(() => {
@@ -552,6 +573,17 @@ function WorkspaceContent({
       openSettings?.(target === 'settings' ? undefined : target);
       return;
     }
+    const topics: Partial<Record<Destination, Exclude<Hint, 'disabled'>>> = {
+      loans: 'credits',
+      newLoan: 'credits',
+      credit: 'credits',
+      series: 'recurring',
+      envelopes: 'budgets',
+      goals: 'savings',
+      members: 'family',
+      exchange: 'import',
+    };
+    setHintTopic(topics[target]);
     closeSettings?.();
     setJump(undefined);
     requestDestination(target);
@@ -570,13 +602,46 @@ function WorkspaceContent({
   }
   function sidebarSelect(id: string) {
     leaveSettings();
+    setHintTopic(undefined);
     setJump(undefined);
     setJournal(undefined);
     select(id);
   }
   function sidebarOpen(page: 'operations' | 'forecast') {
     leaveSettings();
+    setHintTopic(undefined);
     setJournal(page);
+  }
+  const startTour = useCallback(() => setTourOpen(true), []);
+  const navigateTour = useCallback(
+    (stepId: TourStepId) => {
+      if (!data) return;
+      leaveSettings();
+      setJump(undefined);
+      if (stepId === 'overview') {
+        setJournal(undefined);
+        select('overview');
+      } else if (stepId === 'calendar') {
+        select(selected?.id ?? data.portfolios[0]?.id ?? 'overview');
+        setJournal('forecast');
+      } else if (stepId === 'accounts') {
+        select(selected?.id ?? data.portfolios[0]?.id ?? 'overview');
+        setJournal(undefined);
+      } else if (stepId === 'analytics') {
+        setJournal(undefined);
+        select('analytics');
+      }
+    },
+    [data, selected],
+  );
+  async function finishTour(status: 'completed' | 'skipped') {
+    setTourOpen(false);
+    try {
+      await portfolioClient.intro({ action: 'tour', status });
+    } catch {
+      /* Тур не должен блокировать приложение при ошибке сохранения. */
+    }
+    void reload();
   }
   const navigation = {
     open: visit,
@@ -662,7 +727,8 @@ function WorkspaceContent({
     selected.role !== 'OWNER' &&
     !journal &&
     current === welcomeId;
-  const topic = journal ?? (current === 'analytics' ? current : 'accounts');
+  const baseTopic: Exclude<Hint, 'disabled'> = journal ?? (current === 'analytics' ? 'analytics' : 'accounts');
+  const topic = hintTopic ?? baseTopic;
   const hint = !offline &&
     !invite &&
     selected &&
@@ -686,6 +752,7 @@ function WorkspaceContent({
               setJournal(undefined);
               select('overview');
             }}
+            onTour={startTour}
             showCard={!journal && ((overview && current !== 'analytics') || !selected)}
           />
         </div>
@@ -757,6 +824,7 @@ function WorkspaceContent({
                 date={loadedDate}
                 changeDate={changeDate}
                 all={data.portfolios}
+                onTopic={setHintTopic}
               />
             )}
           </div>
@@ -781,6 +849,7 @@ function WorkspaceContent({
       )}
       {invite && <Accept token={invite} joined={reload} />}
       {editorDialog}
+      {tourOpen && data && <Tour onNavigate={navigateTour} onFinish={(status) => void finishTour(status)} />}
     </NavigationContext>
   );
 }

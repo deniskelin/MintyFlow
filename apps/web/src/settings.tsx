@@ -8,6 +8,7 @@ import { AppInfo } from './app-info';
 import { DangerZone } from './danger-zone';
 import { Devices } from './devices';
 import { ru } from './ru';
+import { OnboardingSettings } from './onboarding/settings';
 import { settingsRu } from './settings-ru';
 import { Security } from './security';
 import { TelegramSettingsPanel } from './telegram';
@@ -144,6 +145,7 @@ export function Settings({
   forgetCurrent,
   onClose,
   onIntro,
+  onTour,
   onDeleted,
 }: {
   user: SettingsUser;
@@ -158,6 +160,7 @@ export function Settings({
   forgetCurrent: () => Promise<void>;
   onClose: () => void;
   onIntro: () => void;
+  onTour: () => void;
   onDeleted: () => Promise<void> | void;
 }) {
   const [section, setSection] = useState<Section | null>(
@@ -277,9 +280,7 @@ export function Settings({
     content = (
       <section className="security settings-app">
         <h2 className="settings-section-title">{settingsRu.settingsApp}</h2>
-        <button className="secondary" onClick={onIntro}>
-          {settingsRu.intro.title}
-        </button>
+        <OnboardingSettings onWizard={onIntro} onTour={onTour} />
         <Appearance />
         <AppInfo timezone={user.timezone} />
       </section>

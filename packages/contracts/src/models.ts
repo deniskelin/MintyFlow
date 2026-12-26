@@ -595,13 +595,29 @@ export const introSchema = z.object({
   links: z.partialRecord(step, idSchema),
   hidden: z.boolean(),
   family: z.boolean(),
+  tour: z.enum(['completed', 'skipped']).optional(),
 });
 export type Intro = z.infer<typeof introSchema>;
-const hintSchema = z.enum(['accounts', 'operations', 'forecast', 'analytics', 'disabled']);
+const hintSchema = z.enum([
+  'accounts',
+  'operations',
+  'forecast',
+  'analytics',
+  'credits',
+  'recurring',
+  'budgets',
+  'savings',
+  'family',
+  'import',
+  'disabled',
+]);
 export type Hint = z.infer<typeof hintSchema>;
 export const introInputSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('welcome'), id: idSchema }),
   z.object({ action: z.literal('hint'), hint: hintSchema }),
+  z.object({ action: z.literal('hints'), enabled: z.boolean() }),
+  z.object({ action: z.literal('hints-reset') }),
+  z.object({ action: z.literal('tour'), status: z.enum(['completed', 'skipped']) }),
   z.object({ revision, action: z.enum(['start', 'later', 'skip', 'next', 'finish', 'hide']) }),
   z.object({ revision, action: z.literal('goals'), goals: interests }),
   z.object({ revision, action: z.literal('portfolio'), id: idSchema.optional(), family: z.boolean() }),
@@ -609,7 +625,9 @@ export const introInputSchema = z.discriminatedUnion('action', [
 export type IntroInput = z.infer<typeof introInputSchema>;
 
 export function introSteps(goals: Intro['goals']) {
-  const steps: Intro['completed'] = ['goals', 'portfolio', 'account'];
+  const steps: Intro['completed'] = ['goals'];
+  if (goals.includes('family')) steps.push('portfolio');
+  steps.push('account');
   if (!goals.length || goals.some((g) => g !== 'loans' && g !== 'expenses')) steps.push('income');
   if (!goals.length || goals.some((g) => g !== 'loans')) steps.push('expense');
   if (!goals.length || goals.includes('loans')) steps.push('loan');
@@ -618,6 +636,11 @@ export function introSteps(goals: Intro['goals']) {
 }
 export function introStep(state: Intro) {
   return introSteps(state.goals).find((s) => !state.completed.includes(s));
+}
+export function introProgress(state: Intro) {
+  const steps = introSteps(state.goals);
+  const current = steps.findIndex((s) => !state.completed.includes(s));
+  return { step: current < 0 ? steps.length : current + 1, total: steps.length };
 }
 
 export const workspaceDataSchema = z.object({

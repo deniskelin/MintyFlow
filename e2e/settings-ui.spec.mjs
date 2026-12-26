@@ -238,7 +238,7 @@ test('goal and Telegram checkbox labels toggle only their field and meet target 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await openSettingsSection(page, 'Приложение и состояние системы');
-  await button(page, 'Мастер знакомства').click();
+  await button(page, 'Мастер настройки').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const start = dialog.getByRole('button', { name: /^(Настроить свои финансы|Начать заново)$/ });

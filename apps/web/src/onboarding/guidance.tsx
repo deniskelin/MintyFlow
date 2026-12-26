@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Hint, Portfolio } from '@mintyflow/contracts';
-import { today } from './account-shared';
-import { rubles } from './finance';
-import { useNavigation } from './navigation-context';
-import { portfolioClient } from './portfolio-client';
-import { ru } from './ru';
-import { dashboardRu } from './dashboard-ru';
-import { loadTelegramSettings } from './telegram';
+import { today } from '../account-shared';
+import { rubles } from '../finance';
+import { useNavigation } from '../navigation-context';
+import { portfolioClient } from '../portfolio-client';
+import { ru } from '../ru';
+import { dashboardRu } from '../dashboard-ru';
+import { loadTelegramSettings } from '../telegram';
 
 function NotificationSummary({ id }: { id: string }) {
   const nav = useNavigation();

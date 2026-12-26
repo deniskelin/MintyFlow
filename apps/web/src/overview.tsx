@@ -57,7 +57,7 @@ export function Overview({
   return (
     <div>
       {hint}
-      <section className="sheet home-title">
+      <section className="sheet home-title" data-tour={analytics ? 'analytics' : 'overview'}>
         <div className="line">
           <h1>{analytics ? ru.analytics : dashboardRu.home}</h1>
           {active.length > 0 && (

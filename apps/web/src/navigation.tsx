@@ -182,6 +182,7 @@ export function Navigation({
     <button
       type="button"
       className="add-op"
+      data-tour="add-operation"
       title={ru.operation}
       aria-label={ru.operation}
       onClick={() => (compact ? show('quick') : add())}

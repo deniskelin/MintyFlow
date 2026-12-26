@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import type { Portfolio } from '@mintyflow/contracts';
-import { kopecks } from './finance';
-import { MoneyInput, normalizeMoneyInput } from './money-input';
-import { initialDraft, reviewDraft, type Review } from './loan-draft';
-import { Summary } from './loan-input';
-import { loanInputRu as copy } from './loan-input-ru';
-import { loanPlanRu as plan } from './loan-plan-ru';
-import { ru } from './ru';
-import { settingsRu } from './settings-ru';
-import { today } from './timezone';
+import { kopecks } from '../finance';
+import { MoneyInput, normalizeMoneyInput } from '../money-input';
+import { initialDraft, reviewDraft, type Review } from '../loan-draft';
+import { Summary } from '../loan-input';
+import { loanInputRu as copy } from '../loan-input-ru';
+import { loanPlanRu as plan } from '../loan-plan-ru';
+import { ru } from '../ru';
+import { settingsRu } from '../settings-ru';
+import { today } from '../timezone';
 
 const t = settingsRu.intro;
 export default function IntroLoan({

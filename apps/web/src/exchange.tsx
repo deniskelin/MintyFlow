@@ -16,7 +16,13 @@ import type { Portfolio } from './workspace';
 import './exchange.css';
 import { PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
-type Props = { portfolios: Portfolio[]; scope: Portfolio[]; month: string; reload: () => void };
+type Props = {
+  portfolios: Portfolio[];
+  scope: Portfolio[];
+  month: string;
+  reload: () => void;
+  onOpenImport?: (() => void) | undefined;
+};
 type Row = NonNullable<ReturnType<typeof parseRow>['row']>;
 type Review = { rows: Row[]; numbers: number[]; errors: string[]; token: string; duplicates: number[] };
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : ru.connectionError);
@@ -513,6 +519,7 @@ export function Exchange(props: Props) {
         <button
           className="secondary"
           onClick={() => {
+            props.onOpenImport?.();
             pick(writable.find((p) => props.scope.includes(p))?.id ?? writable[0]!.id);
             done(0);
             open('import');

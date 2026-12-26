@@ -1,0 +1,352 @@
+.intro-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.intro-fields h2,
+.intro-fields p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.intro-fields select,
+.intro-fields input {
+  min-width: 0;
+  max-width: 100%;
+}
+.intro-fields > button {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: normal;
+  white-space: normal;
+}
+.intro-fields .toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-height-touch);
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  overflow-wrap: break-word;
+}
+.intro-fields .toggle:hover {
+  background: var(--accent-soft);
+}
+.intro-fields .toggle input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--action);
+}
+.intro-fields .toggle:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.intro-fields .toggle input:focus-visible {
+  outline: none;
+}
+.intro-card {
+  margin: 12px auto;
+  overflow-wrap: break-word;
+}
+.intro-card button {
+  width: auto;
+  max-width: 100%;
+  margin: 4px;
+  overflow-wrap: normal;
+  white-space: normal;
+}
+.intro-card summary {
+  min-height: var(--control-height);
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+.intro-checklist-next {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.intro-checklist-next strong {
+  color: var(--text);
+}
+.onboarding-welcome {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 560px;
+  padding: 28px 24px;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.onboarding-welcome-mark {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.onboarding-welcome-kicker {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.onboarding-welcome h1 {
+  margin: 0;
+  max-width: 100%;
+  font-size: clamp(1.45rem, 4vw, 1.9rem);
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+.onboarding-welcome > p:not(.onboarding-welcome-kicker) {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.onboarding-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+.onboarding-welcome-actions > button {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.settings-onboarding {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.settings-onboarding h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.settings-onboarding > p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.settings-onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-onboarding-actions > button {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+}
+.settings-onboarding .toggle {
+  min-height: var(--control-height-touch);
+  margin: 0;
+}
+.settings-onboarding > button {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .onboarding-welcome {
+    padding: 22px 16px;
+  }
+  .onboarding-welcome-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .onboarding-welcome-actions > button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-welcome * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.intro-forecast-title {
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+.intro-forecast {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.intro-forecast > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.intro-forecast dt {
+  color: var(--text-muted);
+  overflow-wrap: break-word;
+}
+.intro-forecast dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.intro-forecast-total {
+  padding-top: 2px;
+  border-bottom: 0 !important;
+}
+.intro-forecast-total dd {
+  font-size: 1.15rem;
+}
+.tour-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: transparent;
+}
+.tour-highlight {
+  position: fixed;
+  z-index: 1201;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(4, 12, 12, 0.55);
+  transition:
+    top 0.18s ease,
+    left 0.18s ease,
+    width 0.18s ease,
+    height 0.18s ease;
+}
+.tour-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 1201;
+  background: rgba(4, 12, 12, 0.55);
+  pointer-events: none;
+}
+.tour-card {
+  position: fixed;
+  z-index: 1202;
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 18px 50px rgba(4, 12, 12, 0.28);
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+.tour-card.is-missing {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.tour-card:focus {
+  outline: none;
+}
+.tour-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tour-progress {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.tour-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.tour-card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+.tour-card p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.tour-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.tour-card-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.tour-card-actions button {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+}
+@media (max-width: 720px) {
+  .tour-card {
+    top: auto !important;
+    right: 12px;
+    bottom: 12px;
+    left: 12px !important;
+    width: auto;
+    max-height: min(46vh, 360px);
+  }
+  .tour-card.is-missing {
+    top: auto;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-highlight {
+    transition: none;
+  }
+}

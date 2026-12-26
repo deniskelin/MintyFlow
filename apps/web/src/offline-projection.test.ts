@@ -360,6 +360,28 @@ describe('offline projection reads', () => {
       },
     },
     {
+      name: 'purchase check',
+      request: {
+        kind: 'purchaseCheck',
+        portfolioId,
+        today: '2026-12-12',
+        through: '2026-12-31',
+        price: '5000',
+        accountId: expenseAccountId,
+      },
+      verify: (result) => {
+        const value = result as {
+          status: string;
+          token: string | null;
+          nearest: { date: string; low: string } | null;
+        };
+        expect(value.status).toBe('OK');
+        expect(value.token).toBeNull();
+        expect(value.nearest).toMatchObject({ date: '2026-12-12' });
+        expect(typeof value.nearest!.low).toBe('string');
+      },
+    },
+    {
       name: 'loan plan',
       request: { kind: 'loanPlan', portfolioId, accountId: loanAccountId },
       verify: (result) => {
@@ -512,6 +534,16 @@ describe('offline projection reads', () => {
         before: operationId,
       }),
     ).toBe('/' + portfolioId + '/spending?today=2026-12-12&through=2026-12-31&before=' + operationId);
+    expect(
+      offlineReadPath({
+        kind: 'purchaseCheck',
+        portfolioId,
+        today: '2026-12-12',
+        through: '2026-12-31',
+        price: '5000',
+        accountId: expenseAccountId,
+      }),
+    ).toBe('/' + portfolioId + '/purchase-check');
   });
 
   test('read validation rejects invalid dates, foreign portfolios and archived accounts', () => {

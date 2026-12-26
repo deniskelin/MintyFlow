@@ -21,6 +21,13 @@ import {
   type Operation as CoreOperation,
   type Rule,
 } from './index.js';
+import {
+  purchaseCheck,
+  type PurchaseBlocker,
+  type PurchaseCheckResult,
+  type PurchaseEvaluation,
+  type PurchaseLimiting,
+} from './purchase-check.js';
 
 export type MoneyText = string | bigint;
 export type ReadRule = {
@@ -477,6 +484,68 @@ export function spendingRoomView(
     lowDate: result.lowDate,
     minimum: String(minimum),
   };
+}
+
+function presentLimiting(limiting: PurchaseLimiting | null) {
+  return limiting ? { ...limiting, amount: String(limiting.amount) } : null;
+}
+
+function presentBlocker(blocker: PurchaseBlocker) {
+  return { ...blocker, amount: String(blocker.amount) };
+}
+
+function presentEvaluation(evaluation: PurchaseEvaluation | null) {
+  if (!evaluation) return null;
+  return {
+    ...evaluation,
+    balanceAfter: String(evaluation.balanceAfter),
+    low: String(evaluation.low),
+    accountLow: String(evaluation.accountLow),
+    blockers: evaluation.blockers.map(presentBlocker),
+    limiting: presentLimiting(evaluation.limiting),
+  };
+}
+
+function presentPurchaseCheck(result: PurchaseCheckResult) {
+  return {
+    ...result,
+    price: String(result.price),
+    minimum: String(result.minimum),
+    nearest: presentEvaluation(result.nearest),
+    requested: presentEvaluation(result.requested),
+    earlier: presentEvaluation(result.earlier),
+    blockers: result.blockers.map(presentBlocker),
+    limiting: presentLimiting(result.limiting),
+  };
+}
+
+export function purchaseCheckView(
+  types: readonly ReadType[],
+  operations: readonly ReadOperation[],
+  today: string,
+  through: string,
+  minimum: MoneyText,
+  price: MoneyText,
+  account: string,
+  categoryId: string | null = null,
+  date?: string,
+  envelopes: readonly ReadEnvelope[] = [],
+  before?: string,
+) {
+  const result = purchaseCheck({
+    accounts: normalizeAccounts(types),
+    operations: normalizeOperations(operations),
+    envelopes: normalizeEnvelopes(envelopes),
+    today: toDateOnly(today),
+    through: toDateOnly(through),
+    minimum: kopeks(big(minimum)),
+    price: kopeks(big(price)),
+    accountId: accountId(account),
+    categoryId,
+    ...(date === undefined ? {} : { date: toDateOnly(date) }),
+    ...(before === undefined ? {} : { before: operationId(before) }),
+  });
+  return presentPurchaseCheck(result);
 }
 
 function planned(op: ReadOperation) {

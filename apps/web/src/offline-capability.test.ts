@@ -19,6 +19,7 @@ const offlineReads = [
   'analytics',
   'spending',
   'portfolioSpending',
+  'purchaseCheck',
 ] as const;
 
 const offlineCommands = {

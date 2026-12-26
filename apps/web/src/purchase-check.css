@@ -1,0 +1,132 @@
+.purchase-check {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  overflow-wrap: break-word;
+}
+.purchase-toggle {
+  min-height: 40px;
+}
+.purchase-panel {
+  margin-top: 12px;
+}
+.purchase-panel h3,
+.purchase-panel h4,
+.purchase-panel h5 {
+  margin: 0 0 8px;
+}
+.purchase-panel h3 {
+  font-size: 15px;
+}
+.purchase-panel h4 {
+  font-size: 14px;
+}
+.purchase-panel h5 {
+  font-size: 13px;
+}
+.purchase-hint,
+.purchase-note,
+.purchase-limiting,
+.purchase-condition {
+  margin: 6px 0;
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+.purchase-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 12px;
+  align-items: start;
+  margin-top: 10px;
+}
+.purchase-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.purchase-form select,
+.purchase-form input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  font-size: 13px;
+}
+.purchase-form .period-field {
+  width: 100%;
+  min-width: 0;
+}
+.purchase-form .period-trigger {
+  width: 100%;
+  min-height: 40px;
+}
+.purchase-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.purchase-actions button,
+.purchase-add {
+  min-height: 40px;
+}
+.purchase-results {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.purchase-result {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.purchase-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+.purchase-metrics dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.purchase-metrics dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+.purchase-blockers,
+.purchase-issues,
+.purchase-comparison ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+.purchase-earlier {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.purchase-comparison {
+  margin-top: 4px;
+}
+.purchase-requested {
+  background: var(--surface-soft, transparent);
+}
+@media (max-width: 720px) {
+  .purchase-toggle,
+  .purchase-actions button,
+  .purchase-add,
+  .purchase-form select,
+  .purchase-form input,
+  .purchase-form .period-trigger {
+    min-height: 44px;
+  }
+  .purchase-form {
+    grid-template-columns: 1fr;
+  }
+}

@@ -147,6 +147,7 @@ import {
   scenarioSaveInputSchema,
 } from './scenarios.js';
 import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
+import { purchaseCheckInputSchema, purchaseCheckResponseSchema, purchasePlanInputSchema } from './purchase.js';
 import { goalListQuerySchema, goalSaveInputSchema, goalViewListSchema, planGoalSchema } from './goals.js';
 import {
   preferencesInputSchema,
@@ -566,6 +567,20 @@ const declaredContracts = [
     path: '/api/portfolios/:id/spending',
     query: spendingQuerySchema,
     response: portfolioSpendingResponseSchema,
+  },
+  {
+    id: 'portfolios.purchaseCheck',
+    method: 'POST',
+    path: '/api/portfolios/:id/purchase-check',
+    body: purchaseCheckInputSchema,
+    response: purchaseCheckResponseSchema,
+  },
+  {
+    id: 'operations.purchasePlan',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/purchase-plan',
+    body: purchasePlanInputSchema,
+    response: idResponse,
   },
   {
     id: 'portfolios.projection',

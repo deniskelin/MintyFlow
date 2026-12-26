@@ -41,6 +41,7 @@ import {
   portfolioPresentSchema,
   portfolioSpendingResponseSchema,
   portfolioRouteMount,
+  purchaseCheckResponseSchema,
   restoredResponseSchema,
   revisionResponse,
   routeAddress,
@@ -66,6 +67,7 @@ import {
   type Portfolio,
   type PortfolioSpendingResult,
   type ProjectionDay,
+  type PurchaseCheckResponse,
   type ScenarioCompare,
   type SnapshotCompare,
   type SpendingResult,
@@ -216,6 +218,7 @@ type RequestOptions<T> = {
   conflict?: ConflictKind;
   fileSize?: boolean;
   confirmUnauthorized?: boolean;
+  idempotencyKey?: string;
   offline: OfflineRoute;
 };
 
@@ -234,7 +237,13 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     const response = await transport({
       method,
       url: portfolioRouteMount + options.path,
-      headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers:
+        options.body === undefined
+          ? {}
+          : {
+              'Content-Type': 'application/json',
+              ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+            },
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       timeoutMs: options.timeoutMs ?? 10000,
     });
@@ -1169,6 +1178,55 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: portfolioSpendingResponseSchema,
       });
     },
+
+    purchaseCheck: (
+      portfolioId: string,
+      input: {
+        today: string;
+        through: string;
+        price: string;
+        accountId: string;
+        categoryId?: string | null | undefined;
+        date?: string | undefined;
+        before?: string | undefined;
+      },
+    ) => {
+      const read: OfflineReadRequest = {
+        kind: 'purchaseCheck',
+        portfolioId,
+        today: input.today,
+        through: input.through,
+        price: input.price,
+        accountId: input.accountId,
+        categoryId: input.categoryId,
+        date: input.date,
+        before: input.before,
+      };
+      return request<PurchaseCheckResponse>({
+        capability: 'purchaseCheck',
+        offline: readRoute(read),
+        path: routeAddress('portfolios.purchaseCheck', {
+          params: { id: portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: purchaseCheckResponseSchema,
+      });
+    },
+
+    savePurchase: (portfolioId: string, input: object, idempotencyKey?: string) =>
+      request<{ id: string }>({
+        capability: 'savePurchase',
+        offline: onlineOnly,
+        path: routeAddress('operations.purchasePlan', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: idResponse,
+        conflict: 'operation',
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      }),
   };
 }
 

@@ -18,6 +18,9 @@ import {
   moneySchema,
   operationKinds,
   portfolioSettingsInputSchema,
+  purchaseCheckInputSchema,
+  purchaseCheckResponseSchema,
+  purchasePlanInputSchema,
   registerInputSchema,
   scheduleInputSchema,
   scheduleSchema,
@@ -259,6 +262,84 @@ describe('primitives', () => {
     expect(exportInputSchema.safeParse({ from: '2026-12-31', to: '2026-12-01', portfolios: [id] }).success).toBe(
       false,
     );
+  });
+});
+
+describe('purchase check contracts', () => {
+  const id = '00000000-0000-0000-0000-000000000001';
+  test('validates preview and save inputs and response shape', () => {
+    expect(
+      purchaseCheckInputSchema.safeParse({
+        today: '2026-12-12',
+        through: '2026-12-31',
+        price: '3000000',
+        accountId: id,
+        categoryId: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      purchaseCheckInputSchema.safeParse({
+        today: '2026-12-12',
+        through: '2026-12-31',
+        price: '0',
+        accountId: id,
+      }).success,
+    ).toBe(false);
+    expect(
+      purchaseCheckInputSchema.safeParse({
+        today: '2026-12-12',
+        through: '2026-12-31',
+        price: '3000000',
+        accountId: 'not-an-id',
+      }).success,
+    ).toBe(false);
+    const base = {
+      today: '2026-12-12',
+      through: '2026-12-31',
+      price: '3000000',
+      accountId: id,
+      date: '2026-12-15',
+      slot: 1,
+      token: 'a'.repeat(64),
+    };
+    expect(purchasePlanInputSchema.safeParse(base).success).toBe(true);
+    expect(purchasePlanInputSchema.safeParse({ ...base, slot: -1 }).success).toBe(false);
+    expect(purchasePlanInputSchema.safeParse({ ...base, token: 'short' }).success).toBe(false);
+    expect(
+      purchaseCheckResponseSchema.safeParse({
+        status: 'OK',
+        complete: true,
+        price: '3000000',
+        accountId: id,
+        categoryId: null,
+        today: '2026-12-12',
+        through: '2026-12-31',
+        minimum: '500000',
+        reason: null,
+        issues: [],
+        nearest: {
+          date: '2026-12-15',
+          slot: 0,
+          beforeOperationId: null,
+          afterOperationId: null,
+          available: true,
+          balanceAfter: '3500000',
+          low: '3500000',
+          lowDate: '2026-12-15',
+          accountLow: '3500000',
+          accountLowDate: '2026-12-15',
+          blockers: [],
+          condition: null,
+          limiting: null,
+        },
+        requested: null,
+        earlier: null,
+        blockers: [],
+        limiting: null,
+        condition: null,
+        token: 'a'.repeat(64),
+      }).success,
+    ).toBe(true);
   });
 });
 

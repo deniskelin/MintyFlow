@@ -7,6 +7,7 @@ import {
   compareMortgage,
   mortgage,
   demoForecast,
+  demoPurchaseCheck,
   end,
   family,
   purchase,
@@ -14,6 +15,7 @@ import {
   type DemoEntry,
 } from './demo-model';
 import { demoText as t } from './demo-ru';
+import { calendarRu } from './calendar-ru';
 import { ru } from './ru';
 import './demo.css';
 
@@ -110,11 +112,20 @@ function MortgageComparison({
 }
 
 const defaultExtra = '50000';
+const checkCopy = calendarRu.purchaseCheck;
+function dottedDate(date: string) {
+  return date.split('-').reverse().join('.');
+}
+
 function Demo() {
   const [amount, setAmount] = useState(defaultExtra);
   const [compare, setCompare] = useState(false);
   const [entries, setEntries] = useState(family);
   const [editing, setEditing] = useState<number | null>(null);
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [checkPrice, setCheckPrice] = useState('30000');
+  const [checkError, setCheckError] = useState('');
+  const [checkResult, setCheckResult] = useState<ReturnType<typeof demoPurchaseCheck>>();
   if (editing !== null)
     return (
       <EntryForm
@@ -166,6 +177,139 @@ function Demo() {
         {pay.title}
       </button>
       {compare && <MortgageComparison entries={entries} amount={amount} setAmount={setAmount} />}
+      <button className="secondary" aria-expanded={checkOpen} onClick={() => setCheckOpen(!checkOpen)}>
+        {checkCopy.open}
+      </button>
+      {checkOpen && (
+        <section className="demo-purchase" aria-label={checkCopy.title}>
+          <h2>{checkCopy.title}</h2>
+          <label>
+            {checkCopy.price}
+            <MoneyInput name="purchasePrice" value={checkPrice} onValueChange={setCheckPrice} />
+          </label>
+          <div className="demo-actions">
+            <button
+              type="button"
+              onClick={() => {
+                setCheckError('');
+                let price;
+                try {
+                  price = parseKopeks(kopecks(checkPrice));
+                  if (price <= 0n) throw new Error();
+                } catch {
+                  setCheckResult(undefined);
+                  setCheckError(checkCopy.invalidPrice);
+                  return;
+                }
+                setCheckResult(demoPurchaseCheck(entries, price));
+              }}
+            >
+              {checkCopy.submit}
+            </button>
+            {checkResult?.status === 'OK' && checkResult.nearest && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  const nearest = checkResult.nearest!;
+                  const price = parseKopeks(kopecks(checkPrice));
+                  setEntries([
+                    ...entries,
+                    {
+                      name: checkCopy.purchaseName,
+                      kind: 'EXPENSE',
+                      due: parseDateOnly(nearest.date),
+                      amount: price,
+                    },
+                  ]);
+                  setCheckResult(undefined);
+                  setCheckError('');
+                }}
+              >
+                {checkCopy.add}
+              </button>
+            )}
+          </div>
+          {checkError && (
+            <p role="alert" className="error">
+              {checkError}
+            </p>
+          )}
+          {checkResult && checkResult.status === 'INCOMPLETE' && (
+            <div role="alert">
+              <p>{checkCopy.incomplete}</p>
+              <ul>
+                {checkResult.issues.map((issue) => (
+                  <li key={issue.operationId + ':' + issue.reason}>
+                    {(entries[Number(issue.operationId)]?.name ?? checkCopy.unknownOperation) +
+                      ' · ' +
+                      checkCopy.issues[issue.reason]}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {checkResult && checkResult.status === 'INVALID' && (
+            <p role="alert" className="error">
+              {checkResult.reason ? checkCopy.reasons[checkResult.reason] : checkCopy.checkFailed}
+            </p>
+          )}
+          {checkResult && checkResult.status === 'BLOCKED' && (
+            <div role="status">
+              <strong>{checkCopy.noDate}</strong>
+              <ul>
+                {checkResult.blockers.map((blocker) => (
+                  <li key={blocker.kind}>
+                    {checkCopy.blockers[blocker.kind]} · {rubles(String(blocker.amount))} ·{' '}
+                    {dottedDate(blocker.date)}
+                  </li>
+                ))}
+              </ul>
+              {checkResult.limiting && (
+                <p>
+                  {checkCopy.limiting}:{' '}
+                  {entries[Number(checkResult.limiting.operationId)]?.name ?? checkCopy.unknownOperation} ·{' '}
+                  {rubles(String(checkResult.limiting.amount))} · {dottedDate(checkResult.limiting.date)}
+                </p>
+              )}
+            </div>
+          )}
+          {checkResult && checkResult.status === 'OK' && checkResult.nearest && (
+            <div role="status">
+              <strong>
+                {checkCopy.nearest}: {dottedDate(checkResult.nearest.date)}
+              </strong>
+              {checkResult.nearest.condition && (
+                <p>
+                  {checkCopy.conditionAfter}:{' '}
+                  {entries[Number(checkResult.nearest.condition.operationId)]?.name ?? checkCopy.unknownOperation} ·{' '}
+                  {dottedDate(checkResult.nearest.condition.date)}
+                </p>
+              )}
+              <p>
+                {checkCopy.balanceAfter}: {rubles(String(checkResult.nearest.balanceAfter))}
+              </p>
+              <p>
+                {checkCopy.subsequentLow}: {rubles(String(checkResult.nearest.low))} ·{' '}
+                {dottedDate(checkResult.nearest.lowDate)}
+              </p>
+              {checkResult.earlier && checkResult.earlier.blockers.length > 0 && (
+                <p>
+                  {checkCopy.earlier} · {dottedDate(checkResult.earlier.date)}:{' '}
+                  {checkCopy.blockers[checkResult.earlier.blockers[0]!.kind]} ·{' '}
+                  {rubles(String(checkResult.earlier.blockers[0]!.amount))}
+                  {checkResult.earlier.limiting &&
+                    ' · ' +
+                      checkCopy.limiting.toLowerCase() +
+                      ': ' +
+                      (entries[Number(checkResult.earlier.limiting.operationId)]?.name ??
+                        checkCopy.unknownOperation)}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
       {rows.map((row) => {
         const index = Number(row.id);
         const entry = entries[index]!;

@@ -548,20 +548,74 @@ export const portfolioMemberSchema = z.object({
 });
 export type PortfolioMember = z.infer<typeof portfolioMemberSchema>;
 
-export const portfolioIconSchema = z.enum([
-  'wallet',
-  'home',
-  'briefcase',
-  'piggyBank',
-  'coins',
-  'chart',
-  'car',
-  'plane',
-  'heart',
-  'gift',
-  'target',
-  'star',
-]);
+export const portfolioIconGroups = {
+  finance: [
+    'wallet',
+    'coins',
+    'piggyBank',
+    'landmark',
+    'creditCard',
+    'banknote',
+    'vault',
+    'receipt',
+    'handCoins',
+    'calculator',
+  ],
+  business: [
+    'briefcase',
+    'chart',
+    'trendingUp',
+    'chartPie',
+    'building2',
+    'store',
+    'laptop',
+    'handshake',
+    'factory',
+    'presentation',
+  ],
+  family: ['home', 'users', 'baby', 'pawPrint', 'keyRound', 'sofa', 'hammer', 'washingMachine', 'lamp', 'droplets'],
+  transport: ['car', 'bus', 'trainFront', 'bike', 'truck', 'fuel', 'ship', 'tramFront', 'carTaxiFront', 'wrench'],
+  travel: ['plane', 'luggage', 'hotel', 'map', 'compass', 'tent', 'mountain', 'treePalm', 'camera', 'tickets'],
+  shopping: ['shoppingCart', 'shoppingBag', 'shirt', 'gem', 'gift', 'utensils', 'coffee', 'pizza', 'apple', 'cake'],
+  health: [
+    'heart',
+    'heartPulse',
+    'pill',
+    'stethoscope',
+    'hospital',
+    'dumbbell',
+    'footprints',
+    'volleyball',
+    'activity',
+    'shieldPlus',
+  ],
+  learning: [
+    'graduationCap',
+    'bookOpen',
+    'school',
+    'pencil',
+    'languages',
+    'lightbulb',
+    'smartphone',
+    'monitor',
+    'wifi',
+    'code',
+  ],
+  leisure: [
+    'gamepad2',
+    'music',
+    'clapperboard',
+    'palette',
+    'guitar',
+    'theater',
+    'headphones',
+    'partyPopper',
+    'tv',
+    'puzzle',
+  ],
+  goals: ['target', 'star', 'trophy', 'rocket', 'flag', 'crown', 'sun', 'moon', 'sprout', 'umbrella'],
+} as const;
+export const portfolioIconSchema = z.enum(Object.values(portfolioIconGroups).flat());
 export type PortfolioIconName = z.infer<typeof portfolioIconSchema>;
 
 export const portfolioPresentSchema = z.object({

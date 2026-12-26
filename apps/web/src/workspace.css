@@ -1200,13 +1200,13 @@ aside button[aria-pressed='true'] {
 }
 .portfolio-icons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
-.portfolio-icons strong {
-  grid-column: 1 / -1;
-}
+
 .portfolio-icons button.plain {
+  min-width: 0;
+  margin: 0;
   display: grid;
   place-items: center;
   min-height: 44px;
@@ -1216,4 +1216,38 @@ aside button[aria-pressed='true'] {
 .portfolio-icons button[aria-pressed='true'] {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+.portfolio-picker .portfolio-icon {
+  filter: none;
+  width: 21px;
+  height: 21px;
+}
+.portfolio-picker {
+  margin: 8px 0 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.portfolio-picker input,
+.portfolio-picker select {
+  min-width: 0;
+  width: 100%;
+}
+.portfolio-results {
+  max-height: clamp(160px, 30dvh, 260px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.portfolio-icons strong {
+  grid-column: 1 / -1;
+  padding: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.portfolio-icons + .portfolio-icons {
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
 }

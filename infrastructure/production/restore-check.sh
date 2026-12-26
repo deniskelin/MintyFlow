@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 cd "${MINTYFLOW_PRODUCTION_DIR:-/opt/mintyflow-production}"
+if [[ ${1:-} == --download ]]; then
+  [[ $# == 4 && -n ${MINTYFLOW_PRODUCTION_DIR:-} && ! -e current.env ]]
+fi
 exec 9>restore-check.lock
 flock -n 9 || { echo 'restore-check: busy' >&2; exit 75; }
 
@@ -31,17 +34,27 @@ trap 'exit 1' TERM INT HUP
 # backup.sh publishes the dump last, by atomic rename. Never fall back on error.
 export LC_ALL=C
 shopt -s nullglob
-archives=(backups/daily-*.age)
-((${#archives[@]})) || exit 1
-archive=${archives[-1]}
-[[ $archive =~ ^backups/daily-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z\.age$ ]] || exit 1
-stamp=$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}" +%s)
-now=$(date +%s)
-for file in "$archive" "$archive.keys"; do
-  [[ -f $file && -s $file && ! -L $file ]] || exit 1
-  modified=$(stat -c %Y "$file")
-  (( stamp <= modified && modified <= now && now - stamp <= 26*3600 )) || exit 1
-done
+if [[ ${1:-} == --download ]]; then
+  # Isolated recovery of a historical pair, never alter the scheduled check.
+  [[ $2 =~ ^(daily|manual|before-v[0-9]+\.[0-9]+\.[0-9]+)-[0-9]{8}T[0-9]{6}Z\.age$ ]]
+  [[ $3 =~ ^[a-f0-9]{64}$ && $4 =~ ^[a-f0-9]{64}$ ]]
+  archive=backups/$2
+  for file in "$archive" "$archive.keys"; do [[ -s $file && -f $file && ! -L $file ]]; done
+  printf '%s  %s\n' "$3" "$archive" "$4" "$archive.keys" | sha256sum --check --quiet
+else
+  (( $# == 0 ))
+  archives=(backups/daily-*.age)
+  ((${#archives[@]})) || exit 1
+  archive=${archives[-1]}
+  [[ $archive =~ ^backups/daily-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z\.age$ ]] || exit 1
+  stamp=$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}" +%s)
+  now=$(date +%s)
+  for file in "$archive" "$archive.keys"; do
+    [[ -f $file && -s $file && ! -L $file ]] || exit 1
+    modified=$(stat -c %Y "$file")
+    (( stamp <= modified && modified <= now && now - stamp <= 26*3600 )) || exit 1
+  done
+fi
 
 # Suppress diagnostics from decrypted input, including SQL and tar member names.
 exec 2>/dev/null

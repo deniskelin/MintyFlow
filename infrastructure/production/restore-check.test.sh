@@ -92,4 +92,13 @@ assert_removed
 grep -qx ok restore-check.state
 flock restore-check.lock bash "$script" && exit 1 || [[ $? == 75 ]]
 grep -qx ok restore-check.state
+python3 -B "$(dirname "$script")/telegram_backup_test.py" --simulate "$archive" >digests
+mapfile -t hashes <digests
+download=(--download "${archive##*/}" "${hashes[@]}")
+export MINTYFLOW_PRODUCTION_DIR="$work/download"
+bash "$script" "${download[@]}"
+(cd download && assert_removed)
+echo damaged >>"download/$archive.keys"
+if bash "$script" "${download[@]}"; then exit 1; fi
+[[ ! -e download/cid ]]
 echo 'Restore checks passed'

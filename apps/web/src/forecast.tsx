@@ -6,6 +6,7 @@ import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
+import { payerName } from './payers';
 import { Snapshots } from './snapshots';
 import { MonthClose } from './month-close';
 import { Scenarios } from './scenarios';
@@ -492,6 +493,16 @@ export function Forecast({
                                       {r.provisional && ' · ' + ru.provisional}
                                       <small>
                                         {r.actual ? ru.performed : ru.plannedStatus} · {rubles(r.delta)}
+                                        {!r.actual &&
+                                        payerName(
+                                          scope.find((portfolio) => portfolio.id === r.portfolioId),
+                                          r.payerId,
+                                        )
+                                          ? ` · ${calendarRu.calPayer}: ${payerName(
+                                              scope.find((portfolio) => portfolio.id === r.portfolioId),
+                                              r.payerId,
+                                            )}`
+                                          : ''}
                                       </small>
                                       {single && <Warning item={single} row={r} />}
                                     </span>

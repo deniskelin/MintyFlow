@@ -69,6 +69,7 @@ type OpenOperation = {
   group: string | null;
   creditKey: string | null;
   accountId: string | null;
+  payerId: string | null;
   amount: bigint;
   closed: boolean;
   cancelled: boolean;
@@ -89,6 +90,42 @@ function confirmableOperation(row: OpenOperation, canWrite: boolean) {
 function outstanding(row: OpenOperation) {
   const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
   return row.closed || row.cancelled || paid >= row.amount ? 0n : row.amount - paid;
+}
+
+function reminderKey(
+  kind: 'upcoming' | 'overdue',
+  userId: string,
+  portfolioId: string,
+  row: OpenOperation,
+  paid: bigint,
+  payer: boolean,
+) {
+  const base = `${kind}:${userId}:${portfolioId}:${row.id}:${row.due}`;
+  return payer ? `payer:${base}:${paid}` : base;
+}
+
+function reminderText(
+  kind: 'upcoming' | 'overdue',
+  portfolioName: string,
+  row: OpenOperation,
+  remaining: bigint,
+  payer: boolean,
+) {
+  const title = row.name || kindNames[row.kind] || 'Платёж';
+  const lines =
+    kind === 'upcoming'
+      ? [
+          `${payer ? 'Ваш платёж' : 'Скоро платёж'} · «${portfolioName}»`,
+          `${title} — ${money(remaining)}`,
+          `Срок: ${row.due}`,
+        ]
+      : [
+          `${payer ? 'Просрочен ваш платёж' : 'Просрочен платёж'} · «${portfolioName}»`,
+          `${title} — ${money(remaining)}`,
+          `Срок был: ${row.due}`,
+        ];
+  if (payer) lines.push('Вы указаны ответственным за оплату.');
+  return lines.join('\n');
 }
 
 async function portfolioDeliveries(
@@ -134,6 +171,7 @@ async function portfolioDeliveries(
       group: true,
       creditKey: true,
       accountId: true,
+      payerId: true,
       amount: true,
       closed: true,
       cancelled: true,
@@ -153,32 +191,30 @@ async function portfolioDeliveries(
   if (events.upcoming.enabled) {
     for (const row of open) {
       if (row.due < day || row.due > upcomingEnd) continue;
+      const remaining = outstanding(row);
+      const payer = row.kind === 'EXPENSE' && row.payerId === userId && canWrite;
+      const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
       push({
         kind: 'upcoming',
-        dedupeKey: `upcoming:${userId}:${portfolio.id}:${row.id}:${row.due}`,
+        dedupeKey: reminderKey('upcoming', userId, portfolio.id, row, paid, payer),
         operationId: row.id,
         confirmable: confirmableOperation(row, canWrite),
-        text: [
-          `Скоро платёж · «${portfolio.name}»`,
-          `${row.name || kindNames[row.kind] || 'Платёж'} — ${money(outstanding(row))}`,
-          `Срок: ${row.due}`,
-        ].join('\n'),
+        text: reminderText('upcoming', portfolio.name, row, remaining, payer),
       });
     }
   }
   if (events.overdue.enabled) {
     for (const row of open) {
       if (row.due >= day) continue;
+      const remaining = outstanding(row);
+      const payer = row.kind === 'EXPENSE' && row.payerId === userId && canWrite;
+      const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
       push({
         kind: 'overdue',
-        dedupeKey: `overdue:${userId}:${portfolio.id}:${row.id}:${row.due}`,
+        dedupeKey: reminderKey('overdue', userId, portfolio.id, row, paid, payer),
         operationId: row.id,
         confirmable: confirmableOperation(row, canWrite),
-        text: [
-          `Просрочен платёж · «${portfolio.name}»`,
-          `${row.name || kindNames[row.kind] || 'Платёж'} — ${money(outstanding(row))}`,
-          `Срок был: ${row.due}`,
-        ].join('\n'),
+        text: reminderText('overdue', portfolio.name, row, remaining, payer),
       });
     }
   }
@@ -334,16 +370,22 @@ export async function claimDeliveries(db: Database, limit = 50) {
         where: { userId: item.userId },
         include: { user: { select: { status: true } } },
       });
-      const portfolioAllowed =
-        !item.portfolioId ||
-        !!(await tx.portfolio.findFirst({
-          where: {
-            id: item.portfolioId,
-            ...accessible(item.userId),
-            ...(item.kind === 'ownership' ? { ownerId: item.userId } : { archived: false }),
-          },
-          select: { id: true },
-        }));
+      const portfolio = item.portfolioId
+        ? await tx.portfolio.findFirst({
+            where: {
+              id: item.portfolioId,
+              ...accessible(item.userId),
+              ...(item.kind === 'ownership' ? { ownerId: item.userId } : { archived: false }),
+            },
+            select: {
+              id: true,
+              name: true,
+              ownerId: true,
+              members: { where: { userId: item.userId }, select: { role: true } },
+            },
+          })
+        : null;
+      const portfolioAllowed = !item.portfolioId || !!portfolio;
       if (!link || link.chatId !== item.chatId || link.user.status !== 'ACTIVE' || !portfolioAllowed) {
         await tx.telegramDelivery.updateMany({
           where: { id: item.id, status: 'PENDING' },
@@ -351,6 +393,8 @@ export async function claimDeliveries(db: Database, limit = 50) {
         });
         continue;
       }
+      const canWrite =
+        !!portfolio && (portfolio.ownerId === item.userId || portfolio.members[0]?.role === 'MANAGER');
       // Настройки могли измениться между созданием доставки и её отправкой.
       const settings = await tx.telegramSettings.findUnique({
         where: { userId: item.userId },
@@ -369,11 +413,64 @@ export async function claimDeliveries(db: Database, limit = 50) {
       }
       if (!isTest && settings && quietNow(now, settings.user.timezone, settings.quietStart, settings.quietEnd))
         continue;
+      let reminder: { text: string; confirmable: boolean } | undefined;
+      if (
+        item.operationId &&
+        item.portfolioId &&
+        portfolio &&
+        (item.kind === 'upcoming' || item.kind === 'overdue')
+      ) {
+        const operation = await tx.operation.findFirst({
+          where: {
+            id: item.operationId,
+            portfolioId: item.portfolioId,
+            suspended: false,
+            purgeAt: null,
+          },
+          select: {
+            id: true,
+            kind: true,
+            name: true,
+            due: true,
+            group: true,
+            creditKey: true,
+            accountId: true,
+            payerId: true,
+            amount: true,
+            closed: true,
+            cancelled: true,
+            payments: { select: { amount: true } },
+          },
+        });
+        // Напоминание могло устареть после отмены, оплаты, переназначения или смены роли.
+        if (!operation || operation.closed || operation.cancelled) {
+          await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
+          continue;
+        }
+        if (operation.kind === 'EXPENSE' && !operation.group && !operation.creditKey) {
+          const remaining = outstanding(operation);
+          if (remaining <= 0n) {
+            await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
+            continue;
+          }
+          const paid = operation.payments.reduce((sum, payment) => sum + payment.amount, 0n);
+          const payer = operation.payerId === item.userId && canWrite;
+          const expectedKey = reminderKey(item.kind, item.userId, item.portfolioId, operation, paid, payer);
+          if (expectedKey !== item.dedupeKey) {
+            await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
+            continue;
+          }
+          reminder = {
+            text: reminderText(item.kind, portfolio.name, operation, remaining, payer),
+            confirmable: confirmableOperation(operation, canWrite),
+          };
+        }
+      }
       const updated = await tx.telegramDelivery.updateMany({
         where: { id: item.id, status: 'PENDING' },
-        data: { status: 'SENDING', lockedUntil },
+        data: { status: 'SENDING', lockedUntil, ...(reminder ?? {}) },
       });
-      if (updated.count) claimed.push(item);
+      if (updated.count) claimed.push(reminder ? { ...item, ...reminder } : item);
     }
     return claimed;
   });

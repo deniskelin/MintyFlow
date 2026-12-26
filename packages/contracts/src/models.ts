@@ -129,6 +129,7 @@ export const seriesPlanSchema = z.object({
   accountId: z.string().nullable(),
   comment: z.string(),
   tags: z.array(z.string()),
+  payerId: z.string().nullable().optional(),
 });
 export type SeriesPlan = z.infer<typeof seriesPlanSchema>;
 
@@ -145,6 +146,7 @@ export const seriesOperationSchema = z.object({
   categoryId: z.string().nullable(),
   comment: z.string(),
   amount: moneySchema,
+  payerId: z.string().nullable().optional(),
   exception: z.boolean(),
   cancelled: z.boolean(),
 });
@@ -492,6 +494,7 @@ export const entrySchema = z.object({
   categoryId: z.string().nullable(),
   comment: z.string(),
   amount: moneySchema,
+  payerId: idSchema.nullable().optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -554,6 +557,12 @@ export const portfolioMemberSchema = z.object({
   email: z.string(),
 });
 export type PortfolioMember = z.infer<typeof portfolioMemberSchema>;
+
+export const portfolioPayerSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+});
+export type PortfolioPayer = z.infer<typeof portfolioPayerSchema>;
 
 export const portfolioIconGroups = {
   finance: [
@@ -654,6 +663,7 @@ export const portfolioPresentSchema = z.object({
   totals: portfolioTotalsSchema,
   role: roleSchema,
   members: z.array(portfolioMemberSchema).optional(),
+  payers: z.array(portfolioPayerSchema).optional(),
   invites: z.number().optional(),
   hasGoals: z.boolean().optional(),
   envelopes: envelopeListSchema,
@@ -870,8 +880,11 @@ export const createOperationInputSchema = z.object({
   allowNegative: z.boolean().optional(),
   splits: z.array(z.object({ categoryId: z.string(), amount: z.string() })).optional(),
   tags: z.array(z.string()).optional(),
+  payerId: optionalNullable().optional(),
   baseRevisions: z.record(idSchema, z.number().int().nonnegative()).optional(),
 });
+export const operationPayerInputSchema = z.object({ payerId: optionalNullable() });
+export type OperationPayerInput = z.infer<typeof operationPayerInputSchema>;
 
 function optionalNullable() {
   return idSchema.nullable().or(z.literal(''));
@@ -1191,6 +1204,7 @@ export const seriesPlanInputSchema = z.object({
   accountId: optionalNullable().optional(),
   comment: operationCommentInputSchema.optional(),
   tags: tagsInputSchema.optional(),
+  payerId: optionalNullable().optional(),
 });
 export type SeriesPlanInput = z.infer<typeof seriesPlanInputSchema>;
 
@@ -1224,6 +1238,7 @@ export const seriesChangeInputSchema = z
       accountId: optionalNullable().optional(),
       categoryId: optionalNullable().optional(),
       comment: operationCommentInputSchema.optional(),
+      payerId: optionalNullable().optional(),
       replace: z.boolean().optional(),
     }),
   ])
@@ -1465,6 +1480,8 @@ export const historyRowSchema = z.object({
   sourceId: z.string().nullable(),
   createdAt: isoDateTimeSchema,
   author: z.string(),
+  payerId: idSchema.nullable().optional(),
+  payer: z.string().nullable().optional(),
   name: z.string(),
   comment: z.string(),
   planned: dateSchema,

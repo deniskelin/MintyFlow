@@ -126,6 +126,7 @@ export type ReadOperation = {
   creditTransfer?: boolean;
   loanPenalty?: string | null;
   authorId?: string | null;
+  payerId?: string | null;
   tags?: readonly string[];
   initialPlan?: unknown;
   payments?: readonly ReadPayment[];
@@ -191,6 +192,7 @@ export type ReadRow = {
   categoryId: string | null;
   comment: string;
   amount: string;
+  payerId: string | null;
 };
 export type ReadTotals = Record<'free' | 'net' | 'savings' | 'borrowed', string>;
 export type BalanceView = {
@@ -391,6 +393,7 @@ export function balanceView(
         categoryId: categoryId ?? null,
         comment,
         amount: String(loan?.amount ?? amount),
+        payerId: op.payerId ?? null,
       };
     }),
     types: types.map((type) => ({

@@ -570,6 +570,19 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       });
     },
 
+    setOperationPayer: (portfolioId: string, operationId: string, input: object) =>
+      request<void>({
+        capability: 'setOperationPayer',
+        offline: onlineOnly,
+        path: routeAddress('operations.payer', {
+          params: { portfolioId, id: operationId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: null,
+        conflict: 'operation',
+      }),
+
     orderOperations: (portfolioId: string, input: object) =>
       request<void>({
         capability: 'orderOperations',

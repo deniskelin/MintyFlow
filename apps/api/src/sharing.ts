@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { Access, AuthGuard, tokenHash } from './access.js';
+import { clearPayerAssignments } from './payment-assignments.js';
 import { join } from './portfolio-access.js';
 import { notifyOwnershipTransfer } from './portfolio-notifications.js';
 import {
@@ -79,10 +80,17 @@ export class SharingController {
     if (action === 'MANAGER' || action === 'VIEWER') {
       const result = await tx.membership.updateMany({ where, data: { role: action } });
       if (!result.count) throw new NotFoundException();
+      if (action === 'VIEWER') await clearPayerAssignments(tx, portfolioId, member);
       return;
     }
     if (action !== 'TRANSFER' && action !== 'REVOKE') throw new BadRequestException();
     if (!(await tx.membership.deleteMany({ where })).count) throw new NotFoundException();
+    if (action === 'REVOKE') {
+      await clearPayerAssignments(tx, portfolioId, member);
+      await tx.telegramDelivery.deleteMany({
+        where: { userId: member, portfolioId, status: { not: 'SENT' } },
+      });
+    }
     if (action === 'TRANSFER') {
       const portfolio = await tx.portfolio.findUniqueOrThrow({
         where: { id: portfolioId },
@@ -106,6 +114,10 @@ export class SharingController {
   async leave(@Portfolio() ctx: WritePortfolioRequest) {
     if (ctx.role === 'OWNER') throw new ForbiddenException();
     await ctx.tx.membership.deleteMany({ where: { portfolioId: ctx.portfolioId, userId: ctx.userId } });
+    await clearPayerAssignments(ctx.tx, ctx.portfolioId, ctx.userId);
+    await ctx.tx.telegramDelivery.deleteMany({
+      where: { userId: ctx.userId, portfolioId: ctx.portfolioId, status: { not: 'SENT' } },
+    });
     ctx.declareAudit({ category: 'sharing', action: 'member.leave' });
   }
 }

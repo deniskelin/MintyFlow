@@ -18,6 +18,7 @@ import { writable } from './portfolio-access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import { TemplateStore } from './storage/collections.js';
 import { accountFor, tagsOf } from './operations.js';
+import { clearOperationDeliveries } from './payment-assignments.js';
 import { dateOnly } from './accounts.js';
 import { check, settleTransfer } from './transfers.js';
 
@@ -211,6 +212,11 @@ export class ToolsController {
           });
       } else throw new BadRequestException();
     }
+    if (action !== 'TAG')
+      await clearOperationDeliveries(
+        tx,
+        rows.map((op) => op.id),
+      );
     ctx.declareAudit({
       category: 'operations',
       action: 'operation.batch',

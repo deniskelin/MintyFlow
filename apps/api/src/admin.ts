@@ -24,6 +24,7 @@ import { audit, auditDeviceSelect, auditDeviceView, auditView, clientOf } from '
 import { auditRangeFromBounds, auditTimezone, startOfLocalDay, startOfNextLocalDay } from './audit-time.js';
 import { Database } from './database.js';
 import { dateOnly } from './accounts.js';
+import { clearPayerEverywhere } from './payment-assignments.js';
 import { Prisma, type BotState } from './generated/prisma/client.js';
 
 const categories = [
@@ -664,6 +665,7 @@ export class AdminPanelController {
       await tx.telegramLinkToken.deleteMany({ where: { userId: id } });
       await tx.telegramLoginRequest.deleteMany({ where: { userId: id } });
       await tx.telegramDelivery.deleteMany({ where: { userId: id, status: { not: 'SENT' } } });
+      await clearPayerEverywhere(tx, id);
       await audit(tx, {
         actorId: admin.userId,
         targetUserId: id,

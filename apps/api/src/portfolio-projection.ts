@@ -1,5 +1,6 @@
 import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from './access.js';
+import { authorLabel } from './authors.js';
 import { balances, dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { calendarVersion as currentCalendar, toDateOnly, type DateOnly } from '@mintyflow/core';
 import { loanDraftSchema, type Portfolio as PortfolioView } from '@mintyflow/contracts';
@@ -27,6 +28,14 @@ export const portfolioSelection = () =>
     calendarSeen: true,
     calendarChanges: true,
     ownerId: true,
+    owner: {
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        telegramAccount: { select: { username: true } },
+      },
+    },
     archived: true,
     types: typeQuery,
     operations: operationQuery,
@@ -52,6 +61,7 @@ export const portfolioSelection = () =>
             categoryId: true,
             comment: true,
             amount: true,
+            payerId: true,
             exception: true,
             cancelled: true,
           },
@@ -64,7 +74,13 @@ export const portfolioSelection = () =>
         userId: true,
         role: true,
         welcomePending: true,
-        user: { select: { email: true, telegramAccount: { select: { username: true } } } },
+        user: {
+          select: {
+            email: true,
+            status: true,
+            telegramAccount: { select: { username: true } },
+          },
+        },
       },
     },
     _count: { select: { goals: true, invites: { where: { expiresAt: { gt: new Date() } } } } },
@@ -102,6 +118,32 @@ export async function loadLoanRules(tx: Tx, ids: string[]) {
   };
 }
 
+function portfolioPayers(row: PortfolioRow) {
+  const payers: { id: string; name: string }[] = [];
+  const seen = new Set<string>();
+  if (row.owner?.status === 'ACTIVE') {
+    payers.push({ id: row.owner.id, name: authorLabel(row.owner) });
+    seen.add(row.owner.id);
+  }
+  for (const member of [...row.members].sort((a, b) => a.userId.localeCompare(b.userId))) {
+    if (member.role !== 'MANAGER' || member.user.status !== 'ACTIVE' || seen.has(member.userId)) continue;
+    payers.push({ id: member.userId, name: authorLabel(member.user) });
+    seen.add(member.userId);
+  }
+  return payers;
+}
+
+// Назначение не должно отображаться, если ответственный потерял право оплаты или операция не расход.
+function payableOperations(row: PortfolioRow) {
+  const eligible = new Set(portfolioPayers(row).map((payer) => payer.id));
+  return row.operations.map((operation) =>
+    operation.payerId &&
+    (operation.kind !== 'EXPENSE' || operation.group !== null || !eligible.has(operation.payerId))
+      ? { ...operation, payerId: null }
+      : operation,
+  );
+}
+
 function portfolioMeta(row: PortfolioRow, userId: string) {
   const {
     calendarVersion,
@@ -128,6 +170,7 @@ function portfolioMeta(row: PortfolioRow, userId: string) {
       minimum: portfolio.minimum.toString(),
       archived: portfolio.archived,
       categories: portfolio.categories,
+      payers: portfolioPayers(row),
       role,
       calendar: {
         loaded: calendarVersion >= currentCalendar,
@@ -186,7 +229,7 @@ export function presentPortfolio(
   const { meta } = portfolioMeta(row, userId);
   return {
     ...meta,
-    ...balances(row.types, date, row.operations, today, coreEnvelopes(row.envelopes)),
+    ...balances(row.types, date, payableOperations(row), today, coreEnvelopes(row.envelopes)),
     credits: portfolioCredits(row, reports),
     ...(loanRules && Object.keys(loanRules).length ? { loanRules } : {}),
   };
@@ -250,6 +293,7 @@ function offlineOperation(operation: OfflineOperation) {
     id: operation.id,
     portfolioId: operation.portfolioId,
     authorId: operation.authorId,
+    payerId: operation.payerId,
     kind: operation.kind,
     group: operation.group,
     transfer: operation.transfer,
@@ -320,7 +364,7 @@ export const PortfolioProjection = {
     const combined = balances(
       active.flatMap((p) => p.types),
       day,
-      active.flatMap((p) => p.operations),
+      active.flatMap((p) => payableOperations(p)),
       today,
       coreEnvelopes(active.flatMap((p) => p.envelopes)),
     );
@@ -397,7 +441,7 @@ export const PortfolioProjection = {
           ...meta,
           types: row.types.map(offlineType),
           loanPlans: Object.fromEntries(loanPlans),
-          operations: row.operations.map(offlineOperation),
+          operations: payableOperations(row).map(offlineOperation),
           credits: portfolioCredits(row, reports),
         };
       }),

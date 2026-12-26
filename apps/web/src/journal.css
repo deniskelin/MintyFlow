@@ -297,6 +297,17 @@ dialog:has(.operation-form) {
 .plan-info p {
   color: var(--text);
 }
+.payer-editor {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.payer-editor label {
+  margin-top: 0;
+}
+.payer-editor small {
+  color: var(--muted);
+}
 @media (720px < width <= 1150px) {
   .workspace-sidebar {
     display: contents;

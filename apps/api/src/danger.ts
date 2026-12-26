@@ -18,6 +18,7 @@ import { authorLabel, authorSelect } from './authors.js';
 import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { lock, recordActor } from './portfolio-access.js';
+import { clearPayerEverywhere } from './payment-assignments.js';
 import { notifyOwnershipTransfer, notifyPortfolioDeletion } from './portfolio-notifications.js';
 import { writePortfolio } from './portfolio-write.js';
 
@@ -285,6 +286,7 @@ export class DangerController {
         await tx.telegramLinkToken.deleteMany({ where: { userId } });
         await tx.telegramLoginRequest.deleteMany({ where: { userId } });
         await tx.syncCommand.deleteMany({ where: { userId } });
+        await clearPayerEverywhere(tx, userId);
         // После удаления аккаунта триггеры журнала не должны ссылаться на удалённого автора.
         await tx.$queryRaw`SELECT set_config('mintyflow.actor', '', true)`;
         await tx.user.delete({ where: { id: userId } });

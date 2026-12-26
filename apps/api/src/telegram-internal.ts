@@ -14,6 +14,7 @@ import { audit } from './audit.js';
 import { Database } from './database.js';
 import { progressOf } from './core-adapters.js';
 import { accountFor } from './operations.js';
+import { clearOperationDeliveries } from './payment-assignments.js';
 import { writePortfolio } from './portfolio-write.js';
 import { writable } from './portfolio-access.js';
 import { validInternalToken, telegramInternalToken } from './telegram-config.js';
@@ -303,6 +304,7 @@ export class TelegramInternalController {
               },
             },
           });
+          await clearOperationDeliveries(tx, [operation.id]);
           write.declareAudit({
             category: 'operations',
             action: 'operation.confirm',

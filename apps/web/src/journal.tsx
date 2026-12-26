@@ -41,6 +41,7 @@ import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed }
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 import { DatePicker, PeriodPicker } from './date-picker';
 import { singleMonth, type PeriodRange } from './period';
+import { payerName } from './payers';
 import type { Entry as ContractEntry } from './contracts';
 import { formValues } from './api';
 
@@ -139,6 +140,7 @@ function OperationForm({
       ? crypto.randomUUID()
       : 'purchase-' + Date.now(),
   );
+  const [payerId, setPayerId] = useState(row?.payerId ?? '');
   const markDone = done && !repeat;
   const scheduleKey = schedule ? JSON.stringify(schedule) : '';
   useEffect(() => {
@@ -254,6 +256,7 @@ function OperationForm({
           comment: values.comment ?? '',
           tags: tags(String(values.tags ?? '')),
           schedule: recurringSchedule,
+          ...(kind === 'EXPENSE' ? { payerId: values.payerId || null } : {}),
         });
       } else if (!row && draft.purchase) {
         const purchase = draft.purchase;
@@ -343,6 +346,19 @@ function OperationForm({
     }
   }
   const visiblePreview = previewRows?.slice(0, showAllPreview ? undefined : 5) ?? [];
+  const payers = item.payers ?? [];
+  async function savePayer() {
+    if (!row) return;
+    setBusy(true);
+    clearError('');
+    try {
+      await portfolioClient.setOperationPayer(portfolioId, row.id, { payerId: payerId || null });
+      saved(opDate);
+    } catch (e) {
+      clearError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      setBusy(false);
+    }
+  }
   let previewTotal = rubles('0');
   try {
     previewTotal = rubles(String(BigInt(kopecks(amountText)) * BigInt(visiblePreview.length)));
@@ -371,6 +387,37 @@ function OperationForm({
               </p>
             )}
             {info?.account && <p>{info.account}</p>}
+            {row.payerId && payerName(item, row.payerId) && (
+              <p>
+                {operationsRu.payer}: {payerName(item, row.payerId)}
+              </p>
+            )}
+            {!row.actual &&
+              row.kind === 'EXPENSE' &&
+              !row.group &&
+              !item.archived &&
+              item.role !== 'VIEWER' &&
+              payers.length > 0 && (
+                <div className="payer-editor">
+                  <label>
+                    {operationsRu.payerLabel}
+                    <select name="planPayerId" value={payerId} onChange={(e) => setPayerId(e.target.value)}>
+                      <option value="">{operationsRu.payerUnassigned}</option>
+                      {payers.map((payer) => (
+                        <option key={payer.id} value={payer.id}>
+                          {payer.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {payerId !== (row.payerId ?? '') && (
+                    <button type="button" className="secondary" disabled={busy} onClick={() => void savePayer()}>
+                      {operationsRu.savePayer}
+                    </button>
+                  )}
+                  <small>{operationsRu.payerHint}</small>
+                </div>
+              )}
             {row.allocations.map((s) => (
               <p key={s.categoryId}>
                 {item.categories.find((c) => c.id === s.categoryId)?.name} · {rubles(s.amount)}
@@ -449,6 +496,20 @@ function OperationForm({
                   ))}
                 </select>
               </label>
+              {!row && kind === 'EXPENSE' && !markDone && payers.length > 0 && (
+                <label>
+                  {operationsRu.payerLabel}
+                  <select name="payerId" value={payerId} onChange={(e) => setPayerId(e.target.value)}>
+                    <option value="">{operationsRu.payerUnassigned}</option>
+                    {payers.map((payer) => (
+                      <option key={payer.id} value={payer.id}>
+                        {payer.name}
+                      </option>
+                    ))}
+                  </select>
+                  <small>{operationsRu.payerHint}</small>
+                </label>
+              )}
               {!row && (
                 <Classification
                   done={done}
@@ -782,7 +843,16 @@ export function Journal({
   const visible = rows.filter((row) => {
     if (hideLoanPlans && !row.actual && row.transfer === 'LOAN_PAYMENT') return false;
     if (activeTag && !row.tags.some((t) => t.toLowerCase() === activeTag.toLowerCase())) return false;
-    if (filter !== 'all' && row.actual !== (filter === 'done')) return false;
+    if (filter === 'mine') {
+      if (
+        row.actual ||
+        row.cancelled ||
+        row.kind !== 'EXPENSE' ||
+        row.payerId !== viewerId ||
+        BigInt(row.outstanding) <= 0n
+      )
+        return false;
+    } else if (filter !== 'all' && row.actual !== (filter === 'done')) return false;
     const p = map.get(row.portfolioId)!;
     const info = details(row, p);
     return [info.title, info.line, info.account, row.comment, p.name, ...row.tags.map((t) => '#' + t)]
@@ -993,6 +1063,7 @@ export function Journal({
                   {visible.map((row, index) => {
                     const p = map.get(row.portfolioId)!;
                     const info = details(row, p);
+                    const payer = !row.actual ? payerName(p, row.payerId) : null;
                     const overdue = !row.actual && row.date < today();
                     const overdueDays = overdue
                       ? Math.round((Date.parse(today()) - Date.parse(row.date)) / 86400000)
@@ -1008,6 +1079,7 @@ export function Journal({
                       info.title,
                       stateLabel,
                       `${positive ? '+' : ''}${rubles(row.delta)}`,
+                      payer ? operationsRu.payer + ': ' + payer : '',
                       overdue ? `${ru.overdueOp} · ${overdueDays} ${operationsRu.lateDays}` : '',
                     ]
                       .filter(Boolean)
@@ -1046,6 +1118,7 @@ export function Journal({
                                   {info.line}
                                   {row.seriesId && ' · ' + operationsRu.regular}
                                   {row.provisional && ' · ' + ru.provisional}
+                                  {payer && ' · ' + operationsRu.payer + ': ' + payer}
                                   {row.tags.map((t) => ' #' + t).join('')}
                                 </small>
                                 {warningItem && <Warning item={warningItem} row={row} />}
@@ -1083,7 +1156,15 @@ export function Journal({
                   })}
                 </tbody>
               </table>
-              {!visible.length && <p>{rows.length ? operationsRu.noMatches : operationsRu.noOps}</p>}
+              {!visible.length && (
+                <p>
+                  {rows.length
+                    ? filter === 'mine'
+                      ? operationsRu.minePaymentsEmpty
+                      : operationsRu.noMatches
+                    : operationsRu.noOps}
+                </p>
+              )}
             </div>
             {gap && (
               <button className="gap" onClick={() => open(gap.row)}>

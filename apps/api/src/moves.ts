@@ -9,6 +9,7 @@ import { dateOnly } from './accounts.js';
 import { CreditReport } from './credit/index.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import { PortfolioRollback } from './portfolio-write.js';
+import { clearOperationDeliveries } from './payment-assignments.js';
 import { projectFor } from './portfolios.js';
 import { SeriesPlan } from './series/index.js';
 import { PortfolioStorage } from './storage/portfolio.js';
@@ -96,6 +97,10 @@ export class MovesController {
       }
       if (last.schedule && series) await SeriesPlan.saveSchedule(tx, series.id, last.schedule);
       await sync(tx, rows);
+      await clearOperationDeliveries(
+        tx,
+        rows.map((r) => r.id),
+      );
       await tx.portfolio.update({ where: { id: portfolioId }, data: { lastMove: Prisma.DbNull } });
       ctx.declareAudit({
         category: 'calendar',
@@ -186,6 +191,10 @@ export class MovesController {
         count: wide ? rows.length : 1,
       });
     if (body.confirm !== token) throw new ConflictException();
+    await clearOperationDeliveries(
+      tx,
+      rows.map((r) => r.id),
+    );
     const undo = randomUUID();
     const lastMove: Undo = {
       id,

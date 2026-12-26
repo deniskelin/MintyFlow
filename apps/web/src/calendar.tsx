@@ -10,6 +10,7 @@ import './calendar.css';
 import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
 import type { MovePreview, ProjectionDay } from './contracts';
+import { payerName } from './payers';
 import { Icon } from './ui';
 import { GapRepairAction } from './gap-repair';
 
@@ -513,6 +514,13 @@ export function Calendar(props: Props) {
   };
   const accountName = (s: Step) =>
     accounts.find((a) => a.id === entries.get(keyOf(s))?.accountId)?.name ?? ru.noAccount;
+  const payerOf = (row?: Entry) => {
+    if (!row || row.actual) return null;
+    return payerName(
+      scope.find((portfolio) => portfolio.id === row.portfolioId),
+      row.payerId,
+    );
+  };
   const stop = () => clearTimeout(timer.current);
   const gaps = activeDays.filter((d) => risk(d) === 'gap');
   const highlighted = gaps.find((d) => d.date >= today()) ?? gaps[0];
@@ -645,6 +653,7 @@ export function Calendar(props: Props) {
                 {name(s)}
                 <small>
                   {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus}
+                  {payerOf(row) ? ` · ${calendarRu.calPayer}: ${payerOf(row)}` : ''}
                 </small>
               </span>
               <strong className="cal-event-amount">{rubles(row.delta)}</strong>
@@ -826,6 +835,9 @@ export function Calendar(props: Props) {
                                 <small>
                                   {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus} ·{' '}
                                   {rubles(s.balance)}
+                                  {payerOf(entries.get(keyOf(s)))
+                                    ? ` · ${calendarRu.calPayer}: ${payerOf(entries.get(keyOf(s)))}`
+                                    : ''}
                                 </small>
                               )}
                             </span>

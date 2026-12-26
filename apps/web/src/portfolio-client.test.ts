@@ -179,6 +179,11 @@ describe('PortfolioClient', () => {
     await client.importPreview(uuid, {});
     await client.importConfirm(uuid, {});
     await client.exportOperations({});
+    await client.listImportRules(uuid);
+    await client.saveImportRule(uuid, undefined, {});
+    await client.saveImportRule(uuid, uuid, {});
+    await client.orderImportRules(uuid, [uuid]);
+    await client.removeImportRule(uuid, uuid);
     await client.listGoals(uuid, '2026-12-19');
     await client.saveGoal(uuid, undefined, {});
     await client.saveGoal(uuid, uuid, {});
@@ -287,6 +292,11 @@ describe('PortfolioClient', () => {
       'POST /api/portfolios/' + uuid + '/operations/import',
       'POST /api/portfolios/' + uuid + '/operations/import',
       'POST /api/portfolios/exchange/export',
+      'GET /api/portfolios/' + uuid + '/import-rules',
+      'POST /api/portfolios/' + uuid + '/import-rules',
+      'POST /api/portfolios/' + uuid + '/import-rules/' + uuid,
+      'POST /api/portfolios/' + uuid + '/import-rules/order',
+      'POST /api/portfolios/' + uuid + '/import-rules/' + uuid + '/remove',
       'GET /api/portfolios/' + uuid + '/goals?today=2026-12-19',
       'POST /api/portfolios/' + uuid + '/goals',
       'POST /api/portfolios/' + uuid + '/goals/' + uuid,

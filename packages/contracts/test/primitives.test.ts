@@ -15,6 +15,10 @@ import {
   idSchema,
   importInputSchema,
   importPreviewResponseSchema,
+  importRuleInputSchema,
+  importRuleListSchema,
+  importRuleOrderInputSchema,
+  importRuleSchema,
   moneySchema,
   operationKinds,
   portfolioSettingsInputSchema,
@@ -111,6 +115,9 @@ describe('primitives', () => {
             ambiguous: false,
             suggestedPlanId: null,
             plans: [],
+            before: { categoryId: null, tags: [] },
+            result: { categoryId: null, tags: [] },
+            rule: null,
           },
         ],
       }).success,
@@ -256,6 +263,51 @@ describe('primitives', () => {
         }).success,
       ).toBe(false);
     }
+    expect(
+      importRuleInputSchema.safeParse({
+        kind: 'EXPENSE',
+        description: 'Метро',
+        categoryId: id,
+        tags: ['Поездки'],
+      }).success,
+    ).toBe(true);
+    expect(importRuleInputSchema.safeParse({ kind: 'EXPENSE', description: 'Метро' }).success).toBe(false);
+    expect(importRuleInputSchema.safeParse({ kind: 'EXPENSE', description: '   ', tags: ['X'] }).success).toBe(
+      false,
+    );
+    expect(importRuleInputSchema.safeParse({ kind: 'TRANSFER', description: 'Метро', tags: ['X'] }).success).toBe(
+      false,
+    );
+    expect(
+      importRuleInputSchema.safeParse({ kind: 'EXPENSE', description: 'Кафе', accountId: id, tags: ['X'] }).success,
+    ).toBe(true);
+    expect(
+      importRuleSchema.safeParse({
+        id,
+        kind: 'EXPENSE',
+        accountId: null,
+        description: 'Метро',
+        categoryId: id,
+        tags: ['Поездки'],
+        enabled: true,
+        position: 0,
+      }).success,
+    ).toBe(true);
+    expect(importRuleListSchema.safeParse([]).success).toBe(true);
+    expect(importRuleOrderInputSchema.safeParse({ ids: [id] }).success).toBe(true);
+    expect(importRuleOrderInputSchema.safeParse({ ids: [id, id] }).success).toBe(false);
+    expect(
+      importInputSchema.safeParse({
+        rows: [
+          {
+            kind: 'INCOME',
+            date: '2027-01-10',
+            amount: '1',
+            manual: { category: true, tags: false },
+          },
+        ],
+      }).success,
+    ).toBe(true);
     expect(exportInputSchema.safeParse({ from: '2026-12-01', to: '2026-12-31', portfolios: [id] }).success).toBe(
       true,
     );

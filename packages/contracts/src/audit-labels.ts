@@ -86,6 +86,7 @@ export const auditActionLabels = {
   'calendar.load': 'Загрузка производственного календаря',
   'calendar.move': 'Перенос платежа',
   'calendar.move.undo': 'Отмена переноса платежа',
+  'calendar.gapRepair': 'Устранение кассового разрыва',
   'telegram.link.request': 'Запрос привязки Telegram',
   'telegram.link': 'Привязка Telegram',
   'telegram.unlink': 'Отвязка Telegram',

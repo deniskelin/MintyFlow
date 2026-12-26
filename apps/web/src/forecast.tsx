@@ -12,9 +12,10 @@ import { Scenarios } from './scenarios';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './forecast.css';
-import { Spending, Warning } from './spending';
+import { Spending, Warning, warningKind } from './spending';
 import type { PurchaseDraft } from './purchase-check';
 import type { Seed } from './operation-tools';
+import { GapRepairAction } from './gap-repair';
 
 import {
   Calendar,
@@ -408,6 +409,7 @@ export function Forecast({
             months: period ? monthSpan(period.from, period.to) : 12,
             canOrder: !!canOrder,
             period,
+            reload,
           }}
           chooseMonth={(day) => {
             pickDay(day);
@@ -495,6 +497,15 @@ export function Forecast({
                                     </span>
                                     {money(day.steps[i]?.balance ?? r.free)}
                                   </button>
+                                  {single && warningKind(r, single) && (
+                                    <GapRepairAction
+                                      item={single}
+                                      operationId={r.id}
+                                      through={days.at(-1)?.date}
+                                      reload={reload}
+                                      className="gap-repair-row"
+                                    />
+                                  )}
                                   {canOrder &&
                                     previous &&
                                     (!r.follows || r.follows !== previous.group) &&

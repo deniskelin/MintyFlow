@@ -65,6 +65,11 @@ run = "node infrastructure/checks/check-fast.mjs"
 description = "Создать worktree и ветку от актуального origin/main"
 run = "node infrastructure/checks/worktree.mjs"
 
+[tasks.orca-child]
+description = "Создать дочернюю worktree от HEAD координатора и запустить воркера Orca"
+tools = { node = "24" }
+run = "node infrastructure/checks/orca-child.mjs"
+
 [tasks.agent-doctor]
 description = "Диагностика инструментов, скиллов и инструкций агента"
 tools = { node = "24" }

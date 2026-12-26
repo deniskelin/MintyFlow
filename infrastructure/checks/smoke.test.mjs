@@ -80,15 +80,15 @@ describe('smoke helpers', () => {
             display: 'standalone',
             lang: 'ru',
             icons: [
-              { src: '/icon-192.png', sizes: '192x192', purpose: '' },
-              { src: '/icon-maskable.png', sizes: '512x512', purpose: 'maskable' },
+              { src: '/icons/icon-192.png', sizes: '192x192', purpose: '' },
+              { src: '/icons/icon-maskable.png', sizes: '512x512', purpose: 'maskable' },
             ],
           }),
         );
-      } else if (url.pathname === '/icon-192.png') {
+      } else if (url.pathname === '/icons/icon-192.png') {
         response.setHeader('content-type', 'image/png');
         response.end(png(192, 192));
-      } else if (url.pathname === '/icon-maskable.png') {
+      } else if (url.pathname === '/icons/icon-maskable.png') {
         response.setHeader('content-type', 'image/png');
         response.end(png(512, 512));
       } else if (url.pathname === '/sw.js') {

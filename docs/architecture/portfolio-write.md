@@ -122,7 +122,7 @@ writePortfolio<T>(params: PortfolioWriteParams<T>): Promise<T>;
 - событие журнала не пишется, `Idempotency-Key`/кэш `SyncCommand` не используется;
 - `PortfolioRollback` продолжает использоваться сервисными функциями предпросмотра (досрочное погашение, стратегии долгов, кредит, перенос в календаре) как способ вернуть значение отката; модуль перехватывает его и возвращает результат без коммита.
 
-Чистые preview-маршруты: `credit/:id/preview`, `loans/:id/preview`, `loans/:id/prepayment/preview`, `debt-strategies/preview`, `series/preview`.
+Чистые preview-маршруты: `credit/:id/preview`, `loans/:id/preview`, `loans/:id/prepayment/preview`, `debt-strategies/preview`, `series/preview`, `scenarios/template/preview`.
 
 Смешанные маршруты, где предпросмотр и применение находятся в одном обработчике (`credit/:id/spend`, `calendar/move`), остаются `@PortfolioWrite()`: при предпросмотре откат идёт через `PortfolioRollback` либо возвращается результат без мутации с явным `declareNoAudit()` и без события; при применении обработчик объявляет событие через `declareAudit(event)`.
 

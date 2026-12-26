@@ -47,6 +47,7 @@ import {
   routeAddress,
   scenarioCompareSchema,
   scenarioListSchema,
+  scenarioTemplatePreviewSchema,
   snapshotCompareSchema,
   snapshotListSchema,
   spendingResponseSchema,
@@ -69,6 +70,8 @@ import {
   type ProjectionDay,
   type PurchaseCheckResponse,
   type ScenarioCompare,
+  type ScenarioTemplatePreview,
+  type ScenarioTemplatePreviewInput,
   type SnapshotCompare,
   type SpendingResult,
   type StatementComparison,
@@ -1060,6 +1063,18 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
           relativeTo: portfolioRouteMount,
         }),
         schema: scenarioCompareSchema,
+      }),
+
+    previewScenarioTemplate: (portfolioId: string, input: ScenarioTemplatePreviewInput) =>
+      request<ScenarioTemplatePreview>({
+        capability: 'previewScenarioTemplate',
+        offline: onlineOnly,
+        path: routeAddress('scenarios.template.preview', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: scenarioTemplatePreviewSchema,
       }),
 
     acceptInvitation: (token: string) =>

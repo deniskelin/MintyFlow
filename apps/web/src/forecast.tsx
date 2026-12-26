@@ -266,7 +266,13 @@ export function Forecast({
           <div className="cal-control-actions">
             <Snapshots item={single} />
             <MonthClose item={single} openEntry={open} add={add} reload={reload} />
-            <Scenarios item={single} />
+            <Scenarios
+              item={single}
+              onOpenDay={(day) => {
+                pickDay(day);
+                switchView('day');
+              }}
+            />
           </div>
         )}
       </div>

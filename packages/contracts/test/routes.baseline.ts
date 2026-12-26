@@ -114,6 +114,7 @@ export const routeBaseline: string[] = [
   'POST /api/portfolios/:portfolioId/scenarios',
   'POST /api/portfolios/:portfolioId/scenarios/:id',
   'POST /api/portfolios/:portfolioId/scenarios/:id/remove',
+  'POST /api/portfolios/:portfolioId/scenarios/template/preview',
   'POST /api/portfolios/:portfolioId/series',
   'POST /api/portfolios/:portfolioId/series/:id/change',
   'POST /api/portfolios/:portfolioId/series/preview',

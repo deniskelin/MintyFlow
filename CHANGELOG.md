@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.11.0](https://github.com/deniskelin/MintyFlow/compare/v2.10.1...v2.11.0) (2026-12-26)
+
+
+### Features
+
+* **web:** добавить шесть палитр и независимый выбор режима оформления ([#369](https://github.com/deniskelin/MintyFlow/issues/369)) ([d3b3cf9](https://github.com/deniskelin/MintyFlow/commit/d3b3cf9b869645d4256b0b73a8739048059117dd))
+
+
+### Bug Fixes
+
+* **tooling:** обновлять клиент Prisma, проверять номера ADR и собирать setup для тестов ([#368](https://github.com/deniskelin/MintyFlow/issues/368)) ([524c93c](https://github.com/deniskelin/MintyFlow/commit/524c93cdac3d7be1ba8e72ea3469da646eccdce2))
+
 ## [2.10.1](https://github.com/deniskelin/MintyFlow/compare/v2.10.0...v2.10.1) (2026-12-25)
 
 

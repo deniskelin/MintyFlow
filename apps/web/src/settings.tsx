@@ -10,6 +10,8 @@ import { Devices } from './devices';
 import { ru } from './ru';
 import { settingsRu } from './settings-ru';
 import { Security } from './security';
+import { EmailAlerts } from './email-alerts';
+import './email-alerts.css';
 import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
 import './settings.css';
@@ -109,6 +111,7 @@ function AccountSection({
       <h2 className="settings-section-title">{settingsRu.settingsAccount}</h2>
       <p className="email">{user.email ?? ru.telegramAccount}</p>
       <TimezoneForm timezone={user.timezone} onSaved={refresh} />
+      {user.email && <EmailAlerts key={user.email} />}
       {error && (
         <p role="alert" className="error">
           {error}

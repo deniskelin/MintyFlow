@@ -35,6 +35,7 @@ import { GoalsController } from './goals.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
+import { EmailController } from './email.js';
 import { TelegramController } from './telegram.js';
 import { TelegramInternalController } from './telegram-internal.js';
 import { TelegramAuthController } from './telegram-auth.js';
@@ -90,6 +91,7 @@ class HealthController {
     EnvelopesController,
     GoalsController,
     ExchangeController,
+    EmailController,
     TelegramController,
     TelegramInternalController,
     TelegramAuthController,

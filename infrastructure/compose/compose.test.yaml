@@ -13,6 +13,7 @@ services:
         target: /var/lib/postgresql/data
   api:
     environment:
+      SMTP_HOST: ""
       TEST_PLANNING_DATE: "2026-12-12"
       CONTRACT_VALIDATION: "1"
       TEST_RATE_LIMIT_TOTAL: "1000"

@@ -20,6 +20,11 @@ services:
       APP_ORIGIN: https://fiiiiig.mooo.com
       TOTP_KEY_FILE: /run/secrets/totp
       PIN_KEY_FILE: /run/secrets/pin
+      SMTP_HOST: ${MINTYFLOW_SMTP_HOST:-}
+      SMTP_PORT: ${MINTYFLOW_SMTP_PORT:-}
+      SMTP_USER: ${MINTYFLOW_SMTP_USER:-}
+      SMTP_PASSWORD: ${MINTYFLOW_SMTP_PASSWORD:-}
+      SMTP_FROM: ${MINTYFLOW_SMTP_FROM:-}
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token
     secrets: [db, totp, pin]
     volumes:

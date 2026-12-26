@@ -209,6 +209,7 @@ model Portfolio {
   owner      User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   name       String
   color      String
+  icon       String     @default("wallet")
   minimum    BigInt     @default(0)
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]

@@ -1,0 +1,1 @@
+ALTER TABLE "Portfolio" ADD COLUMN "icon" TEXT NOT NULL DEFAULT 'wallet';

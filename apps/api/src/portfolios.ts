@@ -27,7 +27,7 @@ import { today as planningDay } from './schedule.js';
 import { forecastReport, spendingRoomView } from '@mintyflow/core';
 import { coreEnvelopes } from './envelopes.js';
 import { reference } from './operations.js';
-import type { CategoryInput, PortfolioSettingsInput } from '@mintyflow/contracts';
+import { portfolioIconSchema, type CategoryInput, type PortfolioSettingsInput } from '@mintyflow/contracts';
 import { ReadsPlan } from './plan-read.js';
 import { PortfolioProjection, portfolioSelection } from './portfolio-projection.js';
 import {
@@ -95,10 +95,11 @@ function settings(body: PortfolioSettingsInput) {
   const color = body.color ?? '#059669';
   const minimum = body.minimum ?? '0';
   if (!/^#[a-f\d]{6}$/i.test(color) || !/^\d{1,18}$/.test(minimum)) throw new BadRequestException();
-  return { name: nameOf(body), color, minimum: BigInt(minimum) };
+  if (body.icon !== undefined && !portfolioIconSchema.safeParse(body.icon).success) throw new BadRequestException();
+  return { name: nameOf(body), color, ...(body.icon && { icon: body.icon }), minimum: BigInt(minimum) };
 }
 
-function seed(userId: string, data: { name: string; color: string; minimum: bigint }) {
+function seed(userId: string, data: ReturnType<typeof settings>) {
   return {
     ...data,
     ownerId: userId,

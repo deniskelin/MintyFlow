@@ -548,10 +548,27 @@ export const portfolioMemberSchema = z.object({
 });
 export type PortfolioMember = z.infer<typeof portfolioMemberSchema>;
 
+export const portfolioIconSchema = z.enum([
+  'wallet',
+  'home',
+  'briefcase',
+  'piggyBank',
+  'coins',
+  'chart',
+  'car',
+  'plane',
+  'heart',
+  'gift',
+  'target',
+  'star',
+]);
+export type PortfolioIconName = z.infer<typeof portfolioIconSchema>;
+
 export const portfolioPresentSchema = z.object({
   id: idSchema,
   name: z.string(),
   color: z.string(),
+  icon: portfolioIconSchema.optional(),
   minimum: moneySchema,
   archived: z.boolean(),
   calendar: portfolioCalendarSchema,
@@ -673,6 +690,7 @@ export const categoryInputSchema = z.object({
 export const portfolioSettingsInputSchema = z.object({
   name: z.string(),
   color: z.string().optional(),
+  icon: portfolioIconSchema.optional(),
   minimum: z.string().optional(),
 });
 

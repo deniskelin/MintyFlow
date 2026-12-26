@@ -120,3 +120,27 @@ test('shares with a viewer, promotes, demotes and revokes', async ({ page, brows
     await guest.close();
   }
 });
+
+test('portfolio icon follows the chosen color on creation and editing', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.goto('/');
+  await button(page, 'Создать портфель').click();
+  await fill(page, 'name', 'Поездки');
+  await page.locator('input[name=color]').fill('#2468ac');
+  await button(page, 'Путешествия').click();
+  await expect(page.locator('.color svg')).toHaveAttribute('stroke', '#2468ac');
+  await button(page, 'Сохранить').click();
+  const heading = page.getByRole('heading', { name: 'Поездки' });
+  await expect(heading.locator('svg')).toHaveAttribute('stroke', '#2468ac');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, 'Настройки портфеля').click();
+  await expect(button(page, 'Путешествия')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Звезда').click();
+  await page.locator('input[name=color]').fill('#a24567');
+  await button(page, 'Сохранить').click();
+  const icon = page.locator('.choices button').filter({ hasText: 'Поездки' }).locator('svg');
+  await expect(icon).toHaveAttribute('stroke', '#a24567');
+  await page.reload();
+  await expect(icon).toHaveAttribute('stroke', '#a24567');
+  await expect(icon).toHaveClass(/lucide-star/);
+});

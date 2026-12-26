@@ -494,10 +494,6 @@ dialog:has(.operation-form) {
     gap: 0;
     font-size: 0;
   }
-  .workspace-sidebar.collapsed .choices button i {
-    width: 12px;
-    height: 12px;
-  }
   .workspace-sidebar.collapsed .choices button small {
     display: none;
   }

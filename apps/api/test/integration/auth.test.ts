@@ -349,6 +349,7 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
       id: onlinePortfolio.id,
       name: onlinePortfolio.name,
       color: onlinePortfolio.color,
+      icon: onlinePortfolio.icon,
       minimum: onlinePortfolio.minimum,
       archived: onlinePortfolio.archived,
       calendar: onlinePortfolio.calendar,

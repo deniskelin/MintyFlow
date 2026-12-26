@@ -314,7 +314,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       }),
 
     updatePortfolio: (portfolioId: string, input: object) =>
-      request<Portfolio>({
+      request<void>({
         capability: 'updatePortfolio',
         offline: onlineOnly,
         path: routeAddress('portfolios.settings.save', {
@@ -322,7 +322,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
           relativeTo: portfolioRouteMount,
         }),
         body: input,
-        schema: portfolioPresentSchema,
+        schema: null,
       }),
 
     saveCategory: (portfolioId: string, categoryId: string | undefined, input: object) =>

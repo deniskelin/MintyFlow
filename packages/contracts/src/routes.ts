@@ -25,6 +25,7 @@ import {
   accountBalanceQuerySchema,
   accountBalanceResponseSchema,
   accountInputSchema,
+  appearanceSchema,
   analyticsQuerySchema,
   analyticsReportSchema,
   archiveAccountInputSchema,
@@ -195,6 +196,7 @@ const offlineRuleSchema = z.object({
 });
 
 const offlineAccountSchema = z.object({
+  ...appearanceSchema.shape,
   id: idSchema,
   typeId: idSchema,
   name: z.string(),

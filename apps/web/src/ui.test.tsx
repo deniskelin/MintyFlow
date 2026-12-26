@@ -1,3 +1,4 @@
+import { ItemIcon } from './icon-picker';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Dialog } from './finance';
@@ -88,4 +89,12 @@ test('Dialog without title uses the same icon close button', () => {
   expect(html).toContain('<svg');
   expect(html).toContain('aria-hidden="true"');
   expect(html).not.toContain('×');
+});
+
+test('unknown or unavailable icons fall back to a wallet in the selected color', () => {
+  for (const icon of ['unknown', 'constructor', 'lucide:FutureIcon']) {
+    const html = renderToStaticMarkup(<ItemIcon item={{ icon, color: '#059669' }} />);
+    expect(html).toContain('lucide-wallet');
+    expect(html).toContain('stroke="#059669"');
+  }
 });

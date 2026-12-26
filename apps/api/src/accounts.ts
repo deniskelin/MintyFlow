@@ -1,3 +1,4 @@
+import { readAppearance } from './appearance.js';
 import {
   BadRequestException,
   ConflictException,
@@ -114,7 +115,9 @@ export class AccountsController {
       net: body.net ?? null,
       creditMode,
     };
+    const appearance = readAppearance(body);
     const config = {
+      ...appearance,
       name,
       overdueIncome: body.overdueIncome ?? false,
       overdueExpense: body.overdueExpense ?? true,
@@ -157,7 +160,7 @@ export class AccountsController {
         return;
       }
       if (body.renameOnly) {
-        await tx.account.update({ where: { id }, data: { name } });
+        await tx.account.update({ where: { id }, data: { name, ...appearance } });
         return;
       }
       if (edit?.section !== 'rules') await tx.account.update({ where: { id }, data: config });

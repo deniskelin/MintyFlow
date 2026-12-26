@@ -1,3 +1,4 @@
+import { IconPicker, useAppearance } from './icon-picker';
 import { AccountGroup } from './account-group';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
@@ -44,7 +45,8 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
   const offline = !!offlineRuntimeSnapshot();
   const statementBlocked = offlineBlocked('reconcileCredit', offline);
   const saveBlocked = offlineBlocked('saveAccount', offline);
-  const changed = name !== account.name;
+  const appearance = useAppearance(account);
+  const changed = name !== account.name || appearance.changed;
   const confirmLoss = () => window.confirm('Отменить несохранённые изменения?');
   function exit() {
     if (!busy && (!(dirty || changed) || confirmLoss())) close();
@@ -61,6 +63,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
     if ((dirty && next !== section) || changed) {
       if (!confirmLoss()) return;
       rename(account.name);
+      appearance.reset();
       mark(false);
     }
     select(next);
@@ -90,7 +93,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
     try {
       let patch: object;
       if (menu && (dirty || !changed || busy)) return;
-      if (menu) patch = { renameOnly: true };
+      if (menu) patch = { renameOnly: true, ...appearance.fields };
       else if (section === 'limit') {
         const value = kopecks(v.accountLimit ?? '');
         if (!limit) {
@@ -118,6 +121,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
       else patch = { edit: { section: 'product', value: readProduct(account, v) } };
       wait(true);
       await portfolioClient.saveAccount(item.id, account.id, { name, since: v.since ?? date, ...patch });
+      if (menu) appearance.remember();
       await Promise.resolve(reload());
       close();
     } catch (err) {
@@ -279,9 +283,17 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
                     onChange={(e) => rename(e.target.value)}
                   />
                 </label>
+                {!dirty && <IconPicker value={appearance} label={text.accountIcon} />}
                 {changed && (
                   <div className="account-buttons">
-                    <button className="secondary" type="button" onClick={() => rename(account.name)}>
+                    <button
+                      className="secondary"
+                      type="button"
+                      onClick={() => {
+                        rename(account.name);
+                        appearance.reset();
+                      }}
+                    >
                       Отмена
                     </button>
                     <button

@@ -397,7 +397,13 @@ export const productTermsSchema = z.discriminatedUnion('base', [
   }),
 ]);
 export type ProductTerms = z.infer<typeof productTermsSchema>;
+export const appearanceSchema = z.object({
+  icon: z.string().nullish(),
+  color: z.string().nullish(),
+});
+
 export const accountSchema = z.object({
+  ...appearanceSchema.shape,
   productTerms: productTermsSchema.nullish(),
   id: idSchema,
   typeId: idSchema,
@@ -429,6 +435,7 @@ export const portfolioTotalsSchema = z.object({
 export type PortfolioTotals = z.infer<typeof portfolioTotalsSchema>;
 
 export const categorySchema = z.object({
+  ...appearanceSchema.shape,
   id: idSchema,
   name: z.string(),
   archived: z.boolean(),
@@ -615,14 +622,25 @@ export const portfolioIconGroups = {
   ],
   goals: ['target', 'star', 'trophy', 'rocket', 'flag', 'crown', 'sun', 'moon', 'sprout', 'umbrella'],
 } as const;
-export const portfolioIconSchema = z.enum(Object.values(portfolioIconGroups).flat());
-export type PortfolioIconName = z.infer<typeof portfolioIconSchema>;
+const featuredIconSchema = z.enum(Object.values(portfolioIconGroups).flat());
+export type PortfolioIconName = z.infer<typeof featuredIconSchema>;
+export const portfolioIconSchema = z.union([
+  featuredIconSchema,
+  z.string().regex(/^lucide:[A-Z][a-zA-Z0-9]{0,79}$/),
+]);
+export const appearanceInputSchema = z.object({
+  icon: portfolioIconSchema.nullish(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .nullish(),
+});
 
 export const portfolioPresentSchema = z.object({
   id: idSchema,
   name: z.string(),
   color: z.string(),
-  icon: portfolioIconSchema.optional(),
+  icon: z.string().optional(),
   minimum: moneySchema,
   archived: z.boolean(),
   calendar: portfolioCalendarSchema,
@@ -738,6 +756,7 @@ export type AccountBalance = z.infer<typeof accountBalanceResponseSchema>;
 
 export const taskIdSchema = z.object({ taskId: z.string() });
 export const categoryInputSchema = z.object({
+  ...appearanceInputSchema.shape,
   name: z.string(),
   archived: z.boolean().optional(),
 });
@@ -767,6 +786,7 @@ export const typeFlagsInputSchema = z.object({
 
 export const accountRuleChoiceSchema = z.boolean().nullable().optional();
 export const accountInputSchema = z.object({
+  ...appearanceInputSchema.shape,
   renameOnly: z.boolean().optional(),
   edit: z
     .discriminatedUnion('section', [

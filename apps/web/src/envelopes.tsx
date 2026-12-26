@@ -1,3 +1,4 @@
+import { ItemIcon } from './icon-picker';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Envelope, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
@@ -182,7 +183,9 @@ export function Envelopes({
               return (
                 <li key={envelope.id}>
                   <span>
-                    <strong>{category?.name ?? '—'}</strong>
+                    <strong>
+                      {category?.icon && <ItemIcon item={category} />} {category?.name ?? '—'}
+                    </strong>
                     <small>{formatMonthTitle(envelope.month + '-01')}</small>
                   </span>
                   <span className="envelopes-value">

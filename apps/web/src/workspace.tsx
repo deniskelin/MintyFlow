@@ -1,4 +1,4 @@
-import { PortfolioAppearance, PortfolioIcon } from './portfolio-icon';
+import { IconPicker, useAppearance, ItemIcon } from './icon-picker';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
 import type { TourStepId } from './onboarding/tour-steps';
@@ -34,6 +34,7 @@ type Editor = { type: 'portfolio'; item?: Portfolio } | { type: 'category'; pare
 function Edit({ editor, close, saved }: { editor: Editor; close: () => void; saved: (id?: string) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const appearance = useAppearance(editor.item, editor.type === 'portfolio');
   const title =
     editor.type === 'portfolio'
       ? editor.item
@@ -50,16 +51,20 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
         const item = editor.item;
         await portfolioClient.saveCategory(editor.parent.id, item?.id, {
           ...fields,
+          ...appearance.fields,
           archived: archive ? !item?.archived : item?.archived,
         });
+        appearance.remember();
         saved();
       } else {
-        const body = { ...fields, minimum: kopecks(String(fields.minimum)) };
+        const body = { ...fields, ...appearance.fields, minimum: kopecks(String(fields.minimum)) };
         if (editor.item) {
           await portfolioClient.updatePortfolio(editor.item.id, body);
+          appearance.remember();
           saved(editor.item.id);
         } else {
           const result = await portfolioClient.createPortfolio(body);
+          appearance.remember();
           saved(result.id);
         }
       }
@@ -99,9 +104,10 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
               <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
             </label>
             <small>{accountsRu.minimumHint}</small>
-            <PortfolioAppearance item={editor.item} />
+            <IconPicker value={appearance} label={accountsRu.portfolioIcon} />
           </>
         )}
+        {editor.type === 'category' && <IconPicker value={appearance} label={accountsRu.categoryIcon} />}
         {error && (
           <p role="alert" className="error">
             {error}
@@ -201,12 +207,12 @@ function Details({
         key={category.id}
         onClick={() => edit({ type: 'category', parent: item, item: category })}
       >
-        {category.name}
+        {category.icon && <ItemIcon item={category} />} {category.name}
         <Icon name="chevronDown" className="category-chevron" />
       </button>
     ) : (
       <div className="read-only" key={category.id}>
-        {category.name}
+        {category.icon && <ItemIcon item={category} />} {category.name}
       </div>
     );
   return (
@@ -216,7 +222,7 @@ function Details({
       <div className="summary">
         <div className="line">
           <h1>
-            <PortfolioIcon item={item} /> {item.name}
+            <ItemIcon item={item} /> {item.name}
           </h1>
           <div className="line">
             {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}

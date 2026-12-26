@@ -1,3 +1,4 @@
+import { readAppearance } from './appearance.js';
 import {
   BadRequestException,
   Body,
@@ -322,7 +323,7 @@ export class PortfoliosController {
   ) {
     const { tx, portfolioId } = ctx;
     const name = nameOf(body);
-    const data = { name, normalized: name.toLowerCase() };
+    const data = { name, normalized: name.toLowerCase(), ...readAppearance(body) };
     const archived = body.archived;
     try {
       if (id) {

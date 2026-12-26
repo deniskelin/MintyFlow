@@ -1,4 +1,3 @@
-import { portfolioIconSchema } from '@mintyflow/contracts';
 import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from './access.js';
 import { balances, dateOnly, operationQuery, typeQuery } from './accounts.js';
@@ -76,7 +75,7 @@ export const portfolioSelection = () =>
     minimum: true,
     categories: {
       orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
-      select: { id: true, name: true, archived: true },
+      select: { id: true, name: true, archived: true, color: true, icon: true },
     },
   }) satisfies Prisma.PortfolioSelect;
 
@@ -125,7 +124,7 @@ function portfolioMeta(row: PortfolioRow, userId: string) {
       id: portfolio.id,
       name: portfolio.name,
       color: portfolio.color,
-      icon: portfolioIconSchema.parse(portfolio.icon),
+      icon: portfolio.icon,
       minimum: portfolio.minimum.toString(),
       archived: portfolio.archived,
       categories: portfolio.categories,
@@ -215,6 +214,8 @@ function offlineAccount(account: OfflineAccount) {
     id: account.id,
     typeId: account.typeId,
     name: account.name,
+    icon: account.icon,
+    color: account.color,
     currency: account.currency,
     opening: account.opening,
     balance: String(account.balance),

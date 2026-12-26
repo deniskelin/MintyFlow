@@ -1,5 +1,5 @@
 import { Layers } from 'lucide-react';
-import { PortfolioIcon } from './portfolio-icon';
+import { ItemIcon } from './icon-picker';
 import { useEffect, useState } from 'react';
 import {
   Icon,
@@ -109,7 +109,7 @@ export function WorkspaceSidebar({
                 aria-pressed={portfolioPressed(item.id)}
                 onClick={() => onPortfolio(item.id)}
               >
-                <PortfolioIcon item={item} />
+                <ItemIcon item={item} />
                 <span>{item.name}</span>
                 <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
               </button>

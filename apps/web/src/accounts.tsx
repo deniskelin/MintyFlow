@@ -1,3 +1,4 @@
+import { IconPicker, ItemIcon, useAppearance } from './icon-picker';
 import { AccountSettings } from './account-settings';
 import {
   portfolioSections,
@@ -74,6 +75,7 @@ export function EditorForm({
 }: Props & { initial?: Section; editor: Editor; close: () => void }) {
   const account = editor.kind === 'account' ? editor.existing : undefined;
   const type = editor.kind === 'type' ? editor.existing : undefined;
+  const appearance = useAppearance();
   const isAccount = editor.kind === 'account';
 
   const [copy, setCopy] = useState<AccountType>();
@@ -126,8 +128,10 @@ export function EditorForm({
           }
         : { base: selected.base };
       const input = { ...values, ...settings, ...rules };
-      if (isAccount) await portfolioClient.saveAccount(item.id, editor.existing?.id, input);
-      else await portfolioClient.saveAccountType(item.id, editor.existing?.id, input);
+      if (isAccount) {
+        await portfolioClient.saveAccount(item.id, editor.existing?.id, { ...input, ...appearance.fields });
+        appearance.remember();
+      } else await portfolioClient.saveAccountType(item.id, editor.existing?.id, input);
       close();
       reload();
     } catch (e) {
@@ -170,6 +174,7 @@ export function EditorForm({
               <input name="name" required maxLength={80} defaultValue={copy?.name ?? ''} />
             </label>
           )}
+          {isAccount && <IconPicker value={appearance} label={accountsRu.accountIcon} />}
           {!editor.existing && (
             <label>
               {isAccount ? accountsRu.accountType : accountsRu.baseType}
@@ -302,7 +307,7 @@ export function Accounts(props: Props) {
           const fields = (
             <>
               <span>
-                {a.name}
+                {a.icon && <ItemIcon item={a} />} {a.name}
                 <small>
                   {label(type)} ·{' '}
                   {a.archivedOn

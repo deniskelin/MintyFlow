@@ -38,7 +38,11 @@ export function portfolioTests(cookie: () => string) {
       ).ok,
     ).toBe(true);
     expect((await request(path + '/categories', { name: '  ' })).status).toBe(400);
-    expect((await request(path + '/categories', { name: '  Сад  ' })).ok).toBe(true);
+    expect((await request(path + '/categories', { name: 'Сад', color: 'red' })).status).toBe(400);
+    expect((await request(path + '/categories', { name: 'Сад', icon: 'unknown' })).status).toBe(400);
+    expect(
+      (await request(path + '/categories', { name: '  Сад  ', icon: 'lucide:Flower', color: '#059669' })).ok,
+    ).toBe(true);
     expect((await request(path + '/categories', { name: 'сад' })).status).toBe(409);
     expect((await request('/' + other.id + '/categories/' + category.id, { name: 'Дача' })).status).toBe(404);
     expect((await request(path + '/categories/' + category.id, { name: 'Дача', archived: true })).ok).toBe(true);
@@ -52,7 +56,7 @@ export function portfolioTests(cookie: () => string) {
     expect(portfolios[0]!.categories).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'Дача', archived: true }),
-        expect.objectContaining({ name: 'Сад' }),
+        expect.objectContaining({ name: 'Сад', icon: 'lucide:Flower', color: '#059669' }),
       ]),
     );
   });

@@ -1,4 +1,4 @@
-import { PortfolioIcon } from './portfolio-icon';
+import { ItemIcon } from './icon-picker';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
@@ -115,7 +115,7 @@ export function Overview({
                 return (
                   <button key={p.id} className="plain account-row" onClick={() => select(p.id)}>
                     <span>
-                      <PortfolioIcon item={p} /> {p.name}
+                      <ItemIcon item={p} /> {p.name}
                       {warning && (
                         <small className="error">
                           <HomeIcon name="alert" className="inline-icon" /> {warning}
@@ -152,7 +152,7 @@ export function Overview({
                   )
                 }
               />
-              <PortfolioIcon item={item} /> {item.name}
+              <ItemIcon item={item} /> {item.name}
             </label>
           ))}
           {!!error && (

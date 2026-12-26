@@ -435,3 +435,4 @@ export function spendingRoom(
 export * from './analytics.js';
 export * from './loan-prepayment.js';
 export * from './debt-strategies.js';
+export * from './subscriptions.js';

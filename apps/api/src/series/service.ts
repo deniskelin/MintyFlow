@@ -143,7 +143,13 @@ async function extendHorizon(db: Database, userId: string) {
     });
 }
 
-async function changeSeries(tx: Tx, portfolioId: string, id: string, body: SeriesChangeInput) {
+async function changeSeries(
+  tx: Tx,
+  portfolioId: string,
+  id: string,
+  body: SeriesChangeInput,
+  options?: { allowSuspended?: boolean },
+) {
   const series = await tx.recurringSeries.findFirst({ where: { id, portfolioId } });
   if (!series) throw new NotFoundException();
   if (body.revision !== series.revision) throw new ConflictException();
@@ -181,7 +187,8 @@ async function changeSeries(tx: Tx, portfolioId: string, id: string, body: Serie
       },
       orderBy: { slot: 'asc' },
     });
-    if (scope !== 'ALL' && !targets.some((o) => o.slot === slot && !o.suspended)) throw new ConflictException();
+    if (scope !== 'ALL' && !targets.some((o) => o.slot === slot && (!o.suspended || options?.allowSuspended)))
+      throw new ConflictException();
     const selected = targets.filter((o) => single || !o.exception || body.replace === true);
     const where = { id: { in: selected.map((o) => o.id) } };
     const base = versionAt(versions, from).plan;

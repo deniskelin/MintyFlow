@@ -56,6 +56,10 @@ import {
   snapshotCompareSchema,
   snapshotListSchema,
   spendingResponseSchema,
+  subscriptionAcceptResponseSchema,
+  subscriptionListSchema,
+  type SubscriptionAcceptResponse,
+  type SubscriptionList,
   undoResponseSchema,
   workspaceDataSchema,
   type AnalyticsReport,
@@ -705,6 +709,56 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         }),
         body: input,
         schema: revisionResponse,
+        conflict: 'series',
+      }),
+
+    listSubscriptions: (portfolioId: string) =>
+      request<SubscriptionList>({
+        capability: 'listSubscriptions',
+        offline: onlineOnly,
+        path: routeAddress('subscriptions.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: subscriptionListSchema,
+      }),
+
+    acceptSubscription: (portfolioId: string, key: string) =>
+      request<SubscriptionAcceptResponse>({
+        capability: 'acceptSubscription',
+        offline: onlineOnly,
+        path: routeAddress('subscriptions.accept', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: { key },
+        schema: subscriptionAcceptResponseSchema,
+        conflict: 'series',
+      }),
+
+    dismissSubscription: (portfolioId: string, key: string) =>
+      request<void>({
+        capability: 'dismissSubscription',
+        offline: onlineOnly,
+        path: routeAddress('subscriptions.dismiss', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: { key },
+        schema: null,
+        conflict: 'series',
+      }),
+
+    restoreSubscription: (portfolioId: string, key: string) =>
+      request<void>({
+        capability: 'restoreSubscription',
+        offline: onlineOnly,
+        path: routeAddress('subscriptions.restore', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: { key },
+        schema: null,
         conflict: 'series',
       }),
 

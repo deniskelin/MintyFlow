@@ -1,3 +1,4 @@
+import { PortfolioAppearance, PortfolioIcon } from './portfolio-icon';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
 import type { TourStepId } from './onboarding/tour-steps';
@@ -54,10 +55,13 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
         saved();
       } else {
         const body = { ...fields, minimum: kopecks(String(fields.minimum)) };
-        const result = editor.item
-          ? await portfolioClient.updatePortfolio(editor.item.id, body)
-          : await portfolioClient.createPortfolio(body);
-        saved(result.id);
+        if (editor.item) {
+          await portfolioClient.updatePortfolio(editor.item.id, body);
+          saved(editor.item.id);
+        } else {
+          const result = await portfolioClient.createPortfolio(body);
+          saved(result.id);
+        }
       }
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
@@ -95,10 +99,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
               <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
             </label>
             <small>{accountsRu.minimumHint}</small>
-            <label className="color">
-              {accountsRu.color}
-              <input type="color" name="color" defaultValue={editor.item?.color ?? '#059669'} />
-            </label>
+            <PortfolioAppearance item={editor.item} />
           </>
         )}
         {error && (
@@ -214,7 +215,9 @@ function Details({
       <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
-          <h1>{item.name}</h1>
+          <h1>
+            <PortfolioIcon item={item} /> {item.name}
+          </h1>
           <div className="line">
             {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}
             {canEdit && (

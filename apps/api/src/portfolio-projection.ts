@@ -1,3 +1,4 @@
+import { portfolioIconSchema } from '@mintyflow/contracts';
 import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from './access.js';
 import { balances, dateOnly, operationQuery, typeQuery } from './accounts.js';
@@ -71,6 +72,7 @@ export const portfolioSelection = () =>
     id: true,
     name: true,
     color: true,
+    icon: true,
     minimum: true,
     categories: {
       orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
@@ -123,6 +125,7 @@ function portfolioMeta(row: PortfolioRow, userId: string) {
       id: portfolio.id,
       name: portfolio.name,
       color: portfolio.color,
+      icon: portfolioIconSchema.parse(portfolio.icon),
       minimum: portfolio.minimum.toString(),
       archived: portfolio.archived,
       categories: portfolio.categories,

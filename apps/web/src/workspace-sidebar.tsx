@@ -1,3 +1,5 @@
+import { Layers } from 'lucide-react';
+import { PortfolioIcon } from './portfolio-icon';
 import { useEffect, useState } from 'react';
 import {
   Icon,
@@ -94,7 +96,7 @@ export function WorkspaceSidebar({
               aria-pressed={combinedPressed}
               onClick={onCombined}
             >
-              <i style={{ background: 'var(--accent)' }} />
+              <Layers aria-hidden="true" size={18} className="portfolio-icon" color="var(--accent)" />
               <span>{operationsRu.portfolioOverview}</span>
               <small>{scopeSummary}</small>
             </button>
@@ -107,7 +109,7 @@ export function WorkspaceSidebar({
                 aria-pressed={portfolioPressed(item.id)}
                 onClick={() => onPortfolio(item.id)}
               >
-                <i style={{ background: item.color }} />
+                <PortfolioIcon item={item} />
                 <span>{item.name}</span>
                 <small>{item.archived ? ru.archivedPortfolio : ru.roles[item.role]}</small>
               </button>

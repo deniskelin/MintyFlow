@@ -14,17 +14,29 @@ export function portfolioTests(cookie: () => string) {
       intro: { status: 'skipped' },
       portfolios: [{ name: 'Личный', accounts: [], rows: [] }],
     });
-    const settings = { name: 'Семья', color: '#059669', minimum: '12345678901234567' };
+    const settings = { name: 'Семья', color: '#059669', icon: 'home', minimum: '12345678901234567' };
     const first = await json(await request('', settings), portfolioPresentSchema);
     expect(first).toMatchObject({ ...settings, role: 'OWNER' });
     expect(first.categories.length).toBeGreaterThan(2);
     const other = await json(await request('', { name: 'Личное' }), portfolioPresentSchema);
+    expect(other.icon).toBe('wallet');
     expect(other.minimum).toBe('0');
     const category = first.categories[0]!;
     expect(other.categories[0]!.id).not.toBe(category.id);
     const path = '/' + first.id;
     expect((await request(path + '/settings', { ...settings, minimum: '-1' })).status).toBe(400);
-    expect((await request(path + '/settings', { ...settings, name: 'Дом', minimum: '1250' })).ok).toBe(true);
+    expect((await request(path + '/settings', { ...settings, icon: 'invalid' })).status).toBe(400);
+    expect(
+      (
+        await request(path + '/settings', {
+          ...settings,
+          icon: 'star',
+          color: '#124abc',
+          name: 'Дом',
+          minimum: '1250',
+        })
+      ).ok,
+    ).toBe(true);
     expect((await request(path + '/categories', { name: '  ' })).status).toBe(400);
     expect((await request(path + '/categories', { name: '  Сад  ' })).ok).toBe(true);
     expect((await request(path + '/categories', { name: 'сад' })).status).toBe(409);
@@ -36,7 +48,7 @@ export function portfolioTests(cookie: () => string) {
       portfolios: [, ...portfolios],
     } = await json(result, workspaceDataSchema);
     expect(portfolios[1]).toEqual(other);
-    expect(portfolios[0]).toMatchObject({ name: 'Дом', minimum: '1250' });
+    expect(portfolios[0]).toMatchObject({ icon: 'star', color: '#124abc', name: 'Дом', minimum: '1250' });
     expect(portfolios[0]!.categories).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'Дача', archived: true }),

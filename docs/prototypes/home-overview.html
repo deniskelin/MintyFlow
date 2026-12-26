@@ -1,0 +1,2747 @@
+<!doctype html>
+<!--
+  ПРОТОТИП MintyFlow — пересмотр главной страницы (throwaway, не продакшен).
+
+  Вопрос: какой обзорный экран отвечает на вопросы «всё ли под контролем?» и «что делать дальше?»
+  за первые пять секунд — и на телефоне, и на компьютере?
+
+  Варианты (клавиши ←/→ или нижняя панель):
+    A — «Брифинг»: главный ответ — статус и ближайшее действие, показатели вторичны.
+    B — «Лента денег»: главный экран — хронологическая лента будущих платежей и остатков.
+    C — «Два вопроса»: две панели «Сейчас» и «Впереди», остальное — по раскрытию.
+
+  Параметры: ?variant=A|B|C  ?state=gap|calm  ?theme=light|dark
+  Открыть: двойной клик по файлу или `start docs/prototypes/home-overview.html`.
+  Данные синтетические, мутаций нет; панель прототипа намеренно отличается от интерфейса приложения.
+-->
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Прототип главной MintyFlow — A · Брифинг</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --background: #f6f8f8;
+        --surface: #ffffff;
+        --surface-2: #f1f5f4;
+        --border: #e1e9e7;
+        --border-strong: #6a817d;
+        --text: #172b2a;
+        --text-muted: #536a66;
+        --accent: #057c59;
+        --accent-soft: #e1f6ed;
+        --danger: #c73940;
+        --danger-soft: #fff0ee;
+        --success: #047857;
+        --success-soft: #e1f6ed;
+        --warning: #b45309;
+        --warning-soft: #fef3c7;
+        --info: #2563eb;
+        --savings: #7c3aed;
+        --brand: #059669;
+        --focus: #057c59;
+        --action: #058560;
+        --action-hover: #076c52;
+        --action-text: #ffffff;
+        --balance-background: linear-gradient(120deg, #075947, #098161);
+        --on-balance: #ffffff;
+        --on-balance-muted: #f2fdfa;
+        --font-ui: 'Segoe UI', Arial, sans-serif;
+        --radius: 14px;
+        --panel-pad: 20px;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --background: #0e1b1b;
+        --surface: #162726;
+        --surface-2: #1b3230;
+        --border: #2c4140;
+        --border-strong: #789691;
+        --text: #e4f2ee;
+        --text-muted: #a9c2bd;
+        --accent: #56dfb4;
+        --accent-soft: #153f35;
+        --danger: #ff928d;
+        --danger-soft: #432827;
+        --success: #56dfb4;
+        --success-soft: #153f35;
+        --warning: #fbbf24;
+        --warning-soft: #3b2a0b;
+        --info: #93b9ff;
+        --savings: #c4b5fd;
+        --focus: #56dfb4;
+        --action: #56dfb4;
+        --action-hover: #6fe8c2;
+        --action-text: #0e1b1b;
+        --balance-background: linear-gradient(120deg, #0b4a3c, #0f6b55);
+        --on-balance: #ecfff9;
+        --on-balance-muted: #c9efe4;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--text);
+        font: 14px/1.5 var(--font-ui);
+        -webkit-font-smoothing: antialiased;
+        min-height: 100vh;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      dl,
+      dd,
+      ul,
+      ol {
+        margin: 0;
+      }
+      ul,
+      ol {
+        padding: 0;
+        list-style: none;
+      }
+      a {
+        color: var(--accent);
+      }
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* ---------- Оболочка приложения (как в текущем интерфейсе) ---------- */
+      .app {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        height: 64px;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 0 24px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+      .brand svg {
+        display: block;
+      }
+      .top-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .user-chip {
+        border: 0;
+        border-radius: 999px;
+        padding: 7px 12px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12.5px;
+        font-weight: 600;
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .app-body {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 240px minmax(0, 1fr);
+      }
+      .sidebar {
+        position: sticky;
+        top: 64px;
+        height: calc(100vh - 64px);
+        overflow: auto;
+        padding: 14px 12px 16px;
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .side-add {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 42px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--action);
+        color: var(--action-text);
+        font-weight: 700;
+        font-size: 13.5px;
+        cursor: pointer;
+      }
+      .side-add:hover {
+        background: var(--action-hover);
+      }
+      .side-nav {
+        display: grid;
+        gap: 2px;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 40px;
+        padding: 6px 12px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .nav-item:hover {
+        background: var(--surface-2);
+      }
+      .nav-item.is-active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .nav-item svg {
+        flex: none;
+      }
+      .side-sep {
+        height: 1px;
+        background: var(--border);
+        margin: 2px 4px;
+      }
+      .side-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 4px 12px 6px;
+      }
+      .portfolio-list {
+        display: grid;
+        gap: 2px;
+      }
+      .portfolio {
+        display: grid;
+        grid-template-columns: 10px minmax(0, 1fr);
+        column-gap: 10px;
+        row-gap: 1px;
+        align-items: center;
+        width: 100%;
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+      }
+      .portfolio.is-active {
+        background: var(--accent-soft);
+      }
+      .portfolio i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        grid-row: span 2;
+      }
+      .portfolio span {
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .portfolio small {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+      .side-foot {
+        margin-top: auto;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+        display: grid;
+        gap: 2px;
+      }
+      .main {
+        min-width: 0;
+        padding: 22px clamp(16px, 2.4vw, 32px) 120px;
+      }
+      .main-inner {
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+      .mobile-nav {
+        display: none;
+      }
+
+      /* ---------- Общие элементы ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 40px;
+        padding: 7px 14px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 13.5px;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .btn svg {
+        flex: none;
+      }
+      .btn-primary {
+        background: var(--action);
+        color: var(--action-text);
+      }
+      .btn-primary:hover {
+        background: var(--action-hover);
+      }
+      .btn-secondary {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+      }
+      .btn-secondary:hover {
+        background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+      }
+      .btn-ghost {
+        background: transparent;
+        color: var(--text-muted);
+      }
+      .btn-ghost:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .btn-on-balance {
+        background: rgba(255, 255, 255, 0.96);
+        color: #075947;
+      }
+      .btn-on-balance:hover {
+        background: #ffffff;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: 0;
+        padding: 2px 0;
+        background: none;
+        color: var(--accent);
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .link:hover {
+        text-decoration: underline;
+      }
+      .page-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .eyebrow {
+        margin: 0 0 3px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+      h1 {
+        font-size: 26px;
+        line-height: 1.15;
+        letter-spacing: -0.5px;
+        font-weight: 700;
+      }
+      .head-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .panel {
+        min-width: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: var(--panel-pad);
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .panel h2 {
+        font-size: 17px;
+        line-height: 1.25;
+        letter-spacing: -0.2px;
+        font-weight: 700;
+      }
+      .panel-sub {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        font-weight: 400;
+      }
+      .horizon-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 32px;
+        padding: 4px 10px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .count-badge {
+        display: inline-grid;
+        place-items: center;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 7px;
+        border-radius: 999px;
+        background: var(--danger-soft);
+        color: var(--danger);
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .account-rows {
+        display: grid;
+      }
+      .account-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 42px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .account-row:last-child {
+        border-bottom: 0;
+      }
+      .account-row i {
+        flex: none;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .account-row div {
+        min-width: 0;
+        flex: 1;
+      }
+      .account-row strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        overflow-wrap: break-word;
+      }
+      .account-row small {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+      .account-row > strong {
+        flex: none;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      .negative {
+        color: var(--danger);
+      }
+      .positive {
+        color: var(--success);
+      }
+      .hint-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 14px 16px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        color: var(--text-muted);
+        font-size: 12.5px;
+      }
+      .hint-note svg {
+        flex: none;
+        color: var(--accent);
+        margin-top: 2px;
+      }
+      .hint-note strong {
+        display: block;
+        color: var(--text);
+        font-size: 12.5px;
+        margin-bottom: 2px;
+      }
+      .hint-note button {
+        margin-top: 4px;
+      }
+      .more {
+        margin-top: 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .more > summary {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 14px 20px;
+        cursor: pointer;
+        list-style: none;
+        font-weight: 600;
+        font-size: 13.5px;
+      }
+      .more > summary::-webkit-details-marker {
+        display: none;
+      }
+      .more > summary svg {
+        margin-left: auto;
+        color: var(--text-muted);
+        transition: transform 0.15s;
+      }
+      .more[open] > summary svg {
+        transform: rotate(180deg);
+      }
+      .more-vals {
+        font-weight: 400;
+        color: var(--text-muted);
+        font-size: 12.5px;
+      }
+      .more-body {
+        padding: 0 20px 20px;
+        border-top: 1px solid var(--border);
+        margin-top: 0;
+        padding-top: 16px;
+      }
+      .stat-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .stat-card {
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface-2);
+        min-width: 0;
+      }
+      .stat-card span {
+        display: block;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+      .stat-card strong {
+        display: block;
+        margin-top: 4px;
+        font-size: 19px;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .credit-line {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 22px;
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .credit-line strong {
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- A · Брифинг ---------- */
+      .briefing {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+        gap: 24px;
+        padding: 26px 28px;
+        border-radius: 18px;
+        margin-bottom: 16px;
+        position: relative;
+        overflow: hidden;
+      }
+      .briefing.is-alert {
+        background: var(--surface);
+        border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+        box-shadow: 0 8px 28px color-mix(in srgb, var(--danger) 12%, transparent);
+      }
+      .briefing.is-alert::before {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 5px;
+        background: var(--danger);
+      }
+      .briefing.is-calm {
+        background: var(--balance-background);
+        color: var(--on-balance);
+        border: 1px solid transparent;
+      }
+      .briefing-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        margin-bottom: 10px;
+      }
+      .is-alert .briefing-kicker {
+        color: var(--danger);
+      }
+      .is-calm .briefing-kicker {
+        color: var(--on-balance-muted);
+      }
+      .briefing-title {
+        font-size: clamp(24px, 2.6vw, 34px);
+        line-height: 1.18;
+        letter-spacing: -0.7px;
+        font-weight: 700;
+        max-width: 22ch;
+      }
+      .brief-num {
+        white-space: nowrap;
+      }
+      .is-alert .brief-num {
+        color: var(--danger);
+      }
+      .briefing-text {
+        margin-top: 10px;
+        max-width: 52ch;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+      .is-calm .briefing-text {
+        color: var(--on-balance-muted);
+      }
+      .briefing-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 18px;
+      }
+      .briefing-ghost {
+        background: transparent;
+        color: var(--text-muted);
+      }
+      .briefing-ghost:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .figures {
+        display: grid;
+        gap: 10px;
+        height: 100%;
+        align-content: center;
+      }
+      .figure {
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+      }
+      .is-calm .figure {
+        background: rgba(255, 255, 255, 0.11);
+        border-color: rgba(255, 255, 255, 0.18);
+      }
+      .figure dt {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+      .is-calm .figure dt,
+      .is-calm .figure small {
+        color: var(--on-balance-muted);
+      }
+      .figure dd {
+        margin-top: 2px;
+        font-size: 24px;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .figure small {
+        display: block;
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        line-height: 1.35;
+      }
+      .figure-main {
+        border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
+      }
+      .a-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.75fr) minmax(250px, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .a-side {
+        display: grid;
+        gap: 16px;
+      }
+      .a-attention {
+        margin-bottom: 16px;
+      }
+      .alert-rows {
+        display: grid;
+      }
+      .alert-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+        padding: 11px 0;
+        border-top: 1px solid var(--border);
+        min-width: 0;
+      }
+      .alert-row:first-child {
+        border-top: 0;
+        padding-top: 2px;
+      }
+      .alert-row:last-child {
+        padding-bottom: 2px;
+      }
+      .alert-ico {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: var(--warning-soft);
+        color: var(--warning);
+      }
+      .alert-ico.is-danger {
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .alert-copy {
+        flex: 1;
+        min-width: 0;
+      }
+      .alert-copy strong {
+        display: block;
+        font-size: 13.5px;
+        line-height: 1.35;
+        font-weight: 600;
+        overflow-wrap: break-word;
+      }
+      .alert-copy small {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+      .alert-actions {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .icon-btn {
+        display: inline-grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+      }
+      .icon-btn:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .empty-note {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+      .empty-note svg {
+        color: var(--success);
+        flex: none;
+      }
+      .flow-fact {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 6px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--surface-2);
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+      .flow-fact.is-danger {
+        background: var(--danger-soft);
+        color: color-mix(in srgb, var(--danger) 70%, var(--text));
+      }
+      .flow-fact svg {
+        flex: none;
+        margin-top: 1px;
+      }
+      .flow-fact strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .flow-fact.is-danger strong {
+        color: var(--danger);
+      }
+      .subhead {
+        margin: 16px 0 4px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+      .event-rows {
+        display: grid;
+        margin-bottom: 10px;
+      }
+      .event-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 0;
+        border-top: 1px solid var(--border);
+        min-width: 0;
+      }
+      .event-row:first-child {
+        border-top: 0;
+      }
+      .event-date {
+        flex: none;
+        width: 52px;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.3;
+      }
+      .event-date strong {
+        display: block;
+        font-size: 13px;
+        color: var(--text);
+      }
+      .event-copy {
+        flex: 1;
+        min-width: 0;
+      }
+      .event-copy strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.35;
+        overflow-wrap: break-word;
+      }
+      .event-copy small {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        line-height: 1.35;
+      }
+      .event-amount {
+        flex: none;
+        font-size: 13px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .event-amount.out {
+        color: var(--danger);
+      }
+      .event-amount.in {
+        color: var(--success);
+      }
+
+      /* ---------- SVG-графики ---------- */
+      .chart {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .chart text {
+        font-family: var(--font-ui);
+        font-size: 11px;
+        fill: var(--text-muted);
+      }
+      .chart .grid {
+        stroke: var(--border);
+        stroke-width: 1;
+      }
+      .chart .zero {
+        stroke: var(--text-muted);
+        stroke-width: 1;
+        stroke-dasharray: 3 4;
+        opacity: 0.55;
+      }
+      .chart .actual {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 2.6;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .chart .plan {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 2.4;
+        stroke-dasharray: 6 5;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .chart .today-line {
+        stroke: var(--border-strong);
+        stroke-width: 1;
+        stroke-dasharray: 2 4;
+      }
+      .chart .gap-dot {
+        fill: var(--danger);
+        stroke: var(--surface);
+        stroke-width: 2;
+      }
+      .chart .gap-label {
+        fill: var(--danger);
+        font-weight: 700;
+        font-size: 11.5px;
+      }
+      .chart .dot-end {
+        fill: var(--accent);
+        stroke: var(--surface);
+        stroke-width: 2;
+      }
+      .chart .area {
+        fill: color-mix(in srgb, var(--accent) 10%, transparent);
+      }
+
+      /* ---------- B · Лента денег ---------- */
+      .b-strip {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(260px, 1.3fr);
+        gap: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 16px;
+        overflow: hidden;
+      }
+      .b-fig {
+        padding: 14px 18px;
+        border-right: 1px solid var(--border);
+        min-width: 0;
+      }
+      .b-fig span {
+        display: block;
+        font-size: 12px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+      .b-fig strong {
+        display: block;
+        margin-top: 1px;
+        font-size: 24px;
+        line-height: 1.2;
+        letter-spacing: -0.4px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      .b-fig small {
+        display: block;
+        margin-top: 1px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+      .b-status {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 12px 16px;
+        border: 0;
+        background: var(--danger-soft);
+        color: var(--danger);
+        text-align: left;
+        cursor: pointer;
+        min-width: 0;
+      }
+      .b-status.is-ok {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+      .b-status > svg:first-child {
+        flex: none;
+      }
+      .b-status span {
+        flex: 1;
+        min-width: 0;
+      }
+      .b-status strong {
+        display: block;
+        font-size: 13.5px;
+        line-height: 1.3;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .b-status small {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 1px;
+      }
+      .b-status > svg:last-child {
+        flex: none;
+        color: var(--text-muted);
+        transform: rotate(-90deg);
+      }
+      .b-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.62fr) minmax(260px, 0.85fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .b-side {
+        display: grid;
+        gap: 16px;
+      }
+      .tape-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 6px;
+      }
+      .tape-list {
+        display: grid;
+      }
+      .tape-overdue {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 10px 12px;
+        margin: 8px 0 4px;
+        border-radius: 10px;
+        background: var(--warning-soft);
+        color: var(--text);
+        font-size: 12.5px;
+        line-height: 1.4;
+      }
+      .tape-overdue svg {
+        flex: none;
+        color: var(--warning);
+        margin-top: 1px;
+      }
+      .tape-overdue strong {
+        font-weight: 600;
+      }
+      .tape-overdue .link {
+        margin-left: auto;
+        flex: none;
+      }
+      .tape-day {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 14px;
+        padding: 16px 0;
+        border-top: 1px solid var(--border);
+      }
+      .tape-day:first-child {
+        border-top: 0;
+      }
+      .tape-date strong {
+        display: block;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      .tape-date span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 1px;
+      }
+      .tape-day.is-today .tape-date strong {
+        color: var(--accent);
+      }
+      .tape-content {
+        min-width: 0;
+        display: grid;
+        gap: 8px;
+      }
+      .tape-quiet {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        padding: 4px 0;
+      }
+      .tape-quiet strong {
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+      .tape-op {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .op-dot {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+      .op-dot.in {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+      .op-copy {
+        flex: 1;
+        min-width: 0;
+      }
+      .op-copy strong {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        overflow-wrap: break-word;
+      }
+      .op-copy small {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        line-height: 1.35;
+      }
+      .amt {
+        flex: none;
+        font-size: 14px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .amt.out {
+        color: var(--danger);
+      }
+      .amt.in {
+        color: var(--success);
+      }
+      .tape-gap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--danger-soft);
+        color: color-mix(in srgb, var(--danger) 72%, var(--text));
+        font-size: 12.5px;
+        line-height: 1.4;
+      }
+      .tape-gap svg {
+        flex: none;
+        color: var(--danger);
+      }
+      .tape-gap strong {
+        color: var(--danger);
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .tape-gap .link {
+        margin-left: auto;
+      }
+      .tape-total {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 7px;
+        border-top: 1px dashed var(--border);
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+      .tape-total strong {
+        font-size: 14px;
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+      .tape-day.is-critical .tape-total strong {
+        color: var(--danger);
+      }
+      .tape-day.is-before-today {
+        opacity: 0.65;
+      }
+      .tape-end {
+        margin-top: 6px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+        font-size: 12.5px;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .tape-end svg {
+        color: var(--success);
+        flex: none;
+      }
+      .mini-metrics {
+        display: grid;
+        gap: 0;
+      }
+      .mini-metrics > div {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 9px 0;
+        border-top: 1px solid var(--border);
+      }
+      .mini-metrics > div:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+      .mini-metrics > div:last-child {
+        padding-bottom: 0;
+      }
+      .mini-metrics dt {
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+      .mini-metrics dd {
+        font-size: 13.5px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* ---------- C · Два вопроса ---------- */
+      .c-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .c-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: var(--surface-2);
+        color: var(--text-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .c-label {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+      .c-big {
+        font-size: clamp(30px, 3.4vw, 42px);
+        line-height: 1.1;
+        letter-spacing: -1px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        margin-top: 2px;
+        overflow-wrap: anywhere;
+      }
+      .c-room {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        font-size: 13.5px;
+        color: var(--text-muted);
+      }
+      .c-room strong {
+        font-size: 16px;
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+      .info-btn {
+        display: inline-grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border: 1px solid var(--border);
+        border-radius: 50%;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+        align-self: center;
+      }
+      .info-btn:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .c-explain {
+        margin-top: 8px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--text-muted);
+        max-width: 48ch;
+      }
+      .c-accounts {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+      }
+      .c-accounts > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 30px;
+        cursor: pointer;
+        list-style: none;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .c-accounts > summary::-webkit-details-marker {
+        display: none;
+      }
+      .c-accounts > summary span:last-child {
+        font-weight: 400;
+        color: var(--text-muted);
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .c-accounts[open] > summary {
+        margin-bottom: 4px;
+      }
+      .c-ahead {
+        display: flex;
+        flex-direction: column;
+      }
+      .c-ahead.is-alert {
+        border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
+      }
+      .c-status {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        font-size: 18px;
+        line-height: 1.3;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+      }
+      .c-status svg {
+        flex: none;
+        margin-top: 3px;
+        color: var(--danger);
+      }
+      .c-status.is-ok svg {
+        color: var(--success);
+      }
+      .c-status strong {
+        white-space: nowrap;
+      }
+      .c-ahead.is-ok .c-status {
+        color: var(--text);
+      }
+      .c-ahead .chart {
+        margin: 12px 0 2px;
+      }
+      .c-events {
+        display: grid;
+        margin-top: 8px;
+      }
+      .c-event {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: 8px 0;
+        border-top: 1px solid var(--border);
+        font-size: 12.5px;
+        min-width: 0;
+      }
+      .c-event:first-child {
+        border-top: 0;
+      }
+      .c-event time {
+        flex: none;
+        width: 46px;
+        color: var(--text-muted);
+        font-size: 12px;
+      }
+      .c-event span {
+        flex: 1;
+        min-width: 0;
+        font-weight: 500;
+        overflow-wrap: break-word;
+      }
+      .c-event em {
+        font-style: normal;
+        color: var(--text-muted);
+        font-size: 11.5px;
+        display: block;
+        font-weight: 400;
+      }
+      .c-event b {
+        flex: none;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .c-event b.out {
+        color: var(--danger);
+      }
+      .c-event b.in {
+        color: var(--success);
+      }
+      .c-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: auto;
+        padding-top: 12px;
+      }
+      .c-attention {
+        margin-top: 16px;
+      }
+
+      /* ---------- Панель прототипа ---------- */
+      .proto-bar {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: calc(100vw - 16px);
+        padding: 6px 8px;
+        border-radius: 999px;
+        background: #101828;
+        color: #f8fafc;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.14);
+        font-size: 12.5px;
+        line-height: 1.2;
+      }
+      .proto-tag {
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: #fde68a;
+        color: #422006;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+      }
+      .proto-btn,
+      .proto-toggle {
+        border: 0;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        color: #f8fafc;
+        min-height: 34px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 12.5px;
+      }
+      .proto-btn {
+        width: 34px;
+        padding: 0;
+        font-size: 16px;
+      }
+      .proto-btn:hover,
+      .proto-toggle:hover {
+        background: rgba(255, 255, 255, 0.22);
+      }
+      .proto-btn:focus-visible,
+      .proto-toggle:focus-visible {
+        outline: 3px solid #fde68a;
+        outline-offset: 2px;
+      }
+      .proto-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 4px;
+        white-space: nowrap;
+      }
+      .proto-label strong {
+        color: #fde68a;
+        font-weight: 800;
+      }
+      .proto-toggle {
+        padding: 4px 12px;
+        white-space: nowrap;
+      }
+      .proto-sep {
+        width: 1px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.22);
+        margin: 0 2px;
+      }
+      .proto-hint {
+        position: fixed;
+        left: 50%;
+        bottom: 62px;
+        transform: translateX(-50%);
+        z-index: 99;
+        padding: 5px 10px;
+        border-radius: 8px;
+        background: rgba(16, 24, 40, 0.86);
+        color: #e2e8f0;
+        font-size: 11px;
+        white-space: nowrap;
+        pointer-events: none;
+        transition: opacity 0.3s;
+      }
+
+      /* ---------- Адаптив ---------- */
+      @media (max-width: 1100px) {
+        .briefing {
+          grid-template-columns: minmax(0, 1.25fr) minmax(250px, 1fr);
+          gap: 18px;
+          padding: 22px;
+        }
+        .b-strip {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .b-status {
+          grid-column: 1 / -1;
+        }
+        .b-fig:nth-child(2) {
+          border-right: 0;
+        }
+      }
+      @media (max-width: 920px) {
+        .briefing {
+          grid-template-columns: 1fr;
+        }
+        .figures {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .a-grid,
+        .b-layout,
+        .c-grid {
+          grid-template-columns: 1fr;
+        }
+        .stat-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .a-side {
+          grid-template-columns: 1fr 1fr;
+          align-items: start;
+        }
+        .a-side .hint-note {
+          grid-column: 1 / -1;
+        }
+      }
+      @media (max-width: 1199px) and (min-width: 721px) {
+        .app-body {
+          grid-template-columns: 72px minmax(0, 1fr);
+        }
+        .sidebar {
+          padding: 12px 10px;
+          align-items: center;
+        }
+        .sidebar .label,
+        .sidebar .side-title,
+        .sidebar .portfolio-list,
+        .sidebar .side-foot .label {
+          display: none;
+        }
+        .side-add {
+          width: 44px;
+          height: 44px;
+          padding: 0;
+        }
+        .nav-item {
+          width: 44px;
+          height: 44px;
+          justify-content: center;
+          padding: 0;
+        }
+        .side-foot {
+          border-top: 0;
+          padding-top: 0;
+        }
+        .side-foot .nav-item {
+          margin: 0 auto;
+        }
+        .portfolio-list .portfolio {
+          padding: 8px;
+          grid-template-columns: 1fr;
+          justify-items: center;
+        }
+        .portfolio-list .portfolio span,
+        .portfolio-list .portfolio small {
+          display: none;
+        }
+      }
+      @media (max-width: 720px) {
+        .topbar {
+          height: 56px;
+          padding: 0 14px;
+        }
+        .brand {
+          font-size: 16px;
+        }
+        .brand svg {
+          width: 28px;
+          height: 28px;
+        }
+        .user-chip {
+          max-width: 150px;
+          font-size: 11.5px;
+          padding: 6px 10px;
+        }
+        .app-body {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          display: none;
+        }
+        .main {
+          padding: 14px 14px 96px;
+        }
+        .page-head {
+          align-items: flex-start;
+          margin-bottom: 12px;
+        }
+        h1 {
+          font-size: 21px;
+          letter-spacing: -0.3px;
+        }
+        .eyebrow {
+          font-size: 11.5px;
+        }
+        .head-actions {
+          display: none;
+        }
+        .btn {
+          min-height: 44px;
+        }
+        .icon-btn {
+          width: 44px;
+          height: 44px;
+        }
+        .panel {
+          padding: 16px;
+          border-radius: 14px;
+        }
+        .panel h2 {
+          font-size: 16px;
+        }
+        .link {
+          min-height: 32px;
+        }
+        .mobile-nav {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 40;
+          display: grid;
+          grid-template-columns: repeat(5, 1fr);
+          align-items: center;
+          height: calc(58px + env(safe-area-inset-bottom, 0px));
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          background: var(--surface);
+          border-top: 1px solid var(--border);
+        }
+        .mnav-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 2px;
+          min-height: 52px;
+          border: 0;
+          background: transparent;
+          color: var(--text-muted);
+          font-size: 10.5px;
+          font-weight: 500;
+          cursor: pointer;
+        }
+        .mnav-item.is-active {
+          color: var(--accent);
+          font-weight: 700;
+        }
+        .mnav-fab {
+          justify-self: center;
+          display: grid;
+          place-items: center;
+          width: 46px;
+          height: 46px;
+          border: 0;
+          border-radius: 14px;
+          background: var(--action);
+          color: var(--action-text);
+          cursor: pointer;
+        }
+        .briefing {
+          padding: 18px;
+          gap: 16px;
+          border-radius: 16px;
+          margin-bottom: 12px;
+        }
+        .briefing-title {
+          font-size: 24px;
+          letter-spacing: -0.4px;
+          max-width: none;
+        }
+        .briefing-text {
+          font-size: 13px;
+          margin-top: 8px;
+        }
+        .briefing-actions {
+          margin-top: 14px;
+        }
+        .figures {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .figure {
+          padding: 10px 12px;
+        }
+        .figure dd {
+          font-size: 20px;
+        }
+        .figure:last-child {
+          display: none;
+        }
+        .a-attention {
+          margin-bottom: 12px;
+        }
+        .alert-row {
+          gap: 9px;
+          padding: 10px 0;
+        }
+        .alert-copy strong {
+          font-size: 13px;
+        }
+        .alert-actions .link {
+          display: none;
+        }
+        .a-grid,
+        .b-layout {
+          gap: 12px;
+        }
+        .a-side {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .b-strip {
+          grid-template-columns: 1fr 1fr;
+          margin-bottom: 12px;
+        }
+        .b-fig {
+          padding: 11px 13px;
+        }
+        .b-fig strong {
+          font-size: 20px;
+        }
+        .b-status {
+          padding: 10px 13px;
+        }
+        .b-status strong {
+          font-size: 13px;
+        }
+        .b-layout {
+          display: flex;
+          flex-direction: column;
+        }
+        .b-side {
+          width: 100%;
+          gap: 12px;
+        }
+        .tape-day {
+          grid-template-columns: 48px minmax(0, 1fr);
+          gap: 10px;
+          padding: 12px 0;
+        }
+        .tape-date strong {
+          font-size: 13px;
+        }
+        .op-dot {
+          width: 28px;
+          height: 28px;
+        }
+        .amt {
+          font-size: 13px;
+        }
+        .tape-gap {
+          font-size: 12px;
+        }
+        .c-grid {
+          gap: 12px;
+        }
+        .c-big {
+          font-size: 34px;
+        }
+        .c-status {
+          font-size: 16px;
+        }
+        .c-attention {
+          margin-top: 12px;
+        }
+        .more {
+          margin-top: 12px;
+        }
+        .more > summary {
+          padding: 12px 16px;
+          gap: 4px;
+        }
+        .more-vals {
+          flex-basis: 100%;
+          order: 3;
+        }
+        .more > summary svg {
+          order: 2;
+        }
+        .more-body {
+          padding: 14px 16px 16px;
+        }
+        .stat-grid {
+          gap: 8px;
+        }
+        .stat-card {
+          padding: 12px;
+        }
+        .stat-card strong {
+          font-size: 17px;
+        }
+        .proto-bar {
+          left: 8px;
+          right: 8px;
+          bottom: 64px;
+          transform: none;
+          max-width: none;
+          border-radius: 16px;
+          padding: 6px;
+          row-gap: 4px;
+          justify-content: center;
+        }
+        .proto-sep {
+          display: none;
+        }
+        .proto-toggle {
+          padding: 4px 10px;
+          font-size: 11.5px;
+          min-height: 32px;
+        }
+        .proto-btn {
+          min-height: 32px;
+          width: 32px;
+        }
+        .proto-label {
+          flex: 1;
+          justify-content: center;
+        }
+        .proto-hint {
+          display: none;
+        }
+      }
+      @media (max-width: 380px) {
+        .b-strip {
+          grid-template-columns: 1fr;
+        }
+        .b-fig {
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+        }
+        .b-fig:nth-child(2) {
+          border-bottom: 0;
+        }
+        .b-status {
+          grid-column: auto;
+          border-top: 1px solid var(--border);
+        }
+        .briefing {
+          padding: 14px;
+          gap: 12px;
+        }
+        .briefing-kicker {
+          font-size: 11px;
+          margin-bottom: 6px;
+        }
+        .briefing-title {
+          font-size: 22px;
+          line-height: 1.16;
+        }
+        .briefing-text {
+          font-size: 12.5px;
+          line-height: 1.4;
+          margin-top: 6px;
+        }
+        .briefing-actions {
+          margin-top: 10px;
+        }
+        .briefing-actions .btn {
+          padding: 6px 12px;
+        }
+        .briefing-ghost {
+          display: none;
+        }
+        .figures {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .figure {
+          padding: 8px 10px;
+        }
+        .figure dt {
+          font-size: 11px;
+        }
+        .figure dd {
+          font-size: 18px;
+        }
+        .figure small {
+          font-size: 10.5px;
+          line-height: 1.3;
+        }
+        .figure:last-child {
+          display: none;
+        }
+        .c-room {
+          font-size: 12.5px;
+        }
+        .proto-toggle {
+          padding: 4px 8px;
+          font-size: 11.5px;
+        }
+        .proto-tag {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <rect width="36" height="36" rx="11" fill="var(--brand)" />
+            <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+              <path d="M7 25V12L17 23 28 10V25" stroke="#90fadb" />
+              <path d="M7 25 17 12 27 24" stroke="white" />
+            </g>
+          </svg>
+          <span>MintyFlow</span>
+        </div>
+        <div class="top-right">
+          <span class="user-chip" title="Синтетический пользователь">demo@example.test</span>
+        </div>
+      </header>
+      <div class="app-body">
+        <aside class="sidebar" aria-label="Навигация">
+          <button type="button" class="side-add">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span class="label">Операция</span>
+          </button>
+          <nav class="side-nav" aria-label="Разделы">
+            <button type="button" class="nav-item is-active" aria-current="page">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" /></svg>
+              <span class="label">Сводный обзор</span>
+            </button>
+            <button type="button" class="nav-item">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4" /></svg>
+              <span class="label">Операции</span>
+            </button>
+            <button type="button" class="nav-item">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12M12 20V4M20 20V8" /></svg>
+              <span class="label">Аналитика</span>
+            </button>
+            <button type="button" class="nav-item">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18l6-7 4 4 8-10m-7 0h7v7" /></svg>
+              <span class="label">Прогноз</span>
+            </button>
+            <button type="button" class="nav-item">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3ZM3 10h18M7 15h4" /></svg>
+              <span class="label">Счета</span>
+            </button>
+          </nav>
+          <div class="side-sep"></div>
+          <div>
+            <p class="side-title">Портфели</p>
+            <div class="portfolio-list">
+              <button type="button" class="portfolio is-active">
+                <i style="background: var(--accent)"></i>
+                <span>Семья</span>
+                <small>Владелец</small>
+              </button>
+              <button type="button" class="portfolio">
+                <i style="background: var(--info)"></i>
+                <span>Отпуск</span>
+                <small>Владелец</small>
+              </button>
+            </div>
+          </div>
+          <div class="side-foot">
+            <button type="button" class="nav-item">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></svg>
+              <span class="label">Тема: Системная</span>
+            </button>
+            <button type="button" class="nav-item">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M15 4h5v16h-5" /></svg>
+              <span class="label">Выйти</span>
+            </button>
+          </div>
+        </aside>
+        <main class="main" id="view"></main>
+      </div>
+      <nav class="mobile-nav" aria-label="Мобильная навигация">
+        <button type="button" class="mnav-item is-active" aria-current="page">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3Z" /></svg>
+          Главная
+        </button>
+        <button type="button" class="mnav-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4" /></svg>
+          Операции
+        </button>
+        <button type="button" class="mnav-fab" aria-label="Добавить операцию">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <button type="button" class="mnav-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3ZM3 10h18M7 3v4M17 3v4M8 15h2" /></svg>
+          Календарь
+        </button>
+        <button type="button" class="mnav-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          Ещё
+        </button>
+      </nav>
+    </div>
+
+    <div class="proto-hint" id="protoHint">← → переключают варианты</div>
+    <div class="proto-bar" role="region" aria-label="Панель прототипа">
+      <span class="proto-tag">ПРОТОТИП</span>
+      <button type="button" class="proto-btn" id="prev" aria-label="Предыдущий вариант">←</button>
+      <span class="proto-label"><strong id="vkey">A</strong><span id="vname">Брифинг</span></span>
+      <button type="button" class="proto-btn" id="next" aria-label="Следующий вариант">→</button>
+      <span class="proto-sep" aria-hidden="true"></span>
+      <button type="button" class="proto-toggle" id="stateBtn">Сценарий: с разрывом</button>
+      <button type="button" class="proto-toggle" id="themeBtn">Тема: светлая</button>
+    </div>
+
+    <script>
+      const ICON_PATHS = {
+        alert: 'M12 3 2.8 19h18.4L12 3ZM12 9v4M12 16.5v.5',
+        clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2',
+        arrow: 'M5 12h14M13 6l6 6-6 6',
+        check: 'M20 6 9 17l-5-5',
+        plus: 'M12 5v14M5 12h14',
+        search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3',
+        sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 7a2 2 0 1 0 0 .01M9 17a2 2 0 1 0 0 .01',
+        info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v6M12 7.5v.5',
+        chevron: 'm6 9 6 6 6-6',
+        out: 'M7 17 17 7M8 7h9v9',
+        in: 'M17 7 7 17M16 17H7V8',
+        calendar: 'M3 5h18v16H3ZM3 10h18M7 3v4M17 3v4M8 15h2',
+      };
+      function icon(name, size = 18, cls = '') {
+        const d = ICON_PATHS[name] || '';
+        return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}" /></svg>`;
+      }
+
+      const DATA = {
+        gap: {
+          dateLong: '12 декабря 2026',
+          free: '150 000 ₽',
+          room: '0 ₽',
+          net: '−50 000 ₽',
+          savings: '0 ₽',
+          debt: '200 000 ₽',
+          limit: '100 000 ₽',
+          accounts: [
+            { name: 'Зарплатный', kind: 'Дебетовый счёт', amount: '150 000 ₽', color: '#059669' },
+            { name: 'Кредитная карта №2', kind: 'Кредитный счёт', amount: '−200 000 ₽', color: '#dc2626', negative: true },
+            { name: 'Кредитная карта №1', kind: 'Кредитный счёт', amount: '0 ₽', color: '#2563eb' },
+          ],
+          gap: {
+            dateShort: '13 дек',
+            dateLong: '13 декабря',
+            weekday: 'воскресенье',
+            amount: '50 000 ₽',
+            payment: 'Погашение кредитной карты №2',
+            paymentMeta: 'Перевод · Кредитная карта №2',
+            withdraw: 'Снятие с кредитной карты №2',
+            withdrawMeta: 'Перевод · Кредитная карта №2',
+            withdrawAmount: '100 000 ₽',
+            evening: '50 000 ₽',
+          },
+          overdue: [
+            { title: 'Просрочен платёж «Коммунальные платежи»', meta: '10 декабря · 12 560 ₽', kind: 'warning' },
+            { title: 'Просрочен платёж «Подписка на сервисы»', meta: '1 декабря · 1 990 ₽', kind: 'warning' },
+          ],
+          events: [
+            { dateShort: '13 дек', dateLong: '13 декабря', title: 'Погашение кредитной карты №2', meta: 'Перевод · Кредитная карта №2', amount: '−200 000 ₽', tone: 'out' },
+            { dateShort: '13 дек', dateLong: '13 декабря', title: 'Снятие с кредитной карты №2', meta: 'Перевод · Кредитная карта №2', amount: '+100 000 ₽', tone: 'in' },
+            { dateShort: '18 дек', dateLong: '18 декабря', title: 'Снятие с кредитной карты №1', meta: 'Перевод · Кредитная карта №1', amount: '+200 000 ₽', tone: 'in' },
+            { dateShort: '25 дек', dateLong: '25 декабря', title: 'Аренда квартиры', meta: 'Расход · Зарплатный', amount: '−45 000 ₽', tone: 'out' },
+            { dateShort: '28 дек', dateLong: '28 декабря', title: 'Продукты на неделю', meta: 'Расход · Зарплатный', amount: '−22 000 ₽', tone: 'out' },
+          ],
+          tape: [
+            { date: '12 дек', label: 'сегодня', today: true, quiet: true, balance: '150 000 ₽' },
+            {
+              date: '13 дек',
+              label: 'воскресенье',
+              critical: true,
+              ops: [
+                { title: 'Погашение кредитной карты №2', meta: 'Перевод · Кредитная карта №2', amount: '−200 000 ₽', tone: 'out' },
+                { gap: true },
+                { title: 'Снятие с кредитной карты №2', meta: 'Перевод · Кредитная карта №2', amount: '+100 000 ₽', tone: 'in' },
+              ],
+              balance: '50 000 ₽',
+            },
+            {
+              date: '18 дек',
+              label: 'пятница',
+              ops: [{ title: 'Снятие с кредитной карты №1', meta: 'Перевод · Кредитная карта №1', amount: '+200 000 ₽', tone: 'in' }],
+              balance: '250 000 ₽',
+            },
+            {
+              date: '25 дек',
+              label: 'пятница',
+              ops: [{ title: 'Аренда квартиры', meta: 'Расход · Зарплатный', amount: '−45 000 ₽', tone: 'out' }],
+              balance: '205 000 ₽',
+            },
+            {
+              date: '28 дек',
+              label: 'понедельник',
+              ops: [{ title: 'Продукты на неделю', meta: 'Расход · Зарплатный', amount: '−22 000 ₽', tone: 'out' }],
+              balance: '183 000 ₽',
+            },
+          ],
+          credit: 'Лимит 500 000 ₽ · долг 200 000 ₽ · доступно 300 000 ₽ · платёж 13 декабря — 200 000 ₽',
+          closingNote: 'Минимальный остаток до 31 декабря — 183 000 ₽',
+        },
+        calm: {
+          dateLong: '12 декабря 2026',
+          free: '300 000 ₽',
+          room: '294 999,50 ₽',
+          net: '40 000 ₽',
+          savings: '0 ₽',
+          debt: '260 000 ₽',
+          limit: '240 000 ₽',
+          accounts: [
+            { name: 'Зарплатный', kind: 'Дебетовый счёт', amount: '300 000 ₽', color: '#059669' },
+            { name: 'Накопительный', kind: 'Накопительный счёт', amount: '0 ₽', color: '#7c3aed' },
+            { name: 'Кредитная карта №1', kind: 'Кредитный счёт', amount: '−260 000 ₽', color: '#dc2626', negative: true },
+          ],
+          gap: null,
+          overdue: [],
+          events: [
+            { dateShort: '25 дек', dateLong: '25 декабря', title: 'Аренда квартиры', meta: 'Расход · Зарплатный', amount: '−45 000 ₽', tone: 'out' },
+            { dateShort: '28 дек', dateLong: '28 декабря', title: 'Продукты на неделю', meta: 'Расход · Зарплатный', amount: '−22 000 ₽', tone: 'out' },
+          ],
+          tape: [
+            { date: '12 дек', label: 'сегодня', today: true, quiet: true, balance: '300 000 ₽' },
+            {
+              date: '25 дек',
+              label: 'пятница',
+              ops: [{ title: 'Аренда квартиры', meta: 'Расход · Зарплатный', amount: '−45 000 ₽', tone: 'out' }],
+              balance: '255 000 ₽',
+            },
+            {
+              date: '28 дек',
+              label: 'понедельник',
+              ops: [{ title: 'Продукты на неделю', meta: 'Расход · Зарплатный', amount: '−22 000 ₽', tone: 'out' }],
+              balance: '233 000 ₽',
+            },
+          ],
+          credit: 'Лимит 500 000 ₽ · долг 260 000 ₽ · доступно 240 000 ₽ · ближайший срок — в ближайшие 30 дней платежей нет',
+          closingNote: 'Минимальный остаток до 31 декабря — 233 000 ₽',
+        },
+      };
+
+      function chartSvg(d) {
+        const y = (v) => 140 - ((v + 60000) / 360000) * 126;
+        const x = (day) => 8 + ((day - 1) / 30) * 624;
+        const hasGap = !!d.gap;
+        const solid = hasGap
+          ? `M${x(1)},${y(300000)} H${x(10)} L${x(10)},${y(150000)} H${x(12)}`
+          : `M${x(1)},${y(300000)} H${x(12)}`;
+        const plan = hasGap
+          ? `M${x(12)},${y(150000)} L${x(13)},${y(-50000)} L${x(13.35)},${y(50000)} H${x(18)} L${x(18)},${y(250000)} H${x(31)}`
+          : `M${x(12)},${y(300000)} L${x(24)},${y(300000)} L${x(25)},${y(255000)} L${x(27)},${y(255000)} L${x(28)},${y(233000)} H${x(31)}`;
+        const area = hasGap
+          ? `M${x(1)},${y(300000)} H${x(10)} L${x(10)},${y(150000)} H${x(12)} L${x(12)},${y(150000)} L${x(13)},${y(-50000)} L${x(13.35)},${y(50000)} H${x(18)} L${x(18)},${y(250000)} H${x(31)} V148 H${x(1)} Z`
+          : `M${x(1)},${y(300000)} H${x(24)} L${x(25)},${y(255000)} L${x(27)},${y(255000)} L${x(28)},${y(233000)} H${x(31)} V148 H${x(1)} Z`;
+        const label = hasGap
+          ? `<circle class="gap-dot" cx="${x(13)}" cy="${y(-50000)}" r="4.5" /><text class="gap-label" x="${x(13) + 9}" y="${y(-50000) + 4}">−50 000 ₽</text>`
+          : '';
+        return `<div class="chart-wrap">
+          <svg class="chart" viewBox="0 0 640 180" role="img" aria-label="${hasGap ? 'Остаток по дням: 13 декабря внутри дня минимум минус 50 тысяч рублей, к вечеру 50 тысяч рублей' : 'Остаток по дням до 31 декабря: минимальный остаток 233 тысячи рублей'}">
+            <path class="area" d="${area}" />
+            <line class="grid" x1="8" x2="632" y1="${y(300000)}" y2="${y(300000)}" />
+            <line class="grid" x1="8" x2="632" y1="${y(150000)}" y2="${y(150000)}" />
+            <line class="zero" x1="8" x2="632" y1="${y(0)}" y2="${y(0)}" />
+            <text x="8" y="${y(300000) - 4}">300 тыс.</text>
+            <text x="8" y="${y(0) + 13}">0</text>
+            <line class="today-line" x1="${x(12)}" x2="${x(12)}" y1="8" y2="146" />
+            <text x="${x(12)}" y="170" text-anchor="middle">сегодня</text>
+            <path class="actual" d="${solid}" />
+            <path class="plan" d="${plan}" />
+            ${label}
+            <text x="8" y="170">1 дек.</text>
+            <text x="320" y="170" text-anchor="middle">16 дек.</text>
+            <text x="632" y="170" text-anchor="end">31 дек.</text>
+          </svg>
+        </div>`;
+      }
+
+      function sparkSvg(d) {
+        const y = (v) => 118 - ((v + 60000) / 360000) * 100;
+        const x = (day) => 8 + ((day - 1) / 30) * 624;
+        const hasGap = !!d.gap;
+        const solid = hasGap ? `M${x(1)},${y(300000)} H${x(10)} L${x(10)},${y(150000)} H${x(12)}` : `M${x(1)},${y(300000)} H${x(12)}`;
+        const plan = hasGap
+          ? `M${x(12)},${y(150000)} L${x(13)},${y(-50000)} L${x(13.35)},${y(50000)} H${x(18)} L${x(18)},${y(250000)} H${x(31)}`
+          : `M${x(12)},${y(300000)} L${x(24)},${y(300000)} L${x(25)},${y(255000)} L${x(27)},${y(255000)} L${x(28)},${y(233000)} H${x(31)}`;
+        return `<svg class="chart" viewBox="0 0 640 144" role="img" aria-label="${hasGap ? 'Мини-график остатка: 13 декабря провал до минус 50 тысяч рублей, затем восстановление' : 'Мини-график остатка: минимальный остаток 233 тысячи рублей'}">
+          <line class="grid" x1="8" x2="632" y1="${y(300000)}" y2="${y(300000)}" />
+          <line class="zero" x1="8" x2="632" y1="${y(0)}" y2="${y(0)}" />
+          <line class="today-line" x1="${x(12)}" x2="${x(12)}" y1="8" y2="124" />
+          <path class="actual" d="${solid}" />
+          <path class="plan" d="${plan}" />
+          ${hasGap ? `<circle class="gap-dot" cx="${x(13)}" cy="${y(-50000)}" r="4" /><text class="gap-label" x="${x(13) + 9}" y="${y(-50000) + 4}">−50 000 ₽</text>` : ''}
+          <text x="8" y="140">1 дек.</text>
+          <text x="632" y="140" text-anchor="end">31 дек.</text>
+        </svg>`;
+      }
+
+      function accountRows(d) {
+        return d.accounts
+          .map(
+            (a) => `<div class="account-row">
+              <i style="background:${a.color}"></i>
+              <div><strong>${a.name}</strong><small>${a.kind}</small></div>
+              <strong class="${a.negative ? 'negative' : ''}">${a.amount}</strong>
+            </div>`,
+          )
+          .join('');
+      }
+
+      function eventRows(d, n) {
+        return d.events
+          .slice(0, n)
+          .map(
+            (e) => `<li class="event-row">
+              <div class="event-date"><strong>${e.dateShort}</strong></div>
+              <div class="event-copy"><strong>${e.title}</strong><small>${e.meta}</small></div>
+              <span class="event-amount ${e.tone}">${e.amount}</span>
+            </li>`,
+          )
+          .join('');
+      }
+
+      function alertRows(d, items) {
+        return items
+          .map(
+            (a) => `<div class="alert-row">
+              <span class="alert-ico ${a.kind === 'danger' ? 'is-danger' : ''}">${icon('alert', 16)}</span>
+              <div class="alert-copy"><strong>${a.title}</strong><small>${a.meta}</small></div>
+              <div class="alert-actions">
+                ${a.action ? `<button type="button" class="link">${a.action} ${icon('arrow', 14)}</button>` : ''}
+                <button type="button" class="icon-btn" aria-label="Отложить до завтра" title="Отложить до завтра">${icon('clock', 17)}</button>
+              </div>
+            </div>`,
+          )
+          .join('');
+      }
+
+      function attentionItems(d, includeGap = true) {
+        const items = [];
+        if (d.gap && includeGap) {
+          items.push({
+            title: `13 декабря не хватит ${d.gap.amount} — ${d.gap.payment}`,
+            meta: `Минимум внутри дня −${d.gap.amount} · к вечеру ${d.gap.evening} после снятия ${d.gap.withdrawAmount}`,
+            kind: 'danger',
+            action: 'Разобрать день',
+          });
+        }
+        for (const o of d.overdue) items.push({ ...o, kind: o.kind || 'warning' });
+        return items;
+      }
+
+      function moreBlock(d) {
+        return `<details class="more">
+          <summary>
+            <span>Ещё показатели</span>
+            <span class="more-vals">чистый капитал ${d.net} · накопления ${d.savings} · долг ${d.debt} · свободный лимит ${d.limit}</span>
+            ${icon('chevron', 18)}
+          </summary>
+          <div class="more-body">
+            <div class="stat-grid">
+              <div class="stat-card"><span>Чистый капитал</span><strong>${d.net}</strong></div>
+              <div class="stat-card"><span>Накопления</span><strong>${d.savings}</strong></div>
+              <div class="stat-card"><span>Задолженность</span><strong>${d.debt}</strong></div>
+              <div class="stat-card"><span>Свободный лимит</span><strong>${d.limit}</strong></div>
+            </div>
+            <div class="credit-line"><span>Кредитные карты</span> <span>${d.credit}</span></div>
+            <div class="hint-note" style="margin-top: 14px">
+              ${icon('calendar', 17)}
+              <div>
+                <strong>Подсказка</strong>
+                Загрузить производственный календарь России на 2027 год?
+                <div><button type="button" class="link">Открыть «Счета» ${icon('arrow', 14)}</button></div>
+              </div>
+            </div>
+          </div>
+        </details>`;
+      }
+
+      function pageHead(d, actions = true) {
+        return `<section class="page-head">
+          <div class="page-title">
+            <p class="eyebrow">Семья · на ${d.dateLong}</p>
+            <h1>Финансовый обзор</h1>
+          </div>
+          ${
+            actions
+              ? `<div class="head-actions">
+                  <button type="button" class="btn btn-ghost">${icon('search', 17)}<span>Поиск</span></button>
+                  <button type="button" class="btn btn-ghost">${icon('sliders', 17)}<span>Настроить</span></button>
+                  <button type="button" class="btn btn-primary">${icon('plus', 17)}<span>Операция</span></button>
+                </div>`
+              : ''
+          }
+        </section>`;
+      }
+
+      /* ---------------- A · Брифинг ---------------- */
+      function renderA(d) {
+        const hasGap = !!d.gap;
+        const alerts = attentionItems(d, false);
+        return `<div class="main-inner">
+          ${pageHead(d)}
+          <section class="briefing ${hasGap ? 'is-alert' : 'is-calm'}" aria-label="Главный вывод">
+            <div class="briefing-copy">
+              <p class="briefing-kicker">${hasGap ? `${icon('alert', 15)}<span>13 декабря · кассовый разрыв</span>` : `${icon('check', 16)}<span>До 31 декабря</span>`}</p>
+              <h2 class="briefing-title">${hasGap ? `Не хватит <span class="brief-num">${d.gap.amount}</span> на платёж 13 декабря` : 'До конца года всё сходится'}</h2>
+              <p class="briefing-text">${
+                hasGap
+                  ? 'После «Погашения кредитной карты №2» на счёте будет минус. К вечеру снова 50 000 ₽, если снять 100 000 ₽ с кредитной карты.'
+                  : 'После плановых платежей до конца декабря минимальный остаток — 233 000 ₽. Разрывов нет.'
+              }</p>
+              <div class="briefing-actions">
+                <button type="button" class="btn ${hasGap ? 'btn-primary' : 'btn-on-balance'}">${hasGap ? 'Разобрать 13 декабря' : 'Открыть прогноз'} ${icon('arrow', 16)}</button>
+                ${hasGap ? '<button type="button" class="btn briefing-ghost">Весь прогноз</button>' : ''}
+              </div>
+            </div>
+            <dl class="figures">
+              <div class="figure figure-main">
+                <dt>Свободные деньги</dt>
+                <dd>${d.free}</dd>
+                <small>сейчас, на 12 декабря</small>
+              </div>
+              <div class="figure">
+                <dt>Можно потратить</dt>
+                <dd>${d.room}</dd>
+                <small>до 31 декабря, сверх минимума</small>
+              </div>
+              <div class="figure">
+                <dt>Чистый капитал</dt>
+                <dd>${d.net}</dd>
+                <small>с учётом долгов</small>
+              </div>
+            </dl>
+          </section>
+
+          <section class="panel a-attention" aria-label="Требует внимания">
+            <header class="panel-head">
+              <h2>Требует внимания</h2>
+              ${alerts.length ? `<span class="count-badge">${alerts.length}</span>` : ''}
+            </header>
+            ${
+              alerts.length
+                ? `<div class="alert-rows">${alertRows(d, alerts)}</div>`
+                : `<p class="empty-note">${icon('check', 18)} Замечаний нет — все плановые операции проходят по остаткам.</p>`
+            }
+          </section>
+
+          <div class="a-grid">
+            <section class="panel a-flow" aria-label="Движение денег до 31 декабря">
+              <header class="panel-head">
+                <div>
+                  <h2>Движение денег до 31 декабря</h2>
+                  <p class="panel-sub">Остаток на счетах по дням</p>
+                </div>
+                <button type="button" class="horizon-chip">1 месяц ${icon('chevron', 15)}</button>
+              </header>
+              ${chartSvg(d)}
+              <div class="flow-fact ${hasGap ? 'is-danger' : ''}">
+                ${hasGap ? icon('alert', 16) : icon('check', 16)}
+                <span>${
+                  hasGap
+                    ? '<strong>13 декабря</strong> — минимум внутри дня <strong>−50 000 ₽</strong>, к вечеру <strong>50 000 ₽</strong>'
+                    : 'Минимальный остаток до 31 декабря — <strong>233 000 ₽</strong>'
+                }</span>
+              </div>
+              <h3 class="subhead">Ближайшие события</h3>
+              <ul class="event-rows">${eventRows(d, 3)}</ul>
+              <button type="button" class="link">Весь прогноз ${icon('arrow', 15)}</button>
+            </section>
+
+            <aside class="a-side">
+              <section class="panel" aria-label="Счета">
+                <header class="panel-head">
+                  <h2>Счета</h2>
+                  <span class="panel-sub">на 12 декабря</span>
+                </header>
+                <div class="account-rows">${accountRows(d)}</div>
+                <button type="button" class="link" style="margin-top: 10px">Все счета ${icon('arrow', 15)}</button>
+              </section>
+              <div class="hint-note">
+                ${icon('calendar', 17)}
+                <div><strong>Подсказка</strong> Загрузить производственный календарь России на 2027 год?</div>
+              </div>
+            </aside>
+          </div>
+
+          ${moreBlock(d)}
+        </div>`;
+      }
+
+      /* ---------------- B · Лента денег ---------------- */
+      function renderB(d) {
+        const hasGap = !!d.gap;
+        const overdue = d.overdue || [];
+        return `<div class="main-inner">
+          <section class="page-head">
+            <div class="page-title">
+              <p class="eyebrow">Семья · 12 декабря 2026</p>
+              <h1>Финансовый обзор</h1>
+            </div>
+            <div class="head-actions">
+              <button type="button" class="btn btn-ghost">${icon('search', 17)}<span>Поиск</span></button>
+              <button type="button" class="btn btn-ghost">${icon('sliders', 17)}<span>Настроить</span></button>
+              <button type="button" class="btn btn-primary">${icon('plus', 17)}<span>Операция</span></button>
+            </div>
+          </section>
+
+          <section class="b-strip" aria-label="Сводка">
+            <div class="b-fig">
+              <span>Свободные деньги</span>
+              <strong>${d.free}</strong>
+              <small>сейчас, на 12 декабря</small>
+            </div>
+            <div class="b-fig">
+              <span>Можно потратить</span>
+              <strong>${d.room}</strong>
+              <small>до 31 декабря, сверх минимума</small>
+            </div>
+            <button type="button" class="b-status ${hasGap ? '' : 'is-ok'}">
+              ${hasGap ? icon('alert', 20) : icon('check', 20)}
+              <span>
+                <strong>${hasGap ? `13 декабря не хватит ${d.gap.amount}` : 'До 31 декабря разрывов нет'}</strong>
+                <small>${hasGap ? 'Погашение кредитной карты №2 · к вечеру 50 000 ₽' : 'Минимальный остаток 233 000 ₽'}</small>
+              </span>
+              ${icon('chevron', 17)}
+            </button>
+          </section>
+
+          <div class="b-layout">
+            <section class="panel tape" aria-label="Лента движения денег">
+              <header class="tape-head">
+                <div>
+                  <h2>Движение денег</h2>
+                  <p class="panel-sub">12 декабря — 31 декабря</p>
+                </div>
+                <button type="button" class="horizon-chip">1 месяц ${icon('chevron', 15)}</button>
+              </header>
+              ${
+                overdue.length
+                  ? `<div class="tape-overdue">${icon('alert', 17)}<span><strong>Просрочены 2 платежа:</strong> «Коммунальные платежи» 12 560 ₽ · «Подписка на сервисы» 1 990 ₽</span><button type="button" class="link">Открыть ${icon('arrow', 14)}</button></div>`
+                  : ''
+              }
+              <ol class="tape-list">
+                ${d.tape
+                  .map(
+                    (day) => `<li class="tape-day ${day.today ? 'is-today' : ''} ${day.critical ? 'is-critical' : ''}">
+                      <div class="tape-date"><strong>${day.date}</strong><span>${day.label}</span></div>
+                      <div class="tape-content">
+                        ${
+                          day.quiet
+                            ? `<div class="tape-quiet">Операций нет · остаток <strong>${day.balance}</strong></div>`
+                            : `${day.ops
+                                .map((op) =>
+                                  op.gap
+                                    ? `<div class="tape-gap">${icon('alert', 16)}<span>В этот момент не хватает <strong>${d.gap.amount}</strong></span><button type="button" class="link">Разобрать день ${icon('arrow', 14)}</button></div>`
+                                    : `<div class="tape-op">
+                                        <span class="op-dot ${op.tone}">${icon(op.tone === 'out' ? 'out' : 'in', 16)}</span>
+                                        <div class="op-copy"><strong>${op.title}</strong><small>${op.meta}</small></div>
+                                        <span class="amt ${op.tone}">${op.amount}</span>
+                                      </div>`,
+                                )
+                                .join('')}
+                              <div class="tape-total"><span>К вечеру на счетах</span><strong>${day.balance}</strong></div>`
+                        }
+                      </div>
+                    </li>`,
+                  )
+                  .join('')}
+              </ol>
+              <div class="tape-end">${icon('check', 16)} ${hasGap ? 'Дальше до 30 ноября 2027 года разрывов нет' : 'До 30 ноября 2027 года разрывов нет'}</div>
+            </section>
+
+            <aside class="b-side">
+              <section class="panel" aria-label="Счета">
+                <header class="panel-head">
+                  <h2>Счета</h2>
+                  <button type="button" class="link">Все ${icon('arrow', 14)}</button>
+                </header>
+                <div class="account-rows">${accountRows(d)}</div>
+              </section>
+              <section class="panel" aria-label="Ещё показатели">
+                <header class="panel-head"><h2>Ещё показатели</h2></header>
+                <dl class="mini-metrics">
+                  <div><dt>Чистый капитал</dt><dd>${d.net}</dd></div>
+                  <div><dt>Накопления</dt><dd>${d.savings}</dd></div>
+                  <div><dt>Задолженность</dt><dd>${d.debt}</dd></div>
+                  <div><dt>Свободный лимит</dt><dd>${d.limit}</dd></div>
+                </dl>
+                <div style="margin-top: 12px"><button type="button" class="link">Кредитные карты ${icon('arrow', 14)}</button></div>
+              </section>
+              <div class="hint-note">
+                ${icon('calendar', 17)}
+                <div><strong>Подсказка</strong> Загрузить производственный календарь России на 2027 год?</div>
+              </div>
+            </aside>
+          </div>
+        </div>`;
+      }
+
+      /* ---------------- C · Два вопроса ---------------- */
+      function renderC(d) {
+        const hasGap = !!d.gap;
+        const alerts = attentionItems(d, false);
+        return `<div class="main-inner">
+          ${pageHead(d)}
+          <div class="c-grid">
+            <section class="panel c-now" aria-label="Сейчас">
+              <header class="c-head">
+                <h2>Сейчас</h2>
+                <span class="chip">на 12 декабря</span>
+              </header>
+              <p class="c-label">Свободные деньги</p>
+              <p class="c-big">${d.free}</p>
+              <div class="c-room">
+                <span>Можно потратить до 31 декабря</span>
+                <strong>${d.room}</strong>
+                <button type="button" class="info-btn" aria-label="Чем отличаются свободные деньги от «Можно потратить»" title="Свободные — остаток на свободных счетах сейчас. Можно потратить — после плановых операций и сверх неснижаемого остатка.">${icon('info', 15)}</button>
+              </div>
+              <p class="c-explain">Свободные деньги — остаток на счетах сейчас. «Можно потратить» — что останется после плановых платежей и сверх неснижаемого остатка.</p>
+              <details class="c-accounts">
+                <summary><span>Счета</span><span>3 счёта · ${d.free}</span></summary>
+                <div class="account-rows" style="margin-top: 6px">${accountRows(d)}</div>
+              </details>
+            </section>
+
+            <section class="panel c-ahead ${hasGap ? 'is-alert' : 'is-ok'}" aria-label="Впереди">
+              <header class="c-head">
+                <h2>Впереди</h2>
+                <span class="chip">до 31 декабря</span>
+              </header>
+              ${
+                hasGap
+                  ? `<p class="c-status">${icon('alert', 20)}<span>13 декабря не хватит <strong>50 000 ₽</strong></span></p>
+                     <p class="c-explain">Минимум внутри дня −50 000 ₽. К вечеру 50 000 ₽ — после снятия 100 000 ₽ с кредитной карты.</p>`
+                  : `<p class="c-status is-ok">${icon('check', 20)}<span>До конца месяца всё сходится</span></p>
+                     <p class="c-explain">Минимальный остаток 233 000 ₽ — разрывов нет.</p>`
+              }
+              ${sparkSvg(d)}
+              <ul class="c-events">
+                ${d.events
+                  .slice(0, 3)
+                  .map(
+                    (e) => `<li class="c-event">
+                      <time>${e.dateShort}</time>
+                      <span>${e.title}<em>${e.meta}</em></span>
+                      <b class="${e.tone}">${e.amount}</b>
+                    </li>`,
+                  )
+                  .join('')}
+              </ul>
+              <div class="c-actions">
+                <button type="button" class="btn btn-secondary">${hasGap ? 'Открыть 13 декабря' : 'Открыть прогноз'} ${icon('arrow', 16)}</button>
+                <button type="button" class="link">Весь прогноз</button>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel c-attention" aria-label="Требует внимания">
+            <header class="panel-head">
+              <h2>Требует внимания</h2>
+              ${alerts.length ? `<span class="count-badge">${alerts.length}</span>` : ''}
+            </header>
+            ${
+              alerts.length
+                ? `<div class="alert-rows">${alertRows(d, alerts)}</div>`
+                : `<p class="empty-note">${icon('check', 18)} Замечаний нет — все плановые операции проходят по остаткам.</p>`
+            }
+          </section>
+
+          ${moreBlock(d)}
+        </div>`;
+      }
+
+      const VARIANTS = {
+        A: { name: 'Брифинг', render: renderA },
+        B: { name: 'Лента денег', render: renderB },
+        C: { name: 'Два вопроса', render: renderC },
+      };
+      const ORDER = ['A', 'B', 'C'];
+
+      function readParams() {
+        const search = new URLSearchParams(location.search);
+        const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+        const get = (key) => search.get(key) ?? hash.get(key);
+        return { get };
+      }
+      const initial = readParams();
+      let variant = (initial.get('variant') || 'A').toUpperCase();
+      if (!ORDER.includes(variant)) variant = 'A';
+      let state = initial.get('state') === 'calm' ? 'calm' : 'gap';
+      let theme = initial.get('theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+
+      const view = document.getElementById('view');
+      const vkey = document.getElementById('vkey');
+      const vname = document.getElementById('vname');
+      const stateBtn = document.getElementById('stateBtn');
+      const themeBtn = document.getElementById('themeBtn');
+
+      function syncUrl() {
+        const qs = `variant=${variant}&state=${state}&theme=${theme}`;
+        try {
+          history.replaceState(null, '', `${location.pathname}?${qs}`);
+        } catch (error) {
+          try {
+            location.hash = qs;
+          } catch (ignored) {
+            /* file:// в некоторых браузерах не даёт менять адрес — переключение всё равно работает. */
+          }
+        }
+      }
+      function render() {
+        document.documentElement.dataset.theme = theme;
+        document.title = `Прототип главной MintyFlow — ${variant} · ${VARIANTS[variant].name}`;
+        view.innerHTML = VARIANTS[variant].render(DATA[state]);
+        vkey.textContent = variant;
+        vname.textContent = VARIANTS[variant].name;
+        stateBtn.textContent = state === 'gap' ? 'Сценарий: с разрывом' : 'Сценарий: спокойный';
+        themeBtn.textContent = theme === 'dark' ? 'Тема: тёмная' : 'Тема: светлая';
+        syncUrl();
+        hideHint();
+      }
+      function step(delta) {
+        const index = (ORDER.indexOf(variant) + delta + ORDER.length) % ORDER.length;
+        variant = ORDER[index];
+        render();
+      }
+      document.getElementById('prev').addEventListener('click', () => step(-1));
+      document.getElementById('next').addEventListener('click', () => step(1));
+      stateBtn.addEventListener('click', () => {
+        state = state === 'gap' ? 'calm' : 'gap';
+        render();
+      });
+      themeBtn.addEventListener('click', () => {
+        theme = theme === 'dark' ? 'light' : 'dark';
+        render();
+      });
+      window.addEventListener('keydown', (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const target = event.target;
+        if (target && target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          step(-1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          step(1);
+        }
+      });
+      const hint = document.getElementById('protoHint');
+      let hintTimer = 0;
+      function hideHint() {
+        if (!hint || hint.style.opacity === '0') return;
+        clearTimeout(hintTimer);
+        hintTimer = setTimeout(() => {
+          hint.style.opacity = '0';
+        }, 2600);
+      }
+      hintTimer = setTimeout(hideHint, 2600);
+      render();
+    </script>
+  </body>
+</html>

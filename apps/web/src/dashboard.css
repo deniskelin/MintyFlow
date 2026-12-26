@@ -230,11 +230,11 @@
   font-weight: 600;
 }
 .home-briefing.is-calm .home-briefing-primary {
-  background: rgba(255, 255, 255, 0.96);
-  color: #075947;
+  background: var(--on-balance);
+  color: var(--balance-ink);
 }
 .home-briefing.is-calm .home-briefing-primary:hover {
-  background: #ffffff;
+  background: color-mix(in srgb, var(--on-balance) 92%, var(--action));
 }
 .home .home-briefing-ghost {
   width: auto;

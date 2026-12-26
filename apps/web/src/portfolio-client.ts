@@ -29,6 +29,8 @@ import {
   idResponse,
   importConfirmResponseSchema,
   importPreviewResponseSchema,
+  type ImportConfirmResponse,
+  type ImportPreviewResponse,
   invitationResponse,
   movePreviewSchema,
   occurrenceListSchema,
@@ -113,6 +115,7 @@ export class PortfolioClientError extends Error {
     readonly kind: PortfolioErrorKind,
     message: string,
     readonly negativeOutcome?: NegativeOutcome,
+    readonly conflictRows?: number[],
   ) {
     super(message);
     this.name = 'PortfolioClientError';
@@ -245,7 +248,12 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
     }
     if (response.status === 409) {
       const conflict = conflicts[options.conflict ?? 'duplicate'];
-      throw new PortfolioClientError(conflict.kind, conflict.message);
+      const payload: unknown = await response.json().catch(() => undefined);
+      const rows =
+        payload && typeof payload === 'object' && Array.isArray((payload as { rows?: unknown }).rows)
+          ? (payload as { rows: unknown[] }).rows.filter((value): value is number => typeof value === 'number')
+          : undefined;
+      throw new PortfolioClientError(conflict.kind, conflict.message, undefined, rows?.length ? rows : undefined);
     }
     if (response.status === 410) {
       throw new PortfolioClientError('expired-invite', ru.expiredInvite);
@@ -761,7 +769,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       }),
 
     importPreview: (portfolioId: string, input: object) =>
-      request<{ token: string; duplicates: number[] }>({
+      request<ImportPreviewResponse>({
         capability: 'importPreview',
         offline: onlineOnly,
         path: routeAddress('portfolios.operations.import', {
@@ -776,7 +784,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
       }),
 
     importConfirm: (portfolioId: string, input: object) =>
-      request<{ created: number }>({
+      request<ImportConfirmResponse>({
         capability: 'importConfirm',
         offline: onlineOnly,
         path: routeAddress('portfolios.operations.import', {

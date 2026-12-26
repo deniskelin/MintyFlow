@@ -32,7 +32,8 @@ function quietCompose(...args) {
 }
 
 try {
-  if (await build(prefix, ['api', 'web', 'migrate', 'browser'], env)) throw new Error('Сборка E2E не удалась.');
+  if (await build(prefix, ['setup', 'api', 'web', 'migrate', 'browser'], env))
+    throw new Error('Сборка E2E не удалась.');
   quietCompose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
   compose('run', '--rm', '--no-deps', '-T', 'browser', '--reporter=list', ...process.argv.slice(2));
 } catch (error) {

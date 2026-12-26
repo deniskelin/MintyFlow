@@ -40,7 +40,11 @@ export async function request<T>(
 ): Promise<T | undefined> {
   const response = await fetch('/api/auth/' + path, {
     method: data ? 'POST' : 'GET',
-    ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+    headers: {
+      ...(data ? { 'Content-Type': 'application/json' } : {}),
+      ...(path === 'preferences' ? { 'X-Minty-Palette': '1' } : {}),
+    },
+    ...(data ? { body: JSON.stringify(data) } : {}),
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {

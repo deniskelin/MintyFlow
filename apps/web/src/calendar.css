@@ -1,12 +1,3 @@
-:root {
-  --gap-text: #a12234;
-  --warning-text: #9a3f06;
-}
-:root[data-theme='dark'] {
-  --gap-text: #ffaba6;
-  --warning-text: #fbbf24;
-}
-
 .cal-icon {
   flex: none;
   display: block;

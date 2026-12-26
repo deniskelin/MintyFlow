@@ -169,9 +169,12 @@ export const cardTemplateSchema = creditPolicySchema
       .optional(),
   });
 export type CardTemplate = z.infer<typeof cardTemplateSchema>;
+export const paletteIdSchema = z.enum(['standard', 'ocean', 'iris', 'terracotta', 'lagoon', 'berry', 'graphite']);
+export type PaletteId = z.infer<typeof paletteIdSchema>;
 export const preferencesSchema = z.strictObject({
   cardTemplates: z.array(cardTemplateSchema).max(64).optional(),
   cardLimits: z.boolean().optional(),
+  paletteId: paletteIdSchema.optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),
   density: z.enum(['normal', 'compact', 'roomy']).optional(),
   start: z.enum(['overview', 'analytics', 'operations', 'forecast', 'accounts']).optional(),
@@ -190,8 +193,11 @@ export const preferencesInputSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
   preferences: preferencesSchema,
 });
+export const storedPreferencesSchema = preferencesSchema.extend({
+  paletteId: paletteIdSchema.catch('standard').optional(),
+});
 export const preferencesResponseSchema = preferencesInputSchema.extend({
-  preferences: preferencesSchema.nullable(),
+  preferences: storedPreferencesSchema.nullable(),
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 export type PreferencesInput = z.infer<typeof preferencesInputSchema>;

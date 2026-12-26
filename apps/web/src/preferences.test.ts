@@ -100,3 +100,20 @@ test('device settings and invalid widget names cannot be synchronized', () => {
     expect(preferencesSchema.safeParse({ [key]: true }).success).toBe(false);
   expect(preferencesSchema.safeParse({ hidden: ['unknown'] }).success).toBe(false);
 });
+
+test('unknown cached palettes keep the mode and explicit reset syncs to other devices', async () => {
+  const cache = storage();
+  cache.setItem('minty-preferences-2-alice', JSON.stringify({ theme: 'dark', paletteId: 'removed' }));
+  const first = accountPreferences('alice', cache, {});
+  expect(first.get()).toEqual({ theme: 'dark', paletteId: 'standard' });
+  const api = account();
+  first.patch({ paletteId: 'iris', theme: 'system' });
+  await first.sync(api);
+  const second = accountPreferences('alice', storage(), {});
+  await second.sync(api);
+  expect(second.get()).toEqual({ paletteId: 'iris', theme: 'system' });
+  second.patch({ paletteId: 'standard' });
+  await second.sync(api);
+  await first.sync(api);
+  expect(first.get().paletteId).toBe('standard');
+});

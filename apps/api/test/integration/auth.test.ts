@@ -106,6 +106,20 @@ test('preferences are scoped to the current account and protected against stale 
   expect((await post('preferences', update, cookie)).status).toBe(200);
   expect((await post('preferences', { ...update, preferences: {} }, cookie)).status).toBe(409);
   expect(await json(await get(), preferencesResponseSchema)).toEqual({ ...update, revision: 1 });
+  const readPalette = async () =>
+    json(
+      await fetch(origin + '/api/auth/preferences', { headers: { cookie, 'X-Minty-Palette': '1' } }),
+      preferencesResponseSchema,
+    );
+  expect(
+    (await post('preferences', { ...update, revision: 1, preferences: { paletteId: 'unknown' } }, cookie)).status,
+  ).toBe(400);
+  expect(
+    (await post('preferences', { ...update, revision: 1, preferences: { paletteId: 'iris' } }, cookie)).status,
+  ).toBe(200);
+  expect((await json(await get(), preferencesResponseSchema)).preferences).toEqual({});
+  expect((await post('preferences', { ...update, revision: 2 }, cookie)).status).toBe(200);
+  expect((await readPalette()).preferences).toEqual({ ...update.preferences, paletteId: 'iris' });
 });
 
 portfolioTests(() => sessionCookie(responses.find((r) => r.ok)!));

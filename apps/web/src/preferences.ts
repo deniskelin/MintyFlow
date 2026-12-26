@@ -1,5 +1,5 @@
 import {
-  preferencesSchema,
+  storedPreferencesSchema,
   type Preferences,
   type PreferencesResponse,
   type PreferencesInput,
@@ -10,7 +10,7 @@ export type PreferenceStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 function load(storage: PreferenceStore, key: string): Preferences {
   try {
-    return preferencesSchema.parse(JSON.parse(storage.getItem(key) ?? '{}'));
+    return storedPreferencesSchema.parse(JSON.parse(storage.getItem(key) ?? '{}'));
   } catch {
     return {};
   }

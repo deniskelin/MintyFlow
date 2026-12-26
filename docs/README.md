@@ -22,7 +22,7 @@
 ## Разработка
 
 - [Сборка, проверки и выпуск версий](guides/development.md)
-- [Архитектура](architecture/architecture.md), [типобезопасность](architecture/type-safety.md) и [архитектурные решения](adr/)
+- [Архитектура](architecture/architecture.md), [типобезопасность](architecture/type-safety.md) и [архитектурные решения](adr/README.md)
 - [Инструкции агентам](../AGENTS.md) и [справочные материалы](agents/)
 - [Приёмка](acceptance/README.md), [дизайн](design/) и [план переработки журнала действий](features/audit-journal-plan.md)
 

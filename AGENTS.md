@@ -1,59 +1,36 @@
-## Agent skills
+# MintyFlow — инструкции для агентов
 
-### Отдельные рабочие копии
+## Начало работы
 
-Каждая отдельная фича или задача выполняется в собственной git worktree с отдельной веткой `<харнесс>/<название-задачи>`, созданной от актуального `main`. Префикс соответствует харнессу или агенту, который ведёт работу: например, `opencode/`, `codex/` или `claude/`. Если харнесс не определён, используйте `feature/`. Существующие ветки `codex/*` сохраняют своё имя. Несколько агентов могут работать параллельно, не затрагивая основную рабочую копию и worktree друг друга. Не вносите изменения в чужую worktree и не переключайте ветки в основной копии репозитория.
+1. Из корня проверьте `git rev-parse --show-toplevel`, `git status -sb` и `git worktree list`. Для анализа и ревью без правок используйте текущую копию без переключения веток.
+2. Перед изменениями выполните `git fetch origin main`. Продолжайте в своей отдельной worktree этой задачи, включая выданную Orca. Сохраните имя уже назначенной ветки. Для новой задачи из основной, чужой или неясной копии создайте отдельную через `mise run worktree -- <харнесс>/<задача>` от свежего `origin/main`. Префикс новой ветки — `codex/`, `opencode/`, `claude/` или `feature/` при неизвестном харнессе. Сохраняйте чужие изменения и ветку основной копии.
+3. Проверьте `git log --oneline HEAD..origin/main`. Отставшую чистую ветку со своими коммитами обновите через `git rebase origin/main` и повторите lint и typecheck. [Windows и worktree](docs/agents/diagnostics.md#windows-git-и-worktree).
 
-Перед началом работы обновите базу: `git fetch origin main`. Удобный способ создать worktree от свежего `origin/main` — `mise run worktree -- opencode/<задача>` (скрипт делает fetch и создаёт `.worktrees/<задача>` с веткой `<харнесс>/<задача>`). Вручную: `git worktree add .worktrees/<задача> -b opencode/<задача> origin/main`. Не используйте произвольные имена веток без префикса харнесса. Если ваша ветка уже отстала от `origin/main`, перенесите изменения через `git rebase origin/main` и повторно запустите `pnpm lint` и `pnpm typecheck`.
+## Данные и полномочия
 
-Запускайте сессию агента из корня репозитория или worktree, чтобы `AGENTS.md` и `docs/agents/*` читались автоматически; проверьте `git rev-parse --show-toplevel`. Размещайте worktree в `.worktrees/<название-задачи>` (каталог игнорируется Git) или вне репозитория, например в соседнем каталоге. Слияние выполняйте через `mise run merge-pr -- <PR>` из основной копии или другой worktree, затем удалите временную worktree и ветку по его выводу (`mise run worktree-cleanup -- <PR> --apply` для managed-копий, для остальных — `git worktree remove` и `git update-ref -d` по проверенному SHA; подробности — [docs/ops/p0-worktrees.md](docs/ops/p0-worktrees.md#безопасный-merge-любого-pr)). Особенности Windows Git и разбор сбоев — в [диагностике](docs/agents/diagnostics.md#windows-git-и-worktree).
+Выполняйте порученный этап. Для публикации PR, слияния, выпуска, изменений production и удаления пользовательских данных нужно соответствующее поручение. Скрывайте секреты, содержимое `.env` и cookie в выводе, логах и сообщениях. Проверяйте Compose через `docker compose config --quiet`. Разделяйте локальные и боевые данные.
 
-### Pull Request
+## Что прочитать до работы
 
-Заголовок PR обязан соответствовать Conventional Commits, например `feat(web): добавить иконки`. Тип выбирайте по [правилам выпуска](docs/guides/development.md#выпуск-версии). До слияния дождитесь успеха всех обязательных проверок текущего HEAD. При ошибке исправьте причину. Не обходите защиту через административное слияние.
+Откройте документы по всем применимым строкам. Начните с `rg --files`, `rg -n` и нужного раздела. После правок смотрите `git diff`.
 
-### Оркестрация в Orca
+| Задача | Документы и обязательные действия |
+| --- | --- |
+| GitHub Issue или спецификация | [Трекер](docs/agents/issue-tracker.md) — проверьте комментарии, связанные PR, коммиты и выполненные критерии. Для triage — [метки](docs/agents/triage-labels.md), для планирования — [дорожная карта](docs/roadmap.md). |
+| Бизнес-логика и архитектура | [Правила домена](docs/agents/domain.md), [словарь](GLOSSARY.md), [релевантные ADR](docs/adr/README.md), [архитектура](docs/architecture/architecture.md). Сообщите о конфликте с ADR. |
+| `packages/core` | [Финансовая модель](docs/guides/development.md#финансовая-модель) — обязателен TDD. Сначала подтвердите ожидаемое падение теста. Покрытие строк, ветвей и функций от 95%. |
+| Запись и пересчёт портфеля | [Правила записи](docs/architecture/portfolio-write.md) |
+| API и контракты | [Типизация](docs/architecture/type-safety.md) и [архитектура](docs/architecture/architecture.md) |
+| Web, UX и доступность | [Интерфейс](docs/features/interface.md#тексты-и-словари) — строки в словари. Для визуальных изменений — [замеры и сценарии](docs/guides/development.md#ux-аудит-и-замеры-интерфейса). |
+| Разработка и установка | [Соглашения](docs/guides/development.md#от-требования-до-релиза), [локальная сборка](docs/guides/deployment.md#локальная-сборка) |
+| Сбой | [Диагностика](docs/agents/diagnostics.md). При сбое загрузки повторите через [HTTP-прокси](docs/agents/diagnostics.md#сеть-прокси-и-docker). |
+| Production или выпуск | До команд изучите [production](docs/production.md) и [правила выпуска](docs/guides/development.md#выпуск-версии). |
+| Параллельная работа в Orca | При `ORCA_CLI_COMMAND`, `ORCA_TERMINAL_HANDLE` или явном запросе Orca до запуска прочитайте [оркестрацию](docs/agents/orchestration.md). Дочерние воркеры — только через Orca orchestration. |
+| Инструкции и скиллы | [Зависимости и замены](docs/agents/skills.md), `writing-for-agents` и [контрольные сценарии](docs/agents/scenarios.md) |
 
-Если сессия запущена под управлением Orca (`ORCA_CLI_COMMAND` / `ORCA_TERMINAL_HANDLE`) и нужны параллельные дочерние агенты, запускайте их через **Orca orchestration** (`orca orchestration worker-start --environment local ...`), а не через встроенный `subagent` харнесса. Встроенные сабагенты не видны Orca как дочерние воркеры: у них нет статуса, `dispatch_id` и `worker_done`. Перед первым `worker-start` прочитайте [docs/agents/orchestration.md](docs/agents/orchestration.md): там префикс ветки `opencode/*`, рецепт с `worktree create --branch` и `worker-start --worktree branch:...`, планирование волны для пересекающихся задач и очистка воркеров после squash-merge.
+## Проверки и завершение
 
-### Навигация
-
-- Архитектурные швы и доменные решения: [docs/architecture/architecture.md](docs/architecture/architecture.md), [docs/architecture/portfolio-write.md](docs/architecture/portfolio-write.md), [docs/adr/](docs/adr/), [GLOSSARY.md](GLOSSARY.md).
-- Разработка, соглашения, локальные команды и TDD: [docs/guides/development.md](docs/guides/development.md).
-- Тестирование: `mise run lint`, `mise run test`, `pnpm e2e`, `mise run test-backup`; без Docker доступны `pnpm check:fast` / `mise run check-local`, `mise run api-test-local` и `mise run e2e-local` (нужен PostgreSQL 17 в PATH или `PG_BIN`; без него браузерные сценарии — `mise run e2e -- <аргументы>` через Docker). Назначение проверок и команды — в разделе [«Проверки Pull Request»](docs/guides/development.md#проверки-pull-request).
-- UX-аудит и замеры интерфейса (размеры целей и шрифтов, контраст, переполнение, axe): `docs/ux-audit/measure.mjs`, `docs/ux-audit/legacy-css-inventory.md`, сценарии `e2e/ux-scale.spec.mjs`, `e2e/accessibility.spec.mjs`, `e2e/ux-matrix-audit.spec.mjs`; запуск — `mise run e2e -- e2e/<spec>.mjs`; методика и остаточные исключения — [отчёт](docs/ux-audit/2026-12-22/ux-improvement-report-2026-12-22-v2.md), раздел [«UX-аудит и замеры интерфейса»](docs/guides/development.md#ux-аудит-и-замеры-интерфейса).
-- Выпуск версии: [docs/guides/development.md#выпуск-версии](docs/guides/development.md#выпуск-версии) и [docs/production.md#политика-выпуска](docs/production.md#политика-выпуска); статус и проверка после деплоя — `mise run release-status` и `mise run production-status`.
-- Две среды: локальная установка и разработка — [docs/guides/deployment.md](docs/guides/deployment.md#локальная-сборка) и [README.md](README.md); продакшен — [docs/production.md](docs/production.md).
-- Диагностика и типичные сбои: [docs/agents/diagnostics.md](docs/agents/diagnostics.md).
-- Дорожная карта: [docs/roadmap.md](docs/roadmap.md).
-
-### Экономия контекста
-
-- Начинайте поиск с `rg --files`, `rg -n` или заголовков документа. В больших файлах сначала читайте нужный раздел или 80–150 строк вокруг совпадения. Расширяйте контекст, если для решения нужно видеть больше.
-- Для уже прочитанных файлов проверяйте изменения через `git diff`. Не перечитывайте неизменённые части без необходимости.
-- Для быстрой проверки используйте `pnpm check:fast --quiet`. При ошибке откройте нужный фрагмент лога. Успешный запуск уже включает lint и typecheck. Повторяйте их после изменений, ребейза или по явному требованию.
-- Для больших задач сохраняйте решения и оставшиеся шаги в спецификации или задаче. При передаче работы указывайте пути, изменения и результаты проверок вместо полной истории сессии.
-- Для анализа расхода используйте `mise run token-report` ([параметры](docs/guides/development.md#локальный-отчёт-по-токенам)).
-
-### Сеть и прокси
-
-Если не удаётся что-то обновить или подгрузить (пакеты npm/pnpm, образы Docker, движки Prisma, зависимости Playwright и другие загрузки), повторите попытку через HTTP-прокси `18.11.11.2:7890`. В shell задайте `HTTP_PROXY=http://18.11.11.2:7890` и `HTTPS_PROXY=http://18.11.11.2:7890` (при необходимости `ALL_PROXY`), а для Docker используйте прокси в настройках Docker Desktop/daemon, `~/.docker/config.json` (`proxies.default`) или параметры сборки. При `ECONNRESET` на `registry.npmjs.org` во время `docker compose build` проверьте прокси командой `mise run doctor`; подробности — в [диагностике](docs/agents/diagnostics.md#сеть-прокси-и-docker). Прокси не отменяет проверки безопасности и не используется для обхода доступа к данным.
-
-### Issue tracker
-
-Issues and specs are tracked in GitHub Issues.
-See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Use the five standard Matt Pocock triage labels.
-See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context repository with a root glossary and ADRs.
-See `docs/agents/domain.md`.
-
-### Зависимости скиллов
-
-`AGENTS.md` и `docs/agents/*.md` настраивают внешние инженерные скиллы (issue tracker, triage labels, domain docs). Скиллы не хранятся в репозитории и устанавливаются в окружение харнесса. Карта зависимостей и результат проверки, включая `writing-for-agents`, — в [docs/agents/skills.md](docs/agents/skills.md).
+- Код и имена — на английском, комментарии, документация, Issues и PR — на русском. Для коммитов и заголовков PR обязателен Conventional Commits.
+- Выберите [проверки по изменениям](docs/guides/development.md#выбор-проверок). Для документации — `pnpm check:docs`, для кода — `pnpm check:fast --quiet` (включает lint и typecheck). Повторяйте затронутые проверки после изменений и rebase.
+- Для PR сверьте [базу и статус](docs/agents/diagnostics.md#перед-открытием-pull-request). До слияния дождитесь успеха обязательных проверок текущего HEAD. Исправляйте ошибки без административного обхода защиты. Слияние — `mise run merge-pr -- <PR>` из другой копии с [безопасной очисткой](docs/ops/p0-worktrees.md#безопасный-merge-любого-pr).
+- Сверьте результат с запросом и критериями приёмки, проверьте документацию, `git diff` и `git status`. Укажите изменения, проверки, причины пропусков и риски. Для передачи большой задачи запишите решения, пути и оставшиеся шаги в спецификации или задаче.

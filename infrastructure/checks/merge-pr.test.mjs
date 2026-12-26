@@ -30,6 +30,7 @@ function fixture(t, managed = false) {
   const repo = { full_name: 'example/demo' };
   const pr = {
     number: 7,
+    title: 'feat(web): добавить иконки',
     state: 'open',
     merged: false,
     merged_at: null,
@@ -40,10 +41,11 @@ function fixture(t, managed = false) {
   return { root, path: target.path, branch, head, run, pr };
 }
 
-function mockGh(pr, calls = []) {
+function mockGh(pr, calls = [], checks = [{ name: 'checks', state: 'SUCCESS' }]) {
   return (...args) => {
     calls.push(args);
     if (args[0] === 'api') return JSON.stringify(pr);
+    if (args[1] === 'checks') return JSON.stringify(checks);
     if (args[0] === 'pr' && args[1] === 'merge') {
       pr.state = 'closed';
       pr.merged = true;
@@ -83,6 +85,7 @@ test('merges squash from main without --delete-branch and prints managed cleanup
   }
   assert.deepEqual(calls, [
     ['api', '--hostname', 'github.com', 'repos/example/demo/pulls/7'],
+    ['pr', 'checks', '7', '--repo', 'github.com/example/demo', '--required', '--json', 'name,state'],
     ['pr', 'merge', '7', '--repo', 'github.com/example/demo', '--squash', '--match-head-commit', head],
     ['api', '--hostname', 'github.com', 'repos/example/demo/pulls/7'],
   ]);
@@ -154,8 +157,25 @@ test('fails without confirmation and does not claim success', (t) => {
   const { root, pr } = fixture(t);
   const gh = (...args) => {
     if (args[0] === 'api') return JSON.stringify(pr);
+    if (args[1] === 'checks') return JSON.stringify([{ name: 'checks', state: 'SUCCESS' }]);
     return '';
   };
   assert.throws(() => mergePr(root, ['7'], gh), /Нет подтверждения merge/);
   assert.equal(pr.state, 'open');
+});
+
+test('blocks invalid titles and missing or unsuccessful required checks before merge', (t) => {
+  const { root, pr } = fixture(t);
+  const calls = [];
+  const ok = { name: 'checks', state: 'SUCCESS' };
+  for (const checks of [
+    [],
+    [{ ...ok, name: 'other' }],
+    ...['IN_PROGRESS', 'FAILURE', 'CANCELLED', 'SKIPPED'].map((state) => [ok, { name: 'other', state }]),
+  ]) {
+    assert.throws(() => mergePr(root, ['7'], mockGh(pr, calls, checks)), /обязательных проверок/);
+  }
+  pr.title = 'Добавить иконки';
+  assert.throws(() => mergePr(root, ['7'], mockGh(pr, calls)), /Conventional Commits/);
+  assert.ok(!calls.some((call) => call[1] === 'merge'));
 });

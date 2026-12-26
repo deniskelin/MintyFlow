@@ -7,17 +7,12 @@ on:
         type: string
         required: false
   pull_request:
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      # Imported by apps/web/src/main.tsx.
-      - 'docs/design/theme.css'
-      - '!version.txt'
-      - '!.github/.release-please-manifest.json'
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
@@ -48,12 +43,20 @@ jobs:
           tar -xzf "$dir/actionlint.tar.gz" -C "$dir" actionlint
           "$dir/actionlint" -color
       - name: Проверить заголовок Pull Request
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         env:
-          TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
+          set -euo pipefail
+          if [[ -n "$PR" ]]; then
+            TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
+          else
+            TITLE=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --base main --json title --jq '.[0].title // empty')
+            if [[ -z "$TITLE" ]]; then exit 0; fi
+          fi
           export LC_ALL=C
-          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: .+$'
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: [^[:space:]].*$'
           if [[ ! "$TITLE" =~ $pattern ]]; then
             echo "::error::Заголовок PR должен соответствовать Conventional Commits: <type>(<scope>)?: <описание>. Например: fix(web): ..."
             exit 1

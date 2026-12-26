@@ -31,6 +31,8 @@ import {
   importPreviewResponseSchema,
   invitationResponse,
   movePreviewSchema,
+  gapRepairResultSchema,
+  gapRepairApplyResponseSchema,
   occurrenceListSchema,
   okResponse,
   planGoalSchema,
@@ -57,6 +59,8 @@ import {
   type GoalView,
   type HistoryRow,
   type MovePreview,
+  type GapRepairResult,
+  type GapRepairApplyResponse,
   type Occurrence,
   type PlanGoal,
   type PlanScenario,
@@ -717,6 +721,34 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         }),
         body: input,
         schema: undoResponseSchema,
+        timeoutMs: 25000,
+        conflict: 'calendar',
+      }),
+
+    previewGapRepair: (portfolioId: string, input: object) =>
+      request<GapRepairResult>({
+        capability: 'previewGapRepair',
+        offline: onlineOnly,
+        path: routeAddress('calendar.gapRepair.preview', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: gapRepairResultSchema,
+        timeoutMs: 25000,
+        conflict: 'calendar',
+      }),
+
+    applyGapRepair: (portfolioId: string, input: object) =>
+      request<GapRepairApplyResponse>({
+        capability: 'applyGapRepair',
+        offline: onlineOnly,
+        path: routeAddress('calendar.gapRepair.apply', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: gapRepairApplyResponseSchema,
         timeoutMs: 25000,
         conflict: 'calendar',
       }),

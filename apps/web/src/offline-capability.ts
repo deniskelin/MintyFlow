@@ -63,6 +63,8 @@ export const offlineCapabilities = {
   applyCalendar: onlineOnly,
   previewMove: onlineOnly,
   confirmMove: onlineOnly,
+  previewGapRepair: onlineOnly,
+  applyGapRepair: onlineOnly,
   undoMove: onlineOnly,
   history: onlineOnly,
   operationsLifecycle: onlineOnly,

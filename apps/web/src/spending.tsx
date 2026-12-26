@@ -18,15 +18,26 @@ function monthEnd(day: string, months: number) {
   return result.toISOString().slice(0, 10);
 }
 
-export function Warning({ row, item }: { row: Entry; item: Portfolio }) {
+export type WarningKind = 'gap' | 'short' | 'floor';
+
+export function warningKind(row: Entry, item: Portfolio): WarningKind | null {
   if (!row.included) return null;
-  if (BigInt(row.free) < 0n)
+  if (BigInt(row.free) < 0n) return 'gap';
+  if (row.shortfalls.length) return 'short';
+  if (BigInt(row.free) < BigInt(item.minimum)) return 'floor';
+  return null;
+}
+
+export function Warning({ row, item }: { row: Entry; item: Portfolio }) {
+  const kind = warningKind(row, item);
+  if (!kind) return null;
+  if (kind === 'gap')
     return (
       <small className="error">
         {ru.gap} · {rubles(String(-BigInt(row.free)))}
       </small>
     );
-  if (row.shortfalls.length)
+  if (kind === 'short')
     return (
       <small className="account-short">
         {row.shortfalls
@@ -41,8 +52,7 @@ export function Warning({ row, item }: { row: Entry; item: Portfolio }) {
           .join(' · ')}
       </small>
     );
-  if (BigInt(row.free) < BigInt(item.minimum)) return <small className="below-floor">{ru.belowMinimum}</small>;
-  return null;
+  return <small className="below-floor">{ru.belowMinimum}</small>;
 }
 
 export function Spending({

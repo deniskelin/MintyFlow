@@ -22,7 +22,8 @@ import './journal.css';
 import { TransferForm } from './transfer';
 import { Exchange } from './exchange';
 import { Forecast } from './forecast';
-import { Warning } from './spending';
+import { Warning, warningKind } from './spending';
+import { GapRepairAction } from './gap-repair';
 import {
   Regular,
   ScheduleFields,
@@ -701,6 +702,7 @@ export function Journal({
   const single = data.portfolios.find((p) => p.id === id);
   const scope = single ? [single] : data.portfolios.filter((p) => data.selection.includes(p.id));
   const writable = scope.find(canWrite);
+  const warningItem = single ?? (scope.length === 1 ? scope[0] : undefined);
   const map = new Map(scope.map((p) => [p.id, p]));
   const allRows = single?.rows ?? data.rows;
   const rows = allRows.filter((row) => row.date >= localPeriod.from && row.date <= localPeriod.to);
@@ -970,10 +972,18 @@ export function Journal({
                                   {row.provisional && ' · ' + ru.provisional}
                                   {row.tags.map((t) => ' #' + t).join('')}
                                 </small>
-                                {single && <Warning item={single} row={row} />}
+                                {warningItem && <Warning item={warningItem} row={row} />}
                               </span>
                             </span>
                           </button>
+                          {warningItem && warningKind(row, warningItem) && (
+                            <GapRepairAction
+                              item={warningItem}
+                              operationId={row.id}
+                              reload={reload}
+                              className="gap-repair-row"
+                            />
+                          )}
                         </td>
                         <td className="ledger-status">
                           <span className={'badge ' + (row.actual ? '' : 'plan')}>{stateLabel}</span>

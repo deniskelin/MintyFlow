@@ -1051,6 +1051,160 @@ export const undoResponseSchema = z.object({ undo: idSchema });
 export const restoredResponseSchema = z.object({ restored: z.boolean() });
 export const moveResponseSchema = z.union([movePreviewSchema, undoResponseSchema, restoredResponseSchema]);
 
+const gapIssueCodeSchema = z.enum([
+  'MISSING_ACCOUNT',
+  'UNKNOWN_ACCOUNT',
+  'ARCHIVED_ACCOUNT',
+  'UNAVAILABLE_ACCOUNT',
+]);
+const gapKindSchema = z.enum(['ACCOUNT_SHORTFALL', 'BELOW_MINIMUM', 'PORTFOLIO_GAP']);
+const gapReasonSchema = z.enum([
+  'PORTFOLIO_DEFICIT',
+  'BELOW_MINIMUM_UNCHANGED',
+  'NEW_DEFICIT',
+  'DEFICIT_PRESERVED',
+  'NO_OTHER_ACCOUNT',
+  'NO_FLEXIBLE_CHANGE',
+  'MANDATORY_OR_DEPENDENT',
+  'NO_VERIFIED_CHANGE',
+  'INCOMPLETE_DATA',
+  'UNRESOLVED',
+]);
+export type GapReason = z.infer<typeof gapReasonSchema>;
+
+export const gapRepairPreviewInputSchema = z.object({
+  operationId: idSchema.optional(),
+  date: dateSchema.optional(),
+  today: dateSchema,
+  through: dateSchema,
+  fee: z
+    .string()
+    .regex(/^\d{1,18}$/)
+    .optional(),
+  feeRate: z
+    .string()
+    .regex(/^\d{1,18}$/)
+    .optional(),
+  feeAccount: optionalNullable().optional(),
+});
+export type GapRepairPreviewInput = z.infer<typeof gapRepairPreviewInputSchema>;
+
+export const gapRepairApplyInputSchema = gapRepairPreviewInputSchema.extend({
+  token: z.string().min(1),
+  optionId: z.string().min(1),
+});
+export type GapRepairApplyInput = z.infer<typeof gapRepairApplyInputSchema>;
+
+const gapIssueSchema = z.object({
+  code: gapIssueCodeSchema,
+  operationId: idSchema,
+  accountId: idSchema.nullable(),
+  name: z.string(),
+  date: dateSchema,
+});
+const gapProblemSchema = z.object({
+  kind: gapKindSchema,
+  operationId: idSchema.nullable(),
+  accountId: idSchema.nullable(),
+  date: dateSchema,
+  amount: moneySchema,
+  freeAfter: moneySchema,
+});
+const gapDeficitSchema = z.object({
+  kind: z.enum(['PORTFOLIO', 'ACCOUNT', 'BELOW_MINIMUM']),
+  date: dateSchema,
+  operationId: idSchema.nullable(),
+  accountId: idSchema.nullable(),
+  amount: moneySchema,
+});
+const gapPlanMetricsSchema = z.object({
+  freeLow: moneySchema,
+  freeLowDate: dateSchema,
+  remainingGap: moneySchema,
+  deficits: z.array(gapDeficitSchema),
+  recoveryDate: dateSchema.nullable(),
+});
+const gapChangeSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('TRANSFER'),
+    fromAccountId: idSchema,
+    toAccountId: idSchema,
+    amount: moneySchema,
+    fee: moneySchema,
+    feeAccountId: idSchema.nullable(),
+    date: dateSchema,
+    position: z.string(),
+  }),
+  z.object({
+    type: z.literal('MOVE'),
+    operationId: idSchema,
+    operationIds: z.array(idSchema),
+    from: dateSchema,
+    to: dateSchema,
+    scope: z.enum(['SINGLE', 'GROUP']),
+  }),
+  z.object({
+    type: z.literal('REDUCE'),
+    operationId: idSchema,
+    previousAmount: moneySchema,
+    amount: moneySchema,
+    date: dateSchema,
+  }),
+  z.object({
+    type: z.literal('REORDER'),
+    operationId: idSchema,
+    otherId: idSchema,
+    date: dateSchema,
+    position: z.string(),
+    otherPosition: z.string(),
+  }),
+]);
+export type GapChange = z.infer<typeof gapChangeSchema>;
+const gapAccountComparisonSchema = z.object({
+  accountId: idSchema,
+  low: moneySchema,
+  baselineLow: moneySchema,
+  delta: moneySchema,
+});
+const gapComparisonSchema = z.object({
+  freeLow: moneySchema,
+  freeLowDate: dateSchema,
+  freeLowDelta: moneySchema,
+  accountLows: z.array(gapAccountComparisonSchema),
+  newDeficits: z.array(gapDeficitSchema),
+  remainingGap: moneySchema,
+  deficitDelta: moneySchema,
+  recoveryDate: dateSchema.nullable(),
+  baselineRecoveryDate: dateSchema.nullable(),
+});
+const gapOptionSchema = z.object({
+  id: z.string(),
+  type: z.enum(['TRANSFER', 'MOVE', 'REDUCE', 'REORDER']),
+  change: gapChangeSchema,
+  resolvesProblem: z.boolean(),
+  recommended: z.boolean(),
+  reasons: z.array(gapReasonSchema),
+  comparison: gapComparisonSchema,
+});
+export const gapRepairResultSchema = z.object({
+  problem: gapProblemSchema.nullable(),
+  incomplete: z.boolean(),
+  issues: z.array(gapIssueSchema),
+  baseline: gapPlanMetricsSchema,
+  options: z.array(gapOptionSchema),
+  explanation: gapReasonSchema.nullable(),
+  token: z.string(),
+});
+export type GapRepairResult = z.infer<typeof gapRepairResultSchema>;
+export type GapRepairOption = z.infer<typeof gapOptionSchema>;
+export type GapRepairChange = z.infer<typeof gapChangeSchema>;
+export const gapRepairApplyResponseSchema = z.object({
+  applied: z.literal(true),
+  optionId: z.string(),
+  groupId: idSchema.nullable(),
+});
+export type GapRepairApplyResponse = z.infer<typeof gapRepairApplyResponseSchema>;
+
 export const creditAlertSchema = z.enum([
   'PAYMENT',
   'GRACE',

@@ -14,6 +14,7 @@ import { portfolioClient } from './portfolio-client';
 import { navRu } from './navigation.ru';
 import { useNavigation } from './navigation-context';
 import { details, type Entry } from './journal';
+import { GapRepairAction } from './gap-repair';
 import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
@@ -219,6 +220,7 @@ export const formatDay = (d: string) =>
 const amount = (v: bigint) => rubles(String(v));
 const toggle = (list: Key[], key: Key) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
 export function Dashboard({
+  reload,
   data,
   date,
   home: { settings: s, patch, preferences, patchPreferences },
@@ -331,6 +333,9 @@ export function Dashboard({
     return () => window.removeEventListener('keydown', key);
   }, []);
   const gap = days.find((d) => d.date >= date && d.date <= through('gap') && BigInt(d.freeLow) < 0n);
+  const gapPortfolio = scope.length === 1 ? scope[0] : undefined;
+  const gapCause =
+    gap && gap.freeOpen !== gap.freeLow ? gap.steps.find((step) => step.free === gap.freeLow) : undefined;
   const value = (k: Key, a: (typeof accounts)[number]) => {
     const b = BigInt(a.balance);
     if (k === 'debt') return (a.base === 'LOAN' || a.base === 'CREDIT') && b < 0n ? -b : 0n;
@@ -577,6 +582,16 @@ export function Dashboard({
                       >
                         {dashboardRu.reviewDate} {horizonText(gap.date)}
                       </button>
+                      {gapPortfolio && (
+                        <GapRepairAction
+                          item={gapPortfolio}
+                          operationId={gapCause?.id}
+                          date={gap.date}
+                          through={through('gap')}
+                          reload={reload}
+                          className="gap-repair-home"
+                        />
+                      )}
                       <button type="button" className="plain home-briefing-ghost" onClick={() => go({ date })}>
                         {dashboardRu.wholeForecast}
                       </button>

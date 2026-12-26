@@ -11,6 +11,7 @@ import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
 import type { MovePreview, ProjectionDay } from './contracts';
 import { Icon } from './ui';
+import { GapRepairAction } from './gap-repair';
 
 function SvgIcon({ path, className }: { path: string; className?: string }) {
   return (
@@ -88,6 +89,7 @@ type Props = {
   canOrder: boolean;
   swap: (a: Entry, b: Entry) => Promise<void>;
   period?: PeriodRange | null | undefined;
+  reload?: (() => void) | undefined;
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const weekday = (s: string) => (new Date(s).getUTCDay() + 6) % 7;
@@ -431,6 +433,7 @@ export function Calendar(props: Props) {
     chooseMonth,
     scope,
     period,
+    single,
   } = props;
   const [panel, setPanel] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -503,6 +506,7 @@ export function Calendar(props: Props) {
     return 'ok';
   }
   const messages = { gap: ru.gap, short: ru.calShort, floor: ru.belowMinimum, past: '', ok: '' };
+  const repairItem = single ?? (scope.length === 1 ? scope[0] : undefined);
   const name = (s: Step) => {
     const r = entries.get(keyOf(s));
     return r ? title(r) : ru.operation;
@@ -576,6 +580,13 @@ export function Calendar(props: Props) {
       event.preventDefault();
       first.focus();
     }
+  }
+  function stepCause(day: Day) {
+    const status = risk(day);
+    if (status === 'short')
+      return day.steps.find((step) => entries.get(keyOf(step))?.shortfalls.length) ?? day.steps[0];
+    const index = day.freeOpen === day.freeLow ? -1 : day.steps.findIndex((step) => step.free === day.freeLow);
+    return index >= 0 ? day.steps[index] : day.steps[0];
   }
   const detailPanel = (
     <section
@@ -676,9 +687,21 @@ export function Calendar(props: Props) {
         <strong>{rubles(current.close)}</strong>
       </div>
       {messages[risk(current)] && (
-        <p className="cal-risk">
-          ⚠ {messages[risk(current)]} · {rubles(current.freeLow)}
-        </p>
+        <>
+          <p className="cal-risk">
+            ⚠ {messages[risk(current)]} · {rubles(current.freeLow)}
+          </p>
+          {repairItem && metric === 'free' && risk(current) !== 'past' && (
+            <GapRepairAction
+              item={repairItem}
+              operationId={stepCause(current)?.id}
+              date={selected}
+              through={days.at(-1)?.date}
+              reload={props.reload}
+              className="gap-repair-panel"
+            />
+          )}
+        </>
       )}
       <details>
         <summary>{calendarRu.calBalances}</summary>
@@ -924,6 +947,16 @@ export function Calendar(props: Props) {
                             other.map((a) => a.name + ' ' + rubles(d.balances[a.id]!)).join(', ')}
                       </span>
                     </button>
+                    {repairItem && (
+                      <GapRepairAction
+                        item={repairItem}
+                        operationId={cause?.id}
+                        date={d.date}
+                        through={days.at(-1)?.date}
+                        reload={props.reload}
+                        className="gap-repair-gap"
+                      />
+                    )}
                   </li>
                 );
               })}

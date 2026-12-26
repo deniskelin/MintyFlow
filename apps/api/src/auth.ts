@@ -18,6 +18,7 @@ import {
 import type { Request, Response } from 'express';
 import {
   DEFAULT_SESSION_MINUTES,
+  storedPreferencesSchema,
   type PreferencesInput,
   type LoginInput,
   type RegisterInput,
@@ -265,20 +266,27 @@ export class AuthController {
 
   @Get('preferences')
   @Header('Cache-Control', 'no-store')
-  async preferences(@Headers('cookie') cookie: string) {
+  async preferences(@Headers('cookie') cookie: string, @Headers('x-minty-palette') supportsPalette?: string) {
     const { userId, user } = await this.access.require(cookie);
-    return { userId, revision: user.preferencesRevision, preferences: user.preferences };
+    const preferences = storedPreferencesSchema.nullable().parse(user.preferences);
+    // Старые PWA отвергают неизвестные поля в строгой схеме.
+    if (preferences && supportsPalette !== '1') delete preferences.paletteId;
+    return { userId, revision: user.preferencesRevision, preferences };
   }
 
   @Post('preferences')
   @HttpCode(200)
   async updatePreferences(@Headers('cookie') cookie: string, @Body() body: PreferencesInput) {
-    const { userId } = await this.access.require(cookie);
+    const { userId, user } = await this.access.require(cookie);
     if (!body) throw new BadRequestException();
     if (body.userId !== userId) throw new ForbiddenException();
+    const previous = storedPreferencesSchema.nullable().parse(user.preferences);
+    const preferences = previous?.paletteId
+      ? { paletteId: previous.paletteId, ...body.preferences }
+      : body.preferences;
     const { count } = await this.db.user.updateMany({
       where: { id: userId, preferencesRevision: body.revision },
-      data: { preferences: body.preferences, preferencesRevision: { increment: 1 } },
+      data: { preferences, preferencesRevision: { increment: 1 } },
     });
     if (!count) throw new ConflictException();
     return { ...body, revision: body.revision + 1 };

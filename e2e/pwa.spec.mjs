@@ -33,12 +33,14 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Настроить главную').click();
   await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
+  await page.getByRole('radio', { name: 'Ирис' }).check();
   await page.getByRole('combobox', { name: 'Плотность', exact: true }).selectOption('compact');
   await page.getByLabel('Накопления', { exact: true }).uncheck();
   await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'iris');
   await expect(page.locator('.tile-free')).toBeVisible();
   await expect(page.locator('.tile-savings')).toHaveCount(0);
   await page.keyboard.press('Control+k');

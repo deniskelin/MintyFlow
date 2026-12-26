@@ -117,10 +117,7 @@ button.profile {
   color: var(--accent);
 }
 .choices [aria-pressed='true'] small {
-  color: #556b67;
-}
-:root[data-theme='dark'] .choices [aria-pressed='true'] small {
-  color: #b9d5cf;
+  color: var(--choice-muted);
 }
 .summary {
   padding: 24px;
@@ -132,13 +129,13 @@ button.profile {
   margin-bottom: 22px;
 }
 .summary .line button {
-  background: #003c36;
+  background: var(--balance-control);
   color: white;
   border: 1px solid #ffffff80;
 }
 .summary .line button:is(:hover, :focus-visible) {
   background: white;
-  color: #00433b;
+  color: var(--balance-ink);
   border-color: white;
 }
 .new-portfolio {

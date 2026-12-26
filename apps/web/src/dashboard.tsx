@@ -1,3 +1,5 @@
+import { useAppearance } from './theme';
+import { Appearance } from './appearance';
 import { LoanOverdue } from './loan-overdue';
 import { CardSummary, widgetTitle } from './card-limits';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
@@ -184,18 +186,7 @@ export function useHome(id: string, offline = false) {
     }
     if (Object.keys(rest).length) patchPreferences(asAccountSettings(rest, screen, settings));
   };
-  useEffect(() => {
-    const root = document.documentElement.dataset;
-    root.mode = settings.theme;
-    root.density = settings.density;
-    const system = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    root.theme = settings.theme === 'system' ? system() : settings.theme;
-    return () => {
-      delete root.mode;
-      delete root.density;
-      root.theme = system();
-    };
-  }, [settings.theme, settings.density]);
+  useAppearance(settings.theme, shared.paletteId, settings.density);
   return { settings, patch, ready, preferences: shared, patchPreferences };
 }
 export type Jump = { date: string; entry?: Entry };
@@ -609,9 +600,9 @@ export function Dashboard({
               <div className="home-settings-grid">
                 <section className="home-settings-section">
                   <h3>{dashboardRu.homeAppearance}</h3>
+                  <Appearance />
                   {(
                     [
-                      ['theme', dashboardRu.homeTheme, dashboardRu.themes],
                       ['density', dashboardRu.homeDensity, dashboardRu.densityOptions],
                       ['start', dashboardRu.homeStart, dashboardRu.homeSections],
                     ] as const

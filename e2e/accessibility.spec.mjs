@@ -426,3 +426,19 @@ test('calendar cash gaps keep axe clean in light theme', async ({ page, user, po
   await expect(page.locator('.cal-gap-row')).toHaveCount(31);
   await audit(page, 'calendar-gap-open-march light 1440');
 });
+
+test('palette picker and overview remain accessible in all palettes', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await preparePage(page, 'light', viewports[1]);
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    for (const id of ['standard', 'ocean', 'iris', 'terracotta', 'lagoon', 'berry', 'graphite']) {
+      await button(page, 'Настроить главную').click();
+      await page.locator('.palette-picker input[value="' + id + '"]').check();
+      if (id === 'standard') await audit(page, 'picker ' + theme);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('html')).toHaveAttribute('data-palette', id);
+      await audit(page, id + ' ' + theme);
+    }
+  }
+});

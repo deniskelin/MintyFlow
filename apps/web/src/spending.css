@@ -1,9 +1,3 @@
-:root {
-  --warning-text: #9a3f06;
-}
-:root[data-theme='dark'] {
-  --warning-text: #fbbf24;
-}
 .spending {
   padding: 16px 20px;
   margin-top: 16px;

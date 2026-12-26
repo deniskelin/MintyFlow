@@ -27,6 +27,11 @@
   --action: #058560;
   --action-hover: #076c52;
   --action-text: #ffffff;
+  --balance-control:#003c36;
+  --balance-ink:#00433b;
+  --choice-muted:#556b67;
+  --gap-text:#a12234;
+  --warning-text:#9a3f06;
   --balance-background: linear-gradient(120deg, #075947, #098161);
   --on-balance: #ffffff;
   --on-balance-muted: #f2fdfa;
@@ -70,6 +75,9 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --choice-muted:#b9d5cf;
+  --gap-text:#ffaba6;
+  --warning-text:#fbbf24;
   --background: #0e1b1b;
   --surface: #162726;
   --surface-2: #1b3230;
@@ -100,6 +108,30 @@
   --chart-4: #a78bfa;
   --chart-5: #fb7185;
   --chart-6: #22d3ee;
+}
+
+/* Производные роли используют основные цвета выбранной палитры. */
+:root[data-palette]:not([data-palette="standard"]) {
+  --surface-2: color-mix(in srgb, var(--action) 7%, var(--surface));
+  --border: color-mix(in srgb, var(--text) 16%, var(--surface));
+  --border-strong: color-mix(in srgb, var(--text) 58%, var(--surface));
+  --text-muted: color-mix(in srgb, var(--text) 76%, var(--surface));
+  --accent: var(--action);
+  --brand: var(--accent);
+  --focus: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --choice-muted: var(--text);
+  --action-hover: color-mix(in srgb, var(--action) 82%, black);
+  --balance-control: color-mix(in srgb, var(--action) 55%, black);
+  --balance-ink: var(--balance-control);
+  --balance-background: linear-gradient(120deg, var(--balance-control), color-mix(in srgb, var(--action) 90%, black));
+  --on-balance-muted: white;
+}
+:root[data-palette]:not([data-palette="standard"])[data-theme="dark"] {
+  --action-text: var(--background);
+  --action-hover: color-mix(in srgb, var(--action) 80%, white);
+  --balance-control: color-mix(in srgb, var(--action) 26%, black);
+  --balance-background: linear-gradient(120deg, var(--balance-control), color-mix(in srgb, var(--action) 48%, black));
 }
 
 @media (max-width: 1199px) {

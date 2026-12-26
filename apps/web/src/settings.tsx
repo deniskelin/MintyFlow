@@ -1,3 +1,4 @@
+import { Appearance } from './appearance';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
@@ -279,6 +280,7 @@ export function Settings({
         <button className="secondary" onClick={onIntro}>
           {settingsRu.intro.title}
         </button>
+        <Appearance />
         <AppInfo timezone={user.timezone} />
       </section>
     );

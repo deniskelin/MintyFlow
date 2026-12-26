@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MintyFlow · План внедрения тем</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:4vw;max-width:1180px;font:16px/1.55 system-ui;color:#192f30;background:#f4f6f6}
+h1{font-size:clamp(30px,5vw,54px);line-height:1.1;margin:.4em 0}
+h2{margin:2em 0 .4em}
+header b,a{color:#075947}
+p,li{max-width:86ch}
+li{margin-bottom:12px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}
+button{font:inherit;padding:8px 14px;border:1px solid #778987;border-radius:24px;background:white;cursor:pointer;color:inherit}
+[aria-pressed=true]{background:#193b39;color:white}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}
+article{border:1px solid #82969266;border-radius:20px;padding:20px}
+aside{padding:18px;border-radius:14px;margin:12px 0;box-shadow:0 3px 14px #0001}
+strong{font-size:28px;display:block;font-variant-numeric:tabular-nums}
+i{display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:-2px;margin-right:6px;border:1px solid #0002}
+span{display:inline-block;padding:8px 16px;border-radius:9px;font-weight:600;margin-top:12px}
+small{display:block;margin-top:12px}
+code{overflow-wrap:anywhere}
+</style>
+<header><b>MINTYFLOW　 /　 ДИЗАЙН</b>
+<h1>Семь тем в двух режимах</h1>
+<p>Выберите палитру для сравнения. В приложении режим «Как в системе» будет автоматически выбирать левый или правый вариант. Пример показывает фон, поверхность, текст и основную кнопку. Суммы условные.</p></header>
+<nav aria-label="Палитра"></nav>
+<section aria-live="polite"></section>
+<script>
+const themes = `standard Стандартная f6f8f8 172b2a 058560 0e1b1b 162726 e4f2ee 56dfb4
+ocean Океан f2f7fc 152c43 165cab 0b1726 14273a e5f1ff 82bdff
+iris Ирис f7f5fc 282140 6542b0 191529 26213b f1ebff bfa6ff
+terracotta Терракота fbf6f1 39251e 974523 211815 33241f ffefe3 ffad82
+lagoon Лагуна f0f9fa 10343d 006879 091e24 103039 def8fa 60dae7
+berry Смородина fbf4f8 381e30 942664 231420 362035 ffeaf6 f999cf
+graphite Графит f5f6f7 20242a 414b58 131619 21252b f1f3f6 c3cfdd`.split('\n').map(row=>row.split(' '));
+const contrast = (a,b)=>{let l=s=>s.match(/../g).reduce((r,h,i)=>{let x=parseInt(h,16)/255;return r+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)},.05);return Math.max(l(a)/l(b),l(b)/l(a))};
+const nav=document.querySelector('nav');
+function select(index){
+  const [id,name,b,t,a,d,f,u,v]=themes[index];
+  Array.from(nav.children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)));
+  document.querySelector('section').innerHTML=[[b,'ffffff',t,a,'ffffff'],[d,f,u,v,d]].map(([bg,panel,ink,action,on],i)=>
+    `<article style="background:#${bg};color:#${ink}"><b>${name} · ${i?'Тёмный':'Светлый'}</b>
+    <aside style="background:#${panel}">Доступно до конца месяца<strong>128 450 ₽</strong>
+    План расходов　42 000 ₽<br><span style="background:#${action};color:#${on}">Добавить операцию</span></aside>
+    <code>${[bg,panel,ink,action].map(c=>'<i style="background:#'+c+'"></i>#'+c+' ').join(' ')}</code>
+    <small>Контраст текста на карточке ${contrast(ink,panel).toFixed(2)}∶1<br>Контраст надписи на кнопке ${contrast(on,action).toFixed(2)}∶1</small></article>`
+  ).join('');
+}
+themes.forEach(([,name,,,a],i)=>{
+  const button=document.createElement('button');
+  button.innerHTML='<i style="background:#'+a+'"></i>'+name;
+  button.onclick=()=>select(i);
+  nav.append(button);
+});
+select(0);
+</script>
+<h2>Что есть в MintyFlow</h2>
+<p>Срез <code>941c70b</code>. В <code>docs/design/theme.css</code> уже определены цвета поверхностей, действий, фокуса, финансовых статусов, градиент баланса и шесть серий графиков. В тёмном режиме акцент и успех совпадают (#56dfb4). Доходы и расходы должны различаться также знаками и подписями.</p>
+<p>В CSS внутри <code>apps/web/src</code> найдено 30 вхождений HEX, включая тени и резервные значения. В <code>calendar.css</code> и <code>spending.css</code> повторяется --warning-text. В <code>workspace.css</code> отдельно заданы выбранные элементы и кнопки. В <code>index.html</code> цвет панели браузера фиксирован. Цвета счетов и объектов пользователя сохраняем без изменений.</p>
+<h2>Как внедрить</h2>
+<ol>
+<li><b>Зафиксировать стандартную тему.</b> Снять эталонные скриншоты главной, журнала, календаря, аналитики и настроек в двух режимах. Составить таблицу ролей для цветов, включая состояния наведения, выбора, ошибок и фокуса. Отделить оформление от размеров и шрифтов.</li>
+<li><b>Расширить контракт.</b> Описать Theme как запись встроенного каталога с постоянным id, ключом перевода и двумя наборами цветовых переменных. В <code>packages/contracts/src/settings.ts</code> добавить необязательное поле paletteId. Сохранить theme = system | light | dark. При отсутствии значения использовать standard. Неизвестный id при чтении заменять на standard без потери остальных настроек. При записи проверять допустимые id.</li>
+<li><b>Подготовить синхронизацию.</b> Учитывать строгую схему preferencesSchema и полную запись preferences в <code>preferences.ts</code>. Сначала обновить API и читающие клиенты. Проверить, что сохранение со старого клиента не стирает палитру. На сервере сохранять прежний id при отсутствии поля, сброс передавать явно. Проверить обновление кешированных PWA до включения записи.</li>
+<li><b>Собрать применение темы в одном месте.</b> Перенести управление из <code>main.tsx</code> и эффекта <code>dashboard.tsx</code> в общий слой приложения. На html сохранить data-mode для предпочтения и data-theme для вычисленного режима, добавить data-palette. Установить color-scheme и theme-color. До первого отображения использовать доступную локальную настройку текущего пользователя, иначе системный режим и standard. Обрабатывать смену ОС, выход и смену аккаунта.</li>
+<li><b>Добавить шесть палитр.</b> Оставить стандартные правила базой. Для каждой палитры определить светлые и тёмные значения по ролям. Согласовать градиент баланса, выделение, графики и состояния кнопок. Зелёный доход, красный расход и янтарное предупреждение сохраняют смысл. Проверить каждый цвет на реальном фоне, включая полупрозрачные слои.</li>
+<li><b>Добавить выбор в «Оформление».</b> Две независимые группы переключателей для режима и палитры. На образцах показать название, миниатюру и отметку выбора. Применять сразу через patchPreferences, дать возврат к стандартной палитре. Сохранить быстрый переключатель режима в navigation.tsx и использовать тот же компонент в настройках главной.</li>
+<li><b>Проверить и выпустить.</b> Запустить pnpm check:fast --quiet, тесты контракта, синхронизации, первого запуска и переключения ОС. Расширить e2e/pwa.spec.mjs, settings-visual.spec.mjs, accessibility.spec.mjs. Проверить 14 сочетаний на телефоне и компьютере, отдельно клавиатуру, видимость фокуса, графики и отсутствие вспышки другой темы при перезагрузке. При откате отключить новые палитры, сохранив чтение поля.</li>
+</ol>
+<h2>Критерии приёмки</h2>
+<p>У текущих пользователей сохраняются вид и режим. Палитра сохраняется между сеансами и устройствами. Смена режима не меняет палитру. Контраст обычного текста ≥ 4,5∶1, крупного ≥ 3∶1, значимых границ и графики ≥ 3∶1 относительно соседних цветов. Цвет дополняется подписью, знаком или формой. Расчёты выше проверяют только показанные пары.</p>
+<p>Основа решений — <a href="https://spectrum.adobe.com/page/design-tokens/">Adobe Spectrum о переменных дизайна</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme">MDN о color-scheme</a> и <a href="https://www.w3.org/TR/WCAG22/#contrast-minimum">WCAG 2.2</a>.</p>
+</html>

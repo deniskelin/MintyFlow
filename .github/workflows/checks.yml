@@ -91,6 +91,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y age
+          python3 -B infrastructure/production/telegram_backup_test.py
           bash infrastructure/production/restore-check.test.sh
       - name: Проверить сохранение образов текущей и предыдущей версии
         run: bash infrastructure/production/image-retention.test.sh

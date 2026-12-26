@@ -642,3 +642,58 @@ test('viewer sees operation history without edit controls', async ({ browser, us
     await guest.close();
   }
 });
+
+test('suggests subscriptions, creates a series from the card, and restores a dismissed suggestion', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  const salary = portfolio.account('Зарплатный');
+  for (const [name, amounts] of [
+    ['Яндекс Плюс', ['499', '499', '599']],
+    ['Кинопоиск', ['299', '299', '299']],
+  ]) {
+    for (const [index, amount] of amounts.entries()) {
+      await addOperation(user.api, portfolio.id, {
+        name,
+        kind: 'EXPENSE',
+        amount,
+        date: `2026-${String(9 + index).padStart(2, '0')}-05`,
+        accountId: salary.id,
+        done: true,
+      });
+    }
+  }
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await goToSection(page, 'Операции');
+  await openJournalTools(page);
+  await button(page, 'Регулярные').click();
+  const pane = page.locator('dialog[open] .operation-form.series');
+  const subscriptions = pane.locator('.subscriptions');
+  await expect(subscriptions.getByRole('heading', { name: 'Возможные подписки', exact: true })).toBeVisible();
+  const card = subscriptions.locator('.subscription-card').filter({ hasText: 'Яндекс Плюс' });
+  await expect(card).toContainText('499 ₽ → 599 ₽');
+  await expect(card).toContainText('+100 ₽');
+  await expect(card).toContainText('7 188 ₽');
+  await expect(card).toContainText('05.01.2027');
+  await card.locator('summary').click();
+  await expect(card.locator('.subscription-source li')).toHaveCount(3);
+  await card.getByRole('button', { name: 'Создать регулярную операцию', exact: true }).click();
+  await expect(subscriptions.getByRole('status')).toContainText('Регулярная операция создана.');
+  await expect(subscriptions.locator('.subscription-card').filter({ hasText: 'Яндекс Плюс' })).toHaveCount(0);
+  await expect(pane).toContainText('Яндекс Плюс · 599 ₽');
+
+  const dismissedCard = subscriptions.locator('.subscription-card').filter({ hasText: 'Кинопоиск' });
+  await dismissedCard.getByRole('button', { name: 'Отклонить', exact: true }).click();
+  await expect(subscriptions.getByRole('status')).toContainText('Предложение отклонено.');
+  await expect(subscriptions.locator('.subscription-card').filter({ hasText: 'Кинопоиск' })).toHaveCount(0);
+  const dismissed = subscriptions.locator('.subscription-dismissed');
+  await expect(dismissed).toContainText('Отклонённые предложения');
+  await dismissed.locator('summary').click();
+  await expect(dismissed).toContainText('Кинопоиск');
+  await dismissed.getByRole('button', { name: /Вернуть/ }).click();
+  await expect(subscriptions.getByRole('status')).toContainText('Предложение возвращено.');
+  await expect(subscriptions.locator('.subscription-card').filter({ hasText: 'Кинопоиск' })).toHaveCount(1);
+});

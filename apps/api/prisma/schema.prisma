@@ -225,6 +225,7 @@ model Portfolio {
   archived   Boolean @default(false)
   purgeAt    DateTime? @db.Timestamptz(3)
   telegramSettings TelegramPortfolioSettings[]
+  subscriptionDecisions SubscriptionDecision[]
 
   @@index([ownerId])
   @@index([purgeAt])
@@ -480,6 +481,18 @@ model RecurringSeries {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   operations Operation[]
   @@index([portfolioId,through])
+}
+
+model SubscriptionDecision {
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  fingerprint String
+  action      String
+  createdBy   String?   @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([portfolioId, fingerprint])
+  @@index([portfolioId])
 }
 
 model OperationChange {

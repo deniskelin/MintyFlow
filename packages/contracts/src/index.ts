@@ -17,3 +17,4 @@ export * from './loan-prepayment.js';
 export * from './loan-amendments.js';
 export * from './debt-strategies.js';
 export * from './purchase.js';
+export * from './subscriptions.js';

@@ -25,6 +25,7 @@ import { ToolsController } from './operation-tools.js';
 import { CreditController } from './credit/index.js';
 import { CalendarController } from './calendar.js';
 import { SeriesController } from './series/index.js';
+import { SubscriptionsController } from './subscriptions.js';
 import { ExchangeController } from './exchange.js';
 import { ImportRulesController } from './import-rules.js';
 import { AnalyticsController } from './analytics.js';
@@ -82,6 +83,7 @@ class HealthController {
     CreditController,
     CalendarController,
     SeriesController,
+    SubscriptionsController,
     HistoryController,
     MovesController,
     GapRepairController,

@@ -9,7 +9,7 @@ import { operationsRu } from './operations-ru';
 import type { Portfolio } from './workspace';
 import './series.css';
 import { DatePicker } from './date-picker';
-import type { Occurrence, Series as ContractSeries } from './contracts';
+import type { Occurrence, Series as ContractSeries, SubscriptionList, SubscriptionSuggestion } from './contracts';
 import { formValues } from './api';
 
 type Unit = keyof typeof operationsRu.units;
@@ -253,8 +253,9 @@ export function Regular(props: Props) {
                 {ru.opTypes.EXPENSE} · {total('expense')}
               </div>
             </div>
-            {!item.series.length && <p>{operationsRu.emptySeries}</p>}
             {writable && <CalendarNotice item={item} reload={props.reload} compact />}
+            <Subscriptions item={item} writable={writable} reload={props.reload} />
+            {!item.series.length && <p>{operationsRu.emptySeries}</p>}
             {item.series.map((s) => {
               const next = item.rows
                 .filter((r) => r.seriesId === s.id && !r.actual && !r.cancelled && r.date >= today())
@@ -294,6 +295,193 @@ export function Regular(props: Props) {
     </Dialog>
   );
 }
+function Subscriptions({ item, writable, reload }: { item: Portfolio; writable: boolean; reload: () => void }) {
+  const t = operationsRu.subscriptions;
+  const [data, setData] = useState<SubscriptionList>();
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    let active = true;
+    portfolioClient
+      .listSubscriptions(item.id)
+      .then((result) => {
+        if (active) {
+          setData(result);
+          setError('');
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof TypeError ? ru.connectionError : (err as Error).message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item.id]);
+  async function act(key: string, action: 'accept' | 'dismiss' | 'restore') {
+    if (busy) return;
+    setBusy(key + action);
+    setError('');
+    setNotice('');
+    try {
+      if (action === 'accept') {
+        const result = await portfolioClient.acceptSubscription(item.id, key);
+        setNotice(t.accepted[result.action]);
+      } else if (action === 'dismiss') {
+        await portfolioClient.dismissSubscription(item.id, key);
+        setNotice(t.dismissedNotice);
+      } else {
+        await portfolioClient.restoreSubscription(item.id, key);
+        setNotice(t.restored);
+      }
+      setData(await portfolioClient.listSubscriptions(item.id));
+      reload();
+    } catch (err) {
+      setError(err instanceof TypeError ? ru.connectionError : (err as Error).message);
+    } finally {
+      setBusy('');
+    }
+  }
+  return (
+    <section className="subscriptions" aria-labelledby="possible-subscriptions">
+      <h3 id="possible-subscriptions">{t.title}</h3>
+      <p className="series-description">{t.hint}</p>
+      {notice && (
+        <p role="status" className="subscription-notice">
+          {notice}
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {!data && !error && <p role="status">{ru.wait}</p>}
+      {data && !data.suggestions.length && <p>{t.empty}</p>}
+      {data?.suggestions.map((suggestion) => (
+        <SubscriptionCard key={suggestion.key} suggestion={suggestion} writable={writable} busy={busy} act={act} />
+      ))}
+      {data && data.dismissed.length > 0 && (
+        <details className="subscription-dismissed">
+          <summary>
+            {t.dismissedTitle} · {data.dismissed.length}
+          </summary>
+          <ul>
+            {data.dismissed.map((suggestion) => (
+              <li key={suggestion.key}>
+                <span>
+                  <strong>{suggestion.name}</strong> · {rubles(suggestion.currentPrice)} ·{' '}
+                  {label(suggestion.nextDate)}
+                </span>
+                {writable && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy !== ''}
+                    aria-label={`${t.restore}: ${suggestion.name}`}
+                    onClick={() => void act(suggestion.key, 'restore')}
+                  >
+                    {t.restore}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function SubscriptionCard({
+  suggestion: s,
+  writable,
+  busy,
+  act,
+}: {
+  suggestion: SubscriptionSuggestion;
+  writable: boolean;
+  busy: string;
+  act: (key: string, action: 'accept' | 'dismiss' | 'restore') => Promise<void>;
+}) {
+  const t = operationsRu.subscriptions;
+  const change = BigInt(s.priceChange);
+  const hint = s.action === 'CREATE' ? t.createHint : s.action === 'UPDATE' ? t.existingHint : t.linkHint;
+  return (
+    <article className="subscription-card">
+      <header>
+        <strong>{s.name}</strong>
+        <small>
+          {s.accountName}
+          {s.categoryName ? ' · ' + s.categoryName : ''}
+        </small>
+      </header>
+      <dl className="subscription-facts">
+        <div>
+          <dt>{t.nextDate}</dt>
+          <dd>{label(s.nextDate)}</dd>
+        </div>
+        <div>
+          <dt>{t.price}</dt>
+          <dd>
+            {rubles(s.previousPrice)} → {rubles(s.currentPrice)}
+            {change !== 0n && (
+              <span className={change > 0n ? 'subscription-up' : 'subscription-down'}>
+                {' '}
+                {change > 0n ? '+' : '−'}
+                {rubles(String(change > 0n ? change : -change))}
+              </span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t.yearly}</dt>
+          <dd>{rubles(s.yearlyEstimate)}</dd>
+        </div>
+        <div>
+          <dt>{t.confidence}</dt>
+          <dd>{s.confidence}%</dd>
+        </div>
+      </dl>
+      <p className="subscription-reasons">{s.reasons.map((reason) => t.reasons[reason]).join(' · ')}</p>
+      <p className="subscription-hint">{hint}</p>
+      {s.existingSeriesPaused && <p className="subscription-paused">{t.paused}</p>}
+      <details className="subscription-source">
+        <summary>
+          {t.source} · {s.sources.length}
+        </summary>
+        <ul>
+          {s.sources.map((source) => (
+            <li key={source.paymentId}>
+              <span>
+                {label(source.date)} · {source.name || '—'} · {s.accountName} · {rubles(source.amount)}
+              </span>
+              <small>{source.operationId}</small>
+            </li>
+          ))}
+        </ul>
+      </details>
+      {writable && (
+        <div className="subscription-actions">
+          <button
+            type="button"
+            disabled={busy !== ''}
+            aria-busy={busy === s.key + 'accept'}
+            onClick={() => void act(s.key, 'accept')}
+          >
+            {t.actions[s.action]}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy !== ''}
+            aria-busy={busy === s.key + 'dismiss'}
+            onClick={() => void act(s.key, 'dismiss')}
+          >
+            {t.dismiss}
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function Manage({ item, series: s, close, reload, target }: Props & { series: Series }) {
   const initial =
     s.operations.find((o) => o.slot === target?.slot) ??

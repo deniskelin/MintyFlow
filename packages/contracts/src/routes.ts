@@ -142,6 +142,11 @@ import {
   telegramSettingsViewSchema,
 } from './telegram.js';
 import {
+  subscriptionAcceptResponseSchema,
+  subscriptionKeyInputSchema,
+  subscriptionListSchema,
+} from './subscriptions.js';
+import {
   planSnapshotSchema,
   snapshotCompareQuerySchema,
   snapshotCompareSchema,
@@ -851,6 +856,31 @@ const declaredContracts = [
     path: '/api/portfolios/:portfolioId/series/:id/change',
     body: seriesChangeInputSchema,
     response: revisionResponse,
+  },
+  {
+    id: 'subscriptions.list',
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/subscriptions',
+    response: subscriptionListSchema,
+  },
+  {
+    id: 'subscriptions.accept',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/subscriptions/accept',
+    body: subscriptionKeyInputSchema,
+    response: subscriptionAcceptResponseSchema,
+  },
+  {
+    id: 'subscriptions.dismiss',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/subscriptions/dismiss',
+    body: subscriptionKeyInputSchema,
+  },
+  {
+    id: 'subscriptions.restore',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/subscriptions/restore',
+    body: subscriptionKeyInputSchema,
   },
 
   {

@@ -31,6 +31,7 @@ import { LoanPrepaymentController } from './loan-prepayment.js';
 import { LoanPlanController } from './loan-plan.js';
 import { ScenariosController } from './scenarios.js';
 import { EnvelopesController } from './envelopes.js';
+import { PurchaseController } from './purchase.js';
 import { GoalsController } from './goals.js';
 import { MovesController } from './moves.js';
 import { HistoryController } from './history.js';
@@ -88,6 +89,7 @@ class HealthController {
     DebtStrategiesController,
     ScenariosController,
     EnvelopesController,
+    PurchaseController,
     GoalsController,
     ExchangeController,
     TelegramController,

@@ -8,6 +8,8 @@ import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import './spending.css';
 import { SpendingHorizonPicker, type SpendingMode } from './date-picker';
+import { PurchaseCheckPanel, type PurchaseDraft } from './purchase-check';
+import type { Seed } from './operation-tools';
 import type { PortfolioSpendingResult } from './contracts';
 
 type Result = PortfolioSpendingResult;
@@ -49,10 +51,14 @@ export function Spending({
   item,
   open,
   title,
+  canAdd = false,
+  onAddPurchase,
 }: {
   item: Portfolio;
   open: (entry: Entry) => void;
   title: (entry: Entry) => string;
+  canAdd?: boolean | undefined;
+  onAddPurchase?: ((date: string, seed: Seed, purchase: PurchaseDraft) => void) | undefined;
 }) {
   const day = today(),
     end = monthEnd(day, 1),
@@ -160,6 +166,16 @@ export function Spending({
           {result.withCredit !== null && <small>{calendarRu.alternative}</small>}
         </>
       )}
+      <PurchaseCheckPanel
+        item={item}
+        day={day}
+        max={max}
+        defaultThrough={valid && through ? through : end}
+        before={before ?? null}
+        title={title}
+        canWrite={canAdd}
+        onAddPurchase={onAddPurchase}
+      />
       {overdue.length > 0 && (
         <details>
           <summary>

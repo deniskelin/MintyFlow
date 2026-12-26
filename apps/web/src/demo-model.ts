@@ -8,9 +8,11 @@ import {
   type LoanContract,
   operationId,
   parseDateOnly,
+  purchaseCheck,
   ZERO,
   type LedgerAccount,
   type Operation,
+  type PurchaseCheckResult,
 } from '@mintyflow/core';
 import { demoText as t } from './demo-ru';
 
@@ -81,8 +83,8 @@ export function family(): DemoEntry[] {
   ];
 }
 
-export function demoForecast(entries: DemoEntry[]) {
-  const operations = entries.map((entry, index) => ({
+function demoOperations(entries: DemoEntry[]) {
+  return entries.map((entry, index) => ({
     ...entry,
     id: operationId(String(index)),
     position: BigInt(index),
@@ -90,7 +92,25 @@ export function demoForecast(entries: DemoEntry[]) {
     payments: [],
     accountId: cash.id,
   }));
+}
+
+export function demoForecast(entries: DemoEntry[]) {
+  const operations = demoOperations(entries);
   const { rows } = ledger([cash], operations, start);
   const lowest = rows.reduce((low, row) => (row.free < low.free ? row : low), { free: cash.balance, date: start });
   return { opening: cash.balance, rows, lowest, closing: rows.at(-1)?.free ?? cash.balance };
+}
+
+export function demoPurchaseCheck(entries: DemoEntry[], price: Kopeks): PurchaseCheckResult {
+  return purchaseCheck({
+    accounts: [cash],
+    operations: demoOperations(entries),
+    envelopes: [],
+    today: start,
+    through: end,
+    minimum: ZERO,
+    price,
+    accountId: cash.id,
+    categoryId: null,
+  });
 }

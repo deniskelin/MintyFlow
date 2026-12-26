@@ -32,6 +32,8 @@ export const offlineCapabilities = {
   analytics: read('analytics'),
   spending: read('spending'),
   portfolioSpending: read('portfolioSpending'),
+  purchaseCheck: read('purchaseCheck'),
+  savePurchase: onlineOnly,
   createOperation: command('operation.create'),
   confirmOperation: command('operation.confirm'),
   cancelOperation: command('operation.cancel'),

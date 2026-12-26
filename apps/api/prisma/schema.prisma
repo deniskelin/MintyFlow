@@ -275,6 +275,8 @@ model TypeRule {
 }
 
 model Account {
+  icon String?
+  color String?
   productTerms Json?
   loanPlan LoanPlan?
   credit Json?
@@ -368,6 +370,8 @@ model Invitation {
 }
 
 model Category {
+  icon String?
+  color String?
   splits CategorySplit[]
   operations  Operation[]
   importRules ImportRule[]

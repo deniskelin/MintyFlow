@@ -1,12 +1,13 @@
 // Параметры shell добавляются во время сборки.
 const prefix = 'mintyflow-shell-';
 const cacheName = prefix + shell.version;
+const isIconLibrary = (path) => path.startsWith('/assets/lucide-library-');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(cacheName).then((cache) =>
       cache.addAll(
-        ['/', ...shell.assets].map(
+        ['/', ...shell.assets.filter((path) => !isIconLibrary(path))].map(
           (url) =>
             new Request(url, {
               credentials: 'omit',
@@ -53,6 +54,24 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(navigate(request));
   } else if (shell.assets.includes(url.pathname) && !url.search) {
-    event.respondWith(caches.match(request, { cacheName }).then((hit) => hit || fetch(request)));
+    event.respondWith(
+      caches.match(request, { cacheName }).then(async (hit) => {
+        if (hit) return hit;
+        const response = await fetch(request);
+        if (
+          isIconLibrary(url.pathname) &&
+          response.ok &&
+          response.headers.get('content-type')?.includes('javascript')
+        ) {
+          try {
+            const cache = await caches.open(cacheName);
+            await cache.put(request, response.clone());
+          } catch {
+            // Отсутствие места в кэше не мешает загрузить значки по сети.
+          }
+        }
+        return response;
+      }),
+    );
   }
 });

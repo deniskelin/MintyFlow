@@ -131,6 +131,9 @@ test('portfolio icon follows the chosen color on creation and editing', async ({
   const category = page.getByLabel('Категория значков');
   const choices = page.locator('.portfolio-icons button');
   await expect(choices).toHaveCount(100);
+  await expect(choices.first().locator('svg')).toHaveCSS('width', '28px');
+  await expect(choices.first().locator('svg')).toHaveCSS('filter', 'none');
+  await expect(page.locator('.color svg')).toHaveCSS('width', '32px');
   await expect(page.locator('.portfolio-icons')).toHaveCount(10);
   await category.selectOption({ label: 'Транспорт' });
   await expect(choices).toHaveCount(10);
@@ -144,6 +147,7 @@ test('portfolio icon follows the chosen color on creation and editing', async ({
   await expect(page.locator('.color svg')).toHaveAttribute('stroke', '#2468ac');
   await button(page, 'Сохранить').click();
   const heading = page.getByRole('heading', { name: 'Поездки' });
+  await expect(heading.locator('svg')).toHaveCSS('width', '32px');
   await expect(heading.locator('svg')).toHaveAttribute('stroke', '#2468ac');
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Настройки портфеля').click();

@@ -441,3 +441,53 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('shares the icon picker across accounts and categories and loads Lucide on demand', async ({ page, user }) => {
+  await createPortfolio(user.api, { name: 'Семья' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await button(page, 'Добавить счёт').click();
+  await fill(page, 'name', 'Поездки');
+  await button(page, 'Значок счёта').click();
+  await button(page, 'Индиго').click();
+  const search = page.getByRole('searchbox', { name: 'Поиск значков' });
+  const category = page.getByLabel('Категория значков');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  const libraryCached = () =>
+    page.evaluate(async () => {
+      const names = await caches.keys();
+      const files = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()));
+      return files.flat().some((request) => request.url.includes('lucide-library-'));
+    });
+  expect(await libraryCached()).toBe(false);
+  await category.selectOption('lucide');
+  await expect(page.locator('.portfolio-icons button[aria-pressed]')).toHaveCount(40);
+  await expect.poll(libraryCached).toBe(true);
+  await button(page, 'Показать ещё').click();
+  await expect(page.locator('.portfolio-icons button[aria-pressed]')).toHaveCount(80);
+  await search.fill('alarm clock');
+  await button(page, 'Alarm Clock').click();
+  await button(page, 'Сохранить').click();
+  const row = page.locator('.account-row').filter({ hasText: 'Поездки' });
+  await expect(row.locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#4f46e5');
+  await button(page, 'Добавить категорию').click();
+  await fill(page, 'name', 'Экскурсии');
+  await button(page, 'Значок категории').click();
+  await button(page, 'Недавние значки · Alarm Clock').click();
+  await button(page, 'Голубой').click();
+  await button(page, 'Сохранить').click();
+  await page.reload();
+  await goToSection(page, 'Счета');
+  await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#0284c7');
+  await row.click();
+  await button(page, 'Значок счёта').click();
+  await button(page, 'Звезда').click();
+  await button(page, 'Сохранить').click();
+  await expect(row.locator('.lucide-star')).toHaveAttribute('stroke', '#4f46e5');
+  await button(page, 'Экскурсии').click();
+  await button(page, 'Значок категории').click();
+  await button(page, 'Убрать значок').click();
+  await button(page, 'Сохранить').click();
+  await expect(button(page, 'Экскурсии').locator('.portfolio-icon')).toHaveCount(0);
+});

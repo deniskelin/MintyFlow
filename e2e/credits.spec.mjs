@@ -297,7 +297,7 @@ test('opens terms from the account and previews changes without committing them'
   await goToSection(page, 'Счета');
   const row = page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' });
   await expect(page.locator('.terms-summary')).toHaveCount(0);
-  await row.click();
+  await row.locator('..').locator('.account-config').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Условия кредитной карты')).toBeVisible();
   await dialog.getByRole('button', { name: /Кредитный лимит/ }).click();
@@ -310,7 +310,7 @@ test('opens terms from the account and previews changes without committing them'
   await button(page, 'Применить').click();
   await expect(dialog).toHaveCount(0);
   expect((await saved()).limit).toBe('55000000');
-  await row.click();
+  await row.locator('..').locator('.account-config').click();
   await dialog.getByRole('button', { name: /Льготный период/ }).click();
   await dialog.locator('input[name=mode][value=CYCLE]').check();
   await fill(page, 'cycle', '30');
@@ -323,7 +323,7 @@ test('opens terms from the account and previews changes without committing them'
   await expect(dialog).toHaveCount(0);
   await page.locator('.terms-summary summary').click();
   await expect(page.locator('.terms-summary')).toContainText('Цикл 30 дн. + 20 дн.');
-  await row.click();
+  await row.locator('..').locator('.account-config').click();
   await expect(dialog).toContainText('Цикл 30 дн. + 20 дн.');
 });
 
@@ -334,7 +334,12 @@ test('account settings keep the same centered dialog across sections', async ({ 
   const dialog = page.getByRole('dialog');
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' }).click();
+    await page
+      .locator('.accounts button.account-row')
+      .filter({ hasText: 'Кредитка 1' })
+      .locator('..')
+      .locator('.account-config')
+      .click();
     const menu = await dialog.boundingBox();
     for (const name of [/Кредитный лимит/, /Прогнозирование/, /Правила учёта/, /Льготный период/]) {
       await dialog.getByRole('button', { name }).click();
@@ -351,7 +356,12 @@ test('account settings keep the same centered dialog across sections', async ({ 
 test('changing only a limit never creates card terms or bills', async ({ page, user, portfolio }) => {
   await page.goto('/');
   await goToSection(page, 'Счета');
-  await page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' }).click();
+  await page
+    .locator('.accounts button.account-row')
+    .filter({ hasText: 'Кредитка 1' })
+    .locator('..')
+    .locator('.account-config')
+    .click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /Кредитный лимит/ })

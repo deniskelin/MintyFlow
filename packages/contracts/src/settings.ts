@@ -173,6 +173,7 @@ export const paletteIdSchema = z.enum(['standard', 'ocean', 'iris', 'terracotta'
 export type PaletteId = z.infer<typeof paletteIdSchema>;
 export const preferencesSchema = z.strictObject({
   cardTemplates: z.array(cardTemplateSchema).max(64).optional(),
+  compactAccounts: z.boolean().optional(),
   cardLimits: z.boolean().optional(),
   paletteId: paletteIdSchema.optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),

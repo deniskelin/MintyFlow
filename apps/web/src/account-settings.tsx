@@ -27,7 +27,7 @@ type Props = {
   date: string;
   reload: () => void;
   close: () => void;
-  initial?: Section | undefined;
+  initial?: Section | 'balance' | undefined;
 };
 type Panel = Section | 'rules' | 'forecast' | 'product' | 'archive' | 'balance' | 'loan' | 'statement';
 export function AccountSettings({ account, item, selected, date: today, reload, close, initial }: Props) {

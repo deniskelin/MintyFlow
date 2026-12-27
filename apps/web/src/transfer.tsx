@@ -28,6 +28,7 @@ type Props = {
   copy: (data: Seed) => void;
   portfolios: Portfolio[];
   initial: string;
+  initialFrom?: string | undefined;
   row?: Entry | undefined;
   date: string;
   close: () => void;
@@ -35,7 +36,19 @@ type Props = {
   back: () => void;
 };
 
-export function TransferForm({ payment, portfolios, initial, row, date, close, saved, back, seed, copy }: Props) {
+export function TransferForm({
+  initialFrom,
+  payment,
+  portfolios,
+  initial,
+  row,
+  date,
+  close,
+  saved,
+  back,
+  seed,
+  copy,
+}: Props) {
   const accounts = portfolios.flatMap((p) =>
     p.accounts.map((a) => ({
       id: a.id,
@@ -60,6 +73,7 @@ export function TransferForm({ payment, portfolios, initial, row, date, close, s
   const [from, source] = useState(
     original?.id ??
       seed?.from ??
+      initialFrom ??
       candidates.find((a) => a.portfolio === initial && (!payment || !isDebt(a)))?.id ??
       '',
   );

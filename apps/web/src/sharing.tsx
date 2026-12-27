@@ -1,3 +1,4 @@
+import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
@@ -93,13 +94,16 @@ export function Sharing({
   return (
     <>
       <button
-        className="secondary"
+        className="secondary portfolio-short"
+        aria-label={title}
+        title={title}
         onClick={() => {
           onOpen?.();
           setOpen(true);
         }}
       >
-        {title}
+        <Users size={18} />
+        <span>{title}</span>
       </button>
       {open && (
         <Dialog

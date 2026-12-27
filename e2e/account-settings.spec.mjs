@@ -6,7 +6,7 @@ async function settings(page) {
   const dialog = page.locator('dialog[open]').last();
   return {
     dialog,
-    open: (name) => page.locator('button.account-row').filter({ hasText: name }).click(),
+    open: (name) => page.locator('.account-line').filter({ hasText: name }).locator('.account-config').click(),
     action: (name) => dialog.getByRole('button', { name, exact: typeof name === 'string' }).click(),
   };
 }

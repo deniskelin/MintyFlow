@@ -127,12 +127,16 @@ for (const theme of ['light', 'dark']) {
       expect.soft(balance.color, `${viewport.name} ${theme}: подпись баланса`).toBe('rgb(242, 253, 250)');
       expect
         .soft(balance.backgroundImage, `${viewport.name} ${theme}: градиент баланса`)
-        .toContain('rgb(7, 89, 71)');
+        .toContain(theme === 'dark' ? 'rgb(0, 60, 54)' : 'rgb(7, 89, 71)');
       expect
         .soft(balance.backgroundImage, `${viewport.name} ${theme}: градиент баланса`)
-        .toContain('rgb(9, 129, 97)');
+        .toContain(theme === 'dark' ? 'rgb(31, 80, 65)' : 'rgb(9, 129, 97)');
       expect
-        .soft(contrastSamples('#f2fdfa', ['#075947', '#098161']).map(({ ratio }) => ratio >= 4.5))
+        .soft(
+          contrastSamples('#f2fdfa', theme === 'dark' ? ['#003c36', '#1f5041'] : ['#075947', '#098161']).map(
+            ({ ratio }) => ratio >= 4.5,
+          ),
+        )
         .toEqual([true, true]);
       await recordMetrics(testInfo, `goals-${viewport.name}-${theme}`, page, {
         theme,

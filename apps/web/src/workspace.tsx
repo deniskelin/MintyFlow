@@ -1,3 +1,4 @@
+import { portfolioOpenBills } from './card-summary';
 import { IconPicker, useAppearance, ItemIcon } from './icon-picker';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
@@ -165,6 +166,7 @@ function Details({
       !account.archivedOn && item.types.some((type) => type.id === account.typeId && type.base === 'CREDIT'),
   );
   const hasCreditSection = hasCards || hasLoans;
+  const bill = portfolioOpenBills(item.credits)[0];
   const creditTitle = hasLoans ? accountsRu.debtsTitle : accountsRu.cardsTitle;
   const isOpen = (key: PortfolioSectionKey) => !collapsed[key];
   const toggle = (key: PortfolioSectionKey) => setCollapsed((current) => ({ ...current, [key]: !current[key] }));
@@ -219,7 +221,6 @@ function Details({
   return (
     <section className="detail" data-tour="accounts">
       {hint}
-      <CalendarNotice key={item.id} item={item} reload={reload} />
       <div className="summary">
         <div className="line">
           <h1>
@@ -234,7 +235,7 @@ function Details({
             )}
           </div>
         </div>
-        <Metrics totals={item.totals} />
+        <Metrics item={item} date={date} />
         {item.archived && <span className="badge">{ru.archivedPortfolio}</span>}
         <div className="line">
           <span>
@@ -254,6 +255,11 @@ function Details({
       <nav className="sheet portfolio-toc" aria-label={accountsRu.portfolioSections}>
         <span className="portfolio-toc-label">{accountsRu.portfolioSections}</span>
         <ul>
+          <li>
+            <a href={'#' + portfolioSections.accounts} onClick={jump('accounts')}>
+              {ru.accounts}
+            </a>
+          </li>
           {hasCreditSection && (
             <li>
               <a href={'#' + portfolioSections.credits} onClick={jump('credits')}>
@@ -261,11 +267,6 @@ function Details({
               </a>
             </li>
           )}
-          <li>
-            <a href={'#' + portfolioSections.accounts} onClick={jump('accounts')}>
-              {ru.accounts}
-            </a>
-          </li>
           <li>
             <a href={'#' + portfolioSections.categories} onClick={jump('categories')}>
               {ru.categories}
@@ -288,11 +289,21 @@ function Details({
           </li>
         </ul>
       </nav>
-      {item.role === 'OWNER' && (
-        <div className="portfolio-actions" role="group" aria-label={accountsRu.portfolioActions}>
-          <Lifecycle item={item} reload={reload} />
-        </div>
+      {bill && hasCards && (
+        <button className="secondary account-due" onClick={() => reveal('credits')}>
+          {accountsRu.accountList.due} {bill.due.split('-').reverse().join('.')} ·{' '}
+          {rubles(String(bill.outstanding))}
+        </button>
       )}
+      <Accounts
+        item={item}
+        date={date}
+        all={all}
+        reload={reload}
+        open={isOpen('accounts')}
+        onToggle={() => toggle('accounts')}
+      />
+      <CalendarNotice key={item.id} item={item} reload={reload} />
       <CreditCards
         item={item}
         reload={reload}
@@ -312,14 +323,6 @@ function Details({
           close={() => setCardEditor(undefined)}
         />
       )}
-      <Accounts
-        item={item}
-        date={date}
-        all={all}
-        reload={reload}
-        open={isOpen('accounts')}
-        onToggle={() => toggle('accounts')}
-      />
       {item.cancelledTransfers > 0 && (
         <p role="status">
           {accountsRu.cancelledTransfers} · {item.cancelledTransfers}
@@ -362,6 +365,11 @@ function Details({
       <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
       <Goals item={item} reload={reload} open={isOpen('goals')} onToggle={() => toggle('goals')} />
       <FamilyContributions item={item} open={isOpen('family')} onToggle={() => toggle('family')} />
+      {item.role === 'OWNER' && (
+        <div className="portfolio-actions" role="group" aria-label={accountsRu.portfolioActions}>
+          <Lifecycle item={item} reload={reload} />
+        </div>
+      )}
     </section>
   );
 }

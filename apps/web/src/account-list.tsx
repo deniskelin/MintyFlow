@@ -1,11 +1,11 @@
 import { useHomeContext } from './home-context';
-import { ArrowUp, ArrowDown, Pin, PinOff, ListFilter, Settings, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowUp, ArrowDown, Pin, PinOff, Settings, ChevronRight, X } from 'lucide-react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
 import { rubles } from './finance';
 import { ItemIcon } from './icon-picker';
+import { accountAppearance } from './account-shared';
 import './account-list.css';
 
 const t = accountsRu.accountList;
@@ -138,20 +138,30 @@ export function AccountOrder({ item, date }: { item: Portfolio; date: string }) 
     </div>
   );
 }
+type SearchState = {
+  query: string;
+  setQuery: (value: string) => void;
+  searchOpen: boolean;
+  setSearchOpen: (value: boolean) => void;
+  type: string;
+  setType: (value: string) => void;
+  flag: string;
+  setFlag: (value: string) => void;
+  filters: boolean;
+  setFilters: (value: boolean) => void;
+};
 type Props = {
   item: Portfolio;
   date: string;
   compact: boolean;
   openAccount: (account: Account, settings: boolean) => void;
+  search: SearchState;
 };
-export function AccountList({ item, date, compact, openAccount }: Props) {
-  const [query, search] = useState('');
+export function AccountList({ item, date, compact, openAccount, search: state }: Props) {
+  const { query, setQuery, searchOpen, setSearchOpen, type, setType, flag, setFlag, filters } = state;
   const editable = item.role !== 'VIEWER' && !item.archived;
   const types = new Map(item.types.map((type) => [type.id, type.name || accountsRu.bases[type.base]]));
   const { ordered, view, sections: allSections } = useView(item, date);
-  const [type, setType] = useState('');
-  const [flag, setFlag] = useState('');
-  const [filters, toggleFilters] = useState(false);
   const filtered = ordered.filter(
     (a) =>
       (!type || a.typeId === type) &&
@@ -172,10 +182,18 @@ export function AccountList({ item, date, compact, openAccount }: Props) {
         : a.opening > date
           ? accountsRu.futureAccount
           : undefined;
+    const appearance = accountAppearance(a);
     return (
       <div key={a.id} className="account-line">
         <button className="plain account-row" onClick={() => openAccount(a, false)}>
-          {!compact && <ItemIcon item={a} />}
+          {!compact && (
+            <span
+              className="account-badge"
+              style={{ color: appearance.color, '--account-color': appearance.color } as React.CSSProperties}
+            >
+              <ItemIcon item={appearance} />
+            </span>
+          )}
           <span>
             {a.name}
             <small>
@@ -201,24 +219,30 @@ export function AccountList({ item, date, compact, openAccount }: Props) {
   return (
     <div className={'account-browser' + (compact ? ' compact-list' : '')}>
       <div>
-        <div className="account-query">
-          <input
-            type="search"
-            aria-label={t.search}
-            placeholder={t.search}
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-          <button
-            className="plain"
-            aria-expanded={filters}
-            aria-label={t.filter}
-            onClick={() => toggleFilters(!filters)}
-          >
-            <ListFilter size={20} />
-            {(flag || type) && ' •'}
-          </button>
-        </div>
+        {searchOpen && (
+          <div className="account-query">
+            <input
+              type="search"
+              autoFocus
+              aria-label={t.search}
+              placeholder={t.search}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button
+              type="button"
+              className="plain"
+              aria-label={ru.close}
+              title={ru.close}
+              onClick={() => {
+                setQuery('');
+                setSearchOpen(false);
+              }}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {filters && (
           <div className="account-filter">
             <select aria-label={t.all} value={type} onChange={(e) => setType(e.target.value)}>
@@ -246,7 +270,7 @@ export function AccountList({ item, date, compact, openAccount }: Props) {
             onClick={() => {
               setType('');
               setFlag('');
-              search('');
+              setQuery('');
             }}
           >
             {t.clear}

@@ -1,5 +1,12 @@
 export const accountsRu = {
-  accountPage: { back: 'К списку счетов', overview: 'Обзор', settings: 'Настройки', tabs: 'Разделы счёта' },
+  accountPage: {
+    back: 'К списку счетов',
+    accounts: 'Счета',
+    trail: 'Путь к счёту',
+    overview: 'Обзор',
+    settings: 'Настройки',
+    tabs: 'Разделы счёта',
+  },
   settingsPage: {
     contents: 'К разделу',
     basic: 'Сведения о счёте',
@@ -9,7 +16,10 @@ export const accountsRu = {
     current: 'Сейчас',
     draft: 'Черновик',
     saved: 'Изменения сохранены',
-    confirmLoss: 'Отменить несохранённые изменения?',
+    unsavedTitle: 'Есть несохранённые изменения',
+    confirmLoss: 'Если уйти сейчас, введённые данные в этом разделе будут потеряны.',
+    leave: 'Продолжить',
+    stay: 'Остаться',
     review: 'Проверка условий',
     check: 'Проверить изменения',
     apply: 'Применить',
@@ -81,6 +91,7 @@ export const accountsRu = {
     management: 'Сверка и обслуживание',
 
     view: 'Настройки списка счетов',
+    actions: 'Действия со счетами',
     compact: 'Компактный список счетов',
     search: 'Поиск по названию или типу',
     empty: 'Счета не найдены',
@@ -102,6 +113,9 @@ export const accountsRu = {
     debt: 'Долг',
     included: 'Счета, участвующие в расчёте на выбранную дату',
     due: 'Платёж по карте до',
+    overdueDue: 'Просрочен платёж по карте',
+    switchPortfolio: 'Сменить портфель',
+    overview: 'Сводный обзор',
   },
   portfolioSections: 'Разделы портфеля',
   portfolioActions: 'Действия портфеля',

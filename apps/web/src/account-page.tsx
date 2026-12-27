@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { useState, useLayoutEffect, useRef, useCallback, type ComponentProps } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
@@ -11,6 +11,7 @@ import { sections } from './card-menu';
 import { productLabels } from './account-product';
 import { AccountLeaveContext, type AccountGuard } from './account-leave-guard';
 import { accountAmount } from './account-list';
+import { accountAppearance } from './account-shared';
 import './account-page.css';
 
 const t = accountsRu.accountList;
@@ -133,11 +134,13 @@ export function AccountPage({
   route,
   guard,
   close,
+  changeRoute,
   ...props
 }: Props & {
   route: AccountRoute;
   guard: AccountGuard;
-  close: () => void;
+  close: () => void | Promise<void>;
+  changeRoute: (route: AccountRoute) => void;
 }) {
   const { account, item, date, reload } = props;
   const selected = item.types.find((type) => type.id === account.typeId);
@@ -150,38 +153,71 @@ export function AccountPage({
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
-    return () => {
-      const params = new URLSearchParams(location.search);
-      if (params.get('account') === account.id) history.replaceState(null, '', location.pathname + location.hash);
-    };
   }, [account.id]);
-  useLayoutEffect(() => {
-    const params = new URLSearchParams({ portfolio: item.id, account: account.id, tab });
-    if (tab === 'settings' && initial) params.set('section', initial);
-    history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
-  }, [item.id, account.id, tab, initial]);
-  function change(next: 'overview' | 'settings', target?: Section) {
-    if (next === tab || guard.current?.() === false) return;
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const updateSection = useCallback(
+    (value: string | undefined) => {
+      if (sectionRef.current === value) return;
+      sectionRef.current = value;
+      setSection(value);
+      changeRoute({
+        id: account.id,
+        settings: true,
+        ...(value ? { section: value } : {}),
+      });
+    },
+    [account.id, changeRoute],
+  );
+  async function backToList() {
+    if (guard.current && !(await guard.current())) return;
+    await close();
+  }
+  async function change(next: 'overview' | 'settings', target?: Section) {
+    if (next === tab) return;
+    if (guard.current && !(await guard.current())) return;
     setSection(target);
     setSettings(next === 'settings');
+    changeRoute({
+      id: account.id,
+      settings: next === 'settings',
+      ...(next === 'settings' && target ? { section: target } : {}),
+    });
     document.getElementById('account-tab-' + next)?.focus();
     window.scrollTo(0, 0);
   }
   return (
     <section className="detail account-page" aria-labelledby="account-title">
-      <button
-        className="plain account-return"
-        onClick={() => {
-          if (guard.current?.() !== false) close();
-        }}
-      >
-        <ArrowLeft size={18} />
-        {labels.back}
-      </button>
+      <nav className="account-navigation" aria-label={labels.trail}>
+        <button className="plain account-return" onClick={() => void backToList()}>
+          <ArrowLeft size={18} />
+          {labels.back}
+        </button>
+        <span className="account-crumbs" aria-label={labels.trail}>
+          <button type="button" className="plain" onClick={() => void backToList()}>
+            {labels.accounts}
+          </button>
+          <span aria-hidden="true">/</span>
+          <span>{item.name}</span>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{account.name}</span>
+        </span>
+      </nav>
       <div className="portfolio-heading line">
         <div>
           <h1 id="account-title" tabIndex={-1} ref={heading}>
-            <ItemIcon item={account} /> {account.name}
+            <span
+              className="account-badge"
+              style={
+                {
+                  color: accountAppearance(account).color,
+                  '--account-color': accountAppearance(account).color,
+                } as React.CSSProperties
+              }
+            >
+              <ItemIcon item={accountAppearance(account)} />
+            </span>{' '}
+            {account.name}
           </h1>
           <small>
             {item.name} · {selected?.name || accountsRu.bases[account.base]} · {date.split('-').reverse().join('.')}
@@ -206,11 +242,11 @@ export function AccountPage({
                 aria-selected={tab === key}
                 aria-controls={'account-pane-' + key}
                 tabIndex={tab === key ? 0 : -1}
-                onClick={() => change(key)}
+                onClick={() => void change(key)}
                 onKeyDown={(e) => {
                   if (!editable || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
                   e.preventDefault();
-                  change(
+                  void change(
                     e.key === 'Home'
                       ? 'overview'
                       : e.key === 'End'
@@ -233,7 +269,7 @@ export function AccountPage({
         aria-labelledby="account-tab-overview"
         hidden={tab !== 'overview'}
       >
-        {tab === 'overview' && <AccountOverview {...props} reconcile={() => change('settings', 'balance')} />}
+        {tab === 'overview' && <AccountOverview {...props} reconcile={() => void change('settings', 'balance')} />}
       </div>
       {editable && (
         <div
@@ -244,8 +280,13 @@ export function AccountPage({
           hidden={tab !== 'settings'}
         >
           {tab === 'settings' && (
-            <AccountLeaveContext value={{ guard, setSection }}>
-              <AccountSettings {...{ account, item, selected, date, reload, close, initial }} />
+            <AccountLeaveContext value={{ guard, setSection: updateSection }}>
+              <AccountSettings
+                {...{ account, item, selected, date, reload, initial }}
+                close={() => {
+                  void close();
+                }}
+              />
             </AccountLeaveContext>
           )}
         </div>

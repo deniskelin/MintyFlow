@@ -46,6 +46,7 @@ export function WorkspaceSidebar({
   createPortfolio,
   bin,
   onLogout,
+  compactMobile = false,
   children,
 }: {
   data?: Data | undefined;
@@ -59,6 +60,7 @@ export function WorkspaceSidebar({
   createPortfolio: React.ReactNode;
   bin: React.ReactNode;
   onLogout?: (() => void) | undefined;
+  compactMobile?: boolean;
   children?: React.ReactNode;
 }) {
   const nav = useNavigation();
@@ -75,7 +77,9 @@ export function WorkspaceSidebar({
       data.portfolios[0])
     : undefined;
   return (
-    <div className={'workspace-sidebar' + (collapsed ? ' collapsed' : '')}>
+    <div
+      className={'workspace-sidebar' + (collapsed ? ' collapsed' : '') + (compactMobile ? ' compact-mobile' : '')}
+    >
       <Navigation
         active={active}
         collapsed={collapsed}

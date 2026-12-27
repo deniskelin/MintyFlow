@@ -1,4 +1,5 @@
 import { portfolioOpenBills } from './card-summary';
+import { CalendarClock, ChevronDown, ChevronRight, Settings } from 'lucide-react';
 import { IconPicker, useAppearance, ItemIcon } from './icon-picker';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
@@ -25,6 +26,7 @@ import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
 import { HomeContext } from './home-context';
 import { WorkspaceSidebar } from './workspace-sidebar';
+import { ConfirmProvider } from './confirm';
 import { NavigationContext, useNavigation, type Destination, type SettingsTarget } from './navigation-context';
 import { DatePicker } from './date-picker';
 import { useWorkingPeriod } from './working-period';
@@ -134,6 +136,8 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
 
 function Details({
   openAccount,
+  selectPortfolio,
+  bin,
   hint,
   item,
   edit,
@@ -144,6 +148,8 @@ function Details({
   onTopic,
 }: {
   openAccount: (account: Account, settings: boolean, section?: string) => void;
+  selectPortfolio: (id: string) => void;
+  bin?: ReactNode;
   hint: React.ReactNode;
   item: Portfolio;
   edit: (editor: Editor) => void;
@@ -169,6 +175,12 @@ function Details({
   );
   const hasCreditSection = hasCards || hasLoans;
   const bill = portfolioOpenBills(item.credits)[0];
+  const billOverdue = !!bill && (bill.late || bill.due < date);
+  const billDay = bill
+    ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+        new Date(bill.due + 'T12:00:00Z'),
+      )
+    : '';
   const [tab, setTab] = useState<'accounts' | 'credits' | 'budget'>('accounts');
   const tabs = ['accounts', 'credits', 'budget'] as const;
   const labels = {
@@ -232,14 +244,83 @@ function Details({
   return (
     <section className="detail" data-tour="accounts">
       <div className="portfolio-heading line">
-        <h1>
-          <ItemIcon item={item} /> {item.name}
-        </h1>
-        <div className="line">
+        <div className="portfolio-title">
+          <div className="portfolio-title-row">
+            <h1>
+              <ItemIcon item={item} /> {item.name}
+            </h1>
+            <details className="portfolio-switcher">
+              <summary
+                className="plain"
+                aria-label={accountsRu.accountList.switchPortfolio}
+                title={accountsRu.accountList.switchPortfolio}
+              >
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
+              <div className="portfolio-switcher-menu">
+                <button
+                  type="button"
+                  className="plain"
+                  onClick={(event) => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    selectPortfolio('overview');
+                  }}
+                >
+                  <span>{accountsRu.accountList.overview}</span>
+                </button>
+                {all.map((portfolio) => (
+                  <button
+                    key={portfolio.id}
+                    type="button"
+                    className="plain"
+                    aria-current={portfolio.id === item.id ? 'true' : undefined}
+                    onClick={(event) => {
+                      event.currentTarget.closest('details')?.removeAttribute('open');
+                      selectPortfolio(portfolio.id);
+                    }}
+                  >
+                    <ItemIcon item={portfolio} />
+                    <span>
+                      {portfolio.name}
+                      <small>{portfolio.archived ? ru.archivedPortfolio : ru.roles[portfolio.role]}</small>
+                    </span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={(event) => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    edit({ type: 'portfolio' });
+                  }}
+                >
+                  {accountsRu.newPortfolio}
+                </button>
+                {bin}
+              </div>
+            </details>
+          </div>
+          <label className="as-of">
+            {ru.onDate}
+            <DatePicker
+              value={date}
+              onChange={(next) => next && changeDate(next)}
+              ariaLabel={ru.onDate}
+              align="right"
+            />
+          </label>
+        </div>
+        <div className="line portfolio-heading-actions">
           {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}
           {canEdit && (
-            <button className="secondary" onClick={() => edit({ type: 'portfolio', item })}>
-              {accountsRu.settings}
+            <button
+              className="secondary portfolio-short"
+              aria-label={accountsRu.settings}
+              title={accountsRu.settings}
+              onClick={() => edit({ type: 'portfolio', item })}
+            >
+              <Settings size={18} aria-hidden="true" />
+              <span>{accountsRu.settings}</span>
             </button>
           )}
         </div>
@@ -283,20 +364,6 @@ function Details({
       <div className="summary">
         <Metrics item={item} date={date} />
         {item.archived && <span className="badge">{ru.archivedPortfolio}</span>}
-        <div className="line">
-          <span>
-            {ru.minimum} · {rubles(item.minimum)}
-          </span>
-          <label className="as-of">
-            {ru.onDate}
-            <DatePicker
-              value={date}
-              onChange={(next) => next && changeDate(next)}
-              ariaLabel={ru.onDate}
-              align="right"
-            />
-          </label>
-        </div>
       </div>
       <div
         role="tabpanel"
@@ -306,9 +373,16 @@ function Details({
         hidden={tab !== 'accounts'}
       >
         {bill && hasCards && (
-          <button className="secondary account-due" onClick={() => reveal('credits')}>
-            {accountsRu.accountList.due} {bill.due.split('-').reverse().join('.')} ·{' '}
-            {rubles(String(bill.outstanding))}
+          <button
+            className={'plain portfolio-notice' + (billOverdue ? ' overdue' : '')}
+            onClick={() => reveal('credits')}
+          >
+            <CalendarClock size={18} aria-hidden="true" />
+            <span>
+              {billOverdue ? accountsRu.accountList.overdueDue : accountsRu.accountList.due} {billDay} ·{' '}
+              {rubles(String(bill.outstanding))}
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
           </button>
         )}
         <Accounts
@@ -427,23 +501,46 @@ function Details({
   );
 }
 
+const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+function accountLink(portfolio: string, route: AccountRoute) {
+  const params = new URLSearchParams({
+    portfolio,
+    account: route.id,
+    tab: route.settings ? 'settings' : 'overview',
+  });
+  if (route.settings && route.section) params.set('section', route.section);
+  return '?' + params.toString();
+}
+function readAccountLink(search: string) {
+  try {
+    const params = new URLSearchParams(search);
+    const portfolio = params.get('portfolio');
+    const id = params.get('account');
+    if (!portfolio || !uuidPattern.test(portfolio) || !id || !uuidPattern.test(id)) return undefined;
+    const section = params.get('section');
+    return {
+      portfolio,
+      route: {
+        id,
+        settings: params.get('tab') === 'settings',
+        ...(section ? { section } : {}),
+      } satisfies AccountRoute,
+    };
+  } catch {
+    return undefined;
+  }
+}
 function readDeepLink() {
   try {
     const params = new URLSearchParams(location.search);
     const operation = params.get('operation');
     const portfolio = params.get('portfolio');
-    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-    if (portfolio && uuid.test(portfolio)) {
-      if (operation && uuid.test(operation)) return { operation, portfolio };
-      const id = params.get('account');
-      const section = params.get('section');
-      const account =
-        id && uuid.test(id)
-          ? { id, settings: params.get('tab') === 'settings', ...(section ? { section } : {}) }
-          : undefined;
-      return { operation: '', portfolio, account };
+    if (portfolio && uuidPattern.test(portfolio)) {
+      if (operation && uuidPattern.test(operation)) return { operation, portfolio };
+      const account = readAccountLink(location.search)?.route;
+      return { operation: '', portfolio, ...(account ? { account } : {}) };
     }
-    if (operation && uuid.test(operation)) return { operation, portfolio: '' };
+    if (operation && uuidPattern.test(operation)) return { operation, portfolio: '' };
   } catch {
     /* Некорректный адрес перехода. */
   }
@@ -468,9 +565,11 @@ export function Workspace(props: WorkspaceProps) {
   const home = useHome(props.viewerId, props.offline);
   if (!home.ready) return null;
   return (
-    <HomeContext value={home}>
-      <WorkspaceContent {...props} home={home} />
-    </HomeContext>
+    <ConfirmProvider>
+      <HomeContext value={home}>
+        <WorkspaceContent {...props} home={home} />
+      </HomeContext>
+    </ConfirmProvider>
   );
 }
 function WorkspaceContent({
@@ -499,21 +598,9 @@ function WorkspaceContent({
   const [pending, requestDestination] = useState<Destination>();
   const [jump, setJump] = useState<Jump>();
   const [route, setRoute] = useState<AccountRoute>();
-  const guard = useRef<(() => boolean) | null>(null);
+  const guard = useRef<(() => boolean | Promise<boolean>) | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
-  function closeAccount() {
-    setRoute(undefined);
-    requestAnimationFrame(() => {
-      const previous = trigger.current;
-      if (previous?.getClientRects().length) previous.focus();
-      else document.getElementById(portfolioSections.accounts + '-heading')?.focus();
-    });
-  }
-  function leaveAccount() {
-    if (guard.current?.() === false) return false;
-    setRoute(undefined);
-    return true;
-  }
+  const pushedAccount = useRef(false);
   const deep = useRef(readDeepLink());
   const deepHandled = useRef(false);
   const [current, select] = useState<string>(
@@ -577,7 +664,10 @@ function WorkspaceContent({
     if (target.operation && !entry) return;
     deepHandled.current = true;
     select(portfolio.id);
-    if (target.account && portfolio.accounts.some((a) => a.id === target.account?.id)) setRoute(target.account);
+    if (target.account && portfolio.accounts.some((a) => a.id === target.account?.id)) {
+      setRoute(target.account);
+      pushedAccount.current = false;
+    }
     if (entry) {
       setJournal('operations');
       setJump({ date: entry.date, entry });
@@ -585,7 +675,13 @@ function WorkspaceContent({
       setJournal(undefined);
     }
     try {
-      history.replaceState(null, '', location.pathname + location.hash);
+      if (target.account && portfolio.accounts.some((a) => a.id === target.account?.id)) {
+        history.replaceState(
+          { account: true },
+          '',
+          location.pathname + accountLink(portfolio.id, target.account) + location.hash,
+        );
+      } else history.replaceState(null, '', location.pathname + location.hash);
     } catch {
       /* Адрес нельзя изменить без перезагрузки. */
     }
@@ -644,9 +740,11 @@ function WorkspaceContent({
       title={accountsRu.newPortfolio}
       aria-label={accountsRu.newPortfolio}
       onClick={() => {
-        if (!leaveAccount()) return;
-        if (settingsOpen) closeSettings?.();
-        edit({ type: 'portfolio' });
+        void (async () => {
+          if (!(await leaveAccount())) return;
+          if (settingsOpen) closeSettings?.();
+          edit({ type: 'portfolio' });
+        })();
       }}
     >
       <svg
@@ -674,72 +772,148 @@ function WorkspaceContent({
   const overview =
     current === 'analytics' || current === 'overview' || (!current && (data?.portfolios.length ?? 0) > 1);
   const bin = data ? <Bin trash={data.trash} reload={reload} /> : null;
-  function visit(target: Destination, id: string) {
-    if (!leaveAccount()) return;
-    if (target === 'settings' || target === 'security' || target === 'telegram') {
-      openSettings?.(target === 'settings' ? undefined : target);
+  function restoreListFocus() {
+    requestAnimationFrame(() => {
+      const previous = trigger.current;
+      if (previous?.getClientRects().length) previous.focus();
+      else document.getElementById(portfolioSections.accounts + '-heading')?.focus();
+    });
+  }
+  function clearAccountUrl() {
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+  function syncAccountRoute(next: AccountRoute) {
+    setRoute(next);
+    if (selected) {
+      history.replaceState(
+        { account: true },
+        '',
+        location.pathname + accountLink(selected.id, next) + location.hash,
+      );
+    }
+  }
+  function closeAccount() {
+    if (pushedAccount.current) {
+      pushedAccount.current = false;
+      history.back();
       return;
     }
-    const topics: Partial<Record<Destination, Exclude<Hint, 'disabled'>>> = {
-      loans: 'credits',
-      newLoan: 'credits',
-      credit: 'credits',
-      series: 'recurring',
-      envelopes: 'budgets',
-      goals: 'savings',
-      members: 'family',
-      exchange: 'import',
-    };
-    setHintTopic(topics[target]);
-    closeSettings?.();
-    setJump(undefined);
-    requestDestination(target);
-    resetJournal((n) => n + 1);
-    select(target === 'capital' || target === 'credit' || target === 'plan' ? 'analytics' : id);
-    setJournal(
-      target === 'series' || target === 'history' || target === 'exchange'
-        ? 'operations'
-        : target === 'scenarios' || target === 'calendar'
-          ? 'forecast'
-          : undefined,
-    );
+    setRoute(undefined);
+    clearAccountUrl();
+    restoreListFocus();
+  }
+  async function leaveAccount() {
+    if (guard.current && !(await guard.current())) return false;
+    setRoute(undefined);
+    pushedAccount.current = false;
+    clearAccountUrl();
+    return true;
+  }
+  useEffect(() => {
+    function onPopState() {
+      void (async () => {
+        const link = readAccountLink(location.search);
+        const targetPortfolio = link ? data?.portfolios.find((item) => item.id === link.portfolio) : undefined;
+        const targetAccount = targetPortfolio?.accounts.find((item) => item.id === link?.route.id);
+        const next = link && targetPortfolio && targetAccount ? link.route : undefined;
+        if (route && guard.current && !(await guard.current())) {
+          if (selected) {
+            history.pushState(
+              { account: true },
+              '',
+              location.pathname + accountLink(selected.id, route) + location.hash,
+            );
+          }
+          return;
+        }
+        if (next && link) {
+          if (selected?.id !== link.portfolio) select(link.portfolio);
+          setRoute(next);
+          pushedAccount.current = true;
+          return;
+        }
+        setRoute(undefined);
+        pushedAccount.current = false;
+        restoreListFocus();
+      })();
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [data, route, selected]);
+  function visit(target: Destination, id: string) {
+    void (async () => {
+      if (!(await leaveAccount())) return;
+      if (target === 'settings' || target === 'security' || target === 'telegram') {
+        openSettings?.(target === 'settings' ? undefined : target);
+        return;
+      }
+      const topics: Partial<Record<Destination, Exclude<Hint, 'disabled'>>> = {
+        loans: 'credits',
+        newLoan: 'credits',
+        credit: 'credits',
+        series: 'recurring',
+        envelopes: 'budgets',
+        goals: 'savings',
+        members: 'family',
+        exchange: 'import',
+      };
+      setHintTopic(topics[target]);
+      closeSettings?.();
+      setJump(undefined);
+      requestDestination(target);
+      resetJournal((n) => n + 1);
+      select(target === 'capital' || target === 'credit' || target === 'plan' ? 'analytics' : id);
+      setJournal(
+        target === 'series' || target === 'history' || target === 'exchange'
+          ? 'operations'
+          : target === 'scenarios' || target === 'calendar'
+            ? 'forecast'
+            : undefined,
+      );
+    })();
   }
   function leaveSettings() {
     if (settingsOpen) closeSettings?.();
   }
   function sidebarSelect(id: string) {
-    if (!leaveAccount()) return;
-    leaveSettings();
-    setHintTopic(undefined);
-    setJump(undefined);
-    setJournal(undefined);
-    select(id);
+    void (async () => {
+      if (!(await leaveAccount())) return;
+      leaveSettings();
+      setHintTopic(undefined);
+      setJump(undefined);
+      setJournal(undefined);
+      select(id);
+    })();
   }
   function sidebarOpen(page: 'operations' | 'forecast') {
-    if (!leaveAccount()) return;
-    leaveSettings();
-    setHintTopic(undefined);
-    setJournal(page);
+    void (async () => {
+      if (!(await leaveAccount())) return;
+      leaveSettings();
+      setHintTopic(undefined);
+      setJournal(page);
+    })();
   }
   const startTour = useCallback(() => setTourOpen(true), []);
   const navigateTour = useCallback(
     (stepId: TourStepId) => {
-      if (!data || !leaveAccount()) return;
-      leaveSettings();
-      setJump(undefined);
-      if (stepId === 'overview') {
-        setJournal(undefined);
-        select('overview');
-      } else if (stepId === 'calendar') {
-        select(selected?.id ?? data.portfolios[0]?.id ?? 'overview');
-        setJournal('forecast');
-      } else if (stepId === 'accounts') {
-        select(selected?.id ?? data.portfolios[0]?.id ?? 'overview');
-        setJournal(undefined);
-      } else if (stepId === 'analytics') {
-        setJournal(undefined);
-        select('analytics');
-      }
+      void (async () => {
+        if (!data || !(await leaveAccount())) return;
+        leaveSettings();
+        setJump(undefined);
+        if (stepId === 'overview') {
+          setJournal(undefined);
+          select('overview');
+        } else if (stepId === 'calendar') {
+          select(selected?.id ?? data.portfolios[0]?.id ?? 'overview');
+          setJournal('forecast');
+        } else if (stepId === 'accounts') {
+          select(selected?.id ?? data.portfolios[0]?.id ?? 'overview');
+          setJournal(undefined);
+        } else if (stepId === 'analytics') {
+          setJournal(undefined);
+          select('analytics');
+        }
+      })();
     },
     [data, selected],
   );
@@ -860,9 +1034,11 @@ function WorkspaceContent({
             consume={consumeIntro}
             reload={reload}
             onHome={() => {
-              if (!leaveAccount()) return;
-              setJournal(undefined);
-              select('overview');
+              void (async () => {
+                if (!(await leaveAccount())) return;
+                setJournal(undefined);
+                select('overview');
+              })();
             }}
             onTour={startTour}
             showCard={!journal && ((overview && current !== 'analytics') || !selected)}
@@ -938,15 +1114,25 @@ function WorkspaceContent({
                     reload={() => reload()}
                     route={route}
                     close={closeAccount}
+                    changeRoute={syncAccountRoute}
                     guard={guard}
                   />
                 )}
                 <div hidden={!!account}>
                   <Details
+                    selectPortfolio={sidebarSelect}
+                    bin={bin}
                     openAccount={(a, settings, section) => {
                       trigger.current =
                         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-                      setRoute({ id: a.id, settings, ...(section ? { section } : {}) });
+                      const next = { id: a.id, settings, ...(section ? { section } : {}) };
+                      history.pushState(
+                        { account: true },
+                        '',
+                        location.pathname + accountLink(selected.id, next) + location.hash,
+                      );
+                      pushedAccount.current = true;
+                      setRoute(next);
                     }}
                     hint={hint}
                     key={selected.id + selected.role + selected.archived}

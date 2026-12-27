@@ -4,6 +4,44 @@ import { expect, request, test as base } from '@playwright/test';
 import { ADMIN_STATE, BASE_URL, money, uniqueEmail, uniquePassword } from './config.mjs';
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+export async function selectPortfolio(page, name) {
+  const panel = page
+    .locator('.workspace-sidebar:not(.compact-mobile) > .portfolio-panel .choices button')
+    .filter({ hasText: name })
+    .first();
+  const switcher = page.locator('.portfolio-switcher');
+  await expect
+    .poll(
+      async () => (await panel.isVisible().catch(() => false)) || (await switcher.isVisible().catch(() => false)),
+      { timeout: 15000 },
+    )
+    .toBe(true);
+  if (await panel.isVisible().catch(() => false)) {
+    await panel.click();
+    return;
+  }
+  if (!(await switcher.evaluate((element) => element.hasAttribute('open')))) {
+    await page.locator('.portfolio-switcher > summary').click();
+  }
+  await switcher.locator('.portfolio-switcher-menu button').filter({ hasText: name }).first().click();
+}
+
+export async function openPortfolioMenu(page) {
+  const panel = page.locator('.workspace-sidebar:not(.compact-mobile) > .portfolio-panel');
+  const switcher = page.locator('.portfolio-switcher');
+  await expect
+    .poll(
+      async () => (await panel.isVisible().catch(() => false)) || (await switcher.isVisible().catch(() => false)),
+      { timeout: 15000 },
+    )
+    .toBe(true);
+  if (await panel.isVisible().catch(() => false)) return panel;
+  if (!(await switcher.evaluate((element) => element.hasAttribute('open')))) {
+    await page.locator('.portfolio-switcher > summary').click();
+  }
+  return switcher.locator('.portfolio-switcher-menu');
+}
 export const fill = (page, name, value) => page.locator('input[name="' + name + '"]').fill(value);
 
 export async function setDeviceInfo(page, user, { name, days, idleMinutes } = {}) {

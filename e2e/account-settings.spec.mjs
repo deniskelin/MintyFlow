@@ -31,10 +31,10 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
   await selectPanel(page, 'forecast');
   await selectPanel(page, 'rules');
   await expect(savings).toHaveValue('true');
-  const confirmation = page.waitForEvent('dialog');
-  page.once('dialog', (d) => d.dismiss());
   await page.getByRole('tab', { name: 'Обзор', exact: true }).click();
-  expect((await confirmation).type()).toBe('confirm');
+  await expect(page.getByRole('dialog')).toContainText('Есть несохранённые изменения');
+  await button(page, 'Остаться').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(savings).toHaveValue('true');
   await savePanel(page);
   await expect(savings).toBeVisible();

@@ -177,7 +177,7 @@ export function ArchiveAccount({
   reload,
   cancel,
   allowSubmit,
-}: Props & { allowSubmit: () => boolean }) {
+}: Props & { allowSubmit: () => boolean | Promise<boolean> }) {
   const [error, report] = useState('');
   const [busy, working] = useAccountBusy();
   const [choices, choose] = useState<Record<string, string>>({});
@@ -190,7 +190,7 @@ export function ArchiveAccount({
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!allowSubmit()) return;
+    if (!(await allowSubmit())) return;
     working(true);
     try {
       const decisions = plans.map((r) => {
@@ -206,6 +206,8 @@ export function ArchiveAccount({
         plans: decisions,
       });
       await Promise.resolve(reload());
+      working(false);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       close();
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);

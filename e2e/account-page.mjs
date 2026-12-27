@@ -31,3 +31,31 @@ export async function backToAccounts(page) {
   await button(page, 'К списку счетов').click();
   await expect(page.locator('.account-page')).toHaveCount(0);
 }
+
+export async function openAccountsMenu(page) {
+  await page.locator('.account-menu > summary').click();
+}
+
+export async function openListSettings(page) {
+  await openAccountsMenu(page);
+  await button(page, 'Настройки списка счетов').click();
+}
+
+export async function openTypes(page) {
+  await openAccountsMenu(page);
+  await button(page, 'Типы счетов').click();
+}
+
+export async function openAccountSearch(page) {
+  const section = page.locator('.accounts');
+  const list = section.locator('.account-browser');
+  if (
+    !(await list
+      .getByRole('searchbox')
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await button(section, 'Поиск по названию или типу').click();
+  }
+  return list.getByRole('searchbox');
+}

@@ -1332,3 +1332,8 @@ aside button[aria-pressed='true'] {
     outline-offset: 2px;
   }
 }
+@media (max-width: 720px) {
+  .workspace-sidebar.compact-mobile > .portfolio-panel {
+    display: none;
+  }
+}

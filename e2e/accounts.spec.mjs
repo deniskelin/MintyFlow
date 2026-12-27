@@ -5,7 +5,11 @@ import {
   selectPanel,
   savePanel,
   backToAccounts,
+  openListSettings,
+  openTypes,
+  openAccountSearch,
 } from './account-page.mjs';
+import { URLSearchParams } from 'node:url';
 import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import {
   goToSection,
@@ -16,6 +20,7 @@ import {
   createPortfolio,
   expect,
   getPortfolio,
+  selectPortfolio,
   openJournalTools,
   fill,
   fillDate,
@@ -50,9 +55,12 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await page.getByRole('radio', { name: 'Собственные средства и доступный лимит' }).check();
   await button(page, 'Сохранить').click();
   await expect(page.locator('.metrics strong').last()).toHaveText('40 000 ₽');
-  await expect(page.locator('.summary')).toContainText('540 000 ₽');
-  await expect(page.locator('.summary')).toContainText('240 000 ₽');
-  await button(page, 'Типы счетов').click();
+  await page.locator('.metric-link').first().click();
+  await expect(page.locator('.metrics-detail')).toContainText('540 000 ₽');
+  await expect(page.locator('.metrics-detail')).toContainText('240 000 ₽');
+  await page.locator('.metric-link').first().click();
+  await expect(page.locator('.metrics-detail')).toHaveCount(0);
+  await openTypes(page);
   await button(page, 'Создать тип').click();
   await fill(page, 'name', 'Резерв');
   await page.locator('select[name=typeId]').selectOption({ label: 'Накопительный' });
@@ -70,8 +78,10 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await pickAsOf(page, '2026-07-01');
   await expect(savings).toHaveText('300 000 ₽');
   await pickAsOf(page, '2026-12-12');
-  await expect(page.locator('.summary')).toContainText('540 000 ₽');
-  await button(page, 'Типы счетов').click();
+  await page.locator('.metric-link').first().click();
+  await expect(page.locator('.metrics-detail')).toContainText('540 000 ₽');
+  await page.locator('.metric-link').first().click();
+  await openTypes(page);
 });
 
 test('archives and restores a category', async ({ page, user }) => {
@@ -325,7 +335,7 @@ test('credit warnings stay visible when the card section is collapsed', async ({
 test('portfolio actions stay available outside sections and archive blocks edits', async ({ page, user }) => {
   await createPortfolio(user.api, { name: 'Архивный' });
   await page.goto('/');
-  await page.locator('.choices').getByText('Архивный', { exact: true }).click();
+  await selectPortfolio(page, 'Архивный');
   const actions = page.getByRole('group', { name: 'Действия портфеля' });
   await expect(actions).toBeVisible();
   await expect(page.locator('.detail > .portfolio-actions:last-child')).toHaveCount(1);
@@ -528,7 +538,7 @@ test('account page, search, prefilled operation and personal compact list', asyn
   await goToSection(page, 'Счета');
   const account = portfolio.account('Зарплатный');
   const list = page.locator('.account-browser');
-  const search = list.getByRole('searchbox');
+  const search = await openAccountSearch(page);
   await search.fill('зарплат');
   await expect(list.locator('.account-row')).toHaveCount(1);
   await list.locator('.account-row').click();
@@ -542,7 +552,7 @@ test('account page, search, prefilled operation and personal compact list', asyn
   await expect(accountContent(page).locator('input[name=actualBalance]')).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get('section') === 'balance');
   await backToAccounts(page);
-  await button(page, 'Настройки списка счетов').click();
+  await openListSettings(page);
   await page.getByLabel('Компактный список счетов').check();
   await page.keyboard.press('Escape');
   await expect(list).toHaveClass(/compact-list/);
@@ -553,11 +563,86 @@ test('account page, search, prefilled operation and personal compact list', asyn
   await expectAccountPage(page, account.name, 'Обзор');
   await backToAccounts(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, 'Настройки списка счетов').click();
+  await openListSettings(page);
   await page.getByLabel('Компактный список счетов').uncheck();
   await page.keyboard.press('Escape');
   await list.locator('.account-row').filter({ hasText: account.name }).click();
   await expectAccountPage(page, account.name, 'Обзор');
+});
+
+test('portfolio first screen shows the banner and four accounts above the bottom menu', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  await addAccount(user.api, portfolio.id, {
+    name: 'Кошелёк',
+    base: 'CASH',
+    opening: '2026-01-01',
+    balance: '5000',
+  });
+  await addAccount(user.api, portfolio.id, {
+    name: 'Резерв',
+    base: 'SAVINGS',
+    opening: '2026-01-01',
+    balance: '40000',
+  });
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await expect(page.locator('.account-row')).toHaveCount(4);
+  const layout = await page.evaluate(() => {
+    const box = (selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      return rect ? { top: rect.top, bottom: rect.bottom, height: rect.height } : undefined;
+    };
+    const nav = document.querySelector('nav.workspace-nav')?.getBoundingClientRect();
+    const limit = nav ? nav.top : document.documentElement.clientHeight;
+    const rows = [...document.querySelectorAll('.account-row')]
+      .map((element) => element.getBoundingClientRect())
+      .filter((rect) => rect.bottom <= limit + 1);
+    return {
+      banner: box('.detail .summary'),
+      firstRow: box('.account-row'),
+      rows: rows.length,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(layout.overflow).toBeLessThanOrEqual(0);
+  expect(layout.banner?.top).toBeLessThanOrEqual(190);
+  expect(layout.banner?.height).toBeLessThanOrEqual(150);
+  expect(layout.firstRow?.top).toBeLessThanOrEqual(500);
+  expect(layout.rows).toBeGreaterThanOrEqual(4);
+});
+
+test('account page keeps URL, browser history, breadcrumbs and deep links', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  const row = page.locator('.account-row').filter({ hasText: 'Зарплатный' });
+  await row.click();
+  await expectAccountPage(page, 'Зарплатный', 'Обзор');
+  await expect(page).toHaveURL((url) => {
+    const params = new URLSearchParams(url.search);
+    return params.get('account') === portfolio.account('Зарплатный').id && params.get('tab') === 'overview';
+  });
+  await page.locator('.account-crumbs').getByRole('button', { name: 'Счета', exact: true }).click();
+  await expect(page.locator('.account-page')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await row.click();
+  await expectAccountPage(page, 'Зарплатный', 'Обзор');
+  await page.goBack();
+  await expect(page.locator('.account-page')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await page.goForward();
+  await expectAccountPage(page, 'Зарплатный', 'Обзор');
+  await button(page.locator('.account-page'), 'Сверить').click();
+  await expectAccountPage(page, 'Зарплатный', 'Настройки');
+  await expect(page).toHaveURL((url) => url.searchParams.get('section') === 'balance');
+  await page.reload();
+  await expectAccountPage(page, 'Зарплатный', 'Настройки');
+  await expect(accountContent(page).locator('input[name=actualBalance]')).toBeVisible();
 });
 
 test('portfolio tabs, contributions and personal account order survive filtering', async ({ page, portfolio }) => {
@@ -572,13 +657,13 @@ test('portfolio tabs, contributions and personal account order survive filtering
   const total = await summary.innerText();
   await summary.click();
   await expect(page.locator('.metric-item').filter({ hasText: 'Зарплатный' })).toContainText(/300\s*000/);
-  await page.keyboard.press('Escape');
+  await summary.click();
   await button(page, 'Фильтры').click();
   await page.getByLabel('Все типы').selectOption(portfolio.account('Зарплатный').typeId);
   await expect(rows).toHaveCount(1);
   await button(page, 'Сбросить фильтры').click();
   await expect(rows).toHaveCount(2);
-  await button(page, 'Настройки списка счетов').click();
+  await openListSettings(page);
   await page.getByLabel('Группировать счета по назначению').uncheck();
   await button(page, 'Выше Кредитка 1').click();
   await page.keyboard.press('Escape');
@@ -586,15 +671,16 @@ test('portfolio tabs, contributions and personal account order survive filtering
   await page.reload();
   await goToSection(page, 'Счета');
   await expect(rows.first()).toContainText('Кредитка 1');
-  await button(page, 'Настройки списка счетов').click();
+  await openListSettings(page);
   await button(page, 'Закрепить Зарплатный').click();
   await page.keyboard.press('Escape');
   await expect(rows.first()).toContainText('Зарплатный');
-  await button(page, 'Настройки списка счетов').click();
+  await openListSettings(page);
   await page.getByLabel('Кредиты и карты').uncheck();
   await page.keyboard.press('Escape');
   await expect(rows).toHaveCount(1);
   await expect(summary).toHaveText(total, { useInnerText: true });
-  await page.locator('.account-browser').getByRole('searchbox').fill('кредитка');
+  const search = await openAccountSearch(page);
+  await search.fill('кредитка');
   await expect(rows.first()).toContainText('Кредитка 1');
 });

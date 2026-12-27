@@ -5,6 +5,30 @@ import { Icon } from './ui';
 export type { Account, AccountType } from './contracts';
 export { today } from './timezone';
 
+const accountAppearanceDefaults: Record<string, { icon: string; color: string }> = {
+  DEBIT: { icon: 'creditCard', color: '#0284c7' },
+  CASH: { icon: 'wallet', color: '#059669' },
+  SAVINGS: { icon: 'piggyBank', color: '#059669' },
+  DEPOSIT: { icon: 'landmark', color: '#4f46e5' },
+  CREDIT: { icon: 'creditCard', color: '#d97706' },
+  LOAN: { icon: 'receipt', color: '#dc2626' },
+  RECEIVABLE: { icon: 'handCoins', color: '#0284c7' },
+  BROKERAGE: { icon: 'chart', color: '#4f46e5' },
+  OTHER: { icon: 'wallet', color: '#475569' },
+};
+
+export function accountAppearance(account: {
+  base: string;
+  icon?: string | null | undefined;
+  color?: string | null | undefined;
+}) {
+  const fallback = accountAppearanceDefaults[account.base] ?? accountAppearanceDefaults.OTHER!;
+  return {
+    icon: account.icon ?? fallback.icon,
+    color: account.color ?? fallback.color,
+  };
+}
+
 export const portfolioSections = {
   credits: 'portfolio-credits',
   accounts: 'portfolio-accounts',

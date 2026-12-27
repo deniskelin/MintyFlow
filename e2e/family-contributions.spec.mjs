@@ -1,5 +1,6 @@
 import { BASE_URL, money, uniqueEmail, uniquePassword } from './config.mjs';
 import {
+  selectPortfolio,
   addAccount,
   addTransfer,
   apiPost,
@@ -122,7 +123,7 @@ test('viewer sees family contributions without edit actions', async ({ page, bro
     await viewer.locator('input[name=email]').fill(uniqueEmail('viewer-family'));
     await viewer.locator('input[name=password]').fill(uniquePassword());
     await viewer.getByRole('button', { name: 'Создать аккаунт и принять приглашение' }).click();
-    await viewer.locator('.choices').getByText('Семья', { exact: true }).click();
+    await selectPortfolio(viewer, 'Семья');
     await goToSection(viewer, 'Счета');
     await viewer.locator('#tab-budget').click();
     const family = viewer.locator('.family');

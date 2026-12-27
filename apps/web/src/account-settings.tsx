@@ -20,6 +20,7 @@ import { accountsRu as text } from './accounts-ru';
 import { ru } from './ru';
 import './account-settings.css';
 
+import { useConfirm } from './confirm';
 import { AccountFormContext, useAccountBusy } from './account-form';
 import { useAccountLeaveGuard } from './account-leave-guard';
 
@@ -122,8 +123,15 @@ function SettingsPage(props: Props) {
   const [card, selectCard] = useState<Section>(initial && initial in sections ? (initial as Section) : 'grace');
   const statementBlocked = offlineBlocked('reconcileCredit', !!offlineRuntimeSnapshot());
   const report = item.credits.find((r) => r.id === account.id);
-  const confirmLoss = () => window.confirm(copy.confirmLoss);
-  useAccountLeaveGuard(() => !busy && (!dirty.size || confirmLoss()), active.key);
+  const confirm = useConfirm();
+  const confirmLoss = () =>
+    confirm({
+      title: copy.unsavedTitle,
+      message: copy.confirmLoss,
+      confirmLabel: copy.leave,
+      cancelLabel: copy.stay,
+    });
+  useAccountLeaveGuard(async () => !busy && (!dirty.size || (await confirmLoss())), active.key);
   if (item.archived || item.role === 'VIEWER') return <p role="status">{ru.denied}</p>;
   function formKey(key: AccountSettingsSection) {
     return key in sections && (key !== 'limit' || account.credit) ? 'card' : key;
@@ -155,10 +163,12 @@ function SettingsPage(props: Props) {
       reset((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
     }
     function cancel() {
-      if (dirty.has(key) && !confirmLoss()) return;
-      clear();
-      showSaved(undefined);
-      if (account.archivedOn) close();
+      void (async () => {
+        if (dirty.has(key) && !(await confirmLoss())) return;
+        clear();
+        showSaved(undefined);
+        if (account.archivedOn) close();
+      })();
     }
     function saved() {
       clear();
@@ -172,7 +182,7 @@ function SettingsPage(props: Props) {
             {...common}
             date={today}
             close={close}
-            allowSubmit={() => dirty.size <= Number(dirty.has('archive')) || confirmLoss()}
+            allowSubmit={async () => dirty.size <= Number(dirty.has('archive')) || (await confirmLoss())}
           />
         );
       if (key === 'balance') return <Reconcile {...common} />;

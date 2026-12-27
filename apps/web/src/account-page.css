@@ -1,5 +1,5 @@
 .account-page {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .account-page .account-return {
   justify-self: start;

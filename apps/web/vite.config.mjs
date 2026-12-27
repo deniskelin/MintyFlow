@@ -22,6 +22,16 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     {
+      name: 'mintyflow-lucide-keys',
+      apply: 'build',
+      transform(code, id) {
+        if (!id.includes('/lucide-react/dist/esm/icons/') || !id.endsWith('.mjs')) return;
+        // У каждого значка свой неизменяемый список SVG-узлов. Позиция уникальна внутри него.
+        let index = 0;
+        return code.replace(/\bkey: "[a-z0-9]+"/g, () => 'key: "' + index++ + '"');
+      },
+    },
+    {
       name: 'mintyflow-shell',
       apply: 'build',
       closeBundle() {

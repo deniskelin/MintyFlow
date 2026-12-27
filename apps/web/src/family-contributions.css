@@ -114,6 +114,7 @@
   font-weight: 400;
 }
 .family-table tbody th strong {
+  min-width: 0;
   overflow-wrap: break-word;
 }
 .family-table tfoot th,
@@ -301,6 +302,7 @@
   }
   .family-table tbody th {
     display: grid;
+    min-width: 0;
     text-align: left;
   }
   .family-table td::before,

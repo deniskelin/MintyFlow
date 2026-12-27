@@ -458,6 +458,6 @@ test('skip link bypasses navigation in high contrast', async ({ page, portfolio 
   await page.keyboard.press('Enter');
   await expect(page.locator('.workspace-main')).toBeFocused();
   await expect
-    .poll(() => page.evaluate(() => window.performance.getEntriesByName('LCP', 'mark').length))
+    .poll(() => page.evaluate(() => globalThis.performance.getEntriesByName('LCP', 'mark').length))
     .toBeGreaterThan(0);
 });

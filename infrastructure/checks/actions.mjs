@@ -127,11 +127,10 @@ export function validateWorkflowInvariants(workflows) {
     if (!release.source.includes('gh workflow run production.yml')) {
       failures.push(`${release.path}: после публикации не запускает production.yml.`);
     }
-    if (!release.source.includes('gh workflow run checks.yml')) {
-      failures.push(`${release.path}: не запускает проверки для релизного PR.`);
-    }
-    if (!release.source.includes('gh workflow run docs.yml')) {
-      failures.push(`${release.path}: не запускает проверку документации для релизного PR.`);
+    if (!release.source.includes('secrets.RELEASE_PLEASE_TOKEN')) {
+      failures.push(
+        `${release.path}: release-please-action не использует RELEASE_PLEASE_TOKEN, поэтому проверки релизного PR не запустятся автоматически.`,
+      );
     }
   }
 

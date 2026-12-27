@@ -1,4 +1,5 @@
 name: Проверки MintyFlow
+run-name: "${{ github.event_name == 'pull_request' && format('PR #{0} · CI', github.event.number) || github.workflow }}"
 
 on:
   workflow_call:
@@ -85,40 +86,6 @@ jobs:
         if: always()
         run: |
           docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml down
-  image-probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      MINTYFLOW_TEST_PROJECT: mintyflow-test
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - uses: ./.github/actions/build-cache
-      - name: Собрать образы для изолированных проверок
-        run: docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.cache.yaml build api web migrate
-      - shell: bash
-        run: docker save mintyflow-test-api mintyflow-test-web mintyflow-test-migrate | zstd -1 -T0 > /tmp/images.tar.zst
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: image-probe
-          path: /tmp/images.tar.zst
-          compression-level: 0
-          retention-days: 1
-  transfer-probe:
-    needs: image-probe
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: image-probe
-          path: /tmp
-      - run: zstd -dc /tmp/images.tar.zst | docker load
   operations:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -200,9 +167,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          if run=$(gh run list -w checks.yml -e pull_request -s success -L 1 --json databaseId -q '.[0].databaseId') &&
+          if run=$(timeout 20 gh run list -w checks.yml -e pull_request -s success -L 1 --json databaseId -q '.[0].databaseId') &&
              [[ "$run" =~ ^[0-9]+$ ]] &&
-             gh run view "$run" --log | node infrastructure/checks/update-browser-times.mjs; then
+             timeout 45 gh run view "$run" --log | node infrastructure/checks/update-browser-times.mjs; then
             echo "Загружены замеры $run"
           else
             echo "::warning::Используются замеры из Git"

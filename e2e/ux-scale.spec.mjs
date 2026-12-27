@@ -455,8 +455,11 @@ for (const theme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
         for (const screen of screens) {
           const label = `${viewport.width}x${viewport.height} ${theme} ${screen.name}`;
-          await page.goto('/');
-          await expect(page.locator('.workspace')).toBeVisible();
+          // Обычные разделы открываем через навигацию. После настроек нужен чистый экран.
+          if (screen.name === 'home' || screen.name === 'operation-form') {
+            await page.goto('/');
+            await expect(page.locator('.workspace')).toBeVisible();
+          }
           await screen.open(page);
           await expectLayout(page, label);
         }

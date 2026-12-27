@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.0](https://github.com/deniskelin/MintyFlow/compare/v2.19.0...v2.20.0) (2026-12-27)
+
+
+### Features
+
+* **web:** перевести портфель на страницы и уплотнить первый экран ([#448](https://github.com/deniskelin/MintyFlow/issues/448)) ([4aabb93](https://github.com/deniskelin/MintyFlow/commit/4aabb938f3259dfe40e6329ada351b7ff1f62f15))
+
 ## [2.19.0](https://github.com/deniskelin/MintyFlow/compare/v2.18.1...v2.19.0) (2026-12-27)
 
 

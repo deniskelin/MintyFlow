@@ -1,4 +1,11 @@
-import { analyticsReport, balanceView, forecastReport, purchaseCheckView, spendingRoomView } from '@mintyflow/core';
+import {
+  analyticsReport,
+  balanceView,
+  forecastReport,
+  portfolioScope,
+  purchaseCheckView,
+  spendingRoomView,
+} from '@mintyflow/core';
 import {
   matchRouteAddress,
   portfolioRouteMount,
@@ -235,6 +242,23 @@ function optionalReference(text: string | null | undefined) {
   return text;
 }
 
+function snapshotScope(snapshot: OfflineSnapshot) {
+  return portfolioScope(snapshot.portfolios, {
+    source: 'resolved',
+    ids: snapshot.selection,
+    allSelected: snapshot.allSelected,
+  });
+}
+
+function reportPortfolios(snapshot: OfflineSnapshot, input: string | undefined, report: 'analytics' | 'forecast') {
+  const id = optionalReference(input);
+  const view = snapshotScope(snapshot);
+  if (!id) return view.selected;
+  const single = view.single(id);
+  if (!single || (report === 'analytics' && single.archived)) throw new Error(ru.denied);
+  return [single];
+}
+
 export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadRequest): unknown {
   switch (request.kind) {
     case 'workspace': {
@@ -282,11 +306,7 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       const months = request.input.months ?? 12;
       if (!start.endsWith('-01') || start > '9996-12-01' || !Number.isInteger(months) || months < 1 || months > 36)
         throw new Error(ru.badData);
-      const portfolio = optionalReference(request.input.portfolio);
-      const scope = portfolio
-        ? snapshot.portfolios.filter((item) => item.id === portfolio)
-        : snapshot.portfolios.filter((item) => !item.archived && snapshot.selection.includes(item.id));
-      if (portfolio && !scope.length) throw new Error(ru.denied);
+      const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
       const metric = request.input.metric ?? '';
       const accounts = scope.flatMap((item) =>
         item.types.flatMap((type) => type.accounts.map((account) => ({ ...account, base: type.base }))),
@@ -313,11 +333,7 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
       if (to < from || monthIndex(to) - monthIndex(from) + 1 > 36 || to > '9998-12-31' || today > '9996-12-31')
         throw new Error(ru.badData);
-      const portfolio = optionalReference(request.input.portfolio);
-      const scope = snapshot.portfolios.filter(
-        (item) => !item.archived && (portfolio ? item.id === portfolio : snapshot.selection.includes(item.id)),
-      );
-      if (portfolio && !scope.length) throw new Error(ru.denied);
+      const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
       return analyticsReport(scope, from, to, today);
     }
     case 'spending': {
@@ -326,7 +342,7 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       const end = new Date(today);
       end.setUTCMonth(end.getUTCMonth() + 36, 1);
       if (through < today || Date.parse(through) >= end.getTime()) throw new Error(ru.badData);
-      const scope = snapshot.portfolios.filter((item) => !item.archived && snapshot.selection.includes(item.id));
+      const scope = snapshotScope(snapshot).selected;
       const minimum = scope.reduce((sum, item) => sum + BigInt(item.minimum), 0n);
       const result = spendingRoomView(
         scope.flatMap((item) => item.types),
@@ -437,9 +453,7 @@ function offlinePortfolio(portfolio: OfflinePortfolio, date: string, today: stri
 }
 
 export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today: string): WorkspaceData {
-  const active = snapshot.portfolios.filter(
-    (portfolio) => !portfolio.archived && snapshot.selection.includes(portfolio.id),
-  );
+  const { selected: active, ids, allSelected } = snapshotScope(snapshot);
   const combined = balanceView(
     active.flatMap((portfolio) => portfolio.types),
     date,
@@ -449,8 +463,8 @@ export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today:
   return {
     onboarded: snapshot.onboarded,
     portfolios: snapshot.portfolios.map((portfolio) => offlinePortfolio(portfolio, date, today)),
-    selection: snapshot.selection,
-    allSelected: snapshot.allSelected,
+    selection: [...ids],
+    allSelected,
     summary: combined.totals,
     rows: balanceRows(combined.rows),
     trash: snapshot.trash,

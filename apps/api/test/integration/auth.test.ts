@@ -353,6 +353,8 @@ test('a PIN unlocks only its device and the fifth error revokes trust atomically
     workspaceDataSchema,
   );
   expect(snapshot.portfolios.map((item) => item.id)).toEqual(workspace.portfolios.map((item) => item.id));
+  expect(snapshot.selection).toEqual(workspace.selection);
+  expect(snapshot.allSelected).toBe(workspace.allSelected);
   for (const [index, offlinePortfolio] of snapshot.portfolios.entries()) {
     const onlinePortfolio = workspace.portfolios[index]!;
     expect(offlinePortfolio).toMatchObject({

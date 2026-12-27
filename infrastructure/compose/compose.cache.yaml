@@ -1,0 +1,10 @@
+x-cache: &cache
+  build:
+    cache_from:
+      - type=local,src=.local/mintyflow-layers
+services:
+  api: *cache
+  web: *cache
+  migrate: *cache
+  test: *cache
+  checks: *cache

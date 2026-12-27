@@ -150,6 +150,12 @@ async function main() {
   if (invariantFailures.length) {
     throw new Error(`Нарушены инварианты workflow:\n${invariantFailures.join('\n')}`);
   }
+  const actionDir = join(root, '.github/actions');
+  for (const dir of readdirSync(actionDir, { withFileTypes: true })) {
+    if (!dir.isDirectory()) continue;
+    const file = join(actionDir, dir.name, 'action.yml');
+    workflows.push({ file, source: readFileSync(file, 'utf8') });
+  }
   const references = workflows.flatMap(({ file, source }) => extractActions(source, file.slice(root.length + 1)));
   const count = await verifyActions(references);
   console.log(

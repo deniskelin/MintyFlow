@@ -1,0 +1,19 @@
+name: Кэш слоёв сборки
+description: Повторно использовать зависимости Dockerfile в проверках Linux
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        driver-opts: default-load=true
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: layers
+      with:
+        path: .local/mintyflow-layers
+        key: layers-v1-${{ hashFiles('Dockerfile', 'pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', 'apps/*/package.json', 'packages/*/package.json', 'apps/api/prisma/**') }}
+        restore-keys: layers-v1-
+    - shell: bash
+      run: echo "MINTYFLOW_LAYER_CACHE=1" >> "$GITHUB_ENV"
+    - if: steps.layers.outputs.cache-hit != 'true' && github.job == 'backend'
+      shell: bash
+      run: echo "MINTYFLOW_EXPORT_CACHE=1" >> "$GITHUB_ENV"

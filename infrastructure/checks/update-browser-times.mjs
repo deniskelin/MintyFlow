@@ -1,0 +1,19 @@
+import { text } from 'node:stream/consumers';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const file = new URL('./browser-times.json', import.meta.url);
+const history = JSON.parse(readFileSync(file, 'utf8'));
+const records = [...(await text(process.stdin)).matchAll(/E2E_TIMES=(\{[^\r\n]*\})/g)];
+if (records.length !== 3) throw new Error('Нужны результаты трёх групп одного успешного запуска');
+const seen = new Set();
+for (const [, line] of records) {
+  const values = Object.entries(JSON.parse(line));
+  if (!values.length) throw new Error('Нет замеров в группе');
+  for (const [name, ms] of values) {
+    if (!name.endsWith('.spec.mjs') || !Number.isSafeInteger(ms) || ms < 0 || seen.has(name))
+      throw new Error('Некорректный или повторный замер');
+    seen.add(name);
+    history[name] = Math.max(1, ms);
+  }
+}
+writeFileSync(file, JSON.stringify(history, Object.keys(history).sort(), 2) + '\n');

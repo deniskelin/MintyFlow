@@ -118,6 +118,10 @@ export async function retryBuild(run, wait = sleep) {
 }
 
 export async function build(compose, services = [], env = process.env) {
+  if (env.MINTYFLOW_LAYER_CACHE === '1') {
+    compose = [...compose, '-f', 'infrastructure/compose/compose.cache.yaml'];
+    if (env.MINTYFLOW_EXPORT_CACHE === '1') compose.push('-f', 'infrastructure/compose/compose.export.yaml');
+  }
   console.log(inspectBuild(compose, env));
   const status = await retryBuild(() => attempt([...compose, 'build', ...services], env));
   console.log(`Docker build ${status === 0 ? 'завершён' : 'не выполнен'}; журнал: ${logLabel(buildLogPath)}`);

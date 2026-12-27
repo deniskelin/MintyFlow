@@ -77,6 +77,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
   await button(page, 'К портфелям').click();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   await context.setOffline(true);
@@ -84,6 +85,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   return { path, proposal };
 }
 
@@ -210,6 +212,7 @@ test('partial loan payment survives unlock and duplicate delivery', async ({ pag
   await fill(page, 'pin', '012345');
   await button(page, 'Открыть офлайн-данные').click();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await expect(page.locator('article').filter({ hasText: 'Заём' }).first()).toContainText(/1\s?112,40/);
   const responses = [];
   const keys = [];

@@ -4,6 +4,7 @@ test('creates, edits and removes a budget envelope and updates free money', asyn
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   const section = page.locator('.envelopes');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Бюджетов-конвертов пока нет');

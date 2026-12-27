@@ -28,6 +28,7 @@ test('new draw uses both known limits by default', async ({ user, portfolio, pag
   });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await button(page, 'Связать со снятием').click();
   const kind = page.locator('select[name=kind]');
   await expect(kind).toHaveValue('BOTH');

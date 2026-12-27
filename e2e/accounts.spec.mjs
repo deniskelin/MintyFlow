@@ -70,6 +70,7 @@ test('archives and restores a category', async ({ page, user }) => {
   await standardPortfolio(user.api, { categories: [] });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   await button(page, 'Добавить категорию').click();
   await fill(page, 'name', 'Дача');
   await button(page, 'Сохранить').click();
@@ -79,6 +80,7 @@ test('archives and restores a category', async ({ page, user }) => {
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   await button(page, 'Архив категорий (1)').click();
   await button(page, 'Дача').click();
   await button(page, 'Восстановить').click();
@@ -166,10 +168,11 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   await expect(page.locator('#portfolio-goals')).toBeVisible();
   const toc = page.locator('.portfolio-toc');
-  await expect(toc.getByRole('link', { name: 'Кредитные карты', exact: true })).toBeVisible();
-  await expect(toc.getByRole('link', { name: 'Счета', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Долги', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Счета', exact: true })).toBeVisible();
   await expect(toc.getByRole('link', { name: 'Цели накоплений', exact: true })).toBeVisible();
   await toc.getByRole('link', { name: 'Цели накоплений', exact: true }).click();
   await expect(page.locator('#portfolio-goals-heading')).toBeFocused();
@@ -243,6 +246,7 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
     await page.setViewportSize(size);
     await page.goto('/');
     await goToSection(page, 'Счета');
+    await page.locator('#tab-budget').click();
     await page.locator('.goals').getByRole('button', { name: 'Добавить цель', exact: true }).click();
     await expect(page.locator('.goals-form')).toBeVisible();
     await page.locator('.envelopes').getByRole('button', { name: 'Добавить конверт', exact: true }).click();
@@ -292,6 +296,7 @@ test('credit warnings stay visible when the card section is collapsed', async ({
   });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   const cards = page.locator('#portfolio-credits');
   await expect(cards).toContainText('Минимум выполнен, льгота не сохранена');
   const toggle = cards.locator('.portfolio-section-toggle');
@@ -351,6 +356,7 @@ test('viewer reads portfolio data without edit controls or owner actions', async
     await expect(button(guest, 'Добавить конверт')).toHaveCount(0);
     await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
     await expect(guest.getByRole('group', { name: 'Действия портфеля' })).toHaveCount(0);
+    await guest.locator('#tab-budget').click();
     await expect(guest.locator('.goals')).toBeVisible();
     await expect(guest.locator('.goals .goal-card')).toHaveCount(0);
   } finally {
@@ -402,6 +408,7 @@ test('long portfolio names and amounts fit supported viewports and themes', asyn
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto('/');
       await goToSection(page, 'Счета');
+      await page.locator('#tab-budget').click();
       await expect(page.getByRole('heading', { name: longName, exact: true })).toBeVisible();
       await expect(page.locator('.goals')).toContainText(longGoal);
       await expect(page.locator('.envelopes')).toContainText(longCategory);
@@ -473,6 +480,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await button(page, 'Сохранить').click();
   const row = page.locator('.account-row').filter({ hasText: 'Поездки' });
   await expect(row.locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#4f46e5');
+  await page.locator('#tab-budget').click();
   await button(page, 'Добавить категорию').click();
   await fill(page, 'name', 'Экскурсии');
   await button(page, 'Значок категории').click();
@@ -481,12 +489,15 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await button(page, 'Сохранить').click();
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#0284c7');
+  await page.locator('#tab-accounts').click();
   await row.locator('..').locator('.account-config').click();
   await button(page, 'Значок счёта').click();
   await button(page, 'Звезда').click();
   await button(page, 'Сохранить').click();
   await expect(row.locator('.lucide-star')).toHaveAttribute('stroke', '#4f46e5');
+  await page.locator('#tab-budget').click();
   await button(page, 'Экскурсии').click();
   await button(page, 'Значок категории').click();
   await button(page, 'Убрать значок').click();
@@ -525,4 +536,43 @@ test('account inspector, search, prefilled operation and personal compact list',
   await page.keyboard.press('Escape');
   await list.locator('.account-row').filter({ hasText: account.name }).click();
   await expect(page.getByRole('dialog')).toContainText(account.name);
+});
+
+test('portfolio tabs, contributions and personal account order survive filtering', async ({ page, portfolio }) => {
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await page.locator('#tab-accounts').press('ArrowRight');
+  await expect(page.locator('#tab-credits')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('#tab-credits').press('Home');
+  const rows = page.locator('.account-row');
+  const summary = page.locator('.metric-link').first();
+  const total = await summary.innerText();
+  await summary.click();
+  await expect(page.locator('.metric-item').filter({ hasText: 'Зарплатный' })).toContainText(/300\s*000/);
+  await page.keyboard.press('Escape');
+  await button(page, 'Фильтры').click();
+  await page.getByLabel('Все типы').selectOption(portfolio.account('Зарплатный').typeId);
+  await expect(rows).toHaveCount(1);
+  await button(page, 'Сбросить фильтры').click();
+  await expect(rows).toHaveCount(2);
+  await button(page, 'Настройки списка счетов').click();
+  await page.getByLabel('Группировать счета по назначению').uncheck();
+  await button(page, 'Выше Кредитка 1').click();
+  await page.keyboard.press('Escape');
+  await expect(rows.first()).toContainText('Кредитка 1');
+  await page.reload();
+  await goToSection(page, 'Счета');
+  await expect(rows.first()).toContainText('Кредитка 1');
+  await button(page, 'Настройки списка счетов').click();
+  await button(page, 'Закрепить Зарплатный').click();
+  await page.keyboard.press('Escape');
+  await expect(rows.first()).toContainText('Зарплатный');
+  await button(page, 'Настройки списка счетов').click();
+  await page.getByLabel('Кредиты и карты').uncheck();
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(1);
+  await expect(summary).toHaveText(total, { useInnerText: true });
+  await page.locator('.account-browser').getByRole('searchbox').fill('кредитка');
+  await expect(rows.first()).toContainText('Кредитка 1');
 });

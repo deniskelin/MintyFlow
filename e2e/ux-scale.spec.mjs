@@ -56,7 +56,7 @@ const screens = [
     name: 'accounts',
     open: async (page) => {
       await goToSection(page, 'Счета');
-      await expect(page.locator('.detail .summary h1')).toBeVisible();
+      await expect(page.locator('.detail .portfolio-heading h1')).toBeVisible();
     },
   },
   {

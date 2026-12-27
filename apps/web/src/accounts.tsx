@@ -1,4 +1,5 @@
-import { AccountList } from './account-list';
+import { totals as calculateTotals, kopeks as amountInKopeks, toDateOnly } from '@mintyflow/core';
+import { AccountList, AccountOrder } from './account-list';
 import { useHomeContext } from './home-context';
 import { Layers, Plus, Settings2 } from 'lucide-react';
 import { IconPicker, useAppearance } from './icon-picker';
@@ -44,7 +45,24 @@ export function Metrics({ item, date }: { item: Portfolio; date: string }) {
   const included = metric
     ? item.accounts.filter((a) => a.flags[metric] && a.opening <= date && (!a.archivedOn || date < a.archivedOn))
     : [];
-
+  const day = toDateOnly(date);
+  const amounts = included.map(
+    (a) =>
+      calculateTotals(
+        [
+          {
+            base: a.base,
+            opening: toDateOnly(a.opening),
+            balance: amountInKopeks(BigInt(a.balance)),
+            limit: amountInKopeks(BigInt(a.limit)),
+            typeRules: [],
+            rules: [{ ...a.flags, since: day, ...(a.rule ? { creditMode: a.rule.creditMode } : {}) }],
+          },
+        ],
+        day,
+      )[metric ?? 'free'],
+  );
+  const residual = metric === 'free' ? BigInt(totals.free) - amounts.reduce<bigint>((s, n) => s + n, 0n) : 0n;
   return (
     <>
       <div className="metrics">
@@ -61,11 +79,22 @@ export function Metrics({ item, date }: { item: Portfolio; date: string }) {
         <Dialog title={ru.flags[metric]} close={() => show(undefined)}>
           <p>{accountsRu.accountList.included}</p>
           <ul>
-            {included.map((a) => (
-              <li key={a.id}>{a.name}</li>
+            {included.map((a, i) => (
+              <li className="metric-item" key={a.id}>
+                <span>{a.name}</span>
+                <b>{rubles(String(amounts[i]))}</b>
+              </li>
             ))}
+            {residual !== 0n && (
+              <li className="metric-item">
+                <span>{accountsRu.accountList.reserve}</span>
+                <b>{rubles(String(residual))}</b>
+              </li>
+            )}
           </ul>
-          <strong>{rubles(totals[metric])}</strong>
+          <strong>
+            {accountsRu.accountList.total} · {rubles(totals[metric])}
+          </strong>
         </Dialog>
       )}
       {totals.borrowed !== '0' && (
@@ -370,6 +399,7 @@ export function Accounts(props: Props) {
             />
             {accountsRu.accountList.compact}
           </label>
+          <AccountOrder item={item} date={props.date} />
         </Dialog>
       )}
       {editor && editable && (

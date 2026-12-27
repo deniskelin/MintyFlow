@@ -172,9 +172,10 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await button(page, 'Скрыть подсказку').click();
 
   await goToSection(page, 'Счета');
-  await page.locator('.portfolio-toc a[href="#portfolio-credits"]').click();
+  await page.locator('#tab-credits').click();
   await expect(page.locator('.context-hint')).toContainText('построить график платежей');
   await button(page, 'Скрыть подсказку').click();
+  await page.locator('#tab-budget').click();
   await page.locator('.portfolio-toc a[href="#portfolio-envelopes"]').click();
   await expect(page.locator('.context-hint')).toContainText('Бюджеты-конверты ограничивают');
   await button(page, 'Скрыть подсказку').click();

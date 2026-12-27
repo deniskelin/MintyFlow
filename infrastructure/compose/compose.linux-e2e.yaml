@@ -27,6 +27,7 @@ services:
     volumes:
       - credentials:/run/mintyflow:ro
       - security:/run/security:ro
+      - ./infrastructure/checks:/workspace/infrastructure/checks:ro
       - ./e2e:/workspace/e2e
       - ./apps/web/src:/workspace/apps/web/src:ro
       - ./docs:/workspace/docs:ro

@@ -265,7 +265,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
           initialFocus={section ? '[data-panel="' + section + '"]' : '.account-menu button'}
         >
           <div className="account-menu">
-            <AccountGroup title="Основная информация">
+            <AccountGroup title={text.accountList.main}>
               <div className="account-heading">
                 <span>Остаток</span>
                 <strong>{rubles(account.balance)}</strong>
@@ -318,7 +318,18 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
                 </div>
               )}
             </AccountGroup>
-            <AccountGroup title="Учёт">
+            <AccountGroup title={text.accountList.rulesTitle}>
+              <dl className="effective-flags">
+                {(Object.keys(ru.flags) as (keyof typeof ru.flags)[]).map((k) => (
+                  <div key={k}>
+                    <dt>{ru.flags[k]}</dt>
+                    <dd>
+                      {account.flags[k] ? text.accountList.yes : text.accountList.no} ·{' '}
+                      {account.rule?.[k] == null ? text.accountList.inherited : text.accountList.own}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
               {action(
                 'rules',
                 text.rules,
@@ -351,7 +362,7 @@ export function AccountSettings({ account, item, selected, date: today, reload, 
                   )}
               </AccountGroup>
             )}
-            <AccountGroup title="Управление">
+            <AccountGroup title={text.accountList.management}>
               {report &&
                 action('statement', 'Внести данные выписки', 'Обновить долг, доступный кредит и сроки погашения')}
               {action(

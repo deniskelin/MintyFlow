@@ -18,6 +18,7 @@ test('previews a dated charge, refuses offline changes and commits once online',
   async function preview() {
     await page.goto('/');
     await goToSection(page, 'Счета');
+    await page.locator('#tab-credits').click();
     await button(page, 'График платежей').click();
     await button(page, 'Изменить договор').click();
     await page.getByLabel('Начисление, ₽').fill('125');

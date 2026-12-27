@@ -83,6 +83,7 @@ for (const theme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto('/');
       await goToSection(page, 'Счета');
+      await page.locator('#tab-budget').click();
       await expect(page.locator('.goals')).toBeVisible();
       await expect(page.locator('.goal-card')).toHaveCount(2);
 

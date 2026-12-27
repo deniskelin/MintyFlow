@@ -9,6 +9,7 @@ test('previews a bank schedule without changing the ledger, applies it and keeps
   const plan = () => apiGet(user.api, '/api/portfolios/' + portfolio.id + '/loans/' + loan.id);
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await button(page, 'График платежей').click();
   const previewImport = async () => {
     await button(page, 'Условия, пересчёт и импорт').click();

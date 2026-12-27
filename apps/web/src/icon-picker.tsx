@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Wallet,
   Coins,
@@ -341,12 +341,45 @@ export function IconPicker({ value, label }: PickerProps) {
   );
 }
 
+function luminance(rgb: number[]) {
+  const channel = (byte: number) => {
+    const value = byte / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb[0]!) + 0.7152 * channel(rgb[1]!) + 0.0722 * channel(rgb[2]!);
+}
+
+function useLowContrast(color: string) {
+  const preview = useRef<HTMLSpanElement>(null);
+  const [background, setBackground] = useState<number>();
+  useEffect(() => {
+    const dialog = preview.current?.closest('dialog');
+    if (!dialog) return;
+    const update = () => {
+      const rgb = getComputedStyle(dialog).backgroundColor.match(/\d+/g)?.map(Number);
+      setBackground(rgb && rgb.length >= 3 ? luminance(rgb) : undefined);
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style', 'data-theme', 'data-palette'],
+    });
+    return () => observer.disconnect();
+  }, []);
+  const a = luminance([1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16)));
+  const lowContrast =
+    background !== undefined && (Math.max(a, background) + 0.05) / (Math.min(a, background) + 0.05) < 3;
+  return { preview, lowContrast };
+}
+
 function PickerBody({ value, label }: PickerProps) {
   const { icon, color, choose, paint, required } = value;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [limit, setLimit] = useState(pageSize);
   const [recent] = useState(recentIcons);
+  const { preview, lowContrast } = useLowContrast(color);
   const search = normalize(query);
   const terms = search.split(/\s+/);
   const full = category === 'lucide';
@@ -394,7 +427,7 @@ function PickerBody({ value, label }: PickerProps) {
             onChange={(event) => paint(event.target.value)}
           />
         </label>
-        <span aria-live="polite">
+        <span ref={preview} aria-live="polite">
           {icon && (
             <>
               <ItemIcon item={value} /> {labelFor(icon)}
@@ -417,6 +450,7 @@ function PickerBody({ value, label }: PickerProps) {
           </button>
         ))}
       </div>
+      {icon && lowContrast && <small role="status">{accountsRu.lowIconContrast}</small>}
       <div role="group" aria-label={label} className="portfolio-picker">
         <strong>{label}</strong>
         <input

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { request } from '@playwright/test';
-import { BASE_URL, uniquePassword } from './config.mjs';
+import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import {
   addAccount,
   addCategory,
@@ -23,7 +23,6 @@ const longUuid = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
 const longAccountName = 'Очень длинное название накопительного счёта для семейных целей и резерва';
 const longCategoryName = 'Очень длинное название категории расходов для проверки переноса';
 const longOperationName = 'Очень длинное название операции для проверки переноса ' + longUuid;
-const longEmail = 'very.long.family.portfolio.member.address.for.overflow.check@example.test';
 
 function cssFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -395,6 +394,7 @@ test('длинные UUID, email и названия не переполняют
 }) => {
   test.setTimeout(240000);
   expect(portfolio.account('Зарплатный')).toBeTruthy();
+  const longEmail = uniqueEmail('very.long.family.portfolio.member.address.for.overflow');
   await addCategory(user.api, portfolio.id, longCategoryName);
   await addAccount(user.api, portfolio.id, {
     name: longAccountName,

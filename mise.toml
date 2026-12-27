@@ -110,6 +110,16 @@ description = "Запустить браузерные E2E-тесты без Doc
 tools = { node = "24" }
 run = "node infrastructure/checks/local-tests.mjs --e2e"
 
+[tasks.check-ui]
+description = "Проверить стили, контраст и снимки интерфейса в Linux"
+tools = { node = "24" }
+run = "node infrastructure/checks/linux-e2e.mjs e2e/ux-followup-css.spec.mjs e2e/visual.spec.mjs e2e/icon-contrast.spec.mjs"
+
+[tasks.migration]
+description = "Создать SQL-миграцию с уникальной меткой UTC"
+tools = { node = "24" }
+run = "node infrastructure/checks/migrations.mjs create"
+
 [tasks.e2e-linux]
 description = "Запустить E2E в Linux через Docker с эталонами Chromium"
 tools = { node = "24" }

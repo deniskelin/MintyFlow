@@ -1,5 +1,5 @@
-export async function contrastOf(locator) {
-  return locator.evaluate((element) => {
+export async function contrastOf(locator, property = 'color') {
+  return locator.evaluate((element, property) => {
     const parse = (value) => {
       const match = value.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
       if (!match) return null;
@@ -24,7 +24,7 @@ export async function contrastOf(locator) {
       return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
     };
     const style = getComputedStyle(element);
-    const foreground = parse(style.color);
+    const foreground = parse(style.getPropertyValue(property));
     const layers = [];
     for (let node = element; node; node = node.parentElement) {
       const background = parse(getComputedStyle(node).backgroundColor);
@@ -39,5 +39,5 @@ export async function contrastOf(locator) {
     const left = luminance(finalForeground);
     const right = luminance(background);
     return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
-  });
+  }, property);
 }

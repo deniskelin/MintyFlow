@@ -9,6 +9,7 @@ const version = readFileSync(new URL('../../version.txt', import.meta.url), 'utf
 // В кэш попадают только файлы оболочки из конкретной сборки Vite.
 export default defineConfig(({ command }) => ({
   // Для браузера Vite убирает неиспользуемые расчёты и схемы из исходных ES-модулей.
+  build: { manifest: true },
   resolve: {
     alias: {
       '@mintyflow/contracts': fileURLToPath(new URL('../../packages/contracts/src/index.ts', import.meta.url)),

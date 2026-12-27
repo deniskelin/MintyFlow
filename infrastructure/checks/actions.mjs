@@ -123,8 +123,16 @@ export function validateWorkflowInvariants(workflows) {
   }
 
   const release = requireWorkflow('release.yml');
-  if (release && !release.source.includes('gh workflow run production.yml')) {
-    failures.push(`${release.path}: после публикации не запускает production.yml.`);
+  if (release) {
+    if (!release.source.includes('gh workflow run production.yml')) {
+      failures.push(`${release.path}: после публикации не запускает production.yml.`);
+    }
+    if (!release.source.includes('gh workflow run checks.yml')) {
+      failures.push(`${release.path}: не запускает проверки для релизного PR.`);
+    }
+    if (!release.source.includes('gh workflow run docs.yml')) {
+      failures.push(`${release.path}: не запускает проверку документации для релизного PR.`);
+    }
   }
 
   return failures;

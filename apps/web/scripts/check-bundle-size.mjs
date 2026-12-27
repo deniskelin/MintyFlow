@@ -1,44 +1,51 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const assetsDir = join(root, 'dist', 'assets');
-const baselinePath = join(root, 'scripts', 'bundle-baseline.json');
-const budgetBytes = 20 * 1024;
+// Лимиты в КиБ gzip меняются только при пересмотре бюджета.
+export const limits = { initial: 415, deferred: 210, total: 610 };
 
-if (!existsSync(assetsDir)) {
-  console.error('Нет каталога dist/assets: сначала выполните vite build.');
-  process.exit(1);
+export function measure(manifest, files) {
+  const initial = new Set();
+  const visited = new Set();
+  function visit(key) {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const chunk = manifest[key];
+    if (!chunk) throw new Error('Нет записи Vite для ' + key);
+    initial.add(chunk.file);
+    for (const css of chunk.css ?? []) initial.add(css);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+  }
+  visit('index.html');
+  for (const name of initial) if (!files.has(name)) throw new Error('Нет файла ' + name);
+  const bytes = { initial: 0, deferred: 0, total: 0 };
+  for (const [name, size] of files) {
+    bytes[initial.has(name) ? 'initial' : 'deferred'] += size;
+    bytes.total += size;
+  }
+  return bytes;
 }
 
-const totals = { js: 0, css: 0 };
-for (const file of readdirSync(assetsDir).sort()) {
-  if (!/\.(js|css)$/.test(file)) continue;
-  const size = gzipSync(readFileSync(join(assetsDir, file))).length;
-  if (file.endsWith('.js')) totals.js += size;
-  else totals.css += size;
-}
-const total = totals.js + totals.css;
-const kb = (bytes) => (bytes / 1024).toFixed(1) + ' КБ';
-
-if (process.argv.includes('--update')) {
-  writeFileSync(baselinePath, JSON.stringify({ ...totals, total }, null, 2) + '\n');
-  console.log(`Бюджет веб-сборки обновлён: всего ${kb(total)} gzip.`);
-  process.exit(0);
+export function exceeded(bytes) {
+  return Object.keys(limits).filter((key) => bytes[key] > limits[key] * 1024);
 }
 
-const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
-const allowed = baseline.total + budgetBytes;
-console.log(
-  `Веб-сборка: JS ${kb(totals.js)}, CSS ${kb(totals.css)}, всего ${kb(total)} gzip; ` +
-    `база ${kb(baseline.total)}, допустимый рост ${kb(budgetBytes)}.`,
-);
-if (total > allowed) {
-  console.error(
-    `Веб-сборка выросла сверх бюджета: ${kb(total)} > ${kb(allowed)} gzip. ` +
-      'Осознанно обновите базовый размер командой `pnpm --filter @mintyflow/web run bundle:baseline` после vite build.',
-  );
-  process.exit(1);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+  const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8'));
+  const files = new Map();
+  for (const file of readdirSync(join(dist, 'assets'), { recursive: true })) {
+    if (!/\.(js|css)$/.test(file)) continue;
+    files.set('assets/' + file.replaceAll('\\', '/'), gzipSync(readFileSync(join(dist, 'assets', file))).length);
+  }
+  const bytes = measure(manifest, files);
+  const labels = { initial: 'Начальная загрузка', deferred: 'Отложенные модули', total: 'Вся сборка' };
+  for (const key of Object.keys(limits))
+    console.log(labels[key], (bytes[key] / 1024).toFixed(1), '/', limits[key], 'КиБ gzip');
+  for (const key of exceeded(bytes)) {
+    console.error('Превышен бюджет веб-сборки — ' + labels[key]);
+    process.exitCode = 1;
+  }
 }

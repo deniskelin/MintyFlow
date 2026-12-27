@@ -341,12 +341,36 @@ export function IconPicker({ value, label }: PickerProps) {
   );
 }
 
+function luminance(hex: string) {
+  const channel = (start: number) => {
+    const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+function useLowContrast(color: string) {
+  const [surface, setSurface] = useState('');
+  useEffect(() => {
+    const root = document.documentElement;
+    const update = () => setSurface(getComputedStyle(root).getPropertyValue('--surface').trim());
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(root, { attributes: true, attributeFilter: ['style', 'data-theme', 'data-palette'] });
+    return () => observer.disconnect();
+  }, []);
+  const a = luminance(color);
+  const b = luminance(surface);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3;
+}
+
 function PickerBody({ value, label }: PickerProps) {
   const { icon, color, choose, paint, required } = value;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [limit, setLimit] = useState(pageSize);
   const [recent] = useState(recentIcons);
+  const lowContrast = useLowContrast(color);
   const search = normalize(query);
   const terms = search.split(/\s+/);
   const full = category === 'lucide';
@@ -417,6 +441,7 @@ function PickerBody({ value, label }: PickerProps) {
           </button>
         ))}
       </div>
+      {icon && lowContrast && <small role="status">{accountsRu.lowIconContrast}</small>}
       <div role="group" aria-label={label} className="portfolio-picker">
         <strong>{label}</strong>
         <input

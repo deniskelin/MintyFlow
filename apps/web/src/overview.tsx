@@ -1,3 +1,4 @@
+import { navRu } from './navigation.ru';
 import { ItemIcon } from './icon-picker';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -61,7 +62,7 @@ export function Overview({
       {hint}
       <section className="sheet home-title" data-tour={analytics ? 'analytics' : 'overview'}>
         <div className="line">
-          <h1>{analytics ? ru.analytics : dashboardRu.home}</h1>
+          <h1>{analytics ? navRu.reports : navRu.home}</h1>
           {active.length > 0 && (
             <button
               className="secondary"
@@ -78,7 +79,7 @@ export function Overview({
         <div className="line">
           <span>{selectionLabel(data)}</span>
           <button className="plain mobile-analytics" onClick={() => select(analytics ? 'overview' : 'analytics')}>
-            {analytics ? dashboardRu.home : ru.analytics}
+            {analytics ? navRu.home : navRu.reports}
           </button>
           {!analytics && (
             <label className="as-of">

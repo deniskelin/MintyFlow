@@ -60,7 +60,7 @@ test('continues across devices, saves real balances and series, finishes and hid
     await step(other, 'Первый прогноз');
     await expect(other.getByRole('dialog').locator('.intro-forecast')).toContainText('1 800');
     await button(other, 'Открыть календарь').click();
-    await expect(other.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
     await goToSection(other, 'Сводный обзор');
     await expect(other.getByText(/Дальнейшие шаги/)).toBeVisible();
     await expect(button(other, '○ Поставить цель накоплений')).toBeVisible();
@@ -76,7 +76,7 @@ test('continues across devices, saves real balances and series, finishes and hid
     await device.close();
   }
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
   await expect(page.getByText(/Дальнейшие шаги/)).toHaveCount(0);
   const after = await workspace(user.api);
   expect(after.portfolios).toHaveLength(1);
@@ -105,7 +105,7 @@ test('existing user can skip every optional step and restart with just credit', 
   portfolio,
 }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
   await expect(button(page, 'Продолжить настройку')).toHaveCount(0);
   await launch(page);
   await click(page, 'Пропустить');
@@ -152,9 +152,9 @@ test('family setup can be closed and resumed before a portfolio exists', async (
   await click(page, 'Далее');
   await step(page, 'Счета и остатки');
   await click(page, 'Пропустить знакомство');
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
   await expect(button(page, 'Продолжить настройку')).toHaveCount(0);
   expect((await workspace(user.api)).portfolios.map((p) => p.name)).toEqual(['Семья']);
 });

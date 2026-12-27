@@ -406,10 +406,16 @@ export function Dashboard({
           );
     }
     if (p.calendar.offer)
-      offers.push({ id: 'calendar' + p.id, text: p.name + ' · ' + ru.calendarOffer, action: () => select(p.id) });
+      offers.push({
+        id: 'calendar' + p.id,
+        text: p.name + ' · ' + ru.calendarOffer,
+        action: () => navigation.open('calendarNotice', p.id),
+      });
   }
   alerts.sort((a, b) => a.rank - b.rank);
   const term = query.trim().toLowerCase();
+  const calendarMatch = [navRu.calendar, ru.forecast].some((label) => label.toLowerCase().includes(term));
+  const reportsMatch = [navRu.reports, ru.analytics].some((label) => label.toLowerCase().includes(term));
   const found = rows
     .filter((r) => {
       const t = title(r);
@@ -871,7 +877,11 @@ export function Dashboard({
                   {(
                     [
                       ['density', dashboardRu.homeDensity, dashboardRu.densityOptions],
-                      ['start', dashboardRu.homeStart, dashboardRu.homeSections],
+                      [
+                        'start',
+                        dashboardRu.homeStart,
+                        { ...dashboardRu.homeSections, analytics: navRu.reports, forecast: navRu.calendar },
+                      ],
                     ] as const
                   ).map(([field, label, choices]) => (
                     <label key={field}>
@@ -973,14 +983,14 @@ export function Dashboard({
                 placeholder={dashboardRu.homeSearchHint}
                 onChange={(e) => search(e.target.value)}
               />
-              {ru.forecast.toLowerCase().includes(term) && (
+              {calendarMatch && (
                 <button className="plain" onClick={() => go({ date })}>
-                  {ru.forecast}
+                  {navRu.calendar}
                 </button>
               )}
-              {ru.analytics.toLowerCase().includes(term) && (
+              {reportsMatch && (
                 <button className="plain" onClick={() => select('analytics')}>
-                  {ru.analytics}
+                  {navRu.reports}
                 </button>
               )}
               {matches.map((p) => (
@@ -993,11 +1003,9 @@ export function Dashboard({
                   {title(entry).title} · {formatDay(entry.date)} · {rubles(entry.delta)}
                 </button>
               ))}
-              {!matches.length &&
-                !found.length &&
-                term &&
-                !ru.analytics.toLowerCase().includes(term) &&
-                !ru.forecast.toLowerCase().includes(term) && <p>{dashboardRu.homeNoResults}</p>}
+              {!matches.length && !found.length && term && !reportsMatch && !calendarMatch && (
+                <p>{dashboardRu.homeNoResults}</p>
+              )}
             </>
           ) : (
             <>
@@ -1036,7 +1044,7 @@ export function Dashboard({
                   })
                 }
               >
-                {ru.forecast}
+                {navRu.calendar}
               </button>
             </>
           )}

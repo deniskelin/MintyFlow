@@ -22,24 +22,24 @@ const icons = {
 };
 export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'settings'>;
 export type NavigationPage = Section | 'settings';
-type Link = Section | Destination;
-const primary: Section[] = ['overview', 'operations', 'analytics', 'forecast', 'accounts'];
+type Link = Section | Exclude<Destination, 'calendarNotice'>;
+const primary: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
 const defaults: Section[] = ['overview', 'operations', 'forecast'];
 const groups: [string, Link[]][] = [
-  [navRu.home, ['overview']],
-  [navRu.planning, ['calendar', 'forecast', 'scenarios']],
-  [navRu.finance, ['accounts', 'operations', 'newAccount', 'loans', 'newLoan', 'series', 'history']],
-  [navRu.budget, ['envelopes', 'goals']],
-  [navRu.analytics, ['analytics', 'plan', 'capital', 'credit']],
-  [navRu.settings, ['settings', 'members', 'categories', 'telegram', 'exchange', 'security']],
+  [ru.mainGroup, primary],
+  [ru.accountGroup, ['loans', 'newAccount', 'newLoan']],
+  [ru.operations, ['series', 'exchange', 'history']],
+  [navRu.planning, ['calendar', 'scenarios', 'envelopes', 'goals']],
+  [navRu.reports, ['plan', 'capital', 'credit']],
+  [ru.portfolioGroup, ['members', 'categories', 'settings', 'telegram', 'security']],
 ];
 const labels: Record<Link, string> = {
-  overview: ru.overview,
-  forecast: ru.forecast,
+  overview: navRu.home,
+  forecast: navRu.calendar,
   operations: ru.operations,
   accounts: ru.accounts,
-  analytics: navRu.reportOverview,
-  calendar: navRu.calendar,
+  analytics: navRu.reports,
+  calendar: ru.calendarMonth,
   scenarios: navRu.scenarios,
   loans: navRu.loans,
   newLoan: navRu.newLoan,
@@ -57,13 +57,6 @@ const labels: Record<Link, string> = {
   exchange: navRu.exchange,
   security: ru.security,
   settings: settingsRu.settingsOpen,
-};
-const mobileLabels: Record<Section, string> = {
-  overview: navRu.home,
-  forecast: navRu.calendar,
-  analytics: navRu.reports,
-  operations: ru.operations,
-  accounts: ru.accounts,
 };
 function isSection(key: string): key is Section {
   return primary.some((page) => key === page);
@@ -154,7 +147,6 @@ export function Navigation({
   const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
   const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];
   const shortcuts = configured.length === 3 && new Set(configured).size === 3 ? configured : defaults;
-  const dialogLabel = (key: Link) => (compact && isSection(key) ? mobileLabels[key] : labels[key]);
   const close = () => show(undefined);
   function follow(key: Link) {
     close();
@@ -162,7 +154,7 @@ export function Navigation({
     else nav.open(key, portfolio?.id ?? '');
   }
   function route(key: Section) {
-    const title = compact ? mobileLabels[key] : ru[key];
+    const title = labels[key];
     return (
       <button
         type="button"
@@ -171,9 +163,9 @@ export function Navigation({
         aria-label={title}
         title={title}
         aria-current={active === key ? 'page' : undefined}
-        onClick={() => follow(compact && key === 'forecast' ? 'calendar' : key)}
+        onClick={() => follow(key)}
       >
-        <Icon path={icons[compact && key === 'forecast' ? 'calendar' : key]} />
+        <Icon path={icons[key === 'forecast' ? 'calendar' : key]} />
         <span>{title}</span>
       </button>
     );
@@ -250,7 +242,7 @@ export function Navigation({
         </button>
       </nav>
       {panel === 'all' && (
-        <Dialog close={close} title={navRu.all} mobile="sheet">
+        <Dialog close={close} title={navRu.all} size="lg" mobile="sheet">
           <div className="navigation-menu">
             {portfolio && <small>{portfolio.name}</small>}
             {pinned.length > 0 && (
@@ -258,44 +250,46 @@ export function Navigation({
                 <strong>{navRu.pinned}</strong>
                 {pinned.map((key) => (
                   <button key={key} className="secondary" onClick={() => follow(key)}>
-                    {dialogLabel(key)}
+                    {labels[key]}
                   </button>
                 ))}
               </div>
             )}
-            {groups.map(([group, items]) => (
-              <details open key={group}>
-                <summary>{group}</summary>
-                {items.filter(available).map((key) => {
-                  const pinned = favorites.includes(key);
-                  const label = dialogLabel(key);
-                  return (
-                    <div className="navigation-link" key={key}>
-                      <button
-                        className="plain"
-                        aria-current={active === key ? 'page' : undefined}
-                        onClick={() => follow(key)}
-                      >
-                        {label}
-                      </button>
-                      <button
-                        type="button"
-                        className="plain"
-                        aria-label={(pinned ? navRu.unpin : navRu.pin) + label}
-                        aria-pressed={pinned}
-                        onClick={() =>
-                          patchPreferences({
-                            favorites: pinned ? favorites.filter((k) => k !== key) : [...favorites, key],
-                          })
-                        }
-                      >
-                        {pinned ? '★' : '☆'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </details>
-            ))}
+            <div className="navigation-groups">
+              {groups.map(([group, items]) => (
+                <details open key={group}>
+                  <summary>{group}</summary>
+                  {items.filter(available).map((key) => {
+                    const pinned = favorites.includes(key);
+                    const label = labels[key];
+                    return (
+                      <div className="navigation-link" key={key}>
+                        <button
+                          className="plain"
+                          aria-current={active === key ? 'page' : undefined}
+                          onClick={() => follow(key)}
+                        >
+                          {label}
+                        </button>
+                        <button
+                          type="button"
+                          className="plain"
+                          aria-label={(pinned ? navRu.unpin : navRu.pin) + label}
+                          aria-pressed={pinned}
+                          onClick={() =>
+                            patchPreferences({
+                              favorites: pinned ? favorites.filter((k) => k !== key) : [...favorites, key],
+                            })
+                          }
+                        >
+                          {pinned ? '★' : '☆'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </details>
+              ))}
+            </div>
             <details>
               <summary>{navRu.shortcuts}</summary>
               {shortcuts.map((key, index) => (
@@ -315,7 +309,7 @@ export function Navigation({
                   >
                     {primary.map((page) => (
                       <option key={page} value={page}>
-                        {mobileLabels[page]}
+                        {labels[page]}
                       </option>
                     ))}
                   </select>

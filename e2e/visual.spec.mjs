@@ -61,7 +61,7 @@ async function verifyAccessibilityAndLayout(page, nav) {
   expect(await contrastOf(add)).toBeGreaterThanOrEqual(4.5);
 
   const compact = page.viewportSize().width <= 720;
-  const overview = nav.getByRole('button', { name: compact ? 'Главная' : 'Сводный обзор', exact: true });
+  const overview = nav.getByRole('button', { name: 'Главная', exact: true });
   const operations = nav.getByRole('button', { name: compact ? 'Календарь' : 'Операции', exact: true });
   await operations.focus();
   await page.keyboard.press('Enter');

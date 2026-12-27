@@ -11,7 +11,7 @@ test('first admin can skip setup and sign in again on a new device', async ({ pa
   await expect(button(page, 'Настроить свои финансы')).toBeVisible();
   await button(page, 'Посмотреть на примере').waitFor();
   await button(page, 'Пропустить знакомство').click();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   const { portfolios } = await apiGet(page.request, '/api/portfolios');
   expect(portfolios).toMatchObject([{ name: 'Личный', role: 'OWNER', accounts: [], rows: [], series: [] }]);
 
@@ -21,7 +21,7 @@ test('first admin can skip setup and sign in again on a new device', async ({ pa
     await fill(returning, 'email', ADMIN.email);
     await fill(returning, 'password', ADMIN.password);
     await button(returning, 'Войти').click();
-    await expect(returning.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await expect(returning.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
     await expect(button(returning, 'Настроить свои финансы')).toHaveCount(0);
     await expect(button(returning, 'Продолжить настройку')).toHaveCount(0);
     expect(await apiGet(returning.request, '/api/portfolios')).toMatchObject({

@@ -27,9 +27,9 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await expect(page.locator('.home-briefing')).toContainText('Ближайших разрывов нет');
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await tab('Прогноз').click();
-  await expect(tab('Прогноз')).toHaveAttribute('aria-current', 'page');
-  await tab('Сводный обзор').click();
+  await tab('Календарь').click();
+  await expect(tab('Календарь')).toHaveAttribute('aria-current', 'page');
+  await tab('Главная').click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Настроить главную').click();
   await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
@@ -49,10 +49,10 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await page.locator('dialog .dismiss').click();
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/mobile-overview.png' });
   await page.locator('.notice button').first().click();
-  await expect(page.locator('.calendar-notice')).toBeVisible();
+  await expect(page.locator('.calendar-notice')).toBeInViewport();
   await tab('Главная').click();
   await tab('Календарь').click();
-  await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
   await expect(tab('Календарь')).toHaveAttribute('aria-current', 'page');
   await goToSection(page, 'Счета');
   await tab('Операция').click();
@@ -72,7 +72,7 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
   await page.goto('/');
   await goToSection(page, 'Счета');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await goToSection(page, 'Сводный обзор');
+  await goToSection(page, 'Главная');
   for (const width of [390, 721, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(button(page, 'Выбрать портфели')).toBeVisible();
@@ -81,25 +81,25 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
     expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
     if (width === 721) {
       await expect(page.locator('.workspace-sidebar')).toHaveCSS('width', '72px');
-      await goToSection(page, 'Прогноз');
+      await goToSection(page, 'Календарь');
       await expect(page.getByRole('combobox', { name: 'Портфель', exact: true })).toBeVisible();
-      await goToSection(page, 'Сводный обзор');
+      await goToSection(page, 'Главная');
     }
   }
   await goToSection(page, 'Счета');
   const menu = page.getByRole('navigation');
   const tab = (name) => menu.getByRole('button', { name, exact: true });
   await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
-  await tab('Сводный обзор').click();
-  await expect(tab('Сводный обзор')).toHaveAttribute('aria-current', 'page');
+  await tab('Главная').click();
+  await expect(tab('Главная')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
   await page.mouse.move(0, 0);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop-overview.png' });
-  await tab('Прогноз').press('Enter');
-  await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
-  await tab('Сводный обзор').click();
+  await tab('Календарь').press('Enter');
+  await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
+  await tab('Главная').click();
   await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
-  for (const name of ['Аналитика', 'Операции', 'Счета']) {
+  for (const name of ['Отчёты', 'Операции', 'Счета']) {
     await button(page, name).click();
     await expect(tab(name)).toHaveAttribute('aria-current', 'page');
   }

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect } from 'react';
 export type Destination =
+  | 'calendarNotice'
   | 'calendar'
   | 'loans'
   | 'newLoan'

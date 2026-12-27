@@ -265,7 +265,7 @@ test('goal and Telegram checkbox labels toggle only their field and meet target 
   expect(await goalInputs.evaluateAll((inputs) => inputs.map((input) => input.checked))).toEqual(goalsAfter);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /— Настройки$/ }).click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
   await showSection(page, 'Telegram-уведомления');

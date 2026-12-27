@@ -77,7 +77,7 @@ test('archives and restores a category', async ({ page, user }) => {
   await button(page, 'В архив').click();
   await expect(button(page, 'Архив категорий (1)')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
   await goToSection(page, 'Счета');
   await button(page, 'Архив категорий (1)').click();
   await button(page, 'Дача').click();
@@ -313,6 +313,7 @@ test('portfolio actions stay available outside sections and archive blocks edits
   await page.locator('.choices').getByText('Архивный', { exact: true }).click();
   const actions = page.getByRole('group', { name: 'Действия портфеля' });
   await expect(actions).toBeVisible();
+  await expect(page.locator('.detail > .portfolio-actions:last-child')).toHaveCount(1);
   await expect(actions.getByRole('button', { name: 'Архивировать', exact: true })).toBeVisible();
   await expect(actions.getByRole('button', { name: 'Удалить портфель', exact: true })).toBeVisible();
   await actions.getByRole('button', { name: 'Архивировать', exact: true }).click();

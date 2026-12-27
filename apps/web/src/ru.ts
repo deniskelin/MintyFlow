@@ -1,5 +1,9 @@
 export const ru = {
   skipContent: 'Перейти к содержимому',
+  calendarMonth: 'Календарь на месяц',
+  accountGroup: 'Счета и кредиты',
+  mainGroup: 'Основные разделы',
+  portfolioGroup: 'Портфель и настройки',
   formOptions: 'Дополнительные параметры',
   shellTheme: 'Тема',
   shellThemes: { system: 'Системная', light: 'Светлая', dark: 'Тёмная' },

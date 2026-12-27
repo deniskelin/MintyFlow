@@ -1,3 +1,4 @@
+import { navRu } from './navigation.ru';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
 import { actions, Icon, type NavigationPage, type QuickAction } from './navigation';
@@ -940,7 +941,7 @@ export function Journal({
         {!forecast && hint}
         <div className="line">
           <div>
-            <h1>{forecast ? ru.forecast : ru.operations}</h1>
+            <h1>{forecast ? navRu.calendar : ru.operations}</h1>
             <small className="scope-label">{single?.name ?? overviewLabel}</small>
             <div className="mobile-select">{portfolioSelect}</div>
           </div>

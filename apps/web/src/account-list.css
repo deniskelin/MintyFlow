@@ -1037,3 +1037,26 @@
     padding: 0;
   }
 }
+.account-view-panel {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.account-view-panel > .line {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.account-view-panel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.account-view-panel .account-order {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}

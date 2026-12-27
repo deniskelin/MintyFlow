@@ -1,7 +1,7 @@
 import { totals as calculateTotals, kopeks as amountInKopeks, toDateOnly } from '@mintyflow/core';
 import { AccountList, AccountOrder } from './account-list';
 import { useHomeContext } from './home-context';
-import { Ellipsis, Layers, Plus, Settings2, ChevronRight, Search, ListFilter } from 'lucide-react';
+import { Ellipsis, Layers, Plus, Settings2, ChevronRight, Search, ListFilter, X } from 'lucide-react';
 import { IconPicker, useAppearance } from './icon-picker';
 import {
   portfolioSections,
@@ -12,7 +12,7 @@ import {
 } from './account-shared';
 import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
@@ -310,6 +310,14 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
   const [flag, setFlag] = useState('');
   const [filters, setFilters] = useState(false);
   const editable = item.role !== 'VIEWER' && !item.archived;
+  useEffect(() => {
+    if (!view) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setView(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [view]);
   return (
     <section className="sheet accounts" id={section} aria-labelledby={section + '-heading'}>
       <SectionHeader
@@ -354,9 +362,10 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
                   type="button"
                   className="plain"
                   aria-label={accountsRu.accountList.view}
+                  aria-expanded={view}
                   onClick={(event) => {
                     event.currentTarget.closest('details')?.removeAttribute('open');
-                    setView(true);
+                    setView(!view);
                   }}
                 >
                   <Settings2 size={18} aria-hidden="true" />
@@ -396,6 +405,31 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
         }
       />
       <div id={section + '-content'} className="portfolio-section-body" hidden={!open}>
+        {view && (
+          <div className="account-view-panel" role="region" aria-label={accountsRu.accountList.view}>
+            <div className="line">
+              <h3>{accountsRu.accountList.view}</h3>
+              <button
+                type="button"
+                className="plain icon-button"
+                aria-label={ru.close}
+                title={ru.close}
+                onClick={() => setView(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={!!preferences.compactAccounts}
+                onChange={(e) => patchPreferences({ compactAccounts: e.target.checked })}
+              />
+              {accountsRu.accountList.compact}
+            </label>
+            <AccountOrder item={item} date={props.date} />
+          </div>
+        )}
         {types && editable && (
           <div className="type-list">
             {item.types.map((t) => (
@@ -433,19 +467,6 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
           />
         )}
       </div>
-      {view && (
-        <Dialog title={accountsRu.accountList.view} close={() => setView(false)}>
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={!!preferences.compactAccounts}
-              onChange={(e) => patchPreferences({ compactAccounts: e.target.checked })}
-            />
-            {accountsRu.accountList.compact}
-          </label>
-          <AccountOrder item={item} date={props.date} />
-        </Dialog>
-      )}
       {editor && editable && <EditorForm {...props} editor={editor} close={() => edit(undefined)} />}
     </section>
   );

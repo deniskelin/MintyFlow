@@ -39,6 +39,7 @@ export async function openAccountsMenu(page) {
 export async function openListSettings(page) {
   await openAccountsMenu(page);
   await button(page, 'Настройки списка счетов').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
 export async function openTypes(page) {

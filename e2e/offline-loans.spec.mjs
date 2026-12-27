@@ -62,7 +62,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
     await button(welcome, 'Открыть портфель').click();
     await expect(welcome).toHaveCount(0);
   } else {
-    await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   }
   await openSettingsSection(page, 'Устройства и действия');
   await setDeviceInfo(page, user, { name: 'Офлайн-тест' });

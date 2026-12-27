@@ -57,7 +57,7 @@ test('new user sees welcome, can open the isolated demo and skip onboarding with
     expect((await apiGet(page.request, '/api/portfolios')).portfolios).toEqual([]);
 
     await button(page, 'Пропустить знакомство').click();
-    await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Добро пожаловать в MintyFlow', exact: true })).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Добро пожаловать в MintyFlow', exact: true })).toHaveCount(0);
@@ -96,7 +96,7 @@ test('quick setup creates the personal portfolio, opens the forecast and starts 
     await expect(dialog.getByRole('heading', { name: 'Первый прогноз', exact: true })).toBeVisible();
     await expect(dialog.locator('.intro-forecast')).toContainText('1 800');
     await button(dialog, 'Открыть календарь').click();
-    await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
 
     const workspace = await apiGet(page.request, '/api/portfolios');
     expect(workspace.portfolios).toHaveLength(1);

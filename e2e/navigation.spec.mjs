@@ -1,4 +1,4 @@
-import { apiGet, apiPost, button, expect, test } from './fixtures.mjs';
+import { apiGet, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
 
 test('groups collapse, pinned links persist and hidden accounts still allow adding a loan', async ({
   page,
@@ -15,7 +15,7 @@ test('groups collapse, pinned links persist and hidden accounts still allow addi
   await button(nav, 'Все возможности').click();
   await expect(button(nav, 'Счета')).toHaveCount(0);
   const menu = page.locator('.navigation-menu');
-  const finance = menu.getByText('Финансы', { exact: true });
+  const finance = menu.getByText('Счета и кредиты', { exact: true });
   await finance.click();
   await expect(button(menu, 'Добавить кредит')).toBeHidden();
   await finance.click();
@@ -63,9 +63,9 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   await expect(menu.getByRole('button', { name: /^Тема: / })).toBeVisible();
   await expect(button(menu, 'Выйти')).toBeVisible();
   await button(menu.locator('.navigation-link'), 'Отчёты').click();
-  await expect(page.getByRole('heading', { name: 'Аналитика', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await button(nav, 'Главная').click();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
 
   await more.click();
   await menu.getByText('Кнопки на телефоне').click();
@@ -107,7 +107,7 @@ test('settings use the unified menu and portfolio reaches settings from it', asy
     await button(nav, viewport.width <= 720 ? 'Главная' : 'Счета').click();
     await expect(page.locator('.workspace-main')).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: viewport.width <= 720 ? 'Финансовый обзор' : 'Семья', exact: true }),
+      page.getByRole('heading', { name: viewport.width <= 720 ? 'Главная' : 'Семья', exact: true }),
     ).toBeVisible();
     await expect(page.locator('.settings-page')).toHaveCount(0);
     await expect(page.locator('.workspace-sidebar')).toBeVisible();
@@ -191,7 +191,7 @@ test('menu opens a requested settings section and mobile settings keep the botto
   await expect(page.locator('.settings-nav')).toBeVisible();
 
   await button(nav, 'Главная').click();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await expect(page.locator('.settings-page')).toHaveCount(0);
 });
 
@@ -277,3 +277,39 @@ test('shell keeps the sidebar outside content and uses the full available width'
     );
   }
 });
+
+for (const [width, height] of [
+  [390, 844],
+  [1440, 900],
+]) {
+  test(`calendar keeps the view and accounts show balances above the fold at ${width}`, async ({
+    page,
+    portfolio,
+  }) => {
+    expect(portfolio.id).toBeTruthy();
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime(new Date('2026-12-12T09:00:00Z'));
+    await page.goto('/');
+    const nav = page.locator('nav.workspace-nav');
+    const more = button(nav, width === 390 ? 'Ещё' : 'Все возможности');
+    const menu = page.locator('.navigation-groups');
+    await more.click();
+    await expect(button(menu, 'Календарь')).toHaveCount(1);
+    await button(menu, 'Календарь').click();
+    const view = page.getByLabel('Представление', { exact: true });
+    await view.selectOption('week');
+    await button(nav, 'Главная').click();
+    await button(nav, 'Календарь').click();
+    await expect(view).toHaveValue('week');
+    await more.click();
+    await button(menu, 'Календарь на месяц').click();
+    await expect(view).toHaveValue('month');
+    await goToSection(page, 'Счета');
+    const row = page.locator('.accounts .account-row').filter({ hasText: 'Зарплатный' });
+    await expect(row.locator('strong')).toContainText('300 000 ₽');
+    const bottom = width === 390 ? (await nav.boundingBox()).y : height;
+    await expect
+      .poll(async () => row.evaluate((el) => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(bottom);
+  });
+}

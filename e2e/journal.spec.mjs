@@ -81,7 +81,7 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
     await fill(other, 'email', user.email);
     await fill(other, 'password', user.password);
     await button(other, 'Войти').click();
-    await expect(other.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
     await openSettingsSection(other, 'Устройства и действия');
     await setDeviceInfo(other, user, { name: 'Забытый телефон' });
     await setDevicePin(other, user, '012345');

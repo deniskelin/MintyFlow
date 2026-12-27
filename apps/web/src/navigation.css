@@ -60,3 +60,12 @@
     max-width: 100%;
   }
 }
+
+@media (min-width: 900px) {
+  .navigation-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+    align-items: start;
+  }
+}

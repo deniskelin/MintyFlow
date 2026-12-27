@@ -12,7 +12,7 @@ import {
 async function enableOffline(page, user, pin) {
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
 
@@ -83,7 +83,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
   await goToSection(page, 'Аналитика');
-  await expect(page.getByRole('heading', { name: 'Аналитика', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Раздел аналитики' })).toBeVisible();
 });
 
@@ -281,7 +281,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
 
   await context.setOffline(false);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Изменить PIN').click();
   const newPin = '654321';
@@ -330,7 +330,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
 
   await context.setOffline(false);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Безопасность');
   await button(page, 'Удалить ключ').click();
   await fill(page, 'password', user.password);
@@ -377,7 +377,7 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
   await expect(page.getByRole('status').filter({ hasText: 'Ключ добавлен' })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
   await openSettingsSection(page, 'Устройства и действия');

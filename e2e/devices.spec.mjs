@@ -9,7 +9,7 @@ test('current device edits info and PIN separately, other devices can only be fo
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await expect(button(page, 'Изменить устройство')).toBeVisible();
   await expect(button(page, 'Установить PIN')).toBeVisible();
@@ -62,7 +62,7 @@ test('current device edits info and PIN separately, other devices can only be fo
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', '654321');
   await button(page, 'Разблокировать').click();
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
 
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
@@ -71,7 +71,7 @@ test('current device edits info and PIN separately, other devices can only be fo
     await other.locator('input[name=email]').fill(user.email);
     await other.locator('input[name=password]').fill(user.password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(other.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
     await openSettingsSection(other, 'Устройства и действия');
     const first = other.locator('.device').filter({ hasText: 'Личный ноутбук 2' });
     await expect(first).toBeVisible();
@@ -160,7 +160,7 @@ test('forgetting the current device ends the session and wipes the local offline
   const pin = '012345';
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await expect(page.getByRole('heading', { name: 'Финансовый обзор', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await setDeviceInfo(page, user, { name: 'Забываемое устройство' });
   await setDevicePin(page, user, pin);

@@ -220,7 +220,6 @@ function Details({
     );
   return (
     <section className="detail" data-tour="accounts">
-      {hint}
       <div className="summary">
         <div className="line">
           <h1>
@@ -252,6 +251,20 @@ function Details({
           </label>
         </div>
       </div>
+      {bill && hasCards && (
+        <button className="secondary account-due" onClick={() => reveal('credits')}>
+          {accountsRu.accountList.due} {bill.due.split('-').reverse().join('.')} ·{' '}
+          {rubles(String(bill.outstanding))}
+        </button>
+      )}
+      <Accounts
+        item={item}
+        date={date}
+        all={all}
+        reload={reload}
+        open={isOpen('accounts')}
+        onToggle={() => toggle('accounts')}
+      />
       <nav className="sheet portfolio-toc" aria-label={accountsRu.portfolioSections}>
         <span className="portfolio-toc-label">{accountsRu.portfolioSections}</span>
         <ul>
@@ -289,20 +302,7 @@ function Details({
           </li>
         </ul>
       </nav>
-      {bill && hasCards && (
-        <button className="secondary account-due" onClick={() => reveal('credits')}>
-          {accountsRu.accountList.due} {bill.due.split('-').reverse().join('.')} ·{' '}
-          {rubles(String(bill.outstanding))}
-        </button>
-      )}
-      <Accounts
-        item={item}
-        date={date}
-        all={all}
-        reload={reload}
-        open={isOpen('accounts')}
-        onToggle={() => toggle('accounts')}
-      />
+      {hint}
       <CalendarNotice key={item.id} item={item} reload={reload} />
       <CreditCards
         item={item}
@@ -477,6 +477,7 @@ function WorkspaceContent({
     if (!pending) return;
     const targets: Partial<Record<Destination, string>> = {
       members: '.detail .summary',
+      calendarNotice: '.detail .calendar-notice',
       exchange: '.journal-tools',
     };
     const selector = targets[pending];

@@ -94,7 +94,7 @@ test('mobile forecast keeps day context, readable cells and period actions', asy
   await page.goto('/');
   await page.setViewportSize({ width: 320, height: 568 });
   await goToSection(page, 'Прогноз');
-  await expect(page.getByRole('heading', { name: 'Прогноз', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
   await expect(page.locator('.cal-grid [data-date]').first()).toBeVisible();
 
   const cell13 = page.locator('.cal-grid [data-date="2026-12-13"] .cal-pick');

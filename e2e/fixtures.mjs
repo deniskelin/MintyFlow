@@ -433,19 +433,13 @@ export { expect };
 
 export async function goToSection(page, name) {
   const nav = page.locator('nav.workspace-nav');
-  const mobile = page.viewportSize().width <= 720;
-  if (!mobile) {
-    await button(nav, name).click();
-    return;
-  }
-  const direct = { 'Сводный обзор': 'Главная', Прогноз: 'Календарь', Операции: 'Операции' };
-  if (direct[name]) {
-    await button(nav, direct[name]).click();
+  const label = { 'Сводный обзор': 'Главная', Прогноз: 'Календарь', Аналитика: 'Отчёты' }[name] ?? name;
+  if (page.viewportSize().width > 720 || ['Главная', 'Календарь', 'Операции'].includes(label)) {
+    await button(nav, label).click();
     return;
   }
   await button(nav, 'Ещё').click();
-  const link = { Аналитика: 'Отчёты', Счета: 'Счета' }[name] ?? name;
-  await button(page.locator('.navigation-menu .navigation-link'), link).click();
+  await button(page.locator('.navigation-menu .navigation-link'), label).click();
 }
 export async function openJournalTools(page) {
   const toggle = page.locator('.journal-tools-toggle');

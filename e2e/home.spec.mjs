@@ -50,7 +50,7 @@ test('daily overview adapts to the first loan and preserves forecast when hidden
   await expect(page.locator('dialog')).toBeVisible();
 });
 
-test('calm overview puts the verdict first and keeps both calculations explainable', async ({
+test('calm overview puts the spendable amount first and keeps both calculations explainable', async ({
   page,
   portfolio,
 }) => {
@@ -67,6 +67,10 @@ test('calm overview puts the verdict first and keeps both calculations explainab
     await expect(hero).toContainText('Проверено до');
     const free = page.locator('.tile-free');
     const room = page.locator('.tile-room');
+    expect((await room.boundingBox()).x).toBeLessThan((await hero.locator('.home-briefing-title').boundingBox()).x);
+    const chart = await page.locator('.home-flow').boundingBox();
+    const events = await page.locator('.tile-next').boundingBox();
+    expect(events.x).toBeGreaterThanOrEqual(chart.x + chart.width);
     await expect(free).toBeVisible();
     await expect(free).toContainText('Свободные деньги');
     await expect(room).toContainText('Можно потратить');
@@ -128,6 +132,7 @@ test('gap briefing leads the page and is not repeated in attention', async ({ pa
   await expect(hero).toContainText('Минимум −50 000 ₽');
   await expect(hero).toContainText('К вечеру 50 000 ₽');
   await expect(hero.locator('.home-briefing-primary')).toContainText('Разобрать 13 декабря');
+  await expect(hero.locator(':scope > *').first()).toHaveClass('home-briefing-copy');
   const attention = page.locator('.tile-attention');
   await expect(attention).not.toContainText('Нехватка на счёте');
   await expect(attention).toContainText('Кредитка 2');
@@ -311,6 +316,7 @@ test('mobile first screen keeps verdict, both figures and quick entry at 320x568
     '.home-briefing-primary',
     '.tile-free strong',
     '.tile-room strong',
+    '.tile-room .stat-note',
   ]) {
     const box = await page.locator(selector).first().boundingBox();
     expect(box, selector).not.toBeNull();
@@ -326,7 +332,7 @@ test('mobile first screen keeps verdict, both figures and quick entry at 320x568
   await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
 
-test('mobile 390x844 shows verdict and attention before the navigation', async ({ page, portfolio }) => {
+test('mobile 390x844 shows spendable money first and skips empty alerts', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.clock.setFixedTime(fixedNow);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -335,10 +341,15 @@ test('mobile 390x844 shows verdict and attention before the navigation', async (
   await expect(hero).toBeVisible();
   const navBox = await page.locator('nav.workspace-nav').boundingBox();
   const heroBox = await hero.boundingBox();
-  const attentionBox = await page.locator('.tile-attention').boundingBox();
+  await expect(page.locator('.tile-attention')).toHaveCount(0);
+  await expect(hero.locator('.home-figure').first()).toHaveClass(/tile-room/);
   const flowBox = await page.locator('.home-flow').boundingBox();
   expect(heroBox.y + heroBox.height).toBeLessThanOrEqual(navBox.y + 1);
-  expect(attentionBox.y + attentionBox.height).toBeLessThanOrEqual(navBox.y + 1);
+  expect((await page.locator('.tile-room').boundingBox()).y).toBeLessThan(
+    (await hero.locator('.home-briefing-title').boundingBox()).y,
+  );
+  const events = await page.locator('.tile-next').boundingBox();
+  expect(events.y + events.height).toBeLessThanOrEqual(flowBox.y);
   expect(flowBox.y).toBeLessThan(navBox.y);
 });
 

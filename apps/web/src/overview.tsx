@@ -57,43 +57,61 @@ export function Overview({
       setBusy(false);
     }
   }
+
+  const picker = active.length > 0 && (
+    <button
+      className="secondary"
+      onClick={() => {
+        setSelection(data.selection);
+        setError('');
+      }}
+    >
+      {dashboardRu.choosePortfolios}
+    </button>
+  );
+  const heading = (tools: React.ReactNode) => (
+    <section className="sheet home-title home-heading" data-tour="overview">
+      <div className="line home-heading-main">
+        <h1>{navRu.home}</h1>
+        <button className="plain mobile-analytics" onClick={() => select('analytics')}>
+          {navRu.reports}
+        </button>
+        {tools}
+      </div>
+      <div className="line home-context">
+        <div className="home-selection">
+          <span>{selectionLabel(data)}</span>
+          {picker}
+        </div>
+        <label className="as-of">
+          {ru.onDate}
+          <DatePicker
+            value={date}
+            onChange={(next) => next && changeDate(next)}
+            ariaLabel={ru.onDate}
+            align="right"
+          />
+        </label>
+      </div>
+    </section>
+  );
   return (
     <div>
       {hint}
-      <section className="sheet home-title" data-tour={analytics ? 'analytics' : 'overview'}>
-        <div className="line">
-          <h1>{analytics ? navRu.reports : navRu.home}</h1>
-          {active.length > 0 && (
-            <button
-              className="secondary"
-              onClick={() => {
-                setSelection(data.selection);
-                setError('');
-              }}
-            >
-              {dashboardRu.choosePortfolios}
+      {analytics && (
+        <section className="sheet home-title" data-tour="analytics">
+          <div className="line">
+            <h1>{navRu.reports}</h1>
+            {picker}
+          </div>
+          <div className="line">
+            <span>{selectionLabel(data)}</span>
+            <button className="plain mobile-analytics" onClick={() => select('overview')}>
+              {navRu.home}
             </button>
-          )}
-        </div>
-
-        <div className="line">
-          <span>{selectionLabel(data)}</span>
-          <button className="plain mobile-analytics" onClick={() => select(analytics ? 'overview' : 'analytics')}>
-            {analytics ? navRu.home : navRu.reports}
-          </button>
-          {!analytics && (
-            <label className="as-of">
-              {ru.onDate}
-              <DatePicker
-                value={date}
-                onChange={(next) => next && changeDate(next)}
-                ariaLabel={ru.onDate}
-                align="right"
-              />
-            </label>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
       {analytics ? (
         <Suspense fallback={<p role="status">{ru.wait}</p>}>
           <Analytics
@@ -108,7 +126,11 @@ export function Overview({
         </Suspense>
       ) : (
         <>
-          <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date, reload }} />
+          <Dashboard
+            heading={heading}
+            key={data.selection.join() + date}
+            {...{ home, go, select, data, date, reload }}
+          />
           {selectedActive.length !== 1 && (
             <section className="sheet">
               <h2>{ru.flags.free}</h2>

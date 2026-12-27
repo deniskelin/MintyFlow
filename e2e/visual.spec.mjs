@@ -114,7 +114,7 @@ for (const viewport of viewports) {
         const flow = page.locator('.home-flow');
         await expect(flow).toBeVisible();
         expect(await flow.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-        await expect(page.locator('.home-attention')).toBeVisible();
+        await expect(page.locator('.home-attention')).toHaveCount(0);
         await expect(page).toHaveScreenshot(`overview-${viewport.name}-${theme}.png`, {
           fullPage: true,
           animations: 'disabled',

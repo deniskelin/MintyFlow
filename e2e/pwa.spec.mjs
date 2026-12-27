@@ -78,7 +78,7 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
     await expect(button(page, 'Выбрать портфели')).toBeVisible();
     const choose = await button(page, 'Выбрать портфели').boundingBox();
     const date = await page.locator('.home-title .as-of .period-trigger').boundingBox();
-    expect(date.y - choose.y - choose.height).toBeGreaterThanOrEqual(10);
+    expect(date.x >= choose.x + choose.width || date.y >= choose.y + choose.height).toBe(true);
     if (width === 721) {
       await expect(page.locator('.workspace-sidebar')).toHaveCSS('width', '72px');
       await goToSection(page, 'Календарь');

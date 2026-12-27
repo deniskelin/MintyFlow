@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.14.0](https://github.com/deniskelin/MintyFlow/compare/v2.13.0...v2.14.0) (2026-12-27)
+
+
+### Features
+
+* **api:** сверять импорт выписки с плановыми операциями ([#401](https://github.com/deniskelin/MintyFlow/issues/401)) ([f6ca7cd](https://github.com/deniskelin/MintyFlow/commit/f6ca7cdecedcc1867031984a30f846a4d5517279))
+* **core:** подбирать дату покупки с проверкой прогноза ([#402](https://github.com/deniskelin/MintyFlow/issues/402)) ([d891ff4](https://github.com/deniskelin/MintyFlow/commit/d891ff434f3c0996acf4177b567bd5a383316602))
+* **core:** предлагать способы устранения кассового разрыва ([#404](https://github.com/deniskelin/MintyFlow/issues/404)) ([97c3b00](https://github.com/deniskelin/MintyFlow/commit/97c3b004e6c27a1a1e71d5343f203c3a1b0736a2))
+* **goals:** добавить график взносов и связь с переводами ([#414](https://github.com/deniskelin/MintyFlow/issues/414)) ([1824862](https://github.com/deniskelin/MintyFlow/commit/18248627022330894bb8aea526f307bb318f672a))
+* **import:** добавить правила категорий и тегов для импорта выписок ([#409](https://github.com/deniskelin/MintyFlow/issues/409)) ([96a5550](https://github.com/deniskelin/MintyFlow/commit/96a5550801c3401ac04cdfd31d81ccf7167894d3))
+* **operations:** назначать ответственного за платёж и слать напоминания ([#411](https://github.com/deniskelin/MintyFlow/issues/411)) ([ae518c9](https://github.com/deniskelin/MintyFlow/commit/ae518c940c454238660a93951faa9fbe2079c1b4))
+* **operations:** подсказывать возможные подписки по истории списаний ([#407](https://github.com/deniskelin/MintyFlow/issues/407)) ([010c50d](https://github.com/deniskelin/MintyFlow/commit/010c50d01a1ac931b70399c5464913740aabe3db))
+* **portfolios:** добавить семейные взносы и привязку зачислений ([#413](https://github.com/deniskelin/MintyFlow/issues/413)) ([64fd6ab](https://github.com/deniskelin/MintyFlow/commit/64fd6ab99e6efd001391c82dbdc5ff4f43b017f7))
+* **portfolios:** расширить каталог до 100 значков и добавить поиск по категориям ([#405](https://github.com/deniskelin/MintyFlow/issues/405)) ([de8fe09](https://github.com/deniskelin/MintyFlow/commit/de8fe09d08b0ad94076ed34fddec7eb5c6c2391e))
+* **scenarios:** добавить шаблоны стресс-тестов плана ([#408](https://github.com/deniskelin/MintyFlow/issues/408)) ([82f0d77](https://github.com/deniskelin/MintyFlow/commit/82f0d77faf3d148dfc5abcb674e8de0ff629032c))
+* **web:** добавить общий выбор значков и цветов для портфелей, счетов и категорий ([#412](https://github.com/deniskelin/MintyFlow/issues/412)) ([582d9dc](https://github.com/deniskelin/MintyFlow/commit/582d9dc83a572f114821d4825cbf68e09bf58d04))
+
+
+### Bug Fixes
+
+* **production:** автоматически выполнять окно обслуживания при миграциях ([#410](https://github.com/deniskelin/MintyFlow/issues/410)) ([c04756b](https://github.com/deniskelin/MintyFlow/commit/c04756b1ce953aee3f1b3add115261a896a4119c))
+* **web:** не допускать переполнение таблицы семейных взносов ([#416](https://github.com/deniskelin/MintyFlow/issues/416)) ([be46b14](https://github.com/deniskelin/MintyFlow/commit/be46b14bea8fe6b8bafdecaebb2e7bf7d0a8e50d))
+
 ## [2.13.0](https://github.com/deniskelin/MintyFlow/compare/v2.12.0...v2.13.0) (2026-12-26)
 
 

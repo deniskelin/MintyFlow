@@ -8,7 +8,8 @@ import { FormSection } from './form-section';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
-import { Dialog, rubles, kopecks, selectionLabel, workspaceScope } from './finance';
+import { Dialog, rubles, kopecks } from './finance';
+import { selectionLabel, workspaceScope } from './workspace-scope';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import {

@@ -1,5 +1,5 @@
 import { Layers } from 'lucide-react';
-import { selectionSummary, workspaceScope } from './finance';
+import { selectionSummary, workspaceScope } from './workspace-scope';
 import { ItemIcon } from './icon-picker';
 import { useEffect, useState } from 'react';
 import {

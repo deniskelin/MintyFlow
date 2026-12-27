@@ -1,28 +1,6 @@
-import { portfolioScope } from '@mintyflow/core';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { ru } from './ru';
 import { Icon } from './ui';
-import type { Data } from './workspace';
-
-export function workspaceScope(data: Data) {
-  return portfolioScope(data.portfolios, {
-    source: 'resolved',
-    ids: data.selection,
-    allSelected: data.allSelected,
-  });
-}
-
-type WorkspaceScope = ReturnType<typeof workspaceScope>;
-
-export function selectionSummary(scope: WorkspaceScope) {
-  return scope.allSelected
-    ? ru.allPortfolios
-    : ru.selectedPortfolios + ' · ' + scope.selected.length + ' / ' + scope.activeCount;
-}
-
-export function selectionLabel(scope: WorkspaceScope) {
-  return scope.selected.length === 1 ? scope.selected[0]!.name : selectionSummary(scope);
-}
 
 export function clearInvite() {
   history.replaceState(null, '', location.pathname + location.search);

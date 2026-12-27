@@ -2,7 +2,6 @@ import {
   analyticsReport,
   balanceView,
   forecastReport,
-  portfolioScope,
   purchaseCheckView,
   spendingRoomView,
   validateAnalytics,
@@ -25,6 +24,7 @@ import type {
   ParsedOfflineCommand,
 } from './offline/types';
 import { ru } from './ru';
+import { workspaceScope } from './workspace-scope';
 
 export { offlineToday };
 export { baseRevisionsFor, findPriorCommand, labelForAction, projectOfflineSnapshot } from './offline/engine';
@@ -244,17 +244,9 @@ function optionalReference(text: string | null | undefined) {
   return text;
 }
 
-function snapshotScope(snapshot: OfflineSnapshot) {
-  return portfolioScope(snapshot.portfolios, {
-    source: 'resolved',
-    ids: snapshot.selection,
-    allSelected: snapshot.allSelected,
-  });
-}
-
 function reportPortfolios(snapshot: OfflineSnapshot, input: string | undefined, report: 'analytics' | 'forecast') {
   const id = optionalReference(input);
-  const view = snapshotScope(snapshot);
+  const view = workspaceScope(snapshot);
   if (!id) return view.selected;
   const single = view.single(id);
   if (!single || (report === 'analytics' && single.archived)) throw new Error(ru.denied);
@@ -339,7 +331,7 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       const end = new Date(today);
       end.setUTCMonth(end.getUTCMonth() + 36, 1);
       if (through < today || Date.parse(through) >= end.getTime()) throw new Error(ru.badData);
-      const scope = snapshotScope(snapshot).selected;
+      const scope = workspaceScope(snapshot).selected;
       const minimum = scope.reduce((sum, item) => sum + BigInt(item.minimum), 0n);
       const result = spendingRoomView(
         scope.flatMap((item) => item.types),
@@ -450,7 +442,7 @@ function offlinePortfolio(portfolio: OfflinePortfolio, date: string, today: stri
 }
 
 export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today: string): WorkspaceData {
-  const { selected: active, ids, allSelected } = snapshotScope(snapshot);
+  const { selected: active, ids, allSelected } = workspaceScope(snapshot);
   const combined = balanceView(
     active.flatMap((portfolio) => portfolio.types),
     date,

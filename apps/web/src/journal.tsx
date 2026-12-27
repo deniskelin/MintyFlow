@@ -8,7 +8,7 @@ import { FormSection } from './form-section';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
-import { Dialog, rubles, kopecks, selectionLabel } from './finance';
+import { Dialog, rubles, kopecks, selectionLabel, workspaceScope } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import {
@@ -734,7 +734,7 @@ export function PortfolioNavigation({
   bin: React.ReactNode;
   onLogout?: (() => void) | undefined;
 }) {
-  const scope = single ? [single] : data.portfolios.filter((p) => data.selection.includes(p.id));
+  const scope = single ? [single] : workspaceScope(data).selected;
   const writable = scope.find(canWrite);
   const [draft, edit] = useState<Draft>();
   return (
@@ -844,8 +844,9 @@ export function Journal({
     window.addEventListener('keydown', find);
     return () => window.removeEventListener('keydown', find);
   }, []);
-  const single = data.portfolios.find((p) => p.id === id);
-  const scope = single ? [single] : data.portfolios.filter((p) => data.selection.includes(p.id));
+  const summary = workspaceScope(data);
+  const single = summary.single(id);
+  const scope = single ? [single] : summary.selected;
   const writable = scope.find(canWrite);
   const warningItem = single ?? (scope.length === 1 ? scope[0] : undefined);
   const map = new Map(scope.map((p) => [p.id, p]));
@@ -887,7 +888,7 @@ export function Journal({
   const newEntry = (action?: QuickAction) => {
     if (writable) edit({ portfolioId: writable.id, action });
   };
-  const overviewLabel = selectionLabel(data);
+  const overviewLabel = selectionLabel(summary);
   const batchBlocked = offlineBlocked('batchOperations', !!offlineRuntimeSnapshot());
   const portfolioSelect = (
     <select aria-label={operationsRu.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>

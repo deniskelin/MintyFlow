@@ -2,7 +2,7 @@ import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, UseGua
 import { AuthGuard } from './access.js';
 import { authorLabel } from './authors.js';
 import { balances, dateOnly, operationQuery, typeQuery } from './accounts.js';
-import { calendarVersion as currentCalendar, toDateOnly, type DateOnly } from '@mintyflow/core';
+import { calendarVersion as currentCalendar, portfolioScope, toDateOnly, type DateOnly } from '@mintyflow/core';
 import { loanDraftSchema, type Portfolio as PortfolioView } from '@mintyflow/contracts';
 import { coreEnvelopes, envelopeSelect, presentEnvelope } from './envelopes.js';
 import { CreditReport } from './credit/index.js';
@@ -360,14 +360,13 @@ export const PortfolioProjection = {
       portfolios.map((p) => p.id),
     );
     const reports = await CreditReport.reports(tx, user.id);
-    const selected = new Set(user.selection);
-    const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
+    const scope = portfolioScope(portfolios, { source: 'saved', ids: user.selection });
     const combined = balances(
-      active.flatMap((p) => p.types),
+      scope.selected.flatMap((p) => p.types),
       day,
-      active.flatMap((p) => payableOperations(p)),
+      scope.selected.flatMap((p) => payableOperations(p)),
       today,
-      coreEnvelopes(active.flatMap((p) => p.envelopes)),
+      coreEnvelopes(scope.selected.flatMap((p) => p.envelopes)),
     );
     return {
       welcomeId: portfolios.find(
@@ -386,8 +385,8 @@ export const PortfolioProjection = {
       trash,
       summary: combined.totals,
       rows: combined.rows,
-      allSelected: !selected.size,
-      selection: active.map((p) => p.id),
+      allSelected: scope.allSelected,
+      selection: scope.ids,
       portfolios: portfolios.map((row) => presentPortfolio(row, user.id, day, today, reports, rules(row.id))),
     };
   },
@@ -424,14 +423,13 @@ export const PortfolioProjection = {
         { revision, sourceId, terms: loanDraftSchema.safeParse(terms).data ?? {}, rows: storedRows.parse(rows) },
       ]),
     );
-    const selected = new Set(user.selection);
-    const active = portfolios.filter((p) => !p.archived && (!selected.size || selected.has(p.id)));
+    const scope = portfolioScope(portfolios, { source: 'saved', ids: user.selection });
     return {
       userId: user.id,
       today: serverToday,
       onboarded: user.onboarded,
-      allSelected: !selected.size,
-      selection: active.map((p) => p.id),
+      allSelected: scope.allSelected,
+      selection: scope.ids,
       trash: trash.map((item) => ({ ...item, purgeAt: item.purgeAt!.toISOString() })),
       portfolios: portfolios.map((row) => {
         const { meta } = portfolioMeta(row, user.id);

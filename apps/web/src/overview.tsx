@@ -4,7 +4,7 @@ import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
-import { Dialog, rubles, selectionLabel } from './finance';
+import { Dialog, rubles, selectionLabel, workspaceScope } from './finance';
 import { portfolioClient } from './portfolio-client';
 import './analytics.css';
 import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
@@ -41,7 +41,7 @@ export function Overview({
   resetWorkingPeriod: () => void;
 }) {
   const active = data.portfolios.filter((item) => !item.archived);
-  const selectedActive = active.filter((p) => data.selection.includes(p.id));
+  const scope = workspaceScope(data);
   const [selection, setSelection] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -62,7 +62,7 @@ export function Overview({
     <button
       className="secondary"
       onClick={() => {
-        setSelection(data.selection);
+        setSelection(scope.ids);
         setError('');
       }}
     >
@@ -80,7 +80,7 @@ export function Overview({
       </div>
       <div className="line home-context">
         <div className="home-selection">
-          <span>{selectionLabel(data)}</span>
+          <span>{selectionLabel(scope)}</span>
           {picker}
         </div>
         <label className="as-of">
@@ -105,7 +105,7 @@ export function Overview({
             {picker}
           </div>
           <div className="line">
-            <span>{selectionLabel(data)}</span>
+            <span>{selectionLabel(scope)}</span>
             <button className="plain mobile-analytics" onClick={() => select('overview')}>
               {navRu.home}
             </button>
@@ -117,7 +117,7 @@ export function Overview({
           <Analytics
             data={data}
             date={date}
-            key={data.selection.join()}
+            key={scope.ids.join()}
             go={go}
             workingPeriod={workingPeriod}
             applyWorkingPeriod={applyWorkingPeriod}
@@ -128,14 +128,14 @@ export function Overview({
         <>
           <Dashboard
             heading={heading}
-            key={data.selection.join() + date}
+            key={scope.ids.join() + date}
             {...{ home, go, select, data, date, reload }}
           />
-          {selectedActive.length !== 1 && (
+          {scope.selected.length !== 1 && (
             <section className="sheet">
               <h2>{ru.flags.free}</h2>
-              {!data.selection.length && <p>{dashboardRu.noSelection}</p>}
-              {selectedActive.map((p) => {
+              {!scope.ids.length && <p>{dashboardRu.noSelection}</p>}
+              {scope.selected.map((p) => {
                 const free = BigInt(p.totals.free);
                 const warning = free < 0n ? dashboardRu.negative : free < BigInt(p.minimum) ? ru.belowMinimum : '';
                 return (

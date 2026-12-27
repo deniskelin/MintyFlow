@@ -31,7 +31,6 @@ async function openOverview(page, viewport, theme) {
   const nav = page.locator('nav.workspace-nav');
   await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
-  await page.waitForLoadState('networkidle');
   await page.addStyleTag({
     content:
       '*,*::before,*::after{animation:none!important;transition:none!important;}html{scrollbar-width:none!important;}html::-webkit-scrollbar{display:none!important;}',
@@ -91,7 +90,6 @@ async function prepareScreen(page, viewport, theme) {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
   await page.goto('/');
   await expect(page.locator('.tile-free')).toBeVisible();
-  await page.waitForLoadState('networkidle');
   await page.addStyleTag({
     content:
       '*,*::before,*::after{animation:none!important;transition:none!important;}html{scrollbar-width:none!important;}html::-webkit-scrollbar{display:none!important;}',
@@ -182,7 +180,6 @@ for (const viewport of viewports) {
       for (const screen of selectedScreens) {
         await prepareScreen(page, viewport, theme);
         await screen.open();
-        await page.waitForLoadState('networkidle');
         await page.evaluate(() => document.fonts.ready);
         await page.mouse.move(0, 0);
         await expect(page).toHaveScreenshot(`${screen.name}-${viewport.name}-${theme}.png`, {

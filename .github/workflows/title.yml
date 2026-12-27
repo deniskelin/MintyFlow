@@ -1,0 +1,24 @@
+name: Заголовок PR
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  pull-requests: read
+jobs:
+  title:
+    if: github.event.action != 'edited' || github.event.changes.title != null
+    runs-on: ubuntu-latest
+    steps:
+      - name: Проверить заголовок Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
+          export LC_ALL=C
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: [^[:space:]].*$'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::Заголовок PR должен соответствовать Conventional Commits: <type>(<scope>)?: <описание>. Например: fix(web): ..."
+            exit 1
+          fi

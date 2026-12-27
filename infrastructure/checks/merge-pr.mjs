@@ -9,6 +9,12 @@ function github(...args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
+function ghErrorDetail(error) {
+  return String(error?.stderr || error?.message || '')
+    .trim()
+    .split(/\r?\n/)[0];
+}
+
 function parseWorktrees(output) {
   return output
     .split('\0\0')
@@ -105,11 +111,28 @@ export function mergePr(root, args, gh = github, run = git) {
   const pattern =
     /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: \S.*$/;
   if (!pattern.test(pr.title ?? '')) throw new Error('Заголовок PR должен соответствовать Conventional Commits');
-  const checks = JSON.parse(
-    gh('pr', 'checks', number, '--repo', 'github.com/' + repo, '--required', '--json', 'name,state'),
-  );
+  let checks;
+  try {
+    checks = JSON.parse(
+      gh('pr', 'checks', number, '--repo', 'github.com/' + repo, '--required', '--json', 'name,state'),
+    );
+  } catch (error) {
+    const detail = ghErrorDetail(error);
+    if (/no checks reported/i.test(detail)) {
+      throw new Error(
+        `У PR нет обязательных проверок (${detail}). Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN: без него release-please-action создаёт PR от GITHUB_TOKEN с action_required и проверки не запускаются автоматически.`,
+        { cause: error },
+      );
+    }
+    throw new Error(`Не удалось получить обязательные проверки PR #${number}: ${detail}`, { cause: error });
+  }
   if (!checks.some((c) => c.name === 'checks') || checks.some((c) => c.state !== 'SUCCESS')) {
-    throw new Error('Дождитесь успеха всех обязательных проверок PR, включая checks');
+    const hint =
+      checks.some((c) => String(c.state).toUpperCase() === 'ACTION_REQUIRED') ||
+      branch === 'release-please--branches--main'
+        ? ' Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN и что проверки не находятся в action_required.'
+        : '';
+    throw new Error('Дождитесь успеха всех обязательных проверок PR, включая checks.' + hint);
   }
   gh('pr', 'merge', number, '--repo', 'github.com/' + repo, '--squash', '--match-head-commit', sha);
   pr = read();

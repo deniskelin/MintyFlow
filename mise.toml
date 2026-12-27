@@ -144,6 +144,11 @@ description = "Дождаться запуска CI или проверок PR �
 tools = { node = "24" }
 run = "node infrastructure/checks/watch-ci.mjs"
 
+[tasks.github-log]
+description = "Скачать логи упавших job GitHub Actions с повторами и GODEBUG"
+tools = { node = "24" }
+run = "node infrastructure/checks/github-log.mjs"
+
 [tasks.test-local]
 description = "Проверить локальную установку, интерфейс, PWA и финансовый сценарий"
 tools = { node = "22" }

@@ -179,3 +179,27 @@ test('blocks invalid titles and missing or unsuccessful required checks before m
   assert.throws(() => mergePr(root, ['7'], mockGh(pr, calls)), /Conventional Commits/);
   assert.ok(!calls.some((call) => call[1] === 'merge'));
 });
+
+test('explains missing required checks and action_required release PRs', (t) => {
+  const { root, pr } = fixture(t);
+  const missing = (...args) => {
+    if (args[0] === 'api') return JSON.stringify(pr);
+    if (args[1] === 'checks') throw new Error('no checks reported on the branch');
+    throw new Error('Неожиданный вызов gh: ' + args.join(' '));
+  };
+  assert.throws(
+    () => mergePr(root, ['7'], missing),
+    (error) => /нет обязательных проверок/i.test(error.message) && /RELEASE_PLEASE_TOKEN/.test(error.message),
+  );
+  const required = mockGh(pr, [], [{ name: 'checks', state: 'ACTION_REQUIRED' }]);
+  assert.throws(
+    () => mergePr(root, ['7'], required),
+    (error) => /action_required/.test(error.message) && /RELEASE_PLEASE_TOKEN/.test(error.message),
+  );
+  pr.head.ref = 'release-please--branches--main';
+  const releaseRequired = mockGh(pr, [], [{ name: 'other', state: 'SUCCESS' }]);
+  assert.throws(
+    () => mergePr(root, ['7'], releaseRequired),
+    (error) => /release-please--branches--main|RELEASE_PLEASE_TOKEN/.test(error.message),
+  );
+});

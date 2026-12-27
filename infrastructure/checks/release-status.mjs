@@ -2,9 +2,20 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { latestRelease, openPullRequests, releaseDrafts, repository, runSummary, workflowRuns } from './github.mjs';
+import {
+  commitCheckRuns,
+  latestRelease,
+  openPullRequests,
+  releaseDrafts,
+  repository,
+  repositorySecrets,
+  runSummary,
+  runsForHead,
+  workflowRuns,
+} from './github.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const releaseBranch = 'release-please--branches--main';
 
 function git(...args) {
   try {
@@ -33,24 +44,63 @@ function primaryWorktree() {
   return line ? line.slice('worktree '.length).trim() : '';
 }
 
+const successfulCheck = new Set(['success', 'neutral', 'skipped']);
+
+export function summarizeReleaseChecks(checkRuns, runs) {
+  const normalizedRuns = Array.isArray(runs) ? runs : [];
+  const actionRequired = normalizedRuns.some(
+    (run) =>
+      String(run.event ?? '').toLowerCase() === 'pull_request' &&
+      String(run.status ?? '').toLowerCase() === 'completed' &&
+      String(run.conclusion ?? '').toLowerCase() === 'action_required',
+  );
+  const checkRunsList = Array.isArray(checkRuns) ? checkRuns : [];
+  const checks = checkRunsList.filter((run) => run.name === 'checks');
+  if (checks.length === 0) {
+    if (actionRequired)
+      return {
+        state: 'action-required',
+        text: 'ожидают подтверждения (action_required) — проверьте секрет RELEASE_PLEASE_TOKEN и права Actions',
+      };
+    return {
+      state: 'missing',
+      text: 'обязательная проверка checks не появилась — проверьте секрет RELEASE_PLEASE_TOKEN и права Actions',
+    };
+  }
+  const states = checks.map((run) => String(run.conclusion || run.status || 'unknown').toLowerCase());
+  if (states.some((state) => !successfulCheck.has(state) && state !== 'in_progress' && state !== 'queued')) {
+    return { state: 'failed', text: `checks: ${states.join(', ')}` };
+  }
+  if (states.every((state) => successfulCheck.has(state))) return { state: 'success', text: 'checks: success' };
+  return { state: 'pending', text: `checks: ${states.join(', ')}` };
+}
+
+function releasePullRequestStatus(pull) {
+  if (!pull) return null;
+  const checks = summarizeReleaseChecks(commitCheckRuns(pull.head.sha), runsForHead(pull.head.sha));
+  return {
+    number: pull.number,
+    title: pull.title,
+    draft: pull.draft === true,
+    checks,
+  };
+}
+
 export function collectReleaseStatus() {
   const release = latestRelease();
   const drafts = releaseDrafts();
   const releaseRuns = workflowRuns('release.yml');
   const productionRuns = workflowRuns('production.yml');
-  const releasePullRequest =
-    openPullRequests().find((pull) => pull.head?.ref === 'release-please--branches--main') || null;
+  const releasePullRequest = releasePullRequestStatus(
+    openPullRequests().find((pull) => pull.head?.ref === releaseBranch),
+  );
+  const secrets = repositorySecrets();
   return {
     repository,
     release,
     drafts,
-    releasePullRequest: releasePullRequest
-      ? {
-          number: releasePullRequest.number,
-          title: releasePullRequest.title,
-          draft: releasePullRequest.draft === true,
-        }
-      : null,
+    releasePullRequest,
+    releaseSecret: secrets === null ? 'unknown' : secrets.includes('RELEASE_PLEASE_TOKEN') ? 'present' : 'missing',
     releaseRuns,
     productionRuns,
     local: {
@@ -82,6 +132,14 @@ export function renderReleaseStatus(status) {
       ? `Черновики: ${status.drafts.map((draft) => draft.tag_name).join(', ')}`
       : 'Черновики: нет',
   );
+  if (status.releaseSecret) {
+    const labels = {
+      present: 'настроен',
+      missing: 'отсутствует — проверки релизного PR Release Please не запустятся автоматически',
+      unknown: 'не удалось проверить',
+    };
+    lines.push(`Секрет RELEASE_PLEASE_TOKEN: ${labels[status.releaseSecret] ?? status.releaseSecret}`);
+  }
   lines.push(
     status.releasePullRequest
       ? `Релизный PR: #${status.releasePullRequest.number} ${status.releasePullRequest.title}${
@@ -89,6 +147,9 @@ export function renderReleaseStatus(status) {
         }`
       : 'Релизный PR: нет',
   );
+  if (status.releasePullRequest?.checks) {
+    lines.push(`Проверки релизного PR: ${status.releasePullRequest.checks.text}`);
+  }
   lines.push(`Выпуск: ${runSummary(status.releaseRuns[0])}`);
   lines.push(`Продакшен: ${runSummary(status.productionRuns[0])}`);
   lines.push(

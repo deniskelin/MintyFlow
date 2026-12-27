@@ -34,7 +34,7 @@
 
 ## Проверки Pull Request
 
-Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) запускается для Pull Request и вызывается из workflow выпуска для проверки точного коммита релиза; пуш в `main` сам по себе проверки не запускает. Для всех PR, включая документацию и версии, обязательна успешная проверка `checks`. Правка заголовка запускает проверку заново. При повторном запуске заголовок читается из GitHub API. Для PR от Release Please проверки `checks` и `docs` запускаются автоматически как у обычного PR: `release-please-action` работает с секретом `RELEASE_PLEASE_TOKEN` (PAT с доступом к репозиторию). Если запуск не появился, проверьте секрет; при необходимости ручного повтора выполните `gh workflow run checks.yml --ref <ветка-PR>`. Для ручной проверки main укажите `--ref main`. Перед публикацией коммит релиза проверяется заново.
+Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) запускается для Pull Request и вызывается из workflow выпуска для проверки точного коммита релиза; пуш в `main` сам по себе проверки не запускает. Для всех PR, включая документацию и версии, обязательна успешная проверка `checks`. Правка заголовка запускает проверку заново. При повторном запуске заголовок читается из GitHub API. Проверки PR от Release Please и требования к токену описаны в [политике выпуска](../production.md#политика-выпуска); при необходимости ручного повтора выполните `gh workflow run checks.yml --ref <ветка-PR>`, для main — `--ref main`. Перед публикацией коммит релиза проверяется заново.
 
 Для файлов `.mjs` в `docs/ux-audit/` и его подкаталогах отдельно запускается [лёгкая проверка UX](../../.github/workflows/ux-measurements.yml). Она устанавливает зависимости и Chromium и выполняет `node --test docs/ux-audit/measure.test.mjs`. Та же команда остаётся в основной проверке приложения и релиза. В смешанном PR могут выполняться обе проверки. Для чтения репозитория достаточно права `contents: read`. Тесты не используют секреты семейной установки.
 
@@ -98,7 +98,8 @@ Playwright распределяет файлы по суммарному вре�
 | `mise run e2e-linux` | Полный E2E в Linux через Docker, включая снимки Chromium |
 | `mise run test-e2e`                                                                          | Браузерные сценарии Playwright через `pnpm e2e` с фиксированными проектом `mintyflow-e2e` и портом `14173` (требуется `pnpm install` и браузер Chromium)                            |
 | `mise run e2e -- <аргументы>`                                                                | Playwright в изолированном проекте `mintyflow-e2e-<ветка>-<суффикс>` и на свободном порту; аргументы передаются без изменений, `MINTYFLOW_E2E_PROJECT`/`MINTYFLOW_E2E_PORT` переопределяют значения |
-| `mise run watch-ci -- run <id>` / `mise run watch-ci -- pr <номер>`                          | Тихий опрос `gh run view`/`gh pr view` с повторами при сетевых ошибках; полный журнал в `.local/ci-watch.log`, в stdout — смена этапов, длительность и итог с SHA                                    |
+| `mise run watch-ci -- run <id>` / `mise run watch-ci -- pr <номер> [--sha <commit>]`        | Тихий опрос `gh run view`/`gh pr view` с повторами при сетевых ошибках; `--sha` ждёт обновления head PR после push; полный журнал в `.local/ci-watch.log`, в stdout — смена этапов, длительность и итог с SHA |
+| `mise run github-log -- <run-id>`                                                           | Скачивает логи упавших job GitHub Actions в `.local/github-logs` с повторами и `GODEBUG=http2client=0`, печатает путь и хвост |
 | `mise run test-local`                                                                        | Проверка запущенной локальной установки: API, БД, версия, интерфейс, PWA и финансовый сценарий в изолированной учётной записи                                                   |
 | `mise run test-production`                                                                   | Проверка продакшена: TLS, перенаправление HTTP, API, БД, версия, интерфейс, PWA и финансовый сценарий изолированного аккаунта                                                   |
 | `mise run release-status`                                                                    | Последний GitHub Release, черновики, открытый релизный PR, статусы запусков выпуска и продакшена и локальная версия                                                             |
@@ -141,7 +142,7 @@ Playwright распределяет файлы по суммарному вре�
 
 Каждый запуск получает отдельный проект Compose и временную PostgreSQL. Chromium обращается к `http://localhost:8080` в сетевом пространстве web-контейнера, порты на хосте остаются свободны. Проверка сброса пароля использует CLI из тестовой сборки API. Сокет Docker браузеру не нужен. При завершении, в том числе при ошибке теста, команда удаляет контейнеры, сети, тома и образы проекта. Диагностика остаётся в `.local/e2e-linux/`. Одновременные запуски проводите в разных worktree.
 
-Для одного файла выполните `mise run e2e-linux -- e2e/mobile.spec.mjs`. При согласованных изменениях интерфейса обновите Linux-эталоны через `mise run e2e-linux -- e2e/visual.spec.mjs --update-snapshots=all`, проверьте изменённые PNG в `e2e/visual.spec.mjs-snapshots/` и повторите тесты без флага обновления.
+Для одного файла выполните `mise run e2e-linux -- e2e/mobile.spec.mjs`. При согласованных изменениях интерфейса обновите Linux-эталоны точечно (см. [визуальные эталоны](#визуальные-эталоны)) или полностью через `mise run e2e-linux -- e2e/visual.spec.mjs --update-snapshots=all`, проверьте изменённые PNG в `e2e/visual.spec.mjs-snapshots/` и повторите тесты без флага обновления. После полного обновления сверьте `git status` и откатите неотносящиеся PNG, которые изменились из-за локальных различий рендера.
 
 ### Бюджет веб-сборки
 
@@ -169,11 +170,11 @@ docker compose -p mintyflow-loan-load -f compose.yaml -f infrastructure/compose/
 
 ### Выпуск версии
 
-После изменений в `main` [Release Please](../../.github/release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние. Для автоматического запуска проверок на релизном PR в секретах репозитория должен быть `RELEASE_PLEASE_TOKEN` — PAT с правом создавать PR, коммиты/теги и релизы (classic PAT: `repo`, при изменении workflow также `workflow`; fine-grained: `Contents`, `Pull requests`, `Issues` — write).
+После изменений в `main` [Release Please](../../.github/release-please-config.json) готовит PR с журналом изменений и версией. Первая версия — `1.0.0`. Для следующих версий учитываются Conventional Commits. В настройках Actions репозитория разрешено создание PR. Бот не выполняет слияние. Для работы Release Please и автоматического запуска проверок на релизном PR в секретах репозитория должен быть `RELEASE_PLEASE_TOKEN` ([политика выпуска](../production.md#политика-выпуска)).
 
 Release Please создаёт релизный PR только для релизных типов коммитов: `fix` даёт патч, `feat` — minor. Служебные типы `ci`, `docs`, `test`, `chore` сами по себе версию не поднимают. Внутренние изменения tooling, CI, документации и e2e без влияния на runtime-код и продовые образы оформляйте `chore(...)`, `test(...)`, `ci(...)` или `docs(...)`: они не должны поднимать версию, запускать полный `verify` и деплой. `fix(...)` и `feat(...)` используйте для изменений, которые должны попасть в релиз: runtime-код, продовые конфиги или образы, либо явно запрошенный выпуск. Если tooling-изменение всё же нужно выпустить, не делайте отдельный релиз ради него — включите его в ближайший релиз или явно оговорите это в PR. Squash-merge берёт тип из заголовка PR (`PR_TITLE`), поэтому заголовок PR и итоговый Conventional Commit должны следовать этому правилу.
 
-Release Please создаёт релизный PR с токеном `secrets.RELEASE_PLEASE_TOKEN`, а не со стандартным `GITHUB_TOKEN`. PR, созданный `GITHUB_TOKEN` (`github-actions[bot]`), получает `pull_request`-запуски в статусе `action_required`, которые не выполняются без ручного подтверждения и не закрывают обязательную проверку `checks`; с PAT проверки `checks` и `docs` запускаются автоматически. Если секрет не задан, создайте его (например, `gh secret set RELEASE_PLEASE_TOKEN`) и обновите релизный PR push в `main`. Workflow выпуска дополнительно запускает `verify` на коммите тега.
+Проверки релизного PR, требования к `RELEASE_PLEASE_TOKEN` и диагностика `action_required` описаны в [политике выпуска](../production.md#политика-выпуска). Workflow выпуска дополнительно запускает `verify` на коммите тега.
 
 PR сливаются squash-мержем: в настройках репозитория разрешён только `allow_squash_merge`, `squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=BLANK`. Не включайте merge-коммиты и `PR_TITLE` в тело коммита: release-please разберёт заголовок PR из тела merge-коммита как ещё один Conventional Commit и продублирует запись в `CHANGELOG.md`.
 
@@ -182,7 +183,7 @@ PR сливаются squash-мержем: в настройках репози�
 Чек-лист выпуска:
 
 1. Проверьте заголовок PR по правилам выпуска выше. Squash берёт `PR_TITLE`, по нему Release Please определяет SemVer. При необходимости измените заголовок через `gh pr edit <номер> --title "fix(...): ..."` и дождитесь повторных проверок. Используйте [процедуру слияния и очистки](../ops/p0-worktrees.md#безопасный-merge-любого-pr).
-2. Убедитесь, что проверки релизного PR (`checks`, `docs`) запустились автоматически и зелёные: `release-please-action` использует `secrets.RELEASE_PLEASE_TOKEN`, поэтому PR-события не требуют подтверждения. Если проверок нет или они в `action_required`, проверьте секрет `RELEASE_PLEASE_TOKEN`. Workflow выпуска заново запускает `verify` на коммите тега.
+2. Дождитесь автоматических проверок релизного PR (`checks`, `docs`); требования к токену и диагностика `action_required` — в [политике выпуска](../production.md#политика-выпуска). Workflow выпуска заново запускает `verify` на коммите тега.
 3. Слейте релизный PR squash-мержем, затем следите за `release.yml` и `production.yml`: общий статус — `mise run release-status`, ожидание длинных workflow — `mise run watch-ci -- run <run-id>` (для проверок PR — `mise run watch-ci -- pr <номер>`; см. [локальные проверки и логи](../agents/diagnostics.md#локальные-проверки-и-логи)). Команда периодически перепроверяет фактический статус через `gh run view`, пишет детали в `.local/ci-watch.log` и показывает этапы и итоговую сводку, поэтому не зависит от сетевых сбоев `gh run watch` (например, TLS-таймаута или `unexpected EOF`). Если ожидание завершилось кодом 1, проверьте сводку и `gh run view <id> --log-failed` или `mise run release-status`.
 4. После деплоя проверьте `mise run release-status`: последний релиз содержит `images.txt`, черновиков нет, запуски `Выпуск` и `Продакшен` — `success`, предупреждения о расхождении локальной версии нет. Затем выполните `mise run production-status` (публичные проверки, а при заданных smoke-секретах — и изолированный аккаунт); дополнительно можно проверить `gh release view <тег>` и `curl -fsS https://fiiiiig.mooo.com/api/health`.
 5. После слияния релизного PR дождитесь завершения выпуска и деплоя: production workflow запускается автоматически из workflow выпуска.
@@ -251,6 +252,17 @@ pnpm exec playwright test e2e/journal-visual.spec.mjs --update-snapshots
 pnpm exec playwright test e2e/settings-visual.spec.mjs
 pnpm exec playwright test e2e/settings-visual.spec.mjs --update-snapshots
 ```
+
+Чтобы не перегенерировать весь набор и не откатывать неотносящиеся PNG, обновляйте Linux-эталоны точечно через переменные `MINTYFLOW_VISUAL_SCREEN`, `MINTYFLOW_VISUAL_VIEWPORT` и `MINTYFLOW_VISUAL_THEME` (можно список через запятую):
+
+```powershell
+$env:MINTYFLOW_VISUAL_SCREEN = 'accounts'
+$env:MINTYFLOW_VISUAL_VIEWPORT = '768x1024'
+$env:MINTYFLOW_VISUAL_THEME = 'light'
+mise run e2e-linux -- e2e/visual.spec.mjs -g "visual screens 768x1024 light" --update-snapshots=all
+```
+
+Без `MINTYFLOW_VISUAL_SCREEN` обновляются также снимки главной; после обновления всё равно просматривайте `git status`.
 
 Для Linux-эталонов на default-ветке есть workflow [«Эталоны MintyFlow»](../../.github/workflows/visual-baselines.yml). Команда ниже запускает его, ждёт завершения, скачивает артефакт, проверяет совпадение SHA из `linux-baselines-sha.txt` с локальным `HEAD` и копирует только `*-linux.png` в три каталога эталонов, печатая изменённые файлы:
 

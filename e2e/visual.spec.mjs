@@ -13,6 +13,16 @@ const viewports = [
 
 const themes = ['light', 'dark'];
 
+function matchesFilter(name, value) {
+  const raw = process.env[name];
+  if (!raw) return true;
+  const values = raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return values.length === 0 || values.includes(value);
+}
+
 async function openOverview(page, viewport, theme) {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -91,24 +101,27 @@ async function prepareScreen(page, viewport, theme) {
 }
 
 for (const viewport of viewports) {
+  if (!matchesFilter('MINTYFLOW_VISUAL_VIEWPORT', viewport.name)) continue;
   for (const theme of themes) {
-    test(`visual overview ${viewport.name} ${theme}`, async ({ page, portfolio }) => {
-      expect(portfolio.account('Зарплатный')).toBeTruthy();
-      const nav = await openOverview(page, viewport, theme);
-      await verifyAccessibilityAndLayout(page, nav);
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('.tile-free')).toBeVisible();
-      const flow = page.locator('.home-flow');
-      await expect(flow).toBeVisible();
-      expect(await flow.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-      await expect(page.locator('.home-attention')).toBeVisible();
-      await expect(page).toHaveScreenshot(`overview-${viewport.name}-${theme}.png`, {
-        fullPage: true,
-        animations: 'disabled',
-        caret: 'hide',
-        maxDiffPixelRatio: 0.002,
+    if (!matchesFilter('MINTYFLOW_VISUAL_THEME', theme)) continue;
+    if (!process.env.MINTYFLOW_VISUAL_SCREEN)
+      test(`visual overview ${viewport.name} ${theme}`, async ({ page, portfolio }) => {
+        expect(portfolio.account('Зарплатный')).toBeTruthy();
+        const nav = await openOverview(page, viewport, theme);
+        await verifyAccessibilityAndLayout(page, nav);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('.tile-free')).toBeVisible();
+        const flow = page.locator('.home-flow');
+        await expect(flow).toBeVisible();
+        expect(await flow.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        await expect(page.locator('.home-attention')).toBeVisible();
+        await expect(page).toHaveScreenshot(`overview-${viewport.name}-${theme}.png`, {
+          fullPage: true,
+          animations: 'disabled',
+          caret: 'hide',
+          maxDiffPixelRatio: 0.002,
+        });
       });
-    });
 
     test(`visual screens ${viewport.name} ${theme}`, async ({ page, user, portfolio }) => {
       expect(portfolio.account('Зарплатный')).toBeTruthy();
@@ -162,7 +175,11 @@ for (const viewport of viewports) {
           fullPage: false,
         },
       ];
-      for (const screen of screens) {
+      const selectedScreens = screens.filter((screen) => matchesFilter('MINTYFLOW_VISUAL_SCREEN', screen.name));
+      expect(selectedScreens.length, 'фильтр MINTYFLOW_VISUAL_SCREEN не выбрал ни одного экрана').toBeGreaterThan(
+        0,
+      );
+      for (const screen of selectedScreens) {
         await prepareScreen(page, viewport, theme);
         await screen.open();
         await page.waitForLoadState('networkidle');

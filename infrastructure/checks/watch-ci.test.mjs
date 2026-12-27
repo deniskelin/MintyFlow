@@ -395,6 +395,64 @@ describe('watch-ci', () => {
     assert.match(readFileSync(logPath, 'utf8'), /прогресс \(10 с\)/);
   });
 
+  test('--sha игнорирует старый head PR и ждёт проверки нового коммита', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const gh = async () => {
+      calls += 1;
+      if (calls < 3)
+        return {
+          state: 'OPEN',
+          headRefOid: 'deadbeef',
+          mergeStateStatus: 'UNSTABLE',
+          statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'FAILURE' }],
+        };
+      return {
+        state: 'OPEN',
+        headRefOid: 'abc1234567',
+        mergeStateStatus: 'CLEAN',
+        statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      };
+    };
+    const result = await runWatch({
+      target: 'pr',
+      id: '99',
+      expectedSha: 'abc1234',
+      logPath,
+      progressAfter: 1,
+      gh,
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(calls, 3);
+    assert.match(lines.at(-1), /headSha=abc1234567/);
+    assert.match(lines.at(-1), /checks:SUCCESS/);
+    assert.match(readFileSync(logPath, 'utf8'), /ожидание head abc1234/);
+  });
+
+  test('run с несовпадающим --sha завершается ошибкой без ожидания', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    const result = await runWatch({
+      target: 'run',
+      id: '9',
+      expectedSha: 'abc1234',
+      logPath,
+      gh: async () => ({ status: 'completed', conclusion: 'success', name: 'CI', headSha: 'deadbeef', jobs: [] }),
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(clock.sleeps, []);
+    assert.match(lines[0], /headSha=deadbeef, ожидался abc1234/);
+  });
+
   test('неверные аргументы отклоняются с понятной ошибкой и exit 1', () => {
     assert.throws(() => parseWatchArgs([]), /режим/);
     assert.throws(() => parseWatchArgs(['status', '1']), /Неизвестный режим/);
@@ -404,15 +462,20 @@ describe('watch-ci', () => {
     assert.throws(() => parseWatchArgs(['run', '12', '--interval', '0']), /положительным/);
     assert.throws(() => parseWatchArgs(['run', '12', '--timeout', 'abc']), /положительным/);
     assert.throws(() => parseWatchArgs(['run', '12', '--log']), /--log/);
+    assert.throws(() => parseWatchArgs(['run', '12', '--sha', 'xyz']), /--sha/);
     assert.throws(() => parseWatchArgs(['run', '12', '--bogus']), /Неизвестный аргумент/);
     assert.throws(() => parseWatchArgs(['run', '12', 'extra']), /Неизвестный аргумент/);
-    assert.deepEqual(parseWatchArgs(['pr', '55', '--interval', '5', '--timeout', '60', '--log', 'ci.log']), {
-      target: 'pr',
-      id: '55',
-      interval: 5,
-      timeout: 60,
-      logPath: 'ci.log',
-    });
+    assert.deepEqual(
+      parseWatchArgs(['pr', '55', '--sha', 'ABCDEF1', '--interval', '5', '--timeout', '60', '--log', 'ci.log']),
+      {
+        target: 'pr',
+        id: '55',
+        interval: 5,
+        timeout: 60,
+        logPath: 'ci.log',
+        sha: 'abcdef1',
+      },
+    );
 
     const cli = spawnSync(process.execPath, [script, 'run', '12', '--bogus'], { encoding: 'utf8' });
     assert.equal(cli.status, 1);

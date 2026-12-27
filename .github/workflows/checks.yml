@@ -74,6 +74,7 @@ jobs:
           MINTYFLOW_HOST: localhost
         run: |
           docker compose config --quiet
+          docker compose -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.cache.yaml -f infrastructure/compose/compose.export.yaml config --quiet
           MINTYFLOW_VERSION=v0.1.0 docker compose -f compose.yaml -f compose.images.yaml config --quiet
           docker compose -f compose.yaml -f infrastructure/compose/compose.restore.yaml --profile maintenance --profile backup config --quiet
           for file in infrastructure/compose/compose.{dev,test}.yaml compose.{https,external}.yaml; do

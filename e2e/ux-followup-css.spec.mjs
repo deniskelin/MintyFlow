@@ -499,6 +499,7 @@ test('длинные UUID, email и названия не переполняют
       expect(await rootOverflow(page), `${label}: Счета`).toBeLessThanOrEqual(1);
       await expectNoAggressiveWrap(page, userSelectors, `${label}: Счета`);
       await expect(page.locator('.account-row').filter({ hasText: longUuid })).toBeVisible();
+      await page.locator('#tab-budget').click();
       await expect(page.locator('.category-list')).toContainText(longCategoryName);
       await expectNoBoxOverflow(
         page.locator('.account-row, .category-list button, .portfolio-toc'),

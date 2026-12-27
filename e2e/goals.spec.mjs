@@ -32,6 +32,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
   });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   const section = page.locator('.goals');
   await expect(section).toBeVisible();
   await expect(section).toContainText('Целей накопления пока нет');
@@ -92,6 +93,7 @@ test('previews goal contributions from the card, creates planned transfers and c
   });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   const section = page.locator('.goals');
   const card = section.locator('.goal-card').filter({ hasText: 'Отпуск по графику' });
   await expect(card).toBeVisible();
@@ -115,6 +117,7 @@ test('previews goal contributions from the card, creates planned transfers and c
   await confirmTransfer(user.api, transfer.group, { date: '2026-12-12', amount: '10000' });
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   const refreshed = page.locator('.goals .goal-card').filter({ hasText: 'Отпуск по графику' });
   await expect(refreshed).toContainText('10 000 ₽');
   await expect(refreshed).toContainText('60 000 ₽');

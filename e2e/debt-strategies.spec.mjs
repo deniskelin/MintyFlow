@@ -84,6 +84,7 @@ test('five strategies compare the same cash budget and revalidate before replaci
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await button(page, 'Сравнить стратегии погашения').click();
   await page.getByLabel('Разовый бюджет с процентами, ₽').fill('700');
   await page.getByLabel('Списать со счёта').selectOption(input.sourceId);

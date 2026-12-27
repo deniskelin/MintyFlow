@@ -36,6 +36,7 @@ test('family contributions show monthly agreement, planned transfer and confirma
 
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   await expect(page.locator('#portfolio-family-heading')).toBeVisible();
   const toc = page.locator('.portfolio-toc');
   await toc.getByRole('link', { name: 'Семейные взносы', exact: true }).click();
@@ -77,6 +78,7 @@ test('family contributions show monthly agreement, planned transfer and confirma
   });
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-budget').click();
   const loaded = page.locator('.family');
   await expect(
     loaded.locator('.family-table tbody tr').filter({ hasText: user.email }).locator('td').nth(1),
@@ -122,6 +124,7 @@ test('viewer sees family contributions without edit actions', async ({ page, bro
     await viewer.getByRole('button', { name: 'Создать аккаунт и принять приглашение' }).click();
     await viewer.locator('.choices').getByText('Семья', { exact: true }).click();
     await goToSection(viewer, 'Счета');
+    await viewer.locator('#tab-budget').click();
     const family = viewer.locator('.family');
     await expect(family.locator('#portfolio-family-heading')).toBeVisible();
     await expect(family.locator('.family-table')).toContainText('30 000 ₽');

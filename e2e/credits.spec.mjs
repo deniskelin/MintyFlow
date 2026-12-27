@@ -15,6 +15,7 @@ test('plans a credit card draw and reconciles the statement', async ({ page, por
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
   await expect(page.getByRole('dialog')).toContainText('Обязательный платёж и округление');
@@ -59,6 +60,7 @@ test('configures calendar terms and groups operations by the closing day', async
   expect(debit).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
   await fillDate(page, 'start', '2026-12-01');
@@ -82,6 +84,7 @@ test('configures calendar terms and groups operations by the closing day', async
   });
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await expect(page.locator('.cards')).toContainText('11.02.2027');
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
@@ -102,6 +105,7 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   expect(debit).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
   await fillDate(page, 'start', '2026-12-01');
@@ -151,6 +155,7 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   });
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await expect(page.locator('.cards')).toContainText('Минимум выполнен, льгота не сохранена');
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
@@ -179,6 +184,7 @@ test('reconciles several obligations and spends by remaining balance', async ({ 
   });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить с банком').click();
   await expect(page.locator('input[name="billGrace0"]')).toHaveValue(/150\s?000/);
@@ -211,6 +217,7 @@ test('configures recurring card transfer rule and keeps it after reopening', asy
   expect(debit).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Условия счёта').click();
   await fillDate(page, 'start', '2026-12-01');
@@ -243,6 +250,7 @@ test('saves an independent zero interest allowance without changing the commissi
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   const open = async () => {
     const actions = page.locator('.cards').first().getByText('Действия', { exact: true });
     if ((await actions.count()) && !(await button(page, 'Условия счёта').isVisible())) await actions.click();
@@ -276,6 +284,7 @@ test('saves an independent zero interest allowance without changing the commissi
 test('shows a card heading alone and groups it with loans when present', async ({ page, portfolio, user }) => {
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   const section = page.locator('.sheet.cards');
   const heading = (name, level) => section.getByRole('heading', { name, level, exact: true });
   await expect(heading('Кредитные карты', 2)).toBeVisible();
@@ -283,6 +292,7 @@ test('shows a card heading alone and groups it with loans when present', async (
   await addAccount(user.api, portfolio.id, { name: 'Заём другу', base: 'RECEIVABLE', balance: '10000' });
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await expect(heading('Кредиты и долги', 2)).toBeVisible();
   await expect(heading('Кредитные карты', 3)).toBeVisible();
   await expect(section).toContainText('Заём другу');
@@ -321,8 +331,10 @@ test('opens terms from the account and previews changes without committing them'
   await button(page, 'Проверить изменения').click();
   await button(page, 'Применить').click();
   await expect(dialog).toHaveCount(0);
+  await page.locator('#tab-credits').click();
   await page.locator('.terms-summary summary').click();
   await expect(page.locator('.terms-summary')).toContainText('Цикл 30 дн. + 20 дн.');
+  await page.locator('#tab-accounts').click();
   await row.locator('..').locator('.account-config').click();
   await expect(dialog).toContainText('Цикл 30 дн. + 20 дн.');
 });

@@ -82,6 +82,7 @@ test('full credit card acceptance scenario works end to end', async ({ page, use
     (await apiGet(user.api, '/api/portfolios')).portfolios.find((p) => p.id === portfolio.id);
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   let cards = page.locator('.cards');
   await expect(cards).toContainText('11.01.2027');
   await expect(cards).toContainText('322 000 ₽');
@@ -122,6 +123,7 @@ test('full credit card acceptance scenario works end to end', async ({ page, use
 
   await page.reload();
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   cards = page.locator('.cards');
   await button(page, 'Указать остаток').click();
   await expect(page.locator('input[name="balanceAvailable"]')).toBeVisible();

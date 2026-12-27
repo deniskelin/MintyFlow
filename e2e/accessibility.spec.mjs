@@ -225,6 +225,7 @@ for (const theme of themes) {
       await expect(regularDialog).toHaveCount(0);
 
       await goToSection(page, 'Счета');
+      await page.locator('#tab-budget').click();
       await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
       await expect(page.locator('.goals')).toContainText('Отпуск');
       await expect(page.locator('.envelopes')).toContainText('Дача');
@@ -242,6 +243,7 @@ for (const theme of themes) {
       await page.locator('.envelopes-form').getByRole('button', { name: 'Отмена', exact: true }).click();
       await expect(page.locator('.envelopes-form')).toHaveCount(0);
 
+      await page.locator('#tab-accounts').click();
       await button(page, 'Добавить счёт').click();
       const accountDialog = page.locator('dialog[open]');
       await expect(accountDialog).toBeVisible();

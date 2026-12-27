@@ -1,3 +1,4 @@
+import { contrastOf } from './contrast.mjs';
 import { goToSection, button, expect, test } from './fixtures.mjs';
 
 test('compact navigation, theme settings, search and calendar notice on mobile', async ({ page, portfolio }) => {
@@ -9,8 +10,7 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
     expect((await page.locator('.portfolio-panel').boundingBox()).height).toBeLessThan(130);
     const settings = button(page, 'Настройки портфеля');
     await settings.hover();
-    await expect(settings).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(settings).toHaveCSS('color', 'rgb(0, 67, 59)');
+    await expect.poll(() => contrastOf(settings)).toBeGreaterThanOrEqual(4.5);
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/menu-' + colorScheme + '.png' });
   }
   const bar = page.locator('nav.workspace-nav');

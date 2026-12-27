@@ -26,6 +26,7 @@ test('optional limits widget and personal card template keep counters on the ori
   await button(page.locator('dialog'), 'Закрыть').last().click();
   await expect(widget).toContainText('50 000 ₽ · 1 из 2');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await expect(page.locator('.cards tfoot')).toContainText('50 000 ₽ · 1 из 2');
   const target = page.locator('.cards article').filter({ hasText: 'Вторая карта' });
   await expect(target.locator('.card-allowance')).toHaveCount(0);
@@ -77,6 +78,7 @@ test('card separates actual and planned withdrawals, shows both allowances and o
   });
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   const cards = page.locator('.sheet.cards');
   const interest = cards.getByRole('group', { name: 'Без процентов', exact: true });
   await expect(interest).toContainText('Снято без процентов 50 000 из 100 000 ₽');

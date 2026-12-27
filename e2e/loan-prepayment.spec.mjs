@@ -42,6 +42,7 @@ test('prepayment requires review again after a portfolio change and plans the se
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.locator('#tab-credits').click();
   await button(page, 'График платежей').click();
   await button(page, 'Досрочное погашение').click();
   await page.getByLabel('В основной долг, ₽').fill('600');

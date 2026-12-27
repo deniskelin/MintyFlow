@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.17.0](https://github.com/deniskelin/MintyFlow/compare/v2.16.0...v2.17.0) (2026-12-27)
+
+
+### Features
+
+* **web:** упростить навигацию и показать счета сразу под сводкой портфеля ([#422](https://github.com/deniskelin/MintyFlow/issues/422)) ([2a1e75e](https://github.com/deniskelin/MintyFlow/commit/2a1e75eb105d69af31900ced7a452301c3781539))
+
 ## [2.16.0](https://github.com/deniskelin/MintyFlow/compare/v2.15.0...v2.16.0) (2026-12-27)
 
 

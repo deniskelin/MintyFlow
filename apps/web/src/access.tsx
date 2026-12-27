@@ -15,6 +15,13 @@ import {
   sessionSchema,
   type Session,
 } from './contracts';
+// Сохраняем порядок каскада независимо от первого открытого экрана.
+import './appearance.css';
+import './journal/journal-details.css';
+import './journal/journal-filters.css';
+import './journal/journal-table.css';
+import './admin.css';
+import './settings.css';
 import type { Section } from './settings';
 import { setUserTimezone } from './timezone';
 import {

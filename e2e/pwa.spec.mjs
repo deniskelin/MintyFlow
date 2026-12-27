@@ -145,11 +145,7 @@ test('offline shell serves cached assets and restores the session online', async
   });
   expect(paths).toContain('/');
   for (const screen of ['settings', 'analytics', 'forecast']) {
-    for (const extension of ['.js', '.css']) {
-      expect(paths.some((path) => path.startsWith('/assets/' + screen + '-') && path.endsWith(extension))).toBe(
-        true,
-      );
-    }
+    expect(paths.some((path) => path.startsWith('/assets/' + screen + '-') && path.endsWith('.js'))).toBe(true);
   }
   expect(paths.every((path) => path === '/' || path.startsWith('/assets/'))).toBe(true);
   await context.setOffline(false);

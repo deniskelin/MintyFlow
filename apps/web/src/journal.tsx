@@ -21,7 +21,11 @@ import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
 import { Exchange } from './exchange';
-
+import './snapshots.css';
+import './month-close.css';
+import './scenarios.css';
+import './forecast.css';
+import './calendar.css';
 import { Warning, warningKind } from './spending';
 import { purchaseErrorMessage, type PurchaseDraft } from './purchase-check';
 import { GapRepairAction } from './gap-repair';

@@ -1308,8 +1308,8 @@ aside button[aria-pressed='true'] {
   color: CanvasText;
 }
 .skip-link:not(:focus) {
-  clip-path: inset(50%);
-  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-150%);
 }
 @media (prefers-contrast: more) {
   :root :focus-visible {

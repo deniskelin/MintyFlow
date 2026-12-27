@@ -5,7 +5,7 @@ import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
 import { Dialog, rubles, selectionLabel } from './finance';
 import { portfolioClient } from './portfolio-client';
-
+import './analytics.css';
 import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 import { DatePicker } from './date-picker';

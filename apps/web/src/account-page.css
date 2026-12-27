@@ -1,0 +1,57 @@
+.account-page {
+  overflow-wrap: anywhere;
+}
+.account-page .account-return {
+  justify-self: start;
+  min-height: 44px;
+  margin: 0;
+  gap: 8px;
+}
+.account-page .portfolio-heading {
+  flex-wrap: wrap;
+}
+.account-page .portfolio-heading > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.account-page .portfolio-heading small {
+  color: var(--text-muted);
+}
+.account-page .account-sum {
+  white-space: normal;
+}
+.account-inspector {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.account-inspector h2 {
+  margin: 16px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.account-sum {
+  display: block;
+  font-size: var(--amount);
+  margin: 12px 0;
+}
+.account-tools,
+.account-posting {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.account-posting {
+  padding: 8px 0;
+}
+.account-posting span {
+  min-width: 0;
+}
+.account-tools {
+  flex-wrap: wrap;
+}
+.account-tools button {
+  margin: 0;
+  flex: auto;
+  min-height: 44px;
+}

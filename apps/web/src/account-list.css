@@ -1,10 +1,6 @@
 .account-browser {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: var(--tile-gap);
   margin-top: 12px;
-}
-.account-browser.compact-list {
   grid-template-columns: minmax(0, 1fr);
 }
 .account-browser > *,
@@ -43,6 +39,7 @@
 }
 .account-line .account-row {
   flex: 1;
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
   gap: 10px;
@@ -75,52 +72,6 @@
 .compact-list .account-line .account-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   padding: 5px 6px;
-}
-.account-inspector {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-.account-browser > aside {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  align-self: start;
-  background: var(--surface);
-}
-.account-inspector h3 {
-  margin: 0;
-  min-width: 0;
-}
-.account-inspector h4 {
-  margin: 16px 0 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.account-sum {
-  display: block;
-  font-size: var(--amount);
-  margin: 12px 0;
-}
-.account-tools,
-.account-posting {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-}
-.account-posting {
-  padding: 8px 0;
-}
-.account-posting span {
-  min-width: 0;
-}
-.account-tools {
-  flex-wrap: wrap;
-}
-.account-tools button {
-  margin: 0;
-  flex: auto;
-  min-height: 44px;
 }
 .detail .portfolio-toc {
   padding: 0;
@@ -160,20 +111,6 @@
 }
 :root[data-theme='dark']:is([data-palette='standard'], :not([data-palette])) .detail .summary {
   background: linear-gradient(120deg, var(--balance-control), #1f5041);
-}
-@media (min-width: 1100px) {
-  .account-browser:not(.compact-list) .account-row[aria-pressed='true'] {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-}
-@media (max-width: 1099px) {
-  .account-browser {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .account-browser > aside {
-    display: none;
-  }
 }
 @media (max-width: 600px) {
   .detail .accounts {

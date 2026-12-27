@@ -11,7 +11,8 @@ import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
-import { Accounts, EditorForm, Metrics } from './accounts';
+import { Accounts, Metrics } from './accounts';
+import { AccountPage, type AccountRoute } from './account-page';
 import { SectionHeader, portfolioSections, today, type Account, type PortfolioSectionKey } from './account-shared';
 import { Icon } from './ui';
 import { Overview, Lifecycle, Bin } from './overview';
@@ -132,6 +133,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
 }
 
 function Details({
+  openAccount,
   hint,
   item,
   edit,
@@ -141,6 +143,7 @@ function Details({
   changeDate,
   onTopic,
 }: {
+  openAccount: (account: Account, settings: boolean, section?: string) => void;
   hint: React.ReactNode;
   item: Portfolio;
   edit: (editor: Editor) => void;
@@ -153,7 +156,6 @@ function Details({
   const navigation = useNavigation();
   const [collapsed, setCollapsed] = useState<Partial<Record<PortfolioSectionKey, boolean>>>({});
   const canEdit = item.role !== 'VIEWER' && !item.archived;
-  const [cardEditor, setCardEditor] = useState<Account>();
   const [showArchive, setArchive] = useState(false);
   const archived = item.categories.filter((c) => c.archived);
   const hasLoans = item.accounts.some(
@@ -310,6 +312,7 @@ function Details({
           </button>
         )}
         <Accounts
+          openAccount={openAccount}
           item={item}
           date={date}
           all={all}
@@ -334,19 +337,12 @@ function Details({
           date={date}
           open={isOpen('credits')}
           onToggle={() => toggle('credits')}
-          openSettings={setCardEditor}
+          openSettings={(card) => {
+            setTab('accounts');
+            setCollapsed((current) => ({ ...current, accounts: false }));
+            openAccount(card, true, 'grace');
+          }}
         />
-        {cardEditor && (
-          <EditorForm
-            item={item}
-            all={all}
-            date={date}
-            reload={reload}
-            editor={{ kind: 'account', existing: cardEditor }}
-            initial="grace"
-            close={() => setCardEditor(undefined)}
-          />
-        )}
         {item.cancelledTransfers > 0 && (
           <p role="status">
             {accountsRu.cancelledTransfers} · {item.cancelledTransfers}
@@ -439,7 +435,13 @@ function readDeepLink() {
     const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
     if (portfolio && uuid.test(portfolio)) {
       if (operation && uuid.test(operation)) return { operation, portfolio };
-      return { operation: '', portfolio };
+      const id = params.get('account');
+      const section = params.get('section');
+      const account =
+        id && uuid.test(id)
+          ? { id, settings: params.get('tab') === 'settings', ...(section ? { section } : {}) }
+          : undefined;
+      return { operation: '', portfolio, account };
     }
     if (operation && uuid.test(operation)) return { operation, portfolio: '' };
   } catch {
@@ -496,6 +498,22 @@ function WorkspaceContent({
   const [journalKey, resetJournal] = useState(0);
   const [pending, requestDestination] = useState<Destination>();
   const [jump, setJump] = useState<Jump>();
+  const [route, setRoute] = useState<AccountRoute>();
+  const guard = useRef<(() => boolean) | null>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  function closeAccount() {
+    setRoute(undefined);
+    requestAnimationFrame(() => {
+      const previous = trigger.current;
+      if (previous?.getClientRects().length) previous.focus();
+      else document.getElementById(portfolioSections.accounts + '-heading')?.focus();
+    });
+  }
+  function leaveAccount() {
+    if (guard.current?.() === false) return false;
+    setRoute(undefined);
+    return true;
+  }
   const deep = useRef(readDeepLink());
   const deepHandled = useRef(false);
   const [current, select] = useState<string>(
@@ -559,6 +577,7 @@ function WorkspaceContent({
     if (target.operation && !entry) return;
     deepHandled.current = true;
     select(portfolio.id);
+    if (target.account && portfolio.accounts.some((a) => a.id === target.account?.id)) setRoute(target.account);
     if (entry) {
       setJournal('operations');
       setJump({ date: entry.date, entry });
@@ -625,6 +644,7 @@ function WorkspaceContent({
       title={accountsRu.newPortfolio}
       aria-label={accountsRu.newPortfolio}
       onClick={() => {
+        if (!leaveAccount()) return;
         if (settingsOpen) closeSettings?.();
         edit({ type: 'portfolio' });
       }}
@@ -647,10 +667,15 @@ function WorkspaceContent({
     </button>
   );
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
+  const account = selected?.accounts.find((a) => a.id === route?.id);
+  useEffect(() => {
+    if (route && !account) setRoute(undefined);
+  }, [route, account]);
   const overview =
     current === 'analytics' || current === 'overview' || (!current && (data?.portfolios.length ?? 0) > 1);
   const bin = data ? <Bin trash={data.trash} reload={reload} /> : null;
   function visit(target: Destination, id: string) {
+    if (!leaveAccount()) return;
     if (target === 'settings' || target === 'security' || target === 'telegram') {
       openSettings?.(target === 'settings' ? undefined : target);
       return;
@@ -683,6 +708,7 @@ function WorkspaceContent({
     if (settingsOpen) closeSettings?.();
   }
   function sidebarSelect(id: string) {
+    if (!leaveAccount()) return;
     leaveSettings();
     setHintTopic(undefined);
     setJump(undefined);
@@ -690,6 +716,7 @@ function WorkspaceContent({
     select(id);
   }
   function sidebarOpen(page: 'operations' | 'forecast') {
+    if (!leaveAccount()) return;
     leaveSettings();
     setHintTopic(undefined);
     setJournal(page);
@@ -697,7 +724,7 @@ function WorkspaceContent({
   const startTour = useCallback(() => setTourOpen(true), []);
   const navigateTour = useCallback(
     (stepId: TourStepId) => {
-      if (!data) return;
+      if (!data || !leaveAccount()) return;
       leaveSettings();
       setJump(undefined);
       if (stepId === 'overview') {
@@ -833,6 +860,7 @@ function WorkspaceContent({
             consume={consumeIntro}
             reload={reload}
             onHome={() => {
+              if (!leaveAccount()) return;
               setJournal(undefined);
               select('overview');
             }}
@@ -872,8 +900,8 @@ function WorkspaceContent({
             data={data}
             single={overview ? undefined : selected}
             date={loadedDate}
-            select={select}
-            open={setJournal}
+            select={sidebarSelect}
+            open={sidebarOpen}
             reload={reload}
             createPortfolio={add}
             bin={bin}
@@ -899,17 +927,39 @@ function WorkspaceContent({
                 resetWorkingPeriod={working.resetPeriod}
               />
             ) : (
-              <Details
-                hint={hint}
-                key={selected.id + selected.role + selected.archived}
-                item={selected}
-                edit={edit}
-                reload={() => reload()}
-                date={loadedDate}
-                changeDate={changeDate}
-                all={data.portfolios}
-                onTopic={setHintTopic}
-              />
+              <>
+                {route && account && (
+                  <AccountPage
+                    key={account.id + selected.role + selected.archived}
+                    item={selected}
+                    account={account}
+                    all={data.portfolios}
+                    date={loadedDate}
+                    reload={() => reload()}
+                    route={route}
+                    close={closeAccount}
+                    guard={guard}
+                  />
+                )}
+                <div hidden={!!account}>
+                  <Details
+                    openAccount={(a, settings, section) => {
+                      trigger.current =
+                        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                      setRoute({ id: a.id, settings, ...(section ? { section } : {}) });
+                    }}
+                    hint={hint}
+                    key={selected.id + selected.role + selected.archived}
+                    item={selected}
+                    edit={edit}
+                    reload={() => reload()}
+                    date={loadedDate}
+                    changeDate={changeDate}
+                    all={data.portfolios}
+                    onTopic={setHintTopic}
+                  />
+                </div>
+              </>
             )}
           </div>
         </>

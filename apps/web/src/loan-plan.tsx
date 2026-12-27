@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { AccountFormContext, AccountForm, useAccountBusy } from './account-form';
 import { LoanPrepayment } from './loan-prepayment';
 import { prepaymentRu } from './loan-prepayment-ru';
 import { LoanAmendments, description, ContractHistory } from './loan-amendments';
@@ -12,7 +14,7 @@ import {
   type LoanProposal,
   type LoanRow,
 } from '@mintyflow/contracts';
-import { Dialog, rubles, kopecks } from './finance';
+import { rubles, kopecks } from './finance';
 import { MoneyInput } from './money-input';
 import { formValues } from './api';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
@@ -79,6 +81,7 @@ function Changes({ impact }: { impact: LoanImpact }) {
 
 function EditRow({ row, save, cancel }: { row: Row; save: (r: Row) => void; cancel: () => void }) {
   const [error, setError] = useState('');
+  const inline = useContext(AccountFormContext);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = formValues(new FormData(event.currentTarget));
@@ -98,7 +101,7 @@ function EditRow({ row, save, cancel }: { row: Row; save: (r: Row) => void; canc
     }
   }
   return (
-    <Dialog close={cancel}>
+    <AccountForm close={cancel}>
       <form onSubmit={submit}>
         <h2>{copy.installment}</h2>
         <label>
@@ -123,8 +126,13 @@ function EditRow({ row, save, cancel }: { row: Row; save: (r: Row) => void; canc
         </label>
         {error && <p role="alert">{error}</p>}
         <button>{copy.save}</button>
+        {inline && (
+          <button className="secondary" type="button" onClick={cancel}>
+            {copy.close}
+          </button>
+        )}
       </form>
-    </Dialog>
+    </AccountForm>
   );
 }
 
@@ -139,7 +147,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
   const [entry, enter] = useState(false);
   const [edit, select] = useState<number>();
   const [review, compare] = useState<{ input: LoanProposal; impact: LoanImpact }>();
-  const [busy, wait] = useState(false);
+  const [busy, wait] = useAccountBusy();
   const [error, fail] = useState('');
   const [stale, expired] = useState(false);
   const offline = offlineRuntimeMeta();
@@ -303,7 +311,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
       />
     );
   return (
-    <Dialog close={close}>
+    <AccountForm close={close}>
       <div className="loan-plan">
         <h2>{loan.name}</h2>
         {review ? (
@@ -477,6 +485,6 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
           {copy.close}
         </button>
       </div>
-    </Dialog>
+    </AccountForm>
   );
 }

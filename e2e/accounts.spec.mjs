@@ -1,3 +1,11 @@
+import {
+  accountContent,
+  expectAccountPage,
+  openSettings,
+  selectPanel,
+  savePanel,
+  backToAccounts,
+} from './account-page.mjs';
 import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import {
   goToSection,
@@ -105,13 +113,14 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await fillDate(page, 'opening', '2026-01-01');
   await button(page, 'Сохранить').click();
   const account = page.locator('button.account-row').filter({ hasText: 'Сверка' });
-  await account.locator('..').locator('.account-config').click();
-  await page.getByRole('button', { name: /Исправить остаток на дату/ }).click();
+  await openSettings(page, 'Сверка');
+  await selectPanel(page, 'balance');
   await fill(page, 'actualBalance', '100000');
   await fill(page, 'comment', 'Выписка');
-  await expect(page.getByRole('dialog')).toContainText('−3 450 ₽');
+  await expect(accountContent(page)).toContainText('−3 450 ₽');
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/reconcile.png' });
-  await button(page, 'Внести корректировку').click();
+  await savePanel(page, 'Внести корректировку');
+  await backToAccounts(page);
   await expect(account).toContainText('100 000 ₽');
   await goToSection(page, 'Операции');
   const adjustment = page.locator('.ledger-row').filter({ hasText: 'Корректировка баланса' });
@@ -137,17 +146,18 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(1);
   await goToSection(page, 'Счета');
-  await account.locator('..').locator('.account-config').click();
-  await page.getByRole('button', { name: /Исправить остаток на дату/ }).click();
+  await openSettings(page, 'Сверка');
+  await selectPanel(page, 'balance');
   await fill(page, 'actualBalance', '0');
-  await button(page, 'Внести корректировку').click();
+  await savePanel(page, 'Внести корректировку');
+  await backToAccounts(page);
   await expect(account.locator('strong')).toHaveText('0 ₽');
-  await account.locator('..').locator('.account-config').click();
-  await page.getByRole('button', { name: /Архивировать счёт/ }).click();
+  await openSettings(page, 'Сверка');
+  await selectPanel(page, 'archive');
   await button(page, 'Подтвердить').click();
   await page.locator('.account-cluster summary').filter({ hasText: 'Архив' }).click();
   await expect(account).toContainText('В архиве');
-  await account.locator('..').locator('.account-config').click();
+  await openSettings(page, 'Сверка');
   await button(page, 'Подтвердить').click();
   await expect(account).not.toContainText('В архиве');
 });
@@ -356,6 +366,12 @@ test('viewer reads portfolio data without edit controls or owner actions', async
     await expect(button(guest, 'Добавить конверт')).toHaveCount(0);
     await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
     await expect(guest.getByRole('group', { name: 'Действия портфеля' })).toHaveCount(0);
+    await expect(button(guest, 'Настройки счёта · Зарплатный')).toHaveCount(0);
+    await guest.locator('.account-row').filter({ hasText: 'Зарплатный' }).click();
+    await expectAccountPage(guest, 'Зарплатный', 'Обзор');
+    await expect(guest.getByRole('tab', { name: 'Настройки', exact: true })).toHaveCount(0);
+    await expect(button(guest, 'Сверить')).toHaveCount(0);
+    await backToAccounts(guest);
     await guest.locator('#tab-budget').click();
     await expect(guest.locator('.goals')).toBeVisible();
     await expect(guest.locator('.goals .goal-card')).toHaveCount(0);
@@ -492,10 +508,11 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await page.locator('#tab-budget').click();
   await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#0284c7');
   await page.locator('#tab-accounts').click();
-  await row.locator('..').locator('.account-config').click();
+  await openSettings(page, 'Поездки');
   await button(page, 'Значок счёта').click();
   await button(page, 'Звезда').click();
-  await button(page, 'Сохранить').click();
+  await savePanel(page);
+  await backToAccounts(page);
   await expect(row.locator('.lucide-star')).toHaveAttribute('stroke', '#4f46e5');
   await page.locator('#tab-budget').click();
   await button(page, 'Экскурсии').click();
@@ -505,7 +522,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await expect(button(page, 'Экскурсии').locator('.portfolio-icon')).toHaveCount(0);
 });
 
-test('account inspector, search, prefilled operation and personal compact list', async ({ page, portfolio }) => {
+test('account page, search, prefilled operation and personal compact list', async ({ page, portfolio }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await goToSection(page, 'Счета');
@@ -515,11 +532,16 @@ test('account inspector, search, prefilled operation and personal compact list',
   await search.fill('зарплат');
   await expect(list.locator('.account-row')).toHaveCount(1);
   await list.locator('.account-row').click();
-  await expect(list.locator('aside h3')).toContainText(account.name);
-  await button(list, 'Операция').click();
+  await expectAccountPage(page, account.name, 'Обзор');
+  await button(page.locator('.account-page'), 'Операция').click();
   await expect(page.locator('dialog[open] select[name=accountId]')).toHaveValue(account.id);
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await button(page, 'Сверить').click();
+  await expectAccountPage(page, account.name, 'Настройки');
+  await expect(accountContent(page).locator('input[name=actualBalance]')).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get('section') === 'balance');
+  await backToAccounts(page);
   await button(page, 'Настройки списка счетов').click();
   await page.getByLabel('Компактный список счетов').check();
   await page.keyboard.press('Escape');
@@ -528,14 +550,14 @@ test('account inspector, search, prefilled operation and personal compact list',
   await goToSection(page, 'Счета');
   await expect(list).toHaveClass(/compact-list/);
   await list.locator('.account-row').filter({ hasText: account.name }).click();
-  await expect(page.getByRole('dialog')).toContainText(account.name);
-  await page.keyboard.press('Escape');
+  await expectAccountPage(page, account.name, 'Обзор');
+  await backToAccounts(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Настройки списка счетов').click();
   await page.getByLabel('Компактный список счетов').uncheck();
   await page.keyboard.press('Escape');
   await list.locator('.account-row').filter({ hasText: account.name }).click();
-  await expect(page.getByRole('dialog')).toContainText(account.name);
+  await expectAccountPage(page, account.name, 'Обзор');
 });
 
 test('portfolio tabs, contributions and personal account order survive filtering', async ({ page, portfolio }) => {

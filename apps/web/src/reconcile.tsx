@@ -1,5 +1,6 @@
+import { useAccountBusy } from './account-form';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Dialog, kopecks, rubles } from './finance';
+import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { PortfolioClientError, portfolioClient } from './portfolio-client';
 import { ru } from './ru';
@@ -9,17 +10,15 @@ import { DatePicker } from './date-picker';
 
 type Account = Portfolio['accounts'][number];
 type Props = {
-  back: () => void;
   cancel: () => void;
   touch: () => void;
-  exit: () => void;
   item: Portfolio;
   account: Account;
   date: string;
   close: () => void;
   reload: () => void;
 };
-export function Reconcile({ item, account, date, close, reload, back, exit, cancel, touch }: Props) {
+export function Reconcile({ item, account, date, close, reload, cancel, touch }: Props) {
   const [day, changeDay] = useState(date);
   const [snapshot, update] = useState({ day: date, balance: account.balance });
   const [amount, enter] = useState('');
@@ -33,7 +32,7 @@ export function Reconcile({ item, account, date, close, reload, back, exit, canc
   }
 
   const [error, report] = useState('');
-  const [busy, working] = useState(false);
+  const [busy, working] = useAccountBusy();
   const expected = day === snapshot.day ? snapshot.balance : null;
   useEffect(() => {
     let active = true;
@@ -74,120 +73,113 @@ export function Reconcile({ item, account, date, close, reload, back, exit, canc
         expected,
         comment,
       });
+      await Promise.resolve(reload());
       close();
-      reload();
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
       working(false);
     }
   }
   return (
-    <Dialog
-      className="account-settings"
-      title="Исправить остаток на дату"
-      description={account.name}
-      initialFocus=".account-back"
-      size="md"
-      close={() => {
-        if (!busy) exit();
-      }}
-    >
-      <form onSubmit={submit}>
-        <button type="button" className="plain account-back" disabled={busy} onClick={back}>
-          ← Настройки счёта
-        </button>
-
-        <label>
-          {ru.opDate}
-          <DatePicker
-            name="date"
-            required
-            min={account.opening}
-            value={day}
-            onChange={(next) => {
-              touch();
-              changeDay(next);
-              approve(false);
-              report('');
-            }}
-            ariaLabel={ru.opDate}
-          />
-        </label>
-        {signed && (
-          <>
-            <label>
-              Что показывает банк?
-              <select
-                value={debt ? 'debt' : 'own'}
-                onChange={(e) => {
-                  isDebt(e.target.value === 'debt');
-                  approve(false);
-                }}
-              >
-                <option value="debt">Задолженность</option>
-                <option value="own">Собственные средства</option>
-              </select>
-            </label>
-            <small>Введите сумму без знака. Задолженность учитывается со знаком минус.</small>
-          </>
-        )}
-        <label>
-          {signed ? (debt ? 'Сумма задолженности, ₽' : 'Собственные средства, ₽') : accountsRu.bankBalance}
-          <MoneyInput
-            name="actualBalance"
-            required
-            value={amount}
-            onValueChange={(v) => {
-              enter(v);
-              approve(false);
-            }}
-          />
-        </label>
-        <div className="plan-info">
-          <p>
-            {accountsRu.bookBalance} · {expected === null ? '—' : rubles(expected)}
-          </p>
-          {delta !== null && <p>Новый баланс · {rubles(actual())}</p>}
-          <strong>
-            {ru.adjustment} · {delta === null ? '—' : (delta > 0n ? '+' : '') + rubles(String(delta))}
-          </strong>
-          <small>
-            {delta === 0n
-              ? accountsRu.matches
-              : amount && delta === null && expected !== null
-                ? ru.invalidMoney
-                : accountsRu.adjustHint}
-          </small>
-        </div>
-        <label>
-          {ru.opComment}
-          <input name="comment" maxLength={2000} />
-        </label>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {crossing && (
-          <label className="toggle">
-            <input type="checkbox" checked={accepted} onChange={(e) => approve(e.target.checked)} />
-            Подтверждаю смену знака баланса
+    <form className="account-panel" onSubmit={submit}>
+      <label>
+        {ru.opDate}
+        <DatePicker
+          name="date"
+          required
+          min={account.opening}
+          value={day}
+          onChange={(next) => {
+            touch();
+            changeDay(next);
+            approve(false);
+            report('');
+          }}
+          ariaLabel={ru.opDate}
+        />
+      </label>
+      {signed && (
+        <>
+          <label>
+            Что показывает банк?
+            <select
+              value={debt ? 'debt' : 'own'}
+              onChange={(e) => {
+                isDebt(e.target.value === 'debt');
+                approve(false);
+              }}
+            >
+              <option value="debt">Задолженность</option>
+              <option value="own">Собственные средства</option>
+            </select>
           </label>
-        )}
-        <div className="account-buttons">
-          <button type="button" className="secondary" disabled={busy} onClick={cancel}>
-            Отмена
-          </button>
-          <button disabled={busy || !delta || (crossing && !accepted)}>{accountsRu.applyAdjustment}</button>
-        </div>
-      </form>
-    </Dialog>
+          <small>Введите сумму без знака. Задолженность учитывается со знаком минус.</small>
+        </>
+      )}
+      <label>
+        {signed ? (debt ? 'Сумма задолженности, ₽' : 'Собственные средства, ₽') : accountsRu.bankBalance}
+        <MoneyInput
+          name="actualBalance"
+          required
+          value={amount}
+          onValueChange={(v) => {
+            enter(v);
+            approve(false);
+          }}
+        />
+      </label>
+      <div className="plan-info">
+        <p>
+          {accountsRu.bookBalance} · {expected === null ? '—' : rubles(expected)}
+        </p>
+        {delta !== null && <p>Новый баланс · {rubles(actual())}</p>}
+        <strong>
+          {ru.adjustment} · {delta === null ? '—' : (delta > 0n ? '+' : '') + rubles(String(delta))}
+        </strong>
+        <small>
+          {delta === 0n
+            ? accountsRu.matches
+            : amount && delta === null && expected !== null
+              ? ru.invalidMoney
+              : accountsRu.adjustHint}
+        </small>
+      </div>
+      <label>
+        {ru.opComment}
+        <input name="comment" maxLength={2000} />
+      </label>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {crossing && (
+        <label className="toggle">
+          <input type="checkbox" checked={accepted} onChange={(e) => approve(e.target.checked)} />
+          Подтверждаю смену знака баланса
+        </label>
+      )}
+      <div className="account-buttons">
+        <button type="button" className="secondary" disabled={busy} onClick={cancel}>
+          Отмена
+        </button>
+        <button disabled={busy || !delta || (crossing && !accepted)}>{accountsRu.applyAdjustment}</button>
+      </div>
+    </form>
   );
 }
 
-export function ArchiveAccount({ item, account, date, close, reload, back, exit, cancel }: Props) {
+export function ArchiveAccount({
+  item,
+  account,
+  date,
+  close,
+  reload,
+  cancel,
+  allowSubmit,
+}: Props & { allowSubmit: () => boolean }) {
   const [error, report] = useState('');
-  const [busy, working] = useState(false);
+  const [busy, working] = useAccountBusy();
   const [choices, choose] = useState<Record<string, string>>({});
   const restore = !!account.archivedOn;
   const plans = item.rows.filter((r) => !r.actual && r.parts.some((p) => p.accountId === account.id));
@@ -198,6 +190,7 @@ export function ArchiveAccount({ item, account, date, close, reload, back, exit,
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!allowSubmit()) return;
     working(true);
     try {
       const decisions = plans.map((r) => {
@@ -212,8 +205,8 @@ export function ArchiveAccount({ item, account, date, close, reload, back, exit,
         date,
         plans: decisions,
       });
+      await Promise.resolve(reload());
       close();
-      reload();
     } catch (e) {
       report(e instanceof TypeError ? ru.connectionError : (e as Error).message);
       working(false);
@@ -232,79 +225,62 @@ export function ArchiveAccount({ item, account, date, close, reload, back, exit,
     </>
   );
   return (
-    <Dialog
-      className="account-settings"
-      title={restore ? accountsRu.restoreAccount : accountsRu.archiveAccount}
-      description={account.name + ' · ' + rubles(account.balance)}
-      initialFocus=".account-back"
-      size="md"
-      close={() => {
-        if (!busy) exit();
-      }}
-    >
-      <form onSubmit={submit}>
-        {!restore && (
-          <button className="plain account-back" type="button" disabled={busy} onClick={back}>
-            ← Настройки счёта
-          </button>
-        )}
-
-        {!restore && (
-          <>
-            <small>
-              {ru.onDate} · {date.split('-').reverse().join('.')}
-            </small>
-            {blocked ? (
-              <p role="alert">{accountsRu.archiveBlocked}</p>
-            ) : (
-              <>
-                <p>{accountsRu.archiveAccountHint}</p>
-                {plans.length > 1 && (
-                  <label>
-                    {accountsRu.allPlans}
+    <form className="account-panel" onSubmit={submit}>
+      {!restore && (
+        <>
+          <small>
+            {ru.onDate} · {date.split('-').reverse().join('.')}
+          </small>
+          {blocked ? (
+            <p role="alert">{accountsRu.archiveBlocked}</p>
+          ) : (
+            <>
+              <p>{accountsRu.archiveAccountHint}</p>
+              {plans.length > 1 && (
+                <label>
+                  {accountsRu.allPlans}
+                  <select
+                    defaultValue=""
+                    onChange={(e) =>
+                      choose(Object.fromEntries(plans.map((r) => [r.group ?? r.id, e.target.value])))
+                    }
+                  >
+                    {options(plans.some((r) => !!r.group))}
+                  </select>
+                </label>
+              )}
+              {plans.map((r) => {
+                const id = r.group ?? r.id;
+                return (
+                  <label key={id}>
+                    {r.name || (r.transfer ? ru.transferTypes[r.transfer] : ru.operation)} · {rubles(r.delta)} ·{' '}
+                    {r.date.split('-').reverse().join('.')}
                     <select
-                      defaultValue=""
-                      onChange={(e) =>
-                        choose(Object.fromEntries(plans.map((r) => [r.group ?? r.id, e.target.value])))
-                      }
+                      name="decision"
+                      required
+                      value={choices[id] ?? ''}
+                      onChange={(e) => choose({ ...choices, [id]: e.target.value })}
                     >
-                      {options(plans.some((r) => !!r.group))}
+                      {options(!!r.group)}
                     </select>
                   </label>
-                )}
-                {plans.map((r) => {
-                  const id = r.group ?? r.id;
-                  return (
-                    <label key={id}>
-                      {r.name || (r.transfer ? ru.transferTypes[r.transfer] : ru.operation)} · {rubles(r.delta)} ·{' '}
-                      {r.date.split('-').reverse().join('.')}
-                      <select
-                        name="decision"
-                        required
-                        value={choices[id] ?? ''}
-                        onChange={(e) => choose({ ...choices, [id]: e.target.value })}
-                      >
-                        {options(!!r.group)}
-                      </select>
-                    </label>
-                  );
-                })}
-              </>
-            )}
-          </>
-        )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <div className="account-buttons">
-          <button type="button" className="secondary" disabled={busy} onClick={restore ? exit : cancel}>
-            Отмена
-          </button>
-          <button disabled={blocked || busy}>{ru.confirm}</button>
-        </div>
-      </form>
-    </Dialog>
+                );
+              })}
+            </>
+          )}
+        </>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="account-buttons">
+        <button type="button" className="secondary" disabled={busy} onClick={cancel}>
+          Отмена
+        </button>
+        <button disabled={blocked || busy}>{ru.confirm}</button>
+      </div>
+    </form>
   );
 }

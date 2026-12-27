@@ -3,7 +3,6 @@ import { AccountList, AccountOrder } from './account-list';
 import { useHomeContext } from './home-context';
 import { Layers, Plus, Settings2 } from 'lucide-react';
 import { IconPicker, useAppearance } from './icon-picker';
-import { AccountSettings } from './account-settings';
 import {
   portfolioSections,
   SectionHeader,
@@ -11,7 +10,6 @@ import {
   type AccountType,
   type PortfolioSectionKey,
 } from './account-shared';
-import type { Section } from './card-menu';
 import { useDestination } from './navigation-context';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
@@ -106,7 +104,7 @@ export function Metrics({ item, date }: { item: Portfolio; date: string }) {
     </>
   );
 }
-type Editor = { kind: 'account'; loan?: boolean; existing?: Account } | { kind: 'type'; existing?: AccountType };
+type Editor = { kind: 'account'; loan?: boolean } | { kind: 'type'; existing?: AccountType };
 type Props = {
   item: Portfolio;
   all: Portfolio[];
@@ -115,16 +113,7 @@ type Props = {
   open?: boolean | undefined;
   onToggle?: (() => void) | undefined;
 };
-export function EditorForm({
-  item,
-  all,
-  date,
-  reload,
-  editor,
-  close,
-  initial,
-}: Props & { initial?: Section | 'balance'; editor: Editor; close: () => void }) {
-  const account = editor.kind === 'account' ? editor.existing : undefined;
+function EditorForm({ item, all, date, reload, editor, close }: Props & { editor: Editor; close: () => void }) {
   const type = editor.kind === 'type' ? editor.existing : undefined;
   const appearance = useAppearance();
   const isAccount = editor.kind === 'account';
@@ -132,8 +121,7 @@ export function EditorForm({
   const [copy, setCopy] = useState<AccountType>();
 
   const [typeId, setType] = useState(
-    account?.typeId ??
-      type?.id ??
+    type?.id ??
       item.types.find((t) => t.base === (editor.kind === 'account' && editor.loan ? 'LOAN' : 'DEBIT') && !t.name)!
         .id,
   );
@@ -143,15 +131,7 @@ export function EditorForm({
   const sources = all
     .filter((p) => p.id !== item.id)
     .flatMap((p) => p.types.filter((t) => t.name).map((t) => ({ portfolio: p.name, type: t })));
-  const start = account && date < account.opening ? account.opening : date;
-  const title = isAccount
-    ? account
-      ? accountsRu.editAccount
-      : ru.addAccount
-    : type
-      ? label(type)
-      : accountsRu.addType;
-  if (account) return <AccountSettings {...{ account, item, selected, date, reload, close, initial }} />;
+  const title = isAccount ? ru.addAccount : type ? label(type) : accountsRu.addType;
   const saveBlocked = offlineBlocked(isAccount ? 'saveAccount' : 'saveAccountType', !!offlineRuntimeSnapshot());
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -180,7 +160,7 @@ export function EditorForm({
         : { base: selected.base };
       const input = { ...values, ...settings, ...rules };
       if (isAccount) {
-        await portfolioClient.saveAccount(item.id, editor.existing?.id, { ...input, ...appearance.fields });
+        await portfolioClient.saveAccount(item.id, undefined, { ...input, ...appearance.fields });
         appearance.remember();
       } else await portfolioClient.saveAccountType(item.id, editor.existing?.id, input);
       close();
@@ -226,7 +206,7 @@ export function EditorForm({
             </label>
           )}
           {isAccount && <IconPicker value={appearance} label={accountsRu.accountIcon} />}
-          {!editor.existing && (
+          {!type && (
             <label>
               {isAccount ? accountsRu.accountType : accountsRu.baseType}
               <select name="typeId" value={typeId} onChange={(e) => setType(e.target.value)}>
@@ -275,7 +255,7 @@ export function EditorForm({
               required
               name={isAccount ? 'opening' : 'since'}
 
-              defaultValue={start}
+              defaultValue={date}
               ariaLabel={isAccount ? accountsRu.opening : 'С какой даты действуют правила'}
             />
           </label>
@@ -298,7 +278,7 @@ export function EditorForm({
     </Dialog>
   );
 }
-export function Accounts(props: Props) {
+export function Accounts(props: Props & { openAccount: (account: Account, settings: boolean) => void }) {
   const { item, open = true, onToggle } = props;
   const section = portfolioSections.accounts;
   const [editor, edit] = useState<Editor>();
@@ -310,7 +290,6 @@ export function Accounts(props: Props) {
   });
   const { preferences, patchPreferences } = useHomeContext();
   const [view, setView] = useState(false);
-  const [balance, setBalance] = useState(false);
   const [types, showTypes] = useState(false);
   const editable = item.role !== 'VIEWER' && !item.archived;
   return (
@@ -378,16 +357,7 @@ export function Accounts(props: Props) {
           </div>
         )}
         {!item.accounts.length && <p>{accountsRu.noAccounts}</p>}
-        {item.accounts.length > 0 && (
-          <AccountList
-            {...props}
-            compact={!!preferences.compactAccounts}
-            configure={(account, reconcile) => {
-              setBalance(reconcile);
-              edit({ kind: 'account', existing: account });
-            }}
-          />
-        )}
+        {item.accounts.length > 0 && <AccountList {...props} compact={!!preferences.compactAccounts} />}
       </div>
       {view && (
         <Dialog title={accountsRu.accountList.view} close={() => setView(false)}>
@@ -402,17 +372,7 @@ export function Accounts(props: Props) {
           <AccountOrder item={item} date={props.date} />
         </Dialog>
       )}
-      {editor && editable && (
-        <EditorForm
-          {...props}
-          editor={editor}
-          {...(balance ? { initial: 'balance' as const } : {})}
-          close={() => {
-            setBalance(false);
-            edit(undefined);
-          }}
-        />
-      )}
+      {editor && editable && <EditorForm {...props} editor={editor} close={() => edit(undefined)} />}
     </section>
   );
 }

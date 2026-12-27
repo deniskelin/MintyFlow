@@ -1,9 +1,10 @@
+import { AccountForm } from './account-form';
 import { useState, type FormEvent } from 'react';
 import { loanPrepayment, loanSchedule, kopeks, parseDateOnly, parseKopeks } from '@mintyflow/core';
 import { loanDraftSchema, type LoanPlanView } from '@mintyflow/contracts';
 import { draftContract, totals } from './loan-draft';
 import { DatePicker } from './date-picker';
-import { Dialog, kopecks, rubles } from './finance';
+import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { prepaymentRu as copy } from './loan-prepayment-ru';
 import { loanPlanRu } from './loan-plan-ru';
@@ -52,7 +53,7 @@ export default function Simulation({
     }
   }
   return (
-    <Dialog close={close}>
+    <AccountForm close={close}>
       <form className="loan-prepayment" onSubmit={submit}>
         <h2>{copy.title}</h2>
         <p>{loanPlanRu.local}</p>
@@ -106,6 +107,6 @@ export default function Simulation({
           {copy.cancel}
         </button>
       </form>
-    </Dialog>
+    </AccountForm>
   );
 }

@@ -1,3 +1,4 @@
+import { AccountForm, useAccountBusy } from './account-form';
 import { useState, type FormEvent } from 'react';
 import {
   prepaymentSchema,
@@ -5,7 +6,7 @@ import {
   type Prepayment,
   type PrepaymentApply,
 } from '@mintyflow/contracts';
-import { Dialog, kopecks, rubles } from './finance';
+import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
@@ -114,7 +115,7 @@ export function LoanPrepayment(props: Props) {
   const [sourceId, setSource] = useState(props.sourceId);
   const [strategy, choose] = useState<Strategy>('term');
   const [review, show] = useState<{ input: Prepayment; data: PrepaymentReview }>();
-  const [busy, wait] = useState(false);
+  const [busy, wait] = useAccountBusy();
   const [message, notify] = useState('');
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -146,7 +147,7 @@ export function LoanPrepayment(props: Props) {
     }
   }
   return (
-    <Dialog
+    <AccountForm
       close={() => {
         if (!busy) close();
       }}
@@ -218,6 +219,6 @@ export function LoanPrepayment(props: Props) {
           {copy.cancel}
         </button>
       </form>
-    </Dialog>
+    </AccountForm>
   );
 }

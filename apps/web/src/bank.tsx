@@ -1,3 +1,4 @@
+import { AccountForm, useAccountBusy } from './account-form';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
 import { cardRu as text } from './card-ru';
@@ -125,13 +126,13 @@ export function Bank({
   reload,
   navigation,
 }: Props & {
-  navigation?: { touch: () => void; cancel: () => void; back: () => void; exit: () => void; close: () => void };
+  navigation?: { touch: () => void; cancel: () => void; close: () => void };
   reload: () => void;
 }) {
   const compact = !!navigation;
   const [open, show] = useState(false),
     [preview, set] = useState<Comparison>(),
-    [busy, wait] = useState(false),
+    [busy, wait] = useAccountBusy(),
     [error, fail] = useState('');
   const initialBills: BillValue[] = openCardBills(report.bills, card.credit?.planning).map((b) => ({
     due: b.due,
@@ -185,8 +186,8 @@ export function Bank({
         if ('previous' in response) set(response);
       } else {
         close();
+        await Promise.resolve(reload());
         navigation?.close();
-        reload();
       }
     } catch (err) {
       fail((err as Error).message);
@@ -245,21 +246,20 @@ export function Bank({
         </details>
       )}
       {(open || navigation) && (
-        <Dialog
+        <AccountForm
           className="account-settings"
-          title={navigation ? 'Внести данные выписки' : accountsRu.bankTitle}
+          title={accountsRu.bankTitle}
           description={card.name + ' · ' + label(today())}
-          initialFocus=".account-back"
           size="md"
           close={() => {
-            if (!busy) (navigation?.exit ?? close)();
+            if (!busy) close();
           }}
         >
           <form className="credit-form" onSubmit={submit}>
             {navigation && (
-              <button type="button" disabled={busy} className="plain account-back" onClick={navigation.back}>
-                ← Настройки счёта
-              </button>
+              <p>
+                {card.name} · {label(today())}
+              </p>
             )}
 
             <div hidden={!!preview}>
@@ -347,7 +347,7 @@ export function Bank({
               <button disabled={busy}>{preview ? accountsRu.bankApply : accountsRu.bankCompare}</button>
             </div>
           </form>
-        </Dialog>
+        </AccountForm>
       )}
     </>
   );

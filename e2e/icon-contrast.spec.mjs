@@ -12,14 +12,19 @@ for (const theme of ['light', 'dark']) {
     const color = dialog.locator('input[type=color]');
     const preview = dialog.locator('.color svg');
     async function check() {
-      const ratio = await contrastOf(preview, 'stroke');
-      expect(Number.isFinite(ratio)).toBe(true);
-      await expect(warning).toHaveCount(ratio < 3 ? 1 : 0);
+      await expect
+        .poll(async () => {
+          const ratio = await contrastOf(preview, 'stroke');
+          if (!Number.isFinite(ratio)) throw new Error('Не удалось измерить контраст');
+          return ratio < 3 === (await warning.isVisible());
+        })
+        .toBe(true);
     }
     const swatches = dialog.locator('.icon-swatches button');
     await expect(swatches).toHaveCount(8);
     for (const choice of await swatches.all()) {
       await choice.click();
+      await expect(choice).toHaveAttribute('aria-pressed', 'true');
       await check();
     }
     for (const hex of ['#ffffff', '#000000', '#a1b2c3', '#949494', '#959595']) {

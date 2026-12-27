@@ -67,13 +67,12 @@ describe('workflow invariants', () => {
       { file: '.github/workflows/visual-baselines.yml', source: '    if: github.event.repository.private\n' },
     ]);
     const messages = failures.join('\n');
-    assert.equal(failures.length, 7);
+    assert.equal(failures.length, 6);
     assert.match(messages, /checks\.yml: push в main дублирует/);
     assert.match(messages, /production\.yml: ожидается только триггер workflow_dispatch/);
     assert.match(messages, /monitor\.yml: расписание запускает лишние job-ы/);
     assert.match(messages, /release\.yml: после публикации не запускает production\.yml/);
-    assert.match(messages, /release\.yml: не запускает проверки для релизного PR/);
-    assert.match(messages, /release\.yml: не запускает проверку документации для релизного PR/);
+    assert.match(messages, /release\.yml: release-please-action не использует RELEASE_PLEASE_TOKEN/);
     assert.match(messages, /visual-baselines\.yml: условие github\.event\.repository\.private/);
   });
 });

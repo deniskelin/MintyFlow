@@ -319,7 +319,9 @@ async function layoutProblems(page, rootSelector = 'body') {
 async function waitForLayout(page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) =>
+      globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)),
+    );
   });
 }
 

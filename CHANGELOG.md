@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.15.0](https://github.com/deniskelin/MintyFlow/compare/v2.14.0...v2.15.0) (2026-12-27)
+
+
+### Features
+
+* **web:** проверять контраст значков и ускорить проверки разработки ([#418](https://github.com/deniskelin/MintyFlow/issues/418)) ([c35e04d](https://github.com/deniskelin/MintyFlow/commit/c35e04df06a1dd24db9689022281aca3fc18d59e))
+
 ## [2.14.0](https://github.com/deniskelin/MintyFlow/compare/v2.13.0...v2.14.0) (2026-12-27)
 
 

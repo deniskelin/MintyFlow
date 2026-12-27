@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { groupFiles } from './infrastructure/checks/browser-groups.mjs';
 import { BASE_URL } from './e2e/config.mjs';
 
 export default defineConfig({
@@ -22,6 +23,7 @@ export default defineConfig({
     },
     {
       name: 'scenarios',
+      testMatch: process.env.E2E_GROUP ? groupFiles(process.env.E2E_GROUP) : undefined,
       testIgnore: /first-admin\.spec\.mjs/,
       dependencies: ['setup'],
     },

@@ -95,8 +95,30 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - uses: ./.github/actions/build-cache
       - name: Собрать образы, проверить API и миграции PostgreSQL
         run: mise run test
+      - name: Остановить тестовые контейнеры
+        if: always()
+        run: |
+          docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml down
+  operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MINTYFLOW_TEST_PROJECT: mintyflow-test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: ./.github/actions/build-cache
+      - name: Собрать образы для изолированных проверок
+        run: docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.cache.yaml build api web migrate
       - name: Проверить обнаружение расхождений серверных файлов
         run: bash infrastructure/production/test-bundle.sh
       - name: Проверить миграции и повторный запуск продакшена в изоляции
@@ -115,15 +137,7 @@ jobs:
         run: bash infrastructure/production/monitor.test.sh
       - name: Проверить ротацию и восстановление зашифрованной копии
         run: mise run test-backup
-      - name: Остановить тестовые контейнеры
-        if: always()
-        run: |
-          docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml down
-  browser:
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+  scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -134,23 +148,56 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Установить браузер и зависимости тестов
+      - name: Установить pnpm
         run: |
           npm install --global pnpm@11.25.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-linux-11-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Установить зависимости и Chromium
+        run: |
           pnpm install --frozen-lockfile --ignore-scripts
-          pnpm audit --audit-level high
           pnpm exec playwright install --with-deps chromium
+      - name: Проверить зависимости
+        run: pnpm audit --audit-level high
       - name: Проверить измерения UX в Chromium
-        if: matrix.shard == 1
         run: node --test docs/ux-audit/measure.test.mjs
       - name: Проверить сценарии обновления и публикации
-        if: matrix.shard == 1
         run: node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
       - name: Проверить скрипты проверки установки
-        if: matrix.shard == 1
         run: node --test infrastructure/checks/*.test.mjs
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Установить pnpm
+        run: |
+          npm install --global pnpm@11.25.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-linux-11-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Установить зависимости и Chromium
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/build-cache
       - name: Проверить пользовательский сценарий в Chromium
-        run: pnpm e2e --shard=${{ matrix.shard }}/2
+        env:
+          E2E_GROUP: ${{ matrix.shard }}
+        run: pnpm e2e --reporter=dot,./infrastructure/checks/timing-reporter.mjs
       - name: Сохранить артефакты браузерных тестов
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -166,7 +213,7 @@ jobs:
           docker compose -p mintyflow-e2e -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.e2e.yaml down
   checks:
     if: always()
-    needs: [quality, backend, browser]
+    needs: [quality, backend, operations, scripts, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -174,7 +221,9 @@ jobs:
         env:
           QUALITY: ${{ needs.quality.result }}
           BACKEND: ${{ needs.backend.result }}
+          OPERATIONS: ${{ needs.operations.result }}
+          SCRIPTS: ${{ needs.scripts.result }}
           BROWSER: ${{ needs.browser.result }}
         run: |
-          echo "quality=$QUALITY backend=$BACKEND browser=$BROWSER"
-          [[ "$QUALITY" == success && "$BACKEND" == success && "$BROWSER" == success ]]
+          echo "quality=$QUALITY backend=$BACKEND operations=$OPERATIONS scripts=$SCRIPTS browser=$BROWSER"
+          [[ "$QUALITY" == success && "$BACKEND" == success && "$OPERATIONS" == success && "$SCRIPTS" == success && "$BROWSER" == success ]]

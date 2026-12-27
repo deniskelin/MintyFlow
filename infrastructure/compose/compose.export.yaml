@@ -1,0 +1,5 @@
+services:
+  migrate:
+    build:
+      cache_to:
+        - type=local,dest=/tmp/mintyflow-layers,mode=max

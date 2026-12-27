@@ -714,14 +714,16 @@ function WorkspaceContent({
             onLogout={onLogout}
           />
         )}
-        <div className="workspace-main">{settings}</div>
+        <div id="workspace-content" tabIndex={-1} className="workspace-main">
+          {settings}
+        </div>
         {invite && <Accept token={invite} joined={reload} />}
         {editorDialog}
       </NavigationContext>
     );
   if (error)
     return (
-      <div className="workspace-main">
+      <div id="workspace-content" tabIndex={-1} className="workspace-main">
         <section className="sheet welcome">
           <p role="alert" className="error">
             {error}
@@ -732,7 +734,7 @@ function WorkspaceContent({
     );
   if (!data)
     return (
-      <div className="workspace-main">
+      <div id="workspace-content" tabIndex={-1} className="workspace-main">
         <p role="status">{ru.wait}</p>
       </div>
     );
@@ -811,7 +813,7 @@ function WorkspaceContent({
             bin={bin}
             onLogout={onLogout}
           />
-          <div className="workspace-main">
+          <div id="workspace-content" tabIndex={-1} className="workspace-main">
             {overview ? (
               <Overview
                 hint={hint}
@@ -846,7 +848,7 @@ function WorkspaceContent({
           </div>
         </>
       ) : (
-        <div className="workspace-main">
+        <div id="workspace-content" tabIndex={-1} className="workspace-main">
           <section className="sheet welcome">
             <svg width="66" height="66" viewBox="0 0 64 64" aria-hidden="true">
               <rect width="64" height="64" rx="18" fill="var(--accent-soft)" />

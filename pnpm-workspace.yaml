@@ -6,3 +6,7 @@ allowBuilds:
   '@nestjs/core': false
   '@prisma/engines': false
   prisma: false
+
+overrides:
+  'effect@<=3.22.0': 3.22.1
+  'mysql2@<3.25.0': 3.25.0

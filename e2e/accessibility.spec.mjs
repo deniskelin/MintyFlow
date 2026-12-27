@@ -31,7 +31,7 @@ test.use({ userPrefix: 'a11y', locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
 
 async function injectAxe(page) {
   if (!(await page.evaluate(() => Boolean(globalThis.axe)))) {
-    await page.addScriptTag({ content: axeSource });
+    await page.evaluate(axeSource);
   }
 }
 
@@ -441,4 +441,23 @@ test('palette picker and overview remain accessible in all palettes', async ({ p
       await audit(page, id + ' ' + theme);
     }
   }
+});
+
+test('skip link bypasses navigation in high contrast', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.emulateMedia({ forcedColors: 'active', contrast: 'more' });
+  const response = await page.goto('/');
+  expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
+  expect(response.headers()['strict-transport-security']).toContain('max-age=31536000');
+  expect(response.headers()['permissions-policy']).toContain('camera=()');
+  await expect(page.locator('nav.workspace-nav')).toBeVisible();
+  await page.keyboard.press('Tab');
+  const link = page.getByRole('link', { name: 'Перейти к содержимому' });
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS('outline-style', 'dashed');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.workspace-main')).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName('LCP', 'mark').length))
+    .toBeGreaterThan(0);
 });

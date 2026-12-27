@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SkipLink } from './skip-link';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { DemoLauncher } from './demo';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
@@ -14,7 +15,7 @@ import {
   sessionSchema,
   type Session,
 } from './contracts';
-import { Settings, type Section } from './settings';
+import type { Section } from './settings';
 import { setUserTimezone } from './timezone';
 import {
   clearOfflineLogoutPending,
@@ -42,6 +43,7 @@ import {
   telegramWebAppAuth,
   telegramInvite,
 } from './telegram';
+const Settings = lazy(async () => ({ default: (await import('./settings')).Settings }));
 
 function remember(next: Session): Session {
   if (next.user) setUserTimezone(next.user.timezone);
@@ -715,6 +717,7 @@ export function Access() {
   }
   return (
     <div className="workspace">
+      <SkipLink />
       <div className="topline">
         <span className="wordmark">
           <img width="30" height="30" alt="" src="/icons/icon-rounded-64.png" />
@@ -772,28 +775,30 @@ export function Access() {
         closeSettings={closeSettings}
         settings={
           settingsOpen ? (
-            <Settings
-              onIntro={() => {
-                setIntroUser(session.user.id);
-                closeSettings();
-              }}
-              onTour={() => {
-                setTourUser(session.user.id);
-                closeSettings();
-              }}
-              user={session.user}
-              initialSection={settingsSection}
-              onSectionChange={(section) => setSettingsSection(section ?? undefined)}
-              trust={!!trust}
-              busy={busy}
-              error={error}
-              refresh={refreshSettings}
-              lock={lock}
-              logout={logout}
-              forgetCurrent={forgetCurrent}
-              onClose={closeSettings}
-              onDeleted={accountDeleted}
-            />
+            <Suspense fallback={<p role="status">{ru.wait}</p>}>
+              <Settings
+                onIntro={() => {
+                  setIntroUser(session.user.id);
+                  closeSettings();
+                }}
+                onTour={() => {
+                  setTourUser(session.user.id);
+                  closeSettings();
+                }}
+                user={session.user}
+                initialSection={settingsSection}
+                onSectionChange={(section) => setSettingsSection(section ?? undefined)}
+                trust={!!trust}
+                busy={busy}
+                error={error}
+                refresh={refreshSettings}
+                lock={lock}
+                logout={logout}
+                forgetCurrent={forgetCurrent}
+                onClose={closeSettings}
+                onDeleted={accountDeleted}
+              />
+            </Suspense>
           ) : undefined
         }
         onLogout={() => void logout()}

@@ -73,7 +73,7 @@ let axeDetails = [];
 let axeIssues = [];
 async function runAxe(page) {
   if (!AXE_PATH || !existsSync(AXE_PATH)) return 'NA';
-  if (!(await page.evaluate(() => !!globalThis.axe))) await page.addScriptTag({ path: AXE_PATH });
+  if (!(await page.evaluate(() => !!globalThis.axe))) await page.evaluate(readFileSync(AXE_PATH, 'utf8'));
   const result = await page.evaluate(async () => {
     const options = { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } };
     const report = await globalThis.axe.run(document, options);

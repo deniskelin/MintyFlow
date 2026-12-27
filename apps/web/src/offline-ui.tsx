@@ -1,3 +1,4 @@
+import { SkipLink } from './skip-link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Dialog } from './finance';
 import { formValues } from './api';
@@ -177,6 +178,7 @@ export function OfflineWorkspace({
   const pending = queue.commands.length;
   return (
     <div className="workspace offline-workspace">
+      <SkipLink />
       <div className="topline">
         <span className="wordmark">
           <img width="30" height="30" alt="" src="/icons/icon-rounded-64.png" />

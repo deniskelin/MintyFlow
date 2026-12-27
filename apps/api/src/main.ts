@@ -1,6 +1,6 @@
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
-import { json, Router } from 'express';
+import { json, Router, type Response } from 'express';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
@@ -120,7 +120,14 @@ class AppModule {}
 
 async function start() {
   const app = await NestFactory.create(AppModule);
-  app.use((_req: unknown, _res: unknown, next: () => void) => withAuditContext(next));
+  app.use((_req: unknown, res: Response, next: () => void) => {
+    res.set({
+      'Strict-Transport-Security': 'max-age=31536000',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    });
+    withAuditContext(next);
+  });
   // A 1,200-row schedule with contract history can exceed the default 100 KiB.
   const loans = Router();
   loans.post(['/preview', '/apply'], json({ limit: '512kb' }));

@@ -220,13 +220,14 @@ export const formatDay = (d: string) =>
 const amount = (v: bigint) => rubles(String(v));
 const toggle = (list: Key[], key: Key) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
 export function Dashboard({
+  heading,
   reload,
   data,
   date,
   home: { settings: s, patch, preferences, patchPreferences },
   select,
   go,
-}: HomeProps) {
+}: HomeProps & { heading: (tools: React.ReactNode) => React.ReactNode }) {
   const navigation = useNavigation();
   const visibility = preferences.visibility ?? {};
   const [modal, open] = useState<Key | 'settings' | 'search'>(),
@@ -452,7 +453,7 @@ export function Dashboard({
   const showAttention = !s.hidden.includes('attention');
   const showChart = !s.hidden.includes('chart') && (days.length > 0 || loading);
   const showNext = !s.hidden.includes('next');
-  const showFlow = showChart || showNext;
+
   const upcoming = pending.filter((r) => r.date >= date && r.date <= through('next')).slice(0, 3);
   const flowDays = days.filter((d) => d.date >= month && d.date <= through('chart'));
   const minClosingLow = flowDays.reduce<bigint | undefined>((min, d) => {
@@ -466,35 +467,63 @@ export function Dashboard({
   const showCredit = visible('loans');
   const hasMore = moreKeys.length > 0 || showCredit || (preferences.cardLimits && visible('loans'));
   const accountsPortfolio = targets.accounts ?? scope[0];
+  const figures = (showFree || showRoom) && (
+    <div className="home-figures">
+      {showRoom && (
+        <button type="button" className="home-figure tile-room" onClick={() => open('room')}>
+          <span className="home-figure-label">
+            {ru.spendable} <HomeIcon name="arrowRight" />
+          </span>
+          <strong>{values.room ?? '…'}</strong>
+          <small className="stat-note">
+            {dashboardRu.homeUntil} {horizonText(through('room'))}, {dashboardRu.roomFigureTail}
+          </small>
+        </button>
+      )}
+      {showFree && (
+        <button type="button" className="home-figure tile-free" onClick={() => open('free')}>
+          <span className="home-figure-label">
+            {ru.flags.free} <HomeIcon name="arrowRight" />
+          </span>
+          <strong>{values.free ?? '…'}</strong>
+          <small className="stat-note">
+            {dashboardRu.freeShort} · {horizonText(date)}
+          </small>
+        </button>
+      )}
+    </div>
+  );
   const horizonKeys: Key[] = ['gap', 'room', 'end', 'chart', 'next', 'attention'];
 
   return (
     <div className="home">
-      <div className="home-tools">
-        <button
-          type="button"
-          className="plain home-tool"
-          title={dashboardRu.homeSearch}
-          aria-label={dashboardRu.homeSearch}
-          onClick={() => {
-            search('');
-            open('search');
-          }}
-        >
-          <HomeIcon name="search" />
-          <span>{dashboardRu.homeSearch}</span>
-        </button>
-        <button
-          type="button"
-          className="plain home-tool"
-          title={dashboardRu.widgets}
-          aria-label={dashboardRu.widgets}
-          onClick={() => open('settings')}
-        >
-          <HomeIcon name="settings" />
-          <span>{dashboardRu.widgets}</span>
-        </button>
-      </div>
+      {heading(
+        <div className="home-tools">
+          <button
+            type="button"
+            className="plain home-tool"
+            title={dashboardRu.homeSearch}
+            aria-label={dashboardRu.homeSearch}
+            onClick={() => {
+              search('');
+              open('search');
+            }}
+          >
+            <HomeIcon name="search" />
+            <span>{dashboardRu.homeSearch}</span>
+          </button>
+          <button
+            type="button"
+            className="plain home-tool"
+            title={dashboardRu.widgets}
+            aria-label={dashboardRu.widgets}
+            onClick={() => open('settings')}
+          >
+            <HomeIcon name="settings" />
+            <span>{dashboardRu.widgets}</span>
+          </button>
+        </div>,
+      )}
       {scope.map((item) => (
         <LoanOverdue key={item.id} item={item} open={(entry) => go({ entry, date: entry.date })} />
       ))}
@@ -519,6 +548,7 @@ export function Dashboard({
             aria-busy={loading || undefined}
             data-status={error ? 'error' : loading ? 'loading' : gap ? 'gap' : 'calm'}
           >
+            {kind === 'is-calm' && figures}
             <div className="home-briefing-copy">
               <p className="home-briefing-kicker">
                 {error ? (
@@ -569,8 +599,7 @@ export function Dashboard({
                 </p>
               ) : (
                 <p className="home-briefing-text">
-                  {dashboardRu.noGapsText} {dashboardRu.remainingBy} {horizonText(through('end'))} —{' '}
-                  {values.end ?? '…'}.
+                  {dashboardRu.remainingBy} {horizonText(through('end'))} — {values.end ?? '…'}.
                 </p>
               )}
               {!loading && (
@@ -610,84 +639,85 @@ export function Dashboard({
                 </div>
               )}
             </div>
-            {(showFree || showRoom) && (
-              <div className="home-figures">
-                {showFree && (
-                  <button type="button" className="home-figure tile-free" onClick={() => open('free')}>
-                    <span className="home-figure-label">{ru.flags.free}</span>
-                    <strong>{values.free ?? '…'}</strong>
-                    <small className="stat-note">
-                      {dashboardRu.freeShort} · {horizonText(date)}
-                    </small>
-                  </button>
-                )}
-                {showRoom && (
-                  <button type="button" className="home-figure tile-room" onClick={() => open('room')}>
-                    <span className="home-figure-label">{ru.spendable}</span>
-                    <strong>{values.room ?? '…'}</strong>
-                    <small className="stat-note">
-                      {dashboardRu.homeUntil} {horizonText(through('room'))}, {dashboardRu.roomFigureTail}
-                    </small>
-                  </button>
-                )}
-              </div>
-            )}
+            {kind !== 'is-calm' && figures}
           </section>
 
-          {showAttention && (
-            <section
-              className={`sheet home-attention tile-attention${alerts.length === 0 ? ' is-empty' : ''}`}
-              aria-label={dashboardRu.attention}
-            >
+          {showAttention && alerts.length > 0 && (
+            <section className="sheet home-attention tile-attention" aria-label={dashboardRu.attention}>
               <header className="home-section-head">
                 <h2>{dashboardRu.attention}</h2>
-                {alerts.length > 0 && <span className="home-count">{alerts.length}</span>}
+                <span className="home-count">{alerts.length}</span>
               </header>
-              {alerts.length === 0 ? (
-                <p className="home-alert-empty">
-                  <HomeIcon name="check" />
-                  <span>{dashboardRu.noAlerts}</span>
-                </p>
-              ) : (
-                <>
-                  <div className="notice-list">
-                    {alerts.slice(0, more ? undefined : 4).map((n) => (
-                      <div className={'notice notice-' + n.kind} key={n.id} data-alert={n.kind}>
-                        {n.kind !== 'pending' && <HomeIcon name="alert" className="notice-icon" />}
-                        <button type="button" className="plain notice-text" onClick={n.action}>
-                          {n.text}
-                        </button>
-                        <button
-                          type="button"
-                          className="plain notice-later"
-                          title={dashboardRu.later}
-                          aria-label={dashboardRu.later}
-                          onClick={() =>
-                            patch({
-                              later: {
-                                ...Object.fromEntries(Object.entries(s.later).filter(([, d]) => d === today())),
-                                [n.id]: today(),
-                              },
-                            })
-                          }
-                        >
-                          <HomeIcon name="clock" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  {!more && alerts.length > 4 && (
-                    <button type="button" className="plain home-more-alerts" onClick={() => expand(true)}>
-                      {dashboardRu.homeMore}
+              <div className="notice-list">
+                {alerts.slice(0, more ? undefined : 4).map((n) => (
+                  <div className={'notice notice-' + n.kind} key={n.id} data-alert={n.kind}>
+                    {n.kind !== 'pending' && <HomeIcon name="alert" className="notice-icon" />}
+                    <button type="button" className="plain notice-text" onClick={n.action}>
+                      {n.text}
                     </button>
-                  )}
-                </>
+                    <button
+                      type="button"
+                      className="plain notice-later"
+                      title={dashboardRu.later}
+                      aria-label={dashboardRu.later}
+                      onClick={() =>
+                        patch({
+                          later: {
+                            ...Object.fromEntries(Object.entries(s.later).filter(([, d]) => d === today())),
+                            [n.id]: today(),
+                          },
+                        })
+                      }
+                    >
+                      <HomeIcon name="clock" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {!more && alerts.length > 4 && (
+                <button type="button" className="plain home-more-alerts" onClick={() => expand(true)}>
+                  {dashboardRu.homeMore}
+                </button>
               )}
             </section>
           )}
 
-          <div className={`home-main-grid${showFlow ? '' : ' is-flow-hidden'}`}>
-            {showFlow && (
+          <div className={`home-main-grid${showChart ? '' : ' is-flow-hidden'}`}>
+            {showNext && (
+              <div className="sheet tile-next">
+                <div className="home-next-head">
+                  <h2>{dashboardRu.eventsTitle}</h2>
+                  <button type="button" className="plain home-inline-link" onClick={() => go({ date })}>
+                    {dashboardRu.wholeForecast}
+                    <HomeIcon name="arrowRight" />
+                  </button>
+                </div>
+                {upcoming.length === 0 ? (
+                  <p className="home-muted">{dashboardRu.noUpcoming}</p>
+                ) : (
+                  <div className="home-next-rows">
+                    {upcoming.map((entry) => (
+                      <button
+                        type="button"
+                        key={entry.id}
+                        className="plain account-row"
+                        onClick={() => go({ date: entry.date, entry })}
+                      >
+                        <span>
+                          {title(entry).title}
+                          <small>{formatDay(entry.date)}</small>
+                        </span>
+                        <b className={BigInt(entry.delta) > 0n ? 'inflow' : ''}>
+                          {BigInt(entry.delta) > 0n ? '+' : ''}
+                          {rubles(entry.delta)}
+                        </b>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {showChart && (
               <section
                 className="sheet home-flow"
                 aria-label={dashboardRu.flowTitle + ' ' + horizonText(through('chart'))}
@@ -695,75 +725,37 @@ export function Dashboard({
                 <header className="home-section-head">
                   <div>
                     <h2>
-                      {dashboardRu.flowTitle} {horizonText(showChart ? through('chart') : through('next'))}
+                      {dashboardRu.flowTitle} {horizonText(through('chart'))}
                     </h2>
-                    <p className="home-panel-sub">
-                      {showChart ? dashboardRu.closingChart : dashboardRu.eventsTitle}
-                    </p>
+                    <p className="home-panel-sub">{dashboardRu.closingChart}</p>
                   </div>
                 </header>
-                {showChart && (
-                  <div className="tile tile-chart">
-                    <ClosingChart
-                      days={days}
-                      date={date}
-                      length={horizon('chart')}
-                      onLengthChange={(months) => patch({ period: { ...s.period, chart: months } })}
-                      select={(date) => go({ date })}
-                      bare
-                    />
-                    <div className={`home-flow-fact${gap ? ' is-danger' : ''}`}>
-                      <HomeIcon name={gap ? 'alert' : 'check'} />
-                      <span>
-                        {gap ? (
-                          <>
-                            <strong>{horizonText(gap.date)}</strong> · {ru.intradayLow} {rubles(gap.freeLow)} ·{' '}
-                            {ru.evening} {rubles(gap.close)}
-                          </>
-                        ) : (
-                          <>
-                            {dashboardRu.minBalance} до {horizonText(through('chart'))} —{' '}
-                            {minClosingLow === undefined ? '—' : rubles(String(minClosingLow))}
-                          </>
-                        )}
-                      </span>
-                    </div>
+                <div className="tile tile-chart">
+                  <ClosingChart
+                    days={days}
+                    date={date}
+                    length={horizon('chart')}
+                    onLengthChange={(months) => patch({ period: { ...s.period, chart: months } })}
+                    select={(date) => go({ date })}
+                    bare
+                  />
+                  <div className={`home-flow-fact${gap ? ' is-danger' : ''}`}>
+                    <HomeIcon name={gap ? 'alert' : 'check'} />
+                    <span>
+                      {gap ? (
+                        <>
+                          <strong>{horizonText(gap.date)}</strong> · {ru.intradayLow} {rubles(gap.freeLow)} ·{' '}
+                          {ru.evening} {rubles(gap.close)}
+                        </>
+                      ) : (
+                        <>
+                          {dashboardRu.minBalance} до {horizonText(through('chart'))} —{' '}
+                          {minClosingLow === undefined ? '—' : rubles(String(minClosingLow))}
+                        </>
+                      )}
+                    </span>
                   </div>
-                )}
-                {showNext && (
-                  <div className="tile tile-next">
-                    <div className="home-next-head">
-                      <h3>{dashboardRu.eventsTitle}</h3>
-                      <button type="button" className="plain home-inline-link" onClick={() => go({ date })}>
-                        {dashboardRu.wholeForecast}
-                        <HomeIcon name="arrowRight" />
-                      </button>
-                    </div>
-                    {upcoming.length === 0 ? (
-                      <p className="home-muted">{dashboardRu.noUpcoming}</p>
-                    ) : (
-                      <div className="home-next-rows">
-                        {upcoming.map((entry) => (
-                          <button
-                            type="button"
-                            key={entry.id}
-                            className="plain account-row"
-                            onClick={() => go({ date: entry.date, entry })}
-                          >
-                            <span>
-                              {title(entry).title}
-                              <small>{formatDay(entry.date)}</small>
-                            </span>
-                            <b className={BigInt(entry.delta) > 0n ? 'inflow' : ''}>
-                              {BigInt(entry.delta) > 0n ? '+' : ''}
-                              {rubles(entry.delta)}
-                            </b>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                </div>
               </section>
             )}
             <aside className="home-side">

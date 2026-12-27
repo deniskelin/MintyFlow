@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.18.1](https://github.com/deniskelin/MintyFlow/compare/v2.18.0...v2.18.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **docs:** уточнить диагностику визуальных флейков и термины оформления ([#441](https://github.com/deniskelin/MintyFlow/issues/441)) ([94573b4](https://github.com/deniskelin/MintyFlow/commit/94573b445d417330a7f77c4b8a0b67baadaea1e4))
+
 ## [2.18.0](https://github.com/deniskelin/MintyFlow/compare/v2.17.0...v2.18.0) (2026-12-27)
 
 

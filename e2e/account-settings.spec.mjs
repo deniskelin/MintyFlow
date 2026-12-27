@@ -55,6 +55,26 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
   expect(saved.rule.savings).toBe(true);
 });
 
+test('browser back keeps an unsaved account draft until leaving is confirmed', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await accounts(page);
+  await openSettings(page, 'Зарплатный');
+  await selectPanel(page, 'rules');
+  const content = accountContent(page);
+  const savings = content.locator('[name=savings]');
+  await savings.selectOption('true');
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toContainText('Есть несохранённые изменения');
+  await button(page, 'Остаться').click();
+  await expectAccountPage(page, 'Зарплатный', 'Настройки');
+  await expect(savings).toHaveValue('true');
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toContainText('Есть несохранённые изменения');
+  await button(page, 'Продолжить').click();
+  await expect(page.locator('.account-page')).toHaveCount(0);
+  await expect(page.locator('#portfolio-accounts')).toBeVisible();
+});
+
 test('positive amount for debt matches a negative balance and switching sign requires confirmation', async ({
   page,
   portfolio,

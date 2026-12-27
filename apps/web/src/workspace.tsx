@@ -181,6 +181,26 @@ function Details({
         new Date(bill.due + 'T12:00:00Z'),
       )
     : '';
+  const overdueLoan = item.rows.find(
+    (row) => row.transfer === 'LOAN_PAYMENT' && !row.actual && row.date < today() && BigInt(row.outstanding) > 0n,
+  );
+  const notice =
+    bill && billOverdue
+      ? {
+          overdue: true,
+          text: `${accountsRu.accountList.overdueDue} ${billDay} · ${rubles(String(bill.outstanding))}`,
+        }
+      : overdueLoan
+        ? {
+            overdue: true,
+            text: `${accountsRu.loanOverdueSummary} · ${rubles(overdueLoan.outstanding)}`,
+          }
+        : bill
+          ? {
+              overdue: false,
+              text: `${accountsRu.accountList.due} ${billDay} · ${rubles(String(bill.outstanding))}`,
+            }
+          : undefined;
   const [tab, setTab] = useState<'accounts' | 'credits' | 'budget'>('accounts');
   const tabs = ['accounts', 'credits', 'budget'] as const;
   const labels = {
@@ -372,16 +392,13 @@ function Details({
         aria-labelledby="tab-accounts"
         hidden={tab !== 'accounts'}
       >
-        {bill && hasCards && (
+        {notice && hasCreditSection && (
           <button
-            className={'plain portfolio-notice' + (billOverdue ? ' overdue' : '')}
+            className={'plain portfolio-notice' + (notice.overdue ? ' overdue' : '')}
             onClick={() => reveal('credits')}
           >
             <CalendarClock size={18} aria-hidden="true" />
-            <span>
-              {billOverdue ? accountsRu.accountList.overdueDue : accountsRu.accountList.due} {billDay} ·{' '}
-              {rubles(String(bill.outstanding))}
-            </span>
+            <span>{notice.text}</span>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         )}
@@ -767,7 +784,10 @@ function WorkspaceContent({
   const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
   const account = selected?.accounts.find((a) => a.id === route?.id);
   useEffect(() => {
-    if (route && !account) setRoute(undefined);
+    if (route && !account) {
+      setRoute(undefined);
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
   }, [route, account]);
   const overview =
     current === 'analytics' || current === 'overview' || (!current && (data?.portfolios.length ?? 0) > 1);

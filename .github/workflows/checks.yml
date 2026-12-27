@@ -138,6 +138,7 @@ jobs:
         run: |
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile --ignore-scripts
+          pnpm audit --audit-level high
           pnpm exec playwright install --with-deps chromium
       - name: Проверить измерения UX в Chromium
         if: matrix.shard == 1

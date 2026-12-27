@@ -1298,3 +1298,37 @@ aside button[aria-pressed='true'] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+.skip-link {
+  position: fixed;
+  inset: 0.5rem auto auto 0.5rem;
+  z-index: 9999;
+  padding: 1rem;
+  background: Canvas;
+  color: CanvasText;
+}
+.skip-link:not(:focus) {
+  opacity: 0;
+  transform: translateY(-150%);
+}
+@media (prefers-contrast: more) {
+  :root :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+  :root :is(button, input, select, textarea, .sheet) {
+    border: 2px solid currentColor;
+  }
+}
+@media (forced-colors: active) {
+  :root :is(button, input, select, textarea) {
+    border: 1px solid ButtonText;
+  }
+  :root :is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']) {
+    outline: 2px solid Highlight;
+  }
+  :root :focus-visible {
+    outline: 3px dashed Highlight;
+    outline-offset: 2px;
+  }
+}

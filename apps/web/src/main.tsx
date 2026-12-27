@@ -1,3 +1,4 @@
+import { onCLS, onINP, onLCP, type Metric } from 'web-vitals';
 import { startTheme } from './theme';
 import { isTelegramWebApp } from './system-info';
 import { createRoot } from 'react-dom/client';
@@ -52,6 +53,14 @@ function App() {
     </main>
   );
 }
+
+function recordVital({ name, value }: Metric) {
+  performance.clearMarks(name);
+  performance.mark(name, { detail: value });
+}
+onCLS(recordVital, { reportAllChanges: true });
+onINP(recordVital, { reportAllChanges: true });
+onLCP(recordVital, { reportAllChanges: true });
 
 startTheme();
 captureTelegramWebApp();

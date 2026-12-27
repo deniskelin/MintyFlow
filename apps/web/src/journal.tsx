@@ -4,7 +4,7 @@ import { actions, Icon, type NavigationPage, type QuickAction } from './navigati
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
 import { Dialog, rubles, kopecks, selectionLabel } from './finance';
@@ -21,7 +21,11 @@ import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
 import { Exchange } from './exchange';
-import { Forecast } from './forecast';
+import './snapshots.css';
+import './month-close.css';
+import './scenarios.css';
+import './forecast.css';
+import './calendar.css';
 import { Warning, warningKind } from './spending';
 import { purchaseErrorMessage, type PurchaseDraft } from './purchase-check';
 import { GapRepairAction } from './gap-repair';
@@ -44,6 +48,7 @@ import { singleMonth, type PeriodRange } from './period';
 import { payerName } from './payers';
 import type { Entry as ContractEntry } from './contracts';
 import { formValues } from './api';
+const Forecast = lazy(async () => ({ default: (await import('./forecast')).Forecast }));
 
 type Kind = keyof typeof ru.opTypes;
 export type Entry = ContractEntry;
@@ -920,7 +925,12 @@ export function Journal({
         bin={bin}
         onLogout={onLogout}
       />
-      <section className="ledger workspace-main" data-tour={forecast ? 'calendar' : undefined}>
+      <section
+        id="workspace-content"
+        tabIndex={-1}
+        className="ledger workspace-main"
+        data-tour={forecast ? 'calendar' : undefined}
+      >
         {!forecast && hint}
         <div className="line">
           <div>
@@ -931,23 +941,25 @@ export function Journal({
           {newButton}
         </div>
         {forecast ? (
-          <Forecast
-            key={single?.id ?? 'all'}
-            viewerId={viewerId}
-            jump={jump?.date}
-            scope={scope}
-            add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
-            single={single}
-            rows={single?.rows ?? data.rows}
-            date={date}
-            period={period}
-            applyPeriod={applyPeriod}
-            resetPeriod={resetPeriod}
-            reload={reload}
-            addPurchase={addPurchase}
-            open={open}
-            title={(row) => details(row, map.get(row.portfolioId)!).title}
-          />
+          <Suspense fallback={<p role="status">{ru.wait}</p>}>
+            <Forecast
+              key={single?.id ?? 'all'}
+              viewerId={viewerId}
+              jump={jump?.date}
+              scope={scope}
+              add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
+              single={single}
+              rows={single?.rows ?? data.rows}
+              date={date}
+              period={period}
+              applyPeriod={applyPeriod}
+              resetPeriod={resetPeriod}
+              reload={reload}
+              addPurchase={addPurchase}
+              open={open}
+              title={(row) => details(row, map.get(row.portfolioId)!).title}
+            />
+          </Suspense>
         ) : (
           <>
             <div className="ledger-filters">

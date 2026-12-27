@@ -1,15 +1,16 @@
 import { ItemIcon } from './icon-picker';
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
 import { Dialog, rubles, selectionLabel } from './finance';
 import { portfolioClient } from './portfolio-client';
-import { Analytics } from './analytics';
+import './analytics.css';
 import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 import { DatePicker } from './date-picker';
 import type { PeriodRange } from './period';
+const Analytics = lazy(async () => ({ default: (await import('./analytics')).Analytics }));
 
 export function Overview({
   hint,
@@ -93,15 +94,17 @@ export function Overview({
         </div>
       </section>
       {analytics ? (
-        <Analytics
-          data={data}
-          date={date}
-          key={data.selection.join()}
-          go={go}
-          workingPeriod={workingPeriod}
-          applyWorkingPeriod={applyWorkingPeriod}
-          resetWorkingPeriod={resetWorkingPeriod}
-        />
+        <Suspense fallback={<p role="status">{ru.wait}</p>}>
+          <Analytics
+            data={data}
+            date={date}
+            key={data.selection.join()}
+            go={go}
+            workingPeriod={workingPeriod}
+            applyWorkingPeriod={applyWorkingPeriod}
+            resetWorkingPeriod={resetWorkingPeriod}
+          />
+        </Suspense>
       ) : (
         <>
           <Dashboard key={data.selection.join() + date} {...{ home, go, select, data, date, reload }} />

@@ -1,3 +1,4 @@
+export * from './working-period.js';
 import {
   add,
   kopeks,

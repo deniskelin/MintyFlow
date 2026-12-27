@@ -5,6 +5,8 @@ import {
   portfolioScope,
   purchaseCheckView,
   spendingRoomView,
+  validateAnalytics,
+  validateForecast,
 } from '@mintyflow/core';
 import {
   matchRouteAddress,
@@ -301,11 +303,9 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       return { ...plan, history: [], rows: plan.rows.map((r) => ({ ...r, locked: locked.has(r.group) })) };
     }
     case 'forecast': {
-      const start = validDate(request.input.start);
-      const today = validDate(request.input.today);
-      const months = request.input.months ?? 12;
-      if (!start.endsWith('-01') || start > '9996-12-01' || !Number.isInteger(months) || months < 1 || months > 36)
-        throw new Error(ru.badData);
+      const period = validateForecast({ ...request.input, months: request.input.months ?? 12 });
+      if (!period.ok) throw new Error(ru.badData);
+      const { start, months, today } = period.value;
       const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
       const metric = request.input.metric ?? '';
       const accounts = scope.flatMap((item) =>
@@ -327,12 +327,9 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       );
     }
     case 'analytics': {
-      const from = validDate(request.input.from);
-      const to = validDate(request.input.to);
-      const today = validDate(request.input.today);
-      const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
-      if (to < from || monthIndex(to) - monthIndex(from) + 1 > 36 || to > '9998-12-31' || today > '9996-12-31')
-        throw new Error(ru.badData);
+      const period = validateAnalytics(request.input);
+      if (!period.ok) throw new Error(ru.badData);
+      const { from, to, today } = period.value;
       const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
       return analyticsReport(scope, from, to, today);
     }

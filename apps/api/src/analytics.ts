@@ -1,15 +1,14 @@
 import { BadRequestException, Controller, Get, Headers, NotFoundException, Query, UseGuards } from '@nestjs/common';
-import { analyticsReport } from '@mintyflow/core';
+import { analyticsReport, validateAnalytics } from '@mintyflow/core';
 import type { AnalyticsReport } from '@mintyflow/contracts';
 import { coreEnvelopes } from './envelopes.js';
 import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
-import { dateOnly, typeQuery, operationQuery } from './accounts.js';
+import { typeQuery, operationQuery } from './accounts.js';
 import { reference } from './operations.js';
 import { accessible } from './portfolio-access.js';
 import { ReadsPlan } from './plan-read.js';
 
-const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
 export class AnalyticsController {
@@ -27,12 +26,9 @@ export class AnalyticsController {
     @Query('portfolio') portfolio?: string,
   ) {
     const { user } = await this.access.require(cookie);
-    const fromDate = dateOnly(from),
-      toDate = dateOnly(to),
-      todayDate = dateOnly(today);
-    const months = monthIndex(toDate) - monthIndex(fromDate) + 1;
-    if (toDate < fromDate || months > 36 || toDate > '9998-12-31' || todayDate > '9996-12-31')
-      throw new BadRequestException();
+    const period = validateAnalytics({ from, to, today });
+    if (!period.ok) throw new BadRequestException();
+    const { from: fromDate, to: toDate, today: todayDate } = period.value;
     const id = reference({ portfolio }, 'portfolio');
     const scope = await this.db.$transaction(
       (tx) =>

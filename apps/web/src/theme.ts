@@ -55,17 +55,32 @@ function apply() {
     ?.setAttribute('content', colors?.background ?? (scheme === 'dark' ? '#0e1b1b' : '#075947'));
 }
 
-const previewKey = 'minty-appearance';
-export function startTheme() {
-  // При перезагрузке вкладки до ответа сессии доступны только цвета, без данных аккаунта.
+const appearanceKey = 'minty-appearance';
+export type StoredAppearance = {
+  mode: NonNullable<Preferences['theme']>;
+  palette: PaletteId;
+};
+
+export function parseAppearance(value: string | null): StoredAppearance | undefined {
+  const [mode, palette] = (value ?? '').split('/');
+  if (mode !== 'dark' && mode !== 'light' && mode !== 'system') return undefined;
+  return { mode, palette: paletteIdSchema.catch('standard').parse(palette) };
+}
+
+function readAppearance(storage: Pick<Storage, 'getItem'>): StoredAppearance | undefined {
   try {
-    const [mode, palette] = (sessionStorage.getItem(previewKey) ?? '').split('/');
-    if (mode === 'dark' || mode === 'light' || mode === 'system') {
-      document.documentElement.dataset.mode = mode;
-      document.documentElement.dataset.palette = paletteIdSchema.catch('standard').parse(palette);
-    }
+    return parseAppearance(storage.getItem(appearanceKey));
   } catch {
-    /* Storage disabled. */
+    return undefined;
+  }
+}
+
+export function startTheme() {
+  // До ответа сессии доступны только цвета последней темы, без данных аккаунта.
+  const saved = readAppearance(localStorage) ?? readAppearance(sessionStorage);
+  if (saved) {
+    document.documentElement.dataset.mode = saved.mode;
+    document.documentElement.dataset.palette = saved.palette;
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
   apply();
@@ -82,20 +97,22 @@ export function useAppearance(
     root.palette = palette;
     root.density = density;
     try {
-      sessionStorage.setItem(previewKey, root.mode + '/' + palette);
+      localStorage.setItem(appearanceKey, root.mode + '/' + palette);
+      sessionStorage.removeItem(appearanceKey);
     } catch {
       /* Storage disabled. */
     }
     apply();
     return () => {
-      try {
-        sessionStorage.removeItem(previewKey);
-      } catch {
-        /* Storage disabled. */
-      }
-      delete root.mode;
-      delete root.palette;
       delete root.density;
+      const saved = readAppearance(localStorage);
+      if (saved) {
+        root.mode = saved.mode;
+        root.palette = saved.palette;
+      } else {
+        delete root.mode;
+        delete root.palette;
+      }
       apply();
     };
   }, [mode, palette, density]);

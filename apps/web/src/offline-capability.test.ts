@@ -34,6 +34,18 @@ const offlineCommands = {
 const entries = Object.entries(offlineCapabilities) as [OfflineCapabilityId, OfflineCapability][];
 
 describe('каталог офлайн-возможностей', () => {
+  test('строит запросы перевода с видом команды из каталога', () => {
+    const input = { amount: '5000' };
+    expect(offlineCapabilities.createTransfer.route(input)).toEqual({
+      offline: 'command',
+      request: { kind: 'transfer.create', input },
+    });
+    expect(offlineCapabilities.confirmTransfer.route('group', input)).toEqual({
+      offline: 'command',
+      request: { kind: 'transfer.confirm', groupId: 'group', input },
+    });
+  });
+
   test('объявляет каждое чтение и команду клиента портфеля', () => {
     const client = createPortfolioClient(() => Promise.reject(new Error('Транспорт не нужен')));
     expect(Object.keys(offlineCapabilities).sort()).toEqual(Object.keys(client).sort());

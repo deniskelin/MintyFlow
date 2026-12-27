@@ -2,4 +2,4 @@ services:
   migrate:
     build:
       cache_to:
-        - type=local,dest=/tmp/mintyflow-layers,mode=max
+        - type=local,dest=.local/mintyflow-layers,mode=max

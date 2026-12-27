@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: write
       pull-requests: write
       issues: write
@@ -37,6 +38,22 @@ jobs:
           target-branch: main
           config-file: .github/release-please-config.json
           manifest-file: .github/.release-please-manifest.json
+      - name: Запустить проверки релизного PR
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=release-please--branches--main
+          head=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json headRefOid --jq '.[0].headRefOid // empty')
+          if [[ -z "$head" ]]; then
+            echo 'Открытого релизного PR нет — проверки не требуются.'
+            exit 0
+          fi
+          # PR создан GITHUB_TOKEN, поэтому pull_request-запуски требуют ручного подтверждения.
+          # workflow_dispatch разрешён для GITHUB_TOKEN и создаёт обязательный check на head релизного PR.
+          gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
       - id: draft
         if: steps.release.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch'
         env:

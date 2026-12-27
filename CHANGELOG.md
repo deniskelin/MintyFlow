@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.1](https://github.com/deniskelin/MintyFlow/compare/v2.20.0...v2.20.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **web:** доработать портфель после ретро ([#450](https://github.com/deniskelin/MintyFlow/issues/450)) ([1fe4cf8](https://github.com/deniskelin/MintyFlow/commit/1fe4cf8caab64cc8f98a32818f207ff2161424b2))
+
 ## [2.20.0](https://github.com/deniskelin/MintyFlow/compare/v2.19.0...v2.20.0) (2026-12-27)
 
 

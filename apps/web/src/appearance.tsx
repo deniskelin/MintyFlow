@@ -1,3 +1,4 @@
+import { accountsRu } from './accounts-ru';
 import { paletteIdSchema, type Preferences } from '@mintyflow/contracts';
 import { useHomeContext } from './home-context';
 import { dashboardRu as text } from './dashboard-ru';
@@ -51,7 +52,15 @@ export function Appearance() {
             );
           })}
         </div>
-      </fieldset>
+      </fieldset>{' '}
+      <label>
+        <input
+          type="checkbox"
+          checked={!!preferences.compactAccounts}
+          onChange={(event) => patchPreferences({ compactAccounts: event.target.checked })}
+        />
+        {accountsRu.accountList.compact}
+      </label>
     </>
   );
 }

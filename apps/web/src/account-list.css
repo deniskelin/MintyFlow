@@ -1,0 +1,278 @@
+.account-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--tile-gap);
+  margin-top: 12px;
+}
+.account-browser.compact-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.account-browser > *,
+.account-line > * {
+  min-width: 0;
+}
+.account-browser input[type='search'] {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.account-cluster > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.account-cluster[open] > summary svg {
+  transform: rotate(90deg);
+}
+.account-line {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.account-line .account-config {
+  flex: none;
+  padding: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  color: var(--text-muted);
+}
+.account-line .account-row {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
+  gap: 10px;
+  padding: 12px 8px;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  text-align: left;
+  justify-content: stretch;
+}
+.account-line .account-row .portfolio-icon {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  background: var(--surface-2);
+  border-radius: 11px;
+}
+.account-line .account-row strong,
+.account-posting strong {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: right;
+}
+.account-line .account-row small,
+.account-posting small {
+  display: block;
+  color: var(--text-muted);
+}
+.compact-list .account-line .account-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  padding: 5px 6px;
+}
+.account-inspector {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.account-browser > aside {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  align-self: start;
+  background: var(--surface);
+}
+.account-inspector h3 {
+  margin: 0;
+  min-width: 0;
+}
+.account-inspector h4 {
+  margin: 16px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.account-sum {
+  display: block;
+  font-size: var(--amount);
+  margin: 12px 0;
+}
+.account-tools,
+.account-posting {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.account-posting {
+  padding: 8px 0;
+}
+.account-posting span {
+  min-width: 0;
+}
+.account-tools {
+  flex-wrap: wrap;
+}
+.account-tools button {
+  margin: 0;
+  flex: auto;
+  min-height: 44px;
+}
+.detail .portfolio-toc {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.detail .portfolio-toc-label {
+  display: none;
+}
+.detail .portfolio-toc ul {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px;
+  width: 100%;
+}
+.detail .portfolio-toc li {
+  flex: none;
+}
+.detail .portfolio-toc a {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 8px;
+}
+.detail .portfolio-toc a:hover,
+.detail .portfolio-toc li:first-child a {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.detail .summary {
+  padding: 16px;
+}
+.detail .summary .line {
+  margin-bottom: 8px;
+}
+.detail .summary > .line:last-child {
+  margin-bottom: 0;
+}
+:root[data-theme='dark']:is([data-palette='standard'], :not([data-palette])) .detail .summary {
+  background: linear-gradient(120deg, var(--balance-control), color-mix(in srgb, var(--action) 36%, black));
+}
+@media (min-width: 1100px) {
+  .account-browser:not(.compact-list) .account-row[aria-pressed='true'] {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+}
+@media (max-width: 1099px) {
+  .account-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .account-browser > aside {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .detail .accounts {
+    padding: 12px;
+  }
+  .account-line .account-row {
+    gap: 6px;
+    padding: 9px 2px;
+  }
+  .account-line .account-row .portfolio-icon {
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+  }
+  .account-line .account-row strong {
+    max-width: 36vw;
+  }
+  .detail .summary {
+    padding: 12px;
+  }
+  .detail .portfolio-section-actions {
+    gap: 4px;
+  }
+  .detail .portfolio-section-actions button {
+    padding: 6px 8px;
+  }
+}
+.detail .metrics button.metric-link {
+  display: block;
+  text-align: left;
+  background: transparent;
+  color: var(--on-balance);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  border: none;
+  min-height: 44px;
+}
+.detail .metrics button.metric-link:hover {
+  text-decoration: underline;
+}
+.detail button.account-due {
+  margin: 0;
+  color: var(--warning);
+  background: var(--warning-soft);
+  min-height: 44px;
+}
+.detail .portfolio-short svg {
+  display: none;
+}
+@media (max-width: 720px) {
+  .detail {
+    gap: 10px;
+  }
+  .detail .portfolio-short span,
+  .detail .accounts .portfolio-section-toggle span {
+    display: none;
+  }
+  .detail .portfolio-short svg {
+    display: inline-block;
+  }
+  .detail .portfolio-short,
+  .detail .accounts .portfolio-section-controls button {
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 6px;
+  }
+  .detail .accounts .portfolio-section-controls {
+    gap: 2px;
+  }
+  .detail .accounts .portfolio-section-title {
+    gap: 4px;
+  }
+  .detail .summary > .line:last-child {
+    margin-top: 4px;
+  }
+  .detail .summary .metrics {
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .detail .summary .line {
+    gap: 5px;
+  }
+  .detail .summary .line button {
+    margin: 0;
+    padding: 6px;
+  }
+  .detail .summary .as-of .period-trigger {
+    padding: 6px;
+  }
+  .detail .portfolio-toc ul {
+    padding: 1px 4px;
+  }
+  .detail .portfolio-toc a {
+    min-height: 44px;
+  }
+}

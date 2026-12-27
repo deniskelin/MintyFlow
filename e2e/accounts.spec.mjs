@@ -103,7 +103,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await fillDate(page, 'opening', '2026-01-01');
   await button(page, 'Сохранить').click();
   const account = page.locator('button.account-row').filter({ hasText: 'Сверка' });
-  await account.click();
+  await account.locator('..').locator('.account-config').click();
   await page.getByRole('button', { name: /Исправить остаток на дату/ }).click();
   await fill(page, 'actualBalance', '100000');
   await fill(page, 'comment', 'Выписка');
@@ -135,16 +135,17 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(1);
   await goToSection(page, 'Счета');
-  await account.click();
+  await account.locator('..').locator('.account-config').click();
   await page.getByRole('button', { name: /Исправить остаток на дату/ }).click();
   await fill(page, 'actualBalance', '0');
   await button(page, 'Внести корректировку').click();
   await expect(account.locator('strong')).toHaveText('0 ₽');
-  await account.click();
+  await account.locator('..').locator('.account-config').click();
   await page.getByRole('button', { name: /Архивировать счёт/ }).click();
   await button(page, 'Подтвердить').click();
+  await page.locator('.account-cluster summary').filter({ hasText: 'Архив' }).click();
   await expect(account).toContainText('В архиве');
-  await account.click();
+  await account.locator('..').locator('.account-config').click();
   await button(page, 'Подтвердить').click();
   await expect(account).not.toContainText('В архиве');
 });
@@ -306,7 +307,7 @@ test('credit warnings stay visible when the card section is collapsed', async ({
   await expect(cards.locator('.card-warnings')).toContainText('Минимум выполнен, льгота не сохранена');
 });
 
-test('portfolio actions stay visible at the top and archive blocks edits', async ({ page, user }) => {
+test('portfolio actions stay available outside sections and archive blocks edits', async ({ page, user }) => {
   await createPortfolio(user.api, { name: 'Архивный' });
   await page.goto('/');
   await page.locator('.choices').getByText('Архивный', { exact: true }).click();
@@ -480,7 +481,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await page.reload();
   await goToSection(page, 'Счета');
   await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#0284c7');
-  await row.click();
+  await row.locator('..').locator('.account-config').click();
   await button(page, 'Значок счёта').click();
   await button(page, 'Звезда').click();
   await button(page, 'Сохранить').click();
@@ -490,4 +491,37 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await button(page, 'Убрать значок').click();
   await button(page, 'Сохранить').click();
   await expect(button(page, 'Экскурсии').locator('.portfolio-icon')).toHaveCount(0);
+});
+
+test('account inspector, search, prefilled operation and personal compact list', async ({ page, portfolio }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  const account = portfolio.account('Зарплатный');
+  const list = page.locator('.account-browser');
+  const search = list.getByRole('searchbox');
+  await search.fill('зарплат');
+  await expect(list.locator('.account-row')).toHaveCount(1);
+  await list.locator('.account-row').click();
+  await expect(list.locator('aside h3')).toContainText(account.name);
+  await button(list, 'Операция').click();
+  await expect(page.locator('dialog[open] select[name=accountId]')).toHaveValue(account.id);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await button(page, 'Настройки списка счетов').click();
+  await page.getByLabel('Компактный список счетов').check();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveClass(/compact-list/);
+  await page.reload();
+  await goToSection(page, 'Счета');
+  await expect(list).toHaveClass(/compact-list/);
+  await list.locator('.account-row').filter({ hasText: account.name }).click();
+  await expect(page.getByRole('dialog')).toContainText(account.name);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, 'Настройки списка счетов').click();
+  await page.getByLabel('Компактный список счетов').uncheck();
+  await page.keyboard.press('Escape');
+  await list.locator('.account-row').filter({ hasText: account.name }).click();
+  await expect(page.getByRole('dialog')).toContainText(account.name);
 });

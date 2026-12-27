@@ -74,7 +74,8 @@ export function details(row: Entry, portfolio: Portfolio) {
 function canWrite(p: Portfolio) {
   return !p.archived && p.role !== 'VIEWER';
 }
-type Draft = {
+export type Draft = {
+  accountId?: string;
   action?: QuickAction | undefined;
   date?: string;
   portfolioId: string;
@@ -83,7 +84,7 @@ type Draft = {
   purchase?: PurchaseDraft;
 };
 
-function OperationForm({
+export function OperationForm({
   copy,
   draft,
   portfolios,
@@ -189,6 +190,7 @@ function OperationForm({
         copy={copy}
         portfolios={all}
         initial={portfolioId}
+        initialFrom={draft.accountId}
         row={row}
         date={date}
         close={close}
@@ -487,7 +489,11 @@ function OperationForm({
             <div key={item.id}>
               <label>
                 {ru.opAccount}
-                <select name="accountId" required={markDone} defaultValue={row?.accountId ?? seed?.accountId ?? ''}>
+                <select
+                  name="accountId"
+                  required={markDone}
+                  defaultValue={row?.accountId ?? seed?.accountId ?? draft.accountId ?? ''}
+                >
                   <option value="">{markDone ? operationsRu.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
                     <option value={a.id} key={a.id}>

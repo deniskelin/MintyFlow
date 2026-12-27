@@ -1,4 +1,7 @@
-import { IconPicker, ItemIcon, useAppearance } from './icon-picker';
+import { AccountList } from './account-list';
+import { useHomeContext } from './home-context';
+import { Layers, Plus, Settings2 } from 'lucide-react';
+import { IconPicker, useAppearance } from './icon-picker';
 import { AccountSettings } from './account-settings';
 import {
   portfolioSections,
@@ -35,17 +38,36 @@ const flags = Object.keys(ru.flags) as Flag[];
 const label = (type: AccountType) => (type.name ? type.icon + ' ' + type.name : accountsRu.bases[type.base]);
 export { SectionHeader, portfolioSections };
 export type { Account, AccountType, PortfolioSectionKey };
-export function Metrics({ totals }: { totals: Totals }) {
+export function Metrics({ item, date }: { item: Portfolio; date: string }) {
+  const { totals } = item;
+  const [metric, show] = useState<Flag>();
+  const included = metric
+    ? item.accounts.filter((a) => a.flags[metric] && a.opening <= date && (!a.archivedOn || date < a.archivedOn))
+    : [];
+
   return (
     <>
       <div className="metrics">
         {flags.map((key) => (
           <div key={key}>
-            {ru.flags[key]}
-            <strong>{rubles(totals[key])}</strong>
+            <button className="plain metric-link" onClick={() => show(key)}>
+              {ru.flags[key]}
+              <strong>{rubles(totals[key])}</strong>
+            </button>
           </div>
         ))}
       </div>
+      {metric && (
+        <Dialog title={ru.flags[metric]} close={() => show(undefined)}>
+          <p>{accountsRu.accountList.included}</p>
+          <ul>
+            {included.map((a) => (
+              <li key={a.id}>{a.name}</li>
+            ))}
+          </ul>
+          <strong>{rubles(totals[metric])}</strong>
+        </Dialog>
+      )}
       {totals.borrowed !== '0' && (
         <div>
           {accountsRu.borrowed} · {rubles(totals.borrowed)} · {accountsRu.available} ·{' '}
@@ -72,7 +94,7 @@ export function EditorForm({
   editor,
   close,
   initial,
-}: Props & { initial?: Section; editor: Editor; close: () => void }) {
+}: Props & { initial?: Section | 'balance'; editor: Editor; close: () => void }) {
   const account = editor.kind === 'account' ? editor.existing : undefined;
   const type = editor.kind === 'type' ? editor.existing : undefined;
   const appearance = useAppearance();
@@ -248,7 +270,7 @@ export function EditorForm({
   );
 }
 export function Accounts(props: Props) {
-  const { item, date, open = true, onToggle } = props;
+  const { item, open = true, onToggle } = props;
   const section = portfolioSections.accounts;
   const [editor, edit] = useState<Editor>();
   useDestination('newAccount', () => {
@@ -257,6 +279,9 @@ export function Accounts(props: Props) {
   useDestination('newLoan', () => {
     if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account', loan: true });
   });
+  const { preferences, patchPreferences } = useHomeContext();
+  const [view, setView] = useState(false);
+  const [balance, setBalance] = useState(false);
   const [types, showTypes] = useState(false);
   const editable = item.role !== 'VIEWER' && !item.archived;
   return (
@@ -267,16 +292,42 @@ export function Accounts(props: Props) {
         open={open}
         onToggle={onToggle}
         actions={
-          editable && (
-            <>
-              <button className="plain" aria-expanded={types} onClick={() => showTypes(!types)}>
-                {accountsRu.manageTypes}
-              </button>
-              <button className="secondary" onClick={() => edit({ kind: 'account' })}>
-                {ru.addAccount}
-              </button>
-            </>
-          )
+          <>
+            <button
+              className="plain"
+              aria-label={accountsRu.accountList.view}
+              title={accountsRu.accountList.view}
+              onClick={() => setView(true)}
+            >
+              <Settings2 size={20} />
+            </button>
+            {editable && (
+              <>
+                <button
+                  className="plain portfolio-short"
+                  title={accountsRu.manageTypes}
+                  aria-label={accountsRu.manageTypes}
+                  aria-expanded={open && types}
+                  onClick={() => {
+                    if (!open) onToggle?.();
+                    showTypes(!open || !types);
+                  }}
+                >
+                  <Layers size={18} />
+                  <span>{accountsRu.manageTypes}</span>
+                </button>
+                <button
+                  className="secondary portfolio-short"
+                  title={ru.addAccount}
+                  aria-label={ru.addAccount}
+                  onClick={() => edit({ kind: 'account' })}
+                >
+                  <Plus size={18} />
+                  <span>{ru.addAccount}</span>
+                </button>
+              </>
+            )}
+          </>
         }
       />
       <div id={section + '-content'} className="portfolio-section-body" hidden={!open}>
@@ -298,40 +349,40 @@ export function Accounts(props: Props) {
           </div>
         )}
         {!item.accounts.length && <p>{accountsRu.noAccounts}</p>}
-        {item.accounts.map((a) => {
-          const type = item.types.find((t) => t.id === a.typeId)!;
-          const text = flags
-            .filter((key) => a.flags[key])
-            .map((key) => ru.flags[key])
-            .join(' · ');
-          const fields = (
-            <>
-              <span>
-                {a.icon && <ItemIcon item={a} />} {a.name}
-                <small>
-                  {label(type)} ·{' '}
-                  {a.archivedOn
-                    ? ru.archivedPortfolio
-                    : a.opening > date
-                      ? accountsRu.futureAccount
-                      : text || accountsRu.excluded}
-                </small>
-              </span>
-              <strong>{rubles(a.balance)}</strong>
-            </>
-          );
-          return editable ? (
-            <button key={a.id} className="plain account-row" onClick={() => edit({ kind: 'account', existing: a })}>
-              {fields}
-            </button>
-          ) : (
-            <div key={a.id} className="account-row">
-              {fields}
-            </div>
-          );
-        })}
+        {item.accounts.length > 0 && (
+          <AccountList
+            {...props}
+            compact={!!preferences.compactAccounts}
+            configure={(account, reconcile) => {
+              setBalance(reconcile);
+              edit({ kind: 'account', existing: account });
+            }}
+          />
+        )}
       </div>
-      {editor && editable && <EditorForm {...props} editor={editor} close={() => edit(undefined)} />}
+      {view && (
+        <Dialog title={accountsRu.accountList.view} close={() => setView(false)}>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={!!preferences.compactAccounts}
+              onChange={(e) => patchPreferences({ compactAccounts: e.target.checked })}
+            />
+            {accountsRu.accountList.compact}
+          </label>
+        </Dialog>
+      )}
+      {editor && editable && (
+        <EditorForm
+          {...props}
+          editor={editor}
+          {...(balance ? { initial: 'balance' as const } : {})}
+          close={() => {
+            setBalance(false);
+            edit(undefined);
+          }}
+        />
+      )}
     </section>
   );
 }

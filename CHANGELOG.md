@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.18.0](https://github.com/deniskelin/MintyFlow/compare/v2.17.0...v2.18.0) (2026-12-27)
+
+
+### Features
+
+* **web:** сохранять тему и палитру на экране входа ([#431](https://github.com/deniskelin/MintyFlow/issues/431)) ([cfe6fed](https://github.com/deniskelin/MintyFlow/commit/cfe6fedaaa8a6b70a480089961a7d62672970443))
+
 ## [2.17.0](https://github.com/deniskelin/MintyFlow/compare/v2.16.0...v2.17.0) (2026-12-27)
 
 

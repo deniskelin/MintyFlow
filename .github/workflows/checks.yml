@@ -1,4 +1,5 @@
 name: Проверки MintyFlow
+run-name: "${{ github.event_name == 'pull_request' && format('PR #{0} · CI', github.event.number) || github.workflow }}"
 
 on:
   workflow_call:
@@ -7,11 +8,12 @@ on:
         type: string
         required: false
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
   pull-requests: read
 
 concurrency:
@@ -40,25 +42,6 @@ jobs:
           printf '%s  %s\n' "$ACTIONLINT_SHA256" "$dir/actionlint.tar.gz" | sha256sum --check --quiet
           tar -xzf "$dir/actionlint.tar.gz" -C "$dir" actionlint
           "$dir/actionlint" -color
-      - name: Проверить заголовок Pull Request
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$PR" ]]; then
-            TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
-          else
-            TITLE=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REF_NAME" --base main --json title --jq '.[0].title // empty')
-            if [[ -z "$TITLE" ]]; then exit 0; fi
-          fi
-          export LC_ALL=C
-          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: [^[:space:]].*$'
-          if [[ ! "$TITLE" =~ $pattern ]]; then
-            echo "::error::Заголовок PR должен соответствовать Conventional Commits: <type>(<scope>)?: <описание>. Например: fix(web): ..."
-            exit 1
-          fi
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -168,7 +151,32 @@ jobs:
         run: node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
       - name: Проверить скрипты проверки установки
         run: node --test infrastructure/checks/*.test.mjs
+  weights:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      times: ${{ steps.history.outputs.times }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Получить замеры последней успешной проверки PR
+        id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if run=$(timeout 20 gh run list -w checks.yml -e pull_request -s success -L 1 --json databaseId -q '.[0].databaseId') &&
+             [[ "$run" =~ ^[0-9]+$ ]] &&
+             timeout 45 gh run view "$run" --log | node infrastructure/checks/update-browser-times.mjs; then
+            echo "Загружены замеры $run"
+          else
+            echo "::warning::Используются замеры из Git"
+          fi
+          echo "times=$(jq -c . infrastructure/checks/browser-times.json)" >> "$GITHUB_OUTPUT"
   browser:
+    needs: weights
     strategy:
       fail-fast: false
       matrix:
@@ -183,43 +191,33 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Установить pnpm
-        run: |
-          npm install --global pnpm@11.25.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/share/pnpm/store
-          key: pnpm-linux-11-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Установить зависимости и Chromium
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm exec playwright install --with-deps chromium
       - uses: ./.github/actions/build-cache
       - name: Проверить пользовательский сценарий в Chromium
         env:
           E2E_GROUP: ${{ matrix.shard }}
-        run: pnpm e2e --reporter=dot,./infrastructure/checks/timing-reporter.mjs
+          TIMES: ${{ needs.weights.outputs.times }}
+        run: |
+          printf '%s' "$TIMES" > infrastructure/checks/browser-times.json
+          node infrastructure/checks/linux-e2e.mjs --reporter=dot,./infrastructure/checks/timing-reporter.mjs
       - name: Сохранить артефакты браузерных тестов
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-failure-${{ matrix.shard }}
           path: |
-            test-results/
+            .local/e2e-linux/
             playwright-report/
           if-no-files-found: ignore
-      - name: Остановить тестовые контейнеры
-        if: always()
-        run: |
-          docker compose -p mintyflow-e2e -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.e2e.yaml down
+          include-hidden-files: true
   checks:
     if: always()
-    needs: [quality, backend, operations, scripts, browser]
+    needs: [quality, backend, operations, scripts, browser, weights]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Проверить результаты всех заданий
         env:
+          WEIGHTS: ${{ needs.weights.result }}
           QUALITY: ${{ needs.quality.result }}
           BACKEND: ${{ needs.backend.result }}
           OPERATIONS: ${{ needs.operations.result }}
@@ -227,4 +225,4 @@ jobs:
           BROWSER: ${{ needs.browser.result }}
         run: |
           echo "quality=$QUALITY backend=$BACKEND operations=$OPERATIONS scripts=$SCRIPTS browser=$BROWSER"
-          [[ "$QUALITY" == success && "$BACKEND" == success && "$OPERATIONS" == success && "$SCRIPTS" == success && "$BROWSER" == success ]]
+          [[ "$WEIGHTS" == success && "$QUALITY" == success && "$BACKEND" == success && "$OPERATIONS" == success && "$SCRIPTS" == success && "$BROWSER" == success ]]

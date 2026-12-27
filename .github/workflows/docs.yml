@@ -1,4 +1,5 @@
 name: Документация
+run-name: "${{ github.event_name == 'pull_request' && format('PR #{0} · документация', github.event.number) || github.workflow }}"
 
 on:
   pull_request:

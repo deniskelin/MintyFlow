@@ -316,9 +316,18 @@ async function layoutProblems(page, rootSelector = 'body') {
   }, rootSelector);
 }
 
+async function waitForLayout(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) =>
+      globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)),
+    );
+  });
+}
+
 async function expectLayout(page, label) {
   // Даём браузеру применить медиазапросы и пересчитать сетку после навигации.
-  await page.waitForTimeout(50);
+  await waitForLayout(page);
   const metrics = await rootMetrics(page);
   expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
   const geometry = await page.evaluate(measure);
@@ -446,10 +455,12 @@ for (const theme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
         for (const screen of screens) {
           const label = `${viewport.width}x${viewport.height} ${theme} ${screen.name}`;
-          await page.goto('/');
-          await expect(page.locator('.workspace')).toBeVisible();
+          // Обычные разделы открываем через навигацию. После настроек нужен чистый экран.
+          if (screen.name === 'home' || screen.name === 'operation-form') {
+            await page.goto('/');
+            await expect(page.locator('.workspace')).toBeVisible();
+          }
           await screen.open(page);
-          await page.evaluate(() => document.fonts.ready);
           await expectLayout(page, label);
         }
 
@@ -457,7 +468,7 @@ for (const theme of ['light', 'dark']) {
         await guestPage.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
         await guestPage.goto('/');
         await prepareLogin(guestPage);
-        await guestPage.waitForTimeout(50);
+        await waitForLayout(guestPage);
         const label = `${viewport.width}x${viewport.height} ${theme} login`;
         const metrics = await rootMetrics(guestPage);
         expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
@@ -489,7 +500,7 @@ test('оболочка переключает нижнее меню и сайд�
         await document.fonts.ready;
         globalThis.scrollTo(0, 0);
       });
-      await page.waitForTimeout(100);
+      await waitForLayout(page);
       const state = await page.evaluate(() => {
         const nav = document.querySelector('nav.workspace-nav');
         const sidebar = document.querySelector('.workspace-sidebar');
@@ -591,7 +602,7 @@ test('плотности normal/compact/roomy не ломают Главную �
             await expect(page.locator('.tile-free')).toBeVisible();
           }
           await setDensity(page, density);
-          await page.waitForTimeout(50);
+          await waitForLayout(page);
           const metrics = await rootMetrics(page);
           expect(metrics.scrollWidth, overflowMessage(label, metrics)).toBeLessThanOrEqual(metrics.clientWidth);
           if (screen === 'home') {
@@ -659,7 +670,7 @@ for (const viewport of [
             const rootSelector =
               screen.name === 'operation-form' ? 'dialog[open] .operation-form' : '.workspace-main';
             await scaleText(page, rootSelector, scale);
-            await page.waitForTimeout(50);
+            await waitForLayout(page);
             const metrics = await rootMetrics(page);
             expect(metrics.scrollWidth, overflowMessage(label, metrics, 1)).toBeLessThanOrEqual(
               metrics.clientWidth + 1,
@@ -672,7 +683,7 @@ for (const viewport of [
           await guestPage.goto('/');
           await prepareLogin(guestPage);
           await scaleText(guestPage, 'main:not(:has(.workspace)) .panel', scale);
-          await guestPage.waitForTimeout(50);
+          await waitForLayout(guestPage);
           const metrics = await rootMetrics(guestPage);
           expect(metrics.scrollWidth, overflowMessage(label, metrics, 1)).toBeLessThanOrEqual(
             metrics.clientWidth + 1,

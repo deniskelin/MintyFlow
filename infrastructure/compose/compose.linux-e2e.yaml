@@ -15,6 +15,7 @@ services:
     shm_size: 1gb
     environment:
       CI: "1"
+      E2E_GROUP: ${E2E_GROUP:-}
       MINTYFLOW_E2E_EXTERNAL: "1"
       MINTYFLOW_E2E_ORIGIN: http://localhost:8080
       MINTYFLOW_RESET_TOKEN_COMMAND: node apps/api/dist/reset-password.js {email}

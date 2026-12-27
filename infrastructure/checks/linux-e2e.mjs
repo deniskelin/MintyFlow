@@ -35,7 +35,9 @@ try {
   if (await build(prefix, ['setup', 'api', 'web', 'migrate', 'browser'], env))
     throw new Error('Сборка E2E не удалась.');
   quietCompose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
-  compose('run', '--rm', '--no-deps', '-T', 'browser', '--reporter=list', ...process.argv.slice(2));
+  const args = process.argv.slice(2);
+  if (!args.some((arg) => arg.startsWith('--reporter'))) args.unshift('--reporter=list');
+  compose('run', '--rm', '--no-deps', '-T', 'browser', ...args);
 } catch (error) {
   process.exitCode = error.status || 1;
   console.error(error.message);

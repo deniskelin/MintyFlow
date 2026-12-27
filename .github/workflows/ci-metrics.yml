@@ -1,0 +1,30 @@
+name: Метрики CI
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Номер запуска проверок PR для повторного расчёта
+        required: true
+        type: string
+  workflow_run:
+    workflows: ['Проверки MintyFlow']
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  report:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Запускаем только код из основной ветки, без артефактов и исходников PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Рассчитать медиану, P95 и минуты раннеров
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+        run: node infrastructure/checks/ci-metrics.mjs

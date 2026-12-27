@@ -5,7 +5,7 @@ import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { atLeastVersion, localPostgresStatus, parseVersion } from './doctor.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
-import { renderReleaseStatus } from './release-status.mjs';
+import { renderReleaseStatus, summarizeReleaseChecks } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { workspaceRoot, worktreePlan } from './worktree.mjs';
 
@@ -159,7 +159,13 @@ describe('ops helpers', () => {
       repository: 'deniskelin/MintyFlow',
       release: { tag_name: 'v1.3.0', published_at: '2026-12-17T05:59:27Z', assets: [{ name: 'images.txt' }] },
       drafts: [],
-      releasePullRequest: { number: 42, title: 'chore(main): release 1.4.0', draft: false },
+      releaseSecret: 'present',
+      releasePullRequest: {
+        number: 42,
+        title: 'chore(main): release 1.4.0',
+        draft: false,
+        checks: { state: 'success', text: 'checks: success' },
+      },
       releaseRuns: [{ conclusion: 'success', head_sha: 'abcdef123456', created_at: '2026-12-17T05:51:04Z' }],
       productionRuns: [{ conclusion: 'failure', head_sha: 'abcdef123456', created_at: '2026-12-17T05:59:33Z' }],
       local: { head: '1111111', describe: 'v1.2.0', version: '1.2.0' },
@@ -167,7 +173,9 @@ describe('ops helpers', () => {
     const text = lines.join('\n');
     assert.match(text, /v1\.3\.0/);
     assert.match(text, /images\.txt есть/);
+    assert.match(text, /Секрет RELEASE_PLEASE_TOKEN: настроен/);
     assert.match(text, /Релизный PR: #42 chore\(main\): release 1\.4\.0/);
+    assert.match(text, /Проверки релизного PR: checks: success/);
     assert.match(text, /отличается от релиза 1\.3\.0/);
     assert.match(text, /git pull --ff-only origin main/);
     assert.match(text, /статусом failure/);
@@ -190,5 +198,51 @@ describe('ops helpers', () => {
     assert.match(worktree, /отдельной worktree \(opencode\/retro-tooling\)/);
     assert.match(worktree, /после слияния ветки это ожидаемо/);
     assert.match(worktree, /git -C "D:\/docker\/MintyFlow" pull --ff-only origin main/);
+  });
+
+  test('explains missing release secret and release PR check states', () => {
+    const actionRequired = summarizeReleaseChecks(
+      [],
+      [
+        {
+          event: 'pull_request',
+          status: 'completed',
+          conclusion: 'action_required',
+        },
+      ],
+    );
+    assert.equal(actionRequired.state, 'action-required');
+    assert.match(actionRequired.text, /RELEASE_PLEASE_TOKEN/);
+    assert.equal(summarizeReleaseChecks([], []).state, 'missing');
+    assert.equal(
+      summarizeReleaseChecks([{ name: 'checks', status: 'completed', conclusion: 'success' }], []).state,
+      'success',
+    );
+    assert.equal(
+      summarizeReleaseChecks([{ name: 'checks', status: 'in_progress', conclusion: null }], []).state,
+      'pending',
+    );
+    assert.equal(
+      summarizeReleaseChecks([{ name: 'checks', status: 'completed', conclusion: 'failure' }], []).state,
+      'failed',
+    );
+
+    const text = renderReleaseStatus({
+      repository: 'deniskelin/MintyFlow',
+      release: null,
+      drafts: [],
+      releaseSecret: 'missing',
+      releasePullRequest: {
+        number: 43,
+        title: 'chore(main): release 1.5.0',
+        draft: false,
+        checks: actionRequired,
+      },
+      releaseRuns: [],
+      productionRuns: [],
+      local: { head: '1111111', describe: 'v1.5.0', version: '1.5.0' },
+    }).join('\n');
+    assert.match(text, /Секрет RELEASE_PLEASE_TOKEN: отсутствует/);
+    assert.match(text, /Проверки релизного PR: ожидают подтверждения \(action_required\)/);
   });
 });

@@ -9,7 +9,7 @@ export const DEFAULT_PROGRESS_SECONDS = 300;
 export const DEFAULT_LOG_PATH = '.local/ci-watch.log';
 export const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 export const USAGE =
-  'Использование: node infrastructure/checks/watch-ci.mjs run <run-id>|pr <number> [--interval 30] [--timeout 1800] [--log .local/ci-watch.log]';
+  'Использование: node infrastructure/checks/watch-ci.mjs run <run-id>|pr <number> [--sha <commit>] [--interval 30] [--timeout 1800] [--log .local/ci-watch.log]';
 
 export class WatchCiError extends Error {}
 
@@ -45,11 +45,17 @@ export function parseWatchArgs(argv) {
   let interval = DEFAULT_INTERVAL_SECONDS;
   let timeout = DEFAULT_TIMEOUT_SECONDS;
   let logPath = DEFAULT_LOG_PATH;
+  let sha;
   while (args.length > 0) {
     const arg = args.shift();
     if (arg === '--interval') interval = positiveNumber(requiredValue(args, '--interval'), '--interval');
     else if (arg === '--timeout') timeout = positiveNumber(requiredValue(args, '--timeout'), '--timeout');
-    else if (arg === '--log') {
+    else if (arg === '--sha') {
+      const value = requiredValue(args, '--sha').trim();
+      if (!/^[0-9a-f]{7,40}$/i.test(value))
+        throw new WatchCiError('--sha ожидает SHA коммита (7–40 hex-символов).');
+      sha = value.toLowerCase();
+    } else if (arg === '--log') {
       const value = requiredValue(args, '--log');
       if (!value.trim()) throw new WatchCiError('Путь для --log не должен быть пустым.');
       logPath = value;
@@ -57,7 +63,13 @@ export function parseWatchArgs(argv) {
       throw new WatchCiError(`Неизвестный аргумент: ${arg}.`);
     }
   }
-  return { target, id, interval, timeout, logPath };
+  return { target, id, interval, timeout, logPath, ...(sha ? { sha } : {}) };
+}
+
+function matchesSha(actual, expected) {
+  if (!expected) return true;
+  if (!actual) return false;
+  return String(actual).toLowerCase().startsWith(expected.toLowerCase());
 }
 
 export function defaultGh(args) {
@@ -292,6 +304,9 @@ async function watchRun(context) {
       const data = await context.gh(args);
       lastError = null;
       lastData = data;
+      if (!matchesSha(data.headSha, context.expectedSha)) {
+        return finish(context, 1, `run ${id}: headSha=${data.headSha || '—'}, ожидался ${context.expectedSha}`);
+      }
       previous = logRunChanges(log, data, previous);
       if (String(data.status ?? '').toLowerCase() === 'completed') {
         const success = String(data.conclusion ?? '').toLowerCase() === 'success';
@@ -327,32 +342,40 @@ async function watchPr(context) {
       const data = await context.gh(args);
       lastError = null;
       lastData = data;
-      const checks = normalizeChecks(data.statusCheckRollup);
-      const jobs = await checkJobs(context, checks);
-      const state = String(data.state ?? '').toUpperCase();
-      const previousSnapshot = logPrChanges(log, data, checks, previousMeta, previousChecks);
-      previousMeta = previousSnapshot.meta;
-      previousChecks = previousSnapshot.checks;
-      if (checks.length === 0) {
-        if (state === 'CLOSED' || state === 'MERGED') {
-          const summary = `PR #${id} (${state}) headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'}: PR закрыт или слит до появления проверок`;
-          return finish(context, 1, summary);
+      if (!matchesSha(data.headRefOid, context.expectedSha)) {
+        maybeProgress(
+          context,
+          `ожидание head ${context.expectedSha} (сейчас ${data.headRefOid || '—'})`,
+          data.headRefOid,
+        );
+      } else {
+        const checks = normalizeChecks(data.statusCheckRollup);
+        const jobs = await checkJobs(context, checks);
+        const state = String(data.state ?? '').toUpperCase();
+        const previousSnapshot = logPrChanges(log, data, checks, previousMeta, previousChecks);
+        previousMeta = previousSnapshot.meta;
+        previousChecks = previousSnapshot.checks;
+        if (checks.length === 0) {
+          if (state === 'CLOSED' || state === 'MERGED') {
+            const summary = `PR #${id} (${state}) headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'}: PR закрыт или слит до появления проверок`;
+            return finish(context, 1, summary);
+          }
+        } else if (checks.every(isCheckCompleted)) {
+          const list = checks.map((check) => `${check.name}:${check.conclusion}`).join(', ');
+          const base = `PR #${id} headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'} checks: ${list}`;
+          const failed = checks.filter((check) => !OK_CONCLUSIONS.has(check.conclusion));
+          if (failed.length === 0) return finish(context, 0, base);
+          const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
+          return finish(context, 1, `${base}; failed: ${failedList}` + failedSteps(jobs));
         }
-      } else if (checks.every(isCheckCompleted)) {
-        const list = checks.map((check) => `${check.name}:${check.conclusion}`).join(', ');
-        const base = `PR #${id} headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'} checks: ${list}`;
-        const failed = checks.filter((check) => !OK_CONCLUSIONS.has(check.conclusion));
-        if (failed.length === 0) return finish(context, 0, base);
-        const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
-        return finish(context, 1, `${base}; failed: ${failedList}` + failedSteps(jobs));
+        const pending = checks.filter((check) => !isCheckCompleted(check));
+        const stages = stageNames(jobs) || pending.map((check) => check.key + ' ' + check.status).join(', ');
+        maybeProgress(
+          context,
+          'ожидает проверок=' + pending.length + ' ' + stages + failedSteps(jobs),
+          data.headRefOid,
+        );
       }
-      const pending = checks.filter((check) => !isCheckCompleted(check));
-      const stages = stageNames(jobs) || pending.map((check) => check.key + ' ' + check.status).join(', ');
-      maybeProgress(
-        context,
-        'ожидает проверок=' + pending.length + ' ' + stages + failedSteps(jobs),
-        data.headRefOid,
-      );
     } catch (error) {
       lastError = error;
       log(`ошибка gh: ${error.message}`);
@@ -362,6 +385,8 @@ async function watchPr(context) {
   const lastChecks = lastData ? normalizeChecks(lastData.statusCheckRollup) : [];
   let reason;
   if (lastError) reason = `последняя ошибка gh: ${lastError.message}`;
+  else if (lastData && !matchesSha(lastData.headRefOid, context.expectedSha))
+    reason = `ожидался head ${context.expectedSha}, последний head ${lastData.headRefOid || '—'}`;
   else if (lastData && lastChecks.length === 0)
     reason = `проверки не появились (state=${lastData.state || 'unknown'})`;
   else if (lastData) {
@@ -384,6 +409,7 @@ export async function runWatch({
   timeout = DEFAULT_TIMEOUT_SECONDS,
   progressAfter = DEFAULT_PROGRESS_SECONDS,
   logPath = DEFAULT_LOG_PATH,
+  expectedSha,
   gh = defaultGh,
   sleep = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms)),
   now = () => Date.now(),
@@ -398,6 +424,8 @@ export async function runWatch({
     throw new WatchCiError('Таймаут должен быть положительным числом.');
   if (!Number.isFinite(progressAfter) || progressAfter <= 0)
     throw new WatchCiError('Порог прогресса должен быть положительным числом.');
+  if (expectedSha !== undefined && !/^[0-9a-f]{7,40}$/i.test(String(expectedSha)))
+    throw new WatchCiError('Ожидаемый SHA должен содержать 7–40 hex-символов.');
   const log = createLogFile(logPath, now);
   const startedAt = now();
   const context = {
@@ -417,8 +445,13 @@ export async function runWatch({
     gh,
     log,
     print,
+    expectedSha: expectedSha ? String(expectedSha).toLowerCase() : undefined,
   };
-  log(`старт: режим=${target} id=${context.id} интервал=${interval}с таймаут=${timeout}с`);
+  log(
+    `старт: режим=${target} id=${context.id}${
+      context.expectedSha ? ' sha=' + context.expectedSha : ''
+    } интервал=${interval}с таймаут=${timeout}с`,
+  );
   if (target === 'run') return watchRun(context);
   return watchPr(context);
 }
@@ -442,6 +475,7 @@ async function main() {
     interval: options.interval,
     timeout: options.timeout,
     logPath: options.logPath,
+    expectedSha: options.sha,
   });
   process.exitCode = result.exitCode;
 }

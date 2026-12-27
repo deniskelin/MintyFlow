@@ -756,6 +756,7 @@ export function PortfolioNavigation({
       createPortfolio={createPortfolio}
       bin={bin}
       onLogout={onLogout}
+      compactMobile={!!single}
     >
       {draft && (
         <OperationForm

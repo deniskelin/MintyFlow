@@ -1,4 +1,5 @@
-import { CardMenu, sections, type Section } from './card-menu';
+import { useAccountBusy } from './account-form';
+import { CardMenu, type Section } from './card-menu';
 import { descriptions, examples, Impact } from './card-examples';
 import type { CreditPreview, CreditSaveInput } from '@mintyflow/contracts';
 import { useLayoutEffect, useRef } from 'react';
@@ -80,11 +81,10 @@ export function Settings({
   close,
   reload,
   section,
-  back,
-  exit,
+  select,
   cancel,
   touch,
-}: CardProps & { section: Section; cancel: () => void; touch: () => void; back: () => void; exit: () => void }) {
+}: CardProps & { section: Section; cancel: () => void; touch: () => void; select: (key: Section) => void }) {
   const t = card.credit;
   const [mode, set] = useState(t?.mode ?? 'MANUAL'),
     [planning, plan] = useState(t?.planning ?? 'ONLY'),
@@ -110,7 +110,7 @@ export function Settings({
     })),
   );
   const [error, fail] = useState(''),
-    [busy, wait] = useState(false);
+    [busy, wait] = useAccountBusy();
   const sources = item.accounts.filter(
     (a) =>
       !a.archivedOn &&
@@ -189,6 +189,15 @@ export function Settings({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const invalid = e.currentTarget.querySelector<HTMLInputElement | HTMLSelectElement>(
+      'input:invalid, select:invalid',
+    );
+    if (invalid) {
+      const key = invalid.closest<HTMLElement>('[data-credit]')?.dataset.credit;
+      if (key) select(key as Section);
+      requestAnimationFrame(() => invalid.reportValidity());
+      return;
+    }
     if (!draft) {
       fail(draftError || ru.badData);
       return;
@@ -199,7 +208,7 @@ export function Settings({
       const preview = await portfolioClient.previewCredit(item.id, card.id, draft.policy);
       setReview({ data: draft.policy, preview });
       requestAnimationFrame(() =>
-        form.current?.closest('dialog')?.querySelector<HTMLElement>('.card-impact h2')?.focus(),
+        form.current?.closest('.account-settings-content')?.querySelector<HTMLElement>('.card-impact h2')?.focus(),
       );
       wait(false);
     } catch (err) {
@@ -255,18 +264,10 @@ export function Settings({
     </>
   );
   return (
-    <Dialog
-      className="account-settings"
-      title={review ? 'Проверка условий' : sections[section]}
-      description={card.name}
-      close={() => {
-        if (!busy) exit();
-      }}
-      initialFocus=".credit-form > details[open] > summary"
-      size="md"
-    >
+    <>
       {review && (
         <div>
+          <h3>{accountsRu.settingsPage.review}</h3>
           {review.data.accountLimit !== undefined && review.data.accountLimit !== card.limit && (
             <p>
               Кредитный лимит · {rubles(card.limit)} → {rubles(review.data.accountLimit)}
@@ -284,20 +285,17 @@ export function Settings({
         </div>
       )}
       <div hidden={!!review} inert={!!review}>
-        <form onChange={() => update((n) => n + 1)} ref={form} className="credit-form" onSubmit={submit}>
-          <button type="button" className="plain" onClick={back} disabled={busy}>
-            ← Настройки счёта
-          </button>
+        <form noValidate onChange={changed} ref={form} className="credit-form" onSubmit={submit}>
           {t && (
-            <FormSection title={sections.limit} expanded={section === 'limit'}>
+            <div data-credit="limit" hidden={section !== 'limit'}>
               <Money name="accountLimit" title="Кредитный лимит, ₽" value={card.limit} />
               <small>
                 Укажите общую сумму, которую одобрил банк. Изменение лимита влияет на доступный кредит и плановые
                 снятия. Долг останется прежним.
               </small>
-            </FormSection>
+            </div>
           )}
-          <FormSection title={sections.grace} expanded={section === 'grace'}>
+          <div data-credit="grace" hidden={section !== 'grace'}>
             <label>
               {'С какой даты учитывать условия'}
               <DatePicker
@@ -383,8 +381,8 @@ export function Settings({
             )}
 
             <p className="card-example">{sample?.grace}</p>
-          </FormSection>
-          <FormSection title={sections.minimum} expanded={section === 'minimum'}>
+          </div>
+          <div data-credit="minimum" hidden={section !== 'minimum'}>
             <small>
               Банк рассчитывает долю долга и сравнивает её с минимальной суммой. Платёж ограничен суммой
               обязательства.
@@ -406,16 +404,16 @@ export function Settings({
               />
             </FormSection>
             <p className="card-example">Примеры для одного платежа · {sample?.minimum}</p>
-          </FormSection>
-          <FormSection title={sections.interest} expanded={section === 'interest'}>
+          </div>
+          <div data-credit="interest" hidden={section !== 'interest'}>
             <Money name="annual" title={accountsRu.annualRate} value={String(t?.annual ?? 0)} />
             <label>
               {accountsRu.interestCorrection}
               <MoneyInput name="interest" defaultValue={t?.interest ? rubles(t.interest, false) : ''} />
             </label>
             <small>{accountsRu.interestHint}</small>
-          </FormSection>
-          <FormSection title={accountsRu.drawLimits} expanded={section === 'fees'}>
+          </div>
+          <div data-credit="fees" hidden={section !== 'fees'}>
             <small>
               Выберите операции, которые расходуют общий бесплатный лимит. При превышении банк может взять комиссию
               со всей суммы или только с разницы.
@@ -480,8 +478,8 @@ export function Settings({
             <div className="card-example">
               Примеры при полном бесплатном лимите без учёта доступного кредита{sample?.fees}
             </div>
-          </FormSection>
-          <FormSection title={accountsRu.interestLimit} expanded={section === 'allowance'}>
+          </div>
+          <div data-credit="allowance" hidden={section !== 'allowance'}>
             <small>Даже за снятие без комиссии банк может начислить проценты. Проверьте льготу отдельно.</small>
             <label>
               {accountsRu.interestLimitMode}
@@ -574,8 +572,8 @@ export function Settings({
                 </label>
               </>
             )}
-          </FormSection>
-          <FormSection title={sections.planning} expanded={section === 'planning'}>
+          </div>
+          <div data-credit="planning" hidden={section !== 'planning'}>
             <small>
               Автоматический режим добавляет переводы в календарь. В режиме предложения вы сами подтверждаете
               создание. Просмотр показывает только сроки.
@@ -645,8 +643,8 @@ export function Settings({
                 ))}
               </FormSection>
             )}
-          </FormSection>
-          <FormSection title={accountsRu.recurringDrawTitle} expanded={section === 'recurring'}>
+          </div>
+          <div data-credit="recurring" hidden={section !== 'recurring'}>
             <small>
               После полного погашения в срок запланируем снятие в пределах доступного кредита и обоих бесплатных
               лимитов.
@@ -682,10 +680,10 @@ export function Settings({
                 <small>{accountsRu.recurringDrawHint}</small>
               </>
             )}
-          </FormSection>
-          <FormSection title={sections.alerts} expanded={section === 'alerts'}>
+          </div>
+          <div data-credit="alerts" hidden={section !== 'alerts'}>
             <small>Выберите события и укажите, за сколько дней напоминать о них.</small> <AlertFields policy={t} />
-          </FormSection>
+          </div>
           {error && <p role="alert">{error}</p>}
           <div className="account-buttons">
             <button className="secondary" type="button" disabled={busy} onClick={cancel}>
@@ -695,7 +693,7 @@ export function Settings({
           </div>
         </form>
       </div>
-    </Dialog>
+    </>
   );
 }
 function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | 'date'> & { report: CreditReport }) {

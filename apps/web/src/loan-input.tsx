@@ -1,9 +1,10 @@
+import { AccountForm } from './account-form';
 import { loanPaymentRu as pay } from './loan-payment-ru';
 import { loanInputRu as copy } from './loan-input-ru';
 import { useState, type FormEvent } from 'react';
 import { loanDraftSchema, type LoanDraft } from '@mintyflow/contracts';
 import type { Portfolio } from './workspace';
-import { Dialog, rubles } from './finance';
+import { rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { FormSection } from './form-section';
@@ -216,7 +217,7 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
     }
   }
   return (
-    <Dialog close={close}>
+    <AccountForm close={close}>
       <h2>
         {copy.heading}
         {loan.name}
@@ -365,6 +366,6 @@ export function LoanInput({ loan, date, terms, close, onSchedule, item, local }:
           </button>
         </form>
       )}
-    </Dialog>
+    </AccountForm>
   );
 }

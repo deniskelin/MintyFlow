@@ -1,6 +1,7 @@
+import { AccountForm, useAccountBusy } from './account-form';
 import { useState, type FormEvent } from 'react';
 import { debtInputSchema, type DebtInput, type DebtReview, type DebtApply } from '@mintyflow/contracts';
-import { Dialog, kopecks, rubles } from './finance';
+import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
@@ -140,7 +141,7 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
   const [order, reorder] = useState(loans);
   const [review, show] = useState<{ input: DebtInput; data: DebtReview }>();
   const [selected, choose] = useState<Strategy>('rate');
-  const [busy, wait] = useState(false),
+  const [busy, wait] = useAccountBusy(),
     [error, fail] = useState('');
   function move(i: number, j: number) {
     const list = [...order];
@@ -181,7 +182,7 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
     }
   }
   return (
-    <Dialog
+    <AccountForm
       close={() => {
         if (!busy) close();
       }}
@@ -264,6 +265,6 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
           {ru.cancel}
         </button>
       </form>
-    </Dialog>
+    </AccountForm>
   );
 }

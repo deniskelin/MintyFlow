@@ -1,10 +1,11 @@
+import { AccountForm, useAccountBusy, AccountFormContext } from './account-form';
 import { debtRu } from './debt-strategies-ru';
 import { LoanOverdue } from './loan-overdue';
 import { LoanPlan } from './loan-plan';
-import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { useContext, lazy, Suspense, useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { portfolioClient } from './portfolio-client';
-import { Dialog, kopecks, rubles } from './finance';
+import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { DatePicker } from './date-picker';
 import { ru } from './ru';
@@ -17,12 +18,20 @@ type Props = { item: Portfolio; date: string; reload: () => void };
 type Action = 'loanDue' | 'loanReturn' | 'loanWriteOff';
 
 export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
+  const inline = useContext(AccountFormContext);
   const { item, date } = props;
   const [compare, open] = useState(false);
   const debts = loans.filter(
     (a) => item.types.some((t) => t.id === a.typeId && t.base === 'LOAN') && BigInt(a.balance) < 0n,
   );
   const [editor, edit] = useState<{ loan: Loan; action: Action }>();
+  if (inline && editor) return <LoanEditor {...props} {...editor} close={() => edit(undefined)} />;
+  if (inline && compare)
+    return (
+      <Suspense>
+        <DebtStrategies {...props} loans={debts} close={() => open(false)} />
+      </Suspense>
+    );
   return (
     <>
       {debts.length > 0 && item.role !== 'VIEWER' && !item.archived && (
@@ -71,12 +80,12 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
           </article>
         );
       })}
-      {editor && <LoanDialog {...props} {...editor} close={() => edit(undefined)} />}
+      {editor && <LoanEditor {...props} {...editor} close={() => edit(undefined)} />}
     </>
   );
 }
 
-function LoanDialog({
+function LoanEditor({
   loan,
   item,
   date,
@@ -84,7 +93,8 @@ function LoanDialog({
   close,
   action,
 }: Props & { loan: Loan; action: Action; close: () => void }) {
-  const [busy, wait] = useState(false);
+  const inline = useContext(AccountFormContext);
+  const [busy, wait] = useAccountBusy();
   const [error, fail] = useState('');
   const destinations = item.accounts.filter(
     (a) =>
@@ -123,7 +133,7 @@ function LoanDialog({
     }
   }
   return (
-    <Dialog
+    <AccountForm
       close={() => {
         if (!busy) close();
       }}
@@ -169,7 +179,12 @@ function LoanDialog({
         )}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>{accountsRu[action]}</button>
+        {inline && (
+          <button className="secondary" disabled={busy} type="button" onClick={close}>
+            {ru.cancel}
+          </button>
+        )}
       </form>
-    </Dialog>
+    </AccountForm>
   );
 }

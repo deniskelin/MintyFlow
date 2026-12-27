@@ -1,4 +1,3 @@
-import { AccountGroup } from './account-group';
 import type { Account } from './account-shared';
 import { accountsRu as ru } from './accounts-ru';
 import { rubles } from './finance';
@@ -16,7 +15,7 @@ export const sections = {
 };
 export type Section = keyof typeof sections;
 const percent = (value: number) => (value / 100).toLocaleString('ru-RU') + '%';
-export function CardMenu({ card, select }: { card: Account; select?: (key: Section) => void }) {
+export function cardSections(card: Account) {
   const t = card.credit;
   const values: Record<Section, string> | null = t && {
     limit: rubles(card.limit),
@@ -55,35 +54,25 @@ export function CardMenu({ card, select }: { card: Account; select?: (key: Secti
     alerts: 'О каких событиях напоминать',
   };
 
-  const plans: Section[] = ['planning', 'recurring', 'alerts'];
-  const keys = Object.keys(sections) as Section[];
-  const row = (key: Section) => {
-    const info = (
-      <span>
-        {sections[key]}
-        <small>{values?.[key] ?? hints[key]}</small>
-      </span>
-    );
-    return select ? (
-      <button type="button" className="plain" key={key} data-panel={key} onClick={() => select(key)}>
-        {info}
-        <span aria-hidden="true">›</span>
-      </button>
-    ) : (
-      <div key={key}>
-        {key === 'planning' && <h3>Планирование</h3>}
-        {info}
-      </div>
-    );
-  };
-  if (!select) return <div className="card-menu">{keys.map(row)}</div>;
+  return (Object.keys(sections) as Section[]).map((key) => ({
+    key,
+    title: sections[key],
+    hint: hints[key],
+    value: values?.[key],
+  }));
+}
+export function CardMenu({ card }: { card: Account }) {
   return (
-    <>
-      <AccountGroup title="Условия кредитной карты">
-        {!t && <small>Условия не настроены · Срок не указан</small>}
-        {keys.filter((k) => !plans.includes(k)).map(row)}
-      </AccountGroup>
-      <AccountGroup title="Планирование">{plans.map(row)}</AccountGroup>
-    </>
+    <div className="card-menu">
+      {cardSections(card).map(({ key, title, hint, value }) => (
+        <div key={key}>
+          {key === 'planning' && <h3>Планирование</h3>}
+          <span>
+            {title}
+            <small>{value ?? hint}</small>
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

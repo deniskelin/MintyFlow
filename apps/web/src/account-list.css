@@ -1,10 +1,6 @@
 .account-browser {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: var(--tile-gap);
   margin-top: 12px;
-}
-.account-browser.compact-list {
   grid-template-columns: minmax(0, 1fr);
 }
 .account-browser > *,
@@ -43,6 +39,7 @@
 }
 .account-line .account-row {
   flex: 1;
+  overflow-wrap: break-word;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
   gap: 10px;
@@ -75,52 +72,6 @@
 .compact-list .account-line .account-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   padding: 5px 6px;
-}
-.account-inspector {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-.account-browser > aside {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  align-self: start;
-  background: var(--surface);
-}
-.account-inspector h3 {
-  margin: 0;
-  min-width: 0;
-}
-.account-inspector h4 {
-  margin: 16px 0 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.account-sum {
-  display: block;
-  font-size: var(--amount);
-  margin: 12px 0;
-}
-.account-tools,
-.account-posting {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-}
-.account-posting {
-  padding: 8px 0;
-}
-.account-posting span {
-  min-width: 0;
-}
-.account-tools {
-  flex-wrap: wrap;
-}
-.account-tools button {
-  margin: 0;
-  flex: auto;
-  min-height: 44px;
 }
 .detail .portfolio-toc {
   padding: 0;
@@ -160,20 +111,6 @@
 }
 :root[data-theme='dark']:is([data-palette='standard'], :not([data-palette])) .detail .summary {
   background: linear-gradient(120deg, var(--balance-control), #1f5041);
-}
-@media (min-width: 1100px) {
-  .account-browser:not(.compact-list) .account-row[aria-pressed='true'] {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-}
-@media (max-width: 1099px) {
-  .account-browser {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .account-browser > aside {
-    display: none;
-  }
 }
 @media (max-width: 600px) {
   .detail .accounts {
@@ -426,5 +363,677 @@
   }
   .account-order .order-item {
     gap: 2px;
+  }
+}
+
+/* Портфель: компактный первый экран, оформление счетов и встроенные детали. */
+.detail .summary {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 22px;
+  margin-bottom: 0;
+  border-radius: 20px;
+  box-shadow: none;
+}
+.detail .summary::after {
+  content: '';
+  position: absolute;
+  right: -115px;
+  top: -135px;
+  width: 310px;
+  height: 310px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #ffffff20,
+    0 0 0 22px #ffffff08,
+    0 0 0 23px #ffffff20,
+    0 0 0 48px #ffffff08,
+    0 0 0 49px #ffffff20,
+    0 0 0 77px #ffffff08;
+  pointer-events: none;
+}
+.detail .summary > * {
+  position: relative;
+  z-index: 1;
+}
+.detail .summary .metrics {
+  position: relative;
+  z-index: 1;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 0;
+  margin-bottom: 0;
+}
+.detail .metrics > div {
+  min-width: 0;
+  padding: 0 18px;
+  border-right: 1px solid #ffffff36;
+}
+.detail .metrics > div:first-child {
+  padding-left: 0;
+}
+.detail .metrics > div:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+.detail .metrics button.metric-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 44px;
+  margin: 0;
+  padding: 2px 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--on-balance);
+  width: 100%;
+}
+.detail .metrics button.metric-link span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--on-balance-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.detail .metrics button.metric-link svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  opacity: 0.9;
+}
+.detail .metrics button.metric-link strong {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+.detail .metrics button.metric-link[aria-expanded='true'] span {
+  text-decoration: underline;
+}
+.detail .metrics-detail {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff47;
+  color: var(--on-balance);
+  font-size: 13px;
+}
+.detail .metrics-detail p {
+  margin: 0 0 6px;
+  color: var(--on-balance-muted);
+  font-size: 12px;
+}
+.detail .metrics-detail ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.detail .metrics-detail .metric-item {
+  border-color: #ffffff29;
+  padding: 5px 0;
+}
+.detail .metrics-detail .metric-item span,
+.detail .metrics-detail .metric-item b {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.detail .metrics-detail .metric-item b {
+  white-space: nowrap;
+}
+.detail .metrics-detail > strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+.detail .metrics-detail .metrics-note {
+  margin: 4px 0 0;
+  color: var(--on-balance-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.portfolio-notice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
+  border-radius: 14px;
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+.portfolio-notice:hover {
+  background: color-mix(in srgb, var(--warning-soft) 86%, var(--warning) 14%);
+}
+.portfolio-notice > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.portfolio-notice > svg {
+  flex: none;
+}
+.portfolio-notice > svg:first-child {
+  color: var(--warning);
+}
+.portfolio-notice > svg:last-child {
+  color: var(--text-muted);
+}
+.portfolio-notice.overdue {
+  border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+  background: var(--danger-soft);
+}
+.portfolio-notice.overdue > svg:first-child {
+  color: var(--danger);
+}
+.portfolio-title {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.portfolio-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.portfolio-title-row h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.portfolio-title .as-of {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.detail .portfolio-title .as-of .date-field .period-trigger {
+  min-height: 32px;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.detail .portfolio-title .as-of .date-field .period-trigger:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.portfolio-heading-actions {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.detail .portfolio-short {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail .portfolio-short svg {
+  display: inline-block;
+}
+.portfolio-switcher {
+  display: none;
+  position: relative;
+}
+.portfolio-switcher > summary {
+  list-style: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.portfolio-switcher > summary::-webkit-details-marker {
+  display: none;
+}
+.portfolio-switcher > summary:hover,
+.portfolio-switcher[open] > summary {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.portfolio-switcher-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 8;
+  display: grid;
+  gap: 2px;
+  width: min(270px, calc(100vw - 28px));
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.portfolio-switcher-menu button.plain {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 7px 9px;
+  text-align: left;
+  color: var(--text);
+  border-radius: 10px;
+}
+.portfolio-switcher-menu button.plain > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.portfolio-switcher-menu button.plain small {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.portfolio-switcher-menu button[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.account-menu {
+  position: relative;
+}
+.account-menu > summary {
+  list-style: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.account-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.account-menu > summary:hover,
+.account-menu[open] > summary {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.account-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 8;
+  display: grid;
+  gap: 2px;
+  min-width: min(240px, calc(100vw - 32px));
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.account-menu-list button.plain {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 7px 10px;
+  text-align: left;
+  color: var(--text);
+  font-weight: 500;
+  border-radius: 10px;
+}
+.account-menu-list button.plain span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.account-line .account-row .account-badge,
+.account-page .account-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--account-color, var(--accent)) 14%, var(--surface));
+  color: var(--account-color, var(--accent));
+}
+.account-badge .portfolio-icon {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.account-page .account-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  vertical-align: middle;
+}
+.account-page .account-badge .portfolio-icon {
+  width: 24px;
+  height: 24px;
+}
+.account-line .account-row {
+  min-height: 56px;
+  padding: 8px 8px;
+}
+.account-cluster > summary {
+  min-height: 44px;
+}
+.account-query {
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+.account-query input[type='search'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.account-query button.plain {
+  flex: none;
+}
+.accounts .portfolio-section-actions {
+  align-items: center;
+  gap: 6px;
+}
+.accounts .portfolio-short.primary {
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--action);
+  color: var(--action-text);
+  background: var(--action);
+}
+.accounts .portfolio-short.primary:hover {
+  background: var(--action-hover);
+}
+.account-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-width: 0;
+}
+.account-crumbs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.account-crumbs button.plain {
+  min-height: 36px;
+  margin: 0;
+  padding: 2px 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.account-crumbs button.plain:hover {
+  background: var(--accent-soft);
+}
+.account-crumbs [aria-current='page'] {
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+.confirm-dialog p {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.confirm-actions button {
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+}
+.detail .metric-item span {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .detail {
+    gap: 6px;
+  }
+  .portfolio-heading {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .portfolio-title {
+    flex: 1 1 160px;
+  }
+  .portfolio-title-row h1 {
+    font-size: 1.45rem;
+    line-height: 1.2;
+    gap: 6px 4px;
+  }
+  .portfolio-title-row h1 .portfolio-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .portfolio-switcher {
+    display: block;
+  }
+  .portfolio-title .as-of {
+    margin-top: 0;
+    font-size: 12px;
+  }
+  .detail .portfolio-title .as-of .date-field .period-trigger {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .detail .portfolio-title .as-of .date-field .period-trigger svg {
+    width: 14px;
+    height: 14px;
+  }
+  .detail .portfolio-heading-actions .portfolio-short:not(.primary) {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px;
+  }
+  .detail .portfolio-heading-actions .portfolio-short:not(.primary) span {
+    display: none;
+  }
+  .detail .portfolio-heading-actions button {
+    min-height: 44px;
+  }
+  .detail .summary {
+    padding: 14px 12px 12px;
+    border-radius: 16px;
+  }
+  .detail .summary::after {
+    right: -195px;
+    top: -150px;
+  }
+  .detail .summary .metrics {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 0;
+  }
+  .detail .metrics > div {
+    padding: 0 12px;
+    border-right: 1px solid #ffffff30;
+  }
+  .detail .metrics > div:first-child {
+    grid-column: span 2;
+    padding: 0 4px 2px;
+    border-right: 0;
+  }
+  .detail .metrics > div:nth-child(2) {
+    padding-left: 4px;
+  }
+  .detail .metrics > div:last-child {
+    padding-right: 4px;
+  }
+  .detail .metrics button.metric-link {
+    padding: 0;
+    gap: 1px;
+  }
+  .detail .metrics button.metric-link span {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .detail .metrics button.metric-link svg {
+    width: 13px;
+    height: 13px;
+  }
+  .detail .metrics button.metric-link strong {
+    font-size: 18px;
+    letter-spacing: -0.3px;
+  }
+  .detail .metrics > div:first-child button.metric-link strong {
+    font-size: 27px;
+    letter-spacing: -0.7px;
+  }
+  .detail .metrics-detail {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .detail .accounts {
+    padding: 12px;
+    border-radius: 15px;
+  }
+  .workspace-main:has(.detail) {
+    padding-top: 2px;
+  }
+  .detail .accounts .portfolio-section-actions {
+    gap: 4px;
+  }
+  .detail .accounts .portfolio-section-title {
+    gap: 4px;
+    align-items: center;
+  }
+  .accounts .portfolio-short.primary {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .detail .accounts .portfolio-short.primary span {
+    display: inline;
+  }
+  .account-line .account-row {
+    gap: 8px;
+    padding: 7px 2px;
+    min-height: 56px;
+  }
+  .account-line .account-row .account-badge {
+    width: 34px;
+    height: 34px;
+  }
+  .account-badge .portfolio-icon {
+    width: 19px;
+    height: 19px;
+  }
+  .account-line .account-row .portfolio-icon {
+    width: 19px;
+    height: 19px;
+    padding: 0;
+  }
+  .account-line .account-row strong {
+    max-width: 40vw;
+    font-size: 14px;
+  }
+  .account-line .account-row small {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .account-line .account-config {
+    min-width: 40px;
+    min-height: 44px;
+    padding: 6px;
+  }
+  .account-cluster > summary {
+    min-height: 36px;
+    font-size: 13px;
+  }
+  .account-query {
+    margin-bottom: 0;
+  }
+  .account-navigation {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .account-crumbs {
+    font-size: 12px;
+  }
+  .account-page .portfolio-heading {
+    gap: 8px;
+  }
+  .account-page .portfolio-heading h1 {
+    font-size: 1.4rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .account-page .account-sum {
+    margin: 0;
+    font-size: 24px;
+  }
+  .portfolio-switcher-menu,
+  .account-menu-list {
+    box-shadow: var(--shadow-lg);
+  }
+  .confirm-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .confirm-actions button {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .detail .accounts {
+    padding: 10px;
+  }
+  .account-line .account-row {
+    gap: 8px;
+    padding: 7px 2px;
+  }
+  .account-line .account-row .account-badge {
+    width: 34px;
+    height: 34px;
+  }
+  .account-line .account-row .portfolio-icon {
+    width: 19px;
+    height: 19px;
+    padding: 0;
   }
 }

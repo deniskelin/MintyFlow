@@ -71,7 +71,7 @@ test('viewer skips the family overview and disables hints across sessions', asyn
       await expect(card).toContainText(text);
     }
     await expect(button(card, 'Настроить уведомления')).toBeVisible();
-    await expect(guest.getByText('Настройки портфеля')).toHaveCount(0);
+    await expect(guest.getByRole('button', { name: 'Настройки портфеля' })).toHaveCount(0);
     await expect(button(guest, 'Добавить счёт')).toHaveCount(0);
     await expect(button(guest, 'Операция')).toHaveCount(0);
     await button(card, 'Пропустить').click();

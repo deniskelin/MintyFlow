@@ -7,7 +7,8 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await goToSection(page, 'Счета');
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
-    expect((await page.locator('.portfolio-panel').boundingBox()).height).toBeLessThan(130);
+    await expect(page.locator('.portfolio-switcher')).toBeVisible();
+    expect((await page.locator('.portfolio-switcher').boundingBox()).height).toBeLessThan(130);
     const settings = button(page, 'Настройки портфеля');
     await settings.hover();
     await expect.poll(() => contrastOf(settings)).toBeGreaterThanOrEqual(4.5);

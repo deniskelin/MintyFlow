@@ -1,4 +1,156 @@
-.account-heading,
+.account-settings {
+  container: account-settings / inline-size;
+  min-width: 0;
+  overflow-wrap: break-word;
+  --control-height: 44px;
+}
+.account-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 28%) minmax(0, 1fr);
+  gap: clamp(16px, 3cqi, 40px);
+  align-items: start;
+}
+.account-settings-index {
+  position: sticky;
+  top: var(--account-settings-offset, 1rem);
+  max-height: calc(100dvh - var(--account-settings-offset, 1rem) - 2rem);
+  overflow: auto;
+  padding: 4px;
+}
+.account-settings .account-settings-toggle {
+  display: none;
+}
+.account-settings .account-group {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+.account-settings .account-group + .account-group {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.account-settings .account-group h3 {
+  margin: 0 10px 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-settings button[data-panel] {
+  margin: 0;
+  padding: 10px 12px;
+  text-align: left;
+  justify-content: flex-start;
+  color: var(--text);
+  line-height: 1.35;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.account-settings button[data-panel]:is([aria-current], :hover) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.account-settings button[data-panel][aria-current] {
+  font-weight: 700;
+  box-shadow: inset 3px 0 currentColor;
+}
+.account-settings button[data-panel='archive'] {
+  color: var(--danger);
+}
+.account-settings button[data-panel] small {
+  display: block;
+  font-weight: 400;
+}
+.account-settings-content {
+  grid-column: -2/-1;
+  min-width: 0;
+  width: 100%;
+  max-width: 48rem;
+  padding: clamp(16px, 3cqi, 32px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.account-settings-content:only-child {
+  grid-column: 1/-1;
+}
+.account-settings-content > h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  scroll-margin-top: var(--account-settings-offset, 5rem);
+}
+.account-settings-content > p {
+  color: var(--text-muted);
+  margin: 8px 0 16px;
+  line-height: 1.5;
+}
+.account-settings-content .account-saved {
+  color: var(--accent);
+  font-weight: 600;
+}
+.account-settings-content .account-current,
+.account-facts {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  border-radius: 12px;
+  padding: 14px;
+  margin: 0 0 12px;
+}
+.account-current strong,
+.account-facts dd {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.account-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 16px;
+}
+.account-facts dt {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.account-facts dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.account-settings button,
+.account-settings select {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.account-settings :is(fieldset, label, input, select, article, form) {
+  min-width: 0;
+  max-width: 100%;
+}
+.account-settings fieldset {
+  margin-inline: 0;
+}
+.account-settings small {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.account-settings .line {
+  flex-wrap: wrap;
+}
+.account-settings [hidden] {
+  display: none;
+}
+.account-settings :is([data-credit], article):not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.account-settings [data-credit] > label {
+  margin: 0;
+}
+.account-settings .account-modes {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
 .account-buttons {
   display: flex;
   align-items: center;
@@ -6,11 +158,9 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.account-menu form label,
 .account-panel label {
   margin: 0;
 }
-.account-menu form,
 .account-panel,
 .account-rules,
 .account-rules > div {
@@ -68,138 +218,6 @@
   min-width: 0;
   max-width: 100%;
 }
-.account-back {
-  margin: 0;
-  text-align: left;
-}
-.account-menu form input {
-  margin-top: 5px;
-}
-.account-menu button[data-panel='archive'] span:first-child {
-  color: var(--danger);
-}
-
-.account-panel [hidden] {
-  display: none;
-}
-
-.dialog.account-settings {
-  --control-height: 44px;
-  --text-small: 14px;
-  --text-base: 16px;
-  font-size: 16px;
-  overflow-wrap: break-word;
-}
-.account-settings .dialog-header > div {
-  min-width: 0;
-}
-.account-settings .dialog-header h2 {
-  font-size: 20px;
-  line-height: 1.3;
-}
-.account-settings .dialog-header p {
-  font-size: 18px;
-  color: var(--text);
-  font-weight: 600;
-}
-.account-settings button,
-.account-settings select,
-.account-settings label > .date-field .period-trigger {
-  min-height: 44px;
-  font-size: 15px;
-}
-.account-settings button:is(.dismiss, .icon-button) {
-  min-width: 44px;
-  height: 44px;
-}
-.account-settings :is(p, label, legend) {
-  font-size: 16px;
-}
-.account-settings small,
-.account-settings label small {
-  font-size: 14px;
-  line-height: 1.45;
-}
-.account-menu {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-}
-.account-group,
-.account-modes {
-  min-width: 0;
-  margin: 0;
-  padding: 16px;
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
-  border: 1px solid var(--border);
-  border-radius: 14px;
-}
-.account-menu .account-group h3 {
-  margin: 0 0 12px;
-  font-size: 17px;
-  line-height: 1.35;
-  color: var(--accent);
-}
-.account-heading strong,
-.account-menu form input {
-  font-size: 18px;
-}
-.account-menu small {
-  display: block;
-  color: var(--text-muted);
-  font-weight: 400;
-}
-.account-group > small {
-  margin: 4px 0 12px;
-}
-.account-group:has(> button[data-panel]) {
-  padding-bottom: 4px;
-}
-.account-group button[data-panel] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 12px;
-  min-height: 64px;
-  text-align: left;
-  white-space: normal;
-  font-size: 16px;
-  line-height: 1.35;
-  background: transparent;
-  padding: 10px 0;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--text);
-}
-.account-group button[data-panel] + button[data-panel] {
-  border-top: 1px solid var(--border);
-}
-.account-group button[data-panel]:hover {
-  background: var(--accent-soft);
-}
-.account-group button[data-panel] span:first-child {
-  min-width: 0;
-  text-align: left;
-  overflow-wrap: break-word;
-  font-weight: 600;
-}
-.account-group button[data-panel] small {
-  margin-top: 4px;
-}
-.account-group button[data-panel] span[aria-hidden] {
-  color: var(--accent);
-  font-size: 22px;
-}
-.account-menu .account-archive {
-  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
-  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
-  padding-top: 4px;
-}
-.account-menu .account-archive button[data-panel] span[aria-hidden] {
-  color: var(--danger);
-}
 .account-modes {
   padding: 8px 12px;
 }
@@ -251,11 +269,38 @@
   border-top: 1px solid var(--border);
   padding-top: 16px;
 }
-@media (max-width: 540px) {
-  .dialog.account-settings {
-    padding: 16px;
+
+@container account-settings (max-width: 700px) {
+  .account-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
+  .account-settings-index {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+  }
+  .account-settings .account-settings-toggle {
+    display: flex;
+    width: 100%;
+    margin: 0;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .account-settings nav[data-expanded='false'] {
+    display: none;
+  }
+  .account-settings nav {
+    padding: 16px 0 4px;
+  }
+}
+@container account-settings (max-width: 460px) {
   .account-settings .account-buttons button {
     width: 100%;
+  }
+  .account-settings .account-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 }

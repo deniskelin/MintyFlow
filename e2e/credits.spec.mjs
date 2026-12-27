@@ -1,3 +1,12 @@
+import { URLSearchParams } from 'node:url';
+import {
+  accountContent,
+  expectAccountPage,
+  openSettings,
+  selectPanel,
+  savePanel,
+  backToAccounts,
+} from './account-page.mjs';
 import {
   goToSection,
   getPortfolio,
@@ -11,22 +20,38 @@ import {
   test,
 } from './fixtures.mjs';
 
+async function openCardTerms(page) {
+  const actions = page.locator('.cards').first().locator('details.entity-actions');
+  await expect(actions).toBeVisible();
+  if (!(await actions.evaluate((element) => element.open))) await actions.locator('summary').click();
+  await button(actions, 'Условия счёта').click();
+  await expectAccountPage(page, 'Кредитка 1', 'Настройки');
+  await expect(accountContent(page).locator('h2')).toHaveText('Льготный период');
+}
+
+async function applyAndReturnToCards(page) {
+  const section = new URL(page.url()).searchParams.get('section');
+  await savePanel(page, 'Применить');
+  await expect(page).toHaveURL((url) => url.searchParams.get('section') === section);
+  await backToAccounts(page);
+  await page.locator('#tab-credits').click();
+}
+
 test('plans a credit card draw and reconciles the statement', async ({ page, portfolio }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
-  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
-  await expect(page.getByRole('dialog')).toContainText('Обязательный платёж и округление');
+  await openCardTerms(page);
+  await expect(page.locator('nav [data-panel=minimum]')).toHaveText('Обязательный платёж и округление');
   await fillDate(page, 'start', '2027-01-01');
   await button(page, 'Добавить срок').click();
   await fillDate(page, 'due0', '2027-01-11');
   await fill(page, 'bill0', '260000');
-  await page.locator('.credit-form summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await selectPanel(page, 'planning');
   await page.locator('select[name=planning]').selectOption('AUTO');
   await page.locator('select[name=source]').selectOption({ label: 'Зарплатный' });
-  await page.locator('.credit-form summary').filter({ hasText: 'Лимит снятий' }).click();
+  await selectPanel(page, 'fees');
   await fill(page, 'cap', '40000');
   await fill(page, 'feeRate', '3');
   await button(page, 'Проверить изменения').click();
@@ -34,7 +59,7 @@ test('plans a credit card draw and reconciles the statement', async ({ page, por
   await button(page, 'Вернуться к условиям').click();
   await expect(page.locator('input[name=cap]')).toHaveValue(/40\s?000/);
   await button(page, 'Проверить изменения').click();
-  await button(page, 'Применить').click();
+  await applyAndReturnToCards(page);
   await button(page, 'Связать со снятием').click();
   await page.getByLabel('Связанное погашение').selectOption({ label: '11.01.2027 · 260\u00a0000 ₽' });
   await fill(page, 'value', '100000');
@@ -61,18 +86,16 @@ test('configures calendar terms and groups operations by the closing day', async
   await page.goto('/');
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
-  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
+  await openCardTerms(page);
   await fillDate(page, 'start', '2026-12-01');
   await page.locator('input[name=mode][value=CALENDAR]').check();
   await fill(page, 'closingDay', '18');
   await fill(page, 'paymentDay', '11');
   await page.locator('input[name=eligible][value=WITHDRAW]').check();
-  await page.locator('.credit-form summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await selectPanel(page, 'planning');
   await page.locator('select[name=planning]').selectOption('ONLY');
   await button(page, 'Проверить изменения').click();
-  await button(page, 'Применить').click();
-  await expect(page.locator('.credit-form')).toHaveCount(0);
+  await applyAndReturnToCards(page);
   await expect(page.locator('.cards')).toContainText('11.01.2027');
   await addTransfer(user.api, {
     from: card.id,
@@ -86,12 +109,11 @@ test('configures calendar terms and groups operations by the closing day', async
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
   await expect(page.locator('.cards')).toContainText('11.02.2027');
-  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
+  await openCardTerms(page);
   await expect(page.locator('input[name=mode][value=CALENDAR]')).toBeChecked();
   await expect(page.locator('input[name=closingDay]')).toHaveValue('18');
   await expect(page.locator('input[name=paymentDay]')).toHaveValue('11');
-  await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await backToAccounts(page);
 });
 
 test('configures minimum payment, manual obligations and paid withdrawal tier', async ({
@@ -106,16 +128,15 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   await page.goto('/');
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
-  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
+  await openCardTerms(page);
   await fillDate(page, 'start', '2026-12-01');
   await page.locator('input[name=mode][value=CALENDAR]').check();
   await fill(page, 'closingDay', '18');
   await fill(page, 'paymentDay', '11');
   await page.locator('input[name=eligible][value=WITHDRAW]').check();
-  await page.locator('.credit-form summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await selectPanel(page, 'planning');
   await page.locator('select[name=planning]').selectOption('ONLY');
-  await page.locator('.credit-form summary').filter({ hasText: 'Обязательный платёж и округление' }).click();
+  await selectPanel(page, 'minimum');
   await fill(page, 'rate', '1');
   await fill(page, 'minimum', '5000');
   await page.locator('.credit-form summary').filter({ hasText: 'Дополнительные условия' }).click();
@@ -123,7 +144,9 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   await page.getByLabel('Округлять платёж вверх').check();
   await fill(page, 'minimumCap', '8');
   await fill(page, 'minimumStep', '100');
+  await selectPanel(page, 'planning');
   await fill(page, 'leadDays', '1');
+  await selectPanel(page, 'grace');
   await page.locator('.credit-form summary').filter({ hasText: 'Обязательства из выписки' }).click();
   await button(page, 'Добавить срок').click();
   await fillDate(page, 'due0', '2027-01-11');
@@ -133,15 +156,14 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   await fillDate(page, 'due1', '2027-02-11');
   await fill(page, 'bill1', '219000');
   await fill(page, 'min1', '5000');
-  await page.locator('.credit-form summary').filter({ hasText: 'Лимит снятий и комиссия' }).click();
+  await selectPanel(page, 'fees');
   await fill(page, 'cap', '200000');
   await fill(page, 'paidCap', '100000');
   await page.locator('select[name=period]').selectOption('MONTH_DAY');
   await fill(page, 'monthDay', '18');
   await page.locator('input[name=applies][value=TRANSFER]').check();
   await button(page, 'Проверить изменения').click();
-  await button(page, 'Применить').click();
-  await expect(page.locator('.credit-form')).toHaveCount(0);
+  await applyAndReturnToCards(page);
   await expect(page.locator('.cards')).toContainText('11.01.2027');
   await expect(page.locator('.cards')).toContainText('11.02.2027');
   await expect(page.locator('.cards')).toContainText('Платная ступень');
@@ -157,13 +179,14 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
   await expect(page.locator('.cards')).toContainText('Минимум выполнен, льгота не сохранена');
-  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
+  await openCardTerms(page);
   await expect(page.locator('input[name=mode][value=CALENDAR]')).toBeChecked();
+  await selectPanel(page, 'fees');
   await expect(page.locator('select[name=period]')).toHaveValue('MONTH_DAY');
   await expect(page.locator('input[name=monthDay]')).toHaveValue('18');
+  await selectPanel(page, 'planning');
   await expect(page.locator('input[name=leadDays]')).toHaveValue('1');
-  await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await backToAccounts(page);
 });
 
 test('reconciles several obligations and spends by remaining balance', async ({ page, portfolio, user }) => {
@@ -218,29 +241,25 @@ test('configures recurring card transfer rule and keeps it after reopening', asy
   await page.goto('/');
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
-  await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
+  await openCardTerms(page);
   await fillDate(page, 'start', '2026-12-01');
   await page.locator('input[name=mode][value=CALENDAR]').check();
   await fill(page, 'closingDay', '18');
   await fill(page, 'paymentDay', '11');
-  await page.locator('.credit-form summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await selectPanel(page, 'planning');
   await page.locator('select[name=planning]').selectOption('ONLY');
-  await page.locator('.credit-form summary').filter({ hasText: 'Повторяемое снятие' }).click();
+  await selectPanel(page, 'recurring');
   await page.getByLabel('Снимать по правилу карты').check();
   await page.locator('select[name=recurringDestination]').selectOption(debit.id);
   await fill(page, 'recurringDay', '18');
   await button(page, 'Проверить изменения').click();
-  await button(page, 'Применить').click();
-  await expect(page.locator('.credit-form')).toHaveCount(0);
-  if (!(await button(page, 'Условия счёта').isVisible()))
-    await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
-  await button(page, 'Условия счёта').click();
-  await page.locator('.credit-form summary').filter({ hasText: 'Повторяемое снятие' }).click();
+  await applyAndReturnToCards(page);
+  await openCardTerms(page);
+  await selectPanel(page, 'recurring');
   await expect(page.getByLabel('Снимать по правилу карты')).toBeChecked();
   await expect(page.locator('select[name=recurringDestination]')).toHaveValue(debit.id);
   await expect(page.locator('input[name=recurringDay]')).toHaveValue('18');
-  await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await backToAccounts(page);
 });
 
 test('saves an independent zero interest allowance without changing the commission allowance', async ({
@@ -251,33 +270,27 @@ test('saves an independent zero interest allowance without changing the commissi
   await page.goto('/');
   await goToSection(page, 'Счета');
   await page.locator('#tab-credits').click();
-  const open = async () => {
-    const actions = page.locator('.cards').first().getByText('Действия', { exact: true });
-    if ((await actions.count()) && !(await button(page, 'Условия счёта').isVisible())) await actions.click();
-    await button(page, 'Условия счёта').click();
-  };
-  await open();
+
+  await openCardTerms(page);
   await page.locator('input[name=mode][value=EACH]').check();
   await page.locator('input[name=eligible][value=WITHDRAW]').check();
-  await page.locator('.credit-form summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await selectPanel(page, 'planning');
   await page.locator('select[name=planning]').selectOption('ONLY');
-  const expand = async () =>
-    page.locator('.credit-form summary').filter({ hasText: 'Лимит снятия без процентов' }).click();
-  await expand();
+  await selectPanel(page, 'allowance');
   await page.getByLabel('Условия лимита').selectOption('CUSTOM');
   await fill(page, 'interestCap', '0');
   await page.locator('select[name=interestPeriod]').selectOption('YEAR');
-  await page.locator('.credit-form summary').filter({ hasText: 'Лимит снятий и комиссия' }).click();
+  await selectPanel(page, 'fees');
   await fill(page, 'cap', '40000');
   await button(page, 'Проверить изменения').click();
-  await button(page, 'Применить').click();
-  await expect(page.locator('.credit-form')).toHaveCount(0);
-  await open();
-  await expand();
+  await applyAndReturnToCards(page);
+  await openCardTerms(page);
+  await selectPanel(page, 'allowance');
   await expect(page.locator('input[name=mode][value=EACH]')).toBeChecked();
   await expect(page.getByLabel('Условия лимита')).toHaveValue('CUSTOM');
   await expect(page.locator('select[name=interestPeriod]')).toHaveValue('YEAR');
   await expect(page.locator('input[name=interestCap]')).toHaveValue(/^0([,.]00)?$/);
+  await selectPanel(page, 'fees');
   await expect(page.locator('input[name=cap]')).toHaveValue(/^40\s?000([,.]00)?$/);
 });
 
@@ -305,85 +318,90 @@ test('opens terms from the account and previews changes without committing them'
 }) => {
   await page.goto('/');
   await goToSection(page, 'Счета');
-  const row = page.locator('.accounts button.account-row').filter({ hasText: 'Кредитка 1' });
   await expect(page.locator('.terms-summary')).toHaveCount(0);
-  await row.locator('..').locator('.account-config').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText('Условия кредитной карты')).toBeVisible();
-  await dialog.getByRole('button', { name: /Кредитный лимит/ }).click();
+  await openSettings(page, 'Кредитка 1');
+  const content = accountContent(page);
+  await selectPanel(page, 'limit');
   await fill(page, 'accountLimit', '550000');
   await button(page, 'Проверить изменения').click();
-  await expect(dialog).toContainText('500 000 ₽ → 550 000 ₽');
+  await expect(content).toContainText('500 000 ₽ → 550 000 ₽');
   const saved = async () =>
     (await getPortfolio(user.api, portfolio.id)).accounts.find((a) => a.id === portfolio.account('Кредитка 1').id);
   expect((await saved()).limit).toBe('50000000');
-  await button(page, 'Применить').click();
-  await expect(dialog).toHaveCount(0);
+  await savePanel(page, 'Применить');
+  await expect(content.locator('h2')).toHaveText('Кредитный лимит');
   expect((await saved()).limit).toBe('55000000');
-  await row.locator('..').locator('.account-config').click();
-  await dialog.getByRole('button', { name: /Льготный период/ }).click();
-  await dialog.locator('input[name=mode][value=CYCLE]').check();
+  await selectPanel(page, 'grace');
+  await content.locator('input[name=mode][value=CYCLE]').check();
   await fill(page, 'cycle', '30');
   await fill(page, 'grace', '20');
-  await expect(dialog.locator('.card-example').first()).toContainText('19.01.2027');
-  await dialog.locator('summary').filter({ hasText: 'Погашение задолженности' }).click();
+  await expect(content.locator('.card-example').first()).toContainText('19.01.2027');
+  await selectPanel(page, 'planning');
   await page.locator('select[name=planning]').selectOption('ONLY');
   await button(page, 'Проверить изменения').click();
-  await button(page, 'Применить').click();
-  await expect(dialog).toHaveCount(0);
-  await page.locator('#tab-credits').click();
+  await applyAndReturnToCards(page);
   await page.locator('.terms-summary summary').click();
   await expect(page.locator('.terms-summary')).toContainText('Цикл 30 дн. + 20 дн.');
-  await page.locator('#tab-accounts').click();
-  await row.locator('..').locator('.account-config').click();
-  await expect(dialog).toContainText('Цикл 30 дн. + 20 дн.');
+  await button(page, 'Изменить условия').click();
+  await expectAccountPage(page, 'Кредитка 1', 'Настройки');
+  await expect(content.locator('input[name=mode][value=CYCLE]')).toBeChecked();
+  await selectPanel(page, 'statement');
+  await expect(content.locator('input[name=debt]')).toBeVisible();
+  await expect(button(content, 'Сравнить с прогнозом')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('account settings keep the same centered dialog across sections', async ({ page, portfolio }) => {
-  expect(portfolio.account('Кредитка 1')).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  const dialog = page.getByRole('dialog');
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page
-      .locator('.accounts button.account-row')
-      .filter({ hasText: 'Кредитка 1' })
-      .locator('..')
-      .locator('.account-config')
-      .click();
-    const menu = await dialog.boundingBox();
-    for (const name of [/Кредитный лимит/, /Прогнозирование/, /Правила учёта/, /Льготный период/]) {
-      await dialog.getByRole('button', { name }).click();
-      const box = await dialog.boundingBox();
-      expect(box.x).toBe(menu.x);
-      expect(Math.abs(box.y + box.height / 2 - page.viewportSize().height / 2)).toBeLessThan(2);
-      expect(box.width).toBe(menu.width);
-      await dialog.getByRole('button', { name: /^←/ }).click();
-    }
-    await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
-  }
-});
+for (const width of [1440, 390]) {
+  test(
+    'direct account settings entry, section navigation and overview at ' + width,
+    async ({ page, portfolio }) => {
+      const account = portfolio.account('Кредитка 1');
+      await page.setViewportSize({ width, height: 844 });
+      const params = new URLSearchParams({
+        portfolio: portfolio.id,
+        account: account.id,
+        tab: 'settings',
+        section: 'grace',
+      });
+      await page.goto('/?' + params);
+      await expectAccountPage(page, account.name, 'Настройки');
+      const content = accountContent(page);
+      await expect(content.locator('h2')).toHaveText('Льготный период');
+      if (width === 390) await expect(button(page, 'К разделу')).toBeVisible();
+      for (const [key, title] of [
+        ['limit', 'Кредитный лимит'],
+        ['forecast', 'Прогнозирование'],
+        ['rules', 'Правила учёта'],
+        ['grace', 'Льготный период'],
+      ]) {
+        await selectPanel(page, key);
+        await expect(content.locator('h2')).toHaveText(title);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+      await page.getByRole('tab', { name: 'Обзор', exact: true }).click();
+      await expectAccountPage(page, account.name, 'Обзор');
+      await expect(page).toHaveURL(
+        (url) => url.searchParams.get('tab') === 'overview' && url.searchParams.get('account') === account.id,
+      );
+      await page.getByRole('tab', { name: 'Обзор', exact: true }).press('ArrowRight');
+      await expect(page.getByRole('tab', { name: 'Настройки', exact: true })).toBeFocused();
+      await expectAccountPage(page, account.name, 'Настройки');
+      await backToAccounts(page);
+      await expect(page.locator('.account-row').filter({ hasText: account.name })).toBeVisible();
+    },
+  );
+}
 
 test('changing only a limit never creates card terms or bills', async ({ page, user, portfolio }) => {
   await page.goto('/');
   await goToSection(page, 'Счета');
-  await page
-    .locator('.accounts button.account-row')
-    .filter({ hasText: 'Кредитка 1' })
-    .locator('..')
-    .locator('.account-config')
-    .click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: /Кредитный лимит/ })
-    .click();
+  await openSettings(page, 'Кредитка 1');
+  await selectPanel(page, 'limit');
   await fill(page, 'accountLimit', '510000');
   await button(page, 'Проверить изменения').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Срок не указан');
-  await button(page, 'Применить').click();
-  await expect(dialog).toHaveCount(0);
+  await expect(accountContent(page)).toContainText('Срок не указан');
+  await savePanel(page, 'Применить');
   const saved = await getPortfolio(user.api, portfolio.id);
   const id = portfolio.account('Кредитка 1').id;
   expect(saved.accounts.find((a) => a.id === id)).toMatchObject({ limit: '51000000', credit: null });

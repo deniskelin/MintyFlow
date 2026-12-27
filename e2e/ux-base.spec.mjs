@@ -121,10 +121,13 @@ for (const theme of ['light', 'dark']) {
       const edit = card.locator('.goal-actions .plain').first();
       expect.soft(await contrastOf(label), `${viewport.name} ${theme}: подпись цели`).toBeGreaterThanOrEqual(4.5);
 
-      const balance = await page.locator('.summary > .line:last-child').evaluate((element) => ({
-        color: getComputedStyle(element).color,
-        backgroundImage: getComputedStyle(element.closest('.summary')).backgroundImage,
-      }));
+      const balance = await page
+        .locator('.summary .metrics button.metric-link span')
+        .first()
+        .evaluate((element) => ({
+          color: getComputedStyle(element).color,
+          backgroundImage: getComputedStyle(element.closest('.summary')).backgroundImage,
+        }));
       expect.soft(balance.color, `${viewport.name} ${theme}: подпись баланса`).toBe('rgb(242, 253, 250)');
       expect
         .soft(balance.backgroundImage, `${viewport.name} ${theme}: градиент баланса`)

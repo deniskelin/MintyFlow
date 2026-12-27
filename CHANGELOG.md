@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.16.0](https://github.com/deniskelin/MintyFlow/compare/v2.15.0...v2.16.0) (2026-12-27)
+
+
+### Features
+
+* **web:** добавить заголовки безопасности, доступную навигацию, ленивую загрузку и Web Vitals ([#417](https://github.com/deniskelin/MintyFlow/issues/417)) ([8e8b3cd](https://github.com/deniskelin/MintyFlow/commit/8e8b3cd96b09d1a86cef623fca3c78c92e4de95a))
+* **web:** добавить карточку счёта и компактный режим портфеля ([#420](https://github.com/deniskelin/MintyFlow/issues/420)) ([8733045](https://github.com/deniskelin/MintyFlow/commit/873304525eb797f56c6f9dd0e304383c00448c27))
+
+
+### Bug Fixes
+
+* **web:** сократить размер каталога Lucide без изменения лимитов ([#425](https://github.com/deniskelin/MintyFlow/issues/425)) ([d19df17](https://github.com/deniskelin/MintyFlow/commit/d19df171205cd5b7e276be11e5ceb505b95986fc))
+
 ## [2.15.0](https://github.com/deniskelin/MintyFlow/compare/v2.14.0...v2.15.0) (2026-12-27)
 
 

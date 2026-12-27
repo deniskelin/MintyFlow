@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.19.0](https://github.com/deniskelin/MintyFlow/compare/v2.18.1...v2.19.0) (2026-12-27)
+
+
+### Features
+
+* **web:** выделить доступную сумму и риск разрыва на главной ([#444](https://github.com/deniskelin/MintyFlow/issues/444)) ([8f686e7](https://github.com/deniskelin/MintyFlow/commit/8f686e740f440f557fa179a894680c6f41f52c35))
+* **web:** разделить портфель на вкладки и настроить список счетов ([#443](https://github.com/deniskelin/MintyFlow/issues/443)) ([dead738](https://github.com/deniskelin/MintyFlow/commit/dead7380ea47f8698699f1a3bcecae51d9a21d46))
+
 ## [2.18.1](https://github.com/deniskelin/MintyFlow/compare/v2.18.0...v2.18.1) (2026-12-27)
 
 

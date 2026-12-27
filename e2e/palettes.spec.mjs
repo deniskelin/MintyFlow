@@ -1,4 +1,4 @@
-import { expect, openSettingsSection, test } from './fixtures.mjs';
+import { button, expect, openSettingsSection, test } from './fixtures.mjs';
 
 for (const width of [390, 1440]) {
   test('palette follows system independently of mode at ' + width, async ({ page, portfolio }) => {
@@ -33,3 +33,27 @@ for (const width of [390, 1440]) {
     await expect(root).toHaveAttribute('data-palette', 'ocean');
   });
 }
+
+test('login screen keeps the last applied theme and palette after logout and reload', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.goto('/');
+  await openSettingsSection(page, 'Приложение и состояние системы');
+  await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
+  await page.getByRole('radio', { name: 'Ирис' }).check();
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-palette', 'iris');
+  await openSettingsSection(page, 'Аккаунт');
+  await button(page, 'Выйти').click();
+  await expect(button(page, 'Войти')).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-palette', 'iris');
+  await page.reload();
+  await expect(button(page, 'Войти')).toBeVisible();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-palette', 'iris');
+});

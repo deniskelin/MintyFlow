@@ -1,6 +1,15 @@
 export async function contrastOf(locator, property = 'color') {
   return locator.evaluate((element, property) => {
     const parse = (value) => {
+      const srgb = value.match(/^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/);
+      if (srgb) {
+        return {
+          r: 255 * Number(srgb[1]),
+          g: 255 * Number(srgb[2]),
+          b: 255 * Number(srgb[3]),
+          a: Number(srgb[4] ?? 1),
+        };
+      }
       const match = value.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
       if (!match) return null;
       return {

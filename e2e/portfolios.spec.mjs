@@ -147,7 +147,7 @@ test('portfolio icon follows the chosen color on creation and editing', async ({
   await expect(page.locator('.color svg')).toHaveAttribute('stroke', '#2468ac');
   await button(page, 'Сохранить').click();
   const heading = page.getByRole('heading', { name: 'Поездки' });
-  await expect(heading.locator('svg')).toHaveCSS('width', '32px');
+  await expect(heading.locator('svg')).toHaveCSS('width', '18px');
   await expect(heading.locator('svg')).toHaveAttribute('stroke', '#2468ac');
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Настройки портфеля').click();

@@ -321,7 +321,7 @@ export function Forecast({
           }}
           canReset={period !== null}
           ariaLabel={ru.period}
-          maxMonths={36}
+          maxMonths={MAX_MONTHS}
         />
         {view !== 'list' && (
           <>

@@ -67,12 +67,21 @@ model User {
   selection    String[] @default([]) @db.Uuid
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
+  notificationSettings NotificationSettings?
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
   scenarios PlanScenario[]
   familyPledges FamilyPledge[]
   familyContributionLinks FamilyContributionLink[]
   dataArchiveJobs DataArchiveJob[]
+}
+
+model NotificationSettings {
+  userId      String   @id @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version     Int      @default(0)
+  preferences Json     @default("[]")
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model TelegramAccount {

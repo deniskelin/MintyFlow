@@ -67,6 +67,7 @@ model User {
   selection    String[] @default([]) @db.Uuid
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
+  notifications Notification[]
   notificationSettings NotificationSettings?
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
@@ -220,6 +221,8 @@ model CurrencyRate {
 }
 
 model Portfolio {
+  notifications Notification[]
+  notificationJob NotificationJob?
   currencyRates CurrencyRate[]
   lastMove Json?
   calendarVersion Int @default(0)
@@ -887,4 +890,61 @@ model DataArchiveItem {
 
   @@unique([jobId, targetKey])
   @@index([jobId, state])
+}
+
+// Версия сохраняется между запусками. Новая запись объединяет ожидающие пересчёты.
+model NotificationJob {
+  portfolioId String @id @db.Uuid
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  sourceVersion Int @default(1)
+  pending Boolean @default(true)
+  queuedAt DateTime @default(now()) @db.Timestamptz(3)
+  calculatedAt DateTime? @db.Timestamptz(3)
+
+  @@index([pending, queuedAt])
+}
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolioId String? @db.Uuid
+  portfolio Portfolio? @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  cardKey String
+  type String
+  importance String
+  operationId String? @db.Uuid
+  accountId String? @db.Uuid
+  reason String?
+  date String? @db.Char(10)
+  remaining BigInt?
+  assigned Boolean @default(false)
+  status String @default("active")
+  readAt DateTime? @db.Timestamptz(3)
+  placement String @default("inbox")
+  snoozedUntil DateTime? @db.Timestamptz(3)
+  saved Boolean @default(false)
+  version Int @default(1)
+  sourceVersion Int
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events NotificationEvent[]
+
+  @@unique([userId, cardKey])
+  @@index([userId, placement, updatedAt, id])
+  @@index([portfolioId, status])
+}
+
+model NotificationEvent {
+  id String @id @default(uuid()) @db.Uuid
+  notificationId String @db.Uuid
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  version Int
+  type String
+  status String
+  source String
+  sourceVersion Int
+  occurredAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime? @db.Timestamptz(3)
+
+  @@unique([notificationId, version])
 }

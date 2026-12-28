@@ -594,6 +594,7 @@ test('portfolio first screen shows the banner and four accounts above the bottom
       .map((element) => element.getBoundingClientRect())
       .filter((rect) => rect.bottom <= limit + 1);
     return {
+      header: box('.screen-path'),
       banner: box('.detail .summary'),
       firstRow: box('.account-row'),
       rows: rows.length,
@@ -601,7 +602,11 @@ test('portfolio first screen shows the banner and four accounts above the bottom
     };
   });
   expect(layout.overflow).toBeLessThanOrEqual(0);
-  expect(layout.banner?.top).toBeLessThanOrEqual(190);
+  // На телефоне шапка состоит из двух строк (бренд с действиями и путь экрана),
+  // поэтому прежний порог 190 px для однострочной шапки сдвигается на её прирост.
+  expect(layout.header?.height).toBeLessThanOrEqual(112);
+  const headerGrowth = Math.max(0, (layout.header?.height ?? 56) - 56);
+  expect(layout.banner?.top).toBeLessThanOrEqual(190 + headerGrowth);
   expect(layout.banner?.height).toBeLessThanOrEqual(150);
   expect(layout.firstRow?.top).toBeLessThanOrEqual(500);
   expect(layout.rows).toBeGreaterThanOrEqual(4);

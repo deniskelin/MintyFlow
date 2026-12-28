@@ -44,9 +44,10 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
   await expect(page.locator('.home-briefing')).toBeVisible();
   await expect(page.locator('.tile-free')).toBeVisible();
 
-  const topline = await page.locator('.topline').boundingBox();
-  expect(topline.height).toBeLessThanOrEqual(56);
-  await expect(page.locator('.topline .wordmark')).toBeVisible();
+  const header = await page.locator('.screen-path').boundingBox();
+  expect(header.height).toBeLessThanOrEqual(56);
+  await expect(page.locator('.screen-path .screen-path-brand')).toBeVisible();
+  await expect(page.locator('.screen-path .screen-path-brand-label')).toHaveText('MintyFlow');
   await expect(page.locator('button.profile')).toBeVisible();
 
   const choices = page.locator('.choices');

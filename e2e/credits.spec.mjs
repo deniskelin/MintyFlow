@@ -20,6 +20,16 @@ import {
   test,
 } from './fixtures.mjs';
 
+async function openPortfolio(page, portfolio) {
+  await page.goto('/accounts/' + portfolio.id);
+  await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeVisible();
+}
+
+async function openCredits(page, portfolio) {
+  await openPortfolio(page, portfolio);
+  await page.locator('#tab-credits').click();
+}
+
 async function openCardTerms(page) {
   const actions = page.locator('.cards').first().locator('details.entity-actions');
   await expect(actions).toBeVisible();
@@ -30,18 +40,16 @@ async function openCardTerms(page) {
 }
 
 async function applyAndReturnToCards(page) {
-  const section = new URL(page.url()).searchParams.get('section');
+  const sectionPath = new URL(page.url()).pathname;
   await savePanel(page, 'Применить');
-  await expect(page).toHaveURL((url) => url.searchParams.get('section') === section);
+  await expect(page).toHaveURL((url) => url.pathname === sectionPath && url.search === '');
   await backToAccounts(page);
   await page.locator('#tab-credits').click();
 }
 
 test('plans a credit card draw and reconciles the statement', async ({ page, portfolio }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
   await openCardTerms(page);
   await expect(page.locator('nav [data-panel=minimum]')).toHaveText('Обязательный платёж и округление');
   await fillDate(page, 'start', '2027-01-01');
@@ -83,9 +91,7 @@ test('configures calendar terms and groups operations by the closing day', async
   const debit = portfolio.account('Зарплатный');
   expect(card).toBeTruthy();
   expect(debit).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
   await openCardTerms(page);
   await fillDate(page, 'start', '2026-12-01');
   await page.locator('input[name=mode][value=CALENDAR]').check();
@@ -106,7 +112,7 @@ test('configures calendar terms and groups operations by the closing day', async
     done: true,
   });
   await page.reload();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-credits').click();
   await expect(page.locator('.cards')).toContainText('11.02.2027');
   await openCardTerms(page);
@@ -125,9 +131,7 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   const debit = portfolio.account('Зарплатный');
   expect(card).toBeTruthy();
   expect(debit).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
   await openCardTerms(page);
   await fillDate(page, 'start', '2026-12-01');
   await page.locator('input[name=mode][value=CALENDAR]').check();
@@ -176,7 +180,7 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
     done: true,
   });
   await page.reload();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-credits').click();
   await expect(page.locator('.cards')).toContainText('Минимум выполнен, льгота не сохранена');
   await openCardTerms(page);
@@ -205,9 +209,7 @@ test('reconciles several obligations and spends by remaining balance', async ({ 
     ],
     revision: 0,
   });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
   await page.locator('.cards').first().getByText('Действия', { exact: true }).click();
   await button(page, 'Сверить с банком').click();
   await expect(page.locator('input[name="billGrace0"]')).toHaveValue(/150\s?000/);
@@ -238,9 +240,7 @@ test('configures recurring card transfer rule and keeps it after reopening', asy
   const debit = portfolio.account('Зарплатный');
   expect(card).toBeTruthy();
   expect(debit).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
   await openCardTerms(page);
   await fillDate(page, 'start', '2026-12-01');
   await page.locator('input[name=mode][value=CALENDAR]').check();
@@ -267,9 +267,7 @@ test('saves an independent zero interest allowance without changing the commissi
   portfolio,
 }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
 
   await openCardTerms(page);
   await page.locator('input[name=mode][value=EACH]').check();
@@ -295,16 +293,14 @@ test('saves an independent zero interest allowance without changing the commissi
 });
 
 test('shows a card heading alone and groups it with loans when present', async ({ page, portfolio, user }) => {
-  await page.goto('/');
-  await goToSection(page, 'Счета');
-  await page.locator('#tab-credits').click();
+  await openCredits(page, portfolio);
   const section = page.locator('.sheet.cards');
   const heading = (name, level) => section.getByRole('heading', { name, level, exact: true });
   await expect(heading('Кредитные карты', 2)).toBeVisible();
   await expect(section.getByRole('heading')).toHaveCount(1);
   await addAccount(user.api, portfolio.id, { name: 'Заём другу', base: 'RECEIVABLE', balance: '10000' });
   await page.reload();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-credits').click();
   await expect(heading('Кредиты и долги', 2)).toBeVisible();
   await expect(heading('Кредитные карты', 3)).toBeVisible();
@@ -316,8 +312,7 @@ test('opens terms from the account and previews changes without committing them'
   portfolio,
   user,
 }) => {
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolio(page, portfolio);
   await expect(page.locator('.terms-summary')).toHaveCount(0);
   await openSettings(page, 'Кредитка 1');
   const content = accountContent(page);
@@ -364,6 +359,7 @@ for (const width of [1440, 390]) {
         section: 'grace',
       });
       await page.goto('/?' + params);
+      await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}/settings/grace`);
       await expectAccountPage(page, account.name, 'Настройки');
       const content = accountContent(page);
       await expect(content.locator('h2')).toHaveText('Льготный период');
@@ -381,9 +377,9 @@ for (const width of [1440, 390]) {
       }
       await page.getByRole('tab', { name: 'Обзор', exact: true }).click();
       await expectAccountPage(page, account.name, 'Обзор');
-      await expect(page).toHaveURL(
-        (url) => url.searchParams.get('tab') === 'overview' && url.searchParams.get('account') === account.id,
-      );
+      await expect(page).toHaveURL((url) => {
+        return url.pathname === `/accounts/${portfolio.id}/${account.id}` && url.search === '';
+      });
       await page.getByRole('tab', { name: 'Обзор', exact: true }).press('ArrowRight');
       await expect(page.getByRole('tab', { name: 'Настройки', exact: true })).toBeFocused();
       await expectAccountPage(page, account.name, 'Настройки');
@@ -394,8 +390,7 @@ for (const width of [1440, 390]) {
 }
 
 test('changing only a limit never creates card terms or bills', async ({ page, user, portfolio }) => {
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolio(page, portfolio);
   await openSettings(page, 'Кредитка 1');
   await selectPanel(page, 'limit');
   await fill(page, 'accountLimit', '510000');

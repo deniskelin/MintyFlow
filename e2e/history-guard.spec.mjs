@@ -115,6 +115,86 @@ test('browser back guard keeps draft, focus and history on stay and leaves witho
   expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
 });
 
+test('browser forward guard restores history on stay and opens target on continue', async ({ page, portfolio }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const account = portfolio.account('Зарплатный');
+  await page.goto(`/accounts/${portfolio.id}`);
+  await page
+    .getByRole('button', { name: /^Зарплатный/ })
+    .first()
+    .click();
+  await page.getByRole('tab', { name: 'Настройки', exact: true }).click();
+  await selectPanel(page, 'rules');
+  const rulesUrl = `/accounts/${portfolio.id}/${account.id}/settings/rules`;
+  const baseUrl = `/accounts/${portfolio.id}/${account.id}/settings`;
+  await expect(page).toHaveURL(rulesUrl);
+  const savings = accountContent(page).locator('[name=savings]');
+  await savings.selectOption('true');
+  await expect(savings).toHaveValue('true');
+
+  await page.goBack();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveCount(1);
+  await button(page, 'Продолжить').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(baseUrl);
+  const lengthBefore = await page.evaluate(() => globalThis.history.length);
+  const nameInput = accountContent(page).locator('input[name=name]');
+  await nameInput.fill('Черновик имени');
+
+  await page.goForward();
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toContainText('Есть несохранённые изменения');
+  await button(page, 'Остаться').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(baseUrl);
+  await expect(nameInput).toHaveValue('Черновик имени');
+  expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
+
+  await page.goForward();
+  await expect(dialog).toHaveCount(1);
+  await button(page, 'Продолжить').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(rulesUrl);
+  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки', 'Правила учёта']);
+  expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
+});
+
+test('dismissing beforeunload keeps the draft while accepting reload leaves the page', async ({
+  page,
+  portfolio,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const account = portfolio.account('Зарплатный');
+  const settingsUrl = `/accounts/${portfolio.id}/${account.id}/settings`;
+  await page.goto(settingsUrl);
+  const input = accountContent(page).locator('input[name=name]');
+  await input.fill('Новое имя');
+
+  const dialogs = [];
+  let accept = false;
+  page.on('dialog', async (dialog) => {
+    if (dialog.type() === 'beforeunload') {
+      dialogs.push(dialog.type());
+      if (accept) await dialog.accept();
+      else await dialog.dismiss();
+    } else {
+      await dialog.dismiss();
+    }
+  });
+
+  const dismissed = page.reload({ timeout: 2000 }).catch(() => undefined);
+  await expect.poll(() => dialogs.length).toBe(1);
+  await dismissed;
+  await expect(input).toHaveValue('Новое имя');
+
+  accept = true;
+  await page.reload();
+  await expect.poll(() => dialogs.length).toBe(2);
+  await expect(page.getByRole('heading', { level: 1, name: account.name, exact: true })).toBeVisible();
+  await expect(accountContent(page).locator('input[name=name]')).toHaveValue(account.name);
+});
+
 async function triggerRapidBack(page) {
   await page.evaluate(() => {
     globalThis.history.back();
@@ -141,6 +221,35 @@ test('rapid browser back presses show one dialog, keep the screen on stay and do
   await expect(page).toHaveURL(url);
   await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
   await expect(savings).toHaveValue('true');
+  expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
+  await page.waitForTimeout(350);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(url);
+});
+
+test('extra browser traversal while confirmation is open keeps one dialog and restores outcome', async ({
+  page,
+  portfolio,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { url } = await openDirtyRulesWithHistoryStack(page, portfolio);
+  const lengthBefore = await page.evaluate(() => globalThis.history.length);
+  await triggerRapidBack(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toContainText('Есть несохранённые изменения');
+  await page.waitForTimeout(350);
+  await expect(dialog).toHaveCount(1);
+  await page.evaluate(() => globalThis.history.forward());
+  await page.waitForTimeout(100);
+  await expect(dialog).toHaveCount(1);
+  await page.evaluate(() => globalThis.history.back());
+  await page.waitForTimeout(350);
+  await expect(dialog).toHaveCount(1);
+  await expect(page).toHaveURL(url);
+  await button(page, 'Остаться').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(url);
   expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
   await page.waitForTimeout(350);
   await expect(page.getByRole('dialog')).toHaveCount(0);

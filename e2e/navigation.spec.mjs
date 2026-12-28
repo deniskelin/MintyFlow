@@ -249,7 +249,7 @@ test('shell keeps the sidebar outside content and uses the full available width'
       const workspace = document.querySelector('.workspace').getBoundingClientRect();
       const main = document.querySelector('.workspace-main');
       const mainRect = main.getBoundingClientRect();
-      const header = document.querySelector('.workspace > .topline').getBoundingClientRect();
+      const header = document.querySelector('.workspace > .screen-path').getBoundingClientRect();
       const style = getComputedStyle(main);
       return {
         sideX: side.x,

@@ -20,5 +20,15 @@ test('Переоценка остатка не меняет факт, обе с�
   assert.equal(core.rubleValue(1n, second), 92n);
   assert.equal(core.rubleValue(91n, core.rateAt([], 'RUB', first.date)), fact);
   assert.equal(core.rubleValue(10000000000000001n, first), 905000000000000091n);
-  assert.throws(() => core.rubleValue(1n, {...first, micros:'0'}));
+  assert.throws(() => core.rubleValue(1n, { ...first, micros: '0' }));
+});
+test('Переоценка относится к остатку, не к потокам, и учитывает уже проведённое округление', () => {
+  const entries = [
+    { minor: '2', rub: '181' },
+    { minor: '-1', rub: '-91' },
+  ];
+  assert.deepEqual(core.currencyPosition(entries, first), { minor: 1n, balance: 91n, adjustment: 1n });
+  entries.push({ minor: '0', rub: '1' });
+  assert.deepEqual(core.currencyPosition(entries, second), { minor: 1n, balance: 92n, adjustment: 1n });
+  assert.deepEqual(entries[1], { minor: '-1', rub: '-91' });
 });

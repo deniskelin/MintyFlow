@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import {
   certificateSummary,
   checkHttpRedirect,
+  checkSecurityHeaders,
   checkPwa,
   checkWeb,
   normalizeVersion,
@@ -26,14 +27,56 @@ function png(width, height) {
   return buffer;
 }
 
+const webHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Content-Security-Policy':
+    "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://telegram.org/js/telegram-web-app.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'",
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+
 async function serve(handler) {
-  const server = createServer(handler);
+  const server = createServer((request, response) => {
+    for (const [name, value] of Object.entries(webHeaders)) response.setHeader(name, value);
+    handler(request, response);
+  });
   servers.push(server);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return `http://127.0.0.1:${server.address().port}`;
 }
 
 describe('smoke helpers', () => {
+  for (const path of ['/', '/api/health']) {
+    test(`rejects missing or weakened HTTPS headers on ${path}`, () => {
+      const url = new URL(path, 'https://localhost');
+      const headers = new globalThis.Headers(webHeaders);
+      if (path === '/api/health')
+        headers.set(
+          'Content-Security-Policy',
+          "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        );
+      checkSecurityHeaders(url, headers);
+      for (const name of Object.keys(webHeaders)) {
+        const broken = new globalThis.Headers(headers);
+        broken.delete(name);
+        assert.throws(() => checkSecurityHeaders(url, broken), new RegExp(name));
+        broken.set(name, 'invalid');
+        assert.throws(() => checkSecurityHeaders(url, broken), new RegExp(name));
+      }
+    });
+  }
+
+  test('smoke rejects report-only CSP on the API', async () => {
+    const base = await serve((request, response) => {
+      response.removeHeader('Content-Security-Policy');
+      response.setHeader('Content-Security-Policy-Report-Only', "default-src 'none'");
+      response.end('{}');
+    });
+    await assert.rejects(runSmoke({ url: base }), /Content-Security-Policy/);
+  });
+
   test('normalizes and compares stable versions', () => {
     assert.equal(normalizeVersion('v1.3.0'), '1.3.0');
     assert.equal(versionMatches('1.3.0', 'v1.3.0'), true);

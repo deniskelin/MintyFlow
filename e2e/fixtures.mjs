@@ -455,6 +455,24 @@ export async function createTelegramUser(prefix = 'tg') {
 }
 
 export const test = base.extend({
+  monitorCsp: async ({ browserName }, use) => {
+    const violations = [];
+    await use(async (context) => {
+      await context.exposeFunction('recordCspViolation', (directive, disposition) => {
+        violations.push({ directive, disposition });
+      });
+      await context.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          globalThis.recordCspViolation(event.effectiveDirective, event.disposition);
+        });
+      });
+    });
+    expect(violations, `Нарушения Content Security Policy в ${browserName}`).toEqual([]);
+  },
+  context: async ({ context, monitorCsp }, use) => {
+    await monitorCsp(context);
+    await use(context);
+  },
   userPrefix: ['user', { option: true }],
   user: async ({ context, userPrefix }, use) => {
     const created = await createInvitedUser(userPrefix);

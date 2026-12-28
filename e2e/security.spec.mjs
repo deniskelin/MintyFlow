@@ -71,8 +71,13 @@ function totp(secret) {
   return code;
 }
 
-test('password login, validation errors and password reset through the UI', async ({ browser, user }) => {
+test('password login, validation errors and password reset through the UI', async ({
+  browser,
+  user,
+  monitorCsp,
+}) => {
   const context = await browser.newContext();
+  await monitorCsp(context);
   const page = await context.newPage();
   try {
     await page.goto('/');

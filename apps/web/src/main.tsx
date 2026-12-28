@@ -1,3 +1,4 @@
+import './csp';
 import { onCLS, onINP, onLCP, type Metric } from 'web-vitals';
 import { startTheme } from './theme';
 import { isTelegramWebApp } from './system-info';

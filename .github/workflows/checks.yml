@@ -143,7 +143,9 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec playwright install --with-deps chromium
-      - name: Проверить зависимости
+      - name: Проверить зависимости production
+        run: pnpm audit --prod --audit-level high
+      - name: Проверить все зависимости
         run: pnpm audit --audit-level high
       - name: Проверить измерения UX в Chromium
         run: node --test docs/ux-audit/measure.test.mjs

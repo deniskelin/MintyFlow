@@ -624,6 +624,7 @@ test('account page keeps URL, browser history, breadcrumbs and deep links', asyn
   const row = page.locator('.account-row').filter({ hasText: 'Зарплатный' });
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
+  await expect(page.locator('#account-title')).toBeFocused();
   await expect(page).toHaveURL((url) => {
     const params = new URLSearchParams(url.search);
     return params.get('account') === portfolio.account('Зарплатный').id && params.get('tab') === 'overview';
@@ -631,11 +632,13 @@ test('account page keeps URL, browser history, breadcrumbs and deep links', asyn
   await page.locator('.account-crumbs').getByRole('button', { name: 'Счета', exact: true }).click();
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await page.goBack();
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
   await page.goForward();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await button(page.locator('.account-page'), 'Сверить').click();

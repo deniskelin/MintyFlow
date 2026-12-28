@@ -1,3 +1,4 @@
+import { lazySection } from './lazy-section';
 import { navRu } from './navigation.ru';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
@@ -5,7 +6,7 @@ import { actions, Icon, type NavigationPage, type QuickAction } from './navigati
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useNavigation, useDestination } from './navigation-context';
 import { FormSection } from './form-section';
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
 import { Dialog, rubles, kopecks } from './finance';
@@ -22,7 +23,7 @@ import { today } from './account-shared';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
-import { Exchange } from './exchange';
+
 import './snapshots.css';
 import './month-close.css';
 import './scenarios.css';
@@ -52,7 +53,8 @@ import { singleMonth, type PeriodRange } from './period';
 import { payerName } from './payers';
 import type { Entry as ContractEntry } from './contracts';
 import { formValues } from './api';
-const Forecast = lazy(async () => ({ default: (await import('./forecast')).Forecast }));
+const Exchange = lazySection(async () => (await import('./exchange')).Exchange);
+const Forecast = lazySection(async () => (await import('./forecast')).Forecast);
 
 type Kind = keyof typeof ru.opTypes;
 export type Entry = ContractEntry;
@@ -990,25 +992,23 @@ export function Journal({
           {newButton}
         </div>
         {forecast ? (
-          <Suspense fallback={<p role="status">{ru.wait}</p>}>
-            <Forecast
-              key={single?.id ?? 'all'}
-              viewerId={viewerId}
-              jump={jump?.date}
-              scope={scope}
-              add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
-              single={single}
-              rows={single?.rows ?? data.rows}
-              date={date}
-              period={period}
-              applyPeriod={applyPeriod}
-              resetPeriod={resetPeriod}
-              reload={reload}
-              addPurchase={addPurchase}
-              open={open}
-              title={(row) => details(row, map.get(row.portfolioId)!).title}
-            />
-          </Suspense>
+          <Forecast
+            key={single?.id ?? 'all'}
+            viewerId={viewerId}
+            jump={jump?.date}
+            scope={scope}
+            add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
+            single={single}
+            rows={single?.rows ?? data.rows}
+            date={date}
+            period={period}
+            applyPeriod={applyPeriod}
+            resetPeriod={resetPeriod}
+            reload={reload}
+            addPurchase={addPurchase}
+            open={open}
+            title={(row) => details(row, map.get(row.portfolioId)!).title}
+          />
         ) : (
           <>
             {expenses && (

@@ -85,6 +85,13 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await goToSection(page, 'Аналитика');
   await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Раздел аналитики' })).toBeVisible();
+  await goToSection(page, 'Календарь');
+  await expect(page.locator('.cal-controls')).toBeVisible();
+  await goToSection(page, 'Операции');
+  await expect(page.locator('.ledger-filters')).toBeVisible();
+  await goToSection(page, 'Счета');
+  await button(page, 'Настройки счёта · Зарплатный').click();
+  await expect(page.locator('.account-page')).toBeVisible();
 });
 
 test('five wrong offline PIN attempts lock local access and exit wipes the encrypted cache', async ({

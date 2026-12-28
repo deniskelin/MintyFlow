@@ -6,6 +6,9 @@ import { connect as tlsConnect } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+export function repositoryPwaManifest() {
+  return JSON.parse(readFileSync(resolve(root, 'apps/web/public/manifest.webmanifest'), 'utf8'));
+}
 const defaultLocalUrl = `http://127.0.0.1:${process.env.MINTYFLOW_PORT || 4173}`;
 const defaultProductionUrl = process.env.MINTYFLOW_PRODUCTION_URL || 'https://fiiiiig.mooo.com';
 const timeout = Number(process.env.MINTYFLOW_CHECK_TIMEOUT || 15_000);
@@ -266,10 +269,14 @@ export async function checkPwa(base) {
     'Манифест отдан с неверным Content-Type',
   );
   const manifest = await manifestResponse.json();
-  assert(manifest.name === 'MintyFlow' && manifest.display === 'standalone', 'Манифест PWA неполный');
+  const expected = repositoryPwaManifest();
   assert(
-    manifest.start_url === '/?launch=1' && manifest.scope === '/' && manifest.lang === 'ru',
-    'Манифест PWA должен использовать корневой относительный адрес запуска и русский язык',
+    manifest.name === expected.name &&
+      manifest.display === expected.display &&
+      manifest.start_url === expected.start_url &&
+      manifest.scope === expected.scope &&
+      manifest.lang === expected.lang,
+    'Манифест PWA не совпадает с apps/web/public/manifest.webmanifest',
   );
   for (const icon of manifest.icons || []) {
     const response = await expectOk(new URL(icon.src, base));

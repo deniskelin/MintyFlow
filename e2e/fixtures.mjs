@@ -1,7 +1,12 @@
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { URLSearchParams } from 'node:url';
 import { expect, request, test as base } from '@playwright/test';
 import { ADMIN_STATE, BASE_URL, money, uniqueEmail, uniquePassword } from './config.mjs';
+
+export const pwaManifest = JSON.parse(
+  readFileSync(new URL('../apps/web/public/manifest.webmanifest', import.meta.url), 'utf8'),
+);
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 
@@ -511,6 +516,11 @@ export async function goToSection(page, name) {
   await button(nav, 'Ещё').click();
   await button(page.locator('.navigation-menu .navigation-link'), label).click();
 }
+export async function openPortfolioById(page, portfolioId, name = 'Семья') {
+  await page.goto('/accounts/' + portfolioId);
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+/** Меню «Счета» открывает корень `/accounts`; помощник входит в портфель через список доступных портфелей. */
 export async function openPortfolioAccounts(page, name = 'Семья') {
   await goToSection(page, 'Счета');
   const list = page.getByRole('list', { name: 'Доступные портфели' });

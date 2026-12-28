@@ -254,11 +254,9 @@ test('regular and viewer roles do not get admin navigation or API access', async
   browser,
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
-  await page.goto('/');
-  await openSettingsSection(page, 'Аккаунт');
-  await expect(
-    page.locator('.settings-nav').getByRole('link', { name: 'Администрирование', exact: true }),
-  ).toHaveCount(0);
+  await page.goto('/settings');
+  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Администратор', exact: true })).toHaveCount(0);
   const denied = await user.api.get('/api/admin/users?page=1&limit=50');
   expect(denied.status()).toBe(403);
@@ -281,10 +279,11 @@ test('regular and viewer roles do not get admin navigation or API access', async
     await viewerPage.getByRole('button', { name: 'Пропустить', exact: true }).click();
     await expect(viewerPage.getByRole('region', { name: 'Вас пригласили в портфель' })).toHaveCount(0);
     await viewerPage.getByRole('button', { name: /— Настройки$/ }).click();
-    await expect(viewerPage.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-    await expect(
-      viewerPage.locator('.settings-nav').getByRole('link', { name: 'Администрирование', exact: true }),
-    ).toHaveCount(0);
+    await expect(viewerPage).toHaveURL('/settings/account');
+    await viewerPage.getByRole('link', { name: 'К разделам', exact: true }).click();
+    await expect(viewerPage).toHaveURL('/settings');
+    await expect(viewerPage.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+    await expect(viewerPage.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
     const viewerDenied = await viewer.get('/api/admin/users?page=1&limit=50');
     expect(viewerDenied.status()).toBe(403);
     await apiGet(viewer, '/api/portfolios');

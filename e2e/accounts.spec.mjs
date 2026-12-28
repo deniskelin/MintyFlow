@@ -22,6 +22,7 @@ import {
   getPortfolio,
   selectPortfolio,
   openJournalTools,
+  openPortfolioById,
   fill,
   fillDate,
   pickAsOf,
@@ -29,14 +30,9 @@ import {
   test,
 } from './fixtures.mjs';
 
-async function openPortfolioAccounts(page, portfolioId, name = 'Семья') {
-  await page.goto(BASE_URL + '/accounts/' + portfolioId);
-  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
-}
-
 test('creates accounts, available credit and savings rules', async ({ page, user }) => {
   const created = await createPortfolio(user.api, { name: 'Семья', minimum: '5000.50' });
-  await openPortfolioAccounts(page, created.id);
+  await openPortfolioById(page, created.id);
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   await pickAsOf(page, '2026-12-12');
@@ -90,7 +86,7 @@ test('creates accounts, available credit and savings rules', async ({ page, user
 
 test('archives and restores a category', async ({ page, user }) => {
   const seeded = await standardPortfolio(user.api, { categories: [] });
-  await openPortfolioAccounts(page, seeded.id);
+  await openPortfolioById(page, seeded.id);
   await page.locator('#tab-budget').click();
   await button(page, 'Добавить категорию').click();
   await fill(page, 'name', 'Дача');
@@ -116,7 +112,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   portfolio,
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await pickAsOf(page, '2026-12-12');
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Сверка');
@@ -156,7 +152,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Восстановить (1)').click();
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(1);
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await openSettings(page, 'Сверка');
   await selectPanel(page, 'balance');
   await fill(page, 'actualBalance', '0');
@@ -187,7 +183,7 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
     savings: true,
   });
   await page.setViewportSize({ width: 320, height: 568 });
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await page.locator('#tab-budget').click();
   await expect(page.locator('#portfolio-goals')).toBeVisible();
   const toc = page.locator('.portfolio-toc');
@@ -264,7 +260,7 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
     { width: 1440, height: 900 },
   ]) {
     await page.setViewportSize(size);
-    await openPortfolioAccounts(page, portfolio.id);
+    await openPortfolioById(page, portfolio.id);
     await page.locator('#tab-budget').click();
     await page.locator('.goals').getByRole('button', { name: 'Добавить цель', exact: true }).click();
     await expect(page.locator('.goals-form')).toBeVisible();
@@ -313,7 +309,7 @@ test('credit warnings stay visible when the card section is collapsed', async ({
     transfer: 'REPAY',
     done: true,
   });
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await page.locator('#tab-credits').click();
   const cards = page.locator('#portfolio-credits');
   await expect(cards).toContainText('Минимум выполнен, льгота не сохранена');
@@ -364,7 +360,7 @@ test('viewer reads portfolio data without edit controls or owner actions', async
     await expect(card).toContainText('Наблюдатель');
     await button(card, 'Пропустить').click();
     await expect(card).toHaveCount(0);
-    await openPortfolioAccounts(guest, portfolio.id);
+    await openPortfolioById(guest, portfolio.id);
     await expect(guest.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
     await expect(guest.locator('.account-row').filter({ hasText: 'Зарплатный' })).toContainText('300 000 ₽');
     await expect(button(guest, 'Добавить счёт')).toHaveCount(0);
@@ -430,7 +426,7 @@ test('long portfolio names and amounts fit supported viewports and themes', asyn
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-      await openPortfolioAccounts(page, portfolio.id, longName);
+      await openPortfolioById(page, portfolio.id, longName);
       await page.locator('#tab-budget').click();
       await expect(page.getByRole('heading', { name: longName, exact: true })).toBeVisible();
       await expect(page.locator('.goals')).toContainText(longGoal);
@@ -452,7 +448,7 @@ test('long portfolio names and amounts fit supported viewports and themes', asyn
     }
   }
   await page.setViewportSize({ width: 320, height: 568 });
-  await openPortfolioAccounts(page, portfolio.id, longName);
+  await openPortfolioById(page, portfolio.id, longName);
   const lastAction = button(page, 'Удалить портфель');
   await lastAction.scrollIntoViewIfNeeded();
   await expect(lastAction).toBeInViewport();
@@ -462,7 +458,7 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: /^Тема:/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -475,7 +471,7 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
 test('shares the icon picker across accounts and categories and loads Lucide on demand', async ({ page, user }) => {
   const created = await createPortfolio(user.api, { name: 'Семья' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await openPortfolioAccounts(page, created.id);
+  await openPortfolioById(page, created.id);
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Поездки');
   await button(page, 'Значок счёта').click();
@@ -528,7 +524,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
 
 test('account page, search, prefilled operation and personal compact list', async ({ page, portfolio }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   const account = portfolio.account('Зарплатный');
   const list = page.locator('.account-browser');
   const search = await openAccountSearch(page);
@@ -582,7 +578,7 @@ test('portfolio first screen shows the banner and four accounts above the bottom
   });
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.setViewportSize({ width: 390, height: 844 });
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await expect(page.locator('.account-row')).toHaveCount(4);
   const layout = await page.evaluate(() => {
     const box = (selector) => {
@@ -616,7 +612,7 @@ test('portfolio first screen shows the banner and four accounts above the bottom
 test('account page keeps URL, browser history, breadcrumbs and deep links', async ({ page, portfolio }) => {
   const account = portfolio.account('Зарплатный');
   expect(account).toBeTruthy();
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   const row = page.locator('.account-row').filter({ hasText: 'Зарплатный' });
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
@@ -657,7 +653,7 @@ test('account page keeps URL, browser history, breadcrumbs and deep links', asyn
 
 test('portfolio tabs, contributions and personal account order survive filtering', async ({ page, portfolio }) => {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
-  await openPortfolioAccounts(page, portfolio.id);
+  await openPortfolioById(page, portfolio.id);
   await page.locator('#tab-accounts').press('ArrowRight');
   await expect(page.locator('#tab-credits')).toHaveAttribute('aria-selected', 'true');
   await page.locator('#tab-credits').press('Home');

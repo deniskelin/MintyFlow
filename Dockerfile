@@ -52,6 +52,8 @@ FROM domain AS test
 COPY apps/api/src apps/api/src
 COPY apps/api/test apps/api/test
 COPY apps/api/vitest.config.mts apps/api/vitest.config.mts
+# Интеграционный PWA-тест сверяет отданный манифест с исходным файлом веб-клиента.
+COPY apps/web/public/manifest.webmanifest apps/web/public/manifest.webmanifest
 
 FROM domain AS api-build
 COPY apps/api apps/api
@@ -82,6 +84,7 @@ RUN apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update \
     && apt-get -o Acquire::Retries=2 install -y --no-install-recommends fonts-dejavu-core
 WORKDIR /workspace
 COPY --from=api-build /workspace /workspace
+COPY apps/web/public/manifest.webmanifest apps/web/public/manifest.webmanifest
 
 FROM domain AS web-build
 COPY apps/web apps/web

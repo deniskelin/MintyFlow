@@ -145,7 +145,7 @@ export async function december(page) {
     page.evaluate(() => {
       const rect = (selector) => {
         const el = document.querySelector(selector);
-        if (!el) return null;
+        if (!el) throw new Error('Не найден элемент ' + selector);
         const r = el.getBoundingClientRect();
         return {
           x: Math.round(r.x),
@@ -175,9 +175,11 @@ export async function december(page) {
         : null;
       const aside = desktop ? document.querySelector('.workspace-sidebar .portfolio-panel') : null;
       const ar = aside?.getBoundingClientRect();
+      const topbar = rect('.screen-path');
       return {
-        topbar: rect('.topline'),
-        logo: rect('.topline .wordmark'),
+        // Высота пути на телефоне зависит от числа предков, поэтому сверяем положение и ширину шапки.
+        topbar: { x: topbar.x, y: topbar.y, width: topbar.width },
+        logo: rect('.screen-path-brand'),
         nav: {
           x: Math.round(nr.x),
           y: Math.round(nr.y),

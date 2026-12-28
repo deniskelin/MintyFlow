@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkMigrations, migrationName } from './migrations.mjs';
@@ -25,6 +25,13 @@ test('initial imports include shared CSS once, lazy chunks stay separate', () =>
     assert.deepEqual(exceeded({ [key]: limits[key] * 1024 }), []);
     assert.deepEqual(exceeded({ [key]: limits[key] * 1024 + 1 }), [key]);
   }
+});
+
+test('documented bundle limits match check-bundle-size.mjs', () => {
+  const doc = readFileSync(new URL('../../docs/guides/development.md', import.meta.url), 'utf8');
+  const row = doc.match(/^\|\s*Лимиты[^|\n]*\|\s*—\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|/m);
+  assert.ok(row, 'В docs/guides/development.md нет строки лимитов бюджета веб-сборки');
+  assert.deepEqual({ initial: Number(row[1]), deferred: Number(row[2]), total: Number(row[3]) }, limits);
 });
 
 test('migration generator uses UTC, rejects traversal and detects concurrent timestamps', (t) => {

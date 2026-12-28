@@ -114,9 +114,9 @@ const mobilePrimaryActions = [
   '.reports .report-controls .analytics-period .period-trigger',
   '.reports .comparison > summary',
   '.reports .credit-row.plain',
-  '.settings-nav button',
-  '.settings-close',
-  '.settings-back',
+  '.settings-root-link',
+  '.settings-root-back',
+  '.settings-content button',
   '.dialog[open] .dismiss',
   '.operation-form-actions button',
   '.operation-form .switcher button',
@@ -255,7 +255,7 @@ async function layoutProblems(page, rootSelector = 'body') {
           right: Math.round(rect.right),
         });
       }
-      if (el.closest('.profile, .wordmark')) return;
+      if (el.closest('.profile, .screen-path-brand')) return;
       if (kind === 'heading' || el.matches('button, a[href], summary, label')) {
         const ownText = [...el.childNodes]
           .filter((node) => node.nodeType === globalThis.Node.TEXT_NODE)
@@ -292,7 +292,7 @@ async function layoutProblems(page, rootSelector = 'body') {
       '.cal-period > button',
       '.screen-path-actions button, .screen-path-actions .sync-indicator',
       '.portfolio-panel .choices button',
-      '.settings-nav button',
+      '.settings-root-link, .settings-root-back, .settings-content button',
       '.operation-form-actions button',
     ];
     for (const group of groups) {

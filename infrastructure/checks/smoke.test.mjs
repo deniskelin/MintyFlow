@@ -10,6 +10,7 @@ import {
   normalizeVersion,
   parseAssets,
   pngDimensions,
+  repositoryPwaManifest,
   runSmoke,
   versionMatches,
 } from './smoke.mjs';
@@ -115,22 +116,13 @@ describe('smoke helpers', () => {
         response.end('1.3.0\n');
       } else if (url.pathname === '/manifest.webmanifest') {
         response.setHeader('content-type', 'application/manifest+json');
-        response.end(
-          JSON.stringify({
-            name: 'MintyFlow',
-            start_url: '/?launch=1',
-            scope: '/',
-            display: 'standalone',
-            lang: 'ru',
-            icons: [
-              { src: '/icons/icon-192.png', sizes: '192x192', purpose: '' },
-              { src: '/icons/icon-maskable.png', sizes: '512x512', purpose: 'maskable' },
-            ],
-          }),
-        );
+        response.end(JSON.stringify(repositoryPwaManifest()));
       } else if (url.pathname === '/icons/icon-192.png') {
         response.setHeader('content-type', 'image/png');
         response.end(png(192, 192));
+      } else if (url.pathname === '/icons/icon-512.png') {
+        response.setHeader('content-type', 'image/png');
+        response.end(png(512, 512));
       } else if (url.pathname === '/icons/icon-maskable.png') {
         response.setHeader('content-type', 'image/png');
         response.end(png(512, 512));
@@ -146,6 +138,20 @@ describe('smoke helpers', () => {
     await checkWeb(new URL(base));
     await checkPwa(new URL(base));
     assert.equal(versionMatches('1.3.0', '1.3.0'), true);
+  });
+
+  test('rejects a manifest that differs from the repository manifest', async () => {
+    const base = await serve((request, response) => {
+      const url = new URL(request.url, 'http://localhost');
+      if (url.pathname === '/manifest.webmanifest') {
+        response.setHeader('content-type', 'application/manifest+json');
+        response.end(JSON.stringify({ ...repositoryPwaManifest(), start_url: '/' }));
+      } else {
+        response.statusCode = 404;
+        response.end();
+      }
+    });
+    await assert.rejects(checkPwa(new URL(base)), /не совпадает с apps\/web\/public\/manifest\.webmanifest/);
   });
 
   test('checks the plain HTTP redirect to HTTPS', async () => {

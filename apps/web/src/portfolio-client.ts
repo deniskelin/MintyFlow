@@ -825,8 +825,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     listImportProfiles: (portfolioId: string) =>
       request<ImportProfile[]>({
-        capability: 'listImportProfiles',
-        offline: onlineOnly,
+        ...offlineCapabilities.listImportProfiles,
         path: routeAddress('importProfiles.list', {
           params: { portfolioId },
           relativeTo: portfolioRouteMount,
@@ -836,8 +835,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     saveImportProfile: (portfolioId: string, profileId: string | undefined, input: object) =>
       request<ImportProfile>({
-        capability: 'saveImportProfile',
-        offline: onlineOnly,
+        ...offlineCapabilities.saveImportProfile,
         path: profileId
           ? routeAddress('importProfiles.update', {
               params: { portfolioId, id: profileId },
@@ -853,8 +851,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
 
     removeImportProfile: (portfolioId: string, profileId: string) =>
       request<void>({
-        capability: 'removeImportProfile',
-        offline: onlineOnly,
+        ...offlineCapabilities.removeImportProfile,
         path: routeAddress('importProfiles.remove', {
           params: { portfolioId, id: profileId },
           relativeTo: portfolioRouteMount,

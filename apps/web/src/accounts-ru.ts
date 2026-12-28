@@ -1,4 +1,8 @@
 export const accountsRu = {
+  accountsRoot: {
+    listLabel: 'Доступные портфели',
+    emptyHint: 'Создайте первый портфель, чтобы объединить счета и вести учёт.',
+  },
   accountPage: {
     back: 'К списку счетов',
     accounts: 'Счета',

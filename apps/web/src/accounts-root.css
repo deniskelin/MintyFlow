@@ -1,0 +1,196 @@
+.accounts-root {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 0 var(--space-6);
+  overflow-wrap: break-word;
+}
+.accounts-root-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.accounts-root-head h1 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.accounts-root-head h1:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.accounts-root-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.accounts-root-actions > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.accounts-root-actions .button {
+  margin: 0;
+  max-width: 100%;
+}
+.accounts-root-list {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.accounts-root-list > li {
+  min-width: 0;
+}
+.accounts-root-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 64px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.accounts-root-row:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  box-shadow: var(--shadow-md);
+}
+.accounts-root-row:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.accounts-root-row-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.accounts-root-row-icon svg {
+  flex: none;
+}
+.accounts-root-row-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+.accounts-root-row-name {
+  min-width: 0;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.accounts-root-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: 1.3;
+}
+.accounts-root-role {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.accounts-root-archived {
+  max-width: 100%;
+  color: var(--warning-text, var(--warning));
+  background: var(--warning-soft);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.accounts-root-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+}
+.accounts-root-empty h2 {
+  margin: 0;
+  font-size: var(--section-heading);
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.accounts-root-empty p {
+  max-width: 56ch;
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: break-word;
+}
+.accounts-root-empty .button {
+  margin: 0;
+  max-width: 100%;
+}
+@media (max-width: 720px) {
+  .accounts-root {
+    gap: var(--space-3);
+    padding-bottom: var(--space-5);
+  }
+  .accounts-root-head {
+    align-items: flex-start;
+  }
+  .accounts-root-actions .button,
+  .accounts-root-empty .button {
+    min-height: var(--control-height-touch);
+  }
+  .accounts-root-row {
+    gap: var(--space-2);
+    min-height: var(--control-height-touch);
+    padding: 12px;
+  }
+  .accounts-root-row-icon {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 480px) {
+  .accounts-root-actions {
+    width: 100%;
+  }
+  .accounts-root-actions .button {
+    flex: 1 1 auto;
+  }
+  .accounts-root-empty {
+    padding: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .accounts-root-row {
+    padding: 10px;
+  }
+  .accounts-root-row-icon {
+    width: 32px;
+    height: 32px;
+  }
+}

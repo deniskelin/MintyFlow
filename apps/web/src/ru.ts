@@ -1,6 +1,24 @@
 export const ru = {
   skipContent: 'Перейти к содержимому',
   calendarMonth: 'Календарь на месяц',
+  screenPath: {
+    nav: 'Путь экрана',
+    home: 'MintyFlow — на главную',
+    homeShort: 'На главную',
+  },
+  routeErrors: {
+    portfolioNotFound: 'Портфель не найден или недоступен',
+    accountNotFound: 'Счёт не найден',
+    accountNotFoundInPortfolio: 'Счёт не найден в этом портфеле',
+    accountSettingsSectionUnavailable: 'Раздел настроек счёта недоступен',
+    settingsSectionNotFound: 'Раздел не найден',
+    settingsSectionUnavailable: 'Раздел недоступен',
+    reportNotFound: 'Отчёт не найден',
+    operationUnavailable: 'Операция не найдена или недоступна',
+    invalidPortfolioSelection: 'Недопустимые портфели исключены из выборки',
+    screenNotFound: 'Экран не найден',
+    staleLink: 'Ссылка устарела',
+  },
   accountGroup: 'Счета и кредиты',
   mainGroup: 'Основные разделы',
   portfolioGroup: 'Портфель и настройки',
@@ -278,6 +296,7 @@ export const ru = {
   },
   telegramSessionExpired:
     'Сессия Telegram устарела. Закройте приложение и откройте его снова из бота или войдите по email и паролю.',
+  telegramLoginFailed: 'Не удалось войти через Telegram. Откройте приложение из Telegram ещё раз',
   telegramUnlinkedTitle: 'MintyFlow в Telegram',
   telegramUnlinkedHint: 'Создайте аккаунт через Telegram — email и пароль можно добавить позже в профиле.',
   telegramCreate: 'Создать аккаунт через Telegram',

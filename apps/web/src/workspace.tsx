@@ -925,6 +925,9 @@ function WorkspaceContent({
     window.scrollTo(0, 0);
     const traversal = isHistoryTraversalCause(router.transitionCause);
     const current = router.route;
+    // Первичная загрузка не перехватывает Tab у ссылки перехода к содержимому.
+    // Исключение — список счетов портфеля: его матрица фокуса требует заголовок и при открытии.
+    if (!previous && current.key !== 'portfolio') return;
     if (current.key === 'accounts') {
       let target: AccountsRootFocus = { target: 'heading' };
       if (traversal && previous) {

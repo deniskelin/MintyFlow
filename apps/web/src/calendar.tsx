@@ -245,6 +245,13 @@ export function Chart({
   );
 }
 type MoveResult = MovePreview;
+export function moveDialogPortfolios(
+  combined: boolean,
+  scope: readonly Portfolio[],
+): readonly string[] | undefined {
+  return combined ? scope.map((portfolio) => portfolio.id) : undefined;
+}
+
 function MoveDialog({
   row,
   target,
@@ -268,17 +275,41 @@ function MoveDialog({
   const start = (to < from ? to : from).slice(0, 7) + '-01';
   const current = today();
   const combined = !single;
+  const portfolios = moveDialogPortfolios(combined, calendar.scope);
+  const portfolioKey = portfolios?.join(',') ?? '';
   const valid = to.length === 10 && to !== from;
   const months = Math.min(
     36,
     Math.max(calendar.months, Math.ceil(Math.abs(Date.parse(to) - Date.parse(from)) / (28 * 86400000)) + 1),
   );
-  const request = { id, from, to, scope, start, today: current, metric, months, combined };
+  const request = {
+    id,
+    from,
+    to,
+    scope,
+    start,
+    today: current,
+    metric,
+    months,
+    combined,
+    ...(portfolios ? { portfolios } : {}),
+  };
   useEffect(() => {
     let active = true;
     if (valid)
       portfolioClient
-        .previewMove(portfolioId, { id, from, to, scope, start, today: current, metric, months, combined })
+        .previewMove(portfolioId, {
+          id,
+          from,
+          to,
+          scope,
+          start,
+          today: current,
+          metric,
+          months,
+          combined,
+          ...(portfolios ? { portfolios } : {}),
+        })
         .then((p) => {
           if (active) setPreview(p);
         })
@@ -288,7 +319,7 @@ function MoveDialog({
     return () => {
       active = false;
     };
-  }, [valid, portfolioId, id, from, to, scope, start, current, metric, months, combined]);
+  }, [valid, portfolioId, id, from, to, scope, start, current, metric, months, combined, portfolioKey]);
   const [month, select] = useState('');
   const selected = month || to.slice(0, 7);
   const days = preview?.days.filter((d) => d.date.startsWith(selected)) ?? [];

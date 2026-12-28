@@ -1,4 +1,4 @@
-import { addAccount, apiGet, apiPost, button, expect, fillDate, goToSection, test } from './fixtures.mjs';
+import { addAccount, apiGet, apiPost, button, expect, fillDate, openPortfolioAccounts, test } from './fixtures.mjs';
 
 test('previews a dated charge, refuses offline changes and commits once online', async ({
   page,
@@ -17,7 +17,7 @@ test('previews a dated charge, refuses offline changes and commits once online',
   await apiPost(user.api, path + '/apply', { ...base, token });
   async function preview() {
     await page.goto('/');
-    await goToSection(page, 'Счета');
+    await openPortfolioAccounts(page);
     await page.locator('#tab-credits').click();
     await button(page, 'График платежей').click();
     await button(page, 'Изменить договор').click();

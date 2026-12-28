@@ -121,9 +121,9 @@ test('gap briefing leads the page and is not repeated in attention', async ({ pa
   expect(portfolio.id).toBeTruthy();
   await page.clock.setFixedTime(fixedNow);
   await page.goto('/');
-  await seedDecember(page);
+  const scope = await seedDecember(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.reload();
+  await page.goto('/?scope=' + scope);
   const hero = page.locator('.home-briefing.is-alert');
   await expect(hero).toBeVisible();
   await expect(hero).toHaveAttribute('data-status', 'gap');

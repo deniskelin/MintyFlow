@@ -4,6 +4,8 @@ import {
   createMemoryTransport,
   createPortfolioClient,
   PortfolioClientError,
+  subscribeSessionLoss,
+  type PortfolioTransport,
   type PortfolioTransportRequest,
 } from './portfolio-client';
 
@@ -128,6 +130,63 @@ describe('PortfolioClient', () => {
       url: '/api/portfolios/' + uuid + '/accounts/' + uuid + '/balance?date=2026-12-01',
       timeoutMs: 10000,
     });
+  });
+
+  test('передаёт несколько выбранных портфелей повторяющимся query', async () => {
+    const other = '00000000-0000-4000-8000-000000000002';
+    const requests: PortfolioTransportRequest[] = [];
+    const client = createPortfolioClient(
+      createMemoryTransport((request) => {
+        requests.push(request);
+        return { status: 204 };
+      }),
+    );
+    await client.forecast({
+      metric: 'free',
+      months: 12,
+      start: '2026-12-01',
+      today: '2026-12-19',
+      portfolios: [uuid, other],
+    });
+    await client.analytics({
+      from: '2026-12-01',
+      to: '2026-12-31',
+      today: '2026-12-19',
+      portfolios: [uuid, other],
+    });
+    await client.spending('2026-12-19', '2026-12-31', [uuid, other]);
+    expect(requests.map((request) => request.url)).toEqual([
+      '/api/portfolios/forecast?metric=free&months=12&start=2026-12-01&today=2026-12-19&portfolio=' +
+        uuid +
+        '&portfolio=' +
+        other,
+      '/api/portfolios/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-19&portfolio=' +
+        uuid +
+        '&portfolio=' +
+        other,
+      '/api/portfolios/spending?today=2026-12-19&through=2026-12-31&portfolio=' + uuid + '&portfolio=' + other,
+    ]);
+  });
+
+  test('previewMove и confirmMove передают выбранные портфели в combined-режиме', async () => {
+    const other = '00000000-0000-4000-8000-000000000002';
+    const requests: PortfolioTransportRequest[] = [];
+    const client = createPortfolioClient(
+      createMemoryTransport((request) => {
+        requests.push(request);
+        return { status: 204 };
+      }),
+    );
+    await client.previewMove(uuid, { id: uuid, combined: true, portfolios: [uuid, other] });
+    await client.confirmMove(uuid, { id: uuid, combined: true, portfolios: [uuid, other], confirm: 'token' });
+    for (const request of requests) {
+      expect(JSON.parse(request.body ?? '{}')).toMatchObject({
+        combined: true,
+        portfolios: [uuid, other],
+      });
+    }
+    await client.previewMove(uuid, { id: uuid, combined: false });
+    expect(JSON.parse(requests[2]!.body ?? '{}')).not.toHaveProperty('portfolios');
   });
 
   test('строит неизменные URL всех методов через контрактный builder', async () => {
@@ -353,7 +412,11 @@ describe('PortfolioClient', () => {
   test('переводит статусы и конфликты в типизированные ошибки сценария', async () => {
     let status = 409;
     let body: unknown = {};
-    const client = createPortfolioClient(createMemoryTransport(() => ({ status, body })));
+    const client = createPortfolioClient(
+      createMemoryTransport((request) =>
+        request.url === '/api/auth/session' ? { status: 200, body: { user: { id: uuid } } } : { status, body },
+      ),
+    );
 
     status = 409;
     expect(await failure(() => client.saveCredit(uuid, uuid, {}))).toMatchObject({
@@ -419,7 +482,7 @@ describe('PortfolioClient', () => {
     });
     status = 401;
     expect(await failure(() => client.workspace('2026-12-01', '2026-12-19'))).toMatchObject({
-      kind: 'denied',
+      kind: 'session-expired',
       message: ru.denied,
     });
 
@@ -447,5 +510,115 @@ describe('PortfolioClient', () => {
       kind: 'connection',
       message: ru.connectionError,
     });
+  });
+
+  test('401 отдельно сообщает о потере сессии, а 403 и 404 остаются недоступностью', async () => {
+    let status = 401;
+    let sessionValid = true;
+    const events: string[] = [];
+    const unsubscribe = subscribeSessionLoss(() => events.push('lost'));
+    const client = createPortfolioClient(
+      createMemoryTransport((request) =>
+        request.url === '/api/auth/session'
+          ? { status: 200, body: { user: sessionValid ? { id: uuid } : null } }
+          : { status },
+      ),
+    );
+    try {
+      expect(await failure(() => client.workspace('2026-12-01', '2026-12-19'))).toMatchObject({
+        kind: 'session-expired',
+      });
+      expect(events).toEqual(['lost']);
+
+      status = 403;
+      expect(await failure(() => client.workspace('2026-12-01', '2026-12-19'))).toMatchObject({ kind: 'denied' });
+      status = 404;
+      expect(await failure(() => client.workspace('2026-12-01', '2026-12-19'))).toMatchObject({ kind: 'denied' });
+      expect(events).toEqual(['lost']);
+
+      status = 401;
+      expect(await failure(() => client.updatePortfolio(uuid, {}))).toMatchObject({ kind: 'session-expired' });
+      expect(events).toEqual(['lost', 'lost']);
+
+      status = 401;
+      expect(await failure(() => client.changeLifecycle(uuid, {}))).toMatchObject({ kind: 'confirm-error' });
+      expect(await failure(() => client.operationsLifecycle(uuid, {}))).toMatchObject({ kind: 'confirm-error' });
+      expect(await failure(() => client.changeMember(uuid, uuid, {}))).toMatchObject({ kind: 'confirm-error' });
+      expect(events).toEqual(['lost', 'lost']);
+
+      sessionValid = false;
+      expect(await failure(() => client.changeLifecycle(uuid, {}))).toMatchObject({ kind: 'session-expired' });
+      expect(await failure(() => client.operationsLifecycle(uuid, {}))).toMatchObject({ kind: 'session-expired' });
+      expect(await failure(() => client.changeMember(uuid, uuid, {}))).toMatchObject({ kind: 'session-expired' });
+      expect(events).toEqual(['lost', 'lost', 'lost', 'lost', 'lost']);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('неудачная проверка сессии при неверном подтверждении не завершает сессию', async () => {
+    const events: string[] = [];
+    const unsubscribe = subscribeSessionLoss(() => events.push('lost'));
+    const failedSessionChecks: PortfolioTransport[] = [
+      () => Promise.reject(new Error('network')),
+      () => Promise.reject(new Error('timeout')),
+      () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve(undefined) }),
+      () => Promise.resolve({ ok: false, status: 429, json: () => Promise.resolve(undefined) }),
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.reject(new Error('bad json')),
+        }),
+      () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+    ];
+    try {
+      for (const sessionCheck of failedSessionChecks) {
+        const client = createPortfolioClient((request) =>
+          request.url === '/api/auth/session'
+            ? sessionCheck(request)
+            : Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve(undefined) }),
+        );
+        expect(await failure(() => client.changeLifecycle(uuid, {}))).toMatchObject({ kind: 'connection' });
+      }
+      expect(events).toEqual([]);
+
+      const invalid = createPortfolioClient(
+        createMemoryTransport((request) =>
+          request.url === '/api/auth/session' ? { status: 401 } : { status: 401 },
+        ),
+      );
+      expect(await failure(() => invalid.changeLifecycle(uuid, {}))).toMatchObject({ kind: 'session-expired' });
+      expect(events).toEqual(['lost']);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('401 отменяет незавершённые запросы того же клиента', async () => {
+    const status = 401;
+    const signals: AbortSignal[] = [];
+    let release: (() => void) | undefined;
+    const client = createPortfolioClient((request) => {
+      if (request.signal) signals.push(request.signal);
+      if (request.url.includes('/forecast')) {
+        return new Promise((_, reject) => {
+          release = () => reject(new Error('aborted'));
+          request.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        });
+      }
+      return Promise.resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        json: () => Promise.resolve(undefined),
+      });
+    });
+    const pending = client.forecast({ metric: 'free', months: 1, start: '2026-12-01', today: '2026-12-19' });
+    expect(await failure(() => client.workspace('2026-12-01', '2026-12-19'))).toMatchObject({
+      kind: 'session-expired',
+    });
+    expect(signals[0]?.aborted).toBe(true);
+    expect(release).toBeDefined();
+    await expect(pending).rejects.toThrow('aborted');
   });
 });

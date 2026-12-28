@@ -1,6 +1,5 @@
 import { BASE_URL, money, uniqueEmail, uniquePassword } from './config.mjs';
 import {
-  selectPortfolio,
   addAccount,
   addTransfer,
   apiPost,
@@ -8,7 +7,8 @@ import {
   confirmTransfer,
   createPortfolio,
   expect,
-  goToSection,
+  openPortfolioAccounts,
+  selectPortfolio,
   test,
 } from './fixtures.mjs';
 
@@ -36,7 +36,7 @@ test('family contributions show monthly agreement, planned transfer and confirma
   });
 
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-budget').click();
   await expect(page.locator('#portfolio-family-heading')).toBeVisible();
   const toc = page.locator('.portfolio-toc');
@@ -78,7 +78,7 @@ test('family contributions show monthly agreement, planned transfer and confirma
     remainder: 'KEEP',
   });
   await page.reload();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-budget').click();
   const loaded = page.locator('.family');
   await expect(
@@ -124,7 +124,7 @@ test('viewer sees family contributions without edit actions', async ({ page, bro
     await viewer.locator('input[name=password]').fill(uniquePassword());
     await viewer.getByRole('button', { name: 'Создать аккаунт и принять приглашение' }).click();
     await selectPortfolio(viewer, 'Семья');
-    await goToSection(viewer, 'Счета');
+    await openPortfolioAccounts(viewer);
     await viewer.locator('#tab-budget').click();
     const family = viewer.locator('.family');
     await expect(family.locator('#portfolio-family-heading')).toBeVisible();

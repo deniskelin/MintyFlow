@@ -6,13 +6,14 @@ import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
 import { Dialog, rubles } from './finance';
-import { selectionLabel, workspaceScope } from './workspace-scope';
+import { explicitSelectionIds, selectionLabel, workspaceScope } from './workspace-scope';
 import { portfolioClient } from './portfolio-client';
 import './analytics.css';
 import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
 import type { Data } from './workspace';
 import { DatePicker } from './date-picker';
 import type { PeriodRange } from './period';
+import type { ReportKey } from './routing/screen-route';
 const Analytics = lazySection(async () => (await import('./analytics')).Analytics);
 
 export function Overview({
@@ -25,6 +26,9 @@ export function Overview({
   changeDate,
   reload,
   select,
+  onSelectionChange,
+  reportMode,
+  onReportModeChange,
   workingPeriod,
   applyWorkingPeriod,
   resetWorkingPeriod,
@@ -38,6 +42,9 @@ export function Overview({
   changeDate: (date: string) => void;
   reload: () => void;
   select: (id: string) => void;
+  onSelectionChange: (ids: readonly string[]) => void;
+  reportMode: ReportKey;
+  onReportModeChange: (mode: ReportKey) => void;
   workingPeriod: PeriodRange | null;
   applyWorkingPeriod: (period: PeriodRange) => void;
   resetWorkingPeriod: () => void;
@@ -45,19 +52,13 @@ export function Overview({
   const active = data.portfolios.filter((item) => !item.archived);
   const scope = workspaceScope(data);
   const [selection, setSelection] = useState<string[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function save() {
-    setBusy(true);
-    try {
-      await portfolioClient.selectPortfolios(selection?.length === active.length ? [] : selection);
-      setSelection(undefined);
-      reload();
-    } catch {
-      setError(ru.connectionError);
-    } finally {
-      setBusy(false);
-    }
+  function save() {
+    if (!selection) return;
+    const activeIds = active.map((item) => item.id);
+    const allActive = activeIds.length > 0 && activeIds.every((id) => selection.includes(id));
+    const next = allActive ? [] : explicitSelectionIds(selection);
+    setSelection(undefined);
+    onSelectionChange(next);
   }
 
   const picker = active.length > 0 && (
@@ -65,7 +66,6 @@ export function Overview({
       className="secondary"
       onClick={() => {
         setSelection(scope.ids);
-        setError('');
       }}
     >
       {dashboardRu.choosePortfolios}
@@ -74,7 +74,7 @@ export function Overview({
   const heading = (tools: React.ReactNode) => (
     <section className="sheet home-title home-heading" data-tour="overview">
       <div className="line home-heading-main">
-        <h1>{navRu.home}</h1>
+        <h1 tabIndex={-1}>{navRu.home}</h1>
         <button className="plain mobile-analytics" onClick={() => select('analytics')}>
           {navRu.reports}
         </button>
@@ -103,7 +103,7 @@ export function Overview({
       {analytics && (
         <section className="sheet home-title" data-tour="analytics">
           <div className="line">
-            <h1>{navRu.reports}</h1>
+            <h1 tabIndex={-1}>{navRu.reports}</h1>
             {picker}
           </div>
           <div className="line">
@@ -120,6 +120,8 @@ export function Overview({
           date={date}
           key={scope.ids.join()}
           go={go}
+          mode={reportMode}
+          onModeChange={onReportModeChange}
           workingPeriod={workingPeriod}
           applyWorkingPeriod={applyWorkingPeriod}
           resetWorkingPeriod={resetWorkingPeriod}
@@ -181,12 +183,7 @@ export function Overview({
               <ItemIcon item={item} /> {item.name}
             </label>
           ))}
-          {!!error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          <button disabled={!selection.length || busy} onClick={save}>
+          <button disabled={!selection.length} onClick={save}>
             {ru.save}
           </button>
         </Dialog>

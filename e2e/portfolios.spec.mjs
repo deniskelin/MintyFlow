@@ -5,7 +5,7 @@ import {
   expect,
   fill,
   getPortfolio,
-  openPortfolioMenu,
+  openPortfolioAccounts,
   selectPortfolio,
   test,
 } from './fixtures.mjs';
@@ -52,14 +52,17 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
   await button(page, 'Удалить портфель').click();
   await fill(page, 'name', 'Личное');
   await button(page, 'Подтвердить').click();
-  await button(await openPortfolioMenu(page), 'Корзина (1)').click();
+  await button(page, 'Корзина (1)').click();
   await button(page, 'Восстановить').click();
   await button(page, 'Подтвердить').click();
-  await expect(page.getByRole('heading', { name: 'Личное' })).toBeVisible();
+  const personalLink = page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Личное/ });
+  await expect(personalLink).toBeVisible();
+  await personalLink.click();
+  await expect(page.getByRole('heading', { name: 'Личное', exact: true })).toBeVisible();
   await button(page, 'Удалить портфель').click();
   await fill(page, 'name', 'Личное');
   await button(page, 'Подтвердить').click();
-  await button(await openPortfolioMenu(page), 'Корзина (1)').click();
+  await button(page, 'Корзина (1)').click();
   await button(page, 'Удалить навсегда').click();
   await fill(page, 'name', 'Личное');
   await fill(page, 'password', user.password);
@@ -70,7 +73,7 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
 test('shares with a viewer, promotes, demotes and revokes', async ({ page, browser, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await button(page, 'Участники').click();
   await button(page, 'Создать приглашение').click();
   const link = await page.getByLabel('Ссылка-приглашение').inputValue();

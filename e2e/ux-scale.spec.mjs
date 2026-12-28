@@ -6,6 +6,7 @@ import {
   button,
   expect,
   goToSection,
+  openPortfolioAccounts,
   openSettingsSection,
   seedCalendarHistory,
   test,
@@ -55,7 +56,7 @@ const screens = [
   {
     name: 'accounts',
     open: async (page) => {
-      await goToSection(page, 'Счета');
+      await openPortfolioAccounts(page);
       await expect(page.locator('.detail .portfolio-heading h1')).toBeVisible();
     },
   },
@@ -289,7 +290,7 @@ async function layoutProblems(page, rootSelector = 'body') {
       '.home-briefing-primary',
       '.cal-control-actions > button',
       '.cal-period > button',
-      '.topline > button, .topline > .sync-indicator',
+      '.screen-path-actions button, .screen-path-actions .sync-indicator',
       '.portfolio-panel .choices button',
       '.settings-nav button',
       '.operation-form-actions button',
@@ -504,7 +505,7 @@ test('оболочка переключает нижнее меню и сайд�
       const state = await page.evaluate(() => {
         const nav = document.querySelector('nav.workspace-nav');
         const sidebar = document.querySelector('.workspace-sidebar');
-        const topbar = document.querySelector('.workspace > .topline');
+        const topbar = document.querySelector('.workspace > .screen-path');
         const main = document.querySelector('.workspace-main');
         const workspace = document.querySelector('.workspace');
         const sideRect = sidebar.getBoundingClientRect();

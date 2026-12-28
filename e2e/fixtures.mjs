@@ -65,13 +65,27 @@ export async function setDevicePin(page, user, pin) {
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 }
 
+const settingsSectionKeys = {
+  'Мой аккаунт': 'account',
+  Аккаунт: 'account',
+  Безопасность: 'security',
+  'Устройства и действия': 'devices',
+  'Telegram-уведомления': 'telegram',
+  'Приложение и состояние системы': 'app',
+  Администрирование: 'admin',
+  'Опасная зона': 'danger',
+};
+
 export async function openSettingsSection(page, name) {
-  await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-  const back = page.getByRole('button', { name: 'К разделам', exact: true });
-  if (await back.isVisible()) await back.click();
-  await button(page, name).click();
-  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
+  const key = settingsSectionKeys[name];
+  if (!key) throw new Error('Unknown settings section: ' + name);
+  await page.goto('/settings/' + key);
+  const content = page.locator('.settings-content');
+  const heading =
+    key === 'account'
+      ? content.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()
+      : content.getByRole('heading', { name, exact: true }).first();
+  await expect(heading).toBeVisible();
 }
 
 export const visibleTrigger = (page, name) =>
@@ -496,6 +510,14 @@ export async function goToSection(page, name) {
   }
   await button(nav, 'Ещё').click();
   await button(page.locator('.navigation-menu .navigation-link'), label).click();
+}
+export async function openPortfolioAccounts(page, name = 'Семья') {
+  await goToSection(page, 'Счета');
+  const list = page.getByRole('list', { name: 'Доступные портфели' });
+  if (await list.isVisible().catch(() => false)) {
+    await list.getByRole('link', { name: new RegExp(name) }).click();
+  }
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 }
 export async function openJournalTools(page) {
   const toggle = page.locator('.journal-tools-toggle');

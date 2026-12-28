@@ -15,6 +15,12 @@ import {
   type GrantResult,
   type TelegramSettingsView,
 } from './contracts';
+import {
+  captureTelegramHashOnce,
+  initialTelegramHashCapture,
+  telegramInitData,
+  type TelegramHashCapture,
+} from './routing/hash-state';
 import './telegram.css';
 
 type TelegramWindow = {
@@ -31,20 +37,31 @@ declare global {
 
 let capturedInitData = '';
 let autoAuthSuppressed = false;
+let telegramFinalFailure = false;
+let telegramHashCapture: TelegramHashCapture = initialTelegramHashCapture;
 
 export function suppressTelegramAutoAuth() {
   autoAuthSuppressed = true;
 }
 
 export function shouldTelegramAutoAuth() {
-  return !autoAuthSuppressed && !!capturedInitData;
+  return !autoAuthSuppressed && !telegramFinalFailure && !!capturedInitData;
 }
 
 export function captureTelegramWebApp() {
-  const fromHash = new URLSearchParams(location.hash.replace(/^#/, '')).get('tgWebAppData') ?? '';
-  const raw = window.Telegram?.WebApp?.initData || fromHash;
-  if (raw) capturedInitData = raw;
+  const capture = captureTelegramHashOnce(telegramHashCapture, location.hash);
+  telegramHashCapture = capture.state;
+  const fromHash = telegramInitData(capture.payload);
+  const fromWindow = window.Telegram?.WebApp?.initData || '';
+  if (fromWindow) capturedInitData = fromWindow;
+  else if (!capturedInitData && fromHash) capturedInitData = fromHash;
   return !!capturedInitData;
+}
+
+/** Окончательный отказ сервера в данных Telegram: повторная обработка в этом документе не нужна. */
+export function invalidateTelegramWebApp() {
+  telegramFinalFailure = true;
+  capturedInitData = '';
 }
 
 export function telegramWebApp() {

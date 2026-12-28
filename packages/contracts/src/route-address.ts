@@ -9,7 +9,8 @@ type PathParamNames<Path extends string> = Path extends `${infer Head}/${infer T
   : SegmentParam<Path>;
 
 export type RouteParams<Id extends ApiRouteId> = PathParamNames<RoutePath<Id>>;
-export type RouteQuery = Readonly<Record<string, string | number | undefined>>;
+export type RouteQueryValue = string | number | undefined | readonly (string | number)[];
+export type RouteQuery = Readonly<Record<string, RouteQueryValue>>;
 
 export type RouteAddressOptions<Id extends ApiRouteId> = {
   query?: RouteQuery;
@@ -61,12 +62,17 @@ function renderPath(template: string, params?: Readonly<Record<string, string | 
     .join('/');
 }
 
+function isQueryList(value: RouteQueryValue): value is readonly (string | number)[] {
+  return Array.isArray(value);
+}
+
 function renderQuery(query?: RouteQuery): string {
   if (!query) return '';
   const entries: string[] = [];
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined) continue;
-    entries.push(key + '=' + encodeSegment(value));
+    const values: readonly (string | number)[] = isQueryList(value) ? value : [value];
+    for (const item of values) entries.push(key + '=' + encodeSegment(item));
   }
   return entries.length ? '?' + entries.join('&') : '';
 }

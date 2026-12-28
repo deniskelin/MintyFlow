@@ -5,11 +5,13 @@ import { isTelegramWebApp } from './system-info';
 import { createRoot } from 'react-dom/client';
 import { ru } from './ru';
 import { Access } from './access';
+import { AppRouterProvider } from './routing/app-router';
 import { captureTelegramWebApp, TelegramWebAppBoot } from './telegram';
 import '../../../docs/design/theme.css';
 import './style.css';
 import './auth.css';
 import './workspace.css';
+import './app-shell.css';
 
 function App() {
   return (
@@ -79,7 +81,11 @@ if (isTelegramWebApp() && !window.Telegram?.WebApp?.initData) {
   };
   document.head.appendChild(script);
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <AppRouterProvider>
+    <App />
+  </AppRouterProvider>,
+);
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker

@@ -148,10 +148,11 @@ export function Navigation({
   const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];
   const shortcuts = configured.length === 3 && new Set(configured).size === 3 ? configured : defaults;
   const close = () => show(undefined);
+  const selectionDestinations: ReadonlySet<Link> = new Set(['plan', 'capital', 'credit', 'calendar']);
   function follow(key: Link) {
     close();
     if (isSection(key)) open[key]();
-    else nav.open(key, portfolio?.id ?? '');
+    else nav.open(key, selectionDestinations.has(key) ? '' : (portfolio?.id ?? ''));
   }
   function route(key: Section) {
     const title = labels[key];

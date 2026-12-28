@@ -2,10 +2,11 @@ import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { Dialog, clearInvite } from './finance';
+import { Dialog } from './finance';
 import { portfolioClient } from './portfolio-client';
 import type { Portfolio } from './workspace';
 import type { PortfolioMember } from './contracts';
+import { useAppRouter } from './routing/app-router';
 
 function useSubmission() {
   const [busy, setBusy] = useState(false);
@@ -33,8 +34,11 @@ function useSubmission() {
 }
 
 export function Accept({ token, joined }: { token: string; joined: (id: string) => void }) {
+  const router = useAppRouter();
   const { busy, notice, submit } = useSubmission();
-  const close = clearInvite;
+  const close = () => {
+    router.clearInviteHash(token);
+  };
   return (
     <Dialog close={close}>
       <h2>{accountsRu.acceptInvite}</h2>

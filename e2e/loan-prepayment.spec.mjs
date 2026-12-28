@@ -1,4 +1,4 @@
-import { addAccount, apiGet, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
+import { addAccount, apiGet, apiPost, button, expect, openPortfolioAccounts, test } from './fixtures.mjs';
 
 test('prepayment requires review again after a portfolio change and plans the selected option', async ({
   page,
@@ -41,7 +41,7 @@ test('prepayment requires review again after a portfolio change and plans the se
   await apiPost(user.api, path + '/apply', { ...proposal, token });
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-credits').click();
   await button(page, 'График платежей').click();
   await button(page, 'Досрочное погашение').click();

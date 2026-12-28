@@ -62,7 +62,8 @@ test('current device edits info and PIN separately, other devices can only be fo
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', '654321');
   await button(page, 'Разблокировать').click();
-  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/settings/account');
+  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
 
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();

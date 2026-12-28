@@ -56,13 +56,17 @@ export const offlineCapabilities = {
     date,
   })),
   loanPlan: read('loanPlan', (portfolioId: string, accountId: string) => ({ portfolioId, accountId })),
-  forecast: read('forecast', ({ metric, months, start, today, portfolio }: OfflineForecastInput) => ({
-    input: { metric, months, start, today, portfolio },
+  forecast: read('forecast', ({ metric, months, start, today, portfolio, portfolios }: OfflineForecastInput) => ({
+    input: { metric, months, start, today, portfolio, portfolios },
   })),
-  analytics: read('analytics', ({ from, to, today, portfolio }: OfflineAnalyticsInput) => ({
-    input: { from, to, today, portfolio },
+  analytics: read('analytics', ({ from, to, today, portfolio, portfolios }: OfflineAnalyticsInput) => ({
+    input: { from, to, today, portfolio, portfolios },
   })),
-  spending: read('spending', (today: string, through: string) => ({ today, through })),
+  spending: read('spending', (today: string, through: string, portfolios?: readonly string[]) => ({
+    today,
+    through,
+    ...(portfolios === undefined ? {} : { portfolios }),
+  })),
   portfolioSpending: read(
     'portfolioSpending',
     (portfolioId: string, today: string, through: string, before?: string) => ({

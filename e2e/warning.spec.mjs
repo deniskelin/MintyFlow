@@ -6,7 +6,7 @@ test('December warning in both themes with reduced motion and keyboard', async (
   expect(user.email).toBeTruthy();
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
-  await seedDecember(page);
+  const scope = await seedDecember(page);
   for (const [width, height] of [
     [320, 568],
     [390, 844],
@@ -16,7 +16,7 @@ test('December warning in both themes with reduced motion and keyboard', async (
       await test.step(`${width} ${colorScheme}`, async () => {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-        await page.goto('/');
+        await page.goto('/?scope=' + scope);
         const hero = page.locator('.home-briefing.is-alert');
         await expect(hero).toBeVisible();
         await expect(hero).toHaveAttribute('data-status', 'gap');

@@ -2,11 +2,6 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { ru } from './ru';
 import { Icon } from './ui';
 
-export function clearInvite() {
-  history.replaceState(null, '', location.pathname + location.search);
-  window.dispatchEvent(new Event('hashchange'));
-}
-
 export type DialogSize = 'sm' | 'md' | 'lg' | 'drawer';
 export type DialogMobile = 'center' | 'sheet' | 'full';
 
@@ -20,6 +15,7 @@ export function Dialog({
   hideClose = false,
   className = '',
   initialFocus,
+  returnFocus,
 }: {
   children: ReactNode;
   close: () => void;
@@ -30,13 +26,19 @@ export function Dialog({
   hideClose?: boolean;
   className?: string;
   initialFocus?: string;
+  returnFocus?: HTMLElement | null | undefined;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
   useEffect(() => {
     const dialog = ref.current!;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener =
+      returnFocus && returnFocus.isConnected
+        ? returnFocus
+        : document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null;
     dialog.showModal();
     if (!dialog.hasAttribute('aria-labelledby') && !dialog.hasAttribute('aria-label')) {
       const heading = dialog.querySelector<HTMLElement>('h1, h2');

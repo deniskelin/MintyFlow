@@ -58,7 +58,7 @@ test('the standalone app links a valid manifest and full-size icons', async () =
   const manifest = await json(response, { parse: parseManifest });
   expect(manifest).toMatchObject({
     name: 'MintyFlow',
-    start_url: '/',
+    start_url: '/?launch=1',
     scope: '/',
     display: 'standalone',
     lang: 'ru',

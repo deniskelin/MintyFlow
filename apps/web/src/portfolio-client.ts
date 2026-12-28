@@ -136,6 +136,7 @@ export type PortfolioErrorKind =
   | 'too-many'
   | 'bad-data'
   | 'denied'
+  | 'session-expired'
   | 'connection'
   | 'conflict'
   | 'offline-unavailable';
@@ -158,6 +159,7 @@ export type PortfolioTransportRequest = {
   headers: Record<string, string>;
   body?: string;
   timeoutMs: number;
+  signal?: AbortSignal;
 };
 
 export type PortfolioTransportResponse = {
@@ -168,13 +170,34 @@ export type PortfolioTransportResponse = {
 
 export type PortfolioTransport = (request: PortfolioTransportRequest) => Promise<PortfolioTransportResponse>;
 
-export const fetchTransport: PortfolioTransport = (request) =>
-  fetch(request.url, {
+const activeRequests = new Set<AbortController>();
+const sessionLossListeners = new Set<() => void>();
+
+export function subscribeSessionLoss(listener: () => void): () => void {
+  sessionLossListeners.add(listener);
+  return () => {
+    sessionLossListeners.delete(listener);
+  };
+}
+
+export function abortPortfolioRequests(): void {
+  for (const controller of activeRequests) controller.abort();
+}
+
+function notifySessionLoss(): void {
+  for (const listener of [...sessionLossListeners]) listener();
+}
+
+export const fetchTransport: PortfolioTransport = (request) => {
+  const timeout = AbortSignal.timeout(request.timeoutMs);
+  const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+  return fetch(request.url, {
     method: request.method,
     headers: request.headers,
     ...(request.body !== undefined ? { body: request.body } : {}),
-    signal: AbortSignal.timeout(request.timeoutMs),
+    signal,
   });
+};
 
 export function createMemoryTransport(
   handler: (request: PortfolioTransportRequest) => { status?: number; body?: unknown } | undefined,
@@ -235,7 +258,30 @@ type RequestOptions<T> = RequestRoute & {
 
 export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
 
+type SessionCheck = 'valid' | 'invalid' | 'unknown';
+
 export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
+  async function sessionState(signal: AbortSignal): Promise<SessionCheck> {
+    try {
+      const response = await transport({
+        method: 'GET',
+        url: '/api/auth/session',
+        headers: {},
+        timeoutMs: 5000,
+        signal,
+      });
+      if (response.status === 401) return 'invalid';
+      if (!response.ok) return 'unknown';
+      const payload: unknown = await response.json().catch(() => undefined);
+      if (typeof payload !== 'object' || payload === null || !('user' in payload)) return 'unknown';
+      const user = (payload as { user?: unknown }).user;
+      if (user === null) return 'invalid';
+      return user === undefined ? 'unknown' : 'valid';
+    } catch {
+      return 'unknown';
+    }
+  }
+
   async function request<T>(options: RequestOptions<T>): Promise<T> {
     if (offlineRuntimeSnapshot()) {
       if (options.offline === 'online-only') {
@@ -256,60 +302,79 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
           : options.path;
     const body = options.offline === 'command' ? options.request.input : options.body;
     const method = options.method ?? (body === undefined ? 'GET' : 'POST');
-    const response = await transport({
-      method,
-      url: portfolioRouteMount + path,
-      headers:
-        body === undefined
-          ? {}
-          : {
-              'Content-Type': 'application/json',
-              ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
-            },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      timeoutMs: options.timeoutMs ?? 10000,
-    });
-    if (response.status === 422) {
-      const body: unknown = await response.json();
-      const negative = negativeOutcomeFromStatus(response.status, body);
-      if (negative) throw new PortfolioClientError(negativeClientKind(negative), negative.message, negative);
+    const controller = new AbortController();
+    activeRequests.add(controller);
+    try {
+      const response = await transport({
+        method,
+        url: portfolioRouteMount + path,
+        headers:
+          body === undefined
+            ? {}
+            : {
+                'Content-Type': 'application/json',
+                ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+              },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        timeoutMs: options.timeoutMs ?? 10000,
+        signal: controller.signal,
+      });
+      if (response.status === 422) {
+        const body: unknown = await response.json();
+        const negative = negativeOutcomeFromStatus(response.status, body);
+        if (negative) throw new PortfolioClientError(negativeClientKind(negative), negative.message, negative);
+      }
+      if (response.status === 413 && options.fileSize) {
+        throw new PortfolioClientError('file-size', ru.fileSize);
+      }
+      if (response.status === 409) {
+        const conflict = conflicts[options.conflict ?? 'duplicate'];
+        const payload: unknown = await response.json().catch(() => undefined);
+        const rows =
+          payload && typeof payload === 'object' && Array.isArray((payload as { rows?: unknown }).rows)
+            ? (payload as { rows: unknown[] }).rows.filter((value): value is number => typeof value === 'number')
+            : undefined;
+        throw new PortfolioClientError(conflict.kind, conflict.message, undefined, rows?.length ? rows : undefined);
+      }
+      if (response.status === 410) {
+        throw new PortfolioClientError('expired-invite', ru.expiredInvite);
+      }
+      if (response.status === 401 && options.confirmUnauthorized) {
+        const session = await sessionState(controller.signal);
+        if (session === 'invalid') {
+          abortPortfolioRequests();
+          notifySessionLoss();
+          throw new PortfolioClientError('session-expired', ru.denied);
+        }
+        if (session === 'valid') throw new PortfolioClientError('confirm-error', ru.confirmError);
+        throw new PortfolioClientError('connection', ru.connectionError);
+      }
+      if (response.status === 401) {
+        abortPortfolioRequests();
+        notifySessionLoss();
+        throw new PortfolioClientError('session-expired', ru.denied);
+      }
+      if (response.status === 429) {
+        throw new PortfolioClientError('too-many', ru.tooMany);
+      }
+      if (response.status === 400) {
+        throw new PortfolioClientError('bad-data', ru.badData);
+      }
+      if (response.status === 403 || response.status === 404) {
+        throw new PortfolioClientError('denied', ru.denied);
+      }
+      if (!response.ok) {
+        throw new PortfolioClientError('connection', ru.connectionError);
+      }
+      void syncOfflineCache();
+      void syncOfflineOutbox();
+      if (response.status === 204) return undefined as T;
+      if (!options.schema) return undefined as T;
+      const payload: unknown = await response.json();
+      return options.schema.parse(payload);
+    } finally {
+      activeRequests.delete(controller);
     }
-    if (response.status === 413 && options.fileSize) {
-      throw new PortfolioClientError('file-size', ru.fileSize);
-    }
-    if (response.status === 409) {
-      const conflict = conflicts[options.conflict ?? 'duplicate'];
-      const payload: unknown = await response.json().catch(() => undefined);
-      const rows =
-        payload && typeof payload === 'object' && Array.isArray((payload as { rows?: unknown }).rows)
-          ? (payload as { rows: unknown[] }).rows.filter((value): value is number => typeof value === 'number')
-          : undefined;
-      throw new PortfolioClientError(conflict.kind, conflict.message, undefined, rows?.length ? rows : undefined);
-    }
-    if (response.status === 410) {
-      throw new PortfolioClientError('expired-invite', ru.expiredInvite);
-    }
-    if (response.status === 401 && options.confirmUnauthorized) {
-      throw new PortfolioClientError('confirm-error', ru.confirmError);
-    }
-    if (response.status === 429) {
-      throw new PortfolioClientError('too-many', ru.tooMany);
-    }
-    if (response.status === 400) {
-      throw new PortfolioClientError('bad-data', ru.badData);
-    }
-    if (response.status === 401 || response.status === 403 || response.status === 404) {
-      throw new PortfolioClientError('denied', ru.denied);
-    }
-    if (!response.ok) {
-      throw new PortfolioClientError('connection', ru.connectionError);
-    }
-    void syncOfflineCache();
-    void syncOfflineOutbox();
-    if (response.status === 204) return undefined as T;
-    if (!options.schema) return undefined as T;
-    const payload: unknown = await response.json();
-    return options.schema.parse(payload);
   }
 
   return {
@@ -1283,21 +1348,34 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         confirmUnauthorized: true,
       }),
 
-    forecast: (input: { metric: string; months?: number; start: string; today: string; portfolio?: string }) =>
+    forecast: (input: {
+      metric: string;
+      months?: number;
+      start: string;
+      today: string;
+      portfolio?: string;
+      portfolios?: readonly string[];
+    }) =>
       request<ProjectionDay[]>({
         ...offlineCapabilities.forecast.route(input),
         schema: detailedProjectionDayListSchema,
       }),
 
-    analytics: (input: { from: string; to: string; today: string; portfolio?: string }) =>
+    analytics: (input: {
+      from: string;
+      to: string;
+      today: string;
+      portfolio?: string;
+      portfolios?: readonly string[];
+    }) =>
       request<AnalyticsReport>({
         ...offlineCapabilities.analytics.route(input),
         schema: analyticsReportSchema,
       }),
 
-    spending: (today: string, through: string) =>
+    spending: (today: string, through: string, portfolios?: readonly string[]) =>
       request<SpendingResult>({
-        ...offlineCapabilities.spending.route(today, through),
+        ...offlineCapabilities.spending.route(today, through, portfolios),
         schema: spendingResponseSchema,
       }),
 

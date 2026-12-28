@@ -367,7 +367,7 @@ describe('offline projection reads', () => {
     expect(() => offlineRead(source, { kind: 'forecast', input: { ...forecast, months: 37 } })).toThrow(ru.badData);
   });
 
-  test('a resolved empty selection stays empty even when active portfolios remain', () => {
+  test('reports ignore saved snapshot selection when no portfolio is requested', () => {
     const source = { ...snapshot(), selection: [], allSelected: false };
     const today = '2026-12-12';
     const input = { from: '2026-12-01', to: '2026-12-31', today };
@@ -377,7 +377,7 @@ describe('offline projection reads', () => {
       rows: [],
     });
     expect(offlineRead(source, { kind: 'analytics', input })).toMatchObject({
-      stats: { income: '0', expense: '0' },
+      stats: { income: '50000', expense: '10000' },
     });
     expect(offlineRead(source, { kind: 'analytics', input: { ...input, portfolio: portfolioId } })).toMatchObject({
       stats: { income: '50000', expense: '10000' },
@@ -657,8 +657,51 @@ describe('offline projection reads', () => {
         input: { from: '2026-12-01', to: '2026-12-31', today: '2026-12-12', portfolio: portfolioId },
       }),
     ).toBe('/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-12&portfolio=' + portfolioId);
+    expect(
+      offlineReadPath({
+        kind: 'forecast',
+        input: {
+          metric: 'free',
+          months: 12,
+          start: '2026-12-01',
+          today: '2026-12-12',
+          portfolios: [portfolioId, otherPortfolioId],
+        },
+      }),
+    ).toBe(
+      '/forecast?metric=free&months=12&start=2026-12-01&today=2026-12-12&portfolio=' +
+        portfolioId +
+        '&portfolio=' +
+        otherPortfolioId,
+    );
+    expect(
+      offlineReadPath({
+        kind: 'analytics',
+        input: {
+          from: '2026-12-01',
+          to: '2026-12-31',
+          today: '2026-12-12',
+          portfolios: [portfolioId, otherPortfolioId],
+        },
+      }),
+    ).toBe(
+      '/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-12&portfolio=' +
+        portfolioId +
+        '&portfolio=' +
+        otherPortfolioId,
+    );
     expect(offlineReadPath({ kind: 'spending', today: '2026-12-12', through: '2026-12-31' })).toBe(
       '/spending?today=2026-12-12&through=2026-12-31',
+    );
+    expect(
+      offlineReadPath({
+        kind: 'spending',
+        today: '2026-12-12',
+        through: '2026-12-31',
+        portfolios: [portfolioId, otherPortfolioId],
+      }),
+    ).toBe(
+      '/spending?today=2026-12-12&through=2026-12-31&portfolio=' + portfolioId + '&portfolio=' + otherPortfolioId,
     );
     expect(
       offlineReadPath({

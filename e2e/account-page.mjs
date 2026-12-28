@@ -19,7 +19,10 @@ export async function selectPanel(page, key) {
   const panel = settings.locator('nav button[data-panel="' + key + '"]');
   if (!(await panel.isVisible())) await button(settings, 'К разделу').click();
   await panel.click();
-  await expect(page).toHaveURL((url) => url.searchParams.get('section') === key);
+  await expect(page).toHaveURL((url) => {
+    const suffix = key === 'main' ? '/settings' : '/settings/' + key;
+    return url.pathname.endsWith(suffix) && url.search === '';
+  });
 }
 
 export async function savePanel(page, action = 'Сохранить') {
@@ -28,8 +31,15 @@ export async function savePanel(page, action = 'Сохранить') {
 }
 
 export async function backToAccounts(page) {
-  await button(page, 'К списку счетов').click();
+  const portfolioId = new URL(page.url()).pathname.match(/^\/accounts\/([^/]+)/)?.[1];
+  if (!portfolioId) throw new Error('Страница счёта открыта не по адресу /accounts/{portfolioId}/...');
+  const link = page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .locator('a[href="/accounts/' + portfolioId + '"]')
+    .first();
+  await link.click();
   await expect(page.locator('.account-page')).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.pathname === '/accounts/' + portfolioId);
 }
 
 export async function openAccountsMenu(page) {

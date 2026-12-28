@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { backToAccounts } from './account-page.mjs';
 import {
   applyPeriod,
   openJournalTools,
@@ -17,6 +18,11 @@ for (const width of [390, 1440])
     await createPortfolio(user.api, { name: 'Валюты' });
     await page.goto('/');
     await goToSection(page, 'Счета');
+    await page
+      .getByRole('list', { name: 'Доступные портфели' })
+      .getByRole('link', { name: /Валюты/ })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Валюты', exact: true })).toBeVisible();
     await button(page, 'Добавить счёт').click();
     await fill(page, 'name', 'Доллары');
     await fillDate(page, 'opening', '2025-01-01');
@@ -49,7 +55,7 @@ for (const width of [390, 1440])
     await expect(panel).toContainText('100 ₽ · 2025-01-03');
     await expect(panel).toContainText('-2 USD × 90,5 ₽ · 2025-01-01');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await button(page, 'К списку счетов').click();
+    await backToAccounts(page);
     await goToSection(page, 'Операции');
     await openJournalTools(page);
     await button(page, 'Экспорт').click();

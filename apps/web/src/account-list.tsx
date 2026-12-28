@@ -187,8 +187,8 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
     const rate = a.fx && rateAt(a.fx.rates, a.currency, date);
     const appearance = accountAppearance(a);
     return (
-      <div key={a.id} className="account-line" data-account-id={a.id}>
-        <button className="plain account-row" onClick={() => openAccount(a, false)}>
+      <div key={a.id} className="account-line">
+        <button className="plain account-row" data-account-id={a.id} onClick={() => openAccount(a, false)}>
           {!compact && (
             <span
               className="account-badge"

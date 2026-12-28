@@ -1,4 +1,4 @@
-import { addAccount, addTransfer, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
+import { addAccount, addTransfer, apiPost, button, expect, openPortfolioAccounts, test } from './fixtures.mjs';
 
 test('optional limits widget and personal card template keep counters on the original card', async ({
   page,
@@ -25,7 +25,7 @@ test('optional limits widget and personal card template keep counters on the ori
   await page.getByLabel('Лимиты снятия по картам').check();
   await button(page.locator('dialog'), 'Закрыть').last().click();
   await expect(widget).toContainText('50 000 ₽ · 1 из 2');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-credits').click();
   await expect(page.locator('.cards tfoot')).toContainText('50 000 ₽ · 1 из 2');
   const target = page.locator('.cards article').filter({ hasText: 'Вторая карта' });
@@ -77,7 +77,7 @@ test('card separates actual and planned withdrawals, shows both allowances and o
     done: false,
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-credits').click();
   const cards = page.locator('.sheet.cards');
   const interest = cards.getByRole('group', { name: 'Без процентов', exact: true });

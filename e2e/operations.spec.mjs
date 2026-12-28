@@ -9,6 +9,7 @@ import {
   fill,
   fillDate,
   openJournalTools,
+  openPortfolioAccounts,
   pickAsOf,
   seedSalaryHistory,
   test,
@@ -20,7 +21,7 @@ test('plans without an account, confirms a different amount and filters operatio
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   const add = page.locator('.ledger .add-op');
   await add.click();
@@ -58,12 +59,12 @@ test('plans without an account, confirms a different amount and filters operatio
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/journal.png', fullPage: true });
   await goToSection(page, 'Сводный обзор');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   await page.setViewportSize({ width: 1440, height: 940 });
   if (process.env.MINTYFLOW_PREVIEW)
     await page.screenshot({ path: 'test-results/journal-desktop.png', fullPage: true });
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await pickAsOf(page, '2026-12-12');
   await expect(page.locator('.metrics strong').first()).toHaveText('445 000 ₽');
@@ -72,7 +73,7 @@ test('plans without an account, confirms a different amount and filters operatio
 test('transfers, repays a credit card and shows the cash advance fee', async ({ page, portfolio }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   const add = page.locator('.ledger .add-op');
   await add.click();
@@ -99,13 +100,13 @@ test('transfers, repays a credit card and shows the cash advance fee', async ({ 
   await page.locator('.ledger-row').filter({ hasText: 'Снятие с кредитки' }).click();
   await expect(page.getByRole('dialog')).toContainText('3 000 ₽');
   await button(page, 'Закрыть').click();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
 });
 
 test('reschedules a balance, cancels it and confirms a linked refund', async ({ page, user, portfolio }) => {
   await seedSalaryHistory(user.api, portfolio);
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   const food = page.locator('.ledger-row').filter({ hasText: 'Еда на декабрь' });
   await food.click();
@@ -134,7 +135,7 @@ test('reschedules a balance, cancels it and confirms a linked refund', async ({ 
   await fillDate(page, 'date', '2026-12-12');
   await button(page, 'Подтвердить выполнение').click();
   await expect(refund).toContainText('Выполнена');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await pickAsOf(page, '2026-12-12');
   await expect(page.locator('.metrics strong').first()).toHaveText('435 000 ₽');
 });
@@ -142,7 +143,7 @@ test('reschedules a balance, cancels it and confirms a linked refund', async ({ 
 test('reuses a split purchase, filters by tag and confirms two plans', async ({ page, portfolio }) => {
   expect(portfolio.category('Дача')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
@@ -184,7 +185,7 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
   for (const input of await page.locator('.batch-list input').all()) await input.check();
   await button(page, 'Применить (2)').click();
   await expect(purchase.filter({ hasText: 'Выполнена' })).toHaveCount(2);
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
 });
 
 test('describes recurring schedules, edits and pauses a series, and loads the calendar', async ({
@@ -193,14 +194,14 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   const notice = page.locator('.calendar-notice');
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('Загрузить производственный календарь');
   await button(page, 'Отклонить').click();
   await expect(notice).toHaveCount(0);
   await page.reload();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await goToSection(page, 'Операции');
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
@@ -287,18 +288,18 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await goToSection(page, 'Прогноз');
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   const changedNotice = page.locator('.calendar-notice');
   await expect(changedNotice).toContainText('Изменились даты платежей');
   await expect(changedNotice).toContainText('01.01.2027 → 11.01.2027');
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/calendar-notice.png' });
   await page.reload();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await expect(page.locator('.calendar-notice')).toContainText('01.01.2027 → 11.01.2027');
   await button(page, 'Понятно').click();
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await page.reload();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
 });
 
@@ -312,7 +313,7 @@ for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto('/');
-      await goToSection(page, 'Счета');
+      await openPortfolioAccounts(page);
       const notice = page.locator('.calendar-notice');
       await expect(notice).toBeVisible();
       await expect(notice.getByRole('button', { name: 'Отклонить', exact: true })).toBeVisible();
@@ -356,7 +357,7 @@ for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: width === 320 ? 'dark' : 'light' });
     await page.goto('/');
-    await goToSection(page, 'Счета');
+    await openPortfolioAccounts(page);
     await goToSection(page, 'Операции');
     await page.locator('nav').getByRole('button', { name: 'Операция', exact: true }).click();
     if (width <= 720) await button(page, 'Запланировать').click();
@@ -389,7 +390,7 @@ for (const width of [320, 390, 1440]) {
 test('opens nested settings and focuses invalid recurrence interval', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   const form = page.locator('dialog[open] .operation-form');
@@ -476,7 +477,7 @@ test('operation filter context survives cancel and save, and tools open by named
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
 
   const tools = page.getByRole('button', { name: 'Инструменты', exact: true });
@@ -513,7 +514,7 @@ test('operation filter context survives cancel and save, and tools open by named
   await expect(row).toContainText('Выполнена');
 
   await page.reload();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   const savedRow = page.locator('.ledger-row').filter({ hasText: 'Еда на декабрь' });
   await expect(savedRow).toContainText('45 000 ₽');
@@ -582,7 +583,7 @@ test('long operation history reaches the last record and keeps selection separat
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   await openJournalTools(page);
   await button(page, 'История операций').click();
@@ -666,7 +667,7 @@ test('suggests subscriptions, creates a series from the card, and restores a dis
   }
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');
   await openJournalTools(page);
   await button(page, 'Регулярные').click();

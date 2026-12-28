@@ -5,6 +5,8 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
   await goToSection(page, 'Счета');
+  await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('.portfolio-switcher')).toBeVisible();
@@ -88,7 +90,7 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
     }
   }
   await goToSection(page, 'Счета');
-  const menu = page.getByRole('navigation');
+  const menu = page.locator('nav.workspace-nav');
   const tab = (name) => menu.getByRole('button', { name, exact: true });
   await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
   await tab('Главная').click();
@@ -123,7 +125,7 @@ test('browser considers the app installable and keeps manifest on the current or
   const parsed = JSON.parse(manifest.data || '{}');
   expect(parsed).toMatchObject({
     name: 'MintyFlow',
-    start_url: '/',
+    start_url: '/?launch=1',
     scope: '/',
     display: 'standalone',
   });
@@ -164,8 +166,7 @@ test.describe('lazy routes without service worker interception', () => {
       await gate.promise;
       await route.abort();
     });
-    await page.goto('/');
-    await goToSection(page, 'Счета');
+    await page.goto('/accounts/' + portfolio.id);
     try {
       await expect(page.getByRole('status').filter({ hasText: 'Загружаем раздел' })).toBeVisible();
     } finally {
@@ -177,6 +178,7 @@ test.describe('lazy routes without service worker interception', () => {
     await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
     await goToSection(page, 'Главная');
     await goToSection(page, 'Счета');
+    await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
     await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   });
 });

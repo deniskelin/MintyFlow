@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { today } from './account-shared';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
+import { dashboardRu } from './dashboard-ru';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { payerName } from './payers';
@@ -114,7 +115,8 @@ export function Forecast({
   const [busy, working] = useState(false);
   const [error, report] = useState('');
   const [failed, fail] = useState('');
-  const id = single?.id ?? '';
+  const id = (scope.length === 1 ? scope[0]?.id : single?.id) ?? '';
+  const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
   const current = today();
   const accounts = scope.flatMap((p) =>
     p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
@@ -167,14 +169,23 @@ export function Forecast({
   useEffect(() => {
     let active = true;
     fail('');
-    portfolioClient
-      .forecast({
-        portfolio: id,
-        start: fetchStartMonth + '-01',
-        today: current,
-        months: MAX_MONTHS,
-        metric,
-      })
+    if (!scope.length) {
+      show([]);
+      return () => {
+        active = false;
+      };
+    }
+    const input = {
+      start: fetchStartMonth + '-01',
+      today: current,
+      months: MAX_MONTHS,
+      metric,
+    };
+    const load =
+      scope.length === 1
+        ? portfolioClient.forecast({ ...input, portfolio: scope[0]!.id })
+        : portfolioClient.forecast({ ...input, portfolios: scope.map((portfolio) => portfolio.id) });
+    load
       .then((result) => {
         if (active) show(result);
       })
@@ -184,7 +195,7 @@ export function Forecast({
     return () => {
       active = false;
     };
-  }, [id, fetchStartMonth, current, rows, metric]);
+  }, [scopeKey, fetchStartMonth, current, rows, metric]);
 
   async function swap(first: Entry, second: Entry) {
     working(true);
@@ -223,6 +234,12 @@ export function Forecast({
     return raw < period.from || raw > period.to ? undefined : raw;
   }
   const todayAllowed = !period || (current >= period.from && current <= period.to);
+  if (!scope.length)
+    return (
+      <section className="sheet empty-selection">
+        <p role="status">{dashboardRu.noSelection}</p>
+      </section>
+    );
 
   return (
     <>

@@ -31,6 +31,7 @@ import { reference } from './operations.js';
 import { portfolioIconSchema, type CategoryInput, type PortfolioSettingsInput } from '@mintyflow/contracts';
 import { ReadsPlan } from './plan-read.js';
 import { PortfolioProjection, portfolioSelection } from './portfolio-projection.js';
+import { requestedPortfolios } from './portfolio-query.js';
 import {
   Portfolio,
   PortfolioRead,
@@ -45,17 +46,19 @@ export async function projectFor(
   start: string,
   today: string,
   count: string,
-  portfolio?: string,
+  portfolio?: string | readonly string[],
   metric?: string,
 ) {
   if (!/^[1-9]\d*$/.test(count)) throw new BadRequestException();
   const period = validateForecast({ start, months: Number(count), today });
   if (!period.ok) throw new BadRequestException();
-  const id = reference({ portfolio }, 'portfolio');
+  const requested = requestedPortfolios(portfolio);
   const portfolios = await tx.portfolio.findMany({
     where: {
       ...accessible(user.id),
-      ...(id ? { id } : { archived: false, ...(user.selection.length ? { id: { in: user.selection } } : {}) }),
+      ...(requested.single
+        ? { id: requested.single }
+        : { archived: false, ...(requested.ids.length ? { id: { in: [...requested.ids] } } : {}) }),
     },
     select: {
       types: typeQuery,
@@ -63,7 +66,7 @@ export async function projectFor(
       envelopes: { select: envelopeSelect },
     },
   });
-  if (id && !portfolios.length) throw new NotFoundException();
+  if (requested.single && !portfolios.length) throw new NotFoundException();
   const accounts = portfolios.flatMap((p) => p.types.flatMap((type) => type.accounts));
   if (
     metric &&
@@ -161,7 +164,7 @@ export class PortfoliosController {
     @Query('start') start: string,
     @Query('today') today: string,
     @Query('months') count = '12',
-    @Query('portfolio') portfolio?: string,
+    @Query('portfolio') portfolio?: string | string[],
     @Query('metric') metric?: string,
   ) {
     const { user } = await this.access.require(cookie);
@@ -176,6 +179,7 @@ export class PortfoliosController {
     @Headers('cookie') cookie: string,
     @Query('today') today: string,
     @Query('through') through: string,
+    @Query('portfolio') portfolio?: string | string[],
   ) {
     const { user } = await this.access.require(cookie);
     const todayDate = dateOnly(today),
@@ -183,13 +187,18 @@ export class PortfoliosController {
     const end = new Date(todayDate);
     end.setUTCMonth(end.getUTCMonth() + 36, 1);
     if (throughDate < todayDate || Date.parse(throughDate) >= end.getTime()) throw new BadRequestException();
+    const requested = requestedPortfolios(portfolio);
     const items = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({
           where: {
             ...accessible(user.id),
             archived: false,
-            ...(user.selection.length ? { id: { in: user.selection } } : {}),
+            ...(requested.single
+              ? { id: requested.single }
+              : requested.ids.length
+                ? { id: { in: [...requested.ids] } }
+                : {}),
           },
           select: {
             minimum: true,
@@ -200,6 +209,7 @@ export class PortfoliosController {
         }),
       { isolationLevel: 'RepeatableRead' },
     );
+    if (requested.single && !items.length) throw new NotFoundException();
     const minimum = items.reduce((sum, p) => sum + p.minimum, 0n);
     const result = spendingRoomView(
       items.flatMap((p) => p.types),

@@ -72,7 +72,7 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   await menu.getByLabel('Кнопка 2').selectOption('accounts');
   await page.keyboard.press('Escape');
   await button(nav, 'Счета').click();
-  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
   await page.reload();
   await expect(button(nav, 'Счета')).toBeVisible();
   expect(await navLabels()).toEqual(['Главная', 'Счета', 'Операция', 'Календарь', 'Ещё']);
@@ -102,12 +102,12 @@ test('settings use the unified menu and portfolio reaches settings from it', asy
     }
     await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
     await expect(nav).toBeVisible();
-    await expect(page.locator('.settings-nav')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
     await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
     await button(nav, viewport.width <= 720 ? 'Главная' : 'Счета').click();
     await expect(page.locator('.workspace-main')).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: viewport.width <= 720 ? 'Главная' : 'Семья', exact: true }),
+      page.getByRole('heading', { name: viewport.width <= 720 ? 'Главная' : 'Счета', exact: true }),
     ).toBeVisible();
     await expect(page.locator('.settings-page')).toHaveCount(0);
     await expect(page.locator('.workspace-sidebar')).toBeVisible();
@@ -134,7 +134,11 @@ test('unified menu routes between settings, journal and portfolios from both ent
   await expect(nav).toBeVisible();
   await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
 
-  await page.locator('.settings-nav').getByRole('button', { name: 'Безопасность', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Разделы настроек' })
+    .getByRole('link', { name: 'Безопасность', exact: true })
+    .click();
+  await expect(page).toHaveURL('/settings/security');
   await expect(
     page.locator('.settings-content').getByRole('heading', { name: 'Безопасность', exact: true }),
   ).toBeVisible();
@@ -146,7 +150,7 @@ test('unified menu routes between settings, journal and portfolios from both ent
 
   await button(page.locator('.workspace-sidebar'), 'Настройки').click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-  await expect(page.locator('.settings-nav')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
 
   const dacha = page.locator('.workspace-sidebar .portfolio-panel .choices button[title="Дача"]');
   await dacha.click();
@@ -169,7 +173,7 @@ test('menu opens a requested settings section and mobile settings keep the botto
     .locator('.navigation-menu .navigation-link')
     .getByRole('button', { name: 'Безопасность', exact: true })
     .click();
-  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/settings/security');
   await expect(
     page.locator('.settings-content').getByRole('heading', { name: 'Безопасность', exact: true }),
   ).toBeVisible();
@@ -179,16 +183,22 @@ test('menu opens a requested settings section and mobile settings keep the botto
   await expect(page.locator('.tile-free')).toBeVisible();
   await button(nav, 'Ещё').click();
   await button(page.locator('.navigation-menu'), 'Открыть настройки').click();
+  await expect(page).toHaveURL('/settings');
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
   await expect(button(nav, 'Ещё')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('.settings-nav')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
 
-  await page.locator('.settings-nav').getByRole('button', { name: 'Устройства и действия', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Разделы настроек' })
+    .getByRole('link', { name: 'Устройства и действия', exact: true })
+    .click();
+  await expect(page).toHaveURL('/settings/devices');
   await expect(
     page.locator('.settings-content').getByRole('heading', { name: 'Устройства и действия', exact: true }),
   ).toBeVisible();
-  await button(page, 'К разделам').click();
-  await expect(page.locator('.settings-nav')).toBeVisible();
+  await page.getByRole('link', { name: 'К разделам', exact: true }).click();
+  await expect(page).toHaveURL('/settings');
+  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
 
   await button(nav, 'Главная').click();
   await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
@@ -209,7 +219,7 @@ test('collapsed sidebar keeps settings available and remembers its state', async
   await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
 
   await button(page.locator('nav.workspace-nav'), 'Счета').click();
-  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
 });
 
@@ -239,7 +249,7 @@ test('shell keeps the sidebar outside content and uses the full available width'
       const workspace = document.querySelector('.workspace').getBoundingClientRect();
       const main = document.querySelector('.workspace-main');
       const mainRect = main.getBoundingClientRect();
-      const header = document.querySelector('.workspace > .topline').getBoundingClientRect();
+      const header = document.querySelector('.workspace > .screen-path').getBoundingClientRect();
       const style = getComputedStyle(main);
       return {
         sideX: side.x,
@@ -305,6 +315,8 @@ for (const [width, height] of [
     await button(menu, 'Календарь на месяц').click();
     await expect(view).toHaveValue('month');
     await goToSection(page, 'Счета');
+    await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
+    await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
     const row = page.locator('.accounts .account-row').filter({ hasText: 'Зарплатный' });
     await expect(row.locator('strong')).toContainText('300 000 ₽');
     const bottom = width === 390 ? (await nav.boundingBox()).y : height;

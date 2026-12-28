@@ -35,7 +35,8 @@ test('Telegram WebApp consumes a signed invitation once', async ({ browser, user
     await expect(button(card, 'Открыть портфель')).toBeEnabled();
     await expect(button(guest, 'Принять приглашение')).toHaveCount(0);
     await guest.reload();
-    await expect(guest.getByRole('heading', { name: 'Главная' })).toBeVisible();
+    await expect(guest.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+    await expect(guest).toHaveURL(new RegExp('/accounts/' + portfolio.id + '$'));
     await expect(card).toHaveCount(0);
     expect(await getPortfolios(guest.request)).toMatchObject([{ id: portfolio.id, role: 'VIEWER' }]);
   } finally {

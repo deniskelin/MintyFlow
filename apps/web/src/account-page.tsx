@@ -1,18 +1,15 @@
-import { useState, useLayoutEffect, useRef, useCallback, type ComponentProps } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
 import { CurrencyPanel } from './currency-panel';
-import { ArrowLeft } from 'lucide-react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
 import { rubles } from './finance';
 import { ItemIcon } from './icon-picker';
 import { details, OperationForm, type Draft } from './journal';
-import { AccountSettings } from './account-settings';
-import { sections } from './card-menu';
-import { productLabels } from './account-product';
-import { AccountLeaveContext, type AccountGuard } from './account-leave-guard';
+import { AccountSettings, type AccountSettingsSection } from './account-settings';
+import { accountSettingsAvailable, accountSectionAvailable, type AccountRoute } from './account-sections';
 import { accountAmount } from './account-list';
-import { accountAppearance } from './account-shared';
+import { accountAppearance, accountTabFocusTarget } from './account-shared';
 import './account-page.css';
 
 const t = accountsRu.accountList;
@@ -107,106 +104,53 @@ function AccountOverview({ account: a, item, all, date, reload, reconcile }: Pro
   );
 }
 
-export type AccountRoute = {
-  id: string;
-  settings: boolean;
-  section?: string;
-};
-type Section = NonNullable<ComponentProps<typeof AccountSettings>['initial']>;
-function available(section: string, account: Account, item: Portfolio): section is Section {
-  if (account.archivedOn) return section === 'archive';
-  if (account.fx && (section === 'product' || section === 'balance')) return false;
-  switch (section) {
-    case 'main':
-    case 'rules':
-    case 'forecast':
-    case 'balance':
-    case 'archive':
-      return true;
-    case 'product':
-      return !!productLabels[account.base];
-    case 'loan':
-      return account.base === 'LOAN' || account.base === 'RECEIVABLE';
-    case 'statement':
-      return item.credits.some((report) => report.id === account.id);
-    default:
-      return account.base === 'CREDIT' && Object.hasOwn(sections, section);
-  }
-}
+export type { AccountRoute } from './account-sections';
 
 export function AccountPage({
   route,
-  guard,
-  close,
-  changeRoute,
+  navigate,
   ...props
 }: Props & {
   route: AccountRoute;
-  guard: AccountGuard;
-  close: () => void | Promise<void>;
-  changeRoute: (route: AccountRoute) => void;
+  navigate: (href: string) => void;
 }) {
   const { account, item, date, reload } = props;
   const selected = item.types.find((type) => type.id === account.typeId);
-  const editable = item.role !== 'VIEWER' && !item.archived && !!selected;
-  const [settings, setSettings] = useState(route.settings && editable);
-  const [section, setSection] = useState(route.section);
-  const initial = section && available(section, account, item) ? section : undefined;
-  const tab = settings && editable ? 'settings' : 'overview';
+  const editable = accountSettingsAvailable(account, item);
+  const initial =
+    route.section && accountSectionAvailable(account, item, route.section) ? route.section : undefined;
+  const tab = route.settings && editable ? 'settings' : 'overview';
   const heading = useRef<HTMLHeadingElement>(null);
+  const lastTab = useRef(tab);
+  const keepTabFocus = useRef(false);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [account.id]);
-  const sectionRef = useRef(section);
-  sectionRef.current = section;
-  const updateSection = useCallback(
-    (value: string | undefined) => {
-      if (sectionRef.current === value) return;
-      sectionRef.current = value;
-      setSection(value);
-      changeRoute({
-        id: account.id,
-        settings: true,
-        ...(value ? { section: value } : {}),
-      });
-    },
-    [account.id, changeRoute],
-  );
-  async function backToList() {
-    if (guard.current && !(await guard.current())) return;
-    await close();
-  }
-  async function change(next: 'overview' | 'settings', target?: Section) {
-    if (next === tab) return;
-    if (guard.current && !(await guard.current())) return;
-    setSection(target);
-    setSettings(next === 'settings');
-    changeRoute({
-      id: account.id,
-      settings: next === 'settings',
-      ...(next === 'settings' && target ? { section: target } : {}),
-    });
-    document.getElementById('account-tab-' + next)?.focus();
+  useLayoutEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    const target = accountTabFocusTarget(tab, keepTabFocus.current);
+    keepTabFocus.current = false;
+    if (target === 'tab') {
+      document.getElementById('account-tab-' + tab)?.focus();
+    } else if (target === 'overview-heading') {
+      heading.current?.focus({ preventScroll: true });
+    } else {
+      document
+        .getElementById('account-pane-settings')
+        ?.querySelector<HTMLElement>('.account-settings-content h2')
+        ?.focus({ preventScroll: true });
+    }
     window.scrollTo(0, 0);
+  }, [tab]);
+  function change(next: 'overview' | 'settings', target?: AccountSettingsSection) {
+    const base = `/accounts/${item.id}/${account.id}`;
+    const href = next === 'overview' ? base : `${base}/settings${target && target !== 'main' ? `/${target}` : ''}`;
+    navigate(href);
   }
   return (
     <section className="detail account-page" aria-labelledby="account-title">
-      <nav className="account-navigation" aria-label={labels.trail}>
-        <button className="plain account-return" onClick={() => void backToList()}>
-          <ArrowLeft size={18} />
-          {labels.back}
-        </button>
-        <span className="account-crumbs" aria-label={labels.trail}>
-          <button type="button" className="plain" onClick={() => void backToList()}>
-            {labels.accounts}
-          </button>
-          <span aria-hidden="true">/</span>
-          <span>{item.name}</span>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{account.name}</span>
-        </span>
-      </nav>
       <div className="portfolio-heading line">
         <div>
           <h1 id="account-title" tabIndex={-1} ref={heading}>
@@ -246,19 +190,24 @@ export function AccountPage({
                 aria-selected={tab === key}
                 aria-controls={'account-pane-' + key}
                 tabIndex={tab === key ? 0 : -1}
-                onClick={() => void change(key)}
+                onClick={() => {
+                  keepTabFocus.current = false;
+                  change(key);
+                }}
                 onKeyDown={(e) => {
                   if (!editable || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
                   e.preventDefault();
-                  void change(
+                  const next =
                     e.key === 'Home'
                       ? 'overview'
                       : e.key === 'End'
                         ? 'settings'
                         : tab === 'overview'
                           ? 'settings'
-                          : 'overview',
-                  );
+                          : 'overview';
+                  if (next === tab) return;
+                  keepTabFocus.current = true;
+                  change(next);
                 }}
               >
                 {labels[key]}
@@ -273,7 +222,7 @@ export function AccountPage({
         aria-labelledby="account-tab-overview"
         hidden={tab !== 'overview'}
       >
-        {tab === 'overview' && <AccountOverview {...props} reconcile={() => void change('settings', 'balance')} />}
+        {tab === 'overview' && <AccountOverview {...props} reconcile={() => change('settings', 'balance')} />}
       </div>
       {editable && (
         <div
@@ -284,14 +233,15 @@ export function AccountPage({
           hidden={tab !== 'settings'}
         >
           {tab === 'settings' && (
-            <AccountLeaveContext value={{ guard, setSection: updateSection }}>
-              <AccountSettings
-                {...{ account, item, selected, date, reload, initial }}
-                close={() => {
-                  void close();
-                }}
-              />
-            </AccountLeaveContext>
+            <AccountSettings
+              {...{ account, item, selected: selected!, date, reload, initial }}
+              close={() => navigate(`/accounts/${item.id}`)}
+              onSelectSection={(section) =>
+                navigate(
+                  `/accounts/${item.id}/${account.id}/settings${section && section !== 'main' ? `/${section}` : ''}`,
+                )
+              }
+            />
           )}
         </div>
       )}

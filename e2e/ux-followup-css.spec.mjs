@@ -11,6 +11,7 @@ import {
   expect,
   goToSection,
   openJournalTools,
+  openPortfolioAccounts,
   seedCalendarHistory,
   test,
 } from './fixtures.mjs';
@@ -127,6 +128,14 @@ test('overflow-wrap anywhere остаётся только у техническ
     '.journal-details-code',
     '.journal-details-useragent',
     '.journal-details-raw',
+    // В новых экранах и пути допустимы длинные названия портфелей и счетов без пробелов.
+    '.screen-path-brand-label',
+    '.screen-path-label',
+    '.accounts-root-row-name',
+    '.settings-root-link span',
+    '.account-page .portfolio-heading h1',
+    '.account-page .account-sum',
+    '.route-messages p',
   ]);
   const found = new Set();
   for (const file of cssFiles('apps/web/src')) {
@@ -494,7 +503,7 @@ test('длинные UUID, email и названия не переполняют
       expect(await brokenWords(page.locator('.home-title')), `${label}: заголовок`).toEqual([]);
 
       // Счета: длинные счета, категории и email участника в диалоге.
-      await goToSection(page, 'Счета');
+      await openPortfolioAccounts(page);
       await expect(page.locator('#portfolio-accounts')).toBeVisible();
       expect(await rootOverflow(page), `${label}: Счета`).toBeLessThanOrEqual(1);
       await expectNoAggressiveWrap(page, userSelectors, `${label}: Счета`);

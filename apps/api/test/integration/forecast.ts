@@ -169,4 +169,164 @@ export function forecastTests(cookie: () => string) {
     expect((await call(spending + '2026-12-13&before=' + rows[3]!.id)).status).toBe(409);
     expect((await state()).rows[3]!.id).toBe(rows[4]!.id);
   });
+
+  test('repeated portfolio selects exactly the requested active ids with raw rules and initialPlan', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const create = async (name: string, minimum: string) => {
+      const portfolio = await json(await call('', { name }), portfolioPresentSchema);
+      expect((await call('/' + portfolio.id + '/settings', { name, minimum })).status).toBe(204);
+      return portfolio;
+    };
+    const first = await create('Мульти первый', '111');
+    const second = await create('Мульти второй', '222');
+    const hidden = await create('Скрытый выбор', '999');
+    const typeId = (portfolio: typeof first, base: string) =>
+      portfolio.types.find((type) => type.base === base)!.id;
+    const account = async (portfolio: typeof first, name: string, balance: string, net: boolean) => {
+      const response = await call('/' + portfolio.id + '/accounts', {
+        name,
+        typeId: typeId(portfolio, 'DEBIT'),
+        opening: '2026-01-01',
+        balance,
+        free: true,
+        net,
+      });
+      expect(response.status).toBe(204);
+    };
+    await account(first, 'Первый счёт', '5000000', false);
+    await account(second, 'Второй счёт', '1000000', true);
+    await account(hidden, 'Скрытый счёт', '7000000', true);
+    const workspace = await json(await call('?date=2026-12-12&today=2026-12-12'), workspaceDataSchema);
+    const firstAccount = workspace.portfolios
+      .find((item) => item.id === first.id)!
+      .accounts.find((a) => a.name === 'Первый счёт')!;
+    expect(
+      (
+        await call('/' + first.id + '/accounts/' + firstAccount.id, {
+          name: 'Первый счёт',
+          edit: { section: 'rules' },
+          since: '2027-01-01',
+          net: true,
+        })
+      ).status,
+    ).toBe(204);
+    const operation = await json(
+      await call('/' + first.id + '/operations', {
+        kind: 'EXPENSE',
+        date: '2026-12-05',
+        amount: '10000',
+        name: 'Плановая покупка',
+        accountId: firstAccount.id,
+      }),
+      idResponse,
+    );
+    expect((await call('/selection', { ids: [hidden.id] })).status).toBe(204);
+    expect(
+      (
+        await call(
+          '/forecast?portfolio=' +
+            first.id +
+            '&portfolio=bad&start=2026-12-01&today=2026-12-01&months=2&metric=net',
+        )
+      ).status,
+    ).toBe(400);
+
+    const forecast = await json(
+      await call(
+        '/forecast?portfolio=' +
+          first.id +
+          '&portfolio=' +
+          second.id +
+          '&start=2026-12-01&today=2026-12-01&months=2&metric=net',
+      ),
+      detailedProjectionDayListSchema,
+    );
+    expect(forecast.find((day) => day.date === '2026-12-15')?.close).toBe('1000000');
+    expect(forecast.find((day) => day.date === '2027-01-01')?.close).toBe('5990000');
+
+    const report = await json(
+      await call(
+        '/analytics?portfolio=' +
+          first.id +
+          '&portfolio=' +
+          second.id +
+          '&from=2026-12-01&to=2026-12-31&today=2026-12-12',
+      ),
+      analyticsReportSchema,
+    );
+    expect(report.lines.find((line) => line.id === operation.id)).toMatchObject({
+      initial: { date: '2026-12-05', amount: '10000' },
+      plan: '10000',
+      remaining: '10000',
+    });
+
+    const spending = await api(
+      cookie(),
+      '/spending?today=2026-12-12&through=2026-12-31&portfolio=' + first.id + '&portfolio=' + second.id,
+    );
+    expect(spending.status).toBe(200);
+    expect(await spending.json()).toMatchObject({ minimum: '333' });
+  });
+
+  test('combined move preview uses the selected active portfolios without user.selection', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const create = async (name: string) => {
+      const portfolio = await json(await call('', { name }), portfolioPresentSchema);
+      const debit = portfolio.types.find((type) => type.base === 'DEBIT')!;
+      return { portfolio, debitId: debit.id };
+    };
+    const first = await create('Перенос A');
+    const second = await create('Перенос B');
+    const third = await create('Перенос C');
+    const account = async (item: typeof first, name: string, balance: string) => {
+      expect(
+        (
+          await call('/' + item.portfolio.id + '/accounts', {
+            name,
+            typeId: item.debitId,
+            opening: '2026-12-01',
+            balance,
+            free: true,
+            net: true,
+            savings: false,
+          })
+        ).status,
+      ).toBe(204);
+    };
+    await account(first, 'Счёт A', '100000');
+    await account(second, 'Счёт B', '200000');
+    await account(third, 'Счёт C', '900000');
+    const workspace = await json(await call('?date=2026-12-01&today=2026-12-01'), workspaceDataSchema);
+    const accountA = workspace.portfolios
+      .find((item) => item.id === first.portfolio.id)!
+      .accounts.find((item) => item.name === 'Счёт A')!;
+    const operation = await json(
+      await call('/' + first.portfolio.id + '/operations', {
+        kind: 'EXPENSE',
+        date: '2026-12-10',
+        amount: '10000',
+        accountId: accountA.id,
+      }),
+      idResponse,
+    );
+    expect((await call('/selection', { ids: [third.portfolio.id] })).status).toBe(204);
+    const move = {
+      id: operation.id,
+      from: '2026-12-10',
+      to: '2026-12-20',
+      scope: 'ONE',
+      start: '2026-12-01',
+      today: '2026-12-01',
+      metric: 'free',
+      months: 1 as const,
+      combined: true,
+      portfolios: [first.portfolio.id, second.portfolio.id],
+    };
+    const endpoint = '/' + first.portfolio.id + '/calendar/move';
+    const preview = await json(await call(endpoint, move), movePreviewSchema);
+    expect(preview.days.find((day) => day.date === '2026-12-01')?.close).toBe('300000');
+    expect(preview.days.find((day) => day.date === '2026-12-20')?.close).toBe('290000');
+    const { undo } = await json(await call(endpoint, { ...move, confirm: preview.token }), undoResponseSchema);
+    expect(undo).toBeTruthy();
+  });
 }

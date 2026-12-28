@@ -1,9 +1,9 @@
-import { goToSection, button, expect, test } from './fixtures.mjs';
+import { button, expect, test } from './fixtures.mjs';
 
 test('creates, edits and removes a budget envelope and updates free money', async ({ page, portfolio }) => {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await page.goto('/accounts/' + portfolio.id);
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-budget').click();
   const section = page.locator('.envelopes');
   await expect(section).toBeVisible();
@@ -31,8 +31,8 @@ for (const width of [390, 1280]) {
   test('copies and applies a portfolio budget at ' + width, async ({ page, portfolio }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
-    await page.goto('/');
-    await goToSection(page, 'Счета');
+    await page.goto('/accounts/' + portfolio.id);
+    await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
     await page.locator('#tab-budget').click();
     const section = page.locator('.envelopes');
     const click = (name) => section.getByRole('button', { name, exact: true }).click();

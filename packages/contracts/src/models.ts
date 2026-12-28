@@ -1402,6 +1402,7 @@ export const moveInputSchema = z.object({
   metric: z.string().optional(),
   months: z.number().optional(),
   combined: z.boolean().optional(),
+  portfolios: z.array(idSchema).optional(),
   confirm: z.string().optional(),
 });
 
@@ -1717,6 +1718,11 @@ export const healthUnavailableSchema = z.object({
   version: z.string(),
 });
 
+const repeatedReferenceSchema = z.union([
+  optionalReferenceSchema,
+  z.array(z.union([idSchema, z.literal(''), z.null()])),
+]);
+
 export const forecastQuerySchema = z.object({
   start: dateSchema,
   today: dateSchema,
@@ -1724,7 +1730,7 @@ export const forecastQuerySchema = z.object({
     .string()
     .regex(/^(?:[1-9]|[12]\d|3[0-6])$/)
     .optional(),
-  portfolio: optionalReferenceSchema,
+  portfolio: repeatedReferenceSchema,
   metric: z.string().optional(),
 });
 
@@ -1732,13 +1738,14 @@ export const spendingQuerySchema = z.object({
   today: dateSchema,
   through: dateSchema,
   before: optionalReferenceSchema,
+  portfolio: repeatedReferenceSchema,
 });
 
 export const analyticsQuerySchema = z.object({
   from: dateSchema,
   to: dateSchema,
   today: dateSchema,
-  portfolio: optionalReferenceSchema,
+  portfolio: repeatedReferenceSchema,
 });
 
 export const spendingResponseSchema = z.object({

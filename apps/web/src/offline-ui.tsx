@@ -15,6 +15,8 @@ import {
   type OfflineStatus,
 } from './offline';
 import { biometricSupported } from './offline-biometric';
+import { ScreenPath } from './screen-path';
+import { useAppRouter } from './routing/app-router';
 import { Workspace } from './workspace';
 import { SyncIndicator, useOfflineQueue } from './outbox-ui';
 
@@ -171,33 +173,40 @@ export function OfflineWorkspace({
   onLock: () => void;
   onExit: () => void;
 }) {
+  const router = useAppRouter();
   const [confirmExit, setConfirmExit] = useState(false);
   const queue = useOfflineQueue();
   const meta = offlineRuntimeMeta();
   const lastSync = meta?.lastSyncAt ? new Date(meta.lastSyncAt).toLocaleString('ru-RU') : '';
   const pending = queue.commands.length;
+  const path = router.pathModel;
   return (
     <div className="workspace offline-workspace">
       <SkipLink />
-      <div className="topline">
-        <span className="wordmark">
-          <img width="30" height="30" alt="" src="/icons/icon-rounded-64.png" />
-          <span>MintyFlow</span>
-        </span>
-        <span className="badge offline-badge">{ru.offlineMode}</span>
-        <SyncIndicator />
-        {lastSync && (
-          <small>
-            {ru.offlineLastSync} · {lastSync}
-          </small>
-        )}
-        <button className="secondary" onClick={onLock}>
-          {ru.offlineLock}
-        </button>
-        <button className="plain" onClick={() => setConfirmExit(true)}>
-          {ru.logout}
-        </button>
-      </div>
+      <ScreenPath
+        brand={path.brand}
+        nodes={path.nodes}
+        navLabel={ru.screenPath.nav}
+        homeLabel={ru.screenPath.homeShort.toLowerCase()}
+        onNavigate={(href) => router.navigate(href)}
+        actions={
+          <>
+            <span className="badge offline-badge">{ru.offlineMode}</span>
+            <SyncIndicator />
+            {lastSync && (
+              <small>
+                {ru.offlineLastSync} · {lastSync}
+              </small>
+            )}
+            <button className="secondary" onClick={onLock}>
+              {ru.offlineLock}
+            </button>
+            <button className="plain" onClick={() => setConfirmExit(true)}>
+              {ru.logout}
+            </button>
+          </>
+        }
+      />
       <p className="offline-banner" role="status">
         {ru.offlineBanner} · {ru.offlineBannerHint}
         {pending > 0 && ' · ' + ru.offlineSyncPreliminary}

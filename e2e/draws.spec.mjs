@@ -1,4 +1,4 @@
-import { goToSection, apiPost, button, expect, test } from './fixtures.mjs';
+import { apiPost, button, expect, openPortfolioAccounts, test } from './fixtures.mjs';
 test('new draw uses both known limits by default', async ({ user, portfolio, page }) => {
   const from = portfolio.account('Зарплатный').id,
     to = portfolio.account('Кредитка 1').id;
@@ -27,7 +27,7 @@ test('new draw uses both known limits by default', async ({ user, portfolio, pag
     revision: 0,
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-credits').click();
   await button(page, 'Связать со снятием').click();
   const kind = page.locator('select[name=kind]');

@@ -3,7 +3,7 @@
   "name": "MintyFlow",
   "short_name": "MintyFlow",
   "lang": "ru",
-  "start_url": "/",
+  "start_url": "/?launch=1",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f6f8f8",

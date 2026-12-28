@@ -1,11 +1,12 @@
-import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
 import { today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import { workspaceScope } from './workspace-scope';
 import { insights, InsightDetails } from './insights';
 import { formatDay, type Jump } from './dashboard';
+import { dashboardRu } from './dashboard-ru';
 import type { Data } from './workspace';
 import { ru } from './ru';
 import { analyticsRu } from './analytics-ru';
@@ -389,15 +390,28 @@ function Goal({ data }: { data: Data }) {
     [curve, show] = useState<{ date: string; close: string }[]>(),
     [failed, fail] = useState(false);
   const start = today();
+  const scope = workspaceScope(data).selected;
+  const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
   useEffect(() => {
     let active = true;
-    portfolioClient
-      .forecast({
-        metric: 'net',
-        months: 36,
-        start: start.slice(0, 7) + '-01',
-        today: start,
-      })
+    fail(false);
+    if (!scope.length) {
+      show([]);
+      return () => {
+        active = false;
+      };
+    }
+    const input = {
+      metric: 'net',
+      months: 36,
+      start: start.slice(0, 7) + '-01',
+      today: start,
+    };
+    const load =
+      scope.length === 1
+        ? portfolioClient.forecast({ ...input, portfolio: scope[0]!.id })
+        : portfolioClient.forecast({ ...input, portfolios: scope.map((portfolio) => portfolio.id) });
+    load
       .then((d) => {
         if (active) show(d);
       })
@@ -407,7 +421,7 @@ function Goal({ data }: { data: Data }) {
     return () => {
       active = false;
     };
-  }, [start, data]);
+  }, [start, data, scopeKey]);
   let target: bigint | undefined;
   try {
     target = BigInt(kopecks(value));
@@ -442,6 +456,8 @@ export function Analytics({
   data,
   date,
   go,
+  mode,
+  onModeChange,
   workingPeriod,
   applyWorkingPeriod,
   resetWorkingPeriod,
@@ -449,6 +465,8 @@ export function Analytics({
   data: Data;
   date: string;
   go: (j: Jump) => void;
+  mode: keyof typeof ru.reports;
+  onModeChange: (mode: keyof typeof ru.reports) => void;
   workingPeriod: PeriodRange | null;
   applyWorkingPeriod: (period: PeriodRange) => void;
   resetWorkingPeriod: () => void;
@@ -456,11 +474,9 @@ export function Analytics({
   const period = workingPeriod ?? singleMonth(date);
   const from = period.from;
   const to = period.to;
-  const [mode, choose] = useState<keyof typeof ru.reports>('summary'),
-    [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
-  useDestination('plan', () => choose('plan'));
-  useDestination('credit', () => choose('credit'));
-  useDestination('capital', () => choose('capital'));
+  const scope = workspaceScope(data).selected;
+  const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
+  const [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
   const [report, set] = useState<Report>(),
     [error, fail] = useState(''),
     [detail, show] = useState<{ name: string; lines: Line[] }>();
@@ -475,8 +491,18 @@ export function Analytics({
       return;
     }
     fail('');
-    portfolioClient
-      .analytics({ from, to, today: current })
+    if (!scope.length) {
+      set(undefined);
+      return () => {
+        active = false;
+      };
+    }
+    const input = { from, to, today: current };
+    const load =
+      scope.length === 1
+        ? portfolioClient.analytics({ ...input, portfolio: scope[0]!.id })
+        : portfolioClient.analytics({ ...input, portfolios: scope.map((portfolio) => portfolio.id) });
+    load
       .then((d) => {
         if (active) set(d);
       })
@@ -487,7 +513,7 @@ export function Analytics({
     return () => {
       active = false;
     };
-  }, [from, to, current, data]);
+  }, [from, to, current, data, scopeKey]);
   const drill: Drill = (name, lines) => show({ name, lines });
   const stats = report?.stats,
     lines = report?.lines ?? [],
@@ -523,7 +549,7 @@ export function Analytics({
           <select
             aria-label={analyticsRu.reportMode}
             value={mode}
-            onChange={(e) => choose(e.target.value as typeof mode)}
+            onChange={(e) => onModeChange(e.target.value as typeof mode)}
           >
             {Object.entries(ru.reports).map(([v, n]) => (
               <option key={v} value={v}>
@@ -546,7 +572,11 @@ export function Analytics({
           />
         </div>
       </section>
-      {error ? (
+      {!scope.length ? (
+        <p role="status" className="report-state empty-selection">
+          {dashboardRu.noSelection}
+        </p>
+      ) : error ? (
         <p role="alert" className="report-state error">
           {error}
         </p>

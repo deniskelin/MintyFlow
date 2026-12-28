@@ -9,7 +9,6 @@ import {
   openTypes,
   openAccountSearch,
 } from './account-page.mjs';
-import { URLSearchParams } from 'node:url';
 import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import {
   goToSection,
@@ -30,10 +29,14 @@ import {
   test,
 } from './fixtures.mjs';
 
+async function openPortfolioAccounts(page, portfolioId, name = 'Семья') {
+  await page.goto(BASE_URL + '/accounts/' + portfolioId);
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
 test('creates accounts, available credit and savings rules', async ({ page, user }) => {
-  await createPortfolio(user.api, { name: 'Семья', minimum: '5000.50' });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  const created = await createPortfolio(user.api, { name: 'Семья', minimum: '5000.50' });
+  await openPortfolioAccounts(page, created.id);
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   await pickAsOf(page, '2026-12-12');
@@ -86,9 +89,8 @@ test('creates accounts, available credit and savings rules', async ({ page, user
 });
 
 test('archives and restores a category', async ({ page, user }) => {
-  await standardPortfolio(user.api, { categories: [] });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  const seeded = await standardPortfolio(user.api, { categories: [] });
+  await openPortfolioAccounts(page, seeded.id);
   await page.locator('#tab-budget').click();
   await button(page, 'Добавить категорию').click();
   await fill(page, 'name', 'Дача');
@@ -97,8 +99,7 @@ test('archives and restores a category', async ({ page, user }) => {
   await button(page, 'В архив').click();
   await expect(button(page, 'Архив категорий (1)')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Главная' })).toBeVisible();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-budget').click();
   await button(page, 'Архив категорий (1)').click();
   await button(page, 'Дача').click();
@@ -115,8 +116,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   portfolio,
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await pickAsOf(page, '2026-12-12');
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Сверка');
@@ -156,7 +156,7 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await button(page, 'Восстановить (1)').click();
   await button(page, 'Подтвердить').click();
   await expect(adjustment).toHaveCount(1);
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await openSettings(page, 'Сверка');
   await selectPanel(page, 'balance');
   await fill(page, 'actualBalance', '0');
@@ -187,8 +187,7 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
     savings: true,
   });
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await page.locator('#tab-budget').click();
   await expect(page.locator('#portfolio-goals')).toBeVisible();
   const toc = page.locator('.portfolio-toc');
@@ -265,8 +264,7 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
     { width: 1440, height: 900 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto('/');
-    await goToSection(page, 'Счета');
+    await openPortfolioAccounts(page, portfolio.id);
     await page.locator('#tab-budget').click();
     await page.locator('.goals').getByRole('button', { name: 'Добавить цель', exact: true }).click();
     await expect(page.locator('.goals-form')).toBeVisible();
@@ -315,8 +313,7 @@ test('credit warnings stay visible when the card section is collapsed', async ({
     transfer: 'REPAY',
     done: true,
   });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await page.locator('#tab-credits').click();
   const cards = page.locator('#portfolio-credits');
   await expect(cards).toContainText('Минимум выполнен, льгота не сохранена');
@@ -367,7 +364,7 @@ test('viewer reads portfolio data without edit controls or owner actions', async
     await expect(card).toContainText('Наблюдатель');
     await button(card, 'Пропустить').click();
     await expect(card).toHaveCount(0);
-    await goToSection(guest, 'Счета');
+    await openPortfolioAccounts(guest, portfolio.id);
     await expect(guest.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
     await expect(guest.locator('.account-row').filter({ hasText: 'Зарплатный' })).toContainText('300 000 ₽');
     await expect(button(guest, 'Добавить счёт')).toHaveCount(0);
@@ -433,8 +430,7 @@ test('long portfolio names and amounts fit supported viewports and themes', asyn
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-      await page.goto('/');
-      await goToSection(page, 'Счета');
+      await openPortfolioAccounts(page, portfolio.id, longName);
       await page.locator('#tab-budget').click();
       await expect(page.getByRole('heading', { name: longName, exact: true })).toBeVisible();
       await expect(page.locator('.goals')).toContainText(longGoal);
@@ -456,8 +452,7 @@ test('long portfolio names and amounts fit supported viewports and themes', asyn
     }
   }
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id, longName);
   const lastAction = button(page, 'Удалить портфель');
   await lastAction.scrollIntoViewIfNeeded();
   await expect(lastAction).toBeInViewport();
@@ -467,8 +462,7 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: /^Тема:/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -479,10 +473,9 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
 });
 
 test('shares the icon picker across accounts and categories and loads Lucide on demand', async ({ page, user }) => {
-  await createPortfolio(user.api, { name: 'Семья' });
+  const created = await createPortfolio(user.api, { name: 'Семья' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, created.id);
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Поездки');
   await button(page, 'Значок счёта').click();
@@ -515,7 +508,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await button(page, 'Голубой').click();
   await button(page, 'Сохранить').click();
   await page.reload();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-budget').click();
   await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#0284c7');
   await page.locator('#tab-accounts').click();
@@ -535,8 +528,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
 
 test('account page, search, prefilled operation and personal compact list', async ({ page, portfolio }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   const account = portfolio.account('Зарплатный');
   const list = page.locator('.account-browser');
   const search = await openAccountSearch(page);
@@ -551,14 +543,14 @@ test('account page, search, prefilled operation and personal compact list', asyn
   await button(page, 'Сверить').click();
   await expectAccountPage(page, account.name, 'Настройки');
   await expect(accountContent(page).locator('input[name=actualBalance]')).toBeVisible();
-  await expect(page).toHaveURL((url) => url.searchParams.get('section') === 'balance');
+  await expect(page).toHaveURL((url) => url.pathname.endsWith('/settings/balance'));
   await backToAccounts(page);
   await openListSettings(page);
   await page.getByLabel('Компактный список счетов').check();
   await page.keyboard.press('Escape');
   await expect(list).toHaveClass(/compact-list/);
   await page.reload();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await expect(list).toHaveClass(/compact-list/);
   await list.locator('.account-row').filter({ hasText: account.name }).click();
   await expectAccountPage(page, account.name, 'Обзор');
@@ -590,8 +582,7 @@ test('portfolio first screen shows the banner and four accounts above the bottom
   });
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await expect(page.locator('.account-row')).toHaveCount(4);
   const layout = await page.evaluate(() => {
     const box = (selector) => {
@@ -604,6 +595,7 @@ test('portfolio first screen shows the banner and four accounts above the bottom
       .map((element) => element.getBoundingClientRect())
       .filter((rect) => rect.bottom <= limit + 1);
     return {
+      header: box('.screen-path'),
       banner: box('.detail .summary'),
       firstRow: box('.account-row'),
       rows: rows.length,
@@ -611,48 +603,61 @@ test('portfolio first screen shows the banner and four accounts above the bottom
     };
   });
   expect(layout.overflow).toBeLessThanOrEqual(0);
-  expect(layout.banner?.top).toBeLessThanOrEqual(190);
+  // На телефоне шапка состоит из двух строк (бренд с действиями и путь экрана),
+  // поэтому прежний порог 190 px для однострочной шапки сдвигается на её прирост.
+  expect(layout.header?.height).toBeLessThanOrEqual(112);
+  const headerGrowth = Math.max(0, (layout.header?.height ?? 56) - 56);
+  expect(layout.banner?.top).toBeLessThanOrEqual(190 + headerGrowth);
   expect(layout.banner?.height).toBeLessThanOrEqual(150);
   expect(layout.firstRow?.top).toBeLessThanOrEqual(500);
   expect(layout.rows).toBeGreaterThanOrEqual(4);
 });
 
 test('account page keeps URL, browser history, breadcrumbs and deep links', async ({ page, portfolio }) => {
-  expect(portfolio.account('Зарплатный')).toBeTruthy();
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  const account = portfolio.account('Зарплатный');
+  expect(account).toBeTruthy();
+  await openPortfolioAccounts(page, portfolio.id);
   const row = page.locator('.account-row').filter({ hasText: 'Зарплатный' });
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await expect(page.locator('#account-title')).toBeFocused();
-  await expect(page).toHaveURL((url) => {
-    const params = new URLSearchParams(url.search);
-    return params.get('account') === portfolio.account('Зарплатный').id && params.get('tab') === 'overview';
-  });
-  await page.locator('.account-crumbs').getByRole('button', { name: 'Счета', exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/accounts/${portfolio.id}/${account.id}` && url.search === '',
+  );
+  await page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .getByRole('link', { name: 'Семья', exact: true })
+    .click();
+  await expect(page).toHaveURL(`/accounts/${portfolio.id}`);
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(row).toBeFocused();
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await page.goBack();
+  await expect(page).toHaveURL(`/accounts/${portfolio.id}`);
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(row).toBeFocused();
   await page.goForward();
+  await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}`);
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await button(page.locator('.account-page'), 'Сверить').click();
   await expectAccountPage(page, 'Зарплатный', 'Настройки');
-  await expect(page).toHaveURL((url) => url.searchParams.get('section') === 'balance');
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/accounts/${portfolio.id}/${account.id}/settings/balance`,
+  );
   await page.reload();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/accounts/${portfolio.id}/${account.id}/settings/balance`,
+  );
   await expectAccountPage(page, 'Зарплатный', 'Настройки');
   await expect(accountContent(page).locator('input[name=actualBalance]')).toBeVisible();
 });
 
 test('portfolio tabs, contributions and personal account order survive filtering', async ({ page, portfolio }) => {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page, portfolio.id);
   await page.locator('#tab-accounts').press('ArrowRight');
   await expect(page.locator('#tab-credits')).toHaveAttribute('aria-selected', 'true');
   await page.locator('#tab-credits').press('Home');
@@ -673,7 +678,7 @@ test('portfolio tabs, contributions and personal account order survive filtering
   await page.keyboard.press('Escape');
   await expect(rows.first()).toContainText('Кредитка 1');
   await page.reload();
-  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await expect(rows.first()).toContainText('Кредитка 1');
   await openListSettings(page);
   await button(page, 'Закрепить Зарплатный').click();

@@ -170,7 +170,7 @@ export function Details({
       <div className="portfolio-heading line">
         <div className="portfolio-title">
           <div className="portfolio-title-row">
-            <h1>
+            <h1 tabIndex={-1}>
               <ItemIcon item={item} /> {item.name}
             </h1>
             <details className="portfolio-switcher">

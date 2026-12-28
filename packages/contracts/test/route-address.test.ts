@@ -70,6 +70,22 @@ describe('route address builder', () => {
       }),
     ).toBe('/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-19');
     expect(
+      routeAddress('portfolios.analytics', {
+        query: {
+          from: '2026-12-01',
+          to: '2026-12-31',
+          today: '2026-12-19',
+          portfolio: [portfolioId, operationId],
+        },
+        relativeTo: portfolioRouteMount,
+      }),
+    ).toBe(
+      '/analytics?from=2026-12-01&to=2026-12-31&today=2026-12-19&portfolio=' +
+        portfolioId +
+        '&portfolio=' +
+        operationId,
+    );
+    expect(
       routeAddress('portfolios.spending', {
         query: { today: '2026-12-19', through: '2026-12-31' },
         relativeTo: portfolioRouteMount,

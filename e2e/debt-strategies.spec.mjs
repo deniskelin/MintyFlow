@@ -1,4 +1,13 @@
-import { addAccount, addOperation, apiGet, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
+import {
+  addAccount,
+  addOperation,
+  apiGet,
+  apiPost,
+  button,
+  expect,
+  openPortfolioAccounts,
+  test,
+} from './fixtures.mjs';
 
 async function setup(api, portfolio) {
   const sourceId = portfolio.account('Зарплатный').id;
@@ -83,7 +92,7 @@ test('five strategies compare the same cash budget and revalidate before replaci
   expect((await user.api.post(path + '/apply', { data: { ...input, strategy: 'rate' } })).status()).toBe(400);
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-credits').click();
   await button(page, 'Сравнить стратегии погашения').click();
   await page.getByLabel('Разовый бюджет с процентами, ₽').fill('700');

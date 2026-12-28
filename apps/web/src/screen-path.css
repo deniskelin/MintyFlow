@@ -1,0 +1,205 @@
+/* Шапка с брендом, путём экранов и слотом правых действий. */
+.screen-path {
+  --screen-path-font-size: 23px;
+  --screen-path-font-weight: 750;
+  --screen-path-letter-spacing: -0.9px;
+  --screen-path-line-height: 1.2;
+  --screen-path-hit-size: 32px;
+  --screen-path-pad-y: max(2px, calc((var(--screen-path-hit-size) - 1.2em) / 2));
+  --screen-path-separator-size: 0.8em;
+  --screen-path-separator-gap: 0.35em;
+  display: flex;
+  align-items: center;
+  column-gap: var(--space-3, 12px);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--header, 64px);
+  padding-block: 6px;
+  box-sizing: border-box;
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+
+.screen-path-wide {
+  flex-wrap: nowrap;
+}
+
+.screen-path-wide > .screen-path-nav {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.screen-path-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'brand actions'
+    'path path';
+  align-items: center;
+  column-gap: var(--space-2, 8px);
+  row-gap: 0;
+}
+
+.screen-path-compact > .screen-path-brand {
+  grid-area: brand;
+  justify-self: start;
+}
+
+.screen-path-compact > .screen-path-actions {
+  grid-area: actions;
+  justify-self: end;
+}
+
+.screen-path-compact > .screen-path-nav {
+  grid-area: path;
+  width: 100%;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.screen-path-brand,
+.screen-path-nav {
+  font-family: var(--font-ui);
+  font-size: var(--screen-path-font-size);
+  font-weight: var(--screen-path-font-weight);
+  line-height: var(--screen-path-line-height);
+  letter-spacing: var(--screen-path-letter-spacing);
+}
+
+.screen-path-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--screen-path-hit-size);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.screen-path-logo {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+.screen-path-brand-label {
+  min-width: 0;
+  max-width: 100%;
+  /* Названия портфелей и счетов могут быть без пробелов — допускаем перенос по символам. */
+  overflow-wrap: anywhere;
+}
+
+.screen-path-brand:hover,
+.screen-path-brand:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.screen-path-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.screen-path-nav {
+  min-width: 0;
+}
+
+.screen-path-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screen-path-item {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.screen-path-item-brand {
+  align-items: center;
+}
+
+.screen-path-separator {
+  display: block;
+  flex: none;
+  width: var(--screen-path-separator-size);
+  height: var(--screen-path-separator-size);
+  margin-top: calc(var(--screen-path-pad-y) + 0.2em);
+  margin-inline: var(--screen-path-separator-gap);
+  color: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.screen-path-link,
+.screen-path-current {
+  display: inline-flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--screen-path-hit-size);
+  padding-block: var(--screen-path-pad-y);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.screen-path-link:hover,
+.screen-path-link:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.screen-path-current {
+  cursor: default;
+}
+
+.screen-path-label {
+  min-width: 0;
+  max-width: 100%;
+  /* Названия портфелей и счетов могут быть без пробелов — допускаем перенос по символам. */
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.screen-path a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (max-width: 720px) {
+  .screen-path {
+    --screen-path-font-size: 16px;
+    --screen-path-hit-size: 44px;
+    min-height: var(--header, 56px);
+    column-gap: var(--space-2, 8px);
+    padding-block: 5px;
+  }
+
+  .screen-path-link {
+    min-width: var(--screen-path-hit-size);
+  }
+
+  .screen-path-logo {
+    width: 24px;
+    height: 24px;
+  }
+}

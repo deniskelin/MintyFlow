@@ -1,14 +1,21 @@
 import { readFileSync } from 'node:fs';
-import {
-  apiGet,
-  apiPost,
-  button,
-  createTelegramUser,
-  expect,
-  fill,
-  openSettingsSection,
-  test,
-} from './fixtures.mjs';
+import { apiGet, apiPost, button, createTelegramUser, expect, fill, test } from './fixtures.mjs';
+
+const settingsSectionKeys = {
+  'Мой аккаунт': 'account',
+  Аккаунт: 'account',
+  Безопасность: 'security',
+  'Устройства и действия': 'devices',
+  'Telegram-уведомления': 'telegram',
+  'Приложение и состояние системы': 'app',
+  Администрирование: 'admin',
+  'Опасная зона': 'danger',
+};
+
+async function openSettingsSection(page, name) {
+  await page.goto('/settings/' + settingsSectionKeys[name]);
+  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
+}
 
 test('app section shows server version and support details', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
@@ -42,7 +49,7 @@ test('devices and actions section merges devices, offline mode and journal with 
   await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
   await expect(page.locator('.device').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
-  await expect(page.locator('.settings-back')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'К разделам', exact: true })).toBeVisible();
 
   // Быстрый переход к журналу не требует прокрутки списка устройств.
   const jump = page.locator('.settings-subnav');
@@ -60,12 +67,13 @@ test('devices and actions section merges devices, offline mode and journal with 
   await jump.getByRole('button', { name: 'Устройства', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeFocused();
 
-  await button(page, 'К разделам').click();
-  await expect(page.locator('.settings-nav')).toBeVisible();
-  await expect(
-    page.locator('.settings-nav').getByRole('button', { name: 'Мои действия', exact: true }),
-  ).toHaveCount(0);
-  await page.locator('.settings-nav').getByRole('button', { name: 'Устройства и действия', exact: true }).click();
+  await page.getByRole('link', { name: 'К разделам', exact: true }).click();
+  await expect(page).toHaveURL('/settings');
+  const settingsRoot = page.getByRole('navigation', { name: 'Разделы настроек' });
+  await expect(settingsRoot).toBeVisible();
+  await expect(settingsRoot.getByRole('link', { name: 'Мои действия', exact: true })).toHaveCount(0);
+  await settingsRoot.getByRole('link', { name: 'Устройства и действия', exact: true }).click();
+  await expect(page).toHaveURL('/settings/devices');
   await expect(page.getByRole('heading', { name: 'Устройства и действия', exact: true })).toBeVisible();
 
   await button(page, 'Установить PIN').click();
@@ -85,7 +93,7 @@ test('devices and actions section merges devices, offline mode and journal with 
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
-  await expect(page.locator('.settings-nav')).toBeVisible();
+  await expect(page).toHaveURL('/settings/devices');
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(1440);
 });
 
@@ -95,9 +103,7 @@ test('danger zone resets own portfolios after confirmation and returns to onboar
   portfolio,
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
-  await page.goto('/');
-  await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Опасная зона').click();
+  await page.goto('/settings/danger');
   await expect(page.getByRole('heading', { name: 'Опасная зона' })).toBeVisible();
   await expect(button(page, 'Удалить аккаунт')).toBeEnabled();
   await button(page, 'Сбросить мои данные').click();
@@ -118,9 +124,7 @@ test('danger zone resets own portfolios after confirmation and returns to onboar
 });
 
 test('danger zone deletes the account after confirmation and returns to login', async ({ page, user }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Опасная зона').click();
+  await page.goto('/settings/danger');
   await button(page, 'Удалить аккаунт').click();
   await expect(page.getByRole('heading', { name: 'Подтвердите удаление аккаунта' })).toBeVisible();
   await fill(page, 'password', user.password);

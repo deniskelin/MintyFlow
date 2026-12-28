@@ -10,7 +10,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await page.goto('/');
 
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Аккаунт').click();
+  await expect(page).toHaveURL('/settings/account');
   const timezone = page.locator('.timezone-form select[name=timezone]');
   await expect(timezone).toHaveValue('Europe/Moscow');
   await timezone.selectOption('Asia/Vladivostok');
@@ -18,11 +18,12 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await expect(page.getByText('Часовой пояс сохранён')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Аккаунт').click();
+  await expect(page).toHaveURL('/settings/account');
   await expect(timezone).toHaveValue('Asia/Vladivostok');
 
-  await button(page, 'К разделам').click();
-  await button(page, 'Telegram-уведомления').click();
+  await page.getByRole('link', { name: 'К разделам', exact: true }).click();
+  await expect(page).toHaveURL('/settings');
+  await page.getByRole('link', { name: 'Telegram-уведомления', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Telegram-уведомления' })).toBeVisible();
   await expect(page.getByText('Telegram не привязан')).toBeVisible();
   await expect(page.locator('form.tg-card input[name=enabled]')).toBeDisabled();
@@ -38,9 +39,14 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await expect(page.getByText('Ссылка скопирована')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(botLink);
   await button(page, 'Назад').click();
-  await button(page, 'К портфелям').click();
+  await expect(page).toHaveURL('/settings');
+  await page.getByRole('link', { name: 'Вернуться в рабочее пространство', exact: true }).click();
+  await expect(page).toHaveURL('/');
 
   await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await button(page, 'Участники').click();
   await button(page, 'Создать приглашение').click();
   const invite = await page.getByLabel('Ссылка-приглашение').inputValue();

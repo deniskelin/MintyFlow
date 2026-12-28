@@ -2,6 +2,16 @@ import { goToSection, applyPeriod, button, expect, fill, fillDate, seedSalaryHis
 
 const scrollTop = (page) => page.evaluate(() => document.documentElement.scrollTop);
 
+async function openPortfolio(page, name = 'Семья') {
+  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page
+    .getByRole('list', { name: 'Доступные портфели' })
+    .getByRole('link', { name: new RegExp(name) })
+    .click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
 async function contrastOf(locator) {
   return locator.evaluate((element) => {
     const parse = (value) =>
@@ -25,7 +35,7 @@ async function contrastOf(locator) {
 test('mobile navigation resets scroll and keeps 320px layout compact', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolio(page);
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 568 });
@@ -78,7 +88,7 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => document.documentElement.scrollTo(0, 800));
-  await goToSection(page, 'Счета');
+  await openPortfolio(page);
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   await expect.poll(() => scrollTop(page)).toBe(0);
 

@@ -12,7 +12,6 @@ import {
   fill,
   goToSection,
   openJournalTools,
-  openSettingsSection,
   seedSalaryHistory,
   test,
 } from './fixtures.mjs';
@@ -133,15 +132,42 @@ async function seedFixture(user, portfolio) {
   });
 }
 
+const settingsSectionKeys = {
+  'Мой аккаунт': 'account',
+  Аккаунт: 'account',
+  Безопасность: 'security',
+  'Устройства и действия': 'devices',
+  'Telegram-уведомления': 'telegram',
+  'Приложение и состояние системы': 'app',
+  Администрирование: 'admin',
+  'Опасная зона': 'danger',
+};
+
+async function openPortfolio(page, name = 'Семья') {
+  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page
+    .getByRole('list', { name: 'Доступные портфели' })
+    .getByRole('link', { name: new RegExp(name) })
+    .click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
 async function showSettingsSection(page, name) {
-  const nav = page.locator('.settings-nav');
-  if (!(await nav.isVisible())) {
-    await page.locator('.settings-back:visible, .security-back:visible').first().click();
-    await expect(nav).toBeVisible();
-  }
-  await nav.getByRole('button', { name, exact: true }).click();
-  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
+  const key = settingsSectionKeys[name];
+  await page.goto('/settings/' + key);
+  const heading =
+    key === 'account'
+      ? page
+          .locator('.settings-content')
+          .getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ })
+          .first()
+      : page.locator('.settings-content').getByRole('heading', { name, exact: true }).first();
+  await expect(heading).toBeVisible();
   await page.waitForLoadState('networkidle');
+  await page.addStyleTag({ content: stableCss });
+  await page.evaluate(() => document.fonts.ready);
+  await injectAxe(page);
 }
 
 for (const theme of themes) {
@@ -165,7 +191,7 @@ for (const theme of themes) {
         await expect(menu).toHaveCount(0);
       }
 
-      await goToSection(page, 'Счета');
+      await openPortfolio(page);
       await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
       await goToSection(page, 'Операции');
       await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
@@ -224,7 +250,7 @@ for (const theme of themes) {
       await page.keyboard.press('Escape');
       await expect(regularDialog).toHaveCount(0);
 
-      await goToSection(page, 'Счета');
+      await openPortfolio(page);
       await page.locator('#tab-budget').click();
       await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
       await expect(page.locator('.goals')).toContainText('Отпуск');
@@ -282,9 +308,9 @@ for (const theme of themes) {
         await audit(page, `analytics-${value} ${suffix}`);
       }
 
-      await openSettingsSection(page, 'Аккаунт');
+      await showSettingsSection(page, 'Аккаунт');
       await expect(
-        page.locator('.settings-content').getByRole('heading', { name: 'Аккаунт', exact: true }),
+        page.locator('.settings-content').getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }),
       ).toBeVisible();
       await audit(page, `settings-account ${suffix}`);
 

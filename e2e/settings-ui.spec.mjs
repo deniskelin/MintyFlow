@@ -1,5 +1,5 @@
 import { contrastOf } from './contrast.mjs';
-import { button, expect, openSettingsSection, test } from './fixtures.mjs';
+import { button, expect, test } from './fixtures.mjs';
 
 const desktopSections = [
   'Аккаунт',
@@ -10,17 +10,27 @@ const desktopSections = [
   'Опасная зона',
 ];
 
-async function showSection(page, name) {
-  const nav = page.locator('.settings-nav');
-  if (!(await nav.isVisible())) {
-    await page.locator('.settings-back:visible, .security-back:visible').first().click();
-    await expect(nav).toBeVisible();
+const sectionKeys = {
+  Аккаунт: 'account',
+  'Мой аккаунт': 'account',
+  Безопасность: 'security',
+  'Устройства и действия': 'devices',
+  'Telegram-уведомления': 'telegram',
+  'Приложение и состояние системы': 'app',
+  'Опасная зона': 'danger',
+};
+
+function sectionHeading(page, name) {
+  const content = page.locator('.settings-content');
+  if (name === 'Аккаунт' || name === 'Мой аккаунт') {
+    return content.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first();
   }
-  await nav.getByRole('button', { name, exact: true }).click();
-  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
-  if (name === 'Опасная зона') {
-    await expect(page.locator('.settings-content .danger-card button').first()).toBeVisible();
-  }
+  return content.getByRole('heading', { name, exact: true }).first();
+}
+
+async function openSettingsSection(page, name) {
+  await page.goto('/settings/' + sectionKeys[name]);
+  await expect(sectionHeading(page, name)).toBeVisible();
   await expect
     .poll(() =>
       page
@@ -33,6 +43,13 @@ async function showSection(page, name) {
     )
     .toBe(true);
   await page.waitForLoadState('networkidle');
+}
+
+async function showSection(page, name) {
+  await openSettingsSection(page, name);
+  if (name === 'Опасная зона') {
+    await expect(page.locator('.settings-content .danger-card button').first()).toBeVisible();
+  }
 }
 
 test('settings sections keep controls inside content and align device actions', async ({ page, portfolio }) => {
@@ -266,8 +283,8 @@ test('goal and Telegram checkbox labels toggle only their field and meet target 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await page.goto('/settings/account');
+  await expect(sectionHeading(page, 'Аккаунт')).toBeVisible();
   await showSection(page, 'Telegram-уведомления');
   await expect(page.locator('.telegram-panel .tg-events').first()).toBeVisible();
   const tgChecks = page.locator('.telegram-panel .tg-events label.tg-check');

@@ -1,4 +1,4 @@
-import { test, expect, addAccount, getPortfolio, fill, fillDate, goToSection, button } from './fixtures.mjs';
+import { test, expect, addAccount, getPortfolio, fill, fillDate, button } from './fixtures.mjs';
 import {
   accountContent,
   openSettings,
@@ -8,9 +8,9 @@ import {
   expectAccountPage,
 } from './account-page.mjs';
 
-async function accounts(page) {
-  await page.goto('/');
-  await goToSection(page, 'Счета');
+async function accounts(page, portfolio) {
+  await page.goto('/accounts/' + portfolio.id);
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
 }
 
 test('switching sections retains drafts and cancelling navigation keeps the editor open', async ({
@@ -19,7 +19,7 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
   user,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await accounts(page);
+  await accounts(page, portfolio);
   await openSettings(page, 'Зарплатный');
   await selectPanel(page, 'rules');
   const content = accountContent(page);
@@ -57,7 +57,7 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
 
 test('browser back keeps an unsaved account draft until leaving is confirmed', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
-  await accounts(page);
+  await accounts(page, portfolio);
   await openSettings(page, 'Зарплатный');
   await selectPanel(page, 'rules');
   const content = accountContent(page);
@@ -71,6 +71,9 @@ test('browser back keeps an unsaved account draft until leaving is confirmed', a
   await page.goBack();
   await expect(page.getByRole('dialog')).toContainText('Есть несохранённые изменения');
   await button(page, 'Продолжить').click();
+  await expect(page).toHaveURL(`/accounts/${portfolio.id}/${portfolio.account('Зарплатный').id}/settings`);
+  await expectAccountPage(page, 'Зарплатный', 'Настройки');
+  await page.goBack();
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(page.locator('#portfolio-accounts')).toBeVisible();
 });
@@ -80,7 +83,7 @@ test('positive amount for debt matches a negative balance and switching sign req
   portfolio,
 }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
-  await accounts(page);
+  await accounts(page, portfolio);
   const content = accountContent(page);
   await openSettings(page, 'Кредитка 1');
   await selectPanel(page, 'balance');
@@ -99,7 +102,7 @@ test('positive amount for debt matches a negative balance and switching sign req
 test('each product keeps its own terms without posting illustrative amounts', async ({ page, portfolio, user }) => {
   for (const base of ['SAVINGS', 'DEPOSIT', 'BROKERAGE'])
     await addAccount(user.api, portfolio.id, { name: base, base, balance: '100000' });
-  await accounts(page);
+  await accounts(page, portfolio);
   const content = accountContent(page);
   for (const [name, title, base] of [
     ['Зарплатный', /Обслуживание карты/, 'DEBIT'],
@@ -142,7 +145,7 @@ test('each product keeps its own terms without posting illustrative amounts', as
 test('credit choices and full-width controls fit a narrow phone', async ({ page, portfolio }) => {
   expect(portfolio.account('Кредитка 1')).toBeTruthy();
   await page.setViewportSize({ width: 320, height: 568 });
-  await accounts(page);
+  await accounts(page, portfolio);
   await openSettings(page, 'Кредитка 1');
   const content = accountContent(page);
   await selectPanel(page, 'rules');
@@ -171,7 +174,7 @@ test('loan and receivable settings show only actions for the selected account', 
 }) => {
   await addAccount(user.api, portfolio.id, { name: 'Ипотека', base: 'LOAN', balance: '-5000' });
   await addAccount(user.api, portfolio.id, { name: 'Заём другу', base: 'RECEIVABLE', balance: '10000' });
-  await accounts(page);
+  await accounts(page, portfolio);
   const content = accountContent(page);
   await openSettings(page, 'Ипотека');
   await selectPanel(page, 'loan');

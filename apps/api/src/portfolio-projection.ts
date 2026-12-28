@@ -263,6 +263,7 @@ function offlineAccount(account: OfflineAccount) {
     icon: account.icon,
     color: account.color,
     currency: account.currency,
+    ...(account.fx ? { fx: account.fx } : {}),
     opening: account.opening,
     balance: String(account.balance),
     limit: String(account.limit),

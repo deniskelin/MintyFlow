@@ -25,6 +25,8 @@ import {
   accountBalanceQuerySchema,
   accountBalanceResponseSchema,
   accountInputSchema,
+  fxSchema,
+  validCurrencyBook,
   appearanceSchema,
   analyticsQuerySchema,
   analyticsReportSchema,
@@ -217,26 +219,29 @@ const offlineRuleSchema = z.object({
   creditMode: creditModeSchema.optional(),
 });
 
-const offlineAccountSchema = z.object({
-  ...appearanceSchema.shape,
-  id: idSchema,
-  typeId: idSchema,
-  name: z.string(),
-  currency: z.string(),
-  opening: dateSchema,
-  balance: moneySchema,
-  limit: moneySchema,
-  overdueIncome: z.boolean(),
-  overdueExpense: z.boolean(),
-  forbidNegative: z.boolean(),
-  archivedOn: dateSchema.nullable(),
-  rules: z.array(offlineRuleSchema),
-  productTerms: productTermsSchema.nullish(),
-  credit: creditPolicySchema.nullable(),
-  creditRevision: z.number(),
-  statements: z.array(statementSchema),
-  createdAt: isoDateTimeSchema,
-});
+const offlineAccountSchema = z
+  .object({
+    ...appearanceSchema.shape,
+    id: idSchema,
+    typeId: idSchema,
+    name: z.string(),
+    currency: z.string(),
+    fx: fxSchema.nullish(),
+    opening: dateSchema,
+    balance: moneySchema,
+    limit: moneySchema,
+    overdueIncome: z.boolean(),
+    overdueExpense: z.boolean(),
+    forbidNegative: z.boolean(),
+    archivedOn: dateSchema.nullable(),
+    rules: z.array(offlineRuleSchema),
+    productTerms: productTermsSchema.nullish(),
+    credit: creditPolicySchema.nullable(),
+    creditRevision: z.number(),
+    statements: z.array(statementSchema),
+    createdAt: isoDateTimeSchema,
+  })
+  .refine(validCurrencyBook);
 
 const offlineTypeSchema = z.object({
   id: idSchema,

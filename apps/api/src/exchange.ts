@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { allocate, signed, kopeks, toDateOnly } from '@mintyflow/core';
+import { fxSchema } from '@mintyflow/contracts';
 import type { ConfirmOperationInput, ExportInput, ImportInput, ImportPreviewRow } from '@mintyflow/contracts';
 import { progressOf } from './core-adapters.js';
 import { Access, AuthGuard } from './access.js';
@@ -408,7 +409,7 @@ export class ExchangeController {
           select: {
             id: true,
             name: true,
-            types: { select: { accounts: { select: { id: true, name: true } } } },
+            types: { select: { accounts: { select: { id: true, name: true, currency: true, fx: true } } } },
             categories: { select: { id: true, name: true } },
             operations: { ...operationQuery, orderBy: { position: 'asc' } },
           },
@@ -418,6 +419,27 @@ export class ExchangeController {
     if (scope.length !== portfolios.length) throw new NotFoundException();
     const rows = [];
     for (const p of scope) {
+      const valuations = new Map(
+        p.types.flatMap((type) =>
+          type.accounts.flatMap((a) =>
+            a.fx
+              ? fxSchema
+                  .transform((book) => [
+                    ...book.entries,
+                    ...(book.plans ?? []).map((plan) => ({
+                      ...plan,
+                      minor: plan.kind === 'EXPENSE' ? '-' + plan.minor : plan.minor,
+                    })),
+                  ])
+                  .parse(a.fx)
+                  .map(
+                    ({ id, minor, micros, rateDate }) =>
+                      [id, { currency: a.currency, minor, micros, rateDate }] as const,
+                  )
+              : [],
+          ),
+        ),
+      );
       const names = new Map(p.types.flatMap((t) => t.accounts.map((a) => [a.id, a.name] as const)));
       const labels = new Map(p.categories.map((c) => [c.id, c.name]));
       const byId = new Map(p.operations.map((o) => [o.id, o]));
@@ -455,6 +477,7 @@ export class ExchangeController {
             const partValue = part.value;
             if (!partValue || (categories.length && (!part.id || !categories.includes(part.id)))) continue;
             rows.push({
+              ...(valuations.has(op.id) ? { valuation: valuations.get(op.id) } : {}),
               date: e.date,
               amount: String(signed(op.kind, partValue)),
               kind: op.kind,

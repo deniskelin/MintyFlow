@@ -1,3 +1,4 @@
+import { currencyMovement, openingValue, replayOpening } from './currency.js';
 import { readAppearance } from './appearance.js';
 import {
   BadRequestException,
@@ -104,6 +105,7 @@ export class AccountsController {
     @Body() body: AccountInput,
   ) {
     const { tx, portfolioId } = ctx;
+    if (body.movement && !id) throw new BadRequestException();
     if (body.introLoan && (id || body.introRevision === undefined)) throw new BadRequestException();
     if (body.edit && (!id || body.renameOnly)) throw new BadRequestException();
     const name = nameOf(body);
@@ -132,7 +134,9 @@ export class AccountsController {
       if (!account) throw new NotFoundException();
       if (since < account.opening) throw new BadRequestException();
       ctx.declareAudit({ category: 'accounts', action: 'account.update', metadata: { accountId: id } });
+      if (body.movement) return currencyMovement(ctx, account, since, body);
       const edit = body.edit;
+      if (account.fx && edit?.section === 'product') throw new BadRequestException();
       if (edit?.section === 'limit') {
         if (account.type.base !== 'CREDIT') throw new BadRequestException();
         if (account.credit !== null || account.creditRevision !== edit.revision) throw new ConflictException();
@@ -172,11 +176,7 @@ export class AccountsController {
       return;
     }
     const typeId = body.typeId ?? '';
-    if (
-      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(typeId) ||
-      (body.currency !== undefined && body.currency !== 'RUB')
-    )
-      throw new BadRequestException();
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(typeId)) throw new BadRequestException();
     const type = await tx.accountType.findFirst({ where: { id: typeId, portfolioId } });
     if (!type) throw new NotFoundException();
     const opening = dateOnly(body.opening ?? '');
@@ -192,8 +192,16 @@ export class AccountsController {
     )
       throw new BadRequestException();
     const account = await tx.account.create({
-      data: { ...config, typeId, opening, balance, limit, rules: { create: { since: opening, ...rule } } },
+      data: {
+        ...config,
+        typeId,
+        opening,
+        ...(await openingValue(ctx, body, type.base, opening, balance)),
+        limit,
+        rules: { create: { since: opening, ...rule } },
+      },
     });
+    await replayOpening(ctx, account);
     ctx.declareAudit({ category: 'accounts', action: 'account.create' });
     if (body.introLoan) await createIntroLoan(ctx, account.id, opening, balance, body.introLoan);
     if (body.introRevision !== undefined)

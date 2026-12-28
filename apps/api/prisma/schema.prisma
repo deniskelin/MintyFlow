@@ -199,7 +199,18 @@ model TelegramDelivery {
   @@index([userId])
 }
 
+model CurrencyRate {
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields:[portfolioId],references:[id],onDelete:Cascade)
+  currency String @db.Char(3)
+  date String @db.Char(10)
+  micros BigInt
+
+  @@id([portfolioId,currency,date])
+}
+
 model Portfolio {
+  currencyRates CurrencyRate[]
   lastMove Json?
   calendarVersion Int @default(0)
   calendarDismissed String[] @default([])
@@ -281,6 +292,7 @@ model TypeRule {
 }
 
 model Account {
+  fx Json?
   icon String?
   color String?
   productTerms Json?

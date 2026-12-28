@@ -1026,6 +1026,13 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         ...(idempotencyKey ? { idempotencyKey } : {}),
       }),
 
+    batchEnvelopes: (portfolioId: string, input: import('@mintyflow/contracts').EnvelopeBatch) =>
+      request<void>({
+        ...offlineCapabilities.batchEnvelopes,
+        path: routeAddress('envelopes.batch', { params: { portfolioId }, relativeTo: portfolioRouteMount }),
+        body: input,
+        schema: null,
+      }),
     saveEnvelope: (portfolioId: string, input: object) =>
       request<Envelope>({
         ...offlineCapabilities.saveEnvelope,

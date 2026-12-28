@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { kopeks, toDateOnly, type Envelope as CoreEnvelope } from '@mintyflow/core';
-import type { Envelope, EnvelopeSaveInput } from '@mintyflow/contracts';
+import type { Envelope, EnvelopeBatch, EnvelopeSaveInput } from '@mintyflow/contracts';
 import { AuthGuard } from './access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -60,6 +60,37 @@ export function coreEnvelopes(
 @Controller('api/portfolios/:portfolioId/envelopes')
 @UseGuards(AuthGuard)
 export class EnvelopesController {
+  @Post('batch')
+  @HttpCode(204)
+  @PortfolioWrite()
+  async batch(@Portfolio() ctx: WritePortfolioRequest, @Body() body: EnvelopeBatch): Promise<void> {
+    const { tx, portfolioId } = ctx;
+    const { entries, month } = body;
+    const count = await tx.category.count({
+      where: { portfolioId, archived: false, id: { in: entries.map((entry) => entry.categoryId) } },
+    });
+    if (count !== entries.length) throw new NotFoundException();
+    if (body.template) {
+      await tx.portfolio.update({ where: { id: portfolioId }, data: { envelopeTemplate: entries } });
+    } else {
+      for (const entry of entries) {
+        const key = { portfolioId, categoryId: entry.categoryId, month };
+        const amount = BigInt(entry.amount);
+        await tx.budgetEnvelope.upsert({
+          where: { portfolioId_categoryId_month: key },
+          create: { ...key, amount },
+          update: { amount },
+        });
+      }
+    }
+    ctx.declareAudit({
+      category: 'portfolio',
+      action: 'envelope.update',
+      entityId: portfolioId,
+      metadata: { month },
+    });
+  }
+
   @Post()
   @PortfolioWrite()
   async save(@Portfolio() ctx: WritePortfolioRequest, @Body() body: EnvelopeSaveInput): Promise<Envelope> {

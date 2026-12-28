@@ -167,7 +167,7 @@ import {
   scenarioTemplatePreviewInputSchema,
   scenarioTemplatePreviewSchema,
 } from './scenarios.js';
-import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
+import { envelopeBatchSchema, envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
 import {
   familyContributionMonthSchema,
   familyContributionQuerySchema,
@@ -1102,6 +1102,12 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/snapshots/:id/remove',
     body: emptyBodySchema,
+  },
+  {
+    id: 'envelopes.batch',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/envelopes/batch',
+    body: envelopeBatchSchema,
   },
   {
     id: 'envelopes.save',

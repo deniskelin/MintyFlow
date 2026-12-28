@@ -4,6 +4,7 @@ import { authorLabel } from './authors.js';
 import { balances, dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { calendarVersion as currentCalendar, portfolioScope, toDateOnly, type DateOnly } from '@mintyflow/core';
 import { loanDraftSchema, type Portfolio as PortfolioView } from '@mintyflow/contracts';
+import { envelopeTemplateSchema } from '@mintyflow/contracts';
 import { coreEnvelopes, envelopeSelect, presentEnvelope } from './envelopes.js';
 import { CreditReport } from './credit/index.js';
 import { Database } from './database.js';
@@ -39,6 +40,7 @@ export const portfolioSelection = () =>
     archived: true,
     types: typeQuery,
     operations: operationQuery,
+    envelopeTemplate: true,
     envelopes: {
       orderBy: [{ month: 'asc' }, { createdAt: 'asc' }],
       select: envelopeSelect,
@@ -194,6 +196,7 @@ function portfolioMeta(row: PortfolioRow, userId: string) {
         data: TemplateStore.decodeData(template.data),
       })),
       hasGoals: _count.goals > 0,
+      envelopeTemplate: envelopeTemplateSchema.parse(portfolio.envelopeTemplate),
       envelopes: envelopes.map(presentEnvelope),
       ...(role === 'OWNER'
         ? {

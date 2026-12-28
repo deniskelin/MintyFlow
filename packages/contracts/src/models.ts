@@ -1,4 +1,4 @@
-import { envelopeListSchema } from './envelopes.js';
+import { envelopeListSchema, envelopeTemplateSchema } from './envelopes.js';
 import { z } from 'zod';
 import {
   accountBaseSchema,
@@ -666,6 +666,7 @@ export const portfolioPresentSchema = z.object({
   payers: z.array(portfolioPayerSchema).optional(),
   invites: z.number().optional(),
   hasGoals: z.boolean().optional(),
+  envelopeTemplate: envelopeTemplateSchema.optional(),
   envelopes: envelopeListSchema,
   credits: z.array(creditReportSchema),
   loanRules: z

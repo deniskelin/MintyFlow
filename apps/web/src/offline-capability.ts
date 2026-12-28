@@ -153,6 +153,7 @@ export const offlineCapabilities = {
   removeFamilyLink: onlineOnly,
   previewGoalSchedule: onlineOnly,
   applyGoalSchedule: onlineOnly,
+  batchEnvelopes: onlineOnly,
   saveEnvelope: onlineOnly,
   removeEnvelope: onlineOnly,
   listSnapshots: onlineOnly,

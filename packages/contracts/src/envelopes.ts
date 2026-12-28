@@ -23,3 +23,11 @@ export const envelopeSaveInputSchema = z.object({
   amount: envelopeAmountSchema,
 });
 export type EnvelopeSaveInput = z.infer<typeof envelopeSaveInputSchema>;
+
+export const envelopeTemplateSchema = z.array(envelopeSaveInputSchema.omit({ month: true })).max(500);
+export const envelopeBatchSchema = z.object({
+  month: envelopeMonthSchema,
+  template: z.boolean(),
+  entries: envelopeTemplateSchema.min(1),
+});
+export type EnvelopeBatch = z.infer<typeof envelopeBatchSchema>;

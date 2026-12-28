@@ -4,7 +4,7 @@ import type { Envelope, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
-import { formatMonthTitle } from './period';
+import { addMonths, formatMonthTitle } from './period';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { SectionHeader, portfolioSections } from './account-shared';
@@ -20,11 +20,13 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function Envelopes({
+  initialMonth = today().slice(0, 7),
   item,
   reload,
   open = true,
   onToggle,
 }: {
+  initialMonth?: string;
   item: Portfolio;
   reload: () => void;
   open?: boolean | undefined;
@@ -36,7 +38,45 @@ export function Envelopes({
   const [editingId, setEditingId] = useState<string>();
   const [formOpen, setFormOpen] = useState(false);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '');
-  const [month, setMonth] = useState(today().slice(0, 7));
+  const [target, setTarget] = useState(initialMonth);
+  const [month, setMonth] = useState(initialMonth);
+  const [draft, setDraft] = useState<Record<string, string>>();
+  const previous = target ? item.envelopes.filter((row) => row.month === addMonths(target, -1).slice(0, 7)) : [];
+  const template = item.envelopeTemplate ?? [];
+  function fill(rows: readonly { categoryId: string; amount: string }[]) {
+    setError('');
+    setNotice('');
+    setDraft(Object.fromEntries(rows.map((row) => [row.categoryId, rubles(row.amount, false)])));
+  }
+  async function submitBatch(asTemplate: boolean) {
+    setError('');
+    setNotice('');
+    let entries;
+    try {
+      entries = categories.flatMap(({ id }) => {
+        const value = draft?.[id]?.trim();
+        if (!value) return [];
+        const amount = kopecks(value, false);
+        if (BigInt(amount) <= 0n) throw new Error();
+        return [{ categoryId: id, amount }];
+      });
+      if (!entries.length) throw new Error();
+    } catch {
+      setError(text.invalidAmount);
+      return;
+    }
+    setBusy(true);
+    try {
+      await portfolioClient.batchEnvelopes(item.id, { month: target, template: asTemplate, entries });
+      setNotice(asTemplate ? text.templateSaved : text.batchSaved);
+      setDraft(undefined);
+      reload();
+    } catch (err) {
+      setError(errorMessage(err, text.saveFailed));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +106,7 @@ export function Envelopes({
   function resetForm() {
     setEditingId(undefined);
     setCategoryId(categories[0]?.id ?? '');
-    setMonth(today().slice(0, 7));
+    setMonth(target);
     setAmount('');
   }
   function openNew() {
@@ -174,6 +214,69 @@ export function Envelopes({
             {notice}
           </p>
         )}
+        {writable && !formOpen && (
+          <div className="envelopes-batch">
+            <label>
+              {text.targetMonth}
+              <input
+                type="month"
+                disabled={busy || !!draft}
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+              />
+            </label>
+            {draft ? (
+              <>
+                <p>{text.batchHint}</p>
+                {categories.map((category) => (
+                  <label key={category.id}>
+                    {category.name}
+                    <MoneyInput
+                      value={draft[category.id] ?? ''}
+                      onValueChange={(value) => setDraft((old) => ({ ...old, [category.id]: value }))}
+                    />
+                  </label>
+                ))}
+                <button type="button" disabled={busy} onClick={() => void submitBatch(false)}>
+                  {text.apply}
+                </button>
+                <button type="button" className="secondary" disabled={busy} onClick={() => void submitBatch(true)}>
+                  {text.saveTemplate}
+                </button>
+                <button type="button" className="plain" disabled={busy} onClick={() => setDraft(undefined)}>
+                  {ru.cancel}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!previous.length || busy}
+                  onClick={() => fill(previous)}
+                >
+                  {text.previous}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!template.length || !target || busy}
+                  onClick={() => fill(template)}
+                >
+                  {text.template}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!target || busy}
+                  onClick={() => fill(envelopes.filter((row) => row.month === target))}
+                >
+                  {text.editMonth}
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {envelopes.length === 0 ? (
           <p>{text.empty}</p>
         ) : (
@@ -190,7 +293,7 @@ export function Envelopes({
                   </span>
                   <span className="envelopes-value">
                     <strong>{rubles(envelope.amount)}</strong>
-                    {writable && (
+                    {writable && !draft && (
                       <span className="envelopes-actions">
                         <button
                           className="plain"
@@ -226,6 +329,7 @@ export function Envelopes({
           </ul>
         )}
         {writable &&
+          !draft &&
           (formOpen ? (
             <form className="envelopes-form" onSubmit={(event) => void save(event)}>
               <div className="envelopes-form-head">

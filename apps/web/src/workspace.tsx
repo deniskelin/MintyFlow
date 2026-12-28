@@ -136,6 +136,7 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
 }
 
 function Details({
+  budgetMonth,
   openAccount,
   selectPortfolio,
   bin,
@@ -148,6 +149,7 @@ function Details({
   changeDate,
   onTopic,
 }: {
+  budgetMonth: string;
   openAccount: (account: Account, settings: boolean, section?: string) => void;
   selectPortfolio: (id: string) => void;
   bin?: ReactNode;
@@ -506,7 +508,14 @@ function Details({
             )}
           </div>
         </section>
-        <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
+        <Envelopes
+          key={item.id + budgetMonth}
+          initialMonth={budgetMonth}
+          item={item}
+          reload={reload}
+          open={isOpen('envelopes')}
+          onToggle={() => toggle('envelopes')}
+        />
         <Goals item={item} reload={reload} open={isOpen('goals')} onToggle={() => toggle('goals')} />
         <FamilyContributions item={item} open={isOpen('family')} onToggle={() => toggle('family')} />
       </div>
@@ -1141,6 +1150,7 @@ function WorkspaceContent({
                 )}
                 <div hidden={!!account}>
                   <Details
+                    budgetMonth={(working.period?.from ?? date).slice(0, 7)}
                     selectPortfolio={sidebarSelect}
                     bin={bin}
                     openAccount={(a, settings, section) => {

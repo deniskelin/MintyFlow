@@ -134,6 +134,22 @@ export function envelopeTests(cookie: () => string) {
     expect((await viewerCall(envelopes, { categoryId: food, month: '2026-12', amount: '300000' })).status).toBe(
       403,
     );
+    for (const template of [true, false]) {
+      const batch = { month: '2027-01', template, entries: [{ categoryId: food, amount: '1000' }] };
+      expect((await viewerCall(envelopes + '/batch', batch)).status).toBe(403);
+      expect(
+        (
+          await call(envelopes + '/batch', {
+            ...batch,
+            entries: [...batch.entries, { categoryId: foreign, amount: '100' }],
+          })
+        ).status,
+      ).toBe(404);
+      expect((await call(envelopes + '/batch', batch)).status).toBe(204);
+    }
+    expect((await current('2027-01-01', '2026-12-12')).envelopeTemplate).toEqual([
+      { categoryId: food, amount: '1000' },
+    ]);
     expect((await viewerCall(root + '/envelopes/' + envelope.id + '/remove', {})).status).toBe(403);
   });
 }

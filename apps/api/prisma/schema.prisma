@@ -221,6 +221,7 @@ model Portfolio {
   importRules ImportRule[]
   snapshots  PlanSnapshot[]
   scenarios  PlanScenario[]
+  envelopeTemplate Json @default("[]")
   envelopes  BudgetEnvelope[]
   goals      PlanGoal[]
   familyPledges FamilyPledge[]

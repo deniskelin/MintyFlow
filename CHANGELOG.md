@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.3](https://github.com/deniskelin/MintyFlow/compare/v2.20.2...v2.20.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **web:** показывать на Главной только актуальный прогноз и сохранять фокус даты ([#452](https://github.com/deniskelin/MintyFlow/issues/452)) ([4d34677](https://github.com/deniskelin/MintyFlow/commit/4d346776b4e55ad04850dbb84113947416d78119))
+
 ## [2.20.2](https://github.com/deniskelin/MintyFlow/compare/v2.20.1...v2.20.2) (2026-12-28)
 
 

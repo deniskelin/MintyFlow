@@ -19,6 +19,7 @@ flowchart TD
   AccountSettings --> AccountSection["Раздел настроек счёта<br/>…/settings/{section}<br/>путь: … › Настройки › Раздел"]
   Reports --> Report["Отчёт<br/>/reports/{report}?portfolio=…<br/>путь: … › Отчёты › Отчёт"]
   Settings --> SettingsSection["Раздел настроек<br/>/settings/{section}<br/>путь: … › Настройки › Раздел"]
+  Settings --> DataArchive["Архив данных<br/>/settings/data<br/>путь: … › Настройки › Архив данных"]
 ```
 
 ## Маршруты и пути
@@ -37,6 +38,9 @@ flowchart TD
 | Отчёт | `MintyFlow › Отчёты › {Отчёт}` | `/reports/{report}` или `/reports/{report}?portfolio={portfolioId}…` |
 | Настройки, список разделов | `MintyFlow › Настройки` | `/settings` |
 | Раздел настроек приложения | `MintyFlow › Настройки › {Раздел}` | `/settings/{section}` |
+| Архив данных (раздел настроек) | `MintyFlow › Настройки › Архив данных` | `/settings/data` |
+
+«Архив данных» (`/settings/data`) — единственный раздел настроек, который остаётся доступен офлайн для просмотра пояснений; запуск экспорта и импорта без связи недоступен и объясняет причину.
 
 Корень пути — всегда `MintyFlow`; клик по нему ведёт на `/`. На главной без параметров бренд остаётся ссылкой с `aria-current="page"` и повторный клик ничего не меняет. Из `/?scope=…` бренд ведёт на `/` и очищает выборку.
 

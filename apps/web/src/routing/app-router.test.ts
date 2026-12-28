@@ -277,6 +277,9 @@ describe('buildScreenPathModel', () => {
       ru.settingsTitle,
       settingsRu.account,
     ]);
+    const dataPath = buildScreenPathModel(resolveAppUrl('/settings/data'));
+    expect(dataPath.nodes.map((node) => node.label)).toEqual([ru.settingsTitle, settingsRu.dataArchive.title]);
+    expect(dataPath.nodes.at(-1)).toMatchObject({ href: '/settings/data', current: true });
     expect(
       buildScreenPathModel(resolveAppUrl(`/accounts/${PORTFOLIO}/${ACCOUNT}/settings/rules`)).nodes.map(
         (node) => node.label,

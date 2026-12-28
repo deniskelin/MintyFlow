@@ -64,6 +64,7 @@ import {
   importRuleOrderInputSchema,
   importRuleSchema,
   invitationInputSchema,
+  invitationReplySchema,
   lifecycleInputSchema,
   memberActionInputSchema,
   moveInputSchema,
@@ -733,6 +734,13 @@ const declaredContracts = [
     response: invitationResponse,
   },
   { id: 'portfolios.invitations.revoke', method: 'POST', path: '/api/portfolios/:id/revoke-invitations' },
+  {
+    id: 'portfolios.invitations.reply',
+    method: 'POST',
+    path: '/api/portfolios/invitations/reply',
+    body: invitationReplySchema,
+    response: z.union([acceptResponse, okResponse]),
+  },
   {
     id: 'portfolios.accept',
     method: 'POST',

@@ -164,6 +164,7 @@ export const routeBaseline: string[] = [
   'POST /api/portfolios/:portfolioId/types',
   'POST /api/portfolios/:portfolioId/types/:id',
   'POST /api/portfolios/accept',
+  'POST /api/portfolios/invitations/reply',
   'POST /api/portfolios/exchange/export',
   'POST /api/portfolios/intro',
   'POST /api/portfolios/selection',

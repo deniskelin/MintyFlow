@@ -69,6 +69,7 @@ model User {
   telegramSettings TelegramSettings?
   notifications Notification[]
   notificationSettings NotificationSettings?
+  addressedInvitations Invitation[]
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
   scenarios PlanScenario[]
@@ -424,6 +425,9 @@ model Membership {
 }
 
 model Invitation {
+  id          String     @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientId String?    @db.Uuid
+  recipient   User?      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
   tokenHash   String     @id
   portfolioId String     @db.Uuid
   portfolio   Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
@@ -432,6 +436,7 @@ model Invitation {
 
   @@index([portfolioId])
   @@index([expiresAt])
+  @@index([recipientId])
 }
 
 model Category {

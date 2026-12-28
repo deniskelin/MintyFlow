@@ -839,7 +839,15 @@ export const lifecycleInputSchema = z.object({
   confirm: z.boolean().optional(),
   name: z.string().optional(),
 });
-export const invitationInputSchema = z.object({ role: z.enum(['VIEWER', 'MANAGER']) });
+export const invitationInputSchema = z.object({
+  role: z.enum(['VIEWER', 'MANAGER']),
+  recipientId: idSchema.optional(),
+});
+export const invitationReplySchema = z.strictObject({
+  invitationId: idSchema,
+  decision: z.enum(['accept', 'decline']),
+});
+export type InvitationReply = z.infer<typeof invitationReplySchema>;
 export const acceptInputSchema = z.object({ token: z.string() });
 export const memberActionInputSchema = z.object({ action: z.string() });
 

@@ -1,3 +1,4 @@
+import * as notifications from './notifications.js';
 import { debtInputSchema, debtReviewSchema, debtApplySchema } from './debt-strategies.js';
 import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
 import {
@@ -352,7 +353,7 @@ export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;
 export type ApiContract = {
   /** Стабильное имя маршрута для построения адресов и поиска контракта. */
   id: string;
-  method: 'GET' | 'POST' | 'DELETE';
+  method: 'GET' | 'POST' | 'DELETE' | 'PATCH';
   path: string;
   /** Маршрут не требует сессионной cookie и проверяется без предварительной аутентификации. */
   public: boolean;
@@ -388,6 +389,53 @@ const archiveLifecycleInput = lifecycleInputSchema.extend({
 });
 
 const declaredContracts = [
+  {
+    id: 'notifications.list',
+    method: 'GET',
+    path: '/api/notifications',
+    query: notifications.notificationQuerySchema,
+    response: notifications.notificationPageSchema,
+  },
+  {
+    id: 'notifications.summary',
+    method: 'GET',
+    path: '/api/notifications/summary',
+    response: notifications.notificationSummarySchema,
+  },
+  {
+    id: 'notifications.detail',
+    method: 'GET',
+    path: '/api/notifications/:id',
+    response: notifications.notificationCardSchema,
+  },
+  {
+    id: 'notifications.actions',
+    method: 'POST',
+    path: '/api/notifications/actions',
+    body: notifications.notificationCommandSchema,
+    response: notifications.notificationResultSchema,
+  },
+  {
+    id: 'notifications.settings',
+    method: 'GET',
+    path: '/api/notification-settings',
+    query: notifications.notificationSettingsQuerySchema,
+    response: notifications.notificationSettingsSchema,
+  },
+  {
+    id: 'notifications.update',
+    method: 'PATCH',
+    path: '/api/notification-settings',
+    body: notifications.notificationSettingsPatchSchema,
+    response: notifications.notificationSettingsSchema,
+  },
+  {
+    id: 'notifications.test',
+    method: 'POST',
+    path: '/api/notification-channels/:channel/test',
+    body: notifications.notificationTestInputSchema,
+    response: notifications.notificationTestResultSchema,
+  },
   { id: 'health.get', method: 'GET', path: '/api/health', response: healthSchema },
 
   { id: 'auth.preferences.get', method: 'GET', path: '/api/auth/preferences', response: preferencesResponseSchema },

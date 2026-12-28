@@ -133,7 +133,7 @@
 .envelopes-batch input {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .envelopes-batch button {
   white-space: normal;

@@ -1550,7 +1550,7 @@ button.expense-guide {
   min-height: 44px;
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-align: left;
 }
 .expense-insights h2 {

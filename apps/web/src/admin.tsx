@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { followLink } from './routing/follow-link';
 import { Dialog } from './finance';
 import { formValues, type ResponseSchema } from './api';
 import {
   adminResetPasswordResponseSchema,
   adminTestTelegramResponseSchema,
   adminUserDetailResponseSchema,
+  adminRegistrationSchema,
+  type AdminRegistration,
   adminUsersPageSchema,
   type AdminPortfolioStatus,
   type AdminResetPasswordResponse,
@@ -176,7 +179,129 @@ export function ActivityLog({ userId, reloadKey }: { userId: string; reloadKey?:
   );
 }
 
-export function AdminPanel({ currentUserId }: { currentUserId?: string | undefined }) {
+export function AdminPanel({
+  section,
+  currentUserId,
+  navigate,
+}: {
+  section: keyof typeof settingsRu.adminSections;
+  currentUserId: string;
+  navigate: (href: string) => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <section className="admin-page">
+      <h1 ref={heading} tabIndex={-1}>
+        {ru.adminPanel.title}
+      </h1>
+      <nav className="admin-nav" aria-label={ru.adminPanel.title}>
+        {(['users', 'settings', 'journal'] as const).map((key) => {
+          const href = key === 'users' ? '/admin' : '/admin/' + key;
+          return (
+            <a
+              key={key}
+              href={href}
+              aria-current={section === key ? 'page' : undefined}
+              onClick={(event) => followLink(event, href, navigate)}
+            >
+              {settingsRu.adminSections[key]}
+            </a>
+          );
+        })}
+      </nav>
+      {section === 'users' ? (
+        <AdminDirectory currentUserId={currentUserId} />
+      ) : section === 'settings' ? (
+        <AdminRegistrationSettings />
+      ) : (
+        <section className="admin-panel">
+          <Journal admin="global" userId={currentUserId} />
+        </section>
+      )}
+    </section>
+  );
+}
+
+function AdminRegistrationSettings() {
+  const [data, setData] = useState<AdminRegistration>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [registrationConfirm, setRegistrationConfirm] = useState<boolean>();
+
+  useEffect(() => {
+    void adminRequest('/registration', adminRegistrationSchema)
+      .then(setData)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : ru.connectionError));
+  }, []);
+  async function toggleRegistration(open: boolean, credentials: Record<string, string>) {
+    setBusy(true);
+    setError('');
+    try {
+      await adminRequest('/registration', null, { open, ...credentials });
+      setRegistrationConfirm(undefined);
+      setMessage(ru.adminPanel.saved);
+      setData((previous) => previous && { ...previous, registrationOpen: open });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="admin-panel">
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="success" role="status">
+          {message}
+        </p>
+      )}
+      {data && (
+        <div className="tg-card admin-registration">
+          <strong>
+            {data.registrationOpen ? ru.adminPanel.registrationOpen : ru.adminPanel.registrationClosed}
+          </strong>
+          <p className="tg-hint">{ru.adminPanel.registrationHint}</p>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => setRegistrationConfirm(!data.registrationOpen)}
+          >
+            {data.registrationOpen ? ru.adminPanel.closeRegistration : ru.adminPanel.openRegistration}
+          </button>
+        </div>
+      )}
+
+      {registrationConfirm !== undefined && data && (
+        <Confirm
+          title={
+            registrationConfirm ? ru.adminPanel.confirmOpenRegistration : ru.adminPanel.confirmCloseRegistration
+          }
+          hint={
+            registrationConfirm
+              ? ru.adminPanel.confirmOpenRegistrationHint
+              : ru.adminPanel.confirmCloseRegistrationHint
+          }
+          busy={busy}
+          credentials={{ requiresPassword: data.requiresPassword, totp: data.totp }}
+          onCancel={() => setRegistrationConfirm(undefined)}
+          onConfirm={(values) => void toggleRegistration(registrationConfirm, values)}
+        />
+      )}
+    </section>
+  );
+}
+
+function AdminDirectory({ currentUserId }: { currentUserId?: string | undefined }) {
   const [selected, setSelected] = useState<{ id: string; auth: AdminAuth }>();
   const openerRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef(0);
@@ -230,9 +355,6 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
   const [data, setData] = useState<AdminUsersPage>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [registrationConfirm, setRegistrationConfirm] = useState<boolean>();
-
   async function load(targetPage = page, targetFilters = filters) {
     setBusy(true);
     setError('');
@@ -279,21 +401,6 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
     select(userId, { requiresPassword: data.requiresPassword, totp: data.totp });
   }
 
-  async function toggleRegistration(open: boolean, credentials: Record<string, string>) {
-    setBusy(true);
-    setError('');
-    try {
-      await adminRequest('/registration', null, { open, ...credentials });
-      setRegistrationConfirm(undefined);
-      setMessage(ru.adminPanel.saved);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : ru.connectionError);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const userLabel = (user: AdminUserRow) =>
     user.email ??
     (user.telegram?.username
@@ -304,34 +411,10 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
 
   return (
     <section className="admin-panel">
-      <div className="admin-header">
-        <h2 className="settings-section-title">{ru.adminPanel.title}</h2>
-      </div>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
-      )}
-      {message && (
-        <p className="success" role="status">
-          {message}
-        </p>
-      )}
-      {data && (
-        <div className="tg-card admin-registration">
-          <strong>
-            {data.registrationOpen ? ru.adminPanel.registrationOpen : ru.adminPanel.registrationClosed}
-          </strong>
-          <p className="tg-hint">{ru.adminPanel.registrationHint}</p>
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => setRegistrationConfirm(!data.registrationOpen)}
-          >
-            {data.registrationOpen ? ru.adminPanel.closeRegistration : ru.adminPanel.openRegistration}
-          </button>
-        </div>
       )}
       <form className="admin-filters" onSubmit={apply}>
         <label className="admin-search">
@@ -518,22 +601,6 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
             </button>
           </div>
         </>
-      )}
-      {registrationConfirm !== undefined && data && (
-        <Confirm
-          title={
-            registrationConfirm ? ru.adminPanel.confirmOpenRegistration : ru.adminPanel.confirmCloseRegistration
-          }
-          hint={
-            registrationConfirm
-              ? ru.adminPanel.confirmOpenRegistrationHint
-              : ru.adminPanel.confirmCloseRegistrationHint
-          }
-          busy={busy}
-          credentials={{ requiresPassword: data.requiresPassword, totp: data.totp }}
-          onCancel={() => setRegistrationConfirm(undefined)}
-          onConfirm={(values) => void toggleRegistration(registrationConfirm, values)}
-        />
       )}
     </section>
   );

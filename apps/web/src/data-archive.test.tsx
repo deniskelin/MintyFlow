@@ -127,13 +127,10 @@ describe('Архив данных: период и вспомогательны�
   });
 
   test('офлайн доступен только раздел архива данных, администрирование остаётся закрытым', () => {
-    expect(settingsSectionAvailable('data', true, false)).toBe(true);
-    expect(settingsSectionAvailable('security', true, true)).toBe(false);
-    expect(settingsSectionAvailable('admin', true, true)).toBe(false);
-    expect(settingsSectionAvailable('data', false, false)).toBe(true);
-    expect(settingsSectionAvailable('admin', false, false)).toBe(false);
-    expect(settingsSectionAvailable('admin', false, true)).toBe(true);
-    expect(settingsSectionAvailable('danger', false, true)).toBe(true);
+    expect(settingsSectionAvailable('data', true)).toBe(true);
+    expect(settingsSectionAvailable('security', true)).toBe(false);
+    expect(settingsSectionAvailable('data', false)).toBe(true);
+    expect(settingsSectionAvailable('danger', false)).toBe(true);
   });
 
   test('размер файла и счётчики записей извлекаются безопасно', () => {

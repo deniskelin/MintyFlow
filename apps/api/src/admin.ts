@@ -156,7 +156,7 @@ function auditSearchFilter(q: string): Prisma.AuditEventWhereInput | null {
 
 async function auditPage(
   db: Database,
-  ownerId: string,
+  ownerId: string | null,
   query: Record<string, unknown>,
   options: { timezone: string | null | undefined; ownDeviceOwnerId?: string },
 ) {
@@ -196,9 +196,12 @@ async function auditPage(
     typeof query.to === 'string' ? query.to : undefined,
     timezone,
   );
-  const ownerWhere: Prisma.AuditEventWhereInput = {
-    OR: [{ actorId: ownerId }, { targetUserId: ownerId }],
-  };
+  const ownerWhere: Prisma.AuditEventWhereInput =
+    ownerId === null
+      ? {}
+      : {
+          OR: [{ actorId: ownerId }, { targetUserId: ownerId }],
+        };
   const baseWhere: Prisma.AuditEventWhereInput = {
     AND: [
       ownerWhere,
@@ -340,6 +343,26 @@ export class AdminPanelController {
     const session = await this.access.confirm(cookie, body);
     if (!session.user.isAdmin) throw new ForbiddenException();
     return session;
+  }
+
+  @Get('audit')
+  async globalAudit(@Headers('cookie') cookie: string, @Query() query: Record<string, unknown>) {
+    const session = await this.requireAdmin(cookie);
+    return auditPage(this.db, null, query, { timezone: session.user.timezone });
+  }
+
+  @Get('registration')
+  async registrationSettings(@Headers('cookie') cookie: string) {
+    const { user } = await this.requireAdmin(cookie);
+    const installation = await this.db.installation.findUnique({
+      where: { id: 1 },
+      select: { registrationOpen: true },
+    });
+    return {
+      registrationOpen: installation?.registrationOpen ?? false,
+      requiresPassword: !!user.passwordHash,
+      totp: !!user.totpSecret,
+    };
   }
 
   @Get('users')

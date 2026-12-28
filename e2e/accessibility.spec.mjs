@@ -414,6 +414,12 @@ for (const theme of themes) {
         await expect(admin.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
         await expect(admin.locator('.admin-journal')).toBeVisible();
         await audit(admin, `admin-user-card ${suffix}`);
+        await admin.getByRole('link', { name: 'Глобальные настройки' }).click();
+        await expect(admin.locator('.admin-registration')).toBeVisible();
+        await audit(admin, `admin-settings ${suffix}`);
+        await admin.getByRole('link', { name: 'Общий журнал действий' }).click();
+        await expect(admin.locator('.admin-event').first()).toBeVisible();
+        await audit(admin, `admin-journal ${suffix}`);
       } finally {
         await context.close();
       }

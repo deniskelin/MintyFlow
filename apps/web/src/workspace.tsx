@@ -55,6 +55,7 @@ import { settingsSectionAvailable } from './settings-availability';
 
 const Details = lazySection(async () => (await import('./portfolio-details')).Details);
 const AccountPage = lazySection(async () => (await import('./account-page')).AccountPage);
+const AdminPanel = lazySection(async () => (await import('./admin')).AdminPanel);
 const SettingsPanel = lazySection(async () => (await import('./settings')).Settings);
 
 export type { Category, Portfolio };
@@ -187,7 +188,6 @@ const appSettingsPathLabels: Readonly<Record<AppSettingsSection, string>> = {
   telegram: settingsRu.telegram,
   app: settingsRu.settingsApp,
   data: settingsRu.dataArchive.title,
-  admin: settingsRu.settingsAdmin,
   danger: settingsRu.dangerZone,
 };
 
@@ -309,6 +309,7 @@ function WorkspaceContent({
   const router = useAppRouter();
   const route = router.route;
   const query = router.query;
+  const adminRoute = route.key === 'admin' || route.key === 'adminSection';
   const settingsRoute = route.key === 'settings' || route.key === 'settingsSection';
   const explicitSelection: readonly string[] =
     route.key === 'home'
@@ -411,7 +412,7 @@ function WorkspaceContent({
   useEffect(() => {
     if (!offline) return;
     const offlineSection = route.key === 'settingsSection' && route.section === 'data';
-    if ((route.key === 'settings' || route.key === 'settingsSection') && !offlineSection) {
+    if ((settingsRoute || adminRoute) && !offlineSection) {
       setOfflineNotice(ru.offlineUnavailable);
       router.replace(pathWithHash('/', router.hash), { guard: false });
     }
@@ -464,7 +465,7 @@ function WorkspaceContent({
         return accountSectionAvailable(account, portfolio, section);
       },
       isSettingsSectionAvailable: (section) =>
-        settingsSectionAvailable(section, offline === true, settingsSession?.user.isAdmin === true),
+        settingsSectionAvailable(section, offline === true),
       isReportAvailable: () => true,
       isOperationAvailable: (operationId) => {
         const id = operationId.toLowerCase();
@@ -496,7 +497,6 @@ function WorkspaceContent({
     offline,
     explicitSelection.join(','),
     allowedSelectionIds.join(','),
-    settingsSession?.user.isAdmin,
     router.setAvailability,
   ]);
   useEffect(() => {
@@ -637,6 +637,8 @@ function WorkspaceContent({
       current.key === 'account' ||
       current.key === 'accountSettings' ||
       current.key === 'accountSection' ||
+      current.key === 'admin' ||
+      current.key === 'adminSection' ||
       current.key === 'settingsSection'
     ) {
       return;
@@ -973,7 +975,7 @@ function WorkspaceContent({
       }
     : undefined;
   const effectiveSettingsSession = settingsSession ?? offlineSettingsSession;
-  if (settingsRoute && effectiveSettingsSession && (!offline || offlineDataSettings)) {
+  if (effectiveSettingsSession && ((settingsRoute && (!offline || offlineDataSettings)) || (adminRoute && !offline && effectiveSettingsSession.user.isAdmin))) {
     const allSettingsSections: SettingsRootSection[] = [
       { key: 'account', label: settingsRu.account },
       { key: 'security', label: ru.security },
@@ -981,7 +983,6 @@ function WorkspaceContent({
       { key: 'telegram', label: settingsRu.telegram },
       { key: 'app', label: settingsRu.settingsApp },
       { key: 'data', label: settingsRu.dataArchive.title },
-      ...(effectiveSettingsSession.user.isAdmin ? [{ key: 'admin', label: settingsRu.settingsAdmin }] : []),
       { key: 'danger', label: settingsRu.dangerZone },
     ];
     const settingsSections = offline
@@ -991,7 +992,7 @@ function WorkspaceContent({
       data && viewData ? (
         <PortfolioNavigation
           data={viewData}
-          active="settings"
+          active={adminRoute ? 'admin' : 'settings'}
           date={loadedDate}
           routes={sidebarRoutes}
           reload={() => {
@@ -1014,7 +1015,7 @@ function WorkspaceContent({
       ) : (
         <WorkspaceSidebar
           data={data}
-          active="settings"
+          active={adminRoute ? 'admin' : 'settings'}
           navigate={sidebarRoutes}
           addOperation={undefined}
           combinedPressed
@@ -1035,7 +1036,13 @@ function WorkspaceContent({
         {notices()}
         {sidebar}
         <div id="workspace-content" tabIndex={-1} className="workspace-main">
-          {route.key === 'settings' ? (
+          {adminRoute ? (
+            <AdminPanel
+              currentUserId={effectiveSettingsSession.user.id}
+              section={route.key === 'admin' ? 'users' : route.section}
+              navigate={router.navigate}
+            />
+          ) : route.key === 'settings' ? (
             <SettingsRoot
               sections={settingsSections}
               onNavigate={(href) => router.navigate(href)}

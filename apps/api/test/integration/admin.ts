@@ -137,6 +137,12 @@ export function adminTests(adminCookie: () => string) {
     );
     const opEvent = ownAudit.events.find((event) => event.action === 'operation.create');
     expect(opEvent).toBeTruthy();
+    for (const path of ['/audit', '/registration']) {
+      expect((await adminCall(targetCookie, path)).status).toBe(403);
+    }
+    const globalAudit = await json(await adminCall(admin, '/audit?category=operations'), auditPageSchema);
+    expect(globalAudit.events).toContainEqual(opEvent);
+    expect(JSON.stringify(globalAudit.events)).not.toContain('Secret Coffee');
     expect(opEvent!.portfolioIds).toContain(targetSelf.id);
     expect(JSON.stringify(opEvent!.metadata)).not.toContain('Secret Coffee');
     expect(JSON.stringify(opEvent!.metadata)).not.toContain('12345');

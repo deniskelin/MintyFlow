@@ -1,6 +1,7 @@
 import { auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
 
 export const settingsRu = {
+  adminSections: { users: 'Пользователи', settings: 'Глобальные настройки', journal: 'Общий журнал действий' },
   noPasskey: 'Для ключей доступа откройте MintyFlow через HTTPS по имени сервера.',
   resetToken: 'Код от администратора',
   resetHint:

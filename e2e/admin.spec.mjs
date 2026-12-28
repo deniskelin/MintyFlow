@@ -1,3 +1,4 @@
+import { measure } from '../docs/ux-audit/measure.mjs';
 import { request as apiRequest } from '@playwright/test';
 import { ADMIN, ADMIN_STATE, BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import { apiGet, apiPost, button, expect, openSettingsSection, test } from './fixtures.mjs';
@@ -111,6 +112,18 @@ test('admin manages users, journal, role, reset code and registration in the bro
     await codeDialog.getByRole('button', { name: 'Закрыть', exact: true }).last().click();
 
     await adminPage.locator('.admin-back').click();
+    await adminPage.getByRole('link', { name: 'Общий журнал действий' }).click();
+    await expect(adminPage).toHaveURL('/admin/journal');
+    await expect(adminPage.locator('.admin-event').first()).toBeVisible();
+    for (const width of [320, 390, 1440]) {
+      await adminPage.setViewportSize({ width, height: 844 });
+      expect((await adminPage.evaluate(measure)).overflowX).toBe(0);
+    }
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    await adminPage.reload();
+    await expect(adminPage.locator('.admin-event').first()).toBeVisible();
+    await adminPage.getByRole('link', { name: 'Глобальные настройки' }).click();
+    await expect(adminPage).toHaveURL('/admin/settings');
     const registration = adminPage.locator('.admin-registration');
     await expect(registration).toContainText('Свободная регистрация закрыта');
     await registration.getByRole('button', { name: 'Открыть регистрацию', exact: true }).click();
@@ -260,6 +273,9 @@ test('regular and viewer roles do not get admin navigation or API access', async
   await expect(page.getByRole('button', { name: 'Администратор', exact: true })).toHaveCount(0);
   const denied = await user.api.get('/api/admin/users?page=1&limit=50');
   expect(denied.status()).toBe(403);
+  await page.goto('/admin/journal');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.admin-page')).toHaveCount(0);
 
   const invitation = await apiPost(user.api, `/api/portfolios/${portfolio.id}/invitations`, { role: 'VIEWER' });
   const viewer = await apiRequest.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { origin: BASE_URL } });

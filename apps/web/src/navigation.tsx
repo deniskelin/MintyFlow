@@ -22,7 +22,7 @@ const icons = {
   settings: settingsIcon,
 };
 export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'settings'>;
-export type NavigationPage = Section | 'settings' | 'capabilities';
+export type NavigationPage = Section | 'settings' | 'capabilities' | 'admin';
 type Link = Section | Exclude<Destination, 'calendarNotice'> | 'newPortfolio';
 const primary: Section[] = ['overview', 'operations', 'forecast', 'analytics'];
 const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
@@ -221,11 +221,11 @@ export function Navigation({
     </button>
   );
   const more = compact ? navRu.more : navRu.all;
-  const moreCurrent = compact
+  const moreCurrent = active !== 'admin' && (compact
     ? active === 'settings' || active === 'capabilities' || !shortcuts.includes(active)
     : active === 'settings' ||
       active === 'capabilities' ||
-      (preferences.visibility?.[active] === 'hide' && !favorites.includes(active));
+      (preferences.visibility?.[active] === 'hide' && !favorites.includes(active)));
   return (
     <>
       <nav className="workspace-nav" aria-label={settingsRu.settingsMenu}>

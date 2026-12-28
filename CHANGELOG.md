@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.2](https://github.com/deniskelin/MintyFlow/compare/v2.20.1...v2.20.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **web:** согласовать выборку портфелей и рабочий период в сети и офлайн ([#447](https://github.com/deniskelin/MintyFlow/issues/447)) ([9cb90fd](https://github.com/deniskelin/MintyFlow/commit/9cb90fdbe505e44502baa98a9a9b35a00d464edf))
+
 ## [2.20.1](https://github.com/deniskelin/MintyFlow/compare/v2.20.0...v2.20.1) (2026-12-27)
 
 

@@ -267,4 +267,66 @@ export function forecastTests(cookie: () => string) {
     expect(spending.status).toBe(200);
     expect(await spending.json()).toMatchObject({ minimum: '333' });
   });
+
+  test('combined move preview uses the selected active portfolios without user.selection', async () => {
+    const call = (path: string, data?: object) => api(cookie(), path, data);
+    const create = async (name: string) => {
+      const portfolio = await json(await call('', { name }), portfolioPresentSchema);
+      const debit = portfolio.types.find((type) => type.base === 'DEBIT')!;
+      return { portfolio, debitId: debit.id };
+    };
+    const first = await create('Перенос A');
+    const second = await create('Перенос B');
+    const third = await create('Перенос C');
+    const account = async (item: typeof first, name: string, balance: string) => {
+      expect(
+        (
+          await call('/' + item.portfolio.id + '/accounts', {
+            name,
+            typeId: item.debitId,
+            opening: '2026-12-01',
+            balance,
+            free: true,
+            net: true,
+            savings: false,
+          })
+        ).status,
+      ).toBe(204);
+    };
+    await account(first, 'Счёт A', '100000');
+    await account(second, 'Счёт B', '200000');
+    await account(third, 'Счёт C', '900000');
+    const workspace = await json(await call('?date=2026-12-01&today=2026-12-01'), workspaceDataSchema);
+    const accountA = workspace.portfolios
+      .find((item) => item.id === first.portfolio.id)!
+      .accounts.find((item) => item.name === 'Счёт A')!;
+    const operation = await json(
+      await call('/' + first.portfolio.id + '/operations', {
+        kind: 'EXPENSE',
+        date: '2026-12-10',
+        amount: '10000',
+        accountId: accountA.id,
+      }),
+      idResponse,
+    );
+    expect((await call('/selection', { ids: [third.portfolio.id] })).status).toBe(204);
+    const move = {
+      id: operation.id,
+      from: '2026-12-10',
+      to: '2026-12-20',
+      scope: 'ONE',
+      start: '2026-12-01',
+      today: '2026-12-01',
+      metric: 'free',
+      months: 1 as const,
+      combined: true,
+      portfolios: [first.portfolio.id, second.portfolio.id],
+    };
+    const endpoint = '/' + first.portfolio.id + '/calendar/move';
+    const preview = await json(await call(endpoint, move), movePreviewSchema);
+    expect(preview.days.find((day) => day.date === '2026-12-01')?.close).toBe('300000');
+    expect(preview.days.find((day) => day.date === '2026-12-20')?.close).toBe('290000');
+    const { undo } = await json(await call(endpoint, { ...move, confirm: preview.token }), undoResponseSchema);
+    expect(undo).toBeTruthy();
+  });
 }

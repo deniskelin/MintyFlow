@@ -5,6 +5,7 @@ import {
   createPortfolioClient,
   PortfolioClientError,
   subscribeSessionLoss,
+  type PortfolioTransport,
   type PortfolioTransportRequest,
 } from './portfolio-client';
 
@@ -165,6 +166,27 @@ describe('PortfolioClient', () => {
         other,
       '/api/portfolios/spending?today=2026-12-19&through=2026-12-31&portfolio=' + uuid + '&portfolio=' + other,
     ]);
+  });
+
+  test('previewMove и confirmMove передают выбранные портфели в combined-режиме', async () => {
+    const other = '00000000-0000-4000-8000-000000000002';
+    const requests: PortfolioTransportRequest[] = [];
+    const client = createPortfolioClient(
+      createMemoryTransport((request) => {
+        requests.push(request);
+        return { status: 204 };
+      }),
+    );
+    await client.previewMove(uuid, { id: uuid, combined: true, portfolios: [uuid, other] });
+    await client.confirmMove(uuid, { id: uuid, combined: true, portfolios: [uuid, other], confirm: 'token' });
+    for (const request of requests) {
+      expect(JSON.parse(request.body ?? '{}')).toMatchObject({
+        combined: true,
+        portfolios: [uuid, other],
+      });
+    }
+    await client.previewMove(uuid, { id: uuid, combined: false });
+    expect(JSON.parse(requests[2]!.body ?? '{}')).not.toHaveProperty('portfolios');
   });
 
   test('строит неизменные URL всех методов через контрактный builder', async () => {
@@ -521,6 +543,45 @@ describe('PortfolioClient', () => {
       expect(await failure(() => client.operationsLifecycle(uuid, {}))).toMatchObject({ kind: 'session-expired' });
       expect(await failure(() => client.changeMember(uuid, uuid, {}))).toMatchObject({ kind: 'session-expired' });
       expect(events).toEqual(['lost', 'lost', 'lost', 'lost', 'lost']);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('неудачная проверка сессии при неверном подтверждении не завершает сессию', async () => {
+    const events: string[] = [];
+    const unsubscribe = subscribeSessionLoss(() => events.push('lost'));
+    const failedSessionChecks: PortfolioTransport[] = [
+      () => Promise.reject(new Error('network')),
+      () => Promise.reject(new Error('timeout')),
+      () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve(undefined) }),
+      () => Promise.resolve({ ok: false, status: 429, json: () => Promise.resolve(undefined) }),
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.reject(new Error('bad json')),
+        }),
+      () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+    ];
+    try {
+      for (const sessionCheck of failedSessionChecks) {
+        const client = createPortfolioClient((request) =>
+          request.url === '/api/auth/session'
+            ? sessionCheck(request)
+            : Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve(undefined) }),
+        );
+        expect(await failure(() => client.changeLifecycle(uuid, {}))).toMatchObject({ kind: 'connection' });
+      }
+      expect(events).toEqual([]);
+
+      const invalid = createPortfolioClient(
+        createMemoryTransport((request) =>
+          request.url === '/api/auth/session' ? { status: 401 } : { status: 401 },
+        ),
+      );
+      expect(await failure(() => invalid.changeLifecycle(uuid, {}))).toMatchObject({ kind: 'session-expired' });
+      expect(events).toEqual(['lost']);
     } finally {
       unsubscribe();
     }

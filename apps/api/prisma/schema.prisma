@@ -72,6 +72,7 @@ model User {
   scenarios PlanScenario[]
   familyPledges FamilyPledge[]
   familyContributionLinks FamilyContributionLink[]
+  dataArchiveJobs DataArchiveJob[]
 }
 
 model TelegramAccount {
@@ -788,4 +789,93 @@ model ImportProfile {
   settings Json
 
   @@index([portfolioId])
+}
+
+enum DataArchiveJobKind {
+  EXPORT
+  IMPORT
+}
+
+enum DataArchiveJobStatus {
+  QUEUED
+  RUNNING
+  READY
+  AWAITING_CONFIRM
+  APPLYING
+  SUCCEEDED
+  PARTIAL
+  CONFLICT
+  FAILED
+  CANCELLED
+  EXPIRED
+  INTERRUPTED
+}
+
+enum DataArchiveItemKind {
+  PORTFOLIO
+  PROFILE
+}
+
+enum DataArchiveItemState {
+  PENDING
+  RUNNING
+  APPLIED
+  SKIPPED
+  CONFLICT
+  FAILED
+}
+
+model DataArchiveJob {
+  id               String               @id @default(uuid()) @db.Uuid
+  userId           String               @db.Uuid
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind             DataArchiveJobKind
+  status           DataArchiveJobStatus
+  formatVersion    Int                  @default(1)
+  archiveSha256    String?
+  archivePath      String?
+  stagingPath      String?
+  fileName         String?
+  fileSize         BigInt?
+  operationPeriod  Json?
+  params           Json?
+  preview          Json?
+  previewTokenHash String?
+  previewExpiresAt DateTime?            @db.Timestamptz(3)
+  decisions        Json?
+  result           Json?
+  errorCode        String?
+  cancelRequested  Boolean              @default(false)
+  leaseOwner       String?
+  leaseUntil       DateTime?            @db.Timestamptz(3)
+  expiresAt        DateTime?            @db.Timestamptz(3)
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
+  items            DataArchiveItem[]
+
+  @@index([userId, kind, createdAt])
+  @@index([status, updatedAt])
+  @@index([expiresAt])
+}
+
+model DataArchiveItem {
+  id             String               @id @default(uuid()) @db.Uuid
+  jobId          String               @db.Uuid
+  job            DataArchiveJob       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  targetKey      String
+  kind           DataArchiveItemKind
+  portfolioId    String?              @db.Uuid
+  state          DataArchiveItemState @default(PENDING)
+  attemptNo      Int                  @default(0)
+  idempotencyKey String?
+  bodyHash       String?
+  expectedHash   String?
+  result         Json?
+  errorCode      String?
+  leaseUntil     DateTime?            @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+
+  @@unique([jobId, targetKey])
+  @@index([jobId, state])
 }

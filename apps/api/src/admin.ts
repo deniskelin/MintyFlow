@@ -41,6 +41,7 @@ const categories = [
   'calendar',
   'exchange',
   'telegram',
+  'data',
 ] as const;
 const statusFilter = ['ALL', 'ACTIVE', 'BLOCKED'] as const;
 const roleFilter = ['ALL', 'ADMIN', 'USER'] as const;

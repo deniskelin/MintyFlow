@@ -9,6 +9,12 @@ import {
 } from './loan-plan.js';
 import { z } from 'zod';
 import {
+  dataArchiveConfirmInputSchema,
+  dataArchiveExportInputSchema,
+  dataArchiveImportPreviewResponseSchema,
+  dataArchiveJobSchema,
+} from './data-archive.js';
+import {
   accountBaseSchema,
   creditModeSchema,
   dateSchema,
@@ -345,7 +351,7 @@ export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;
 export type ApiContract = {
   /** Стабильное имя маршрута для построения адресов и поиска контракта. */
   id: string;
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'DELETE';
   path: string;
   /** Маршрут не требует сессионной cookie и проверяется без предварительной аутентификации. */
   public: boolean;
@@ -1314,6 +1320,60 @@ const declaredContracts = [
     path: '/api/auth/credentials',
     body: credentialsInputSchema,
     response: credentialsResponseSchema,
+  },
+  {
+    id: 'archive.exports.create',
+    method: 'POST',
+    path: '/api/account/data-archive/exports',
+    body: dataArchiveExportInputSchema,
+    response: dataArchiveJobSchema,
+  },
+  {
+    id: 'archive.exports.get',
+    method: 'GET',
+    path: '/api/account/data-archive/exports/:jobId',
+    response: dataArchiveJobSchema,
+  },
+  {
+    id: 'archive.exports.download',
+    method: 'GET',
+    path: '/api/account/data-archive/exports/:jobId/download',
+  },
+  {
+    id: 'archive.exports.cancel',
+    method: 'DELETE',
+    path: '/api/account/data-archive/exports/:jobId',
+  },
+  {
+    id: 'archive.imports.preview',
+    method: 'POST',
+    path: '/api/account/data-archive/imports/preview',
+    response: dataArchiveImportPreviewResponseSchema,
+  },
+  {
+    id: 'archive.imports.confirm',
+    method: 'POST',
+    path: '/api/account/data-archive/imports/confirm',
+    body: dataArchiveConfirmInputSchema,
+    response: dataArchiveJobSchema,
+  },
+  {
+    id: 'archive.imports.get',
+    method: 'GET',
+    path: '/api/account/data-archive/imports/:jobId',
+    response: dataArchiveJobSchema,
+  },
+  {
+    id: 'archive.imports.resume',
+    method: 'POST',
+    path: '/api/account/data-archive/imports/:jobId/resume',
+    body: emptyBodySchema,
+    response: dataArchiveJobSchema,
+  },
+  {
+    id: 'archive.imports.cancel',
+    method: 'DELETE',
+    path: '/api/account/data-archive/imports/:jobId',
   },
 ] as const satisfies readonly Omit<ApiContract, 'public'>[];
 

@@ -84,6 +84,7 @@ RUN apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update \
     && apt-get -o Acquire::Retries=2 install -y --no-install-recommends fonts-dejavu-core
 WORKDIR /workspace
 COPY --from=api-build /workspace /workspace
+COPY apps/web/public/manifest.webmanifest apps/web/public/manifest.webmanifest
 
 FROM domain AS web-build
 COPY apps/web apps/web

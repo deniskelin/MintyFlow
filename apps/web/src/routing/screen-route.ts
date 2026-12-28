@@ -1,0 +1,518 @@
+export const ACCOUNT_SETTINGS_SECTIONS = [
+  'main',
+  'rules',
+  'forecast',
+  'product',
+  'loan',
+  'statement',
+  'balance',
+  'archive',
+  'limit',
+  'grace',
+  'minimum',
+  'interest',
+  'fees',
+  'allowance',
+  'planning',
+  'recurring',
+  'alerts',
+] as const;
+
+export type AccountSettingsSection = (typeof ACCOUNT_SETTINGS_SECTIONS)[number];
+export type AccountSettingsPathSection = Exclude<AccountSettingsSection, 'main'>;
+
+export const APP_SETTINGS_SECTIONS = [
+  'account',
+  'security',
+  'devices',
+  'telegram',
+  'app',
+  'admin',
+  'danger',
+] as const;
+
+export type AppSettingsSection = (typeof APP_SETTINGS_SECTIONS)[number];
+
+export const REPORT_KEYS = ['summary', 'monthly', 'categories', 'plan', 'capital', 'credit', 'forecast'] as const;
+
+export type ReportKey = (typeof REPORT_KEYS)[number];
+export type ReportPathKey = Exclude<ReportKey, 'summary'>;
+
+export type ScreenKey =
+  | 'home'
+  | 'operations'
+  | 'calendar'
+  | 'accounts'
+  | 'portfolio'
+  | 'account'
+  | 'accountSettings'
+  | 'accountSection'
+  | 'reports'
+  | 'report'
+  | 'settings'
+  | 'settingsSection';
+
+export type ScreenRoute =
+  | { readonly key: 'home' }
+  | { readonly key: 'operations' }
+  | { readonly key: 'calendar' }
+  | { readonly key: 'accounts' }
+  | { readonly key: 'portfolio'; readonly portfolioId: string }
+  | { readonly key: 'account'; readonly portfolioId: string; readonly accountId: string }
+  | { readonly key: 'accountSettings'; readonly portfolioId: string; readonly accountId: string }
+  | {
+      readonly key: 'accountSection';
+      readonly portfolioId: string;
+      readonly accountId: string;
+      readonly section: AccountSettingsPathSection;
+    }
+  | { readonly key: 'reports' }
+  | { readonly key: 'report'; readonly report: ReportPathKey }
+  | { readonly key: 'settings' }
+  | { readonly key: 'settingsSection'; readonly section: AppSettingsSection };
+
+export interface ScreenTreeEntry {
+  readonly key: ScreenKey;
+  readonly parent: ScreenKey | null;
+  readonly segment: string | null;
+  readonly pathTemplate: string;
+}
+
+export const SCREEN_TREE: readonly ScreenTreeEntry[] = [
+  { key: 'home', parent: null, segment: null, pathTemplate: '/' },
+  { key: 'operations', parent: 'home', segment: 'operations', pathTemplate: '/operations' },
+  { key: 'calendar', parent: 'home', segment: 'calendar', pathTemplate: '/calendar' },
+  { key: 'accounts', parent: 'home', segment: 'accounts', pathTemplate: '/accounts' },
+  { key: 'portfolio', parent: 'accounts', segment: 'portfolioId', pathTemplate: '/accounts/{portfolioId}' },
+  {
+    key: 'account',
+    parent: 'portfolio',
+    segment: 'accountId',
+    pathTemplate: '/accounts/{portfolioId}/{accountId}',
+  },
+  {
+    key: 'accountSettings',
+    parent: 'account',
+    segment: 'settings',
+    pathTemplate: '/accounts/{portfolioId}/{accountId}/settings',
+  },
+  {
+    key: 'accountSection',
+    parent: 'accountSettings',
+    segment: 'section',
+    pathTemplate: '/accounts/{portfolioId}/{accountId}/settings/{section}',
+  },
+  { key: 'reports', parent: 'home', segment: 'reports', pathTemplate: '/reports' },
+  { key: 'report', parent: 'reports', segment: 'report', pathTemplate: '/reports/{report}' },
+  { key: 'settings', parent: 'home', segment: 'settings', pathTemplate: '/settings' },
+  { key: 'settingsSection', parent: 'settings', segment: 'section', pathTemplate: '/settings/{section}' },
+];
+
+export interface ScreenPathNode {
+  readonly key: ScreenKey;
+  readonly route: ScreenRoute;
+  readonly segment: string | null;
+  readonly href: string;
+  readonly current: boolean;
+}
+
+export const ROUTE_MESSAGES = {
+  portfolioNotFound: 'Портфель не найден или недоступен',
+  accountNotFound: 'Счёт не найден в этом портфеле',
+  accountMissing: 'Счёт не найден',
+  sectionNotFound: 'Раздел не найден',
+  sectionUnavailable: 'Раздел недоступен',
+  reportNotFound: 'Отчёт не найден',
+  screenNotFound: 'Экран не найден',
+  linkExpired: 'Ссылка устарела',
+  operationNotFound: 'Операция не найдена',
+  portfolioSelectionChanged: 'Выборка портфелей изменена',
+} as const;
+
+export type RouteMessage = (typeof ROUTE_MESSAGES)[keyof typeof ROUTE_MESSAGES];
+
+export interface RouteAvailability {
+  readonly isPortfolioAvailable?: (portfolioId: string) => boolean;
+  readonly isAccountAvailable?: (portfolioId: string, accountId: string) => boolean;
+  readonly isAccountSettingsAvailable?: (portfolioId: string, accountId: string) => boolean;
+  readonly isAccountSectionAvailable?: (
+    portfolioId: string,
+    accountId: string,
+    section: AccountSettingsPathSection,
+  ) => boolean;
+  readonly isSettingsSectionAvailable?: (section: AppSettingsSection) => boolean;
+  readonly isAdmin?: boolean;
+  readonly isReportAvailable?: (report: ReportPathKey) => boolean;
+}
+
+export type PathChangeReason =
+  'trailing-slash' | 'case' | 'uuid-case' | 'base-section' | 'base-report' | 'special-redirect' | 'no-match';
+
+export interface PathChange {
+  readonly kind: 'path';
+  readonly reason: PathChangeReason;
+}
+
+export interface RouteResolution {
+  readonly route: ScreenRoute;
+  readonly path: string;
+  readonly message: RouteMessage | null;
+  readonly replace: boolean;
+  readonly changes: readonly PathChange[];
+}
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const accountSettingsSet: ReadonlySet<string> = new Set(ACCOUNT_SETTINGS_SECTIONS);
+const appSettingsSet: ReadonlySet<string> = new Set(APP_SETTINGS_SECTIONS);
+const reportSet: ReadonlySet<string> = new Set(REPORT_KEYS);
+
+export function isUuid(value: string): boolean {
+  return uuidPattern.test(value);
+}
+
+export function normalizeUuid(value: string): string | undefined {
+  return isUuid(value) ? value.toLowerCase() : undefined;
+}
+
+export function isAccountSettingsSection(value: string): value is AccountSettingsSection {
+  return accountSettingsSet.has(value);
+}
+
+export function isAppSettingsSection(value: string): value is AppSettingsSection {
+  return appSettingsSet.has(value);
+}
+
+export function isReportKey(value: string): value is ReportKey {
+  return reportSet.has(value);
+}
+
+export function screenRoutePath(route: ScreenRoute): string {
+  switch (route.key) {
+    case 'home':
+      return '/';
+    case 'operations':
+      return '/operations';
+    case 'calendar':
+      return '/calendar';
+    case 'accounts':
+      return '/accounts';
+    case 'portfolio':
+      return `/accounts/${route.portfolioId}`;
+    case 'account':
+      return `/accounts/${route.portfolioId}/${route.accountId}`;
+    case 'accountSettings':
+      return `/accounts/${route.portfolioId}/${route.accountId}/settings`;
+    case 'accountSection':
+      return `/accounts/${route.portfolioId}/${route.accountId}/settings/${route.section}`;
+    case 'reports':
+      return '/reports';
+    case 'report':
+      return `/reports/${route.report}`;
+    case 'settings':
+      return '/settings';
+    case 'settingsSection':
+      return `/settings/${route.section}`;
+  }
+}
+
+export function screenRouteHref(route: ScreenRoute): string {
+  return screenRoutePath(route);
+}
+
+export function screenRouteSegment(route: ScreenRoute): string | null {
+  switch (route.key) {
+    case 'home':
+      return null;
+    case 'operations':
+      return 'operations';
+    case 'calendar':
+      return 'calendar';
+    case 'accounts':
+      return 'accounts';
+    case 'portfolio':
+      return route.portfolioId;
+    case 'account':
+      return route.accountId;
+    case 'accountSettings':
+      return 'settings';
+    case 'accountSection':
+      return route.section;
+    case 'reports':
+      return 'reports';
+    case 'report':
+      return route.report;
+    case 'settings':
+      return 'settings';
+    case 'settingsSection':
+      return route.section;
+  }
+}
+
+function pathNode(route: ScreenRoute, current: boolean): ScreenPathNode {
+  return {
+    key: route.key,
+    route,
+    segment: screenRouteSegment(route),
+    href: screenRouteHref(route),
+    current,
+  };
+}
+
+export function screenRouteAncestors(route: ScreenRoute): readonly ScreenPathNode[] {
+  const routes: ScreenRoute[] = [{ key: 'home' }];
+  switch (route.key) {
+    case 'home':
+      break;
+    case 'operations':
+    case 'calendar':
+    case 'accounts':
+    case 'reports':
+    case 'settings':
+      routes.push(route);
+      break;
+    case 'portfolio':
+      routes.push({ key: 'accounts' }, route);
+      break;
+    case 'account':
+      routes.push({ key: 'accounts' }, { key: 'portfolio', portfolioId: route.portfolioId }, route);
+      break;
+    case 'accountSettings':
+      routes.push(
+        { key: 'accounts' },
+        { key: 'portfolio', portfolioId: route.portfolioId },
+        { key: 'account', portfolioId: route.portfolioId, accountId: route.accountId },
+        route,
+      );
+      break;
+    case 'accountSection':
+      routes.push(
+        { key: 'accounts' },
+        { key: 'portfolio', portfolioId: route.portfolioId },
+        { key: 'account', portfolioId: route.portfolioId, accountId: route.accountId },
+        { key: 'accountSettings', portfolioId: route.portfolioId, accountId: route.accountId },
+        route,
+      );
+      break;
+    case 'report':
+      routes.push({ key: 'reports' }, route);
+      break;
+    case 'settingsSection':
+      routes.push({ key: 'settings' }, route);
+      break;
+  }
+  return routes.map((item, index) => pathNode(item, index === routes.length - 1));
+}
+
+interface ParseResult {
+  readonly route: ScreenRoute;
+  readonly message: RouteMessage | null;
+  readonly reasons: readonly PathChangeReason[];
+}
+
+function splitPath(pathname: string): { path: string; segments: readonly string[] } | null {
+  const withoutSuffix = pathname.split(/[?#]/, 1)[0] ?? '';
+  if (withoutSuffix !== '' && !withoutSuffix.startsWith('/')) return null;
+  const path = withoutSuffix === '' ? '/' : withoutSuffix;
+  if (path === '/') return { path, segments: [] };
+  let trimmed = path;
+  while (trimmed.length > 1 && trimmed.endsWith('/')) trimmed = trimmed.slice(0, -1);
+  if (trimmed === '/' || trimmed === '') return null;
+  const segments = trimmed.slice(1).split('/');
+  if (segments.some((segment) => segment === '')) return null;
+  return { path: trimmed, segments };
+}
+
+function parseSegments(
+  segments: readonly string[],
+  availability: RouteAvailability,
+  reasons: PathChangeReason[],
+): ParseResult {
+  if (segments.length === 0) return { route: { key: 'home' }, message: null, reasons };
+
+  const first = segments[0] ?? '';
+  const firstKey = first.toLowerCase();
+  if (firstKey !== first) reasons.push('case');
+
+  if (firstKey === 'operations') {
+    if (segments.length === 1) return { route: { key: 'operations' }, message: null, reasons };
+    reasons.push('no-match');
+    return { route: { key: 'operations' }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+  }
+
+  if (firstKey === 'calendar') {
+    if (segments.length === 1) return { route: { key: 'calendar' }, message: null, reasons };
+    reasons.push('no-match');
+    return { route: { key: 'calendar' }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+  }
+
+  if (firstKey === 'accounts') {
+    if (segments.length === 1) return { route: { key: 'accounts' }, message: null, reasons };
+    const rawPortfolioId = segments[1] ?? '';
+    const portfolioId = normalizeUuid(rawPortfolioId);
+    if (!portfolioId) {
+      reasons.push('special-redirect');
+      return { route: { key: 'accounts' }, message: ROUTE_MESSAGES.portfolioNotFound, reasons };
+    }
+    if (portfolioId !== rawPortfolioId) reasons.push('uuid-case');
+    if (availability.isPortfolioAvailable?.(portfolioId) === false) {
+      reasons.push('special-redirect');
+      return { route: { key: 'accounts' }, message: ROUTE_MESSAGES.portfolioNotFound, reasons };
+    }
+    if (segments.length === 2) return { route: { key: 'portfolio', portfolioId }, message: null, reasons };
+
+    const rawAccountId = segments[2] ?? '';
+    const accountId = normalizeUuid(rawAccountId);
+    const accountMissing = () =>
+      availability.isAccountAvailable !== undefined &&
+      !availability.isAccountAvailable(portfolioId, accountId ?? '');
+    if (!accountId || (accountId && accountMissing())) {
+      reasons.push('special-redirect');
+      return {
+        route: { key: 'portfolio', portfolioId },
+        message: ROUTE_MESSAGES.accountNotFound,
+        reasons,
+      };
+    }
+    if (accountId !== rawAccountId) reasons.push('uuid-case');
+    if (segments.length === 3) return { route: { key: 'account', portfolioId, accountId }, message: null, reasons };
+
+    const rawSub = segments[3] ?? '';
+    const sub = rawSub.toLowerCase();
+    if (sub !== rawSub) reasons.push('case');
+    if (sub !== 'settings') {
+      reasons.push('no-match');
+      return {
+        route: { key: 'account', portfolioId, accountId },
+        message: ROUTE_MESSAGES.screenNotFound,
+        reasons,
+      };
+    }
+
+    const settingsAvailable = availability.isAccountSettingsAvailable?.(portfolioId, accountId) !== false;
+    const overview: ScreenRoute = { key: 'account', portfolioId, accountId };
+    const baseSettings: ScreenRoute = { key: 'accountSettings', portfolioId, accountId };
+    if (!settingsAvailable) {
+      reasons.push('special-redirect');
+      return { route: overview, message: ROUTE_MESSAGES.sectionUnavailable, reasons };
+    }
+    if (segments.length === 4) return { route: baseSettings, message: null, reasons };
+
+    const rawSection = segments[4] ?? '';
+    const sectionKey = rawSection.toLowerCase();
+    if (sectionKey !== rawSection) reasons.push('case');
+    if (sectionKey === 'main') {
+      reasons.push('base-section');
+      if (segments.length > 5) {
+        reasons.push('no-match');
+        return { route: baseSettings, message: ROUTE_MESSAGES.screenNotFound, reasons };
+      }
+      return { route: baseSettings, message: null, reasons };
+    }
+    if (!isAccountSettingsSection(sectionKey) || sectionKey === 'main') {
+      reasons.push('special-redirect');
+      return { route: baseSettings, message: ROUTE_MESSAGES.sectionNotFound, reasons };
+    }
+    const section: AccountSettingsPathSection = sectionKey;
+    if (availability.isAccountSectionAvailable?.(portfolioId, accountId, section) === false) {
+      reasons.push('special-redirect');
+      return { route: baseSettings, message: ROUTE_MESSAGES.sectionUnavailable, reasons };
+    }
+    if (segments.length === 5) {
+      return { route: { key: 'accountSection', portfolioId, accountId, section }, message: null, reasons };
+    }
+    reasons.push('no-match');
+    return {
+      route: { key: 'accountSection', portfolioId, accountId, section },
+      message: ROUTE_MESSAGES.screenNotFound,
+      reasons,
+    };
+  }
+
+  if (firstKey === 'reports') {
+    if (segments.length === 1) return { route: { key: 'reports' }, message: null, reasons };
+    const rawReport = segments[1] ?? '';
+    const reportKey = rawReport.toLowerCase();
+    if (reportKey !== rawReport) reasons.push('case');
+    if (!isReportKey(reportKey)) {
+      reasons.push('special-redirect');
+      return { route: { key: 'reports' }, message: ROUTE_MESSAGES.reportNotFound, reasons };
+    }
+    if (reportKey === 'summary') {
+      reasons.push('base-report');
+      if (segments.length > 2) {
+        reasons.push('no-match');
+        return { route: { key: 'reports' }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+      }
+      return { route: { key: 'reports' }, message: null, reasons };
+    }
+    const report: ReportPathKey = reportKey;
+    if (availability.isReportAvailable?.(report) === false) {
+      reasons.push('special-redirect');
+      return { route: { key: 'reports' }, message: ROUTE_MESSAGES.reportNotFound, reasons };
+    }
+    if (segments.length === 2) return { route: { key: 'report', report }, message: null, reasons };
+    reasons.push('no-match');
+    return { route: { key: 'report', report }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+  }
+
+  if (firstKey === 'settings') {
+    if (segments.length === 1) return { route: { key: 'settings' }, message: null, reasons };
+    const rawSection = segments[1] ?? '';
+    const sectionKey = rawSection.toLowerCase();
+    if (sectionKey !== rawSection) reasons.push('case');
+    if (!isAppSettingsSection(sectionKey)) {
+      reasons.push('special-redirect');
+      return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionNotFound, reasons };
+    }
+    const section: AppSettingsSection = sectionKey;
+    if (section === 'admin' && availability.isAdmin !== true) {
+      reasons.push('special-redirect');
+      return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionUnavailable, reasons };
+    }
+    if (availability.isSettingsSectionAvailable?.(section) === false) {
+      reasons.push('special-redirect');
+      return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionUnavailable, reasons };
+    }
+    if (segments.length === 2) return { route: { key: 'settingsSection', section }, message: null, reasons };
+    reasons.push('no-match');
+    return { route: { key: 'settingsSection', section }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+  }
+
+  reasons.push('no-match');
+  return { route: { key: 'home' }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+}
+
+export function resolveScreenPath(pathname: string, availability: RouteAvailability = {}): RouteResolution {
+  const rawPath = pathname.split(/[?#]/, 1)[0] ?? '';
+  const split = splitPath(pathname);
+  const reasons: PathChangeReason[] = [];
+  if (split && split.path !== rawPath && rawPath.endsWith('/') && rawPath.length > split.path.length) {
+    reasons.push('trailing-slash');
+  }
+  if (!split) {
+    reasons.push('special-redirect');
+    return {
+      route: { key: 'home' },
+      path: '/',
+      message: ROUTE_MESSAGES.screenNotFound,
+      replace: true,
+      changes: [{ kind: 'path', reason: 'special-redirect' }],
+    };
+  }
+  const parsed = parseSegments(split.segments, availability, reasons);
+  const path = screenRoutePath(parsed.route);
+  const uniqueReasons = [...new Set(parsed.reasons)];
+  const replace = path !== rawPath || parsed.message !== null || uniqueReasons.length > 0;
+  return {
+    route: parsed.route,
+    path,
+    message: parsed.message,
+    replace,
+    changes: uniqueReasons.map((reason) => ({ kind: 'path', reason })),
+  };
+}
+
+export function parseScreenPath(pathname: string): ScreenRoute | undefined {
+  const resolved = resolveScreenPath(pathname, { isAdmin: true });
+  return resolved.message === null ? resolved.route : undefined;
+}

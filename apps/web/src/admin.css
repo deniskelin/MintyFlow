@@ -25,9 +25,6 @@
   color: var(--accent);
   border-color: var(--accent);
 }
-.admin-page .journal-cell-actor {
-  overflow-wrap: anywhere;
-}
 @media (max-width: 600px) {
   .admin-nav {
     flex-direction: column;

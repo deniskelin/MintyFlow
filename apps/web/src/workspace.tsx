@@ -464,8 +464,7 @@ function WorkspaceContent({
         if (offline && section === 'statement') return false;
         return accountSectionAvailable(account, portfolio, section);
       },
-      isSettingsSectionAvailable: (section) =>
-        settingsSectionAvailable(section, offline === true),
+      isSettingsSectionAvailable: (section) => settingsSectionAvailable(section, offline === true),
       isReportAvailable: () => true,
       isOperationAvailable: (operationId) => {
         const id = operationId.toLowerCase();
@@ -492,13 +491,7 @@ function WorkspaceContent({
     ) {
       pendingAccount.current = null;
     }
-  }, [
-    data,
-    offline,
-    explicitSelection.join(','),
-    allowedSelectionIds.join(','),
-    router.setAvailability,
-  ]);
+  }, [data, offline, explicitSelection.join(','), allowedSelectionIds.join(','), router.setAvailability]);
   useEffect(() => {
     if (!data) {
       router.setPathLabels({});
@@ -975,7 +968,11 @@ function WorkspaceContent({
       }
     : undefined;
   const effectiveSettingsSession = settingsSession ?? offlineSettingsSession;
-  if (effectiveSettingsSession && ((settingsRoute && (!offline || offlineDataSettings)) || (adminRoute && !offline && effectiveSettingsSession.user.isAdmin))) {
+  if (
+    effectiveSettingsSession &&
+    ((settingsRoute && (!offline || offlineDataSettings)) ||
+      (adminRoute && !offline && effectiveSettingsSession.user.isAdmin))
+  ) {
     const allSettingsSections: SettingsRootSection[] = [
       { key: 'account', label: settingsRu.account },
       { key: 'security', label: ru.security },

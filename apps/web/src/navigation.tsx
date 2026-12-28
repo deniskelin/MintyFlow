@@ -221,11 +221,13 @@ export function Navigation({
     </button>
   );
   const more = compact ? navRu.more : navRu.all;
-  const moreCurrent = active !== 'admin' && (compact
-    ? active === 'settings' || active === 'capabilities' || !shortcuts.includes(active)
-    : active === 'settings' ||
-      active === 'capabilities' ||
-      (preferences.visibility?.[active] === 'hide' && !favorites.includes(active)));
+  const moreCurrent =
+    active !== 'admin' &&
+    (compact
+      ? active === 'settings' || active === 'capabilities' || !shortcuts.includes(active)
+      : active === 'settings' ||
+        active === 'capabilities' ||
+        (preferences.visibility?.[active] === 'hide' && !favorites.includes(active)));
   return (
     <>
       <nav className="workspace-nav" aria-label={settingsRu.settingsMenu}>

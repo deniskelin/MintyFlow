@@ -1553,6 +1553,9 @@ button.expense-guide {
   overflow-wrap: break-word;
   text-align: left;
 }
+.home button.expense-guide {
+  margin-bottom: 8px;
+}
 .expense-insights h2 {
   margin: 0;
 }

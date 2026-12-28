@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { notificationCardKey } from '@mintyflow/contracts';
+import { notificationCardKey, notificationPreferenceSchema } from '@mintyflow/contracts';
 import { project, toDateOnly } from '@mintyflow/core';
 import { operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation, progressOf } from './core-adapters.js';
@@ -19,8 +19,14 @@ type Recalculation = {
   now: Date;
   // Без версии выполняется календарная проверка даже для уже обработанного задания.
   sourceVersion?: number;
-  rulesFor: (userId: string) => FinancialRules | Promise<FinancialRules>;
+  calendarCutoff?: Date;
+  rulesFor: (
+    userId: string,
+    timezone: string,
+    preferences: ReturnType<typeof preferencesSchema.parse>,
+  ) => FinancialRules | Promise<FinancialRules>;
 };
+const preferencesSchema = notificationPreferenceSchema.array();
 
 async function signals(
   tx: Tx,
@@ -185,6 +191,8 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
   if (!portfolio) return false;
   const job = await tx.notificationJob.findUnique({ where: { portfolioId } });
   if (sourceVersion !== undefined && (!job?.pending || job.sourceVersion !== sourceVersion)) return false;
+  if (input.calendarCutoff && (job?.pending || (job?.calculatedAt && job.calculatedAt > input.calendarCutoff)))
+    return false;
   if (job?.calculatedAt && job.calculatedAt > now) return false;
   const version = job?.sourceVersion ?? 1;
   const members = await tx.membership.findMany({ where: { portfolioId }, select: { userId: true, role: true } });
@@ -192,7 +200,7 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
   roles.set(portfolio.ownerId, 'OWNER');
   const users = await tx.user.findMany({
     where: { id: { in: [...roles.keys()] }, status: 'ACTIVE' },
-    select: { id: true, timezone: true },
+    select: { id: true, timezone: true, notificationSettings: { select: { preferences: true } } },
   });
   const financial = {
     portfolioId,
@@ -216,7 +224,11 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
           roles.get(user.id) !== 'VIEWER',
           user.timezone,
           now,
-          await rulesFor(user.id),
+          await rulesFor(
+            user.id,
+            user.timezone,
+            preferencesSchema.parse(user.notificationSettings?.preferences ?? []),
+          ),
         )
       : [];
     await reconcile(tx, portfolioId, user.id, version, now, cards, current, plan);

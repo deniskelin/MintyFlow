@@ -39,7 +39,7 @@ function validateChanges({ changes }: NotificationSettingsPatch, now: Date) {
   }
 }
 
-async function settings(
+export async function notificationSettings(
   tx: Prisma.TransactionClient,
   userId: string,
   portfolioId?: string,
@@ -82,6 +82,19 @@ async function settings(
       : await tx.notificationSettings.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
     if (!result.count) throw new ConflictException();
     version = data.version;
+    const affected = changes.some(({ scope }) => !scope.portfolioId)
+      ? [...allowed]
+      : changes.map(({ scope }) => scope.portfolioId!);
+    // Как при записи плана, сначала блокируем портфели в порядке id, затем обновляем задания.
+    if (affected.length)
+      await tx.$executeRaw`
+      INSERT INTO "NotificationJob" ("portfolioId")
+      SELECT id FROM "Portfolio" WHERE id = ANY(${affected}::uuid[])
+      ORDER BY id FOR UPDATE
+      ON CONFLICT ("portfolioId") DO UPDATE SET
+        "sourceVersion" = "NotificationJob"."sourceVersion" + 1,
+        pending = true, "queuedAt" = CURRENT_TIMESTAMP
+    `;
   }
   preferences = preferences.filter(({ scope }) => !scope.portfolioId || allowed.has(scope.portfolioId));
   const { channels, resolve } = notificationRules({
@@ -115,7 +128,7 @@ export class NotificationSettingsController {
   @Get()
   async get(@Headers('cookie') cookie: string, @Query('portfolioId') portfolioId?: string) {
     const { userId } = await this.access.require(cookie);
-    return this.db.$transaction((tx) => settings(tx, userId, portfolioId));
+    return this.db.$transaction((tx) => notificationSettings(tx, userId, portfolioId));
   }
 
   @Patch()
@@ -124,6 +137,6 @@ export class NotificationSettingsController {
     if (!body) throw new BadRequestException();
     const ids = new Set(body.changes.flatMap(({ scope }) => (scope.portfolioId ? [scope.portfolioId] : [])));
     const portfolioId = ids.size === 1 ? [...ids][0] : undefined;
-    return this.db.$transaction((tx) => settings(tx, userId, portfolioId, body));
+    return this.db.$transaction((tx) => notificationSettings(tx, userId, portfolioId, body));
   }
 }

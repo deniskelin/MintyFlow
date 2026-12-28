@@ -1,3 +1,4 @@
+import { FinancialNotificationScheduler } from './financial-notification-scheduler.js';
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
 import { json, raw, Router, type Response } from 'express';
@@ -117,6 +118,7 @@ class HealthController {
     DataArchiveController,
   ],
   providers: [
+    FinancialNotificationScheduler,
     Database,
     Access,
     DataArchiveService,

@@ -1,6 +1,7 @@
 import { notificationCardKey, type NotificationCard } from '@mintyflow/contracts';
 import { progressOf } from './core-adapters.js';
 import type { Notification, Operation } from './generated/prisma/client.js';
+import { notificationRules, type NotificationContext } from './notification-rules.js';
 
 export type FinancialType = 'upcoming' | 'dueToday' | 'overdue' | 'assigned' | 'cashGap' | 'credit';
 
@@ -8,9 +9,35 @@ export type FinancialRules = {
   daysBefore: number;
   daysAhead: number;
   dueTime: string;
-  onlyAssigned: boolean;
+  onlyAssigned: boolean | Record<'upcoming' | 'dueToday' | 'overdue', boolean>;
   enabled: Record<FinancialType, boolean>;
 };
+
+export function financialRules(context: NotificationContext): FinancialRules {
+  const { resolve } = notificationRules(context);
+  const upcoming = resolve('upcoming', 'center');
+  const dueToday = resolve('dueToday', 'center');
+  const overdue = resolve('overdue', 'center');
+  const cashGap = resolve('cashGap', 'center');
+  return {
+    daysBefore: upcoming.values.daysBefore!,
+    daysAhead: cashGap.values.daysAhead!,
+    dueTime: dueToday.values.dueTime!,
+    onlyAssigned: {
+      upcoming: !!upcoming.values.onlyAssigned,
+      dueToday: !!dueToday.values.onlyAssigned,
+      overdue: !!overdue.values.onlyAssigned,
+    },
+    enabled: {
+      upcoming: upcoming.mode === 'immediate',
+      dueToday: dueToday.mode === 'immediate',
+      overdue: overdue.mode === 'immediate',
+      cashGap: cashGap.mode === 'immediate',
+      assigned: resolve('assigned', 'center').mode === 'immediate',
+      credit: resolve('credit', 'center').mode === 'immediate',
+    },
+  };
+}
 
 export type Signal = {
   cardKey: string;
@@ -41,15 +68,16 @@ export function paymentSignal(
 ): Signal | undefined {
   if (row.creditKey !== null || (row.kind !== 'EXPENSE' && row.kind !== 'TRANSFER_OUT')) return;
   const assigned = canWrite && row.payerId === userId;
-  if (rules.onlyAssigned && !assigned) return;
   const remaining = progressOf(row).outstanding;
   if (remaining <= 0n) return;
   const days = (Date.parse(row.due) - Date.parse(day)) / 86400000;
-  const { enabled } = rules;
+  const { enabled, onlyAssigned } = rules;
+  const allowed = (stage: 'upcoming' | 'dueToday' | 'overdue') =>
+    enabled[stage] && (assigned || !(typeof onlyAssigned === 'boolean' ? onlyAssigned : onlyAssigned[stage]));
   let type: FinancialType | undefined;
-  if (days < 0 && enabled.overdue) type = 'overdue';
-  else if (days === 0 && enabled.dueToday && time >= rules.dueTime) type = 'dueToday';
-  else if (days >= 0 && days <= rules.daysBefore && enabled.upcoming) type = 'upcoming';
+  if (days < 0 && allowed('overdue')) type = 'overdue';
+  else if (days === 0 && allowed('dueToday') && time >= rules.dueTime) type = 'dueToday';
+  else if (days >= 0 && days <= rules.daysBefore && allowed('upcoming')) type = 'upcoming';
   else if (assigned && enabled.assigned) type = 'assigned';
   if (!type) return;
   return {

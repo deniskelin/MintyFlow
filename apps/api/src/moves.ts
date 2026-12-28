@@ -166,7 +166,7 @@ export class MovesController {
       body.start ?? '',
       body.today ?? '',
       String(body.months ?? ''),
-      body.combined === true ? undefined : portfolioId,
+      body.combined === true ? (body.portfolios ?? []) : portfolioId,
       body.metric || 'free',
     );
     // Идентификаторы впервые созданных снятий меняются после отката предпросмотра.

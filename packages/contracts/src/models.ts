@@ -1270,6 +1270,7 @@ export const moveInputSchema = z.object({
   metric: z.string().optional(),
   months: z.number().optional(),
   combined: z.boolean().optional(),
+  portfolios: z.array(idSchema).optional(),
   confirm: z.string().optional(),
 });
 

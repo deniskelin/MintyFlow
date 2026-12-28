@@ -2,6 +2,7 @@ import { portfolioOpenBills } from './card-summary';
 import { CalendarClock, ChevronDown, ChevronRight, Settings } from 'lucide-react';
 import { IconPicker, useAppearance, ItemIcon } from './icon-picker';
 import {
+  Fragment,
   lazy,
   Suspense,
   useEffect,
@@ -1264,7 +1265,7 @@ function WorkspaceContent({
     complete: () => requestDestination(undefined),
   };
   const overlays = (
-    <>
+    <Fragment key="workspace-overlays">
       {invite && (
         <Accept
           token={invite}
@@ -1274,8 +1275,10 @@ function WorkspaceContent({
         />
       )}
       {editorDialog}
-      {tourOpen && data && <Tour onNavigate={navigateTour} onFinish={(status) => void finishTour(status)} />}
-    </>
+      {tourOpen && data && (
+        <Tour key="workspace-tour" onNavigate={navigateTour} onFinish={(status) => void finishTour(status)} />
+      )}
+    </Fragment>
   );
 
   if (settingsRoute && !offline && settingsSession) {

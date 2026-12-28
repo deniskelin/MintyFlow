@@ -254,8 +254,10 @@ type RequestOptions<T> = RequestRoute & {
 
 export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
 
+type SessionCheck = 'valid' | 'invalid' | 'unknown';
+
 export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
-  async function sessionStillValid(signal: AbortSignal): Promise<boolean> {
+  async function sessionState(signal: AbortSignal): Promise<SessionCheck> {
     try {
       const response = await transport({
         method: 'GET',
@@ -264,17 +266,15 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         timeoutMs: 5000,
         signal,
       });
-      if (!response.ok) return false;
-      const payload: unknown = await response.json();
-      return (
-        typeof payload === 'object' &&
-        payload !== null &&
-        'user' in payload &&
-        (payload as { user?: unknown }).user !== null &&
-        (payload as { user?: unknown }).user !== undefined
-      );
+      if (response.status === 401) return 'invalid';
+      if (!response.ok) return 'unknown';
+      const payload: unknown = await response.json().catch(() => undefined);
+      if (typeof payload !== 'object' || payload === null || !('user' in payload)) return 'unknown';
+      const user = (payload as { user?: unknown }).user;
+      if (user === null) return 'invalid';
+      return user === undefined ? 'unknown' : 'valid';
     } catch {
-      return false;
+      return 'unknown';
     }
   }
 
@@ -336,9 +336,14 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         throw new PortfolioClientError('expired-invite', ru.expiredInvite);
       }
       if (response.status === 401 && options.confirmUnauthorized) {
-        if (await sessionStillValid(controller.signal)) {
-          throw new PortfolioClientError('confirm-error', ru.confirmError);
+        const session = await sessionState(controller.signal);
+        if (session === 'invalid') {
+          abortPortfolioRequests();
+          notifySessionLoss();
+          throw new PortfolioClientError('session-expired', ru.denied);
         }
+        if (session === 'valid') throw new PortfolioClientError('confirm-error', ru.confirmError);
+        throw new PortfolioClientError('connection', ru.connectionError);
       }
       if (response.status === 401) {
         abortPortfolioRequests();

@@ -44,6 +44,7 @@ import { AccountsRoot, type AccountsRootFocus, type AccountsRootPortfolio } from
 import { SettingsRoot, type SettingsRootFocus, type SettingsRootSection } from './settings-root';
 import { isHistoryTraversalCause, useAppRouter, type AppRouterAvailability } from './routing/app-router';
 import { pathWithHash } from './routing/screen-url';
+import { initialDocumentFocusSuppressed } from './workspace-focus';
 import type {
   AccountSettingsPathSection,
   AppSettingsSection,
@@ -929,6 +930,7 @@ function WorkspaceContent({
     const current = router.route;
     // Первичная загрузка не перехватывает Tab у ссылки перехода к содержимому.
     // Исключение — список счетов портфеля: его матрица фокуса требует заголовок и при открытии.
+    if (initialDocumentFocusSuppressed(current.key, router.transitionCause)) return;
     if (!previous && current.key !== 'portfolio') return;
     if (current.key === 'accounts') {
       let target: AccountsRootFocus = { target: 'heading' };

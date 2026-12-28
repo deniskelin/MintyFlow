@@ -132,7 +132,10 @@ async function createSecondUser(admin: string, portfolioId?: string) {
 export function dataArchiveTests(cookie: () => string) {
   test('export archive is sanitized, restores a purged portfolio on an empty target and re-import is idempotent', async () => {
     const admin = cookie();
-    const portfolio = await json(await api(admin, '', { name: 'Архивный портфель', minimum: '1000' }), portfolioPresentSchema);
+    const portfolio = await json(
+      await api(admin, '', { name: 'Архивный портфель', minimum: '1000' }),
+      portfolioPresentSchema,
+    );
     const path = '/' + portfolio.id;
     const account = {
       name: 'Депозит',
@@ -201,12 +204,16 @@ export function dataArchiveTests(cookie: () => string) {
     });
     expect(files.get('audit.jsonl')).toBeTruthy();
     expect(files.get('checksums.sha256')).toBeTruthy();
-    expect(files.get(`portfolios/${portfolio.id}/operations.jsonl`)!.toString('utf8').trim().split('\n')).toHaveLength(2);
+    expect(
+      files.get(`portfolios/${portfolio.id}/operations.jsonl`)!.toString('utf8').trim().split('\n'),
+    ).toHaveLength(2);
     assertNoSecrets(files);
 
     const purgeName = portfolio.name;
     expect((await api(admin, path + '/lifecycle', { action: 'TRASH', name: purgeName })).ok).toBe(true);
-    expect((await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok).toBe(true);
+    expect(
+      (await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok,
+    ).toBe(true);
     expect((await workspace(admin)).portfolios.some((item) => item.id === portfolio.id)).toBe(false);
 
     const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
@@ -264,7 +271,12 @@ export function dataArchiveTests(cookie: () => string) {
     });
     expect(confirmAgain.status).toBe(201);
     const confirmedAgain = await json(confirmAgain, dataArchiveJobSchema);
-    const repeated = await waitForJob('imports', admin, confirmedAgain.id, ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED']);
+    const repeated = await waitForJob('imports', admin, confirmedAgain.id, [
+      'SUCCEEDED',
+      'PARTIAL',
+      'CONFLICT',
+      'FAILED',
+    ]);
     expect(repeated.status).toBe('SUCCEEDED');
     expect(pickPortfolio(await archiveView(admin, portfolio.id))).toEqual(before);
   });
@@ -449,14 +461,23 @@ export function dataArchiveTests(cookie: () => string) {
     const replaced = await archiveView(admin, portfolio.id);
     expect(replaced.name).toBe('Период и замены');
     expect(replaced.categories.some((item) => item.name === 'Локальная категория')).toBe(true);
-    expect(replaced.rows.map((row) => row.name).sort()).toEqual(['Расход 2026-12-01', 'Расход 2026-12-31', 'Расход 2027-01-01']);
+    expect(replaced.rows.map((row) => row.name).sort()).toEqual([
+      'Расход 2026-12-01',
+      'Расход 2026-12-31',
+      'Расход 2027-01-01',
+    ]);
   });
 
   test('partial series export keeps issued slots and does not restore excluded occurrences after reads', async () => {
     const admin = cookie();
     const portfolio = await json(await api(admin, '', { name: 'Серия и период' }), portfolioPresentSchema);
     const path = '/' + portfolio.id;
-    const account = { name: 'Кошелёк серии', opening: '2026-12-01', typeId: portfolio.types[0]!.id, balance: '100000' };
+    const account = {
+      name: 'Кошелёк серии',
+      opening: '2026-12-01',
+      typeId: portfolio.types[0]!.id,
+      balance: '100000',
+    };
     expect((await api(admin, path + '/accounts', account)).ok).toBe(true);
     const state = await archiveView(admin, portfolio.id);
     const accountId = state.accounts[0]!.id;
@@ -513,7 +534,9 @@ export function dataArchiveTests(cookie: () => string) {
     const guest = await createSecondUser(admin);
     const purgeName = portfolio.name;
     expect((await api(admin, path + '/lifecycle', { action: 'TRASH', name: purgeName })).ok).toBe(true);
-    expect((await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok).toBe(true);
+    expect(
+      (await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok,
+    ).toBe(true);
     const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
       method: 'POST',
       headers: { cookie: guest.cookie, origin, 'content-type': 'application/zip' },
@@ -541,7 +564,12 @@ export function dataArchiveTests(cookie: () => string) {
     });
     expect(confirmResponse.status, await confirmResponse.clone().text()).toBe(201);
     const confirmed = await json(confirmResponse, dataArchiveJobSchema);
-    const done = await waitForJob('imports', guest.cookie, confirmed.id, ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED']);
+    const done = await waitForJob('imports', guest.cookie, confirmed.id, [
+      'SUCCEEDED',
+      'PARTIAL',
+      'CONFLICT',
+      'FAILED',
+    ]);
     expect(done.status, JSON.stringify(done)).toBe('SUCCEEDED');
 
     // A normal workspace read triggers extendHorizon and must keep excluded occurrences absent.
@@ -558,7 +586,12 @@ export function dataArchiveTests(cookie: () => string) {
     const admin = cookie();
     const portfolio = await json(await api(admin, '', { name: 'Планы архива' }), portfolioPresentSchema);
     const path = '/' + portfolio.id;
-    const account = { name: 'Накопления', opening: '2026-12-01', typeId: portfolio.types[0]!.id, balance: '900000' };
+    const account = {
+      name: 'Накопления',
+      opening: '2026-12-01',
+      typeId: portfolio.types[0]!.id,
+      balance: '900000',
+    };
     expect((await api(admin, path + '/accounts', account)).ok).toBe(true);
     const current = await archiveView(admin, portfolio.id);
     const accountId = current.accounts[0]!.id;
@@ -593,7 +626,9 @@ export function dataArchiveTests(cookie: () => string) {
       }),
       idResponse,
     );
-    const templateResponse = await api(admin, path + '/operations/' + plan.id + '/template', { name: 'Шаблон еды' });
+    const templateResponse = await api(admin, path + '/operations/' + plan.id + '/template', {
+      name: 'Шаблон еды',
+    });
     expect(templateResponse.status, await templateResponse.clone().text()).toBe(201);
     const snapshot = await json(
       await api(admin, path + '/snapshots', { name: 'Начало', today: '2026-12-12' }),
@@ -617,7 +652,9 @@ export function dataArchiveTests(cookie: () => string) {
     const guest = await createSecondUser(admin);
     const purgeName = portfolio.name;
     expect((await api(admin, path + '/lifecycle', { action: 'TRASH', name: purgeName })).ok).toBe(true);
-    expect((await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok).toBe(true);
+    expect(
+      (await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok,
+    ).toBe(true);
     const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
       method: 'POST',
       headers: { cookie: guest.cookie, origin, 'content-type': 'application/zip' },
@@ -643,7 +680,12 @@ export function dataArchiveTests(cookie: () => string) {
     });
     expect(confirmResponse.status, await confirmResponse.clone().text()).toBe(201);
     const confirmed = await json(confirmResponse, dataArchiveJobSchema);
-    const done = await waitForJob('imports', guest.cookie, confirmed.id, ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED']);
+    const done = await waitForJob('imports', guest.cookie, confirmed.id, [
+      'SUCCEEDED',
+      'PARTIAL',
+      'CONFLICT',
+      'FAILED',
+    ]);
     expect(done.status, JSON.stringify(done)).toBe('SUCCEEDED');
     const data = await workspace(guest.cookie);
     const restored = data.portfolios.find((item) => item.id === portfolio.id)!;
@@ -657,7 +699,10 @@ export function dataArchiveTests(cookie: () => string) {
 
   test('invalid archives and tokens are rejected without writing', async () => {
     const admin = cookie();
-    const session = await json(await fetch(origin + '/api/auth/session', { headers: { cookie: admin } }), sessionSchema);
+    const session = await json(
+      await fetch(origin + '/api/auth/session', { headers: { cookie: admin } }),
+      sessionSchema,
+    );
     expect(session.user).toBeTruthy();
     const random = await fetch(origin + '/api/account/data-archive/imports/preview', {
       method: 'POST',

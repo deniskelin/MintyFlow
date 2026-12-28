@@ -149,7 +149,8 @@ function validateChecksums(files: Map<string, Buffer>, manifest: DataArchiveMani
   for (const name of allButChecksums) {
     const expected = checksumMap.get(name);
     if (!expected) throw new ArchiveValidationError('CHECKSUMS_MISSING', { path: name });
-    if (sha256Hex(files.get(name)!) !== expected) throw new ArchiveValidationError('CHECKSUMS_MISMATCH', { path: name });
+    if (sha256Hex(files.get(name)!) !== expected)
+      throw new ArchiveValidationError('CHECKSUMS_MISMATCH', { path: name });
   }
   for (const name of checksumMap.keys()) {
     if (!allButChecksums.has(name)) throw new ArchiveValidationError('CHECKSUMS_EXTRA', { path: name });
@@ -199,7 +200,12 @@ export function parseArchive(buffer: Buffer): StagedArchive {
 
   const portfolioFilesById = new Map<string, Map<string, Buffer>>();
   for (const [name, content] of files) {
-    if (name === 'manifest.json' || name === 'checksums.sha256' || name === 'profile.json' || name === 'audit.jsonl') {
+    if (
+      name === 'manifest.json' ||
+      name === 'checksums.sha256' ||
+      name === 'profile.json' ||
+      name === 'audit.jsonl'
+    ) {
       continue;
     }
     const match = portfolioPattern.exec(name);
@@ -224,7 +230,8 @@ export function parseArchive(buffer: Buffer): StagedArchive {
   for (const portfolioId of portfolioIds) {
     const entries = portfolioFilesById.get(portfolioId)!;
     for (const expected of portfolioFiles) {
-      if (!entries.has(expected)) throw new ArchiveValidationError('ARCHIVE_MISSING_FILE', { path: expected, portfolioId });
+      if (!entries.has(expected))
+        throw new ArchiveValidationError('ARCHIVE_MISSING_FILE', { path: expected, portfolioId });
     }
     const portfolioFile = parseJsonBuffer(
       dataArchivePortfolioFileSchema,
@@ -258,17 +265,18 @@ export function parseArchive(buffer: Buffer): StagedArchive {
     validatePortfolioStage(stage);
     portfolios.set(portfolioId, stage);
     allOperations.set(portfolioId, operations);
-    allSeries.set(
-      portfolioId,
-      new Set(series.series.map((item) => item.id)),
-    );
+    allSeries.set(portfolioId, new Set(series.series.map((item) => item.id)));
   }
   validateCrossReferences(portfolios, allOperations, allSeries);
   return {
     manifest,
     profile,
     portfolios,
-    auditEvents: files.get('audit.jsonl')!.toString('utf8').split('\n').filter((line) => line.trim()).length,
+    auditEvents: files
+      .get('audit.jsonl')!
+      .toString('utf8')
+      .split('\n')
+      .filter((line) => line.trim()).length,
   };
 }
 
@@ -361,10 +369,12 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
   }
   for (const rule of stage.categories.importRules) {
     if (rule.accountId && !accountIds.has(rule.accountId)) throw new ArchiveValidationError('IMPORT_RULE_ACCOUNT');
-    if (rule.categoryId && !categoryIds.has(rule.categoryId)) throw new ArchiveValidationError('IMPORT_RULE_CATEGORY');
+    if (rule.categoryId && !categoryIds.has(rule.categoryId))
+      throw new ArchiveValidationError('IMPORT_RULE_CATEGORY');
   }
   for (const profile of stage.categories.importProfiles) {
-    if (profile.accountId && !accountIds.has(profile.accountId)) throw new ArchiveValidationError('IMPORT_PROFILE_ACCOUNT');
+    if (profile.accountId && !accountIds.has(profile.accountId))
+      throw new ArchiveValidationError('IMPORT_PROFILE_ACCOUNT');
     parseJson(importProfileSettingsSchema, profile.settings, 'IMPORT_PROFILE_SETTINGS');
   }
   for (const account of stage.accounts.accounts) {
@@ -473,12 +483,17 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
   const paymentIds = new Set<string>();
   const paymentBatches = new Set<string>();
   for (const operation of stage.operations) {
-    if (operation.purgeAt && !/^\d{4}-\d{2}-\d{2}T/.test(operation.purgeAt)) throw new ArchiveValidationError('OPERATION_PURGE');
-    if (operation.accountId && !accountIds.has(operation.accountId)) throw new ArchiveValidationError('OPERATION_ACCOUNT');
-    if (operation.categoryId && !categoryIds.has(operation.categoryId)) throw new ArchiveValidationError('OPERATION_CATEGORY');
+    if (operation.purgeAt && !/^\d{4}-\d{2}-\d{2}T/.test(operation.purgeAt))
+      throw new ArchiveValidationError('OPERATION_PURGE');
+    if (operation.accountId && !accountIds.has(operation.accountId))
+      throw new ArchiveValidationError('OPERATION_ACCOUNT');
+    if (operation.categoryId && !categoryIds.has(operation.categoryId))
+      throw new ArchiveValidationError('OPERATION_CATEGORY');
     if (operation.goalId && !goalIds.has(operation.goalId)) throw new ArchiveValidationError('OPERATION_GOAL');
-    if (operation.seriesId && !seriesIds.has(operation.seriesId)) throw new ArchiveValidationError('OPERATION_SERIES');
-    if (operation.sourceId && !operationIds.has(operation.sourceId)) throw new ArchiveValidationError('OPERATION_SOURCE');
+    if (operation.seriesId && !seriesIds.has(operation.seriesId))
+      throw new ArchiveValidationError('OPERATION_SERIES');
+    if (operation.sourceId && !operationIds.has(operation.sourceId))
+      throw new ArchiveValidationError('OPERATION_SOURCE');
     if (operation.seriesId && operation.slot) {
       const key = `${operation.seriesId}:${operation.slot}:${operation.kind}`;
       if (seriesSlot.has(key)) throw new ArchiveValidationError('OPERATION_SERIES_SLOT');
@@ -803,9 +818,7 @@ function collisionsFor(
       });
   }
   const envelopeKey = (item: { categoryId: string; month: string }) => `${item.categoryId}:${item.month}`;
-  const existingEnvelope = new Map(
-    existing.budget.envelopes.map((item) => [envelopeKey(item), item]),
-  );
+  const existingEnvelope = new Map(existing.budget.envelopes.map((item) => [envelopeKey(item), item]));
   for (const envelope of archive.budget.envelopes) {
     const match = existingEnvelope.get(envelopeKey(envelope));
     if (match && match.id !== envelope.id)
@@ -817,9 +830,7 @@ function collisionsFor(
       });
   }
   const pledgeKey = (item: { month: string; userId: string | null }) => `${item.month}:${item.userId ?? ''}`;
-  const existingPledge = new Map(
-    existing.budget.familyPledges.map((item) => [pledgeKey(item), item]),
-  );
+  const existingPledge = new Map(existing.budget.familyPledges.map((item) => [pledgeKey(item), item]));
   for (const pledge of archive.budget.familyPledges) {
     const match = existingPledge.get(pledgeKey(pledge));
     if (match && match.id !== pledge.id)
@@ -844,9 +855,7 @@ function collisionsFor(
   const operationSlotKey = (item: { seriesId: string | null; slot: string | null; kind: string }) =>
     item.seriesId && item.slot ? `${item.seriesId}:${item.slot}:${item.kind}` : '';
   const existingSlots = new Map(
-    existing.operations
-      .map((item) => [operationSlotKey(item), item] as const)
-      .filter(([key]) => key),
+    existing.operations.map((item) => [operationSlotKey(item), item] as const).filter(([key]) => key),
   );
   for (const operation of archive.operations) {
     const key = operationSlotKey(operation);
@@ -894,11 +903,7 @@ export async function computePreview(
       } else {
         const hasOthers = existingPortfolio.members.length > 0;
         ownership = hasOthers ? 'SHARED' : 'OWNER';
-        existingStage = await collectPortfolioStage(
-          db,
-          id,
-          userId,
-        );
+        existingStage = await collectPortfolioStage(db, id, userId);
         expectedHash = canonicalHash(existingStage);
         if (hasOthers) warnings.push('SHARED_PORTFOLIO');
       }
@@ -988,7 +993,13 @@ export async function computePreview(
     for (const entity of countEntities) {
       const entityCounts = byEntity[entity];
       if (!entityCounts) continue;
-      archiveKeyCounts[entity] = (archiveKeyCounts[entity] ?? 0) + entityCounts.created + entityCounts.unchanged + entityCounts.replaced + entityCounts.skipped + entityCounts.excluded;
+      archiveKeyCounts[entity] =
+        (archiveKeyCounts[entity] ?? 0) +
+        entityCounts.created +
+        entityCounts.unchanged +
+        entityCounts.replaced +
+        entityCounts.skipped +
+        entityCounts.excluded;
     }
   }
   const currentProfile = await currentProfileFile(db as PrismaClient, userId);

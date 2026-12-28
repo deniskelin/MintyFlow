@@ -13,9 +13,7 @@ const limits = {
 };
 
 test('canonical JSON hashes ignore key order but detect value changes', () => {
-  expect(canonicalJson({ b: 1, a: { d: [1, 2], c: null } })).toBe(
-    '{"a":{"c":null,"d":[1,2]},"b":1}',
-  );
+  expect(canonicalJson({ b: 1, a: { d: [1, 2], c: null } })).toBe('{"a":{"c":null,"d":[1,2]},"b":1}');
   expect(canonicalHash({ a: 1, b: 2 })).toBe(canonicalHash({ b: 2, a: 1 }));
   expect(canonicalHash({ a: 1 })).not.toBe(canonicalHash({ a: 2 }));
   expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');

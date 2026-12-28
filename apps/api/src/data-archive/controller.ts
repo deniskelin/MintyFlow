@@ -15,10 +15,7 @@ import {
 } from '@nestjs/common';
 import { createReadStream } from 'node:fs';
 import type { Request, Response } from 'express';
-import type {
-  DataArchiveConfirmInput,
-  DataArchiveExportInput,
-} from '@mintyflow/contracts';
+import type { DataArchiveConfirmInput, DataArchiveExportInput } from '@mintyflow/contracts';
 import { Access, AuthGuard } from '../access.js';
 import { DataArchiveService } from './service.js';
 
@@ -31,10 +28,7 @@ export class DataArchiveController {
   ) {}
 
   @Post('exports')
-  async createExport(
-    @Headers('cookie') cookie: string,
-    @Body() input: DataArchiveExportInput,
-  ) {
+  async createExport(@Headers('cookie') cookie: string, @Body() input: DataArchiveExportInput) {
     const { userId } = await this.access.require(cookie);
     return this.service.createExport(userId, input);
   }
@@ -55,10 +49,7 @@ export class DataArchiveController {
     const file = await this.service.getExportDownload(userId, jobId);
     response.setHeader('Content-Type', 'application/zip');
     response.setHeader('Content-Length', String(file.size));
-    response.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${file.fileName.replace(/["\\\r\n]/g, '_')}"`,
-    );
+    response.setHeader('Content-Disposition', `attachment; filename="${file.fileName.replace(/["\\\r\n]/g, '_')}"`);
     response.setHeader('Cache-Control', 'no-store');
     createReadStream(file.path).pipe(response);
   }

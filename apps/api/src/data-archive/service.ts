@@ -25,7 +25,12 @@ import { Access, newToken, tokenHash } from '../access.js';
 import { audit } from '../audit.js';
 import { Database } from '../database.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { beginSyncCommand, cachedSyncCommand, completeSyncCommand, type SyncCommandContext } from '../sync-command.js';
+import {
+  beginSyncCommand,
+  cachedSyncCommand,
+  completeSyncCommand,
+  type SyncCommandContext,
+} from '../sync-command.js';
 import { writePortfolio } from '../portfolio-write.js';
 import {
   applyPortfolioTx,
@@ -86,9 +91,7 @@ function jobView(job: JobWithItems): DataArchiveJob {
         : null,
     errorCode: job.errorCode,
     result: job.result ?? null,
-    preview: job.preview
-      ? dataArchiveImportPreviewSchema.safeParse(job.preview).data ?? null
-      : null,
+    preview: job.preview ? (dataArchiveImportPreviewSchema.safeParse(job.preview).data ?? null) : null,
     items: job.items.map((item) => ({
       targetKey: item.targetKey,
       kind: item.kind,
@@ -108,9 +111,11 @@ function safeErrorCode(error: unknown): string {
     if ((error as { code?: unknown }).code === 'P2002') return 'UNIQUE_COLLISION';
     if (error.name === 'PrismaClientKnownRequestError') return 'DATABASE';
     if (error.message === 'UNIQUE_COLLISION' || error.message.includes('P2002')) return 'UNIQUE_COLLISION';
-    if (/^(?:ZIP_|MANIFEST_|CHECKSUMS_|ARCHIVE_|UNSUPPORTED_|PROFILE_|AUDIT_|OPERATIONS_|PORTFOLIO_|ACCOUNTS_|CATEGORIES_|BUDGET_|PLANNING_|SERIES_|ENVELOPE_|TEMPLATE_|GOAL_|IMPORT_|FX_|CREDIT_|STATEMENTS|LOAN_|SCENARIO_|SNAPSHOT_|FAMILY_|OPERATION_|SPLIT_|PAYMENT_|TYPE_|ACCOUNT_|CATEGORY_|REFUND_|SERIES_)/.test(
-      error.message,
-    ))
+    if (
+      /^(?:ZIP_|MANIFEST_|CHECKSUMS_|ARCHIVE_|UNSUPPORTED_|PROFILE_|AUDIT_|OPERATIONS_|PORTFOLIO_|ACCOUNTS_|CATEGORIES_|BUDGET_|PLANNING_|SERIES_|ENVELOPE_|TEMPLATE_|GOAL_|IMPORT_|FX_|CREDIT_|STATEMENTS|LOAN_|SCENARIO_|SNAPSHOT_|FAMILY_|OPERATION_|SPLIT_|PAYMENT_|TYPE_|ACCOUNT_|CATEGORY_|REFUND_|SERIES_)/.test(
+        error.message,
+      )
+    )
       return error.message;
   }
   return 'INTERNAL_ERROR';
@@ -221,7 +226,15 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         data: { status: 'EXPIRED', errorCode: 'EXPIRED', expiresAt: new Date(now.getTime() + config.retentionMs) },
       });
     }
-    const terminal: ApplyingStatus[] = ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED', 'CANCELLED', 'EXPIRED', 'INTERRUPTED'];
+    const terminal: ApplyingStatus[] = [
+      'SUCCEEDED',
+      'PARTIAL',
+      'CONFLICT',
+      'FAILED',
+      'CANCELLED',
+      'EXPIRED',
+      'INTERRUPTED',
+    ];
     const stale = await this.db.dataArchiveJob.findMany({
       where: {
         OR: [
@@ -253,9 +266,9 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     await ensureArchiveDir();
     const id = randomUUID();
     const now = new Date();
-    const fileName = `mintyflow-data-${
-      now.toISOString().slice(0, 10)
-    }-${now.toISOString().slice(11, 16).replace(':', '-')}.zip`;
+    const fileName = `mintyflow-data-${now
+      .toISOString()
+      .slice(0, 10)}-${now.toISOString().slice(11, 16).replace(':', '-')}.zip`;
     const job = await this.db.dataArchiveJob.create({
       data: {
         id,
@@ -534,11 +547,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       include: { items: true },
     });
     if (!job) throw new NotFoundException();
-    if (
-      job.status === 'AWAITING_CONFIRM' &&
-      job.previewExpiresAt &&
-      job.previewExpiresAt.getTime() <= Date.now()
-    ) {
+    if (job.status === 'AWAITING_CONFIRM' && job.previewExpiresAt && job.previewExpiresAt.getTime() <= Date.now()) {
       await removeArchivePath(job.archivePath);
       await removeArchivePath(job.stagingPath);
       const updated = await this.db.dataArchiveJob.update({
@@ -564,11 +573,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async preflight(
-    userId: string,
-    job: JobWithItems,
-    decisions: DataArchiveDecisions,
-  ): Promise<void> {
+  private async preflight(userId: string, job: JobWithItems, decisions: DataArchiveDecisions): Promise<void> {
     for (const item of job.items) {
       if (item.state !== 'PENDING') continue;
       if (item.kind === 'PORTFOLIO') {
@@ -579,7 +584,10 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
           if (exists) throw new ConflictException({ code: 'HASH_MISMATCH', portfolioId });
         } else {
           const current = await this.db.$transaction(async (tx) => {
-            const portfolio = await tx.portfolio.findUnique({ where: { id: portfolioId }, select: { ownerId: true } });
+            const portfolio = await tx.portfolio.findUnique({
+              where: { id: portfolioId },
+              select: { ownerId: true },
+            });
             if (!portfolio || portfolio.ownerId !== userId) return null;
             return collectPortfolioStage(tx, portfolioId, userId);
           });
@@ -631,7 +639,10 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     const decisions = this.normalizeDecisions(input.decisions);
     const preview = dataArchiveImportPreviewSchema.parse(job.preview);
     for (const portfolio of preview.portfolios) {
-      if ((portfolio.state === 'BLOCKED' || portfolio.state === 'UNAVAILABLE') && decisions.portfolios[portfolio.portfolioId] !== 'EXCLUDE')
+      if (
+        (portfolio.state === 'BLOCKED' || portfolio.state === 'UNAVAILABLE') &&
+        decisions.portfolios[portfolio.portfolioId] !== 'EXCLUDE'
+      )
         throw new UnprocessableEntityException({
           code: portfolio.reason ?? 'BLOCKED_PORTFOLIO',
           portfolioId: portfolio.portfolioId,
@@ -724,9 +735,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         cancelRequested: false,
         leaseOwner: null,
         leaseUntil: null,
-        ...(resumeKey
-          ? { params: { ...params, resumeKey } }
-          : {}),
+        ...(resumeKey ? { params: { ...params, resumeKey } } : {}),
       },
     });
     if (!changed.count) throw new ConflictException({ code: 'JOB_CHANGED' });
@@ -840,16 +849,11 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         }
         const attemptNo = next.attemptNo + 1;
         const idempotencyKey =
-          next.kind === 'PROFILE'
-            ? `${jobId}:profile:${attemptNo}`
-            : `${jobId}:${next.portfolioId}:${attemptNo}`;
+          next.kind === 'PROFILE' ? `${jobId}:profile:${attemptNo}` : `${jobId}:${next.portfolioId}:${attemptNo}`;
         const targetDecisions = {
           archiveSha256: job.archiveSha256,
           targetKey: next.targetKey,
-          policy:
-            next.kind === 'PORTFOLIO'
-              ? archivePolicyFor(decisions, next.portfolioId!)
-              : decisions.profile,
+          policy: next.kind === 'PORTFOLIO' ? archivePolicyFor(decisions, next.portfolioId!) : decisions.profile,
           records: decisions.records.filter((record) => record.portfolioId === next.portfolioId),
           expectedHash: next.expectedHash,
           adapter: 1,
@@ -945,10 +949,14 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
                   await completeSyncCommand(tx, command, result);
                   return result;
                 }
-                const portfolioItems = (await tx.dataArchiveItem.findMany({
-                  where: { jobId, kind: 'PORTFOLIO', state: { in: ['APPLIED', 'SKIPPED'] } },
-                  select: { portfolioId: true },
-                })).map((item) => item.portfolioId).filter((id): id is string => id !== null);
+                const portfolioItems = (
+                  await tx.dataArchiveItem.findMany({
+                    where: { jobId, kind: 'PORTFOLIO', state: { in: ['APPLIED', 'SKIPPED'] } },
+                    select: { portfolioId: true },
+                  })
+                )
+                  .map((item) => item.portfolioId)
+                  .filter((id): id is string => id !== null);
                 const existingPortfolios = await tx.portfolio.findMany({
                   where: accessible(job.userId),
                   select: { id: true },
@@ -1041,11 +1049,4 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
 }
 
 type ApplyingStatus =
-  | 'APPLYING'
-  | 'SUCCEEDED'
-  | 'PARTIAL'
-  | 'CONFLICT'
-  | 'FAILED'
-  | 'CANCELLED'
-  | 'EXPIRED'
-  | 'INTERRUPTED';
+  'APPLYING' | 'SUCCEEDED' | 'PARTIAL' | 'CONFLICT' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'INTERRUPTED';

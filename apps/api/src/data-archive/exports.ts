@@ -81,7 +81,11 @@ type OperationMeta = {
 
 type ProfileSink = Pick<PrismaClient, 'telegramSettings' | 'telegramPortfolioSettings'>;
 
-async function profileFile(sink: ProfileSink, user: Prisma.UserGetPayload<object>, accessibleIds: string[]): Promise<DataArchiveProfileFile> {
+async function profileFile(
+  sink: ProfileSink,
+  user: Prisma.UserGetPayload<object>,
+  accessibleIds: string[],
+): Promise<DataArchiveProfileFile> {
   const tx = sink;
   const telegram = await tx.telegramSettings.findUnique({ where: { userId: user.id } });
   const telegramPortfolios = await tx.telegramPortfolioSettings.findMany({
@@ -157,7 +161,10 @@ export async function collectPortfolioStatic(
 
   const categories = await tx.category.findMany({ where: { portfolioId }, orderBy: { id: 'asc' } });
   const importProfiles = await tx.importProfile.findMany({ where: { portfolioId }, orderBy: { id: 'asc' } });
-  const importRules = await tx.importRule.findMany({ where: { portfolioId }, orderBy: [{ position: 'asc' }, { id: 'asc' }] });
+  const importRules = await tx.importRule.findMany({
+    where: { portfolioId },
+    orderBy: [{ position: 'asc' }, { id: 'asc' }],
+  });
   const types = await tx.accountType.findMany({
     where: { portfolioId },
     include: { rules: { orderBy: { since: 'asc' } } },
@@ -483,10 +490,7 @@ function mapOperation(
   };
 }
 
-export async function collectPortfolioOperations(
-  tx: Tx,
-  portfolioId: string,
-): Promise<DataArchiveOperation[]> {
+export async function collectPortfolioOperations(tx: Tx, portfolioId: string): Promise<DataArchiveOperation[]> {
   const rows = await tx.operation.findMany({
     where: { portfolioId },
     include: {
@@ -495,9 +499,7 @@ export async function collectPortfolioOperations(
       changes: { orderBy: { id: 'asc' } },
     },
   });
-  return rows
-    .sort((a, b) => operationOrder(a, b))
-    .map(mapOperation);
+  return rows.sort((a, b) => operationOrder(a, b)).map(mapOperation);
 }
 
 export async function collectPortfolioStage(
@@ -656,9 +658,7 @@ export async function writeExportArchive(
         const period = options.period;
         const baseSelected = allMeta.filter(
           (item) =>
-            period.from === null ||
-            period.to === null ||
-            (item.due >= period.from && item.due <= period.to),
+            period.from === null || period.to === null || (item.due >= period.from && item.due <= period.to),
         );
         const selected = new Set(baseSelected.map((item) => item.id));
 
@@ -683,7 +683,7 @@ export async function writeExportArchive(
           relatedByReason[reason] = (relatedByReason[reason] ?? 0) + 1;
         };
 
-        for (let changed = true; changed; ) {
+        for (let changed = true; changed;) {
           changed = false;
           const selectedMeta = [...selected].map((id) => metaById.get(id)!).filter(Boolean);
           const selectedGroups = new Set<string>();
@@ -873,7 +873,10 @@ export async function writeExportArchive(
           bump('accountTypes', staticData.accounts.types.length);
           bump('categories', staticData.categories.categories.length);
           bump('operations', ops.length);
-          bump('payments', ops.reduce((total, item) => total + item.payments.length, 0));
+          bump(
+            'payments',
+            ops.reduce((total, item) => total + item.payments.length, 0),
+          );
           bump('series', staticData.series.series.length);
           bump('templates', staticData.planning.templates.length);
           bump('scenarios', validScenarios.length);
@@ -883,7 +886,10 @@ export async function writeExportArchive(
           bump('familyPledges', staticData.budget.familyPledges.length);
           bump('loans', staticData.accounts.loanPlans.length);
         }
-        await addPayload('audit.jsonl', audit.map((item) => JSON.stringify(item)).join('\n') + (audit.length ? '\n' : ''));
+        await addPayload(
+          'audit.jsonl',
+          audit.map((item) => JSON.stringify(item)).join('\n') + (audit.length ? '\n' : ''),
+        );
         bump('auditEvents', audit.length);
         bump('relatedOperations', relatedTotal);
 
@@ -971,5 +977,9 @@ export async function currentProfileFile(db: PrismaClient, userId: string): Prom
     where: { OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
     select: { id: true },
   });
-  return profileFile(db, user, accessible.map((item) => item.id));
+  return profileFile(
+    db,
+    user,
+    accessible.map((item) => item.id),
+  );
 }

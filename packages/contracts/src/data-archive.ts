@@ -149,9 +149,7 @@ export const dataArchiveJobSchema = z.object({
   fileName: z.string().nullable(),
   fileSize: z.string().nullable(),
   archiveSha256: z.string().nullable(),
-  operationPeriod: z
-    .object({ from: dateSchema.nullable(), to: dateSchema.nullable() })
-    .nullable(),
+  operationPeriod: z.object({ from: dateSchema.nullable(), to: dateSchema.nullable() }).nullable(),
   errorCode: z.string().nullable(),
   result: z.unknown().nullable(),
   preview: dataArchiveImportPreviewSchema.nullable(),
@@ -565,7 +563,7 @@ export const dataArchiveManifestSchema = z.object({
 });
 export type DataArchiveManifest = z.infer<typeof dataArchiveManifestSchema>;
 
-export const dataArchiveChecksumSchema = z.string().regex(/^[a-f0-9]{64}  .+$/);
+export const dataArchiveChecksumSchema = z.string().regex(/^[a-f0-9]{64} {2}.+$/);
 
 export const dataArchiveStagePortfolioSchema = dataArchivePortfolioFileSchema.extend({
   accounts: dataArchiveAccountsFileSchema,

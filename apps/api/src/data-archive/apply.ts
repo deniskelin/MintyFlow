@@ -121,11 +121,7 @@ function sumDecisions(plan: Map<string, Map<string, Decision>>): ApplyPortfolioS
   return summary;
 }
 
-function decisionOf(
-  plan: Map<string, Map<string, Decision>>,
-  entity: string,
-  id: string,
-): Decision {
+function decisionOf(plan: Map<string, Map<string, Decision>>, entity: string, id: string): Decision {
   const map = plan.get(entity);
   if (!map) throw new ImportApplyError('INTERNAL_DECISION', { entity, id });
   const decision = map.get(id);
@@ -133,10 +129,7 @@ function decisionOf(
   return decision;
 }
 
-export async function applyPortfolioTx(
-  tx: Tx,
-  context: ApplyPortfolioContext,
-): Promise<ApplyPortfolioSummary> {
+export async function applyPortfolioTx(tx: Tx, context: ApplyPortfolioContext): Promise<ApplyPortfolioSummary> {
   const { archive, decisions, userId } = context;
   const portfolioId = archive.portfolio.id;
   const now = new Date();
@@ -499,9 +492,7 @@ export async function applyPortfolioTx(
     const importedSlots = archive.operations
       .filter((operation) => operation.seriesId === series.id && operation.slot)
       .map((operation) => operation.slot!);
-    const existingSlots = (
-      currentStage?.operations ?? []
-    )
+    const existingSlots = (currentStage?.operations ?? [])
       .filter((operation) => operation.seriesId === series.id && operation.slot)
       .map((operation) => operation.slot!);
     const issued = new Set<string>([...series.issued, ...importedSlots, ...existingSlots]);
@@ -534,12 +525,14 @@ export async function applyPortfolioTx(
   const replacedOperations = archive.operations.filter(
     (operation) => operationDecision.get(operation.id) === 'replace',
   );
-  await tx.operation.createMany({
-    data: newOperations.map((operation) => operationCreateData(portfolioId, operation, now)),
-    skipDuplicates: false,
-  }).catch((error) => {
-    throw mapPrismaError(error);
-  });
+  await tx.operation
+    .createMany({
+      data: newOperations.map((operation) => operationCreateData(portfolioId, operation, now)),
+      skipDuplicates: false,
+    })
+    .catch((error) => {
+      throw mapPrismaError(error);
+    });
   for (const operation of replacedOperations) {
     await tx.categorySplit.deleteMany({ where: { operationId: operation.id } });
     await tx.payment.deleteMany({ where: { operationId: operation.id } });
@@ -564,20 +557,22 @@ export async function applyPortfolioTx(
       });
     }
     if (operation.payments.length) {
-      await tx.payment.createMany({
-        data: operation.payments.map((payment) => ({
-          id: payment.id,
-          operationId: operation.id,
-          batch: payment.batch,
-          accountId: payment.accountId,
-          authorId: payment.authorId,
-          date: payment.date,
-          amount: BigInt(payment.amount),
-          createdAt: date(payment.createdAt),
-        })),
-      }).catch((error) => {
-        throw mapPrismaError(error);
-      });
+      await tx.payment
+        .createMany({
+          data: operation.payments.map((payment) => ({
+            id: payment.id,
+            operationId: operation.id,
+            batch: payment.batch,
+            accountId: payment.accountId,
+            authorId: payment.authorId,
+            date: payment.date,
+            amount: BigInt(payment.amount),
+            createdAt: date(payment.createdAt),
+          })),
+        })
+        .catch((error) => {
+          throw mapPrismaError(error);
+        });
     }
     if (operation.changes.length) {
       for (const change of operation.changes) {

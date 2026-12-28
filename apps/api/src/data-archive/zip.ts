@@ -243,7 +243,7 @@ export function readZip(buffer: Buffer, limits: ZipLimits): Map<string, Buffer> 
     }
     if (method !== 0 && method !== 8) throw new ZipFormatError('ZIP_METHOD');
     if (compressed === 0xffffffff || uncompressed === 0xffffffff) throw new ZipFormatError('ZIP64_UNSUPPORTED');
-    if (((madeBy >> 8) === 3 && (external >>> 16) & 0o170000) === 0o120000) throw new ZipFormatError('ZIP_SYMLINK');
+    if ((madeBy >> 8 === 3 && (external >>> 16) & 0o170000) === 0o120000) throw new ZipFormatError('ZIP_SYMLINK');
     safeEntryName(name);
     if (name.endsWith('/')) throw new ZipFormatError('ZIP_DIRECTORY');
     if (names.has(name)) throw new ZipFormatError('ZIP_DUPLICATE');

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.22.1](https://github.com/deniskelin/MintyFlow/compare/v2.22.0...v2.22.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **web:** стабилизировать главную и закрепить проверки после пути экранов ([#487](https://github.com/deniskelin/MintyFlow/issues/487)) ([be1791b](https://github.com/deniskelin/MintyFlow/commit/be1791b986cbd7b8224b56e1b417b426e84b3892))
+
 ## [2.22.0](https://github.com/deniskelin/MintyFlow/compare/v2.21.0...v2.22.0) (2026-12-28)
 
 

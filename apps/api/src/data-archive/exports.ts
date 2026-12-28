@@ -790,6 +790,7 @@ export async function writeExportArchive(
           if (count) entityCounts[key] = count;
         };
         const omittedEntityCounts: Record<string, number> = {};
+        const importAdvisories: string[] = [];
         let operationTotal = 0;
         let paymentTotal = 0;
         let relatedTotal = 0;
@@ -848,6 +849,22 @@ export async function writeExportArchive(
           const jsonl = ops.map((item) => JSON.stringify(item)).join('\n') + (ops.length ? '\n' : '');
           await addPayload(prefix + 'operations.jsonl', jsonl);
 
+          const portfolioRecordCount =
+            ops.length +
+            staticData.accounts.accounts.length +
+            staticData.accounts.types.length +
+            staticData.categories.categories.length +
+            staticData.categories.importRules.length +
+            staticData.categories.importProfiles.length +
+            staticData.budget.envelopes.length +
+            staticData.budget.goals.length +
+            staticData.budget.familyPledges.length +
+            staticData.planning.templates.length +
+            staticData.planning.scenarios.length +
+            staticData.planning.snapshots.length +
+            staticData.series.series.length;
+          if (portfolioRecordCount > config.maxRecordsPerPortfolio)
+            importAdvisories.push(`LIMIT_EXCEEDED:${portfolioId}`);
           operationTotal += ops.length;
           paymentTotal += ops.reduce((total, item) => total + item.payments.length, 0);
           relatedTotal += ops.filter((item) => reasons.has(item.id)).length;
@@ -883,7 +900,7 @@ export async function writeExportArchive(
           partialOperations: period.from !== null && period.to !== null,
           relatedOperationCounts: { ...relatedByReason },
           omittedEntityCounts,
-          importAdvisories: [],
+          importAdvisories: [...new Set(importAdvisories)].sort(),
           entityCounts: { ...entityCounts, operations: operationTotal, payments: paymentTotal },
           files,
         };

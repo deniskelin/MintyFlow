@@ -2,9 +2,15 @@ import { randomUUID } from 'node:crypto';
 import {
   dataArchiveImportPreviewResponseSchema,
   dataArchiveJobSchema,
+  envelopeSchema,
+  goalViewListSchema,
+  idResponse,
   invitationResponse,
+  planGoalSchema,
+  planSnapshotSchema,
   portfolioPresentSchema,
   sessionSchema,
+  snapshotListSchema,
   workspaceDataSchema,
   type DataArchiveJob,
 } from '@mintyflow/contracts';
@@ -546,6 +552,107 @@ export function dataArchiveTests(cookie: () => string) {
       const restored = data.portfolios.find((item) => item.id === portfolio.id)!;
       expect(restored.rows.filter((row) => row.seriesId).map((row) => row.planned)).toEqual(['2027-01-01']);
     }
+  });
+
+  test('budget envelopes, goals, templates and snapshots survive an export and restore', async () => {
+    const admin = cookie();
+    const portfolio = await json(await api(admin, '', { name: 'Планы архива' }), portfolioPresentSchema);
+    const path = '/' + portfolio.id;
+    const account = { name: 'Накопления', opening: '2026-12-01', typeId: portfolio.types[0]!.id, balance: '900000' };
+    expect((await api(admin, path + '/accounts', account)).ok).toBe(true);
+    const current = await archiveView(admin, portfolio.id);
+    const accountId = current.accounts[0]!.id;
+    const categoryId = current.categories[0]!.id;
+    const envelopeResponse = await api(admin, path + '/envelopes', {
+      categoryId,
+      month: '2026-12',
+      amount: '300000',
+      rollover: 'RETURN',
+      deadline: '2027-02',
+    });
+    expect(envelopeResponse.status, await envelopeResponse.clone().text()).toBe(201);
+    const envelope = await json(envelopeResponse, envelopeSchema);
+    const goal = await json(
+      await api(admin, path + '/goals', {
+        name: 'Отпуск',
+        targetAmount: '1000000',
+        targetDate: '2027-12-01',
+        accountIds: [accountId],
+        contributions: [{ amount: '10000', date: '2026-12-15', recurring: true }],
+      }),
+      planGoalSchema,
+    );
+    const plan = await json(
+      await api(admin, path + '/operations', {
+        kind: 'EXPENSE',
+        name: 'Продукты',
+        date: '2026-12-20',
+        amount: '12000',
+        accountId,
+        categoryId,
+      }),
+      idResponse,
+    );
+    const templateResponse = await api(admin, path + '/operations/' + plan.id + '/template', { name: 'Шаблон еды' });
+    expect(templateResponse.status, await templateResponse.clone().text()).toBe(201);
+    const snapshot = await json(
+      await api(admin, path + '/snapshots', { name: 'Начало', today: '2026-12-12' }),
+      planSnapshotSchema,
+    );
+
+    const exportResponse = await fetch(origin + '/api/account/data-archive/exports', {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: null, to: null }),
+    });
+    const exportJob = await json(exportResponse, dataArchiveJobSchema);
+    expect((await waitForJob('exports', admin, exportJob.id, ['READY', 'FAILED'])).status).toBe('READY');
+    const archive = Buffer.from(
+      await (
+        await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}/download`, {
+          headers: { cookie: admin },
+        })
+      ).arrayBuffer(),
+    );
+    const guest = await createSecondUser(admin);
+    const purgeName = portfolio.name;
+    expect((await api(admin, path + '/lifecycle', { action: 'TRASH', name: purgeName })).ok).toBe(true);
+    expect((await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok).toBe(true);
+    const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
+      method: 'POST',
+      headers: { cookie: guest.cookie, origin, 'content-type': 'application/zip' },
+      body: archive,
+    });
+    expect(previewResponse.status).toBe(201);
+    const preview = await json(previewResponse, dataArchiveImportPreviewResponseSchema);
+    const portfolioDecisions = Object.fromEntries(
+      preview.preview.portfolios.map((item) => [
+        item.portfolioId,
+        item.portfolioId === portfolio.id ? 'KEEP' : 'EXCLUDE',
+      ]),
+    );
+    const confirmResponse = await fetch(origin + '/api/account/data-archive/imports/confirm', {
+      method: 'POST',
+      headers: { cookie: guest.cookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jobId: preview.jobId,
+        token: preview.token,
+        decisions: { defaultPolicy: 'KEEP', portfolios: portfolioDecisions, profile: 'SKIP' },
+        password,
+      }),
+    });
+    expect(confirmResponse.status, await confirmResponse.clone().text()).toBe(201);
+    const confirmed = await json(confirmResponse, dataArchiveJobSchema);
+    const done = await waitForJob('imports', guest.cookie, confirmed.id, ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED']);
+    expect(done.status, JSON.stringify(done)).toBe('SUCCEEDED');
+    const data = await workspace(guest.cookie);
+    const restored = data.portfolios.find((item) => item.id === portfolio.id)!;
+    expect(restored.envelopes).toContainEqual(envelope);
+    expect(restored.templates.map((item) => item.name)).toContain('Шаблон еды');
+    const goals = await json(await api(guest.cookie, path + '/goals?today=2026-12-12'), goalViewListSchema);
+    expect(goals[0]).toMatchObject({ id: goal.id, name: 'Отпуск', targetAmount: '1000000' });
+    const snapshots = await json(await api(guest.cookie, path + '/snapshots'), snapshotListSchema);
+    expect(snapshots.map((item) => item.id)).toEqual([snapshot.id]);
   });
 
   test('invalid archives and tokens are rejected without writing', async () => {

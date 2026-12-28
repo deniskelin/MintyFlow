@@ -302,9 +302,21 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
     if (templateNames.has(template.name)) throw new ArchiveValidationError('TEMPLATE_NAME_DUPLICATE');
     templateNames.add(template.name);
     parseJson(templateDataSchema, template.data, 'TEMPLATE_DATA');
-    const data = template.data as { accountId?: string | null; categoryId?: string | null };
+    const data = template.data as {
+      accountId?: string | null;
+      categoryId?: string | null;
+      feeAccount?: string | null;
+      from?: string | null;
+      to?: string | null;
+      splits?: { categoryId?: string }[];
+    };
     if (data.accountId && !accountIds.has(data.accountId)) throw new ArchiveValidationError('TEMPLATE_ACCOUNT');
     if (data.categoryId && !categoryIds.has(data.categoryId)) throw new ArchiveValidationError('TEMPLATE_CATEGORY');
+    if (data.feeAccount && !accountIds.has(data.feeAccount)) throw new ArchiveValidationError('TEMPLATE_ACCOUNT');
+    if (data.from && !accountIds.has(data.from)) throw new ArchiveValidationError('TEMPLATE_ACCOUNT');
+    if (data.to && !accountIds.has(data.to)) throw new ArchiveValidationError('TEMPLATE_ACCOUNT');
+    if (data.splits?.some((split) => !split.categoryId || !categoryIds.has(split.categoryId)))
+      throw new ArchiveValidationError('TEMPLATE_CATEGORY');
   }
   for (const type of stage.accounts.types) {
     if (!type.rules.every((rule, index) => index === 0 || type.rules[index - 1]!.since < rule.since))
@@ -342,6 +354,7 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
   }
   for (const goal of stage.budget.goals) {
     parseJson(goalContributionsSchema, goal.contributions, 'GOAL_CONTRIBUTIONS');
+    if (new Set(goal.accountIds).size !== goal.accountIds.length) throw new ArchiveValidationError('GOAL_ACCOUNT');
     for (const accountId of goal.accountIds) {
       if (!accountIds.has(accountId)) throw new ArchiveValidationError('GOAL_ACCOUNT');
     }
@@ -361,8 +374,15 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
     if (account.productTerms != null) parseJson(productTermsSchema, account.productTerms, 'PRODUCT_TERMS');
     if (account.credit != null) {
       try {
-        CreditPolicyStore.decode(account.credit, null);
-      } catch {
+        const policy = CreditPolicyStore.decode(account.credit, null);
+        if (policy.source && !accountIds.has(policy.source)) throw new ArchiveValidationError('CREDIT_SOURCE');
+        for (const draw of policy.draws) {
+          if (!accountIds.has(draw.destination)) throw new ArchiveValidationError('CREDIT_DESTINATION');
+        }
+        if (policy.recurringDraw && !accountIds.has(policy.recurringDraw.destination))
+          throw new ArchiveValidationError('CREDIT_DESTINATION');
+      } catch (error) {
+        if (error instanceof ArchiveValidationError) throw error;
         throw new ArchiveValidationError('CREDIT_POLICY');
       }
     }
@@ -387,6 +407,8 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
           !operationIds.has(entry.peer)
         )
           throw new ArchiveValidationError('FX_PEER');
+        if (entry.peerAccountId && !accountIds.has(entry.peerAccountId))
+          throw new ArchiveValidationError('FX_PEER_ACCOUNT');
       }
     }
   }
@@ -421,6 +443,12 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
   for (const scenario of stage.planning.scenarios) {
     const changes = scenarioChangesSchema.safeParse(scenario.changes);
     if (!changes.success) throw new ArchiveValidationError('SCENARIO_CHANGES');
+    if (
+      changes.data.some(
+        (change) => change.type === 'ADD' && change.accountId !== null && !accountIds.has(change.accountId),
+      )
+    )
+      throw new ArchiveValidationError('SCENARIO_ACCOUNT');
   }
   for (const snapshot of stage.planning.snapshots) {
     try {

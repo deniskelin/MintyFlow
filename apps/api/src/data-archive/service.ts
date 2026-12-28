@@ -135,11 +135,13 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    const config = archiveConfig();
+    const interval = Math.min(60000, Math.max(500, Math.floor(config.previewTtlMs / 2)));
     this.timer = setInterval(() => {
       void this.cleanup().catch((error) =>
         this.logger.error('Не удалось очистить старые архивы данных.', safeErrorCode(error)),
       );
-    }, 60000);
+    }, interval);
     this.timer.unref();
     void this.recover().catch((error) =>
       this.logger.error('Не удалось восстановить задания архива данных.', safeErrorCode(error)),
@@ -278,6 +280,19 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       include: { items: true },
     });
     if (!job) throw new NotFoundException();
+    if (job.status === 'READY' && job.expiresAt && job.expiresAt.getTime() <= Date.now()) {
+      await removeArchivePath(job.archivePath);
+      const updated = await this.db.dataArchiveJob.update({
+        where: { id: job.id },
+        data: {
+          status: 'EXPIRED',
+          errorCode: 'EXPIRED',
+          expiresAt: new Date(Date.now() + archiveConfig().retentionMs),
+        },
+        include: { items: true },
+      });
+      return jobView(updated);
+    }
     return jobView(job);
   }
 
@@ -519,6 +534,24 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       include: { items: true },
     });
     if (!job) throw new NotFoundException();
+    if (
+      job.status === 'AWAITING_CONFIRM' &&
+      job.previewExpiresAt &&
+      job.previewExpiresAt.getTime() <= Date.now()
+    ) {
+      await removeArchivePath(job.archivePath);
+      await removeArchivePath(job.stagingPath);
+      const updated = await this.db.dataArchiveJob.update({
+        where: { id: job.id },
+        data: {
+          status: 'EXPIRED',
+          errorCode: 'EXPIRED',
+          expiresAt: new Date(Date.now() + archiveConfig().retentionMs),
+        },
+        include: { items: true },
+      });
+      return jobView(updated);
+    }
     return jobView(job);
   }
 

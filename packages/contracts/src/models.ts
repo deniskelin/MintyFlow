@@ -1,4 +1,4 @@
-import { envelopeListSchema } from './envelopes.js';
+import { envelopeListSchema, envelopeTemplateSchema } from './envelopes.js';
 import { z } from 'zod';
 import {
   accountBaseSchema,
@@ -404,28 +404,83 @@ export const appearanceSchema = z.object({
   color: z.string().nullish(),
 });
 
-export const accountSchema = z.object({
-  ...appearanceSchema.shape,
-  productTerms: productTermsSchema.nullish(),
-  id: idSchema,
-  typeId: idSchema,
-  name: z.string(),
-  currency: z.string(),
-  opening: dateSchema,
-  overdueIncome: z.boolean(),
-  overdueExpense: z.boolean(),
-  forbidNegative: z.boolean(),
-  archivedOn: dateSchema.nullable(),
-  credit: creditPolicySchema.nullable(),
-  creditRevision: z.number(),
-  statements: z.array(statementSchema),
-  createdAt: isoDateTimeSchema,
-  base: accountBaseSchema,
-  balance: moneySchema,
-  limit: moneySchema,
-  flags: flagsSchema,
-  rule: ruleOutputSchema.optional(),
+export const fxSchema = z.object({
+  version: z.literal(1),
+  plansCreated: z.number().int().optional(),
+  plans: z
+    .array(
+      z.object({
+        id: idSchema,
+        kind: z.enum(['INCOME', 'EXPENSE']),
+        name: z.string(),
+        date: dateSchema,
+        minor: moneySchema,
+        rub: moneySchema,
+        micros: moneySchema,
+        rateDate: dateSchema,
+        revision: z.number().int(),
+      }),
+    )
+    .optional(),
+  rates: z.array(z.object({ currency: z.string(), date: dateSchema, micros: z.string().regex(/^[1-9]\d{0,11}$/) })),
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      date: dateSchema,
+      kind: z.string(),
+      minor: moneySchema,
+      rub: moneySchema,
+      micros: z.string(),
+      rateDate: dateSchema,
+      name: z.string(),
+      revision: z.number().int().optional(),
+      peer: z.string().optional(),
+      peerRub: moneySchema.optional(),
+      peerAccountId: idSchema.optional(),
+      group: idSchema.optional(),
+    }),
+  ),
 });
+export type CurrencyBook = z.infer<typeof fxSchema>;
+
+export function validCurrencyBook(account: {
+  currency: string;
+  opening: string;
+  fx?: CurrencyBook | null | undefined;
+}) {
+  if (account.currency === 'RUB') return !account.fx;
+  return (
+    !!account.fx &&
+    account.fx.entries[0]?.kind === 'OPEN' &&
+    account.fx.rates.some((r) => r.currency === account.currency && r.date <= account.opening) &&
+    account.fx.rates.every((r) => r.currency === account.currency)
+  );
+}
+export const accountSchema = z
+  .object({
+    ...appearanceSchema.shape,
+    productTerms: productTermsSchema.nullish(),
+    id: idSchema,
+    typeId: idSchema,
+    name: z.string(),
+    currency: z.string(),
+    fx: fxSchema.nullish(),
+    opening: dateSchema,
+    overdueIncome: z.boolean(),
+    overdueExpense: z.boolean(),
+    forbidNegative: z.boolean(),
+    archivedOn: dateSchema.nullable(),
+    credit: creditPolicySchema.nullable(),
+    creditRevision: z.number(),
+    statements: z.array(statementSchema),
+    createdAt: isoDateTimeSchema,
+    base: accountBaseSchema,
+    balance: moneySchema,
+    limit: moneySchema,
+    flags: flagsSchema,
+    rule: ruleOutputSchema.optional(),
+  })
+  .refine(validCurrencyBook);
 export type Account = z.infer<typeof accountSchema>;
 
 export const portfolioTotalsSchema = z.object({
@@ -666,6 +721,7 @@ export const portfolioPresentSchema = z.object({
   payers: z.array(portfolioPayerSchema).optional(),
   invites: z.number().optional(),
   hasGoals: z.boolean().optional(),
+  envelopeTemplate: envelopeTemplateSchema.optional(),
   envelopes: envelopeListSchema,
   credits: z.array(creditReportSchema),
   loanRules: z
@@ -796,6 +852,35 @@ export const typeFlagsInputSchema = z.object({
 
 export const accountRuleChoiceSchema = z.boolean().nullable().optional();
 export const accountInputSchema = z.object({
+  micros: z
+    .string()
+    .regex(/^[1-9]\d{0,11}$/)
+    .optional(),
+  movement: z
+    .object({
+      kind: z.enum([
+        'RATE',
+        'INCOME',
+        'EXPENSE',
+        'TRANSFER_IN',
+        'TRANSFER_OUT',
+        'PLAN_INCOME',
+        'PLAN_EXPENSE',
+        'EXECUTE',
+      ]),
+      planId: idSchema.optional(),
+      revision: z.number().int().positive(),
+      minor: z
+        .string()
+        .regex(/^[1-9]\d{0,16}$/)
+        .optional(),
+      other: z.string().uuid().optional(),
+      received: z
+        .string()
+        .regex(/^[1-9]\d{0,16}$/)
+        .optional(),
+    })
+    .optional(),
   ...appearanceInputSchema.shape,
   renameOnly: z.boolean().optional(),
   edit: z
@@ -995,6 +1080,50 @@ export const importRowSchema = z.object({
   splits: z.never().optional(),
 });
 
+const columnIndex = z.number().int().min(0).max(255);
+export const importProfileSettingsSchema = z
+  .strictObject({
+    headers: z.array(z.string().max(256)).max(256),
+    width: z.number().int().min(2).max(256),
+    separator: z.enum(['auto', 'semi', 'comma', 'tab']),
+    format: z.enum(['auto', 'DMY', 'MDY', 'YMD']),
+    decimal: z.enum(['auto', ',', '.']),
+    actual: z.boolean(),
+    map: z.strictObject({
+      date: columnIndex,
+      amount: columnIndex,
+      kind: columnIndex.optional(),
+      name: columnIndex.optional(),
+      account: columnIndex.optional(),
+      category: columnIndex.optional(),
+      actual: columnIndex.optional(),
+      tags: columnIndex.optional(),
+      comment: columnIndex.optional(),
+    }),
+  })
+  .refine(
+    ({ headers, width, map }) =>
+      (!headers.length || headers.length === width) &&
+      map.date !== map.amount &&
+      Object.values(map).every((i) => i === undefined || i < width),
+  );
+export const importProfileNameSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]+$/u),
+});
+export const importProfileInputSchema = importProfileNameSchema.extend({
+  accountId: idSchema.nullable(),
+  settings: importProfileSettingsSchema,
+});
+export const importProfileSchema = importProfileInputSchema.extend({ id: idSchema });
+export const importProfileListSchema = z.array(importProfileSchema);
+export type ImportProfile = z.infer<typeof importProfileSchema>;
+export type ImportProfileInput = z.infer<typeof importProfileInputSchema>;
+
 export const importRuleKindSchema = z.enum(['INCOME', 'EXPENSE']);
 export type ImportRuleKind = z.infer<typeof importRuleKindSchema>;
 
@@ -1177,6 +1306,9 @@ export const exportInputSchema = z
 export type ExportInput = z.infer<typeof exportInputSchema>;
 
 export const exportRowSchema = z.object({
+  valuation: z
+    .object({ currency: z.string(), minor: moneySchema, micros: moneySchema, rateDate: dateSchema })
+    .optional(),
   date: dateSchema,
   amount: moneySchema,
   kind: operationKindSchema,

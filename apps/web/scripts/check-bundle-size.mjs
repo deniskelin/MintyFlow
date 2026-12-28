@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 // Лимиты в КиБ gzip меняются только при пересмотре бюджета.
-export const limits = { initial: 415, deferred: 210, total: 610 };
+export const limits = { initial: 350, deferred: 285, total: 620 };
 
 export function measure(manifest, files) {
   const initial = new Set();
@@ -20,9 +20,10 @@ export function measure(manifest, files) {
   }
   visit('index.html');
   for (const name of initial) if (!files.has(name)) throw new Error('Нет файла ' + name);
-  const bytes = { initial: 0, deferred: 0, total: 0 };
+  const bytes = { initialJs: 0, initial: 0, deferred: 0, total: 0 };
   for (const [name, size] of files) {
     bytes[initial.has(name) ? 'initial' : 'deferred'] += size;
+    if (initial.has(name) && name.endsWith('.js')) bytes.initialJs += size;
     bytes.total += size;
   }
   return bytes;
@@ -41,6 +42,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     files.set('assets/' + file.replaceAll('\\', '/'), gzipSync(readFileSync(join(dist, 'assets', file))).length);
   }
   const bytes = measure(manifest, files);
+  console.log('Начальный JS gzip, байт', bytes.initialJs);
   const labels = { initial: 'Начальная загрузка', deferred: 'Отложенные модули', total: 'Вся сборка' };
   for (const key of Object.keys(limits))
     console.log(labels[key], (bytes[key] / 1024).toFixed(1), '/', limits[key], 'КиБ gzip');

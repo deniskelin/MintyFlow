@@ -1,6 +1,7 @@
+import { lazySection } from './lazy-section';
 import { navRu } from './navigation.ru';
 import { ItemIcon } from './icon-picker';
-import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
@@ -13,7 +14,7 @@ import type { Data } from './workspace';
 import { DatePicker } from './date-picker';
 import type { PeriodRange } from './period';
 import type { ReportKey } from './routing/screen-route';
-const Analytics = lazy(async () => ({ default: (await import('./analytics')).Analytics }));
+const Analytics = lazySection(async () => (await import('./analytics')).Analytics);
 
 export function Overview({
   hint,
@@ -112,22 +113,24 @@ export function Overview({
         </section>
       )}
       {analytics ? (
-        <Suspense fallback={<p role="status">{ru.wait}</p>}>
-          <Analytics
-            data={data}
-            date={date}
-            key={scope.ids.join()}
-            go={go}
-            mode={reportMode}
-            onModeChange={onReportModeChange}
-            workingPeriod={workingPeriod}
-            applyWorkingPeriod={applyWorkingPeriod}
-            resetWorkingPeriod={resetWorkingPeriod}
-          />
-        </Suspense>
+        <Analytics
+          data={data}
+          date={date}
+          key={scope.ids.join()}
+          go={go}
+          mode={reportMode}
+          onModeChange={onReportModeChange}
+          workingPeriod={workingPeriod}
+          applyWorkingPeriod={applyWorkingPeriod}
+          resetWorkingPeriod={resetWorkingPeriod}
+        />
       ) : (
         <>
-          <Dashboard heading={heading} key={scope.ids.join()} {...{ home, go, select, data, date, reload }} />
+          <Dashboard
+            heading={heading}
+            key={scope.ids.join()}
+            {...{ home, go, select, data, date, reload, workingPeriod }}
+          />
           {scope.selected.length !== 1 && (
             <section className="sheet">
               <h2>{ru.flags.free}</h2>

@@ -1,4 +1,6 @@
 import {
+  apiPost,
+  getPortfolio,
   goToSection,
   button,
   expect,
@@ -37,6 +39,45 @@ async function enableOffline(page, user, pin) {
   await expect(page).toHaveURL('/');
   await openPortfolio(page);
 }
+
+test('Офлайн показывает валютный остаток по курсу портфеля без повторного пересчёта', async ({
+  page,
+  user,
+  portfolio,
+  context,
+}) => {
+  const path = '/api/portfolios/' + portfolio.id + '/accounts';
+  const typeId = (await getPortfolio(user.api, portfolio.id)).types.find((t) => t.base === 'DEBIT').id;
+  await apiPost(user.api, path, {
+    typeId,
+    name: 'Валютный',
+    opening: '2025-01-01',
+    currency: 'EUR',
+    balance: '200',
+    micros: '90000000',
+  });
+  const account = (await getPortfolio(user.api, portfolio.id)).accounts.find((a) => a.currency === 'EUR');
+  await apiPost(user.api, path + '/' + account.id, {
+    name: 'Курс',
+    since: '2025-01-02',
+    micros: '95000000',
+    movement: { kind: 'RATE', revision: 1 },
+  });
+  await enableOffline(page, user, '012345');
+  const row = page.locator('.account-row').filter({ hasText: 'Валютный' });
+  await expect(row).toContainText('190 ₽');
+  await context.setOffline(true);
+  await page.reload();
+  await fill(page, 'pin', '012345');
+  await button(page, 'Открыть офлайн-данные').click();
+  await openPortfolio(page);
+  await expect(row).toContainText('190 ₽');
+  await row.click();
+  const panel = page.locator('.account-inspector');
+  await expect(panel).toContainText('2 EUR · 190 ₽');
+  await expect(panel).toContainText('95 ₽ · 2025-01-02');
+  await expect(panel.getByRole('button', { name: 'Записать' })).toHaveCount(0);
+});
 
 test('Telegram Web App SDK cannot open an existing trusted browser snapshot', async ({
   page,
@@ -79,7 +120,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await expect(page.getByText('Данные хранятся на этом устройстве в зашифрованном виде')).toBeVisible();
   await fill(page, 'pin', '000000');
-  await button(page, 'Открыть офлайн-данные').click();
+  await page.locator('[name=pin]').press('Enter');
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
@@ -94,6 +135,13 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await goToSection(page, 'Аналитика');
   await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Раздел аналитики' })).toBeVisible();
+  await goToSection(page, 'Календарь');
+  await expect(page.locator('.cal-controls')).toBeVisible();
+  await goToSection(page, 'Операции');
+  await expect(page.locator('.ledger-filters')).toBeVisible();
+  await openPortfolio(page);
+  await button(page, 'Настройки счёта · Зарплатный').click();
+  await expect(page.locator('.account-page')).toBeVisible();
 });
 
 test('five wrong offline PIN attempts lock local access and exit wipes the encrypted cache', async ({
@@ -184,6 +232,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Офлайн расход');
+  await expect(page.getByRole('button', { name: /Применить подсказку/ })).toHaveCount(0);
   await fill(page, 'amount', '50000');
   await fillDate(page, 'date', '2026-12-12');
   await button(page, 'Сохранить').click();
@@ -204,6 +253,13 @@ test('offline operation chains sync through the outbox after connection returns'
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(page.getByRole('button', { name: 'Центр синхронизации' })).toContainText('2');
+
+  await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
+  await fill(page, 'name', 'офлайн рас');
+  await page.getByRole('button', { name: /Применить подсказку.*Зарплатный/ }).click();
+  await expect(page.locator('dialog[open] select[name=accountId]')).toHaveValue(portfolio.account('Зарплатный').id);
+  await page.keyboard.press('Escape');
 
   await context.setOffline(false);
   await expect

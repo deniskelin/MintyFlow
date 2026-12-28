@@ -1,4 +1,5 @@
 import { totals as calculateTotals, kopeks as amountInKopeks, toDateOnly } from '@mintyflow/core';
+import { currencyRu, rateInput } from './currency-ru';
 import { AccountList, AccountOrder } from './account-list';
 import { useHomeContext } from './home-context';
 import { Ellipsis, Layers, Plus, Settings2, ChevronRight, Search, ListFilter, X } from 'lucide-react';
@@ -138,6 +139,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
       item.types.find((t) => t.base === (editor.kind === 'account' && editor.loan ? 'LOAN' : 'DEBIT') && !t.name)!
         .id,
   );
+  const [currency, setCurrency] = useState('RUB');
   const selected = item.types.find((t) => t.id === typeId)!;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -167,7 +169,8 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
             ...{
               balance: kopecks(String(values.balance), true),
               limit: kopecks(String(values.limit ?? '0')),
-              currency: 'RUB',
+              currency: values.currency ?? 'RUB',
+              ...(values.rate ? { micros: rateInput(String(values.rate)) } : {}),
             },
           }
         : { base: selected.base };
@@ -226,7 +229,11 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
                 {item.types
                   .filter((t) => isAccount || !t.name)
                   .map((t) => (
-                    <option key={t.id} value={t.id}>
+                    <option
+                      key={t.id}
+                      value={t.id}
+                      disabled={currency !== 'RUB' && !['DEBIT', 'CASH', 'SAVINGS', 'BROKERAGE'].includes(t.base)}
+                    >
                       {label(t)}
                     </option>
                   ))}
@@ -247,6 +254,32 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
           )}
           {isAccount && (
             <>
+              {['DEBIT', 'CASH', 'SAVINGS', 'BROKERAGE'].includes(selected.base) && (
+                <>
+                  <label>
+                    {currencyRu.currency}
+                    <select name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                      {['RUB', 'USD', 'EUR', 'CNY'].map((code) => (
+                        <option key={code}>{code}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {currency !== 'RUB' && (
+                    <>
+                      <label>
+                        {currencyRu.rate}
+                        <input
+                          required={!item.accounts.some((a) => a.currency === currency)}
+                          name="rate"
+                          inputMode="decimal"
+                        />
+                        {item.accounts.some((a) => a.currency === currency) && <small>{currencyRu.shared}</small>}
+                      </label>
+                      <small>{currencyRu.limits}</small>
+                    </>
+                  )}
+                </>
+              )}
               <label>
                 {ru.balance}
                 <MoneyInput name="balance" required defaultValue="0" />

@@ -1,3 +1,7 @@
+import { spendingGuide } from '@mintyflow/core';
+import { insights, type ExpenseFilter } from './insights';
+import { insightsRu as insightText } from './insights-ru';
+import { singleMonth, type PeriodRange } from './period';
 import { useAppearance } from './theme';
 import { Appearance } from './appearance';
 import { LoanOverdue } from './loan-overdue';
@@ -204,11 +208,12 @@ export function useHome(id: string, offline = false) {
   useAppearance(settings.theme, shared.paletteId, settings.density);
   return { settings, patch, ready, preferences: shared, patchPreferences };
 }
-export type Jump = { date: string; entry?: Entry };
+export type Jump = { expenses?: ExpenseFilter; date: string; entry?: Entry };
 const sections = { accounts: ru.accounts, envelopes: navRu.budget, goals: navRu.goals, loans: navRu.loans };
 type Section = keyof typeof sections;
 const sectionKeys = Object.keys(sections) as Section[];
 export type HomeProps = {
+  workingPeriod: PeriodRange | null;
   reload: () => void;
   data: Data;
   date: string;
@@ -222,6 +227,7 @@ const amount = (v: bigint) => rubles(String(v));
 const toggle = (list: Key[], key: Key) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
 export function Dashboard({
   heading,
+  workingPeriod,
   reload,
   data,
   date,
@@ -401,7 +407,7 @@ export function Dashboard({
       scope.find((p) => p.id === r.portfolioId)!,
     );
   const pending = rows.filter((r) => !r.actual && !r.cancelled);
-  type AlertKind = 'gap' | 'short' | 'overdue' | 'pending' | 'credit';
+  type AlertKind = 'pace' | 'gap' | 'short' | 'overdue' | 'pending' | 'credit';
   const alerts: { id: string; text: string; action: () => void; rank: number; kind: AlertKind }[] = [];
   const offers: { id: string; text: string; action: () => void }[] = [];
   const notify = (id: string, text: string, action: () => void, rank: number, kind: AlertKind) => {
@@ -448,6 +454,22 @@ export function Dashboard({
         action: () => navigation.open('calendarNotice', p.id),
       });
   }
+  const report = insights(data, workingPeriod ?? singleMonth(date), date, go);
+  const { risk } = report;
+  const change = report.changes.find((c) => c.significant && c.current > 0n);
+  if (risk) notify('pace-' + risk.categoryId + '-' + month, risk.text, risk.action, 3, 'pace');
+  const income = pending
+    .filter((r) => r.kind === 'INCOME' && r.date > date && r.date <= end && BigInt(r.outstanding) > 0n)
+    .map((r) => r.date)
+    .sort()[0];
+  const guide = !error && room && spendingGuide(BigInt(room.own), date, end, income);
+  const guideText =
+    guide &&
+    [
+      amount(guide.daily) + ' ' + insightText.perDay,
+      amount(guide.weekly) + ' ' + (guide.days < 7 ? insightText.remaining : insightText.perWeek),
+      income ? insightText.income + ' ' + formatDay(income) : insightText.horizon + ' ' + formatDay(end),
+    ].join(' · ');
   alerts.sort((a, b) => a.rank - b.rank);
   const term = query.trim().toLowerCase();
   const calendarMatch = [navRu.calendar, ru.forecast].some((label) => label.toLowerCase().includes(term));
@@ -675,6 +697,19 @@ export function Dashboard({
             {kind !== 'is-calm' && figures}
           </section>
 
+          {showRoom && !loading && guideText && (
+            <button type="button" className="plain expense-guide" onClick={() => open('room')}>
+              {guideText}
+            </button>
+          )}
+          {change && (
+            <section className="sheet expense-insights" aria-label={insightText.title}>
+              <h2>{insightText.title}</h2>
+              <button className="plain" onClick={change.action}>
+                {change.text}
+              </button>
+            </section>
+          )}
           {showAttention && alerts.length > 0 && (
             <section className="sheet home-attention tile-attention" aria-label={dashboardRu.attention}>
               <header className="home-section-head">
@@ -1050,6 +1085,10 @@ export function Dashboard({
                   {ru.intradayLow} · {formatDay(room.lowDate)} · {rubles(room.low)}
                   <br />
                   {ru.minimum} · {rubles(room.minimum)}
+                  <br />
+                  {!loading && guideText}
+                  <br />
+                  {!loading && guideText && insightText.guide}
                 </p>
               ) : modal === 'gap' || modal === 'end' ? null : (
                 accounts

@@ -1330,8 +1330,15 @@ aside button[aria-pressed='true'] {
   transform: translateY(-150%);
 }
 @media (prefers-contrast: more) {
+  :root[data-theme],
+  :root[data-palette]:not([data-palette='standard']) {
+    --border: var(--text);
+    --border-strong: var(--text);
+    --text-muted: var(--text);
+    --on-balance-muted: var(--on-balance);
+  }
   :root :focus-visible {
-    outline: 3px solid currentColor;
+    outline: 3px solid var(--text);
     outline-offset: 2px;
   }
   :root :is(button, input, select, textarea, .sheet) {
@@ -1339,6 +1346,17 @@ aside button[aria-pressed='true'] {
   }
 }
 @media (forced-colors: active) {
+  :root[data-theme],
+  :root[data-palette]:not([data-palette='standard']) {
+    --text: CanvasText;
+    --text-muted: CanvasText;
+    --border: CanvasText;
+    --border-strong: CanvasText;
+    --focus: Highlight;
+  }
+  :root :is(.sheet, dialog, .cal-panel) {
+    border: 1px solid CanvasText;
+  }
   :root :is(button, input, select, textarea) {
     border: 1px solid ButtonText;
   }
@@ -1346,7 +1364,7 @@ aside button[aria-pressed='true'] {
     outline: 2px solid Highlight;
   }
   :root :focus-visible {
-    outline: 3px dashed Highlight;
+    outline: 3px dashed CanvasText;
     outline-offset: 2px;
   }
 }

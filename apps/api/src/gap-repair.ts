@@ -34,7 +34,7 @@ import { AuthGuard } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { CreditReport } from './credit/index.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { Portfolio, PortfolioPreview, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import { SeriesPlan } from './series/index.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -175,7 +175,7 @@ async function loadInput(
       minimum: true,
       types: typeQuery,
       operations: operationQuery,
-      envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+      envelopes: { select: envelopeSelect },
     },
   });
   if (!item) throw new NotFoundException();

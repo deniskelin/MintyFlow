@@ -12,6 +12,9 @@ import type { AnalyticsReport, ProjectionDay, SpendingResult } from '@mintyflow/
 import { ru } from './ru';
 
 export interface ReportEnvelope {
+  readonly deadline?: string | null | undefined;
+  readonly rollover?: 'RETURN' | 'CARRY' | 'CAP' | undefined;
+  readonly cap?: string | null | undefined;
   readonly id: string;
   readonly categoryId: string;
   readonly month: string;
@@ -56,6 +59,9 @@ function monthRange(month: string) {
 export function reportEnvelopes(envelopes: readonly ReportEnvelope[]): ReadEnvelope[] {
   return envelopes.map((envelope) => ({
     id: envelope.id,
+    deadline: envelope.deadline,
+    rollover: envelope.rollover,
+    cap: envelope.cap,
     categoryId: envelope.categoryId,
     ...monthRange(envelope.month),
     amount: envelope.amount,

@@ -4,12 +4,7 @@ import { kopecks, rubles } from './finance';
 import { DatePicker } from './date-picker';
 import { MoneyInput } from './money-input';
 
-export const productLabels: Partial<Record<Account['base'], string>> = {
-  DEBIT: 'Обслуживание карты',
-  SAVINGS: 'Ставка и начисление процентов',
-  DEPOSIT: 'Срок и проценты по вкладу',
-  BROKERAGE: 'Оценка активов',
-};
+export { productLabels } from './account-labels';
 const displayDate = (s: string) => s.split('-').reverse().join('.');
 const pct = (bp: number) => String(bp / 100).replace('.', ',') + '% годовых';
 export function productSummary(account: Account) {

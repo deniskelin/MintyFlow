@@ -1,3 +1,5 @@
+import { currencyRu } from './currency-ru';
+import { lazySection } from './lazy-section';
 import { navRu } from './navigation.ru';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
@@ -5,7 +7,7 @@ import { actions, Icon, type NavigationPage, type QuickAction } from './navigati
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { useNavigation, useDestination, type SidebarPages } from './navigation-context';
 import { FormSection } from './form-section';
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import { operationsRu } from './operations-ru';
@@ -23,7 +25,7 @@ import { today } from './account-shared';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
-import { Exchange } from './exchange';
+
 import './snapshots.css';
 import './month-close.css';
 import './scenarios.css';
@@ -47,11 +49,14 @@ import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 import { DatePicker, PeriodPicker } from './date-picker';
+import type { Jump } from './dashboard';
+import { insightsRu } from './insights-ru';
 import { singleMonth, type PeriodRange } from './period';
 import { payerName } from './payers';
 import type { Entry as ContractEntry } from './contracts';
 import { formValues } from './api';
-const Forecast = lazy(async () => ({ default: (await import('./forecast')).Forecast }));
+const Exchange = lazySection(async () => (await import('./exchange')).Exchange);
+const Forecast = lazySection(async () => (await import('./forecast')).Forecast);
 
 type Kind = keyof typeof ru.opTypes;
 export type Entry = ContractEntry;
@@ -142,6 +147,7 @@ export function OperationForm({
   const [amountText, setAmountText] = useState(
     row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : '',
   );
+  const [accountId, setAccountId] = useState(row?.accountId ?? seed?.accountId ?? draft.accountId ?? '');
   const [nameText, setNameText] = useState(seed?.name ?? '');
   const [opDate, setOpDate] = useState(row ? today() : date);
   const purchaseKey = useRef(
@@ -212,10 +218,12 @@ export function OperationForm({
         <p>{ru.denied}</p>
       </Dialog>
     );
-  const readOnly = row && (row.actual || !canWrite(item));
+  const foreign = row && item.accounts.some((a) => a.id === row.accountId && a.fx);
+  const readOnly = row && (foreign || row.actual || !canWrite(item));
   const info = row && details(row, item);
   const accounts = item.accounts.filter(
     (a) =>
+      !a.fx &&
       !a.archivedOn &&
       !['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
@@ -439,7 +447,8 @@ export function OperationForm({
             {!row.included && <p>{ru.excludedOp}</p>}
           </div>
         )}
-        {available > 0n && (
+        {(foreign || (!row && item.accounts.some((a) => a.fx))) && <small>{currencyRu.viaAccount}</small>}
+        {!foreign && available > 0n && (
           <button type="button" onClick={() => setRefund(true)}>
             {row?.sourceId ? operationsRu.duplicateOp : operationsRu.planRefund}
           </button>
@@ -467,7 +476,17 @@ export function OperationForm({
                 {portfolios.filter(canWrite).length > 1 && (
                   <label>
                     {operationsRu.opPortfolio}
-                    <select value={portfolioId} onChange={(event) => select(event.target.value)}>
+                    <select
+                      value={portfolioId}
+                      onChange={(event) => {
+                        select(event.target.value);
+                        setAccountId(
+                          event.target.value === draft.portfolioId
+                            ? (seed?.accountId ?? draft.accountId ?? '')
+                            : '',
+                        );
+                      }}
+                    >
                       {portfolios.filter(canWrite).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -500,7 +519,8 @@ export function OperationForm({
                 <select
                   name="accountId"
                   required={markDone}
-                  defaultValue={row?.accountId ?? seed?.accountId ?? draft.accountId ?? ''}
+                  value={accountId}
+                  onChange={(event) => setAccountId(event.target.value)}
                 >
                   <option value="">{markDone ? operationsRu.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
@@ -526,6 +546,11 @@ export function OperationForm({
               )}
               {!row && (
                 <Classification
+                  name={nameText}
+                  kind={kind}
+                  accounts={accounts}
+                  accountId={accountId}
+                  setAccountId={setAccountId}
                   done={done}
                   item={item}
                   seed={portfolioId === draft.portfolioId ? seed : undefined}
@@ -797,7 +822,7 @@ export function Journal({
   data: Data;
   viewerId: string;
   page: 'operations' | 'forecast';
-  jump?: { date: string; entry?: Entry } | undefined;
+  jump?: Jump | undefined;
   selection: readonly string[];
   onSelectionChange: (ids: readonly string[]) => void;
   operationId: string | null;
@@ -816,9 +841,14 @@ export function Journal({
 }) {
   const [hideLoanPlans, hideLoans] = useState(false);
   const forecast = page === 'forecast';
+  const [expenses, setExpenses] = useState(jump?.expenses);
   const journalDefault = singleMonth(date);
   const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
-    jump?.date ? singleMonth(jump.date) : journalDefault,
+    expenses
+      ? { mode: 'dates', from: expenses.from, to: expenses.to }
+      : jump?.date
+        ? singleMonth(jump.date)
+        : journalDefault,
   );
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof operationsRu.opFilters>('all');
@@ -881,7 +911,22 @@ export function Journal({
   const rows = allRows.filter((row) => row.date >= localPeriod.from && row.date <= localPeriod.to);
   const choices = [...new Map(rows.flatMap((r) => r.tags).map((t) => [t.toLowerCase(), t])).values()].sort();
   const activeTag = choices.includes(tag) ? tag : '';
+  const sourceCategories = new Map(allRows.map((r) => [r.id, r.categoryId]));
   const visible = rows.filter((row) => {
+    if (expenses) {
+      if (
+        !row.actual ||
+        (!['EXPENSE', 'INTEREST', 'FEE'].includes(row.kind) && !(expenses.refunds && row.kind === 'REFUND'))
+      )
+        return false;
+      const category = row.sourceId ? (sourceCategories.get(row.sourceId) ?? row.categoryId) : row.categoryId;
+      if (
+        row.allocations.length
+          ? !row.allocations.some((a) => a.categoryId === expenses.categoryId && BigInt(a.amount) !== 0n)
+          : category !== expenses.categoryId
+      )
+        return false;
+    }
     if (hideLoanPlans && !row.actual && row.transfer === 'LOAN_PAYMENT') return false;
     if (activeTag && !row.tags.some((t) => t.toLowerCase() === activeTag.toLowerCase())) return false;
     if (filter === 'mine') {
@@ -1008,31 +1053,34 @@ export function Journal({
           {newButton}
         </div>
         {forecast ? (
-          <Suspense fallback={<p role="status">{ru.wait}</p>}>
-            <Forecast
-              key={single?.id ?? 'all'}
-              viewerId={viewerId}
-              jump={jump?.date}
-              scope={scope}
-              add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
-              single={single}
-              rows={single?.rows ?? data.rows}
-              date={date}
-              period={period}
-              applyPeriod={applyPeriod}
-              resetPeriod={resetPeriod}
-              reload={reload}
-              addPurchase={addPurchase}
-              open={open}
-              title={(row) => details(row, map.get(row.portfolioId)!).title}
-            />
-          </Suspense>
+          <Forecast
+            key={single?.id ?? 'all'}
+            viewerId={viewerId}
+            jump={jump?.date}
+            scope={scope}
+            add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
+            single={single}
+            rows={single?.rows ?? data.rows}
+            date={date}
+            period={period}
+            applyPeriod={applyPeriod}
+            resetPeriod={resetPeriod}
+            reload={reload}
+            addPurchase={addPurchase}
+            open={open}
+            title={(row) => details(row, map.get(row.portfolioId)!).title}
+          />
         ) : !scope.length ? (
           <section className="sheet empty-selection">
             <p role="status">{dashboardRu.noSelection}</p>
           </section>
         ) : (
           <>
+            {expenses && (
+              <button className="plain" onClick={() => setExpenses(undefined)}>
+                {expenses.name} · {insightsRu.clear}
+              </button>
+            )}
             <div className="ledger-filters">
               <div className="switcher">
                 {(Object.keys(operationsRu.opFilters) as (keyof typeof operationsRu.opFilters)[]).map((key) => (

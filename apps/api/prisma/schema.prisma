@@ -199,7 +199,18 @@ model TelegramDelivery {
   @@index([userId])
 }
 
+model CurrencyRate {
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields:[portfolioId],references:[id],onDelete:Cascade)
+  currency String @db.Char(3)
+  date String @db.Char(10)
+  micros BigInt
+
+  @@id([portfolioId,currency,date])
+}
+
 model Portfolio {
+  currencyRates CurrencyRate[]
   lastMove Json?
   calendarVersion Int @default(0)
   calendarDismissed String[] @default([])
@@ -217,9 +228,11 @@ model Portfolio {
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]
   operations Operation[]
+  importProfiles ImportProfile[]
   importRules ImportRule[]
   snapshots  PlanSnapshot[]
   scenarios  PlanScenario[]
+  envelopeTemplate Json @default("[]")
   envelopes  BudgetEnvelope[]
   goals      PlanGoal[]
   familyPledges FamilyPledge[]
@@ -279,6 +292,7 @@ model TypeRule {
 }
 
 model Account {
+  fx Json?
   icon String?
   color String?
   productTerms Json?
@@ -300,6 +314,7 @@ model Account {
   forbidNegative Boolean    @default(false)
   rules       AccountRule[]
   operations  Operation[]
+  importProfiles ImportProfile[]
   importRules ImportRule[]
   payments    Payment[]
   goals       PlanGoalAccount[]
@@ -424,7 +439,16 @@ model Category {
   @@unique([portfolioId, normalized])
 }
 
+enum EnvelopeRollover {
+  RETURN
+  CARRY
+  CAP
+}
+
 model BudgetEnvelope {
+  deadline String? @db.Char(7)
+  rollover EnvelopeRollover @default(RETURN)
+  cap BigInt?
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
@@ -752,4 +776,16 @@ model LoanRevision {
   terms Json
   reason String
   @@id([accountId, revision])
+}
+
+model ImportProfile {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  accountId String? @db.Uuid
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  name String
+  settings Json
+
+  @@index([portfolioId])
 }

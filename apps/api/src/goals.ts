@@ -39,7 +39,7 @@ import { AuthGuard, nameOf } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation, progressOf } from './core-adapters.js';
 import { Database } from './database.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { applyPurchasePosition } from './purchase.js';
 import { accessible, writable } from './portfolio-access.js';
 import {
@@ -72,7 +72,7 @@ const schedulePortfolioSelect = {
   operations: operationQuery,
   envelopes: {
     orderBy: { id: 'asc' },
-    select: { id: true, categoryId: true, month: true, amount: true },
+    select: envelopeSelect,
   },
 } satisfies Prisma.PortfolioSelect;
 

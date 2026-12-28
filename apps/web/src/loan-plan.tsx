@@ -1,3 +1,4 @@
+import { lazySection } from './lazy-section';
 import { useContext } from 'react';
 import { AccountFormContext, AccountForm, useAccountBusy } from './account-form';
 import { LoanPrepayment } from './loan-prepayment';
@@ -6,7 +7,7 @@ import { LoanAmendments, description, ContractHistory } from './loan-amendments'
 import { amendmentsRu } from './loan-amendments-ru';
 import type { LoanAmendment } from '@mintyflow/contracts';
 import { loanPlanRu as copy } from './loan-plan-ru';
-import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   loanProposalSchema,
   type LoanImpact,
@@ -24,9 +25,9 @@ import { offlineRuntimeMeta, offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
 import type { Portfolio } from './workspace';
 
-const Simulation = lazy(() => import('./offline-prepayment'));
-const Summary = lazy(async () => ({ default: (await import('./loan-input')).Summary }));
-const LoanInput = lazy(async () => ({ default: (await import('./loan-input')).LoanInput }));
+const Simulation = lazySection(async () => (await import('./offline-prepayment')).default);
+const Summary = lazySection(async () => (await import('./loan-input')).Summary);
+const LoanInput = lazySection(async () => (await import('./loan-input')).LoanInput);
 type Props = { item: Portfolio; loan: Portfolio['accounts'][number]; date: string; reload: () => void };
 type Row = LoanRow & { locked?: boolean };
 
@@ -250,12 +251,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
         {error && <p role="alert">{error}</p>}
       </>
     );
-  if (prepay && offline)
-    return (
-      <Suspense fallback={<p>{copy.loading}</p>}>
-        <Simulation plan={plan} date={date} close={() => setPrepay(false)} />
-      </Suspense>
-    );
+  if (prepay && offline) return <Simulation plan={plan} date={date} close={() => setPrepay(false)} />;
   if (prepay)
     return (
       <LoanPrepayment
@@ -274,28 +270,26 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
     );
   if (entry)
     return (
-      <Suspense fallback={<p>{copy.loading}</p>}>
-        <LoanInput
-          item={item}
-          loan={loan}
-          date={date}
-          local={!!offline}
-          terms={terms}
-          close={() => enter(false)}
-          onSchedule={(incoming, nextTerms) => {
-            if (!online()) {
-              enter(false);
-              return;
-            }
-            const keep = rows.filter((r) => r.locked || r.pinned);
-            const merged = [...keep, ...incoming.filter((r) => !keep.some((k) => k.due === r.due))];
-            replace(merged.sort((a, b) => a.due.localeCompare(b.due)));
-            conditions(nextTerms);
+      <LoanInput
+        item={item}
+        loan={loan}
+        date={date}
+        local={!!offline}
+        terms={terms}
+        close={() => enter(false)}
+        onSchedule={(incoming, nextTerms) => {
+          if (!online()) {
             enter(false);
-            fail(keep.length ? copy.preserve : '');
-          }}
-        />
-      </Suspense>
+            return;
+          }
+          const keep = rows.filter((r) => r.locked || r.pinned);
+          const merged = [...keep, ...incoming.filter((r) => !keep.some((k) => k.due === r.due))];
+          replace(merged.sort((a, b) => a.due.localeCompare(b.due)));
+          conditions(nextTerms);
+          enter(false);
+          fail(keep.length ? copy.preserve : '');
+        }}
+      />
     );
   if (edit !== undefined)
     return (
@@ -319,11 +313,9 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
             {review.input.amendment && <p>{review.input.reason}</p>}
             <Changes impact={review.impact} />
             {review.impact.schedule && (
-              <Suspense fallback={<p>{copy.loading}</p>}>
-                <div className="loan-input">
-                  <Summary review={{ rows: review.impact.schedule, errors: [], warnings: [] }} />
-                </div>
-              </Suspense>
+              <div className="loan-input">
+                <Summary review={{ rows: review.impact.schedule, errors: [], warnings: [] }} />
+              </div>
             )}
             <button disabled={busy} onClick={apply}>
               {copy.apply}

@@ -17,6 +17,17 @@ export function parseOfflineCommand(
   request: OfflineCommandRequest,
   endpoint: string,
 ): ParsedOfflineCommand {
+  if ('operationId' in request) {
+    const portfolio = context.snapshot.portfolios.find((p) => p.id === request.portfolioId);
+    const operation = portfolio?.operations.find((op) => op.id === request.operationId);
+    if (
+      operation?.accountId &&
+      portfolio?.types.some((t) =>
+        t.accounts.some((a) => a.id === operation.accountId && a.currency && a.currency !== 'RUB'),
+      )
+    )
+      throw new Error(ru.offlineReadOnly);
+  }
   const command = commandForKind(request.kind);
   if (!command) throw new Error(ru.offlineReadOnly);
   const parsed = command.parse(context, request);

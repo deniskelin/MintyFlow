@@ -1,13 +1,13 @@
-import { useState, useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
+import { CurrencyPanel } from './currency-panel';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
 import { rubles } from './finance';
 import { ItemIcon } from './icon-picker';
 import { details, OperationForm, type Draft } from './journal';
-import { AccountSettings } from './account-settings';
-import { sections } from './card-menu';
-import { productLabels } from './account-product';
+import { AccountSettings, type AccountSettingsSection } from './account-settings';
+import { accountSettingsAvailable, accountSectionAvailable, type AccountRoute } from './account-sections';
 import { accountAmount } from './account-list';
 import { accountAppearance, accountTabFocusTarget } from './account-shared';
 import './account-page.css';
@@ -38,7 +38,9 @@ function AccountOverview({ account: a, item, all, date, reload, reconcile }: Pro
   function start(action: 'EXPENSE' | 'transfer') {
     edit({ portfolioId: item.id, accountId: a.id, action });
   }
-  return (
+  return a.fx ? (
+    <CurrencyPanel account={a} item={item} date={date} reload={reload} />
+  ) : (
     <div className="sheet account-inspector">
       {active && (
         <div className="account-tools">
@@ -102,38 +104,7 @@ function AccountOverview({ account: a, item, all, date, reload, reconcile }: Pro
   );
 }
 
-export type AccountRoute = {
-  id: string;
-  settings: boolean;
-  section?: string;
-};
-type Section = NonNullable<ComponentProps<typeof AccountSettings>['initial']>;
-
-export function accountSettingsAvailable(account: Account, item: Portfolio): boolean {
-  const selected = item.types.find((type) => type.id === account.typeId);
-  return item.role !== 'VIEWER' && !item.archived && !!selected;
-}
-
-export function accountSectionAvailable(account: Account, item: Portfolio, section: string): section is Section {
-  if (!accountSettingsAvailable(account, item)) return false;
-  if (account.archivedOn) return section === 'archive';
-  switch (section) {
-    case 'main':
-    case 'rules':
-    case 'forecast':
-    case 'balance':
-    case 'archive':
-      return true;
-    case 'product':
-      return !!productLabels[account.base];
-    case 'loan':
-      return account.base === 'LOAN' || account.base === 'RECEIVABLE';
-    case 'statement':
-      return item.credits.some((report) => report.id === account.id);
-    default:
-      return account.base === 'CREDIT' && Object.hasOwn(sections, section);
-  }
-}
+export type { AccountRoute } from './account-sections';
 
 export function AccountPage({
   route,
@@ -173,7 +144,7 @@ export function AccountPage({
     }
     window.scrollTo(0, 0);
   }, [tab]);
-  function change(next: 'overview' | 'settings', target?: Section) {
+  function change(next: 'overview' | 'settings', target?: AccountSettingsSection) {
     const base = `/accounts/${item.id}/${account.id}`;
     const href = next === 'overview' ? base : `${base}/settings${target && target !== 'main' ? `/${target}` : ''}`;
     navigate(href);

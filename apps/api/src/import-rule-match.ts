@@ -1,29 +1,11 @@
-export type ImportRuleDefinition = {
-  id: string;
-  kind: string;
-  accountId: string | null;
-  description: string;
-  normalized: string;
-  categoryId: string | null;
-  tags: readonly string[];
-  enabled: boolean;
-  position: number;
-};
-
-export type ImportRuleRow = {
-  kind: string;
-  name?: string | undefined;
-  accountId?: string | null | undefined;
-  categoryId?: string | null | undefined;
-  tags?: readonly string[] | undefined;
-  manual?:
-    | {
-        category?: boolean | undefined;
-        tags?: boolean | undefined;
-      }
-    | undefined;
-};
-
+import { ruleMatches, sortedImportRules, type ImportRuleDefinition, type ImportRuleRow } from '@mintyflow/core';
+export {
+  normalizeImportText,
+  ruleMatches,
+  sortedImportRules,
+  type ImportRuleDefinition,
+  type ImportRuleRow,
+} from '@mintyflow/core';
 export type ImportRuleCategorySkip = 'protected' | 'unavailable' | null;
 
 export type ImportRuleApplication = {
@@ -41,11 +23,6 @@ export type ImportRuleApplication = {
   } | null;
 };
 
-// Сравнение описаний без регистра, лишних пробелов и различия «ё»/«е».
-export function normalizeImportText(value: string): string {
-  return value.normalize('NFKC').toLowerCase().replaceAll('ё', 'е').replace(/\s+/gu, ' ').trim();
-}
-
 export function cleanRuleDescription(value: string): string {
   return value.normalize().trim().replace(/\s+/gu, ' ');
 }
@@ -59,19 +36,6 @@ export function normalizeRuleTags(tags: readonly string[]): string[] {
     if (!unique.has(key)) unique.set(key, tag);
   }
   return [...unique.values()];
-}
-
-export function ruleMatches(row: ImportRuleRow, rule: ImportRuleDefinition): boolean {
-  if (!rule.enabled) return false;
-  if (rule.kind !== row.kind) return false;
-  if (rule.accountId !== null && rule.accountId !== (row.accountId || null)) return false;
-  const fragment = rule.normalized || normalizeImportText(rule.description);
-  if (!fragment) return false;
-  return normalizeImportText(row.name ?? '').includes(fragment);
-}
-
-export function sortedImportRules(rules: readonly ImportRuleDefinition[]) {
-  return [...rules].sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
 }
 
 export function applyImportRules(

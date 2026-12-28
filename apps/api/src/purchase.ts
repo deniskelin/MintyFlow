@@ -21,7 +21,7 @@ import { AuthGuard } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
 import { Database } from './database.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { tagsOf } from './operations.js';
 import { ReadsPlan } from './plan-read.js';
 import {
@@ -39,7 +39,7 @@ const purchasePortfolioSelect = {
   operations: operationQuery,
   envelopes: {
     orderBy: { id: 'asc' },
-    select: { id: true, categoryId: true, month: true, amount: true },
+    select: envelopeSelect,
   },
   categories: { orderBy: { id: 'asc' }, select: { id: true, archived: true } },
 } satisfies Prisma.PortfolioSelect;

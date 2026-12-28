@@ -1,3 +1,4 @@
+import { normalizeImportText as normalize } from '@mintyflow/core';
 import type { ImportRule } from './contracts';
 
 export type ImportRuleSuggestionRow = {
@@ -32,10 +33,6 @@ export type ImportRuleSuggestion = {
 };
 
 const MAX_EXAMPLES = 3;
-
-function normalize(value: string) {
-  return value.normalize('NFKC').toLowerCase().replaceAll('ё', 'е').replace(/\s+/gu, ' ').trim();
-}
 
 function tokensOf(value: string) {
   return normalize(value)

@@ -3,6 +3,7 @@
 set -euo pipefail
 export COMPOSE_PROJECT_NAME=p0-switch
 export EDGE_PROJECT=$COMPOSE_PROJECT_NAME
+smoke=$PWD/infrastructure/checks/smoke.mjs
 work=$(mktemp -d)
 cp infrastructure/production/* "$work/"
 cd "$work"
@@ -75,6 +76,14 @@ sed -i "
 if grep -q 'mooo.com' activate.sh; then exit 1; fi
 get() { curl --noproxy '*' -4 --cacert root.crt -fsS --max-time 3 "https://localhost:$port/$1"; }
 live() {
+  # Проверяем единый HTTPS-вход и раздельную маршрутизацию после смены слота.
+  NODE_EXTRA_CA_CERTS="$PWD/root.crt" node --dns-result-order=ipv4first --input-type=module - "$smoke" "$port" "$1" <<'JS'
+const { checkHealth, checkWeb, checkPwa } = await import(process.argv[2]);
+const base = new URL('https://localhost:' + process.argv[3]);
+await checkHealth(base, process.argv[4]);
+await checkWeb(base);
+await checkPwa(base);
+JS
   get api/health | grep -q "\"version\":\"$1\""
   [[ $(get version.txt) == "$1" ]]
   [[ $(docker ps --filter label=com.docker.compose.service=telegram --format '{{.Names}}' | grep -c '^p0-switch-') == 1 ]]

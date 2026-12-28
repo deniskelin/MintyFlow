@@ -967,6 +967,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
           close={cancel}
           title={accountsRu.settingsPage.unsavedTitle}
           description={accountsRu.settingsPage.confirmLoss}
+          initialFocus=".settings-dialog-actions .secondary"
           returnFocus={confirmationFocusRef.current}
         >
           <div className="settings-dialog-actions">

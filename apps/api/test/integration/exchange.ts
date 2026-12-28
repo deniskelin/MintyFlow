@@ -6,6 +6,8 @@ import {
   idResponse,
   importConfirmResponseSchema,
   importPreviewResponseSchema,
+  importProfileSchema,
+  importProfileListSchema,
   importRuleListSchema,
   importRuleSchema,
   portfolioPresentSchema,
@@ -1021,6 +1023,8 @@ export function exchangeTests(cookie: () => string) {
     const isolated = await json(await call(path, { rows: [row] }), importPreviewResponseSchema);
     expect(isolated.rows[0]).toMatchObject({ result: { categoryId: null, tags: ['Еда'] } });
     expect(isolated.rows[0]!.rule?.tags).toEqual(['Еда']);
+    expect(await json(await call(rulesPath), importRuleListSchema)).toEqual(listed);
+    expect(await json(await call(other.root + '/import-rules'), importRuleListSchema)).toEqual([foreignRule]);
     expect((await call(rulesPath + '/' + foreignRule.id, { ...foreignRule, tags: ['Чужое'] })).status).toBe(404);
     expect((await call(rulesPath + '/' + foreignRule.id + '/remove', {})).status).toBe(404);
 
@@ -1043,6 +1047,38 @@ export function exchangeTests(cookie: () => string) {
         headers: { cookie: viewer, origin, 'content-type': 'application/json' },
         body: data ? JSON.stringify(data) : undefined,
       });
+    const profiles = root + '/import-profiles';
+    const foreignProfiles = other.root + '/import-profiles';
+    const input = {
+      name: 'Банк',
+      accountId: account.id,
+      settings: {
+        headers: ['Дата', 'Сумма'],
+        width: 2,
+        separator: 'semi',
+        format: 'DMY',
+        decimal: ',',
+        actual: true,
+        map: { date: 0, amount: 1 },
+      },
+    };
+    expect((await call(foreignProfiles, input)).status).toBe(404);
+    expect((await call(profiles, { ...input, name: ' ' })).status).toBe(400);
+    const profile = await json(await call(profiles, input), importProfileSchema);
+    expect(profile).toMatchObject(input);
+    expect(await json(await call(foreignProfiles), importProfileListSchema)).toEqual([]);
+    const pathById = profiles + '/' + profile.id;
+    expect((await call(foreignProfiles + '/' + profile.id, { name: 'Чужой' })).status).toBe(404);
+    expect((await call(foreignProfiles + '/' + profile.id + '/remove', {})).status).toBe(404);
+    expect((await viewerCall(profiles, input)).status).toBe(403);
+    expect((await viewerCall(pathById, { name: 'Карта' })).status).toBe(403);
+    expect((await viewerCall(pathById + '/remove', {})).status).toBe(403);
+    expect(await json(await call(pathById, { name: 'Карта' }), importProfileSchema)).toEqual({
+      ...profile,
+      name: 'Карта',
+    });
+    expect((await call(pathById + '/remove', {})).status).toBe(204);
+    expect(await json(await call(profiles), importProfileListSchema)).toEqual([]);
     expect((await viewerCall(rulesPath)).status).toBe(403);
     expect((await viewerCall(rulesPath, { kind: 'EXPENSE', description: 'Кафе', tags: ['X'] })).status).toBe(403);
     expect((await viewerCall(rulesPath + '/order', { ids: [rule.id] })).status).toBe(403);

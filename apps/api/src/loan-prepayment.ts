@@ -37,7 +37,7 @@ import {
 import { AuthGuard } from './access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { coreOperation, coreAccount, progressOf } from './core-adapters.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { contributionSum, goalSelect, present } from './goals.js';
 import { PortfolioPreview, Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import { PortfolioRollback } from './portfolio-write.js';
@@ -149,7 +149,7 @@ async function compare(ctx: WritePortfolioRequest, id: string, input: Prepayment
       types: typeQuery,
       operations: { ...operationQuery, orderBy: { position: 'asc' } },
       goals: { select: goalSelect, orderBy: { id: 'asc' } },
-      envelopes: { orderBy: { id: 'asc' }, select: { id: true, categoryId: true, month: true, amount: true } },
+      envelopes: { orderBy: { id: 'asc' }, select: envelopeSelect },
     },
   });
   const accounts = portfolio.types.flatMap((type) =>

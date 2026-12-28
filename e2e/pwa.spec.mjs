@@ -147,10 +147,38 @@ test('offline shell serves cached assets and restores the session online', async
     return files.flat().map((request) => new URL(request.url).pathname);
   });
   expect(paths).toContain('/');
-  for (const screen of ['settings', 'analytics', 'forecast']) {
+  for (const screen of ['settings', 'analytics', 'forecast', 'portfolio-details', 'account-page', 'exchange']) {
     expect(paths.some((path) => path.startsWith('/assets/' + screen + '-') && path.endsWith('.js'))).toBe(true);
   }
   expect(paths.every((path) => path === '/' || path.startsWith('/assets/'))).toBe(true);
   await context.setOffline(false);
   await expect(page.getByText(user.email)).toBeVisible({ timeout: 15000 });
+});
+
+test.describe('lazy routes without service worker interception', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('failed accounts chunk can be retried in place', async ({ page, portfolio }) => {
+    expect(portfolio.id).toBeTruthy();
+    const gate = Promise.withResolvers();
+    const chunk = '**/assets/portfolio-details-*.js';
+    await page.route(chunk, async (route) => {
+      await gate.promise;
+      await route.abort();
+    });
+    await page.goto('/accounts/' + portfolio.id);
+    try {
+      await expect(page.getByRole('status').filter({ hasText: 'Загружаем раздел' })).toBeVisible();
+    } finally {
+      gate.resolve();
+    }
+    await expect(page.getByRole('alert')).toContainText('Не удалось загрузить раздел');
+    await page.unroute(chunk);
+    await button(page, 'Повторить загрузку раздела').click();
+    await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+    await goToSection(page, 'Главная');
+    await goToSection(page, 'Счета');
+    await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
+    await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  });
 });

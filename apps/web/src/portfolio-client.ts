@@ -34,10 +34,13 @@ import {
   idResponse,
   importConfirmResponseSchema,
   importPreviewResponseSchema,
+  importProfileListSchema,
+  importProfileSchema,
   importRuleListSchema,
   importRuleSchema,
   type ImportConfirmResponse,
   type ImportPreviewResponse,
+  type ImportProfile,
   type ImportRule,
   invitationResponse,
   movePreviewSchema,
@@ -70,6 +73,7 @@ import {
   type AnalyticsReport,
   type AccountBalance,
   type CreditReport,
+  type EnvelopeBatch,
   type Envelope,
   type ExportRow,
   type FamilyContributionMonth,
@@ -885,6 +889,43 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         timeoutMs: 25000,
       }),
 
+    listImportProfiles: (portfolioId: string) =>
+      request<ImportProfile[]>({
+        ...offlineCapabilities.listImportProfiles,
+        path: routeAddress('importProfiles.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: importProfileListSchema,
+      }),
+
+    saveImportProfile: (portfolioId: string, profileId: string | undefined, input: object) =>
+      request<ImportProfile>({
+        ...offlineCapabilities.saveImportProfile,
+        path: profileId
+          ? routeAddress('importProfiles.update', {
+              params: { portfolioId, id: profileId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('importProfiles.create', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
+        body: input,
+        schema: importProfileSchema,
+      }),
+
+    removeImportProfile: (portfolioId: string, profileId: string) =>
+      request<void>({
+        ...offlineCapabilities.removeImportProfile,
+        path: routeAddress('importProfiles.remove', {
+          params: { portfolioId, id: profileId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
+      }),
+
     listImportRules: (portfolioId: string) =>
       request<ImportRule[]>({
         ...offlineCapabilities.listImportRules,
@@ -1051,6 +1092,13 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         ...(idempotencyKey ? { idempotencyKey } : {}),
       }),
 
+    batchEnvelopes: (portfolioId: string, input: EnvelopeBatch) =>
+      request<void>({
+        ...offlineCapabilities.batchEnvelopes,
+        path: routeAddress('envelopes.batch', { params: { portfolioId }, relativeTo: portfolioRouteMount }),
+        body: input,
+        schema: null,
+      }),
     saveEnvelope: (portfolioId: string, input: object) =>
       request<Envelope>({
         ...offlineCapabilities.saveEnvelope,

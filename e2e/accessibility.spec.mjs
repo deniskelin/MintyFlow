@@ -1,3 +1,5 @@
+import { openSettings, backToAccounts } from './account-page.mjs';
+import { measure, contrastSamples } from '../docs/ux-audit/measure.mjs';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { ADMIN_STATE, BASE_URL, money } from './config.mjs';
@@ -193,12 +195,20 @@ for (const theme of themes) {
 
       await openPortfolio(page);
       await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+      await openSettings(page, 'Зарплатный');
+      await audit(page, 'account settings ' + suffix);
+      await page.locator('#account-tab-settings').press('ArrowLeft');
+      await expect(page.locator('#account-tab-overview')).toBeFocused();
+      await audit(page, 'account overview ' + suffix);
+      await backToAccounts(page);
+      await expect(page.locator('.account-row').filter({ hasText: 'Зарплатный' })).toBeFocused();
       await goToSection(page, 'Операции');
       await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
       await expect(page.locator('.ledger-row').first()).toBeVisible();
       await audit(page, `operations ${suffix}`);
 
-      await page.getByRole('button', { name: 'Операция', exact: true }).filter({ visible: true }).last().click();
+      const opener = page.getByRole('button', { name: 'Операция', exact: true }).filter({ visible: true }).last();
+      await opener.press('Enter');
       const operationDialog = page.locator('dialog[open]');
       await expect(operationDialog).toBeVisible();
       await audit(page, `operation-dialog ${suffix}`);
@@ -232,6 +242,7 @@ for (const theme of themes) {
       }
       await page.keyboard.press('Escape');
       await expect(operationDialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
 
       await openJournalTools(page);
       await button(page, 'История операций').click();
@@ -489,3 +500,91 @@ test('skip link bypasses navigation in high contrast', async ({ page, portfolio 
     .poll(() => page.evaluate(() => globalThis.performance.getEntriesByName('LCP', 'mark').length))
     .toBeGreaterThan(0);
 });
+
+async function checkContrast(locator, property = 'color', minimum = 4.5) {
+  await expect(locator).toBeVisible();
+  const colors = await locator.evaluate((element, key) => {
+    let background = element;
+    while (background && /^rgba\(.+, 0\)$/.test(getComputedStyle(background).backgroundColor))
+      background = background.parentElement;
+    return [getComputedStyle(element)[key], getComputedStyle(background).backgroundColor];
+  }, property);
+  const [ink, surface] = colors.map((rgb) => {
+    expect(rgb).toMatch(/^rgb\(/);
+    return (
+      '#' +
+      rgb
+        .match(/\d+/g)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('')
+    );
+  });
+  const [{ ratio }] = contrastSamples(ink, [surface]);
+  expect(ratio, locator.toString() + ' ' + colors).toBeGreaterThanOrEqual(minimum);
+}
+
+for (const mode of ['forced', 'more']) {
+  for (const theme of themes) {
+    test('keyboard and contrast ' + mode + ' ' + theme, async ({ page, portfolio }) => {
+      expect(portfolio.id).toBeTruthy();
+      await page.emulateMedia({
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+        ...(mode === 'forced' ? { forcedColors: 'active' } : { contrast: 'more' }),
+      });
+      await page.goto('/');
+      await expect(page.locator('nav.workspace-nav')).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.skip-link')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#workspace-content :focus')).toHaveCount(1);
+      await openPortfolio(page);
+      const gear = button(page, 'Настройки счёта · Зарплатный');
+      await page.locator('.account-row').filter({ hasText: 'Зарплатный' }).press('Tab');
+      await expect(gear).toBeFocused();
+      await expect(gear).toHaveCSS('outline-style', mode === 'forced' ? 'dashed' : 'solid');
+      await checkContrast(gear.locator('svg'), 'stroke', 3);
+      await checkContrast(gear, 'outlineColor', 3);
+      await gear.press('Enter');
+      await expect(page.locator('#account-title')).toBeFocused();
+      await checkContrast(page.locator('.account-page .account-sum'));
+      const field = page.locator('.account-settings-content [name=name]');
+      await expect(field).toHaveCSS('border-top-style', 'solid');
+      await checkContrast(field, 'borderTopColor', 3);
+      await field.fill('Черновик');
+      const tab = page.locator('#account-tab-settings');
+      await tab.press('ArrowLeft');
+      const dialog = page.getByRole('dialog', { name: 'Есть несохранённые изменения' });
+      await expect(dialog).toHaveAccessibleDescription(/данные.*потеряны/);
+      await expect(button(dialog, 'Остаться')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(button(dialog, 'Продолжить')).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Escape');
+      await expect(tab).toBeFocused();
+      await expect(field).toHaveValue('Черновик');
+      await button(page.locator('.account-settings-content'), 'Сохранить').press('Enter');
+      const saved = page.locator('.account-saved');
+      await expect(saved).toHaveText('Изменения сохранены');
+      await checkContrast(saved);
+      const metrics = await page.evaluate(measure);
+      console.log(mode, theme, metrics.overflowX, metrics.effectiveSmall24);
+      expect(metrics.overflowX).toBe(0);
+      const breadcrumbs = page.getByRole('navigation', { name: 'Путь экрана' });
+      await breadcrumbs.getByRole('link', { name: 'Семья', exact: true }).press('Enter');
+      await expect(page.locator('.account-page')).toHaveCount(0);
+      await expect(button(page, 'Настройки счёта · Черновик')).toBeVisible();
+      const profile = page.locator('button.profile');
+      await profile.focus();
+      await profile.press('Enter');
+      await expect(page).toHaveURL('/settings/account');
+      await expect(
+        page
+          .locator('.settings-content')
+          .getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ })
+          .first(),
+      ).toBeVisible();
+    });
+  }
+}

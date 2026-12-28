@@ -120,7 +120,11 @@ export async function accountFor(
   });
   if (!account) throw new NotFoundException();
   const date = dateOnly(body.date ?? '');
-  if (account.opening > date || ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(account.type.base))
+  if (
+    account.currency !== 'RUB' ||
+    account.opening > date ||
+    ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(account.type.base)
+  )
     throw new BadRequestException();
   if (actual && kind === 'EXPENSE') {
     await validateBalance(tx, account, date, -amount(body), body.allowNegative === true);

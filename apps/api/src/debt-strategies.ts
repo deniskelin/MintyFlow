@@ -1,3 +1,4 @@
+import { envelopeSelect } from './envelopes.js';
 import {
   BadRequestException,
   Body,
@@ -41,7 +42,7 @@ async function compare(ctx: WritePortfolioRequest, input: DebtInput, apply?: Deb
       goals: { select: goalSelect, orderBy: { id: 'asc' } },
       types: typeQuery,
       operations: { ...operationQuery, orderBy: { position: 'asc' } },
-      envelopes: { orderBy: { id: 'asc' }, select: { id: true, categoryId: true, month: true, amount: true } },
+      envelopes: { orderBy: { id: 'asc' }, select: envelopeSelect },
     },
   });
   const plans = await tx.loanPlan.findMany({

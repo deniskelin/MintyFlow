@@ -14,6 +14,7 @@ import {
   goToSection,
   addAccount,
   addTransfer,
+  addOperation,
   apiPost,
   button,
   createPortfolio,
@@ -619,6 +620,7 @@ test('account page keeps URL, browser history, breadcrumbs and deep links', asyn
   const row = page.locator('.account-row').filter({ hasText: 'Зарплатный' });
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
+  await expect(page.locator('#account-title')).toBeFocused();
   await expect(page).toHaveURL(
     (url) => url.pathname === `/accounts/${portfolio.id}/${account.id}` && url.search === '',
   );
@@ -629,12 +631,14 @@ test('account page keeps URL, browser history, breadcrumbs and deep links', asyn
   await expect(page).toHaveURL(`/accounts/${portfolio.id}`);
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await page.goBack();
   await expect(page).toHaveURL(`/accounts/${portfolio.id}`);
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
   await page.goForward();
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}`);
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
@@ -688,4 +692,72 @@ test('portfolio tabs, contributions and personal account order survive filtering
   const search = await openAccountSearch(page);
   await search.fill('кредитка');
   await expect(rows.first()).toContainText('Кредитка 1');
+});
+
+test('manual hints respect account, portfolio and manual choices', async ({ page, user, portfolio }) => {
+  const account = portfolio.account('Зарплатный');
+  const category = portfolio.category('Дача');
+  for (const day of ['10', '11'])
+    await addOperation(user.api, portfolio.id, {
+      name: 'Ёлка центр',
+      date: '2026-12-' + day,
+      amount: '100',
+      kind: 'EXPENSE',
+      done: true,
+      accountId: account.id,
+      categoryId: category.id,
+      tags: ['сад'],
+    });
+  await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/import-rules', {
+    kind: 'EXPENSE',
+    description: 'Ёлка центр',
+    categoryId: portfolio.category('Продукты').id,
+    tags: ['магазин'],
+  });
+  const other = await createPortfolio(user.api, { name: 'Отдельный' });
+  await page.goto('/');
+  await goToSection(page, 'Счета');
+  await selectPortfolio(page, 'Семья');
+  await page.locator('button.account-row').filter({ hasText: account.name }).click();
+  await button(page.locator('.account-page'), 'Операция').click();
+  const dialog = page.locator('dialog[open]');
+  const hint = dialog.getByRole('button', { name: /Применить подсказку/ });
+  const expand = () => dialog.locator('summary').filter({ hasText: 'Дополнительные параметры' }).first().click();
+  await expand();
+  await fill(page, 'name', 'елка');
+  await expect(hint).toContainText('Дача');
+  await expect(hint).not.toContainText(account.name);
+  await page.keyboard.press('Escape');
+  await goToSection(page, 'Операции');
+  await page.getByRole('combobox', { name: 'Портфель' }).selectOption('');
+  await page.locator('.ledger .add-op').click();
+  await expand();
+  await fill(page, 'name', 'елка');
+  await expect(hint).toContainText(account.name);
+  await expect(
+    dialog.locator('[aria-live="polite"]').getByRole('button', { name: /Применить подсказку/ }),
+  ).toBeVisible();
+  await hint.press('Enter');
+  await expect(dialog.locator('[name=tags]')).toBeFocused();
+  await expect(dialog.locator('[name=accountId]')).toHaveValue(account.id);
+  await expect(dialog.locator('[name=categoryId]')).toHaveValue(category.id);
+  await expect(dialog.locator('[name=tags]')).toHaveValue('сад');
+  const switcher = dialog.getByRole('combobox', { name: 'Портфель' });
+  await switcher.selectOption(other.id);
+  await expand();
+  await expect(hint).toHaveCount(0);
+  await expect(dialog.locator('[name=tags]')).toHaveValue('');
+  await switcher.selectOption(portfolio.id);
+  await expand();
+  await fill(page, 'name', 'елка центр');
+  await expect(hint).toContainText('магазин');
+  await dialog.locator('[name=categoryId]').selectOption(category.id);
+  await fill(page, 'tags', 'вручную');
+  await hint.click();
+  await fill(page, 'amount', '50');
+  await fillDate(page, 'date', '2026-12-12');
+  await button(dialog, 'Сохранить').click();
+  await expect(dialog).toHaveCount(0);
+  const saved = (await getPortfolio(user.api, portfolio.id)).rows.find((row) => row.name === 'елка центр');
+  expect(saved).toMatchObject({ categoryId: category.id, accountId: account.id, tags: ['вручную'] });
 });

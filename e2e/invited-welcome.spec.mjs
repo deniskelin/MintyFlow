@@ -11,7 +11,7 @@ import {
   test,
 } from './fixtures.mjs';
 
-test('Telegram WebApp consumes a signed invitation once', async ({ browser, user, portfolio }) => {
+test('Telegram WebApp consumes a signed invitation once', async ({ browser, user, portfolio, monitorCsp }) => {
   const { token } = await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/invitations', { role: 'VIEWER' });
   const data = telegramInitData(
     { id: 700000000 + Math.floor(Math.random() * 99999999), first_name: 'Тест' },
@@ -20,14 +20,23 @@ test('Telegram WebApp consumes a signed invitation once', async ({ browser, user
   );
   const guest = await browser.newPage();
   try {
+    await monitorCsp(guest.context());
+    await guest.route('https://telegram.org/js/telegram-web-app.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: 'window.Telegram = { WebApp: { ready() { window.sdkReady = true; } } };',
+      }),
+    );
     await guest.goto('/#tgWebAppData=' + encodeURIComponent(data));
+    await expect.poll(() => guest.evaluate(() => globalThis.sdkReady)).toBe(true);
     await button(guest, 'Создать аккаунт через Telegram').click();
     const card = guest.getByRole('region', { name: 'Вас пригласили в портфель' });
     await expect(card).toContainText('Наблюдатель');
     await expect(button(card, 'Открыть портфель')).toBeEnabled();
     await expect(button(guest, 'Принять приглашение')).toHaveCount(0);
     await guest.reload();
-    await expect(guest.getByRole('heading', { name: 'Главная' })).toBeVisible();
+    await expect(guest.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
+    await expect(guest).toHaveURL(new RegExp('/accounts/' + portfolio.id + '$'));
     await expect(card).toHaveCount(0);
     expect(await getPortfolios(guest.request)).toMatchObject([{ id: portfolio.id, role: 'VIEWER' }]);
   } finally {

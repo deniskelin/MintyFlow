@@ -13,6 +13,8 @@ import { MonthClose } from './month-close';
 import { Scenarios } from './scenarios';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
+import { rateAt } from '@mintyflow/core';
+import { currencyRu, displayRate } from './currency-ru';
 import './forecast.css';
 import { Spending, Warning, warningKind } from './spending';
 import type { PurchaseDraft } from './purchase-check';
@@ -119,6 +121,11 @@ export function Forecast({
   const accounts = scope.flatMap((p) =>
     p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
   );
+  const quotes = accounts.flatMap((a) => {
+    if (!a.fx || (a.archivedOn && a.archivedOn <= current)) return [];
+    const rate = rateAt(a.fx.rates, a.currency, current);
+    return rate ? [a.name + ' · ' + a.currency + ' × ' + displayRate(rate.micros) + ' ₽ · ' + rate.date] : [];
+  });
   const selected = focus;
   const activePeriod: PeriodRange =
     period ?? (view === 'list' ? monthsRangeFor(fallbackMonth) : singleMonth(fallbackMonth + '-01'));
@@ -367,6 +374,11 @@ export function Forecast({
           </>
         )}
       </div>
+      {quotes.length > 0 && (
+        <p className="forecast-basis">
+          {currencyRu.assumption} {quotes.join(' · ')}
+        </p>
+      )}
       {view === 'list' && <small className="forecast-basis">{calendarRu.forecastBasis}</small>}
       {scope.map((item) => (
         <LoanOverdue key={item.id} item={item} open={open} />

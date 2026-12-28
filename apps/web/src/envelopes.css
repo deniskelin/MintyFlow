@@ -119,3 +119,34 @@
     min-height: 44px;
   }
 }
+
+.envelopes-batch {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.envelopes-batch p {
+  grid-column: 1/-1;
+}
+.envelopes-batch label,
+.envelopes-batch input {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.envelopes-batch button {
+  white-space: normal;
+  margin: 0;
+}
+
+.envelopes-form input[type='checkbox'] {
+  width: 20px;
+  min-height: 20px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.envelopes-recommendation {
+  grid-column: 1/-1;
+  margin: 0;
+}

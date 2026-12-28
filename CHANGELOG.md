@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.21.0](https://github.com/deniskelin/MintyFlow/compare/v2.20.3...v2.21.0) (2026-12-28)
+
+
+### Features
+
+* добавить профили импорта, подсказки, накопления, аналитику и валютные счета ([#455](https://github.com/deniskelin/MintyFlow/issues/455)) ([f736d8f](https://github.com/deniskelin/MintyFlow/commit/f736d8f145b7bfa33770aa71fdc8e901831d96d8))
+
 ## [2.20.3](https://github.com/deniskelin/MintyFlow/compare/v2.20.2...v2.20.3) (2026-12-28)
 
 

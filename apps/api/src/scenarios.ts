@@ -50,7 +50,7 @@ import type {
 import { AuthGuard, nameOf } from './access.js';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { Database } from './database.js';
 import {
   Portfolio,
@@ -239,7 +239,7 @@ async function loadScenarioData(tx: Prisma.TransactionClient, portfolioId: strin
     select: {
       types: typeQuery,
       operations: operationQuery,
-      envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+      envelopes: { select: envelopeSelect },
     },
   });
   if (!item) throw new NotFoundException();

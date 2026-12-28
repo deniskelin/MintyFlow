@@ -158,3 +158,25 @@ test('envelope state handles empty lists, missing metadata, zero rows and negati
   otherState.apply({ id: 'buy', at: '2026-12-10', expense: money(100), included: true });
   assert.equal(otherState.reserveAt('2026-12-10'), money(2900));
 });
+
+test('December carry includes refunds, caps only the remainder and respects January spending', () => {
+  const jan = { ...food, id: 'jan', from: '2027-01-01', to: '2027-01-31', amount: money(1000) };
+  const state = envelopeState([jan, { ...food, rollover: 'CAP', cap: money(800) }], [expense()]);
+  const apply = (at, rub) => state.apply({ at, id: 'buy', expense: money(rub), included: true });
+  apply('2026-12-10', 2500);
+  apply('2026-12-11', -500);
+  assert.equal(state.reserveAt('2027-01-01'), money(1800));
+  apply('2027-01-05', 1900);
+  assert.equal(state.reserveAt('2027-01-05'), 0n);
+  apply('2027-01-06', -300);
+  assert.equal(state.reserveAt('2027-01-06'), money(200));
+  assert.equal(state.reserveAt('2027-02-01'), 0n);
+  const carry = { ...food, rollover: 'CARRY' };
+  const days = project([cash], [expense({ due: '2027-01-12' })], '2026-12-31', 3, '2026-12-31', 'free', [carry]);
+  assert.equal(days[1].close, money(7000));
+  assert.equal(days.at(-1).close, money(7000));
+  assert.equal(
+    ledger([cash], [expense({ amount: money(3500) })], '2027-01-01', '2026-12-01', [carry, jan]).reserved,
+    money(1000),
+  );
+});

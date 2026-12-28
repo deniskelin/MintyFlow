@@ -1120,3 +1120,34 @@ describe('offline command parsing and optimistic projection', () => {
     expect(commandStillPermitted(plainTransfer, base, new Set([otherPortfolioId]))).toBe(true);
   });
 });
+
+test('offline workspace and forecast carry the same capped reserve across New Year', () => {
+  const source = snapshot();
+  const item = source.portfolios[0]!;
+  item.operations = [];
+  const workspace = (date: string) =>
+    offlineRead(source, { kind: 'workspace', date, today: '2026-12-31' }) as WorkspaceData;
+  const baseline = BigInt(workspace('2027-01-01').summary.free);
+  item.envelopes = [
+    {
+      id: generatedId,
+      portfolioId,
+      categoryId,
+      month: '2026-12',
+      amount: '30000',
+      rollover: 'CAP',
+      cap: '8000',
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    },
+  ];
+  expect(BigInt(workspace('2026-12-31').summary.free)).toBe(baseline - 30000n);
+  const january = workspace('2027-01-01');
+  expect(BigInt(january.summary.free)).toBe(baseline - 8000n);
+  expect(january.portfolios[0]!.totals.free).toEqual(january.summary.free);
+  const days = offlineRead(source, {
+    kind: 'forecast',
+    input: { portfolio: portfolioId, start: '2026-12-01', today: '2026-12-31', months: 2, metric: 'free' },
+  }) as { close: string }[];
+  expect(days[31]!.close).toEqual(january.summary.free);
+});

@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, Get, Headers, NotFoundException, Query, UseGuards } from '@nestjs/common';
 import { analyticsReport, validateAnalytics } from '@mintyflow/core';
 import type { AnalyticsReport } from '@mintyflow/contracts';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { typeQuery, operationQuery } from './accounts.js';
@@ -41,7 +41,7 @@ export class AnalyticsController {
           select: {
             types: typeQuery,
             operations: operationQuery,
-            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+            envelopes: { select: envelopeSelect },
           },
         }),
       { isolationLevel: 'RepeatableRead' },

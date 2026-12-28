@@ -225,11 +225,13 @@ function validDate(text: string) {
   return text;
 }
 
-function offlineEnvelopes(envelopes: readonly { id: string; categoryId: string; month: string; amount: string }[]) {
+function offlineEnvelopes(envelopes: OfflinePortfolio['envelopes']) {
   return envelopes.map((envelope) => {
     const [year = 0, month = 0] = envelope.month.split('-').map(Number);
     return {
       id: envelope.id,
+      rollover: envelope.rollover,
+      cap: envelope.cap,
       categoryId: envelope.categoryId,
       from: envelope.month + '-01',
       to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
@@ -316,6 +318,7 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
         months,
         today,
         metric,
+        offlineEnvelopes(scope.flatMap((item) => item.envelopes)),
       );
     }
     case 'analytics': {
@@ -323,7 +326,7 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       if (!period.ok) throw new Error(ru.badData);
       const { from, to, today } = period.value;
       const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
-      return analyticsReport(scope, from, to, today);
+      return analyticsReport(scope, from, to, today, offlineEnvelopes(scope.flatMap((item) => item.envelopes)));
     }
     case 'spending': {
       const today = validDate(request.today);
@@ -339,6 +342,8 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
         today,
         through,
         minimum,
+        undefined,
+        offlineEnvelopes(scope.flatMap((item) => item.envelopes)),
       );
       return { own: result.own, low: result.low, lowDate: result.lowDate, minimum: result.minimum };
     }
@@ -365,7 +370,15 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
         )
       )
         throw new Error(ru.duplicate);
-      return spendingRoomView(item.types, item.operations, today, through, item.minimum, before ?? undefined);
+      return spendingRoomView(
+        item.types,
+        item.operations,
+        today,
+        through,
+        item.minimum,
+        before ?? undefined,
+        offlineEnvelopes(item.envelopes),
+      );
     }
     case 'purchaseCheck': {
       const today = validDate(request.today);
@@ -424,7 +437,7 @@ function balanceAccounts(accounts: ReturnType<typeof balanceView>['accounts']): 
 
 function offlinePortfolio(portfolio: OfflinePortfolio, date: string, today: string): Portfolio {
   const { types, operations, loanPlans, ...meta } = portfolio;
-  const view = balanceView(types, date, operations, today);
+  const view = balanceView(types, date, operations, today, offlineEnvelopes(portfolio.envelopes));
   return {
     ...meta,
     ...view,
@@ -448,6 +461,7 @@ export function buildOfflineData(snapshot: OfflineSnapshot, date: string, today:
     date,
     active.flatMap((portfolio) => portfolio.operations),
     today,
+    offlineEnvelopes(active.flatMap((item) => item.envelopes)),
   );
   return {
     onboarded: snapshot.onboarded,

@@ -427,7 +427,15 @@ model Category {
   @@unique([portfolioId, normalized])
 }
 
+enum EnvelopeRollover {
+  RETURN
+  CARRY
+  CAP
+}
+
 model BudgetEnvelope {
+  rollover EnvelopeRollover @default(RETURN)
+  cap BigInt?
   id          String    @id @default(uuid()) @db.Uuid
   portfolioId String    @db.Uuid
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)

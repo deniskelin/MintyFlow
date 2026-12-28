@@ -4,6 +4,8 @@ import type { Operation } from './index.js';
 export type Envelope = {
   id: string;
   categoryId: string;
+  rollover?: 'RETURN' | 'CARRY' | 'CAP' | undefined;
+  cap?: Kopeks | undefined;
   from: DateOnly;
   to: DateOnly;
   amount: Kopeks;
@@ -53,33 +55,48 @@ function sharesFor(row: EnvelopeSpendRow, operations: ReadonlyMap<string, Operat
  */
 export function envelopeState(envelopes: readonly Envelope[], operations: readonly Operation[]) {
   const byId = new Map<string, Operation>(operations.map((operation) => [operation.id, operation]));
-  const byCategory = new Map<string, Envelope[]>();
-  for (const envelope of envelopes) {
-    const list = byCategory.get(envelope.categoryId);
-    if (list) list.push(envelope);
-    else byCategory.set(envelope.categoryId, [envelope]);
+  type Month = { key: string; budget?: Envelope; spent: Kopeks };
+  const byCategory = new Map<string, Month[]>();
+  function slot(months: Month[], key: string) {
+    const existing = months.find((month) => month.key === key);
+    if (existing) return existing;
+    const created: Month = { key, spent: ZERO };
+    months.push(created);
+    months.sort((a, b) => a.key.localeCompare(b.key));
+    return created;
   }
-  const spent = new Map<string, Kopeks>();
-
+  for (const envelope of envelopes) {
+    const months = byCategory.get(envelope.categoryId) ?? [];
+    slot(months, envelope.from.slice(0, 7)).budget = envelope;
+    byCategory.set(envelope.categoryId, months);
+  }
   function apply(row: EnvelopeSpendRow) {
     if (!row.included || row.expense === ZERO || !envelopes.length) return;
     for (const share of sharesFor(row, byId)) {
-      const matches = byCategory.get(share.categoryId);
-      if (!matches) continue;
-      for (const envelope of matches) {
-        if (row.at < envelope.from || row.at > envelope.to) continue;
-        spent.set(envelope.id, kopeks((spent.get(envelope.id) ?? ZERO) + share.amount));
-      }
+      const months = byCategory.get(share.categoryId);
+      if (!months || row.at.slice(0, 7) < months[0]!.key) continue;
+      const month = slot(months, row.at.slice(0, 7));
+      month.spent = add(month.spent, share.amount);
     }
   }
-
   function reserveAt(date: DateOnly) {
     let reserved = ZERO;
-    for (const envelope of envelopes) {
-      if (date < envelope.from || date > envelope.to) continue;
-      const used = spent.get(envelope.id) ?? ZERO;
-      const positive = used > ZERO ? used : ZERO;
-      if (positive < envelope.amount) reserved = add(reserved, sub(envelope.amount, positive));
+    const key = date.slice(0, 7);
+    for (const months of byCategory.values()) {
+      let carry = ZERO;
+      for (const month of months) {
+        if (month.key > key) break;
+        const budget = month.budget;
+        const total = add(carry, budget?.amount ?? ZERO);
+        const used = month.spent > ZERO ? month.spent : ZERO;
+        carry = used < total ? sub(total, used) : ZERO;
+        if (month.key === key) break;
+        if (budget) {
+          if (!budget.rollover || budget.rollover === 'RETURN') carry = ZERO;
+          else if (budget.rollover === 'CAP' && budget.cap !== undefined && carry > budget.cap) carry = budget.cap;
+        }
+      }
+      reserved = add(reserved, carry);
     }
     return reserved;
   }

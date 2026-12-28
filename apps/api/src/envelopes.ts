@@ -19,6 +19,8 @@ export const envelopeSelect = {
   portfolioId: true,
   categoryId: true,
   month: true,
+  rollover: true,
+  cap: true,
   amount: true,
   createdAt: true,
   updatedAt: true,
@@ -32,6 +34,8 @@ export function presentEnvelope(row: EnvelopeRow): Envelope {
     portfolioId: row.portfolioId,
     categoryId: row.categoryId,
     month: row.month,
+    rollover: row.rollover,
+    cap: row.cap?.toString() ?? null,
     amount: row.amount.toString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -46,13 +50,13 @@ export function monthRange(month: string) {
   };
 }
 
-export function coreEnvelopes(
-  rows: readonly { id: string; categoryId: string; month: string; amount: bigint }[],
-): CoreEnvelope[] {
+export function coreEnvelopes(rows: readonly EnvelopeRow[]): CoreEnvelope[] {
   return rows.map((row) => ({
     id: row.id,
     categoryId: row.categoryId,
     ...monthRange(row.month),
+    rollover: row.rollover,
+    cap: row.cap ? kopeks(row.cap) : undefined,
     amount: kopeks(row.amount),
   }));
 }
@@ -96,7 +100,11 @@ export class EnvelopesController {
   async save(@Portfolio() ctx: WritePortfolioRequest, @Body() body: EnvelopeSaveInput): Promise<Envelope> {
     const { tx, portfolioId } = ctx;
     const { categoryId, month } = body;
-    const amount = BigInt(body.amount);
+    const settings = {
+      amount: BigInt(body.amount),
+      rollover: body.rollover ?? 'RETURN',
+      cap: body.cap ? BigInt(body.cap) : null,
+    };
     const category = await tx.category.findFirst({
       where: { id: categoryId, portfolioId, archived: false },
       select: { id: true },
@@ -109,11 +117,11 @@ export class EnvelopesController {
     const row = existing
       ? await tx.budgetEnvelope.update({
           where: { id: existing.id },
-          data: { amount },
+          data: settings,
           select: envelopeSelect,
         })
       : await tx.budgetEnvelope.create({
-          data: { portfolioId, categoryId, month, amount },
+          data: { portfolioId, categoryId, month, ...settings },
           select: envelopeSelect,
         });
     const result = presentEnvelope(row);

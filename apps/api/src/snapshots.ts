@@ -29,7 +29,7 @@ import { AuthGuard } from './access.js';
 import type { SnapshotCreateInput } from '@mintyflow/contracts';
 import { dateOnly, operationQuery, typeQuery } from './accounts.js';
 import { coreAccount, coreOperation } from './core-adapters.js';
-import { coreEnvelopes, monthRange } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes, monthRange } from './envelopes.js';
 import { Database } from './database.js';
 import { actualizePlan } from './plan.js';
 import {
@@ -90,7 +90,7 @@ function buildPlan(
   accounts: LedgerAccount[],
   operations: Operation[],
   minimum: Kopeks,
-  envelopeRows: readonly { id: string; categoryId: string; month: string; amount: bigint }[],
+  envelopeRows: Parameters<typeof coreEnvelopes>[0],
 ): StoredPlan {
   return SnapshotStore.decodePlan(
     stringify({
@@ -101,6 +101,8 @@ function buildPlan(
         id: row.id,
         categoryId: row.categoryId,
         month: row.month,
+        rollover: row.rollover,
+        cap: row.cap?.toString() ?? null,
         amount: row.amount.toString(),
       })),
     }),
@@ -156,6 +158,8 @@ function revivePlan(input: unknown) {
     id: envelope.id,
     categoryId: envelope.categoryId,
     ...monthRange(envelope.month),
+    rollover: envelope.rollover,
+    cap: envelope.cap ? kopeks(BigInt(envelope.cap)) : undefined,
     amount: kopeks(BigInt(envelope.amount)),
   }));
   return { accounts, operations, minimum: kopeks(BigInt(plan.minimum)), envelopes, plan };
@@ -291,7 +295,7 @@ export class SnapshotsController {
         minimum: true,
         types: typeQuery,
         operations: operationQuery,
-        envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+        envelopes: { select: envelopeSelect },
       },
     });
     if (!item) throw new NotFoundException();
@@ -344,7 +348,7 @@ export class SnapshotsController {
             minimum: true,
             types: typeQuery,
             operations: operationQuery,
-            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+            envelopes: { select: envelopeSelect },
           },
         });
         if (!item) throw new NotFoundException();

@@ -77,6 +77,8 @@ export function Envelopes({
       setBusy(false);
     }
   }
+  const [rollover, setRollover] = useState<NonNullable<Envelope['rollover']>>('RETURN');
+  const [cap, setCap] = useState('');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -108,6 +110,8 @@ export function Envelopes({
     setCategoryId(categories[0]?.id ?? '');
     setMonth(target);
     setAmount('');
+    setRollover('RETURN');
+    setCap('');
   }
   function openNew() {
     rememberFocus();
@@ -129,6 +133,8 @@ export function Envelopes({
     setCategoryId(envelope.categoryId);
     setMonth(envelope.month);
     setAmount(rubles(envelope.amount, false));
+    setRollover(envelope.rollover ?? 'RETURN');
+    setCap(envelope.cap ? rubles(envelope.cap, false) : '');
     setError('');
     setNotice('');
     setFormOpen(true);
@@ -144,8 +150,14 @@ export function Envelopes({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     let kopeksValue: string;
+    let limit;
+
     try {
       kopeksValue = kopecks(amount, false);
+      if (rollover === 'CAP') {
+        limit = kopecks(cap, false);
+        if (BigInt(limit) <= 0n) throw new Error();
+      }
       if (BigInt(kopeksValue) <= 0n) throw new Error('amount');
     } catch {
       setError(text.invalidAmount);
@@ -161,6 +173,8 @@ export function Envelopes({
           : categoryId,
         month: editingId ? (item.envelopes.find((envelope) => envelope.id === editingId)?.month ?? month) : month,
         amount: kopeksValue,
+        rollover,
+        cap: limit,
       });
       setNotice(text.saved);
       resetForm();
@@ -293,6 +307,10 @@ export function Envelopes({
                   </span>
                   <span className="envelopes-value">
                     <strong>{rubles(envelope.amount)}</strong>
+                    <small>
+                      {text[envelope.rollover ?? 'RETURN']}
+                      {envelope.cap ? ' · ' + rubles(envelope.cap) : ''}
+                    </small>
                     {writable && !draft && (
                       <span className="envelopes-actions">
                         <button
@@ -371,6 +389,22 @@ export function Envelopes({
                   onValueChange={setAmount}
                 />
               </label>
+              <label>
+                {text.rollover}
+                <select value={rollover} onChange={(event) => setRollover(event.target.value as typeof rollover)}>
+                  {(['RETURN', 'CARRY', 'CAP'] as const).map((rule) => (
+                    <option key={rule} value={rule}>
+                      {text[rule]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {rollover === 'CAP' && (
+                <label>
+                  {text.cap}
+                  <MoneyInput required value={cap} onValueChange={setCap} />
+                </label>
+              )}
               <div className="envelopes-form-actions">
                 <button type="submit" disabled={busy || !categoryId || !month}>
                   {text.save}

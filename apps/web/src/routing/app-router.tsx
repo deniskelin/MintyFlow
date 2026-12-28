@@ -474,6 +474,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const [returnTarget, setReturnTargetState] = useState<string | null>(null);
   const returnTargetRef = useRef<string | null>(null);
   const authPendingRef = useRef(true);
+  const authRequiredRef = useRef(false);
   const engineRef = useRef<HistoryEngine | null>(null);
   const startedRef = useRef(false);
   const normalizingRef = useRef(false);
@@ -728,6 +729,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
 
   const captureReturnTarget = useCallback(() => {
     authPendingRef.current = true;
+    authRequiredRef.current = true;
     const classification = classifyAuthReturnTarget(readBrowserUrl());
     if (classification.launch) updatePendingLaunch(true);
     returnTargetRef.current = classification.returnTarget;
@@ -737,7 +739,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const completeAuthentication = useCallback(() => {
     const engine = engineRef.current;
     const wasAuthPending = authPendingRef.current;
+    const authRequired = authRequiredRef.current;
     authPendingRef.current = false;
+    authRequiredRef.current = false;
     const stored = returnTargetRef.current;
     const target = stored ? normalizeReturnTarget(stored) : null;
     if (target) {
@@ -759,6 +763,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       setMessages(current.messages);
       withNormalizing(() => engine.replace(current.url, { guard: false }));
     }
+    if (!authRequired) return;
     if (current.pendingLaunch) {
       updatePendingLaunch(true);
       return;
@@ -802,6 +807,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
 
   const signOutToRoot = useCallback(() => {
     authPendingRef.current = false;
+    authRequiredRef.current = false;
     clearReturnTarget();
     updatePendingLaunch(false);
     const engine = engineRef.current;

@@ -151,6 +151,7 @@ export function AccountPage({
   const tab = route.settings && editable ? 'settings' : 'overview';
   const heading = useRef<HTMLHeadingElement>(null);
   const lastTab = useRef(tab);
+  const keepTabFocus = useRef(false);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
@@ -158,7 +159,17 @@ export function AccountPage({
   useEffect(() => {
     if (lastTab.current === tab) return;
     lastTab.current = tab;
-    document.getElementById('account-tab-' + tab)?.focus();
+    if (keepTabFocus.current) {
+      keepTabFocus.current = false;
+      document.getElementById('account-tab-' + tab)?.focus();
+    } else if (tab === 'overview') {
+      heading.current?.focus({ preventScroll: true });
+    } else {
+      document
+        .getElementById('account-pane-settings')
+        ?.querySelector<HTMLElement>('.account-settings-content h2')
+        ?.focus({ preventScroll: true });
+    }
     window.scrollTo(0, 0);
   }, [tab]);
   function change(next: 'overview' | 'settings', target?: Section) {
@@ -207,19 +218,24 @@ export function AccountPage({
                 aria-selected={tab === key}
                 aria-controls={'account-pane-' + key}
                 tabIndex={tab === key ? 0 : -1}
-                onClick={() => change(key)}
+                onClick={() => {
+                  keepTabFocus.current = false;
+                  change(key);
+                }}
                 onKeyDown={(e) => {
                   if (!editable || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
                   e.preventDefault();
-                  change(
+                  const next =
                     e.key === 'Home'
                       ? 'overview'
                       : e.key === 'End'
                         ? 'settings'
                         : tab === 'overview'
                           ? 'settings'
-                          : 'overview',
-                  );
+                          : 'overview';
+                  if (next === tab) return;
+                  keepTabFocus.current = true;
+                  change(next);
                 }}
               >
                 {labels[key]}

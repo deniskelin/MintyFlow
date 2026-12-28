@@ -443,7 +443,9 @@
     display: inline-flex;
     align-items: center;
     width: auto;
+    min-height: var(--control-height-touch);
     margin: 0 0 8px;
+    padding: 8px 0;
     text-align: left;
   }
   .settings-content {

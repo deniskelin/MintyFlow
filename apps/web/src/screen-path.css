@@ -189,7 +189,11 @@
     --screen-path-hit-size: 44px;
     min-height: var(--header, 56px);
     column-gap: var(--space-2, 8px);
-    padding-block: 4px;
+    padding-block: 5px;
+  }
+
+  .screen-path-link {
+    min-width: var(--screen-path-hit-size);
   }
 
   .screen-path-logo {

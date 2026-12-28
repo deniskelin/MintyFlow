@@ -23,3 +23,14 @@ export function currencyPosition(entries: readonly { minor: string; rub: string 
   const balance = rubleValue(minor, rate);
   return { minor, balance, adjustment: balance - booked };
 }
+
+export function planValuation(
+  minor: bigint,
+  currency: string,
+  due: string,
+  asOf: string,
+  rates: readonly ExchangeRate[],
+) {
+  const rate = rateAt(rates, currency, due < asOf ? due : asOf);
+  return rate ? { rate, rub: rubleValue(minor, rate) } : undefined;
+}

@@ -32,3 +32,13 @@ test('Переоценка относится к остатку, не к пот�
   assert.deepEqual(core.currencyPosition(entries, second), { minor: 1n, balance: 92n, adjustment: 1n });
   assert.deepEqual(entries[1], { minor: '-1', rub: '-91' });
 });
+test('Будущий план использует последний известный курс, просроченный — курс на срок', () => {
+  const rates = [first, second];
+  assert.deepEqual(core.planValuation(100n, 'USD', '2026-03-01', '2026-01-15', rates), { rate: first, rub: 9050n });
+  assert.deepEqual(core.planValuation(100n, 'USD', '2026-03-01', '2026-02-02', rates), {
+    rate: second,
+    rub: 9200n,
+  });
+  assert.deepEqual(core.planValuation(100n, 'USD', '2026-01-31', '2026-02-02', rates), { rate: first, rub: 9050n });
+  assert.equal(core.planValuation(100n, 'EUR', '2026-03-01', '2026-02-02', rates), undefined);
+});

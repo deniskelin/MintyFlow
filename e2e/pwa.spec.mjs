@@ -1,5 +1,5 @@
 import { contrastOf } from './contrast.mjs';
-import { goToSection, button, expect, test } from './fixtures.mjs';
+import { goToSection, button, expect, pwaManifest, test } from './fixtures.mjs';
 
 test('compact navigation, theme settings, search and calendar notice on mobile', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
@@ -124,10 +124,10 @@ test('browser considers the app installable and keeps manifest on the current or
   expect(manifest.errors).toEqual([]);
   const parsed = JSON.parse(manifest.data || '{}');
   expect(parsed).toMatchObject({
-    name: 'MintyFlow',
-    start_url: '/?launch=1',
-    scope: '/',
-    display: 'standalone',
+    name: pwaManifest.name,
+    start_url: pwaManifest.start_url,
+    scope: pwaManifest.scope,
+    display: pwaManifest.display,
   });
   const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
   expect(installabilityErrors).toEqual([]);

@@ -14,6 +14,7 @@ import {
   fill,
   goToSection,
   openJournalTools,
+  openPortfolioAccounts,
   seedSalaryHistory,
   test,
 } from './fixtures.mjs';
@@ -145,16 +146,6 @@ const settingsSectionKeys = {
   'Опасная зона': 'danger',
 };
 
-async function openPortfolio(page, name = 'Семья') {
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
-  await page
-    .getByRole('list', { name: 'Доступные портфели' })
-    .getByRole('link', { name: new RegExp(name) })
-    .click();
-  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-}
-
 async function showSettingsSection(page, name) {
   const key = settingsSectionKeys[name];
   await page.goto('/settings/' + key);
@@ -193,7 +184,7 @@ for (const theme of themes) {
         await expect(menu).toHaveCount(0);
       }
 
-      await openPortfolio(page);
+      await openPortfolioAccounts(page);
       await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
       await openSettings(page, 'Зарплатный');
       await audit(page, 'account settings ' + suffix);
@@ -261,7 +252,7 @@ for (const theme of themes) {
       await page.keyboard.press('Escape');
       await expect(regularDialog).toHaveCount(0);
 
-      await openPortfolio(page);
+      await openPortfolioAccounts(page);
       await page.locator('#tab-budget').click();
       await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
       await expect(page.locator('.goals')).toContainText('Отпуск');
@@ -539,7 +530,7 @@ for (const mode of ['forced', 'more']) {
       await page.keyboard.press('Enter');
       await page.keyboard.press('Tab');
       await expect(page.locator('#workspace-content :focus')).toHaveCount(1);
-      await openPortfolio(page);
+      await openPortfolioAccounts(page);
       const gear = button(page, 'Настройки счёта · Зарплатный');
       await page.locator('.account-row').filter({ hasText: 'Зарплатный' }).press('Tab');
       await expect(gear).toBeFocused();

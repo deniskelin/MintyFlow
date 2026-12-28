@@ -52,6 +52,8 @@ FROM domain AS test
 COPY apps/api/src apps/api/src
 COPY apps/api/test apps/api/test
 COPY apps/api/vitest.config.mts apps/api/vitest.config.mts
+# Интеграционный PWA-тест сверяет отданный манифест с исходным файлом веб-клиента.
+COPY apps/web/public/manifest.webmanifest apps/web/public/manifest.webmanifest
 
 FROM domain AS api-build
 COPY apps/api apps/api

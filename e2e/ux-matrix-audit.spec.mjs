@@ -16,6 +16,7 @@ import {
   goToSection,
   openJournalTools,
   openPortfolioAccounts,
+  openSettingsSection,
   standardPortfolio,
   test,
 } from './fixtures.mjs';
@@ -442,24 +443,9 @@ async function openAnalytics(page, mode = 'summary') {
 }
 
 async function openSettings(page) {
-  await page.getByRole('button', { name: /— Настройки$/u }).click();
+  await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-  await expect(page.locator('.settings-shell')).toBeVisible();
-}
-
-async function openSettingsSection(page, name) {
-  await openSettings(page);
-  const back = page.getByRole('button', { name: 'К разделам', exact: true });
-  if (await back.isVisible().catch(() => false)) await back.click();
-  await page.locator('.settings-nav').getByRole('button', { name, exact: true }).click();
-  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
-  await expect
-    .poll(() =>
-      page
-        .locator('.settings-content')
-        .evaluate((element) => element.querySelectorAll('button, input, select').length),
-    )
-    .toBeGreaterThan(0);
+  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
 }
 
 test.describe('UX matrix audit re-run', () => {

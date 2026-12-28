@@ -15,6 +15,7 @@ import {
   fill,
   getPortfolios,
   goToSection,
+  pwaManifest,
   telegramInitData,
   test,
 } from './fixtures.mjs';
@@ -797,7 +798,7 @@ test('manifest start_url launch applies start section once while return target w
   const manifestResponse = await page.request.get('/manifest.webmanifest');
   expect(manifestResponse.ok()).toBe(true);
   const manifest = await manifestResponse.json();
-  expect(manifest.start_url).toBe('/?launch=1');
+  expect(manifest.start_url).toBe(pwaManifest.start_url);
 
   await page.goto(manifest.start_url);
   await expect(page).toHaveURL('/calendar');

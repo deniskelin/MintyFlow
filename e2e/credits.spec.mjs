@@ -17,16 +17,12 @@ import {
   expect,
   fill,
   fillDate,
+  openPortfolioById,
   test,
 } from './fixtures.mjs';
 
-async function openPortfolio(page, portfolio) {
-  await page.goto('/accounts/' + portfolio.id);
-  await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeVisible();
-}
-
 async function openCredits(page, portfolio) {
-  await openPortfolio(page, portfolio);
+  await openPortfolioById(page, portfolio.id);
   await page.locator('#tab-credits').click();
 }
 
@@ -312,7 +308,7 @@ test('opens terms from the account and previews changes without committing them'
   portfolio,
   user,
 }) => {
-  await openPortfolio(page, portfolio);
+  await openPortfolioById(page, portfolio.id);
   await expect(page.locator('.terms-summary')).toHaveCount(0);
   await openSettings(page, 'Кредитка 1');
   const content = accountContent(page);
@@ -390,7 +386,7 @@ for (const width of [1440, 390]) {
 }
 
 test('changing only a limit never creates card terms or bills', async ({ page, user, portfolio }) => {
-  await openPortfolio(page, portfolio);
+  await openPortfolioById(page, portfolio.id);
   await openSettings(page, 'Кредитка 1');
   await selectPanel(page, 'limit');
   await fill(page, 'accountLimit', '510000');

@@ -1,8 +1,10 @@
-export type PeriodMode = 'months' | 'dates';
-export type PeriodRange = { mode: PeriodMode; from: string; to: string };
-export type PeriodDraft = { mode: PeriodMode; from: string; to: string };
+import { MAX_WORKING_MONTHS, monthSpan, normalizeDraft, type WorkingPeriodDraft } from '@mintyflow/core';
 
-export const MAX_MONTHS = 36;
+export type PeriodMode = WorkingPeriodDraft['mode'];
+export type PeriodRange = WorkingPeriodDraft;
+export type PeriodDraft = WorkingPeriodDraft;
+
+export { MAX_WORKING_MONTHS as MAX_MONTHS, monthSpan };
 
 const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
 const monthShort = new Intl.DateTimeFormat('ru-RU', { month: 'short', timeZone: 'UTC' });
@@ -28,17 +30,6 @@ export function addDays(date: string, count: number) {
   return new Date(Date.parse(date + 'T12:00:00Z') + count * 86400000).toISOString().slice(0, 10);
 }
 
-export function monthIndex(date: string) {
-  const [year = 0, month = 0] = date.slice(0, 7).split('-').map(Number);
-  return year * 12 + month - 1;
-}
-
-export function monthSpan(from: string, to: string) {
-  const a = monthIndex(from);
-  const b = monthIndex(to);
-  return Math.abs(b - a) + 1;
-}
-
 export function singleMonth(date: string): PeriodRange {
   return { mode: 'months', from: monthStart(date), to: monthEnd(date) };
 }
@@ -56,14 +47,23 @@ export function isFullMonths(from: string, to: string) {
   return isIsoDate(from) && isIsoDate(to) && from === monthStart(from) && to === monthEnd(to);
 }
 
-export function withinLimit(from: string, to: string, maxMonths = MAX_MONTHS) {
-  return isIsoDate(from) && isIsoDate(to) && from <= to && monthSpan(from, to) <= maxMonths;
+export function resolvePeriod(draft: PeriodDraft, maxMonths?: number): PeriodRange | null {
+  if (maxMonths === MAX_WORKING_MONTHS) {
+    const result = normalizeDraft(draft);
+    if (!result.ok) return null;
+    const { mode, from, to } = result.value;
+    return { mode, from, to };
+  }
+  const { mode, from, to } = draft;
+  if (!isIsoDate(from) || !isIsoDate(to)) return null;
+  if (maxMonths !== undefined && monthSpan(from, to) > maxMonths) return null;
+  return canonicalRange(mode, from, to);
 }
 
 export function clampHorizon(months: number) {
   const n = Math.trunc(Number(months));
   if (!Number.isFinite(n)) return 1;
-  return Math.min(MAX_MONTHS, Math.max(1, n));
+  return Math.min(MAX_WORKING_MONTHS, Math.max(1, n));
 }
 
 export function readPeriod(raw: unknown): PeriodRange | null {
@@ -71,10 +71,8 @@ export function readPeriod(raw: unknown): PeriodRange | null {
   const value = raw as Partial<PeriodRange>;
   if (value.mode !== 'months' && value.mode !== 'dates') return null;
   if (typeof value.from !== 'string' || typeof value.to !== 'string') return null;
-  if (!isIsoDate(value.from) || !isIsoDate(value.to)) return null;
-  if (!withinLimit(value.from, value.to)) return null;
-  if (value.mode === 'months' && !isFullMonths(value.from, value.to)) return null;
-  return { mode: value.mode, from: value.from, to: value.to };
+  const range = resolvePeriod({ mode: value.mode, from: value.from, to: value.to }, MAX_WORKING_MONTHS);
+  return range && range.from === value.from && range.to === value.to ? range : null;
 }
 
 export function formatMonth(date: string, short = false) {

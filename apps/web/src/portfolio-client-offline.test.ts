@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { offlineFinance, offlineRuntimeSnapshot } from './offline';
-import { enqueueOfflineCommand } from './offline-queue';
+import { offlineFinance, offlineRuntimeSnapshot, syncOfflineCache } from './offline';
+import { enqueueOfflineCommand, syncOfflineOutbox } from './offline-queue';
 import type { OfflineCommandRequest } from './offline-projection';
 import {
   createMemoryTransport,
@@ -162,13 +162,75 @@ describe('PortfolioClient в офлайн-режиме', () => {
       vi.mocked(enqueueOfflineCommand).mockResolvedValue(result);
       const transport = vi.fn(() => ({ status: 204 }));
       const client = createPortfolioClient(createMemoryTransport(transport));
-      await call(client);
+      await expect(call(client)).resolves.toEqual(result);
       expect(enqueueOfflineCommand).toHaveBeenCalledTimes(1);
       expect(enqueueOfflineCommand).toHaveBeenCalledWith(request);
       expect(offlineFinance).not.toHaveBeenCalled();
       expect(transport).not.toHaveBeenCalled();
     },
   );
+
+  test('создаёт и подтверждает перевод через POST и запускает синхронизацию после каждого ответа', async () => {
+    vi.mocked(offlineRuntimeSnapshot).mockReturnValue(null);
+    const transport = vi
+      .fn()
+      .mockReturnValueOnce({ body: { group: groupId } })
+      .mockReturnValueOnce({ status: 204 });
+    const client = createPortfolioClient(createMemoryTransport(transport));
+    const create = { from: accountId, to: portfolioId, amount: '5000' };
+    const confirm = { date: '2026-12-12', amount: '4000' };
+    const url = '/api/portfolios/transfers';
+    await expect(client.createTransfer(create)).resolves.toEqual({ group: groupId });
+    await expect(client.confirmTransfer(groupId, confirm)).resolves.toBeUndefined();
+    expect(transport).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ method: 'POST', url, body: JSON.stringify(create) }),
+    );
+    expect(transport).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        method: 'POST',
+        url: url + '/' + groupId + '/confirm',
+        body: JSON.stringify(confirm),
+      }),
+    );
+    expect(syncOfflineCache).toHaveBeenCalledTimes(2);
+    expect(syncOfflineOutbox).toHaveBeenCalledTimes(2);
+    expect(enqueueOfflineCommand).not.toHaveBeenCalled();
+    expect(offlineFinance).not.toHaveBeenCalled();
+  });
+
+  test('проверяет покупку локально или через POST, но сохраняет её только онлайн', async () => {
+    const input = {
+      today: '2026-12-01',
+      through: '2026-12-31',
+      accountId,
+      price: '5000',
+      categoryId: null,
+      date: '2026-12-03',
+      before: '2026-12-15',
+    };
+    const transport = vi.fn(() => ({ status: 204 }));
+    const client = createPortfolioClient(createMemoryTransport(transport));
+    vi.mocked(offlineFinance).mockReturnValue(undefined);
+    await client.purchaseCheck(portfolioId, input);
+    expect(offlineFinance).toHaveBeenCalledWith({ kind: 'purchaseCheck', portfolioId, ...input });
+    await expect(client.savePurchase(portfolioId, input)).rejects.toMatchObject({ kind: 'offline-unavailable' });
+    expect(transport).not.toHaveBeenCalled();
+    expect(syncOfflineCache).not.toHaveBeenCalled();
+    expect(syncOfflineOutbox).not.toHaveBeenCalled();
+    vi.mocked(offlineRuntimeSnapshot).mockReturnValue(null);
+    await client.purchaseCheck(portfolioId, input);
+    expect(transport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        url: '/api/portfolios/' + portfolioId + '/purchase-check',
+        body: JSON.stringify(input),
+      }),
+    );
+    expect(offlineFinance).toHaveBeenCalledTimes(1);
+    expect(enqueueOfflineCommand).not.toHaveBeenCalled();
+  });
 
   test('вне офлайн-режима онлайн-действие по-прежнему идёт через транспорт', async () => {
     vi.mocked(offlineRuntimeSnapshot).mockReturnValue(null);

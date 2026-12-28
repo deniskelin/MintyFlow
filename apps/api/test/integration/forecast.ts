@@ -13,6 +13,18 @@ import { test, expect } from 'vitest';
 import { api, json } from './http';
 
 export function forecastTests(cookie: () => string) {
+  test('report requests reject malformed horizons and count partial calendar months inclusively', async () => {
+    const call = (path: string) => api(cookie(), path);
+    const forecast = '/forecast?start=2026-01-01&today=2026-01-15&months=';
+    for (const months of ['0', '01', '1.0', '1e1', '37']) {
+      expect((await call(forecast + months)).status, months).toBe(400);
+    }
+    const analytics = '/analytics?today=2026-01-15&from=2024-01-31&to=';
+    expect((await call(analytics + '2026-12-31')).status).toBe(200);
+    expect((await call(analytics + '2027-01-01')).status).toBe(400);
+    expect((await call(analytics + '2026-02-29')).status).toBe(400);
+  });
+
   test('December cash gap, forecasts across years, and atomic reordering of both transfer legs', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
     const { id, types } = await json(await call('', { name: 'Декабрь' }), portfolioPresentSchema);

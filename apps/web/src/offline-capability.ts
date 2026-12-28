@@ -1,45 +1,103 @@
-import type { OfflineCommandRequest, OfflineReadRequest } from './offline-projection';
-
-type OfflineReadCapability<K extends OfflineReadRequest['kind'] = OfflineReadRequest['kind']> = {
-  readonly offline: 'read';
-  readonly kind: K;
-};
-
-type OfflineCommandCapability<K extends OfflineCommandRequest['kind'] = OfflineCommandRequest['kind']> = {
-  readonly offline: 'command';
-  readonly kind: K;
-};
-
-export type OfflineCapability =
-  { readonly offline: 'online-only' } | OfflineReadCapability | OfflineCommandCapability;
+import type {
+  OfflineAnalyticsInput,
+  OfflineCommandRequest,
+  OfflineForecastInput,
+  OfflineReadRequest,
+} from './offline-projection';
 
 const onlineOnly = { offline: 'online-only' } as const;
 
-function read<K extends OfflineReadRequest['kind']>(kind: K): OfflineReadCapability<K> {
-  return { offline: 'read', kind };
+type Fields<R, K> = Omit<Extract<R, { kind: K }>, 'kind'>;
+
+function read<K extends OfflineReadRequest['kind'], A extends unknown[]>(
+  kind: K,
+  fields: (...args: A) => Fields<OfflineReadRequest, K>,
+) {
+  const offline = 'read';
+  return {
+    offline,
+    kind,
+    route: (...args: A) => ({ offline, request: { ...fields(...args), kind } }) as const,
+  } as const;
 }
 
-function command<K extends OfflineCommandRequest['kind']>(kind: K): OfflineCommandCapability<K> {
-  return { offline: 'command', kind };
+function command<K extends OfflineCommandRequest['kind'], A extends unknown[]>(
+  kind: K,
+  fields: (...args: A) => Fields<OfflineCommandRequest, K>,
+) {
+  const offline = 'command';
+  return {
+    offline,
+    kind,
+    route: (...args: A) => ({ offline, request: { ...fields(...args), kind } }) as const,
+  } as const;
 }
+
+function commandInput(input: object) {
+  return { input: input as Record<string, unknown> };
+}
+
+function operation(portfolioId: string, operationId: string, input: object) {
+  return { portfolioId, operationId, ...commandInput(input) };
+}
+
+type PurchaseInput = Omit<Fields<OfflineReadRequest, 'purchaseCheck'>, 'portfolioId'>;
 
 export const offlineCapabilities = {
-  workspace: read('workspace'),
-  projection: read('projection'),
-  accountBalance: read('accountBalance'),
-  loanPlan: read('loanPlan'),
-  forecast: read('forecast'),
-  analytics: read('analytics'),
-  spending: read('spending'),
-  portfolioSpending: read('portfolioSpending'),
-  purchaseCheck: read('purchaseCheck'),
+  workspace: read('workspace', (date: string, today: string) => ({ date, today })),
+  projection: read('projection', (portfolioId: string, date: string, today: string) => ({
+    portfolioId,
+    date,
+    today,
+  })),
+  accountBalance: read('accountBalance', (portfolioId: string, accountId: string, date: string) => ({
+    portfolioId,
+    accountId,
+    date,
+  })),
+  loanPlan: read('loanPlan', (portfolioId: string, accountId: string) => ({ portfolioId, accountId })),
+  forecast: read('forecast', ({ metric, months, start, today, portfolio }: OfflineForecastInput) => ({
+    input: { metric, months, start, today, portfolio },
+  })),
+  analytics: read('analytics', ({ from, to, today, portfolio }: OfflineAnalyticsInput) => ({
+    input: { from, to, today, portfolio },
+  })),
+  spending: read('spending', (today: string, through: string) => ({ today, through })),
+  portfolioSpending: read(
+    'portfolioSpending',
+    (portfolioId: string, today: string, through: string, before?: string) => ({
+      portfolioId,
+      today,
+      through,
+      before,
+    }),
+  ),
+  purchaseCheck: read(
+    'purchaseCheck',
+    (portfolioId: string, { today, through, price, accountId, categoryId, date, before }: PurchaseInput) => ({
+      portfolioId,
+      today,
+      through,
+      price,
+      accountId,
+      categoryId,
+      date,
+      before,
+    }),
+  ),
   savePurchase: onlineOnly,
-  createOperation: command('operation.create'),
-  confirmOperation: command('operation.confirm'),
-  cancelOperation: command('operation.cancel'),
-  refundOperation: command('operation.refund'),
-  createTransfer: command('transfer.create'),
-  confirmTransfer: command('transfer.confirm'),
+  createOperation: command('operation.create', (portfolioId: string, input: object) => ({
+    portfolioId,
+    ...commandInput(input),
+  })),
+  confirmOperation: command('operation.confirm', operation),
+  cancelOperation: command('operation.cancel', operation),
+  refundOperation: command('operation.refund', operation),
+  createTransfer: command('transfer.create', commandInput),
+  confirmTransfer: command('transfer.confirm', (groupId: string, input: object) => ({
+    groupId,
+    ...commandInput(input),
+  })),
   createPortfolio: onlineOnly,
   updatePortfolio: onlineOnly,
   saveCategory: onlineOnly,
@@ -117,6 +175,8 @@ export const offlineCapabilities = {
 } as const;
 
 export type OfflineCapabilityId = keyof typeof offlineCapabilities;
+
+export type OfflineCapability = (typeof offlineCapabilities)[OfflineCapabilityId];
 
 export function offlineCapability(id: OfflineCapabilityId): OfflineCapability {
   return offlineCapabilities[id];

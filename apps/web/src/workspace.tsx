@@ -7,6 +7,7 @@ import type { TourStepId } from './onboarding/tour-steps';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
+import { workspaceScope } from './workspace-scope';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
@@ -673,7 +674,7 @@ function WorkspaceContent({
   useEffect(() => {
     const target = deep.current;
     if (!data || !target || deepHandled.current) return;
-    const portfolio = data.portfolios.find((item) => item.id === target.portfolio);
+    const portfolio = workspaceScope(data).single(target.portfolio);
     if (!portfolio) return;
     const entry = target.operation
       ? portfolio.rows.find((row) => row.id === target.operation && row.kind !== 'TRANSFER_IN')
@@ -781,7 +782,7 @@ function WorkspaceContent({
       <span>{accountsRu.newPortfolio}</span>
     </button>
   );
-  const selected = data?.portfolios.find((p) => p.id === current) ?? data?.portfolios[0];
+  const selected = data && (workspaceScope(data).single(current) ?? data.portfolios[0]);
   const account = selected?.accounts.find((a) => a.id === route?.id);
   useEffect(() => {
     if (route && !account) {

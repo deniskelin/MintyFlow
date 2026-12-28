@@ -10,6 +10,7 @@ import { today } from './account-shared';
 import type { Day } from './calendar';
 import { ClosingChart } from './closing-chart';
 import { Dialog, rubles } from './finance';
+import { workspaceScope } from './workspace-scope';
 import { portfolioClient } from './portfolio-client';
 import { navRu } from './navigation.ru';
 import { useNavigation } from './navigation-context';
@@ -238,7 +239,7 @@ export function Dashboard({
     [error, fail] = useState(false),
     [loaded, markLoaded] = useState(false),
     [attempt, setAttempt] = useState(0);
-  const scope = data.portfolios.filter((p) => data.selection.includes(p.id)),
+  const scope = workspaceScope(data).selected,
     accounts = scope.flatMap((p) =>
       p.accounts
         .filter((a) => a.opening <= date && (!a.archivedOn || date < a.archivedOn))

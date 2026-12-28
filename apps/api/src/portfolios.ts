@@ -25,7 +25,7 @@ import { Prisma, AccountBase } from './generated/prisma/client.js';
 import { typeQuery, dateOnly, operationQuery } from './accounts.js';
 import { accessible } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
-import { forecastReport, spendingRoomView } from '@mintyflow/core';
+import { forecastReport, spendingRoomView, validateForecast } from '@mintyflow/core';
 import { coreEnvelopes } from './envelopes.js';
 import { reference } from './operations.js';
 import { portfolioIconSchema, type CategoryInput, type PortfolioSettingsInput } from '@mintyflow/contracts';
@@ -48,10 +48,9 @@ export async function projectFor(
   portfolio?: string,
   metric?: string,
 ) {
-  const startDate = dateOnly(start),
-    todayDate = dateOnly(today);
-  if (!startDate.endsWith('-01') || startDate > '9996-12-01' || !/^(?:[1-9]|[12]\d|3[0-6])$/.test(count))
-    throw new BadRequestException();
+  if (!/^[1-9]\d*$/.test(count)) throw new BadRequestException();
+  const period = validateForecast({ start, months: Number(count), today });
+  if (!period.ok) throw new BadRequestException();
   const id = reference({ portfolio }, 'portfolio');
   const portfolios = await tx.portfolio.findMany({
     where: {
@@ -75,9 +74,9 @@ export async function projectFor(
   return forecastReport(
     portfolios.flatMap((p) => p.types),
     portfolios.flatMap((p) => p.operations),
-    startDate,
-    Number(count),
-    todayDate,
+    period.value.start,
+    period.value.months,
+    period.value.today,
     metric ?? '',
     coreEnvelopes(portfolios.flatMap((p) => p.envelopes)),
   );

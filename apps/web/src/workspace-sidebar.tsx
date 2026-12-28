@@ -1,4 +1,5 @@
 import { Layers } from 'lucide-react';
+import { selectionSummary, workspaceScope } from './workspace-scope';
 import { ItemIcon } from './icon-picker';
 import { useEffect, useState } from 'react';
 import {
@@ -65,16 +66,10 @@ export function WorkspaceSidebar({
 }) {
   const nav = useNavigation();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
-  const activePortfolios = data?.portfolios.filter((p) => !p.archived) ?? [];
-  const scopeSummary = data
-    ? data.allSelected
-      ? ru.allPortfolios
-      : `${ru.selectedPortfolios} · ${data.selection.length} / ${activePortfolios.length}`
-    : '';
+  const scope = data && workspaceScope(data);
+  const scopeSummary = scope ? selectionSummary(scope) : '';
   const portfolio = data
-    ? (data.portfolios.find((p) => portfolioPressed(p.id)) ??
-      data.portfolios.find((p) => data.selection.includes(p.id)) ??
-      data.portfolios[0])
+    ? (data.portfolios.find((p) => portfolioPressed(p.id)) ?? scope?.selected[0] ?? data.portfolios[0])
     : undefined;
   return (
     <div

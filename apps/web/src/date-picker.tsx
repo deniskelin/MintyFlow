@@ -17,11 +17,11 @@ import {
   isFullMonths,
   isIsoDate,
   monthEnd,
-  monthIndex,
+  monthSpan,
   monthStart,
   parsePeriodText,
   presetRange,
-  withinLimit,
+  resolvePeriod,
   yearRange,
   type PeriodMode,
   type PeriodRange,
@@ -637,16 +637,11 @@ export function PeriodPicker({
     setViewYear(Number(range.from.slice(0, 4)));
     setViewMonth(range.from.slice(0, 7));
   };
-  const canApply =
-    !!draft.from &&
-    !!draft.to &&
-    isIsoDate(draft.from) &&
-    isIsoDate(draft.to) &&
-    (maxMonths === undefined || withinLimit(draft.from, draft.to, maxMonths));
+  const range = resolvePeriod(draft, maxMonths);
+  const canApply = range !== null;
   const applyDraft = () => {
-    if (!canApply) return;
-    const next = canonicalRange(draft.mode, draft.from, draft.to);
-    onApply(next);
+    if (!range) return;
+    onApply(range);
     setOpen(false);
   };
   const applyText = () => {
@@ -891,8 +886,6 @@ function PeriodPickerBody({
   onResetView: (value: PeriodRange) => void;
 }) {
   const today = appToday();
-  const limit = maxMonths ?? MAX_MONTHS;
-  const activeLimit = maxMonths !== undefined;
   const monthRef = useRef<HTMLDivElement>(null);
   const presets: { key: PresetKey; label: string }[] = [
     { key: 'currentMonth', label: ru.presetCurrentMonth },
@@ -952,51 +945,17 @@ function PeriodPickerBody({
     return draft.from <= hoverValue ? { from: draft.from, to: hoverValue } : { from: hoverValue, to: draft.from };
   })();
 
-  const limitDisabled = (candidateStart: string) => {
-    if (!activeLimit || !selecting || !draft.from) return false;
-    const a = monthIndex(draft.from);
-    const b = monthIndex(candidateStart);
-    return Math.abs(b - a) + 1 > limit;
-  };
+  const limitDisabled = (date: string) =>
+    maxMonths !== undefined && selecting && !!draft.from && monthSpan(draft.from, date) > maxMonths;
 
-  const pickMonths = (candidateStart: string) => {
-    const candidateEnd = monthEnd(candidateStart);
-    if (!draft.from || !selecting) {
-      setDraft({ mode: 'months', from: candidateStart, to: candidateEnd });
-      setSelecting(true);
-      setCleared(false);
-      return;
-    }
-    if (candidateStart < monthStart(draft.from)) {
-      setDraft({ mode: 'months', from: candidateStart, to: monthEnd(draft.from) });
-    } else {
-      setDraft({ mode: 'months', from: monthStart(draft.from), to: candidateEnd });
-    }
-    setSelecting(false);
+  const pick = (mode: PeriodMode, date: string) => {
+    const completing = !!draft.from && selecting;
+    const next = resolvePeriod({ mode, from: completing ? draft.from : date, to: date }, maxMonths);
+    if (!next) return;
+    setDraft(next);
+    setSelecting(!completing);
+    setCleared(false);
     setHoverValue(null);
-  };
-
-  const pickDates = (date: string) => {
-    if (!draft.from || !selecting) {
-      setDraft({ mode: 'dates', from: date, to: date });
-      setSelecting(true);
-      setCleared(false);
-      return;
-    }
-    if (date < draft.from) {
-      setDraft({ mode: 'dates', from: date, to: draft.from });
-    } else {
-      setDraft({ mode: 'dates', from: draft.from, to: date });
-    }
-    setSelecting(false);
-    setHoverValue(null);
-  };
-
-  const dateDisabled = (date: string) => {
-    if (!activeLimit || !selecting || !draft.from) return false;
-    const a = monthIndex(draft.from);
-    const b = monthIndex(date);
-    return Math.abs(b - a) + 1 > limit;
   };
 
   const onMonthsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -1124,7 +1083,7 @@ function PeriodPickerBody({
                   aria-pressed={selected || undefined}
                   aria-label={formatMonthTitle(start)}
                   data-autofocus={isFrom ? '' : undefined}
-                  onClick={() => pickMonths(start)}
+                  onClick={() => pick('months', start)}
                   onMouseEnter={() => selecting && setHoverValue(monthStart(start))}
                   onMouseLeave={() => selecting && setHoverValue(null)}
                   onFocus={() => selecting && setHoverValue(monthStart(start))}
@@ -1142,9 +1101,9 @@ function PeriodPickerBody({
           from={hasSelection ? draft.from : undefined}
           to={hasSelection ? draft.to : undefined}
           highlight={preview}
-          disabled={dateDisabled}
+          disabled={limitDisabled}
           focusDate={hasSelection ? draft.from : today}
-          onPick={pickDates}
+          onPick={(date) => pick('dates', date)}
           onHover={(date) => {
             if (selecting) setHoverValue(date);
           }}

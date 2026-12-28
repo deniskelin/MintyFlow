@@ -282,6 +282,72 @@ function command(parsed: ParsedOfflineCommand, id = 'cmd-' + parsed.action): Out
 }
 
 describe('offline projection reads', () => {
+  test('offline reports enforce calendar limits before looking up the portfolio', () => {
+    const source = snapshot();
+    const today = '2026-01-15';
+    const portfolio = '99999999-0000-4000-8000-000000000009';
+    const input = { from: '2024-01-31', today, portfolio };
+    expect(() => offlineRead(source, { kind: 'analytics', input: { ...input, to: '2026-12-31' } })).toThrow(
+      ru.denied,
+    );
+    expect(() => offlineRead(source, { kind: 'analytics', input: { ...input, to: '2027-01-01' } })).toThrow(
+      ru.badData,
+    );
+    const forecast = { metric: 'free', start: '2026-01-01', today, portfolio };
+    expect(() => offlineRead(source, { kind: 'forecast', input: { ...forecast, months: 36 } })).toThrow(ru.denied);
+    expect(() => offlineRead(source, { kind: 'forecast', input: { ...forecast, months: 37 } })).toThrow(ru.badData);
+  });
+
+  test('a resolved empty selection stays empty even when active portfolios remain', () => {
+    const source = { ...snapshot(), selection: [], allSelected: false };
+    const today = '2026-12-12';
+    const input = { from: '2026-12-01', to: '2026-12-31', today };
+    expect(offlineRead(source, { kind: 'workspace', date: today, today })).toMatchObject({
+      selection: [],
+      allSelected: false,
+      rows: [],
+    });
+    expect(offlineRead(source, { kind: 'analytics', input })).toMatchObject({
+      stats: { income: '0', expense: '0' },
+    });
+    expect(offlineRead(source, { kind: 'analytics', input: { ...input, portfolio: portfolioId } })).toMatchObject({
+      stats: { income: '50000', expense: '10000' },
+    });
+  });
+
+  test('explicit forecast can read an archive but analytics cannot fall back to another portfolio', () => {
+    const source = snapshot();
+    source.portfolios[0]!.archived = true;
+    const today = '2026-12-12';
+    const from = '2026-12-01';
+    const forecast = { metric: 'free', start: from, months: 1, today };
+    expect(offlineRead(source, { kind: 'forecast', input: { ...forecast, portfolio: portfolioId } })).toHaveLength(
+      31,
+    );
+    expect(() =>
+      offlineRead(source, { kind: 'analytics', input: { from, to: today, today, portfolio: portfolioId } }),
+    ).toThrow(ru.denied);
+    expect(() =>
+      offlineRead(source, {
+        kind: 'forecast',
+        input: { ...forecast, portfolio: '99999999-0000-4000-8000-000000000009' },
+      }),
+    ).toThrow(ru.denied);
+  });
+
+  test('workspace selection excludes stale and archived ids, with no fallback to all', () => {
+    const source = snapshot();
+    source.portfolios[0]!.archived = true;
+    source.selection = [portfolioId, '99999999-0000-4000-8000-000000000009'];
+    source.allSelected = false;
+    const today = '2026-12-12';
+    expect(offlineRead(source, { kind: 'workspace', date: today, today })).toMatchObject({
+      selection: [],
+      allSelected: false,
+      rows: [],
+    });
+  });
+
   const cases: {
     name: string;
     request: OfflineReadRequest;

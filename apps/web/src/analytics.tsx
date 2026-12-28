@@ -10,7 +10,7 @@ import { ru } from './ru';
 import { analyticsRu } from './analytics-ru';
 import './analytics.css';
 import { PeriodPicker } from './date-picker';
-import { singleMonth, type PeriodRange } from './period';
+import { MAX_MONTHS, singleMonth, type PeriodRange } from './period';
 import { Icon } from './ui';
 import type { AnalyticsReport, AnalyticsPoint, AnalyticsAsset, AnalyticsLine } from './contracts';
 type Metric = 'net' | 'debt' | 'savings' | 'free';
@@ -541,7 +541,7 @@ export function Analytics({
             onReset={resetWorkingPeriod}
             canReset={workingPeriod !== null}
             ariaLabel={ru.period}
-            maxMonths={36}
+            maxMonths={MAX_MONTHS}
           />
         </div>
       </section>

@@ -9,6 +9,16 @@ import {
   test,
 } from './fixtures.mjs';
 
+async function openPortfolio(page, name = 'Семья') {
+  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page
+    .getByRole('list', { name: 'Доступные портфели' })
+    .getByRole('link', { name: new RegExp(name) })
+    .click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
 async function enableOffline(page, user, pin) {
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
@@ -23,9 +33,9 @@ async function enableOffline(page, user, pin) {
   await fill(page, 'password', user.password);
   await button(page, 'Сохранить').click();
   await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
-  await button(page, 'К портфелям').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await button(page, 'Вернуться в рабочее пространство').click();
+  await expect(page).toHaveURL('/');
+  await openPortfolio(page);
 }
 
 test('Telegram Web App SDK cannot open an existing trusted browser snapshot', async ({
@@ -73,8 +83,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await openPortfolio(page);
   await expect(page.locator('.offline-banner')).toContainText('Офлайн-режим');
   await expect(page.locator('.cards .card-summary')).toContainText(/Офлайн · снимок от .*\d{2}:\d{2}/);
 
@@ -257,8 +266,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await button(page, 'Открыть с Face ID / Passkey').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await openPortfolio(page);
   await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
@@ -281,7 +289,8 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
 
   await context.setOffline(false);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/operations');
+  await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await button(page, 'Изменить PIN').click();
   const newPin = '654321';
@@ -323,14 +332,14 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', newPin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await openPortfolio(page);
   await goToSection(page, 'Операции');
   await expect(page.locator('.ledger-row').filter({ hasText: 'Face ID офлайн' })).toBeVisible();
 
   await context.setOffline(false);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/operations');
+  await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Безопасность');
   await button(page, 'Удалить ключ').click();
   await fill(page, 'password', user.password);
@@ -343,8 +352,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await expect(button(page, 'Открыть с Face ID / Passkey')).toHaveCount(0);
   await fill(page, 'pin', newPin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await openPortfolio(page);
 });
 
 test('offline Face ID can be enabled when the account already has a Passkey', async ({
@@ -377,7 +385,10 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
   await expect(page.getByRole('status').filter({ hasText: 'Ключ добавлен' })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/settings/security');
+  await expect(
+    page.locator('.settings-content').getByRole('heading', { name: 'Безопасность', exact: true }),
+  ).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
   await openSettingsSection(page, 'Устройства и действия');
@@ -399,8 +410,7 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
   await page.reload();
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await button(page, 'Открыть с Face ID / Passkey').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await openPortfolio(page);
 });
 
 test('passkey without WebAuthn PRF does not enable offline biometric unlock', async ({
@@ -448,6 +458,5 @@ test('passkey without WebAuthn PRF does not enable offline biometric unlock', as
   await expect(button(page, 'Открыть с Face ID / Passkey')).toHaveCount(0);
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  await openPortfolio(page);
 });

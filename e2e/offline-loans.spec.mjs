@@ -15,6 +15,16 @@ import {
   test,
 } from './fixtures.mjs';
 
+async function openPortfolio(page, name = 'Семья') {
+  await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page
+    .getByRole('list', { name: 'Доступные портфели' })
+    .getByRole('link', { name: new RegExp(name) })
+    .click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
 async function setup({ user, portfolio, page, context, invited = false }, payment = false) {
   const loan = await addAccount(user.api, portfolio.id, { name: 'Заём', base: 'LOAN', balance: '-1200' });
   const path = '/api/portfolios/' + portfolio.id + '/loans/' + loan.id;
@@ -75,8 +85,9 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await fill(page, 'password', user.password);
   await button(page, 'Сохранить').click();
   await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
-  await button(page, 'К портфелям').click();
-  await goToSection(page, 'Счета');
+  await button(page, 'Вернуться в рабочее пространство').click();
+  await expect(page).toHaveURL('/');
+  await openPortfolio(page);
   await page.locator('#tab-credits').click();
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 
@@ -84,7 +95,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await page.reload();
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
+  await openPortfolio(page);
   await page.locator('#tab-credits').click();
   return { path, proposal };
 }
@@ -211,7 +222,7 @@ test('partial loan payment survives unlock and duplicate delivery', async ({ pag
   await page.reload();
   await fill(page, 'pin', '012345');
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
+  await openPortfolio(page);
   await page.locator('#tab-credits').click();
   await expect(page.locator('article').filter({ hasText: 'Заём' }).first()).toContainText(/1\s?112,40/);
   const responses = [];

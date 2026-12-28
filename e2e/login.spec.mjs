@@ -1,5 +1,5 @@
 import { BASE_URL } from './config.mjs';
-import { button, expect, fill, setDeviceInfo, setDevicePin, test } from './fixtures.mjs';
+import { button, expect, fill, openSettingsSection, setDeviceInfo, setDevicePin, test } from './fixtures.mjs';
 
 test('passkey, PIN, lock and session revocation', async ({ browser, page, context, user }) => {
   const cdp = await context.newCDPSession(page);
@@ -16,17 +16,20 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   });
   await page.goto('/');
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Безопасность').click();
+  await expect(page).toHaveURL('/settings/account');
+  await openSettingsSection(page, 'Безопасность');
   await button(page, 'Добавить ключ').click();
   await fill(page, 'password', user.password);
   await button(page, 'Подтвердить').click();
   await expect(button(page, 'Удалить ключ')).toBeVisible();
   await button(page, 'Назад').click();
-  await button(page, 'Аккаунт').click();
-  await button(page, 'Выйти').click();
+  await expect(page).toHaveURL('/settings');
+  await page.getByRole('link', { name: 'Мой аккаунт', exact: true }).click();
+  await page.locator('.settings-account').getByRole('button', { name: 'Выйти', exact: true }).click();
   await button(page, 'Войти с ключом доступа').click();
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Устройства и действия').click();
+  await expect(page).toHaveURL('/settings/account');
+  await openSettingsSection(page, 'Устройства и действия');
   await expect(button(page, 'Забыть устройство')).toBeVisible();
   await setDeviceInfo(page, user, { name: 'Тестовый телефон' });
   await setDevicePin(page, user, '012345');
@@ -34,7 +37,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await button(page, 'Заблокировать').click();
   await fill(page, 'pin', '012345');
   await button(page, 'Разблокировать').click();
-  await expect(page.getByText(user.email)).toBeVisible();
+  await expect(page.getByRole('button', { name: user.email + ' — Настройки', exact: true })).toBeVisible();
 
   const other = await browser.newPage();
   try {
@@ -43,7 +46,8 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     await other.locator('input[name=password]').fill(user.password);
     await other.getByRole('button', { name: 'Войти', exact: true }).click();
     await other.getByRole('button', { name: /— Настройки$/ }).click();
-    await other.getByRole('button', { name: 'Устройства и действия' }).click();
+    await expect(other).toHaveURL('/settings/account');
+    await openSettingsSection(other, 'Устройства и действия');
     const card = other.locator('.device').filter({ hasText: 'Тестовый телефон' });
     await card.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
     const dialog = other.getByRole('dialog');

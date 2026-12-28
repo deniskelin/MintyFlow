@@ -1,6 +1,6 @@
 import { BASE_URL } from './config.mjs';
 import { accountContent, selectPanel } from './account-page.mjs';
-import { button, expect, test } from './fixtures.mjs';
+import { button, expect, fill, test } from './fixtures.mjs';
 import { brandLink, expectPath, pathNav, readPathLabels } from './screen-path-helpers.mjs';
 
 test.use({ locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
@@ -392,4 +392,47 @@ test('session guard still clears old target when logout is started from a protec
   await button(page, 'Выйти').click();
   await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
   await expect(page).toHaveURL('/');
+});
+
+test('401 during a portfolio request hides protected data and restores the path, query and hash after login', async ({
+  page,
+  context,
+  user,
+  portfolio,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const target = `/operations?portfolio=${portfolio.id}#fragment`;
+  await page.goto(target);
+  await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
+  await expectPath(page, ['MintyFlow', 'Операции']);
+  await expect(page).toHaveURL(target);
+
+  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Операция', exact: true }).click();
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog).toBeVisible();
+  await dialog.getByText('Дополнительные параметры', { exact: true }).click();
+  await fill(page, 'name', 'Операция после отзыва');
+  await fill(page, 'amount', '100');
+
+  await context.clearCookies();
+  await button(page, 'Сохранить').click();
+
+  await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(target);
+  await expect(page.getByRole('navigation', { name: 'Путь экрана' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toHaveCount(0);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+  await page.locator('input[name=email]').fill(user.email);
+  await page.locator('input[name=password]').fill(user.password);
+  await button(page, 'Войти').click();
+  await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
+  await expectPath(page, ['MintyFlow', 'Операции']);
+  await expect(page).toHaveURL((url) => {
+    return (
+      url.pathname === '/operations' &&
+      url.searchParams.get('portfolio') === portfolio.id &&
+      url.hash === '#fragment'
+    );
+  });
 });

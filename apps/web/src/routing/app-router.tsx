@@ -98,6 +98,23 @@ export function transitionRouteMessages(
   return canonicalizing ? previous : [];
 }
 
+export function scheduleTransitionMessages(
+  setMessages: (update: (previous: readonly RouteMessage[]) => readonly RouteMessage[]) => void,
+  nextMessages: readonly RouteMessage[],
+  canonicalizingRef: { readonly current: boolean },
+): void {
+  const canonicalizing = canonicalizingRef.current;
+  setMessages((previous) => transitionRouteMessages(nextMessages, previous, canonicalizing));
+}
+
+export function shouldEnableLaunchAfterAuthentication(input: {
+  readonly authRequired: boolean;
+  readonly pendingLaunch: boolean;
+  readonly rootEntry: boolean;
+}): boolean {
+  return input.pendingLaunch || (input.authRequired && input.rootEntry);
+}
+
 /** Canonicalization must wait until the session or offline unlock is confirmed. */
 export function authHeldUrlReplacement(
   currentUrl: string,
@@ -474,6 +491,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const [returnTarget, setReturnTargetState] = useState<string | null>(null);
   const returnTargetRef = useRef<string | null>(null);
   const authPendingRef = useRef(true);
+  const authRequiredRef = useRef(false);
   const engineRef = useRef<HistoryEngine | null>(null);
   const startedRef = useRef(false);
   const normalizingRef = useRef(false);
@@ -521,9 +539,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       resolutionRef.current = next;
       setResolution(next);
       setTransitionCause(transition.cause);
-      setMessages((previousMessages) =>
-        transitionRouteMessages(next.messages, previousMessages, normalizingRef.current),
-      );
+      scheduleTransitionMessages(setMessages, next.messages, normalizingRef);
       if (next.pendingLaunch) {
         updatePendingLaunch(true);
       } else if (transition.cause === 'push' || transition.cause === 'popstate') {
@@ -728,6 +744,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
 
   const captureReturnTarget = useCallback(() => {
     authPendingRef.current = true;
+    authRequiredRef.current = true;
     const classification = classifyAuthReturnTarget(readBrowserUrl());
     if (classification.launch) updatePendingLaunch(true);
     returnTargetRef.current = classification.returnTarget;
@@ -737,7 +754,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const completeAuthentication = useCallback(() => {
     const engine = engineRef.current;
     const wasAuthPending = authPendingRef.current;
+    const authRequired = authRequiredRef.current;
     authPendingRef.current = false;
+    authRequiredRef.current = false;
     const stored = returnTargetRef.current;
     const target = stored ? normalizeReturnTarget(stored) : null;
     if (target) {
@@ -759,13 +778,11 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       setMessages(current.messages);
       withNormalizing(() => engine.replace(current.url, { guard: false }));
     }
-    if (current.pendingLaunch) {
-      updatePendingLaunch(true);
-      return;
-    }
     const rootEntry =
       current.route.key === 'home' && current.path === '/' && current.search === '' && !hasInviteHash(current.hash);
-    if (rootEntry) updatePendingLaunch(true);
+    if (shouldEnableLaunchAfterAuthentication({ authRequired, pendingLaunch: current.pendingLaunch, rootEntry })) {
+      updatePendingLaunch(true);
+    }
   }, [clearReturnTarget, resolveOptions, updatePendingLaunch, withNormalizing]);
 
   const applyLaunchStart = useCallback(
@@ -802,6 +819,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
 
   const signOutToRoot = useCallback(() => {
     authPendingRef.current = false;
+    authRequiredRef.current = false;
     clearReturnTarget();
     updatePendingLaunch(false);
     const engine = engineRef.current;

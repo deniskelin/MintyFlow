@@ -9,9 +9,11 @@ import {
   classifyAuthReturnTarget,
   isHistoryTraversalCause,
   resolveAppUrl,
+  scheduleTransitionMessages,
+  shouldEnableLaunchAfterAuthentication,
   transitionRouteMessages,
 } from './app-router';
-import { ROUTE_MESSAGES } from './screen-route';
+import { ROUTE_MESSAGES, type RouteMessage } from './screen-route';
 
 const PORTFOLIO = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
@@ -129,6 +131,45 @@ describe('resolveAppUrl', () => {
     expect(transitionRouteMessages(operations.messages, direct.messages, false)).toEqual([]);
     expect(transitionRouteMessages([], direct.messages, true)).toEqual(direct.messages);
     expect(transitionRouteMessages(direct.messages, operations.messages, false)).toEqual(direct.messages);
+  });
+
+  test('канонизация сохраняет сообщения даже если ref сбрасывается до вызова updater', () => {
+    const canonicalizingRef = { current: true };
+    let pending: ((previous: readonly RouteMessage[]) => readonly RouteMessage[]) | undefined;
+    scheduleTransitionMessages(
+      (update) => {
+        pending = update;
+      },
+      [],
+      canonicalizingRef,
+    );
+    canonicalizingRef.current = false;
+    expect(pending?.([ROUTE_MESSAGES.linkExpired])).toEqual([ROUTE_MESSAGES.linkExpired]);
+
+    canonicalizingRef.current = false;
+    scheduleTransitionMessages(
+      (update) => {
+        pending = update;
+      },
+      [],
+      canonicalizingRef,
+    );
+    expect(pending?.([ROUTE_MESSAGES.linkExpired])).toEqual([]);
+  });
+
+  test('стартовый раздел применяется после входа и launch, но не при восстановлении сессии', () => {
+    expect(
+      shouldEnableLaunchAfterAuthentication({ authRequired: false, pendingLaunch: false, rootEntry: true }),
+    ).toBe(false);
+    expect(
+      shouldEnableLaunchAfterAuthentication({ authRequired: true, pendingLaunch: false, rootEntry: true }),
+    ).toBe(true);
+    expect(
+      shouldEnableLaunchAfterAuthentication({ authRequired: false, pendingLaunch: true, rootEntry: false }),
+    ).toBe(true);
+    expect(
+      shouldEnableLaunchAfterAuthentication({ authRequired: true, pendingLaunch: false, rootEntry: false }),
+    ).toBe(false);
   });
 
   test('неканонический URL удерживается до входа и канонизируется после него', () => {

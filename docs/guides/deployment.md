@@ -88,6 +88,15 @@ docker compose -f compose.yaml -f compose.external.yaml run --rm --no-deps web
 
 Прокси завершает TLS на порту 443, сохраняет заголовок Origin и направляет `/api` и `/api/*` на `http://api:3000` без удаления префикса и без кэширования. Остальные пути обслуживаются из `/srv`. Для маршрутов интерфейса используйте `/index.html`, для отсутствующих файлов в `/assets/` возвращайте 404. Отдавайте `/sw.js` как JavaScript и `/manifest.webmanifest` как `application/manifest+json`. Для этих файлов и HTML включите проверку актуальности через `Cache-Control: no-cache`.
 
+Закройте извне `/api/internal` и вложенные пути. Перенаправляйте HTTP на HTTPS. На HTTPS проверяйте следующие заголовки для HTML, статики, PWA и API.
+
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`.
+- `Strict-Transport-Security: max-age=31536000`.
+- `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`. Оставьте WebAuthn доступным для своего источника.
+- `Content-Security-Policy` для интерфейса и статики копируйте из блока `@frontend` в [Caddyfile](../../infrastructure/caddy/Caddyfile). Для API сохраните политику Nest `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`. Не дублируйте заголовки, которые уже вернул upstream. Telegram открывает приложение в WebView, разрешён только скрипт SDK по указанному в политике адресу.
+
+Перед изменением CSP добавьте на стенде вторую политику в `Content-Security-Policy-Report-Only`, сохранив действующую. Проверьте вход, Passkeys, 2FA, приглашение Telegram, разделы портфеля и PWA без сети. После чистого прогона включите новую политику и повторите тесты. Smoke сравнивает значения заголовков с эталоном, включая порядок директив.
+
 ### Смена адреса
 
 1. Укажите новый `MINTYFLOW_HOST` в `.env` (и новый `WEBAUTHN_RP_ID`, если используете Passkey), обновите DNS или VPN и выполните `mise run https`. Том `caddy-data` с сертификатами сохраните. Для внешнего прокси пересоздайте статику командой из предыдущего раздела и направьте новый адрес на `web` и `api`.

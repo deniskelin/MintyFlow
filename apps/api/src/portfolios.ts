@@ -26,7 +26,7 @@ import { typeQuery, dateOnly, operationQuery } from './accounts.js';
 import { accessible } from './portfolio-access.js';
 import { today as planningDay } from './schedule.js';
 import { forecastReport, spendingRoomView, validateForecast } from '@mintyflow/core';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { reference } from './operations.js';
 import { portfolioIconSchema, type CategoryInput, type PortfolioSettingsInput } from '@mintyflow/contracts';
 import { ReadsPlan } from './plan-read.js';
@@ -60,7 +60,7 @@ export async function projectFor(
     select: {
       types: typeQuery,
       operations: operationQuery,
-      envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+      envelopes: { select: envelopeSelect },
     },
   });
   if (id && !portfolios.length) throw new NotFoundException();
@@ -195,7 +195,7 @@ export class PortfoliosController {
             minimum: true,
             types: typeQuery,
             operations: operationQuery,
-            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+            envelopes: { select: envelopeSelect },
           },
         }),
       { isolationLevel: 'RepeatableRead' },
@@ -236,7 +236,7 @@ export class PortfoliosController {
             minimum: true,
             types: typeQuery,
             operations: operationQuery,
-            envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+            envelopes: { select: envelopeSelect },
           },
         }),
       { isolationLevel: 'RepeatableRead' },

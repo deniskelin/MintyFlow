@@ -1,4 +1,5 @@
-import { workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
+import { expenseInsights } from '@mintyflow/core';
+import { accountSchema, workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
 import { describe, expect, test } from 'vitest';
 import {
   offlineCommandPath,
@@ -282,6 +283,74 @@ function command(parsed: ParsedOfflineCommand, id = 'cmd-' + parsed.action): Out
 }
 
 describe('offline projection reads', () => {
+  test('Старый снимок RUB и оценённый валютный остаток имеют одинаковый вклад в капитал', () => {
+    const source = snapshot();
+    const date = '2026-12-12';
+    const read = () =>
+      (offlineRead(source, { kind: 'workspace', date, today: date }) as WorkspaceData).portfolios[0]!;
+    const before = read();
+    const raw = source.portfolios[0]!.types[0]!.accounts[0]!;
+    const fx = {
+      version: 1,
+      rates: [{ currency: 'USD', date: '2026-12-01', micros: '100000000' }],
+      entries: [
+        {
+          id: 'opening',
+          kind: 'OPEN',
+          date: '2026-12-01',
+          minor: '10000',
+          rub: '1000000',
+          micros: '100000000',
+          rateDate: '2026-12-01',
+          name: 'Карта',
+        },
+      ],
+    };
+    Object.assign(raw, { currency: 'USD', fx });
+    const after = read();
+    expect(after.totals).toEqual(before.totals);
+    const result = after.accounts.find((a) => a.id === raw.id)!;
+    expect(accountSchema.safeParse({ ...result, fx: { ...fx, version: 2 } }).success).toBe(false);
+    expect(accountSchema.safeParse({ ...result, fx: null }).success).toBe(false);
+    expect(after.accounts.find((a) => a.id === raw.id)).toMatchObject({ fx, currency: 'USD' });
+    expect(() =>
+      parseOfflineCommand(
+        { snapshot: source, base: source, outbox: [], newId: () => generatedId },
+        {
+          kind: 'operation.create',
+          portfolioId,
+          input: { accountId: raw.id, date, amount: '100', kind: 'EXPENSE', done: true },
+        },
+      ),
+    ).toThrow(ru.offlineQueueInvalid);
+  });
+  test('расчёт по снимку учитывает только факт выбранных портфелей', () => {
+    const source = snapshot();
+    const portfolio = source.portfolios[0]!;
+    Object.assign(portfolio.operations[0]!, { categoryId });
+    Object.assign(portfolio, {
+      envelopes: [
+        {
+          id: 'budget',
+          categoryId,
+          month: '2026-12',
+          amount: '20000',
+          portfolioId,
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    });
+    const today = '2026-12-12';
+    const read = (snapshot: OfflineSnapshot) => {
+      const data = offlineRead(snapshot, { kind: 'workspace', date: today, today }) as WorkspaceData;
+      return expenseInsights(data.rows, portfolio.envelopes, { from: '2026-12-01', to: '2026-12-31' }, today);
+    };
+    expect(read(source).pace).toEqual([
+      { categoryId, budget: 20000n, spent: 10000n, forecast: 25833n, exhaustion: '2026-12-24' },
+    ]);
+    expect(read({ ...source, selection: [], allSelected: false }).pace).toEqual([]);
+  });
   test('offline reports enforce calendar limits before looking up the portfolio', () => {
     const source = snapshot();
     const today = '2026-01-15';
@@ -1119,4 +1188,35 @@ describe('offline command parsing and optimistic projection', () => {
     const plainTransfer = command(plainParsed, 'cmd-plain-transfer');
     expect(commandStillPermitted(plainTransfer, base, new Set([otherPortfolioId]))).toBe(true);
   });
+});
+
+test('offline workspace and forecast carry the same capped reserve across New Year', () => {
+  const source = snapshot();
+  const item = source.portfolios[0]!;
+  item.operations = [];
+  const workspace = (date: string) =>
+    offlineRead(source, { kind: 'workspace', date, today: '2026-12-31' }) as WorkspaceData;
+  const baseline = BigInt(workspace('2027-01-01').summary.free);
+  item.envelopes = [
+    {
+      id: generatedId,
+      portfolioId,
+      categoryId,
+      month: '2026-12',
+      amount: '30000',
+      rollover: 'CAP',
+      cap: '8000',
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    },
+  ];
+  expect(BigInt(workspace('2026-12-31').summary.free)).toBe(baseline - 30000n);
+  const january = workspace('2027-01-01');
+  expect(BigInt(january.summary.free)).toBe(baseline - 8000n);
+  expect(january.portfolios[0]!.totals.free).toEqual(january.summary.free);
+  const days = offlineRead(source, {
+    kind: 'forecast',
+    input: { portfolio: portfolioId, start: '2026-12-01', today: '2026-12-31', months: 2, metric: 'free' },
+  }) as { close: string }[];
+  expect(days[31]!.close).toEqual(january.summary.free);
 });

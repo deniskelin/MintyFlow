@@ -18,7 +18,7 @@ test('initial imports include shared CSS once, lazy chunks stay separate', () =>
     ['theme.css', 3],
     ['lazy.js', 7],
   ]);
-  assert.deepEqual(measure(manifest, files), { initial: 18, deferred: 7, total: 25 });
+  assert.deepEqual(measure(manifest, files), { initialJs: 15, initial: 18, deferred: 7, total: 25 });
   files.delete('theme.css');
   assert.throws(() => measure(manifest, files), /theme.css/);
   for (const key of Object.keys(limits)) {

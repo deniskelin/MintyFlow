@@ -1,3 +1,4 @@
+import { currencyRu } from './currency-ru';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineReady } from './offline-capability';
 import { loanPaymentRu as pay } from './loan-payment-ru';
@@ -55,7 +56,7 @@ export function TransferForm({
       label: p.name + ' · ' + a.name,
       portfolio: p.id,
       base: p.types.find((t) => t.id === a.typeId)!.base,
-      editable: p.role !== 'VIEWER' && !p.archived && !a.archivedOn,
+      editable: !a.fx && p.role !== 'VIEWER' && !p.archived && !a.archivedOn,
     })),
   );
   const candidates = accounts.filter((a) => a.editable && a.base !== 'BROKERAGE');
@@ -175,6 +176,7 @@ export function TransferForm({
     >
       <form className="operation-form" onSubmit={submit} onChange={() => clearError('')}>
         <h2>{name}</h2>
+        {portfolios.some((p) => p.accounts.some((a) => a.fx)) && <small>{currencyRu.viaAccount}</small>}
         {row ? (
           <div className="plan-info">
             <p>

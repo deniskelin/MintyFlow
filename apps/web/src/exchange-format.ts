@@ -5,7 +5,7 @@ import { kopecks, rubles } from './finance';
 import { workbook } from './workbook';
 
 export const fields = Object.keys(operationsRu.fileColumns) as (keyof typeof operationsRu.fileColumns)[];
-export type Mapping = Partial<Record<(typeof fields)[number], number>>;
+export type Mapping = Partial<Record<(typeof fields)[number], number | undefined>>;
 export type Separator = keyof typeof operationsRu.fileSeparators;
 const separators = { semi: ';', comma: ',', tab: '\t' };
 export function csv(bytes: ArrayBuffer, separator: Separator) {
@@ -159,6 +159,7 @@ export function parseRow(
       (done && !a) ||
       (accountId &&
         (!a ||
+          a.fx ||
           a.archivedOn ||
           date < a.opening ||
           p.types.some((t) => t.id === a.typeId && ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(t.base))))
@@ -182,7 +183,17 @@ export function parseRow(
     const comment = get(key);
     if (comment.length > 2000 || comment.includes('\0')) throw Error();
     return {
-      row: { date, kind, amount: String(n < 0n ? -n : n), name, accountId, categoryId, tags, comment, done },
+      row: {
+        date,
+        kind,
+        amount: String(n < 0n ? -n : n),
+        ...(name ? { name } : {}),
+        accountId,
+        categoryId,
+        tags,
+        comment,
+        done,
+      },
     };
   } catch {
     return {

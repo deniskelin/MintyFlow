@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazySection } from '../lazy-section';
+import { useEffect, useState } from 'react';
 import {
   introProgress,
   introStep,
@@ -20,7 +21,7 @@ import { Welcome } from './welcome';
 import './onboarding.css';
 
 const t = settingsRu.intro;
-const IntroLoan = lazy(() => import('./intro-loan'));
+const IntroLoan = lazySection(async () => (await import('./intro-loan')).default);
 type Step = Intro['completed'][number];
 type Goal = Intro['goals'][number];
 function FirstForecast({ id }: { id: string }) {
@@ -181,9 +182,7 @@ function Fields({
           </button>
         </>
       ) : loan ? (
-        <Suspense fallback={<p role="status">{ru.wait}</p>}>
-          <IntroLoan accounts={active} preferred={state.links.account} />
-        </Suspense>
+        <IntroLoan accounts={active} preferred={state.links.account} />
       ) : (
         <>
           <label>

@@ -1,5 +1,6 @@
+import { lazySection } from './lazy-section';
 import { SkipLink } from './skip-link';
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { DemoLauncher } from './demo';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
@@ -50,7 +51,7 @@ import {
   telegramWebAppAuth,
   telegramInvite,
 } from './telegram';
-const Settings = lazy(async () => ({ default: (await import('./settings')).Settings }));
+const Settings = lazySection(async () => (await import('./settings')).Settings);
 
 function remember(next: Session): Session {
   if (next.user) setUserTimezone(next.user.timezone);
@@ -353,6 +354,7 @@ export function Access() {
   }, []);
   const [introUser, setIntroUser] = useState('');
   const [tourUser, setTourUser] = useState('');
+  const profileButton = useRef<HTMLButtonElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<Section | undefined>();
   const [session, setSession] = useState<Session | null>(null);
@@ -760,6 +762,7 @@ export function Access() {
         )}
         <SyncIndicator />
         <button
+          ref={profileButton}
           className="profile secondary"
           aria-label={`${accountLabel} — ${ru.settingsTitle}`}
           onClick={() => {
@@ -782,30 +785,31 @@ export function Access() {
         closeSettings={closeSettings}
         settings={
           settingsOpen ? (
-            <Suspense fallback={<p role="status">{ru.wait}</p>}>
-              <Settings
-                onIntro={() => {
-                  setIntroUser(session.user.id);
-                  closeSettings();
-                }}
-                onTour={() => {
-                  setTourUser(session.user.id);
-                  closeSettings();
-                }}
-                user={session.user}
-                initialSection={settingsSection}
-                onSectionChange={(section) => setSettingsSection(section ?? undefined)}
-                trust={!!trust}
-                busy={busy}
-                error={error}
-                refresh={refreshSettings}
-                lock={lock}
-                logout={logout}
-                forgetCurrent={forgetCurrent}
-                onClose={closeSettings}
-                onDeleted={accountDeleted}
-              />
-            </Suspense>
+            <Settings
+              onIntro={() => {
+                setIntroUser(session.user.id);
+                closeSettings();
+              }}
+              onTour={() => {
+                setTourUser(session.user.id);
+                closeSettings();
+              }}
+              user={session.user}
+              initialSection={settingsSection}
+              onSectionChange={(section) => setSettingsSection(section ?? undefined)}
+              trust={!!trust}
+              busy={busy}
+              error={error}
+              refresh={refreshSettings}
+              lock={lock}
+              logout={logout}
+              forgetCurrent={forgetCurrent}
+              onClose={() => {
+                closeSettings();
+                requestAnimationFrame(() => profileButton.current?.focus());
+              }}
+              onDeleted={accountDeleted}
+            />
           ) : undefined
         }
         onLogout={() => void logout()}

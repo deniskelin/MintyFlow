@@ -28,7 +28,7 @@ import { Prisma } from './generated/prisma/client.js';
 import { AuthGuard } from './access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { coreOperation, coreAccount, progressOf } from './core-adapters.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { Database } from './database.js';
 import {
   Portfolio,
@@ -66,7 +66,7 @@ async function revision(ctx: WritePortfolioRequest, id: string, input: LoanPropo
       minimum: true,
       types: typeQuery,
       operations: { ...operationQuery, orderBy: { id: 'asc' } },
-      envelopes: { orderBy: { id: 'asc' }, select: { id: true, categoryId: true, month: true, amount: true } },
+      envelopes: { orderBy: { id: 'asc' }, select: envelopeSelect },
     },
   });
   const accounts = portfolio.types.flatMap((type) =>

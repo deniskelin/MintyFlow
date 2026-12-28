@@ -1,6 +1,5 @@
-import { portfolioOpenBills } from './card-summary';
-import { CalendarClock, ChevronDown, ChevronRight, Settings } from 'lucide-react';
-import { IconPicker, useAppearance, ItemIcon } from './icon-picker';
+import { lazySection } from './lazy-section';
+import { IconPicker, useAppearance } from './icon-picker';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
 import type { TourStepId } from './onboarding/tour-steps';
@@ -12,30 +11,25 @@ import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
-import { Sharing, Accept } from './sharing';
-import { Accounts, Metrics } from './accounts';
-import { AccountPage, type AccountRoute } from './account-page';
-import { SectionHeader, portfolioSections, today, type Account, type PortfolioSectionKey } from './account-shared';
-import { Icon } from './ui';
-import { Overview, Lifecycle, Bin } from './overview';
-import { CreditCards } from './credit';
-import { Envelopes } from './envelopes';
-import { Goals } from './goals';
-import { FamilyContributions } from './family-contributions';
-import { CalendarNotice } from './series';
+import { Accept } from './sharing';
+import type { AccountRoute } from './account-page';
+import { portfolioSections, today } from './account-shared';
+import { Overview, Bin } from './overview';
 import { Journal, PortfolioNavigation } from './journal';
 import { useHome, type Jump } from './dashboard';
 import { HomeContext } from './home-context';
 import { WorkspaceSidebar } from './workspace-sidebar';
 import { ConfirmProvider } from './confirm';
-import { NavigationContext, useNavigation, type Destination, type SettingsTarget } from './navigation-context';
-import { DatePicker } from './date-picker';
+import { NavigationContext, type Destination, type SettingsTarget } from './navigation-context';
 import { useWorkingPeriod } from './working-period';
 
 export type { Category, Portfolio };
 export type Data = WorkspaceData;
 
-type Editor = { type: 'portfolio'; item?: Portfolio } | { type: 'category'; parent: Portfolio; item?: Category };
+const Details = lazySection(async () => (await import('./portfolio-details')).Details);
+const AccountPage = lazySection(async () => (await import('./account-page')).AccountPage);
+export type Editor =
+  { type: 'portfolio'; item?: Portfolio } | { type: 'category'; parent: Portfolio; item?: Category };
 
 function Edit({ editor, close, saved }: { editor: Editor; close: () => void; saved: (id?: string) => void }) {
   const [error, setError] = useState('');
@@ -132,390 +126,6 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
         )}
       </form>
     </Dialog>
-  );
-}
-
-function Details({
-  openAccount,
-  selectPortfolio,
-  bin,
-  hint,
-  item,
-  edit,
-  reload,
-  all,
-  date,
-  changeDate,
-  onTopic,
-}: {
-  openAccount: (account: Account, settings: boolean, section?: string) => void;
-  selectPortfolio: (id: string) => void;
-  bin?: ReactNode;
-  hint: React.ReactNode;
-  item: Portfolio;
-  edit: (editor: Editor) => void;
-  reload: () => void;
-  all: Portfolio[];
-  date: string;
-  changeDate: (date: string) => void;
-  onTopic?: ((topic: Exclude<Hint, 'disabled'>) => void) | undefined;
-}) {
-  const navigation = useNavigation();
-  const [collapsed, setCollapsed] = useState<Partial<Record<PortfolioSectionKey, boolean>>>({});
-  const canEdit = item.role !== 'VIEWER' && !item.archived;
-  const [showArchive, setArchive] = useState(false);
-  const archived = item.categories.filter((c) => c.archived);
-  const hasLoans = item.accounts.some(
-    (account) =>
-      !account.archivedOn &&
-      item.types.some((type) => type.id === account.typeId && ['LOAN', 'RECEIVABLE'].includes(type.base)),
-  );
-  const hasCards = item.accounts.some(
-    (account) =>
-      !account.archivedOn && item.types.some((type) => type.id === account.typeId && type.base === 'CREDIT'),
-  );
-  const hasCreditSection = hasCards || hasLoans;
-  const bill = portfolioOpenBills(item.credits)[0];
-  const billOverdue = !!bill && (bill.late || bill.due < date);
-  const billDay = bill
-    ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
-        new Date(bill.due + 'T12:00:00Z'),
-      )
-    : '';
-  const overdueLoan = item.rows.find(
-    (row) => row.transfer === 'LOAN_PAYMENT' && !row.actual && row.date < today() && BigInt(row.outstanding) > 0n,
-  );
-  const notice =
-    bill && billOverdue
-      ? {
-          overdue: true,
-          text: `${accountsRu.accountList.overdueDue} ${billDay} · ${rubles(String(bill.outstanding))}`,
-        }
-      : overdueLoan
-        ? {
-            overdue: true,
-            text: `${accountsRu.loanOverdueSummary} · ${rubles(overdueLoan.outstanding)}`,
-          }
-        : bill
-          ? {
-              overdue: false,
-              text: `${accountsRu.accountList.due} ${billDay} · ${rubles(String(bill.outstanding))}`,
-            }
-          : undefined;
-  const [tab, setTab] = useState<'accounts' | 'credits' | 'budget'>('accounts');
-  const tabs = ['accounts', 'credits', 'budget'] as const;
-  const labels = {
-    accounts: ru.accounts,
-    credits: accountsRu.accountList.debtsTab,
-    budget: accountsRu.accountList.budget,
-  };
-
-  const isOpen = (key: PortfolioSectionKey) => !collapsed[key];
-  const toggle = (key: PortfolioSectionKey) => setCollapsed((current) => ({ ...current, [key]: !current[key] }));
-  function reveal(key: PortfolioSectionKey, done?: () => void) {
-    setTab(key === 'credits' || key === 'accounts' ? key : 'budget');
-    if (key === 'credits') onTopic?.('credits');
-    else if (key === 'envelopes') onTopic?.('budgets');
-    else if (key === 'goals') onTopic?.('savings');
-    else if (key === 'accounts') onTopic?.('accounts');
-    setCollapsed((current) => (current[key] ? { ...current, [key]: false } : current));
-    requestAnimationFrame(() => {
-      const target = document.getElementById(portfolioSections[key]);
-      if (!target) return;
-      target.scrollIntoView({ block: 'start' });
-      document.getElementById(portfolioSections[key] + '-heading')?.focus({ preventScroll: true });
-      done?.();
-    });
-  }
-  useEffect(() => {
-    const pending = navigation.pending;
-    if (pending === 'newAccount' || pending === 'newLoan') setTab('accounts');
-    if (!pending) return;
-    const key: PortfolioSectionKey | undefined =
-      pending === 'loans'
-        ? hasCreditSection
-          ? 'credits'
-          : 'accounts'
-        : pending === 'goals' || pending === 'envelopes' || pending === 'categories'
-          ? pending
-          : undefined;
-    if (!key) return;
-    if (!document.getElementById(portfolioSections[key])) return;
-    reveal(key, navigation.complete);
-  }, [navigation.pending]);
-  const jump = (key: PortfolioSectionKey) => (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    reveal(key);
-  };
-  const row = (category: Category) =>
-    canEdit ? (
-      <button
-        className="category plain"
-        key={category.id}
-        onClick={() => edit({ type: 'category', parent: item, item: category })}
-      >
-        {category.icon && <ItemIcon item={category} />} {category.name}
-        <Icon name="chevronDown" className="category-chevron" />
-      </button>
-    ) : (
-      <div className="read-only" key={category.id}>
-        {category.icon && <ItemIcon item={category} />} {category.name}
-      </div>
-    );
-  return (
-    <section className="detail" data-tour="accounts">
-      <div className="portfolio-heading line">
-        <div className="portfolio-title">
-          <div className="portfolio-title-row">
-            <h1>
-              <ItemIcon item={item} /> {item.name}
-            </h1>
-            <details className="portfolio-switcher">
-              <summary
-                className="plain"
-                aria-label={accountsRu.accountList.switchPortfolio}
-                title={accountsRu.accountList.switchPortfolio}
-              >
-                <ChevronDown size={18} aria-hidden="true" />
-              </summary>
-              <div className="portfolio-switcher-menu">
-                <button
-                  type="button"
-                  className="plain"
-                  onClick={(event) => {
-                    event.currentTarget.closest('details')?.removeAttribute('open');
-                    selectPortfolio('overview');
-                  }}
-                >
-                  <span>{accountsRu.accountList.overview}</span>
-                </button>
-                {all.map((portfolio) => (
-                  <button
-                    key={portfolio.id}
-                    type="button"
-                    className="plain"
-                    aria-current={portfolio.id === item.id ? 'true' : undefined}
-                    onClick={(event) => {
-                      event.currentTarget.closest('details')?.removeAttribute('open');
-                      selectPortfolio(portfolio.id);
-                    }}
-                  >
-                    <ItemIcon item={portfolio} />
-                    <span>
-                      {portfolio.name}
-                      <small>{portfolio.archived ? ru.archivedPortfolio : ru.roles[portfolio.role]}</small>
-                    </span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={(event) => {
-                    event.currentTarget.closest('details')?.removeAttribute('open');
-                    edit({ type: 'portfolio' });
-                  }}
-                >
-                  {accountsRu.newPortfolio}
-                </button>
-                {bin}
-              </div>
-            </details>
-          </div>
-          <label className="as-of">
-            {ru.onDate}
-            <DatePicker
-              value={date}
-              onChange={(next) => next && changeDate(next)}
-              ariaLabel={ru.onDate}
-              align="right"
-            />
-          </label>
-        </div>
-        <div className="line portfolio-heading-actions">
-          {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}
-          {canEdit && (
-            <button
-              className="secondary portfolio-short"
-              aria-label={accountsRu.settings}
-              title={accountsRu.settings}
-              onClick={() => edit({ type: 'portfolio', item })}
-            >
-              <Settings size={18} aria-hidden="true" />
-              <span>{accountsRu.settings}</span>
-            </button>
-          )}
-        </div>
-      </div>
-      <div role="tablist" aria-label={accountsRu.portfolioSections} className="portfolio-tabs">
-        {tabs.map((key, i) => (
-          <button
-            key={key}
-            type="button"
-            className="plain"
-            id={'tab-' + key}
-            role="tab"
-            aria-selected={tab === key}
-            aria-controls={'pane-' + key}
-            tabIndex={key === tab ? 0 : -1}
-            onClick={() => {
-              setTab(key);
-              if (key === 'credits') onTopic?.('credits');
-            }}
-            onKeyDown={(e) => {
-              const next =
-                e.key === 'ArrowRight'
-                  ? (i + 1) % 3
-                  : e.key === 'ArrowLeft'
-                    ? (i + 2) % 3
-                    : e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? 2
-                        : -1;
-              if (next < 0) return;
-              e.preventDefault();
-              document.getElementById('tab-' + tabs[next])?.click();
-              document.getElementById('tab-' + tabs[next])?.focus();
-            }}
-          >
-            {labels[key]}
-          </button>
-        ))}
-      </div>
-      <div className="summary">
-        <Metrics item={item} date={date} />
-        {item.archived && <span className="badge">{ru.archivedPortfolio}</span>}
-      </div>
-      <div
-        role="tabpanel"
-        className="portfolio-pane"
-        id="pane-accounts"
-        aria-labelledby="tab-accounts"
-        hidden={tab !== 'accounts'}
-      >
-        {notice && hasCreditSection && (
-          <button
-            className={'plain portfolio-notice' + (notice.overdue ? ' overdue' : '')}
-            onClick={() => reveal('credits')}
-          >
-            <CalendarClock size={18} aria-hidden="true" />
-            <span>{notice.text}</span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        )}
-        <Accounts
-          openAccount={openAccount}
-          item={item}
-          date={date}
-          all={all}
-          reload={reload}
-          open={isOpen('accounts')}
-          onToggle={() => toggle('accounts')}
-        />
-      </div>
-      {hint}
-      <CalendarNotice key={item.id} item={item} reload={reload} />
-      <div
-        role="tabpanel"
-        className="portfolio-pane"
-        id="pane-credits"
-        aria-labelledby="tab-credits"
-        hidden={tab !== 'credits'}
-      >
-        {!hasCreditSection && <p className="sheet">{accountsRu.accountList.noDebt}</p>}
-        <CreditCards
-          item={item}
-          reload={reload}
-          date={date}
-          open={isOpen('credits')}
-          onToggle={() => toggle('credits')}
-          openSettings={(card) => {
-            setTab('accounts');
-            setCollapsed((current) => ({ ...current, accounts: false }));
-            openAccount(card, true, 'grace');
-          }}
-        />
-        {item.cancelledTransfers > 0 && (
-          <p role="status">
-            {accountsRu.cancelledTransfers} · {item.cancelledTransfers}
-          </p>
-        )}
-      </div>
-      <div
-        role="tabpanel"
-        className="portfolio-pane"
-        id="pane-budget"
-        aria-labelledby="tab-budget"
-        hidden={tab !== 'budget'}
-      >
-        <nav className="portfolio-toc" aria-label={accountsRu.portfolioSections}>
-          <ul>
-            <li>
-              <a href={'#' + portfolioSections.categories} onClick={jump('categories')}>
-                {ru.categories}
-              </a>
-            </li>
-            <li>
-              <a href={'#' + portfolioSections.envelopes} onClick={jump('envelopes')}>
-                {accountsRu.envelopes.title}
-              </a>
-            </li>
-            <li>
-              <a href={'#' + portfolioSections.goals} onClick={jump('goals')}>
-                {accountsRu.goals.title}
-              </a>
-            </li>
-            <li>
-              <a href={'#' + portfolioSections.family} onClick={jump('family')}>
-                {accountsRu.familyContributions.title}
-              </a>
-            </li>
-          </ul>
-        </nav>
-        <section
-          className="sheet categories-section"
-          id={portfolioSections.categories}
-          aria-labelledby={portfolioSections.categories + '-heading'}
-        >
-          <SectionHeader
-            id={portfolioSections.categories}
-            title={ru.categories}
-            open={isOpen('categories')}
-            onToggle={() => toggle('categories')}
-            actions={
-              canEdit && (
-                <button className="secondary" onClick={() => edit({ type: 'category', parent: item })}>
-                  {accountsRu.addCategory}
-                </button>
-              )
-            }
-          />
-          <div
-            id={portfolioSections.categories + '-content'}
-            className="portfolio-section-body"
-            hidden={!isOpen('categories')}
-          >
-            <div className="category-list">{item.categories.filter((c) => !c.archived).map(row)}</div>
-            {archived.length > 0 && (
-              <>
-                <button className="plain" aria-expanded={showArchive} onClick={() => setArchive(!showArchive)}>
-                  {accountsRu.archiveCategories} ({archived.length})
-                </button>
-                {showArchive && <div className="category-list">{archived.map(row)}</div>}
-              </>
-            )}
-          </div>
-        </section>
-        <Envelopes item={item} reload={reload} open={isOpen('envelopes')} onToggle={() => toggle('envelopes')} />
-        <Goals item={item} reload={reload} open={isOpen('goals')} onToggle={() => toggle('goals')} />
-        <FamilyContributions item={item} open={isOpen('family')} onToggle={() => toggle('family')} />
-      </div>
-      {item.role === 'OWNER' && (
-        <div className="portfolio-actions" role="group" aria-label={accountsRu.portfolioActions}>
-          <Lifecycle item={item} reload={reload} />
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -617,7 +227,7 @@ function WorkspaceContent({
   const [jump, setJump] = useState<Jump>();
   const [route, setRoute] = useState<AccountRoute>();
   const guard = useRef<(() => boolean | Promise<boolean>) | null>(null);
-  const trigger = useRef<HTMLElement | null>(null);
+  const trigger = useRef<string | null>(null);
   const pushedAccount = useRef(false);
   const deep = useRef(readDeepLink());
   const deepHandled = useRef(false);
@@ -654,15 +264,8 @@ function WorkspaceContent({
     setTourOpen(true);
   }, [tourRequested, data, settingsOpen, consumeTour]);
   useEffect(() => {
-    if (!pending) return;
-    const targets: Partial<Record<Destination, string>> = {
-      members: '.detail .summary',
-      calendarNotice: '.detail .calendar-notice',
-      exchange: '.journal-tools',
-    };
-    const selector = targets[pending];
-    if (!selector) return;
-    const element = document.querySelector<HTMLElement>(selector);
+    if (pending !== 'exchange') return;
+    const element = document.querySelector<HTMLElement>('.journal-tools');
     if (element) {
       requestDestination(undefined);
       element.tabIndex = -1;
@@ -795,8 +398,9 @@ function WorkspaceContent({
   const bin = data ? <Bin trash={data.trash} reload={reload} /> : null;
   function restoreListFocus() {
     requestAnimationFrame(() => {
-      const previous = trigger.current;
-      if (previous?.getClientRects().length) previous.focus();
+      const previous = trigger.current && document.querySelector<HTMLElement>(trigger.current);
+      trigger.current = null;
+      if (previous && previous.getClientRects().length) previous.focus();
       else document.getElementById(portfolioSections.accounts + '-heading')?.focus();
     });
   }
@@ -1112,7 +716,7 @@ function WorkspaceContent({
                 home={home}
                 go={(target) => {
                   setJump(target);
-                  setJournal(target.entry ? 'operations' : 'forecast');
+                  setJournal(target.entry || target.expenses ? 'operations' : 'forecast');
                 }}
                 data={data}
                 date={loadedDate}
@@ -1141,11 +745,11 @@ function WorkspaceContent({
                 )}
                 <div hidden={!!account}>
                   <Details
+                    budgetMonth={(working.period?.from ?? date).slice(0, 7)}
                     selectPortfolio={sidebarSelect}
                     bin={bin}
                     openAccount={(a, settings, section) => {
-                      trigger.current =
-                        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                      trigger.current = `[data-account-id="${CSS.escape(a.id)}"] ${settings ? '.account-config' : '.account-row'}`;
                       const next = { id: a.id, settings, ...(section ? { section } : {}) };
                       history.pushState(
                         { account: true },

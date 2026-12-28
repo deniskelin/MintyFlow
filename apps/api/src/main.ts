@@ -27,6 +27,7 @@ import { CalendarController } from './calendar.js';
 import { SeriesController } from './series/index.js';
 import { SubscriptionsController } from './subscriptions.js';
 import { ExchangeController } from './exchange.js';
+import { ImportProfilesController } from './import-profiles.js';
 import { ImportRulesController } from './import-rules.js';
 import { AnalyticsController } from './analytics.js';
 import { LoanPrepaymentController } from './loan-prepayment.js';
@@ -99,6 +100,7 @@ class HealthController {
     GoalsController,
     FamilyContributionsController,
     ExchangeController,
+    ImportProfilesController,
     ImportRulesController,
     TelegramController,
     TelegramInternalController,

@@ -71,8 +71,13 @@ function totp(secret) {
   return code;
 }
 
-test('password login, validation errors and password reset through the UI', async ({ browser, user }) => {
+test('password login, validation errors and password reset through the UI', async ({
+  browser,
+  user,
+  monitorCsp,
+}) => {
   const context = await browser.newContext();
+  await monitorCsp(context);
   const page = await context.newPage();
   try {
     await page.goto('/');
@@ -138,7 +143,7 @@ test('TOTP enrollment, backup code login and disabling two-factor auth through t
   await button(page, 'Войти').click();
   await expect(page.locator('input[name=code]')).toBeVisible();
   await page.locator('input[name=code]').fill('000000');
-  await button(page, 'Войти').click();
+  await page.locator('input[name=code]').press('Enter');
   await expect(page.getByRole('alert')).toHaveText('Код недействителен или уже использован. Попробуйте новый.');
   await page.locator('input[name=code]').fill(codes[0]);
   await button(page, 'Войти').click();

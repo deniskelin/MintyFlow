@@ -1,3 +1,5 @@
+import { rateAt } from '@mintyflow/core';
+import { displayRate } from './currency-ru';
 import { useHomeContext } from './home-context';
 import { ArrowUp, ArrowDown, Pin, PinOff, Settings, ChevronRight, X } from 'lucide-react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
@@ -182,9 +184,10 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
         : a.opening > date
           ? accountsRu.futureAccount
           : undefined;
+    const rate = a.fx && rateAt(a.fx.rates, a.currency, date);
     const appearance = accountAppearance(a);
     return (
-      <div key={a.id} className="account-line">
+      <div key={a.id} className="account-line" data-account-id={a.id}>
         <button className="plain account-row" onClick={() => openAccount(a, false)}>
           {!compact && (
             <span
@@ -198,6 +201,7 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
             {a.name}
             <small>
               {types.get(a.typeId)}
+              {rate && ' · ' + a.currency + ' × ' + displayRate(rate.micros) + ' ₽ · ' + rate.date}
               {status && ' · ' + status}
             </small>
           </span>

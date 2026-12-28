@@ -54,6 +54,9 @@ const storedOperationSchema = z.object({
 });
 
 const storedEnvelopeSchema = z.object({
+  deadline: z.string().nullish(),
+  rollover: z.enum(['RETURN', 'CARRY', 'CAP']).optional(),
+  cap: moneySchema.nullish(),
   id: z.string(),
   categoryId: z.string(),
   month: z.string(),

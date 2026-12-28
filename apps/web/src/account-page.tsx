@@ -1,4 +1,5 @@
 import { useState, useLayoutEffect, useRef, useCallback, type ComponentProps } from 'react';
+import { CurrencyPanel } from './currency-panel';
 import { ArrowLeft } from 'lucide-react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
@@ -40,7 +41,9 @@ function AccountOverview({ account: a, item, all, date, reload, reconcile }: Pro
   function start(action: 'EXPENSE' | 'transfer') {
     edit({ portfolioId: item.id, accountId: a.id, action });
   }
-  return (
+  return a.fx ? (
+    <CurrencyPanel account={a} item={item} date={date} reload={reload} />
+  ) : (
     <div className="sheet account-inspector">
       {active && (
         <div className="account-tools">
@@ -112,6 +115,7 @@ export type AccountRoute = {
 type Section = NonNullable<ComponentProps<typeof AccountSettings>['initial']>;
 function available(section: string, account: Account, item: Portfolio): section is Section {
   if (account.archivedOn) return section === 'archive';
+  if (account.fx && (section === 'product' || section === 'balance')) return false;
   switch (section) {
     case 'main':
     case 'rules':

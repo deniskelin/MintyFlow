@@ -1,3 +1,4 @@
+import { expenseInsights } from '@mintyflow/core';
 import {
   detailedProjectionDayListSchema,
   envelopeSchema,
@@ -105,6 +106,18 @@ export function envelopeTests(cookie: () => string) {
       ).ok,
     ).toBe(true);
     const afterSpend = await current('2026-12-20', '2026-12-12');
+    const insights = expenseInsights(
+      afterSpend.rows,
+      afterSpend.envelopes,
+      { from: '2026-12-01', to: '2026-12-31' },
+      '2026-12-20',
+    );
+    expect(insights.changes).toEqual([
+      { categoryId: food, current: 50000n, previous: 0n, average: 0n, difference: 50000n },
+    ]);
+    expect(insights.pace).toEqual([
+      { categoryId: food, budget: 300000n, spent: 50000n, forecast: 77500n, exhaustion: null },
+    ]);
     expect(afterSpend.totals.free).toBe('700000');
     expect(afterSpend.accounts.find((a) => a.id === accountId)!.balance).toBe('950000');
 
@@ -134,6 +147,51 @@ export function envelopeTests(cookie: () => string) {
     expect((await viewerCall(envelopes, { categoryId: food, month: '2026-12', amount: '300000' })).status).toBe(
       403,
     );
+    expect(
+      (await viewerCall(envelopes, { categoryId: food, month: '2026-12', amount: '1000', rollover: 'CARRY' }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await call(envelopes, { categoryId: food, month: '2026-12', amount: '1000', rollover: 'CAP' })).status,
+    ).toBe(400);
+    for (const template of [true, false]) {
+      const batch = { month: '2027-01', template, entries: [{ categoryId: food, amount: '1000' }] };
+      expect((await viewerCall(envelopes + '/batch', batch)).status).toBe(403);
+      expect(
+        (
+          await call(envelopes + '/batch', {
+            ...batch,
+            entries: [...batch.entries, { categoryId: foreign, amount: '100' }],
+          })
+        ).status,
+      ).toBe(404);
+      expect((await call(envelopes + '/batch', batch)).status).toBe(204);
+    }
+    expect((await current('2027-01-01', '2026-12-12')).envelopeTemplate).toEqual([
+      { categoryId: food, amount: '1000' },
+    ]);
+    const fund = { categoryId: food, month: '2027-02', deadline: '2027-04', amount: '30000' };
+    expect((await viewerCall(envelopes, fund)).status).toBe(403);
+    expect((await call(envelopes, { ...fund, deadline: '2027-01' })).status).toBe(400);
+    expect((await call(envelopes, { ...fund, deadline: '2030-02' })).status).toBe(400);
+    expect((await call(envelopes, fund)).status).toBe(201);
+    const viewed = await json(await viewerCall('?date=2027-02-01&today=2026-12-12'), workspaceDataSchema);
+    expect(viewed.portfolios.find((row) => row.id === portfolio.id)?.envelopes).toContainEqual(
+      expect.objectContaining(fund),
+    );
+    expect((await call(envelopes, { categoryId: food, month: '2027-03', amount: '100' })).status).toBe(409);
+    expect(
+      (
+        await call(envelopes + '/batch', {
+          month: '2027-03',
+          template: false,
+          entries: [{ categoryId: food, amount: '100' }],
+        })
+      ).status,
+    ).toBe(409);
+    const feb = await current('2027-02-01', '2026-12-12');
+    const mar = await current('2027-03-01', '2026-12-12');
+    expect(BigInt(feb.totals.free) - BigInt(mar.totals.free)).toBe(10000n);
     expect((await viewerCall(root + '/envelopes/' + envelope.id + '/remove', {})).status).toBe(403);
   });
 }

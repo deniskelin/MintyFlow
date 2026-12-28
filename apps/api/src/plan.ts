@@ -1,3 +1,4 @@
+import { validateCurrencyBooks } from './currency.js';
 import { extendLoanPlans } from './loan-projection.js';
 import { SeriesPlan } from './series/index.js';
 import { CreditReport } from './credit/index.js';
@@ -16,4 +17,5 @@ export async function actualizePlan(tx: Tx, portfolioId: string) {
   await SeriesPlan.actualize(tx, portfolioId);
   await extendLoanPlans(tx, portfolioId);
   await CreditReport.actualize(tx, portfolioId);
+  await validateCurrencyBooks(tx, portfolioId);
 }

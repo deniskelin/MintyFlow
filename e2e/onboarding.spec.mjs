@@ -111,7 +111,7 @@ test('quick setup creates the personal portfolio, opens the forecast and starts 
     await expect(card.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
     await expect(card).toContainText('1 из 5');
     for (const title of ['Финансовый календарь', 'Счета', 'Добавление операции', 'Аналитика']) {
-      await button(card, 'Далее').click();
+      await button(card, 'Далее').press('Enter');
       await expect(card.getByRole('heading', { name: title, exact: true })).toBeVisible();
     }
     await button(card, 'Готово').click();

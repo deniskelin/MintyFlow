@@ -1,8 +1,9 @@
+import { lazySection } from './lazy-section';
 import { AccountForm, useAccountBusy, AccountFormContext } from './account-form';
 import { debtRu } from './debt-strategies-ru';
 import { LoanOverdue } from './loan-overdue';
 import { LoanPlan } from './loan-plan';
-import { useContext, lazy, Suspense, useState, type FormEvent } from 'react';
+import { useContext, useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { portfolioClient } from './portfolio-client';
 import { kopecks, rubles } from './finance';
@@ -12,7 +13,7 @@ import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import type { Portfolio } from './workspace';
 
-const DebtStrategies = lazy(() => import('./debt-strategies'));
+const DebtStrategies = lazySection(async () => (await import('./debt-strategies')).default);
 type Loan = Portfolio['accounts'][number];
 type Props = { item: Portfolio; date: string; reload: () => void };
 type Action = 'loanDue' | 'loanReturn' | 'loanWriteOff';
@@ -26,12 +27,7 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
   );
   const [editor, edit] = useState<{ loan: Loan; action: Action }>();
   if (inline && editor) return <LoanEditor {...props} {...editor} close={() => edit(undefined)} />;
-  if (inline && compare)
-    return (
-      <Suspense>
-        <DebtStrategies {...props} loans={debts} close={() => open(false)} />
-      </Suspense>
-    );
+  if (inline && compare) return <DebtStrategies {...props} loans={debts} close={() => open(false)} />;
   return (
     <>
       {debts.length > 0 && item.role !== 'VIEWER' && !item.archived && (
@@ -39,11 +35,7 @@ export function ManualLoans({ loans, ...props }: Props & { loans: Loan[] }) {
           {debtRu.title}
         </button>
       )}
-      {compare && (
-        <Suspense>
-          <DebtStrategies {...props} loans={debts} close={() => open(false)} />
-        </Suspense>
-      )}
+      {compare && <DebtStrategies {...props} loans={debts} close={() => open(false)} />}
       {loans.map((loan) => {
         const issued = item.types.some((t) => t.id === loan.typeId && t.base === 'RECEIVABLE');
         const plans = item.rows.filter(

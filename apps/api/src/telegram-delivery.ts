@@ -4,7 +4,7 @@ import { coreAccount, coreOperation } from './core-adapters.js';
 import type { Database } from './database.js';
 import { accessible } from './portfolio-access.js';
 import { operationQuery, typeQuery } from './accounts.js';
-import { coreEnvelopes } from './envelopes.js';
+import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { CreditReport } from './credit/index.js';
 import { mergeEvents, type NotificationEvents } from './telegram-config.js';
 import { quietNow, todayIn } from './timezone.js';
@@ -224,7 +224,7 @@ async function portfolioDeliveries(
       select: {
         types: typeQuery,
         operations: operationQuery,
-        envelopes: { select: { id: true, categoryId: true, month: true, amount: true } },
+        envelopes: { select: envelopeSelect },
       },
     });
     if (data) {

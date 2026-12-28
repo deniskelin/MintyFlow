@@ -86,9 +86,28 @@ async function fetchResponse(url, options = {}) {
   });
 }
 
+const frontendPolicy =
+  "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://telegram.org/js/telegram-web-app.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'";
+const apiPolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+export function checkSecurityHeaders(url, headers) {
+  const expected = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Content-Security-Policy': url.pathname.startsWith('/api/') ? apiPolicy : frontendPolicy,
+  };
+  if (url.protocol === 'https:') expected['Strict-Transport-Security'] = 'max-age=31536000';
+  for (const [name, value] of Object.entries(expected)) {
+    assert(headers.get(name) === value, `${url.pathname}: отсутствует или неверен заголовок ${name}`);
+  }
+}
+
 async function expectOk(url, options) {
   const response = await fetchResponse(url, options);
   assert(response.ok, `${url} вернул HTTP ${response.status}`);
+  checkSecurityHeaders(url, response.headers);
   return response;
 }
 
@@ -305,6 +324,20 @@ function expectedVersionFor(profile, explicit) {
   }
 }
 
+export async function checkHealth(base, expectedVersion) {
+  const response = await expectOk(new URL('/api/health', base));
+  assert((response.headers.get('cache-control') || '').includes('no-store'), 'Health не запрещён к кэшированию');
+  const health = await response.json();
+  assert(health.status === 'ok' && health.database === 'ok', 'API или база недоступны');
+  if (expectedVersion) {
+    assert(health.version, 'API не сообщает версию сборки');
+    assert(
+      versionMatches(health.version, expectedVersion),
+      `Версия API ${health.version} не совпадает с ${expectedVersion}`,
+    );
+  }
+}
+
 export async function runSmoke(options = {}) {
   const profile = options.profile || 'local';
   assert(['local', 'production'].includes(profile), 'Профиль должен быть local или production');
@@ -330,19 +363,7 @@ export async function runSmoke(options = {}) {
     console.log(`     сертификат действителен ещё ${certificate.days} дн.`);
     await checkHttpRedirect(base.origin);
   });
-  await step('API и PostgreSQL', async () => {
-    const response = await expectOk(new URL('/api/health', base));
-    assert((response.headers.get('cache-control') || '').includes('no-store'), 'Health не запрещён к кэшированию');
-    const health = await response.json();
-    assert(health.status === 'ok' && health.database === 'ok', 'API или база недоступны');
-    if (expectedVersion) {
-      assert(health.version, 'API не сообщает версию сборки');
-      assert(
-        versionMatches(health.version, expectedVersion),
-        `Версия API ${health.version} не совпадает с ${expectedVersion}`,
-      );
-    }
-  });
+  await step('API и PostgreSQL', () => checkHealth(base, expectedVersion));
   await step('интерфейс и статика', async () => {
     await checkWeb(base);
     await checkVersion(base, expectedVersion);

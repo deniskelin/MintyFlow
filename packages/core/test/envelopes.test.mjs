@@ -158,3 +158,38 @@ test('envelope state handles empty lists, missing metadata, zero rows and negati
   otherState.apply({ id: 'buy', at: '2026-12-10', expense: money(100), included: true });
   assert.equal(otherState.reserveAt('2026-12-10'), money(2900));
 });
+
+test('December carry includes refunds, caps only the remainder and respects January spending', () => {
+  const jan = { ...food, id: 'jan', from: '2027-01-01', to: '2027-01-31', amount: money(1000) };
+  const state = envelopeState([jan, { ...food, rollover: 'CAP', cap: money(800) }], [expense()]);
+  const apply = (at, rub) => state.apply({ at, id: 'buy', expense: money(rub), included: true });
+  apply('2026-12-10', 2500);
+  apply('2026-12-11', -500);
+  assert.equal(state.reserveAt('2027-01-01'), money(1800));
+  apply('2027-01-05', 1900);
+  assert.equal(state.reserveAt('2027-01-05'), 0n);
+  apply('2027-01-06', -300);
+  assert.equal(state.reserveAt('2027-01-06'), money(200));
+  assert.equal(state.reserveAt('2027-02-01'), 0n);
+  const carry = { ...food, rollover: 'CARRY' };
+  const days = project([cash], [expense({ due: '2027-01-12' })], '2026-12-31', 3, '2026-12-31', 'free', [carry]);
+  assert.equal(days[1].close, money(7000));
+  assert.equal(days.at(-1).close, money(7000));
+  assert.equal(
+    ledger([cash], [expense({ amount: money(3500) })], '2027-01-01', '2026-12-01', [carry, jan]).reserved,
+    money(1000),
+  );
+});
+
+test('sinking fund reserves monthly instalments up to the exact target without transfers', () => {
+  const fund = { ...food, amount: kopeks(10001n), deadline: '2027-02' };
+  const days = project([cash], [], '2026-12-01', 4, '2026-12-01', 'free', [fund]);
+  assert.equal(days[0].close, 996666n);
+  assert.equal(days[31].close, 993332n);
+  assert.equal(days[62].close, 989999n);
+  assert.equal(days[90].close, 1000000n);
+  assert.equal(ledger([cash], [], '2027-01-01', '2026-12-01', [fund]).rows.length, 0);
+  const state = envelopeState([fund], [expense()]);
+  state.apply({ at: '2027-01-05', id: 'buy', expense: kopeks(1500n), included: true });
+  assert.equal(state.reserveAt('2027-02-01'), 8501n);
+});

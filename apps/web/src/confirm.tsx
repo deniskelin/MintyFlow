@@ -43,12 +43,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <Dialog
           className="confirm-dialog"
           title={request.title ?? ru.confirm}
+          description={request.message}
+          initialFocus=".confirm-actions .secondary"
           close={() => finish(false)}
           size="sm"
         >
-          <p>{request.message}</p>
           <div className="confirm-actions">
-            <button type="button" className="secondary" autoFocus onClick={() => finish(false)}>
+            <button type="button" className="secondary" onClick={() => finish(false)}>
               {request.cancelLabel ?? ru.cancel}
             </button>
             <button type="button" onClick={() => finish(true)}>

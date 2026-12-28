@@ -471,3 +471,64 @@ test('marks rows for review when the plan changes between preview and confirmati
   expect(history.find((item) => item.id === plan.id)).toMatchObject({ cancelled: true, payments: [] });
   expect(history.filter((item) => item.name === 'Аренда')).toHaveLength(2);
 });
+
+test('saves a statement profile, previews repeats and warns on uncertain input', async ({ page, portfolio }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await goToSection(page, 'Операции');
+  let dialog = await openImportDialog(page);
+  const statement = csv(['День;Итого;Название', '25.10.2027;-500;Кофе']);
+  const upload = async (file) => {
+    const input = dialog.locator('input[type=file]');
+    await expect(input).toBeEnabled();
+    await input.setInputFiles(file);
+  };
+  await upload(statement);
+  await dialog.getByLabel('Дата', { exact: true }).selectOption('0');
+  await dialog.getByLabel('Сумма', { exact: true }).selectOption('1');
+  await dialog.getByLabel('Счёт по умолчанию').selectOption({ label: 'Зарплатный' });
+  await dialog.getByLabel('Если статус не задан').selectOption('true');
+  await dialog.getByLabel('Название профиля').fill('Карта');
+  await button(page, 'Сохранить профиль').press('Enter');
+  await expect(dialog).toContainText('Профиль сохранён');
+  await button(page, 'Предпросмотр').click();
+  await button(page, 'Подтвердить импорт').click();
+  await expect(dialog).toContainText('Добавлено операций · 1');
+  await dialog.locator('.dismiss').click();
+  dialog = await openImportDialog(page);
+  await upload(statement);
+  const review = dialog.getByRole('heading', { name: 'Проверка операций' });
+  await expect(review).toBeFocused();
+  await expect(review).toHaveAccessibleDescription('Применён профиль · Карта');
+  await expect(dialog).toContainText('Уже учтено');
+  await expect(button(page, 'Подтвердить импорт')).toBeDisabled();
+  await button(page, 'К настройкам').press('Enter');
+  await expect(dialog.locator('input[type=file]')).toBeFocused();
+  await expect(dialog.getByLabel('Если статус не задан')).toHaveValue('true');
+  await expect(dialog.getByLabel('Счёт по умолчанию')).toHaveValue(portfolio.account('Зарплатный').id);
+  await upload(csv(['День;Итого;Название', '02.03.2027;-500;Кофе']));
+  await expect(dialog).toContainText('Проверьте формат даты');
+  await upload(csv(['Итого;День;Название', '-500;25.10.2027;Кофе']));
+  await expect(dialog).toContainText('Проверьте столбцы вручную');
+  await expect(button(page, 'Предпросмотр')).toBeDisabled();
+});
+
+test('keeps the first operation when explicitly applying a headerless profile', async ({ page, portfolio }) => {
+  await page.goto('/');
+  await goToSection(page, 'Операции');
+  const dialog = await openImportDialog(page);
+  const input = dialog.locator('input[type=file]');
+  await input.setInputFiles(csv(['25.10.2027;-500']));
+  await dialog.getByLabel('Первая строка содержит заголовки').uncheck();
+  await dialog.getByLabel('Дата', { exact: true }).selectOption('0');
+  await dialog.getByLabel('Сумма', { exact: true }).selectOption('1');
+  await dialog.getByLabel('Счёт по умолчанию').selectOption(portfolio.account('Зарплатный').id);
+  await dialog.getByLabel('Название профиля').fill('Без заголовков');
+  await button(page, 'Сохранить профиль').click();
+  await expect(dialog).toContainText('Профиль сохранён');
+  await input.setInputFiles(csv(['26.10.2027;-550']));
+  await dialog.getByLabel('Профиль импорта', { exact: true }).selectOption({ label: 'Без заголовков' });
+  await expect(dialog.getByLabel('Первая строка содержит заголовки')).not.toBeChecked();
+  await button(page, 'Предпросмотр').click();
+  await expect(dialog.locator('.import-row')).toHaveCount(1);
+});

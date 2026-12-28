@@ -179,10 +179,14 @@ describe('PortfolioClient', () => {
     await client.importPreview(uuid, {});
     await client.importConfirm(uuid, {});
     await client.exportOperations({});
+    await client.listImportProfiles(uuid);
     await client.listImportRules(uuid);
+    await client.saveImportProfile(uuid, undefined, {});
     await client.saveImportRule(uuid, undefined, {});
+    await client.saveImportProfile(uuid, uuid, {});
     await client.saveImportRule(uuid, uuid, {});
     await client.orderImportRules(uuid, [uuid]);
+    await client.removeImportProfile(uuid, uuid);
     await client.removeImportRule(uuid, uuid);
     await client.listGoals(uuid, '2026-12-19');
     await client.saveGoal(uuid, undefined, {});
@@ -297,10 +301,14 @@ describe('PortfolioClient', () => {
       'POST /api/portfolios/' + uuid + '/operations/import',
       'POST /api/portfolios/' + uuid + '/operations/import',
       'POST /api/portfolios/exchange/export',
+      'GET /api/portfolios/' + uuid + '/import-profiles',
       'GET /api/portfolios/' + uuid + '/import-rules',
+      'POST /api/portfolios/' + uuid + '/import-profiles',
       'POST /api/portfolios/' + uuid + '/import-rules',
+      'POST /api/portfolios/' + uuid + '/import-profiles/' + uuid,
       'POST /api/portfolios/' + uuid + '/import-rules/' + uuid,
       'POST /api/portfolios/' + uuid + '/import-rules/order',
+      'POST /api/portfolios/' + uuid + '/import-profiles/' + uuid + '/remove',
       'POST /api/portfolios/' + uuid + '/import-rules/' + uuid + '/remove',
       'GET /api/portfolios/' + uuid + '/goals?today=2026-12-19',
       'POST /api/portfolios/' + uuid + '/goals',

@@ -4,6 +4,7 @@ import { today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import { insights, InsightDetails } from './insights';
 import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
 import { ru } from './ru';
@@ -583,6 +584,7 @@ export function Analytics({
                 })}
               </div>
               <small>{analyticsRu.reportAverages}</small>
+              <InsightDetails report={insights(data, period, date, go)} />
               <Bars report={report} plan={false} drill={drill} />
             </>
           )}

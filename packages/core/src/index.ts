@@ -439,3 +439,6 @@ export * from './loan-prepayment.js';
 export * from './debt-strategies.js';
 export * from './subscriptions.js';
 export * from './portfolio-scope.js';
+export * from './manual-hint.js';
+export * from './insights.js';
+export * from './currency';

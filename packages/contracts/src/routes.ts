@@ -25,6 +25,8 @@ import {
   accountBalanceQuerySchema,
   accountBalanceResponseSchema,
   accountInputSchema,
+  fxSchema,
+  validCurrencyBook,
   appearanceSchema,
   analyticsQuerySchema,
   analyticsReportSchema,
@@ -45,6 +47,10 @@ import {
   historyRowSchema,
   importInputSchema,
   importPreviewRowSchema,
+  importProfileInputSchema,
+  importProfileNameSchema,
+  importProfileSchema,
+  importProfileListSchema,
   importRuleInputSchema,
   importRuleListSchema,
   importRuleOrderInputSchema,
@@ -163,7 +169,7 @@ import {
   scenarioTemplatePreviewInputSchema,
   scenarioTemplatePreviewSchema,
 } from './scenarios.js';
-import { envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
+import { envelopeBatchSchema, envelopeSaveInputSchema, envelopeSchema } from './envelopes.js';
 import {
   familyContributionMonthSchema,
   familyContributionQuerySchema,
@@ -213,26 +219,29 @@ const offlineRuleSchema = z.object({
   creditMode: creditModeSchema.optional(),
 });
 
-const offlineAccountSchema = z.object({
-  ...appearanceSchema.shape,
-  id: idSchema,
-  typeId: idSchema,
-  name: z.string(),
-  currency: z.string(),
-  opening: dateSchema,
-  balance: moneySchema,
-  limit: moneySchema,
-  overdueIncome: z.boolean(),
-  overdueExpense: z.boolean(),
-  forbidNegative: z.boolean(),
-  archivedOn: dateSchema.nullable(),
-  rules: z.array(offlineRuleSchema),
-  productTerms: productTermsSchema.nullish(),
-  credit: creditPolicySchema.nullable(),
-  creditRevision: z.number(),
-  statements: z.array(statementSchema),
-  createdAt: isoDateTimeSchema,
-});
+const offlineAccountSchema = z
+  .object({
+    ...appearanceSchema.shape,
+    id: idSchema,
+    typeId: idSchema,
+    name: z.string(),
+    currency: z.string(),
+    fx: fxSchema.nullish(),
+    opening: dateSchema,
+    balance: moneySchema,
+    limit: moneySchema,
+    overdueIncome: z.boolean(),
+    overdueExpense: z.boolean(),
+    forbidNegative: z.boolean(),
+    archivedOn: dateSchema.nullable(),
+    rules: z.array(offlineRuleSchema),
+    productTerms: productTermsSchema.nullish(),
+    credit: creditPolicySchema.nullable(),
+    creditRevision: z.number(),
+    statements: z.array(statementSchema),
+    createdAt: isoDateTimeSchema,
+  })
+  .refine(validCurrencyBook);
 
 const offlineTypeSchema = z.object({
   id: idSchema,
@@ -926,6 +935,32 @@ const declaredContracts = [
     response: z.array(exportRowSchema),
   },
   {
+    id: 'importProfiles.list',
+    method: 'GET',
+    path: '/api/portfolios/:portfolioId/import-profiles',
+    response: importProfileListSchema,
+  },
+  {
+    id: 'importProfiles.create',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/import-profiles',
+    body: importProfileInputSchema,
+    response: importProfileSchema,
+  },
+  {
+    id: 'importProfiles.update',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/import-profiles/:id',
+    body: importProfileNameSchema,
+    response: importProfileSchema,
+  },
+  {
+    id: 'importProfiles.remove',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/import-profiles/:id/remove',
+    body: emptyBodySchema,
+  },
+  {
     id: 'importRules.list',
     method: 'GET',
     path: '/api/portfolios/:portfolioId/import-rules',
@@ -1072,6 +1107,12 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/snapshots/:id/remove',
     body: emptyBodySchema,
+  },
+  {
+    id: 'envelopes.batch',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/envelopes/batch',
+    body: envelopeBatchSchema,
   },
   {
     id: 'envelopes.save',

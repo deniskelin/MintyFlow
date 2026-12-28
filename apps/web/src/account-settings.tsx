@@ -68,7 +68,7 @@ function contents({ account, selected, item }: Props): Group[] {
     },
   ];
   const product = productLabels[base];
-  if (product)
+  if (product && !account.fx)
     groups.push({
       title: copy.terms,
       entries: [{ key: 'product', title: product, hint: copy.hints[base], value: productSummary(account) }],
@@ -95,10 +95,14 @@ function contents({ account, selected, item }: Props): Group[] {
       hint: copy.statementHint,
       value: text.bankFields.debt + ' · ' + rubles(report.debt),
     });
-  entries.push(
-    { key: 'balance', title: copy.reconcile, hint: copy.reconcileHint, value: rubles(account.balance) },
-    archive,
-  );
+  if (!account.fx)
+    entries.push({
+      key: 'balance',
+      title: copy.reconcile,
+      hint: copy.reconcileHint,
+      value: rubles(account.balance),
+    });
+  entries.push(archive);
   groups.push({ title: text.accountList.management, entries });
   return groups;
 }

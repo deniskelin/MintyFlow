@@ -73,6 +73,7 @@ import {
   type AnalyticsReport,
   type AccountBalance,
   type CreditReport,
+  type EnvelopeBatch,
   type Envelope,
   type ExportRow,
   type FamilyContributionMonth,
@@ -1026,7 +1027,7 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         ...(idempotencyKey ? { idempotencyKey } : {}),
       }),
 
-    batchEnvelopes: (portfolioId: string, input: import('@mintyflow/contracts').EnvelopeBatch) =>
+    batchEnvelopes: (portfolioId: string, input: EnvelopeBatch) =>
       request<void>({
         ...offlineCapabilities.batchEnvelopes,
         path: routeAddress('envelopes.batch', { params: { portfolioId }, relativeTo: portfolioRouteMount }),

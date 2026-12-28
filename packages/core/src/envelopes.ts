@@ -1,15 +1,23 @@
 import { ZERO, add, kopeks, sub, type DateOnly, type Kopeks, type OperationId } from './domain.js';
+import { addCalendarMonths } from './credit.js';
+import { monthSpan } from './working-period.js';
 import type { Operation } from './index.js';
 
 export type Envelope = {
   id: string;
   categoryId: string;
+  deadline?: string | null | undefined;
   rollover?: 'RETURN' | 'CARRY' | 'CAP' | undefined;
   cap?: Kopeks | undefined;
   from: DateOnly;
   to: DateOnly;
   amount: Kopeks;
 };
+
+export function monthlyContribution(amount: bigint, start: string, deadline: string) {
+  const count = BigInt(monthSpan(start, deadline));
+  return kopeks((amount + count - 1n) / count);
+}
 
 export type EnvelopeSpendRow = {
   id: OperationId;
@@ -67,7 +75,17 @@ export function envelopeState(envelopes: readonly Envelope[], operations: readon
   }
   for (const envelope of envelopes) {
     const months = byCategory.get(envelope.categoryId) ?? [];
-    slot(months, envelope.from.slice(0, 7)).budget = envelope;
+    if (envelope.deadline) {
+      const count = monthSpan(envelope.from, envelope.deadline);
+      const contribution = monthlyContribution(envelope.amount, envelope.from, envelope.deadline);
+      let remaining = envelope.amount;
+      for (let index = 0; index < count; index++) {
+        const key = addCalendarMonths(envelope.from, index).slice(0, 7);
+        const amount = remaining < contribution ? remaining : contribution;
+        slot(months, key).budget = { ...envelope, amount, rollover: index === count - 1 ? 'RETURN' : 'CARRY' };
+        remaining = sub(remaining, amount);
+      }
+    } else slot(months, envelope.from.slice(0, 7)).budget = envelope;
     byCategory.set(envelope.categoryId, months);
   }
   function apply(row: EnvelopeSpendRow) {

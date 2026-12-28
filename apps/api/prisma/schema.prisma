@@ -434,6 +434,7 @@ enum EnvelopeRollover {
 }
 
 model BudgetEnvelope {
+  deadline String? @db.Char(7)
   rollover EnvelopeRollover @default(RETURN)
   cap BigInt?
   id          String    @id @default(uuid()) @db.Uuid

@@ -1,5 +1,7 @@
 import {
   Body,
+  ConflictException,
+  BadRequestException,
   Controller,
   HttpCode,
   NotFoundException,
@@ -8,7 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { kopeks, toDateOnly, type Envelope as CoreEnvelope } from '@mintyflow/core';
+import { monthSpan, MAX_WORKING_MONTHS, kopeks, toDateOnly, type Envelope as CoreEnvelope } from '@mintyflow/core';
 import type { Envelope, EnvelopeBatch, EnvelopeSaveInput } from '@mintyflow/contracts';
 import { AuthGuard } from './access.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
@@ -19,6 +21,7 @@ export const envelopeSelect = {
   portfolioId: true,
   categoryId: true,
   month: true,
+  deadline: true,
   rollover: true,
   cap: true,
   amount: true,
@@ -34,6 +37,7 @@ export function presentEnvelope(row: EnvelopeRow): Envelope {
     portfolioId: row.portfolioId,
     categoryId: row.categoryId,
     month: row.month,
+    deadline: row.deadline,
     rollover: row.rollover,
     cap: row.cap?.toString() ?? null,
     amount: row.amount.toString(),
@@ -55,6 +59,7 @@ export function coreEnvelopes(rows: readonly EnvelopeRow[]): CoreEnvelope[] {
     id: row.id,
     categoryId: row.categoryId,
     ...monthRange(row.month),
+    deadline: row.deadline,
     rollover: row.rollover,
     cap: row.cap ? kopeks(row.cap) : undefined,
     amount: kopeks(row.amount),
@@ -77,6 +82,16 @@ export class EnvelopesController {
     if (body.template) {
       await tx.portfolio.update({ where: { id: portfolioId }, data: { envelopeTemplate: entries } });
     } else {
+      const overlap = await tx.budgetEnvelope.findFirst({
+        where: {
+          portfolioId,
+          categoryId: { in: entries.map((entry) => entry.categoryId) },
+          month: { lte: month },
+          deadline: { gte: month },
+        },
+        select: { id: true },
+      });
+      if (overlap) throw new ConflictException();
       for (const entry of entries) {
         const key = { portfolioId, categoryId: entry.categoryId, month };
         const amount = BigInt(entry.amount);
@@ -100,8 +115,10 @@ export class EnvelopesController {
   async save(@Portfolio() ctx: WritePortfolioRequest, @Body() body: EnvelopeSaveInput): Promise<Envelope> {
     const { tx, portfolioId } = ctx;
     const { categoryId, month } = body;
+    if (body.deadline && monthSpan(month, body.deadline) > MAX_WORKING_MONTHS) throw new BadRequestException();
     const settings = {
       amount: BigInt(body.amount),
+      deadline: body.deadline ?? null,
       rollover: body.rollover ?? 'RETURN',
       cap: body.cap ? BigInt(body.cap) : null,
     };
@@ -110,6 +127,18 @@ export class EnvelopesController {
       select: { id: true },
     });
     if (!category) throw new NotFoundException();
+    const overlap = await tx.budgetEnvelope.findFirst({
+      where: {
+        portfolioId,
+        categoryId,
+        OR: [
+          { month: { lt: month }, deadline: { gte: month } },
+          { month: { gt: month, lte: body.deadline ?? month } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (overlap) throw new ConflictException();
     const existing = await tx.budgetEnvelope.findUnique({
       where: { portfolioId_categoryId_month: { portfolioId, categoryId, month } },
       select: { id: true },

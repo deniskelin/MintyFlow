@@ -7,6 +7,7 @@ export const envelopeAmountSchema = z.string().regex(/^[1-9]\d{0,17}$/);
 export const rolloverSchema = z.enum(['RETURN', 'CARRY', 'CAP']);
 export const envelopeSchema = z.object({
   rollover: rolloverSchema.optional(),
+  deadline: envelopeMonthSchema.nullish(),
   cap: envelopeAmountSchema.nullish(),
   id: idSchema,
   portfolioId: idSchema,
@@ -28,8 +29,10 @@ const budgetInput = z.object({
 export const envelopeSaveInputSchema = budgetInput
   .extend({
     rollover: rolloverSchema.optional(),
+    deadline: envelopeMonthSchema.optional(),
     cap: envelopeAmountSchema.optional(),
   })
+  .refine((row) => !row.deadline || (row.deadline >= row.month && (!row.rollover || row.rollover === 'RETURN')))
   .refine((row) => (row.rollover === 'CAP') === (row.cap !== undefined));
 export type EnvelopeSaveInput = z.infer<typeof envelopeSaveInputSchema>;
 

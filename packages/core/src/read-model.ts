@@ -80,6 +80,7 @@ export type ReadSplit = {
   amount: MoneyText;
 };
 export type ReadEnvelope = {
+  deadline?: string | null | undefined;
   rollover?: Envelope['rollover'];
   cap?: MoneyText | null | undefined;
   id: string;
@@ -234,6 +235,7 @@ function normalizeRule(rule: ReadRule): Rule {
 function normalizeEnvelopes(envelopes: readonly ReadEnvelope[] = []): Envelope[] {
   return envelopes.map((envelope) => ({
     id: envelope.id,
+    deadline: envelope.deadline,
     rollover: envelope.rollover,
     cap: envelope.cap ? kopeks(big(envelope.cap)) : undefined,
     categoryId: envelope.categoryId,

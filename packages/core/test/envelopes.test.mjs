@@ -180,3 +180,16 @@ test('December carry includes refunds, caps only the remainder and respects Janu
     money(1000),
   );
 });
+
+test('sinking fund reserves monthly instalments up to the exact target without transfers', () => {
+  const fund = { ...food, amount: kopeks(10001n), deadline: '2027-02' };
+  const days = project([cash], [], '2026-12-01', 4, '2026-12-01', 'free', [fund]);
+  assert.equal(days[0].close, 996666n);
+  assert.equal(days[31].close, 993332n);
+  assert.equal(days[62].close, 989999n);
+  assert.equal(days[90].close, 1000000n);
+  assert.equal(ledger([cash], [], '2027-01-01', '2026-12-01', [fund]).rows.length, 0);
+  const state = envelopeState([fund], [expense()]);
+  state.apply({ at: '2027-01-05', id: 'buy', expense: kopeks(1500n), included: true });
+  assert.equal(state.reserveAt('2027-02-01'), 8501n);
+});

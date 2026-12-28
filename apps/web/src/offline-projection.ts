@@ -230,6 +230,7 @@ function offlineEnvelopes(envelopes: OfflinePortfolio['envelopes']) {
     const [year = 0, month = 0] = envelope.month.split('-').map(Number);
     return {
       id: envelope.id,
+      deadline: envelope.deadline,
       rollover: envelope.rollover,
       cap: envelope.cap,
       categoryId: envelope.categoryId,

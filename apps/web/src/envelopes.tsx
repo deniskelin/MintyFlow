@@ -1,3 +1,4 @@
+import { monthlyContribution, MAX_WORKING_MONTHS } from '@mintyflow/core';
 import { ItemIcon } from './icon-picker';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Envelope, Portfolio } from './contracts';
@@ -13,6 +14,14 @@ import { today } from './timezone';
 import './envelopes.css';
 
 const text = accountsRu.envelopes;
+function recommendation(value: string, start: string, end: string) {
+  if (!start || end < start) return '';
+  try {
+    return rubles(String(monthlyContribution(BigInt(kopecks(value, false)), start, end)));
+  } catch {
+    return '';
+  }
+}
 
 function errorMessage(error: unknown, fallback: string) {
   if (error instanceof TypeError) return ru.connectionError;
@@ -41,7 +50,18 @@ export function Envelopes({
   const [target, setTarget] = useState(initialMonth);
   const [month, setMonth] = useState(initialMonth);
   const [draft, setDraft] = useState<Record<string, string>>();
-  const previous = target ? item.envelopes.filter((row) => row.month === addMonths(target, -1).slice(0, 7)) : [];
+  const [fund, setFund] = useState(false);
+  const [deadline, setDeadline] = useState('');
+  const available = categories.filter(
+    (category) =>
+      !item.envelopes.some(
+        (row) => row.categoryId === category.id && row.deadline && row.month <= target && target <= row.deadline,
+      ),
+  );
+  const canFill = (row: { categoryId: string }) => available.some((category) => category.id === row.categoryId);
+  const previous = target
+    ? item.envelopes.filter((row) => !row.deadline && row.month === addMonths(target, -1).slice(0, 7))
+    : [];
   const template = item.envelopeTemplate ?? [];
   function fill(rows: readonly { categoryId: string; amount: string }[]) {
     setError('');
@@ -53,7 +73,7 @@ export function Envelopes({
     setNotice('');
     let entries;
     try {
-      entries = categories.flatMap(({ id }) => {
+      entries = available.flatMap(({ id }) => {
         const value = draft?.[id]?.trim();
         if (!value) return [];
         const amount = kopecks(value, false);
@@ -109,6 +129,8 @@ export function Envelopes({
     setEditingId(undefined);
     setCategoryId(categories[0]?.id ?? '');
     setMonth(target);
+    setFund(false);
+    setDeadline('');
     setAmount('');
     setRollover('RETURN');
     setCap('');
@@ -132,6 +154,8 @@ export function Envelopes({
     setEditingId(envelope.id);
     setCategoryId(envelope.categoryId);
     setMonth(envelope.month);
+    setFund(!!envelope.deadline);
+    setDeadline(envelope.deadline ?? '');
     setAmount(rubles(envelope.amount, false));
     setRollover(envelope.rollover ?? 'RETURN');
     setCap(envelope.cap ? rubles(envelope.cap, false) : '');
@@ -149,12 +173,25 @@ export function Envelopes({
   }, [formOpen, editingId]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (
+      item.envelopes.some(
+        (row) =>
+          row.id !== editingId &&
+          row.categoryId === categoryId &&
+          row.month <= (fund ? deadline : month) &&
+          (row.deadline ?? row.month) >= month &&
+          (row.deadline || fund),
+      )
+    ) {
+      setError(text.overlap);
+      return;
+    }
     let kopeksValue: string;
     let limit;
 
     try {
       kopeksValue = kopecks(amount, false);
-      if (rollover === 'CAP') {
+      if (!fund && rollover === 'CAP') {
         limit = kopecks(cap, false);
         if (BigInt(limit) <= 0n) throw new Error();
       }
@@ -173,7 +210,8 @@ export function Envelopes({
           : categoryId,
         month: editingId ? (item.envelopes.find((envelope) => envelope.id === editingId)?.month ?? month) : month,
         amount: kopeksValue,
-        rollover,
+        deadline: fund ? deadline : undefined,
+        rollover: fund ? 'RETURN' : rollover,
         cap: limit,
       });
       setNotice(text.saved);
@@ -217,7 +255,7 @@ export function Envelopes({
     <section className="sheet envelopes" id={section} aria-labelledby={section + '-heading'}>
       <SectionHeader id={section} title={text.title} open={open} onToggle={onToggle} warning={warning} />
       <div id={section + '-content'} className="portfolio-section-body" hidden={!open}>
-        <p>{text.hint}</p>
+        <p>{text.reserveHint}</p>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -242,7 +280,7 @@ export function Envelopes({
             {draft ? (
               <>
                 <p>{text.batchHint}</p>
-                {categories.map((category) => (
+                {available.map((category) => (
                   <label key={category.id}>
                     {category.name}
                     <MoneyInput
@@ -266,7 +304,7 @@ export function Envelopes({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={!previous.length || busy}
+                  disabled={!previous.some(canFill) || busy}
                   onClick={() => fill(previous)}
                 >
                   {text.previous}
@@ -274,7 +312,7 @@ export function Envelopes({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={!template.length || !target || busy}
+                  disabled={!template.some(canFill) || !target || busy}
                   onClick={() => fill(template)}
                 >
                   {text.template}
@@ -282,7 +320,7 @@ export function Envelopes({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={!target || busy}
+                  disabled={!available.length || !target || busy}
                   onClick={() => fill(envelopes.filter((row) => row.month === target))}
                 >
                   {text.editMonth}
@@ -308,7 +346,16 @@ export function Envelopes({
                   <span className="envelopes-value">
                     <strong>{rubles(envelope.amount)}</strong>
                     <small>
-                      {text[envelope.rollover ?? 'RETURN']}
+                      {envelope.deadline ? (
+                        <>
+                          {text.fund} · {formatMonthTitle(envelope.deadline + '-01')} · {text.contribution}{' '}
+                          {rubles(
+                            String(monthlyContribution(BigInt(envelope.amount), envelope.month, envelope.deadline)),
+                          )}
+                        </>
+                      ) : (
+                        text[envelope.rollover ?? 'RETURN']
+                      )}
                       {envelope.cap ? ' · ' + rubles(envelope.cap) : ''}
                     </small>
                     {writable && !draft && (
@@ -381,7 +428,7 @@ export function Envelopes({
                 />
               </label>
               <label>
-                {text.amount}
+                {fund ? text.fundAmount : text.amount}
                 <MoneyInput
                   required
                   placeholder={text.amountPlaceholder}
@@ -390,20 +437,48 @@ export function Envelopes({
                 />
               </label>
               <label>
-                {text.rollover}
-                <select value={rollover} onChange={(event) => setRollover(event.target.value as typeof rollover)}>
-                  {(['RETURN', 'CARRY', 'CAP'] as const).map((rule) => (
-                    <option key={rule} value={rule}>
-                      {text[rule]}
-                    </option>
-                  ))}
-                </select>
+                <input type="checkbox" checked={fund} onChange={(event) => setFund(event.target.checked)} />
+                {text.fund}
               </label>
-              {rollover === 'CAP' && (
-                <label>
-                  {text.cap}
-                  <MoneyInput required value={cap} onValueChange={setCap} />
-                </label>
+              {fund ? (
+                <>
+                  <label>
+                    {text.deadline}
+                    <input
+                      type="month"
+                      required
+                      min={month}
+                      max={month ? addMonths(month, MAX_WORKING_MONTHS - 1).slice(0, 7) : undefined}
+                      value={deadline}
+                      onChange={(event) => setDeadline(event.target.value)}
+                    />
+                  </label>
+                  <p className="envelopes-recommendation">
+                    {text.contribution} <strong>{recommendation(amount, month, deadline)}</strong>. {text.fundHint}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <label>
+                    {text.rollover}
+                    <select
+                      value={rollover}
+                      onChange={(event) => setRollover(event.target.value as typeof rollover)}
+                    >
+                      {(['RETURN', 'CARRY', 'CAP'] as const).map((rule) => (
+                        <option key={rule} value={rule}>
+                          {text[rule]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {rollover === 'CAP' && (
+                    <label>
+                      {text.cap}
+                      <MoneyInput required value={cap} onValueChange={setCap} />
+                    </label>
+                  )}
+                </>
               )}
               <div className="envelopes-form-actions">
                 <button type="submit" disabled={busy || !categoryId || !month}>

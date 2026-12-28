@@ -726,7 +726,11 @@ test('manual hints respect account, portfolio and manual choices', async ({ page
   await expand();
   await fill(page, 'name', 'елка');
   await expect(hint).toContainText(account.name);
-  await hint.click();
+  await expect(
+    dialog.locator('[aria-live="polite"]').getByRole('button', { name: /Применить подсказку/ }),
+  ).toBeVisible();
+  await hint.press('Enter');
+  await expect(dialog.locator('[name=tags]')).toBeFocused();
   await expect(dialog.locator('[name=accountId]')).toHaveValue(account.id);
   await expect(dialog.locator('[name=categoryId]')).toHaveValue(category.id);
   await expect(dialog.locator('[name=tags]')).toHaveValue('сад');

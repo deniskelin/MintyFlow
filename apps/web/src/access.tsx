@@ -353,6 +353,7 @@ export function Access() {
   }, []);
   const [introUser, setIntroUser] = useState('');
   const [tourUser, setTourUser] = useState('');
+  const profileButton = useRef<HTMLButtonElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<Section | undefined>();
   const [session, setSession] = useState<Session | null>(null);
@@ -760,6 +761,7 @@ export function Access() {
         )}
         <SyncIndicator />
         <button
+          ref={profileButton}
           className="profile secondary"
           aria-label={`${accountLabel} — ${ru.settingsTitle}`}
           onClick={() => {
@@ -802,7 +804,10 @@ export function Access() {
                 lock={lock}
                 logout={logout}
                 forgetCurrent={forgetCurrent}
-                onClose={closeSettings}
+                onClose={() => {
+                  closeSettings();
+                  requestAnimationFrame(() => profileButton.current?.focus());
+                }}
                 onDeleted={accountDeleted}
               />
             </Suspense>

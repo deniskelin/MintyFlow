@@ -177,19 +177,22 @@ export function Classification({
           {operationsRu.tags}
           <input name="tags" value={tagText} onChange={(e) => setTags(e.target.value)} />
         </label>
-        {summary && (
-          <button
-            className="secondary"
-            type="button"
-            onClick={() => {
-              if (account) setAccountId(account.id);
-              if (category) setCategory(category.id);
-              if (suggestedTags) setTags(suggestedTags);
-            }}
-          >
-            {operationsRu.applyHint} · {summary}
-          </button>
-        )}
+        <div aria-live="polite" aria-atomic="true">
+          {summary && (
+            <button
+              className="secondary"
+              type="button"
+              onClick={(event) => {
+                if (account) setAccountId(account.id);
+                if (category) setCategory(category.id);
+                if (suggestedTags) setTags(suggestedTags);
+                event.currentTarget.form?.querySelector<HTMLInputElement>('[name=tags]')?.focus();
+              }}
+            >
+              {operationsRu.applyHint} · {summary}
+            </button>
+          )}
+        </div>
         {children}
       </FormSection>
     </>

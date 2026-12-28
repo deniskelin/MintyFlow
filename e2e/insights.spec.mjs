@@ -30,9 +30,18 @@ for (const width of [390, 1440]) {
     await page.goto('/');
     await goToSection(page, 'Главная');
     const risk = page.locator('[data-alert="pace"] .notice-text');
-    await expect(risk).toContainText('18.12.2026');
-    await expect(page.locator('.expense-guide')).toContainText('в день');
-    await expect(page.locator('.expense-insights')).toContainText('Дача');
+    const pace =
+      /Продукты.*расходы 2\s000 ₽.*бюджет 3\s000 ₽.*при таком темпе к 31\.12\.2026.*5\s166,67 ₽.*резерв закончится 18\.12\.2026/;
+    await expect(risk).toHaveAccessibleName(pace);
+    const guide = page.locator('.expense-guide');
+    await expect(guide).toHaveAccessibleName(/₽ в день.*₽ за неделю.*до конца расчёта/);
+    await guide.press('Enter');
+    await expect(page.getByRole('dialog')).toContainText('Делим «Можно потратить»');
+    await page.keyboard.press('Escape');
+    await expect(guide).toBeFocused();
+    await expect(page.locator('.expense-insights button')).toHaveAccessibleName(
+      /Дача.*900 ₽.*больше на 800 ₽.*за предыдущие дни/,
+    );
     const metrics = await page.evaluate(measure);
     console.log(width, metrics.overflowX, metrics.effectiveSmall24);
     expect(metrics.overflowX).toBe(0);
@@ -44,7 +53,8 @@ for (const width of [390, 1440]) {
     const report = page.locator('.expense-insights');
     await expect(report).toContainText('в среднем за месяц');
     expect((await page.evaluate(measure)).overflowX).toBe(0);
-    await report.getByRole('button', { name: /^за предыдущие дни.*Дача/ }).click();
+    await expect(report.getByRole('button', { name: pace })).toBeVisible();
+    await report.getByRole('button', { name: /^за предыдущие дни.*Дача/ }).press('Enter');
     await expect(page.getByRole('row', { name: /Грунт/ })).toBeVisible();
     await goToSection(page, 'Главная');
     await page.locator('[data-alert="pace"] .notice-later').click();

@@ -69,7 +69,7 @@ test('trusted device stores an encrypted offline snapshot and opens it with PIN 
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await expect(page.getByText('Данные хранятся на этом устройстве в зашифрованном виде')).toBeVisible();
   await fill(page, 'pin', '000000');
-  await button(page, 'Открыть офлайн-данные').click();
+  await page.locator('[name=pin]').press('Enter');
   await expect(page.getByRole('alert')).toContainText('Неверный PIN');
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();

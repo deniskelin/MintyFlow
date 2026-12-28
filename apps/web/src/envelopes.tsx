@@ -63,9 +63,20 @@ export function Envelopes({
     ? item.envelopes.filter((row) => !row.deadline && row.month === addMonths(target, -1).slice(0, 7))
     : [];
   const template = item.envelopeTemplate ?? [];
-  function fill(rows: readonly { categoryId: string; amount: string }[]) {
+  const batchAction = useRef('');
+  function closeBatch() {
+    setDraft(undefined);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(section)
+        ?.querySelector<HTMLButtonElement>(`[data-batch="${batchAction.current}"]`)
+        ?.focus();
+    });
+  }
+  function fill(action: string, rows: readonly { categoryId: string; amount: string }[]) {
     setError('');
     setNotice('');
+    batchAction.current = action;
     setDraft(Object.fromEntries(rows.map((row) => [row.categoryId, rubles(row.amount, false)])));
   }
   async function submitBatch(asTemplate: boolean) {
@@ -89,7 +100,7 @@ export function Envelopes({
     try {
       await portfolioClient.batchEnvelopes(item.id, { month: target, template: asTemplate, entries });
       setNotice(asTemplate ? text.templateSaved : text.batchSaved);
-      setDraft(undefined);
+      closeBatch();
       reload();
     } catch (err) {
       setError(errorMessage(err, text.saveFailed));
@@ -280,10 +291,11 @@ export function Envelopes({
             {draft ? (
               <>
                 <p>{text.batchHint}</p>
-                {available.map((category) => (
+                {available.map((category, index) => (
                   <label key={category.id}>
                     {category.name}
                     <MoneyInput
+                      autoFocus={index === 0}
                       value={draft[category.id] ?? ''}
                       onValueChange={(value) => setDraft((old) => ({ ...old, [category.id]: value }))}
                     />
@@ -295,7 +307,7 @@ export function Envelopes({
                 <button type="button" className="secondary" disabled={busy} onClick={() => void submitBatch(true)}>
                   {text.saveTemplate}
                 </button>
-                <button type="button" className="plain" disabled={busy} onClick={() => setDraft(undefined)}>
+                <button type="button" className="plain" disabled={busy} onClick={closeBatch}>
                   {ru.cancel}
                 </button>
               </>
@@ -305,7 +317,8 @@ export function Envelopes({
                   type="button"
                   className="secondary"
                   disabled={!previous.some(canFill) || busy}
-                  onClick={() => fill(previous)}
+                  data-batch="previous"
+                  onClick={() => fill('previous', previous)}
                 >
                   {text.previous}
                 </button>
@@ -313,7 +326,8 @@ export function Envelopes({
                   type="button"
                   className="secondary"
                   disabled={!template.some(canFill) || !target || busy}
-                  onClick={() => fill(template)}
+                  data-batch="template"
+                  onClick={() => fill('template', template)}
                 >
                   {text.template}
                 </button>
@@ -321,7 +335,13 @@ export function Envelopes({
                   type="button"
                   className="secondary"
                   disabled={!available.length || !target || busy}
-                  onClick={() => fill(envelopes.filter((row) => row.month === target))}
+                  data-batch="envelopes"
+                  onClick={() =>
+                    fill(
+                      'envelopes',
+                      envelopes.filter((row) => row.month === target),
+                    )
+                  }
                 >
                   {text.editMonth}
                 </button>

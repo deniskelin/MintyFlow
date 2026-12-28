@@ -489,7 +489,7 @@ test('saves a statement profile, previews repeats and warns on uncertain input',
   await dialog.getByLabel('Счёт по умолчанию').selectOption({ label: 'Зарплатный' });
   await dialog.getByLabel('Если статус не задан').selectOption('true');
   await dialog.getByLabel('Название профиля').fill('Карта');
-  await button(page, 'Сохранить профиль').click();
+  await button(page, 'Сохранить профиль').press('Enter');
   await expect(dialog).toContainText('Профиль сохранён');
   await button(page, 'Предпросмотр').click();
   await button(page, 'Подтвердить импорт').click();
@@ -497,10 +497,13 @@ test('saves a statement profile, previews repeats and warns on uncertain input',
   await dialog.locator('.dismiss').click();
   dialog = await openImportDialog(page);
   await upload(statement);
-  await expect(dialog).toContainText('Применён профиль · Карта');
+  const review = dialog.getByRole('heading', { name: 'Проверка операций' });
+  await expect(review).toBeFocused();
+  await expect(review).toHaveAccessibleDescription('Применён профиль · Карта');
   await expect(dialog).toContainText('Уже учтено');
   await expect(button(page, 'Подтвердить импорт')).toBeDisabled();
-  await button(page, 'К настройкам').click();
+  await button(page, 'К настройкам').press('Enter');
+  await expect(dialog.locator('input[type=file]')).toBeFocused();
   await expect(dialog.getByLabel('Если статус не задан')).toHaveValue('true');
   await expect(dialog.getByLabel('Счёт по умолчанию')).toHaveValue(portfolio.account('Зарплатный').id);
   await upload(csv(['День;Итого;Название', '02.03.2027;-500;Кофе']));

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { importProfileSettingsSchema, type ImportProfile } from './contracts';
 import { Dialog, rubles } from './finance';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
@@ -168,6 +168,12 @@ function ImportPanel({
     map.date === map.amount;
   const current = profiles?.find((item) => item.id === profileId);
   const groupId = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const reviewing = !!review;
+  useEffect(() => {
+    if (reviewing) reviewHeading.current?.focus();
+  }, [reviewing]);
   useEffect(() => {
     let active = true;
     void portfolioClient
@@ -910,9 +916,11 @@ function ImportPanel({
           );
     return (
       <div>
-        <h3>{operationsRu.fileReview}</h3>
+        <h3 ref={reviewHeading} tabIndex={-1} aria-describedby={current ? groupId : undefined}>
+          {operationsRu.fileReview}
+        </h3>
         {current && (
-          <small>
+          <small id={groupId}>
             {operationsRu.profileApplied} · {current.name}
           </small>
         )}
@@ -1010,6 +1018,7 @@ function ImportPanel({
             className="plain"
             onClick={() => {
               check(undefined);
+              requestAnimationFrame(() => fileInput.current?.focus());
               fail('');
               setConflict([]);
               setNegativeChallenge(undefined);
@@ -1035,7 +1044,13 @@ function ImportPanel({
       <label>
         {operationsRu.fileLabel}
         {profiles && (
-          <input disabled={busy} type="file" accept=".csv,.xlsx" onChange={(e) => file(e.target.files?.[0])} />
+          <input
+            ref={fileInput}
+            disabled={busy}
+            type="file"
+            accept=".csv,.xlsx"
+            onChange={(e) => file(e.target.files?.[0])}
+          />
         )}
       </label>
       {filename && <small>{filename}</small>}

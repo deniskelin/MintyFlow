@@ -626,7 +626,7 @@ function WorkspaceContent({
   const [jump, setJump] = useState<Jump>();
   const [route, setRoute] = useState<AccountRoute>();
   const guard = useRef<(() => boolean | Promise<boolean>) | null>(null);
-  const trigger = useRef<HTMLElement | null>(null);
+  const trigger = useRef<string | null>(null);
   const pushedAccount = useRef(false);
   const deep = useRef(readDeepLink());
   const deepHandled = useRef(false);
@@ -804,8 +804,9 @@ function WorkspaceContent({
   const bin = data ? <Bin trash={data.trash} reload={reload} /> : null;
   function restoreListFocus() {
     requestAnimationFrame(() => {
-      const previous = trigger.current;
-      if (previous?.getClientRects().length) previous.focus();
+      const previous = trigger.current && document.querySelector<HTMLElement>(trigger.current);
+      trigger.current = null;
+      if (previous && previous.getClientRects().length) previous.focus();
       else document.getElementById(portfolioSections.accounts + '-heading')?.focus();
     });
   }
@@ -1154,8 +1155,7 @@ function WorkspaceContent({
                     selectPortfolio={sidebarSelect}
                     bin={bin}
                     openAccount={(a, settings, section) => {
-                      trigger.current =
-                        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                      trigger.current = `[data-account-id="${CSS.escape(a.id)}"] ${settings ? '.account-config' : '.account-row'}`;
                       const next = { id: a.id, settings, ...(section ? { section } : {}) };
                       history.pushState(
                         { account: true },

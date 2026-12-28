@@ -39,7 +39,7 @@ export type UrlChange = PathChange | QueryChange;
 export interface QueryAvailability {
   readonly activePortfolios?: readonly string[] | ReadonlySet<string>;
   readonly isPortfolioActive?: (portfolioId: string) => boolean;
-  readonly isOperationAvailable?: (operationId: string) => boolean;
+  readonly isOperationAvailable?: (operationId: string, portfolioIds: readonly string[]) => boolean;
 }
 
 export interface ScreenQueryState {
@@ -161,6 +161,7 @@ function normalizeSelection(
 
 function normalizeSingleOperation(
   rawValues: readonly string[],
+  portfolioIds: readonly string[],
   availability: QueryAvailability | undefined,
 ): {
   readonly operation: string | null;
@@ -196,7 +197,7 @@ function normalizeSingleOperation(
     messages.push(ROUTE_MESSAGES.operationNotFound);
     return { operation: null, changes, messages };
   }
-  if (availability?.isOperationAvailable?.(operation) === false) {
+  if (availability?.isOperationAvailable?.(operation, portfolioIds) === false) {
     changes.push({ kind: 'query', parameter: 'operation', reason: 'unavailable-operation' });
     messages.push(ROUTE_MESSAGES.operationNotFound);
     return { operation: null, changes, messages };
@@ -329,7 +330,7 @@ export function normalizeScreenQuery(
       : normalizeSelection(portfolioValues, 'portfolio', activeSet, availability)
     : { values: [], changes: [], messages: [] };
   const operation = operationValues.length
-    ? normalizeSingleOperation(operationValues, availability)
+    ? normalizeSingleOperation(operationValues, portfolio.values, availability)
     : { operation: null, changes: [], messages: [] };
   const launch = launchValues.length ? normalizeSingleLaunch(launchValues) : { launch: false, changes: [] };
   const base = normalizeBaseQuery(baseValues);

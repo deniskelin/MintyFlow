@@ -75,6 +75,40 @@ test('brand shows MintyFlow, returns home and clears the home scope', async ({ p
   expect(new URL(page.url()).search).toBe('');
 });
 
+test('portfolio heading receives focus on entry and ancestor click, Back restores the account row', async ({
+  page,
+  portfolio,
+}) => {
+  const account = portfolio.account('Зарплатный');
+  const heading = page.locator('.detail h1');
+  const row = page.locator(`[data-account-id="${account.id}"]`);
+  await page.goto(`/accounts/${portfolio.id}`);
+  await expect(heading).toBeFocused();
+  await page.reload();
+  await expect(heading).toBeFocused();
+  await row.click();
+  await expectCurrentPath(page, account.name);
+  await page.evaluate(() => {
+    document.addEventListener('focusin', (event) => {
+      if (event.target.matches('.detail h1')) document.body.dataset.portfolioHeadingFocused = 'true';
+    });
+  });
+  await page.goBack();
+  await expect(row).toBeFocused();
+  await expect(page.locator('body')).not.toHaveAttribute('data-portfolio-heading-focused', 'true');
+  await row.click();
+  await pathNav(page).getByRole('link', { name: 'Семья', exact: true }).click();
+  await expect(heading).toBeFocused();
+});
+
+test('account named MintyFlow has a distinct document title', async ({ page, user, portfolio }) => {
+  const account = await addAccount(user.api, portfolio.id, { name: 'MintyFlow', base: 'DEBIT', balance: '1000' });
+  await page.goto(`/accounts/${portfolio.id}/${account.id}`);
+  await expect(page).toHaveTitle('MintyFlow — MintyFlow');
+  await brandLink(page).click();
+  await expect(page).toHaveTitle('MintyFlow');
+});
+
 test('account screen and its settings show the header path instead of the old account navigation', async ({
   page,
   portfolio,

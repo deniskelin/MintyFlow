@@ -25,7 +25,7 @@ describe('грамматика hash', () => {
     expect(components[4]).toMatchObject({ rawKey: '', rawValue: 'v', decodedKey: '' });
   });
 
-  test('распознаёт tgWebApp* только по раскодированному имени ключа', () => {
+  test('распознаёт tgWebApp* только при корректном кодировании ключа и значения', () => {
     expect(isTelegramHashKey('tgWebAppData')).toBe(true);
     expect(isTelegramHashKey('tgWebAppVersion')).toBe(true);
     expect(isTelegramHashKey('tgwebappdata')).toBe(false);
@@ -34,7 +34,7 @@ describe('грамматика hash', () => {
     const components = parseHashComponents(
       '#tgWebAppData=x&%74gWebAppVersion=1&tgWebAppBad=%ZZ&tgWebAppData%ZZ=x&tgWebAppNoValue',
     );
-    expect(components.map((component) => component.telegram)).toEqual([true, true, true, false, false]);
+    expect(components.map((component) => component.telegram)).toEqual([true, true, false, false, false]);
   });
 
   test('пустой hash и hash без # разбираются по правилам', () => {
@@ -102,10 +102,12 @@ describe('захват данных Telegram Web App', () => {
     expect(telegramInitData(null)).toBe('');
   });
 
-  test('значение с application/x-www-form-urlencoded + и некорректным кодированием не теряется', () => {
+  test('декодирует плюс и сохраняет повреждённое значение только в адресе', () => {
     const payload = extractTelegramHash('#tgWebAppData=a+b&tgWebAppStartParam=%E0');
     expect(payload?.params.tgWebAppData).toBe('a b');
-    expect(payload?.params.tgWebAppStartParam).toBe('%E0');
+    expect(payload?.params.tgWebAppStartParam).toBeUndefined();
+    expect(stripTelegramHash('#invite=a&tgWebAppData=%ZZ&tgWebAppVersion=1')).toBe('#invite=a&tgWebAppData=%ZZ');
+    expect(extractTelegramHash('#tgWebAppData=%ZZ')).toBeNull();
   });
 
   test('возвращает null без служебных ключей', () => {

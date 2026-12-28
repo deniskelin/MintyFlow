@@ -176,6 +176,18 @@ describe('query-модель', () => {
     });
   });
 
+  test('доступность операции проверяется по нормализованной выборке целевого адреса', () => {
+    const queryAvailability: QueryAvailability = {
+      activePortfolios: [P, P2],
+      isOperationAvailable: (id, selection) => id === O && (!selection.length || selection.includes(P2)),
+    };
+    const resolve = (suffix: string) =>
+      resolveScreenUrl(`/operations?operation=${O}${suffix}`, { queryAvailability });
+    expect(resolve('&portfolio=' + P).query.state.operation).toBeNull();
+    expect(resolve('&portfolio=' + P2.toUpperCase()).query.state.operation).toBe(O);
+    expect(resolve('').query.state.operation).toBe(O);
+  });
+
   test('operation вне Операций считается неизвестным и удаляется', () => {
     const result = normalizeScreenQuery({ key: 'calendar' }, `?operation=${O}`);
     expect(result.search).toBe('');

@@ -315,7 +315,7 @@ export function buildScreenPathModel(
   resolution: ResolveAppUrlInput,
   labels: AppRouterPathLabels = {},
 ): AppPathModel {
-  const brandCurrent = resolution.route.key === 'home' && resolution.search === '';
+  const brandCurrent = resolution.route.key === 'home';
   const ancestors = screenRouteAncestors(resolution.route);
   const nodes = ancestors
     .filter((node) => node.route.key !== 'home')
@@ -367,6 +367,13 @@ function createHistoryKey(): string {
   return `history-${Date.now().toString(36)}-${keySequence}`;
 }
 
+export type AppTransitionCause = 'initial' | HistoryTransition['cause'];
+
+/** Browser history traversal, including guarded and fallback restorations. */
+export function isHistoryTraversalCause(cause: AppTransitionCause): boolean {
+  return cause === 'popstate' || cause === 'confirm' || cause === 'fallback';
+}
+
 export interface AppNavigateOptions {
   readonly replace?: boolean;
   readonly guard?: boolean;
@@ -388,6 +395,7 @@ export interface AppRouterContextValue {
   readonly resolvedQuery: NormalizedQuery;
   readonly message: RouteMessage | null;
   readonly messages: readonly RouteMessage[];
+  readonly transitionCause: AppTransitionCause;
   readonly dirty: boolean;
   readonly pathLabels: AppRouterPathLabels;
   readonly pathModel: AppPathModel;
@@ -439,7 +447,10 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const dirtyRef = useRef(false);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const confirmationRef = useRef<ConfirmationRequest | null>(null);
+  const confirmationFocusRef = useRef<HTMLElement | null>(null);
+  const lastFocusRef = useRef<HTMLElement | null>(null);
   const [messages, setMessages] = useState<readonly RouteMessage[]>(initialResolution.messages);
+  const [transitionCause, setTransitionCause] = useState<AppTransitionCause>('initial');
   const [pendingLaunch, setPendingLaunchState] = useState(initialResolution.pendingLaunch);
   const pendingLaunchRef = useRef(initialResolution.pendingLaunch);
   const [returnTarget, setReturnTargetState] = useState<string | null>(null);
@@ -491,6 +502,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       const previous = resolutionRef.current;
       resolutionRef.current = next;
       setResolution(next);
+      setTransitionCause(transition.cause);
       if (next.messages.length > 0 || !normalizingRef.current) {
         setMessages(next.messages);
       }
@@ -531,6 +543,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       isDirty: () => dirtyRef.current,
       requestConfirmation: (request) => {
         if (confirmationRef.current !== null) return;
+        const active = document.activeElement;
+        confirmationFocusRef.current =
+          active instanceof HTMLElement && active !== document.body ? active : lastFocusRef.current;
         confirmationRef.current = request;
         setConfirmation(request);
       },
@@ -593,6 +608,18 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [resolveOptions, updatePendingLaunch, withNormalizing]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const track = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest('dialog')) return;
+      lastFocusRef.current = target;
+    };
+    document.addEventListener('focusin', track);
+    return () => document.removeEventListener('focusin', track);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !needsBeforeUnload(dirty)) return undefined;
@@ -841,6 +868,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       resolvedQuery: resolution.query,
       message: resolution.message,
       messages,
+      transitionCause,
       dirty,
       pathLabels,
       pathModel,
@@ -863,6 +891,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     [
       resolution,
       messages,
+      transitionCause,
       dirty,
       pathLabels,
       pathModel,
@@ -892,6 +921,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
           close={cancel}
           title={accountsRu.settingsPage.unsavedTitle}
           description={accountsRu.settingsPage.confirmLoss}
+          returnFocus={confirmationFocusRef.current}
         >
           <div className="settings-dialog-actions">
             <button type="button" className="secondary" autoFocus onClick={cancel}>

@@ -3,7 +3,7 @@ import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
 import { actions, Icon, type NavigationPage, type QuickAction } from './navigation';
 import { WorkspaceSidebar } from './workspace-sidebar';
-import { useNavigation, useDestination } from './navigation-context';
+import { useNavigation, useDestination, type SidebarPages } from './navigation-context';
 import { FormSection } from './form-section';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -712,24 +712,24 @@ export function HomeActions({
 
 export function PortfolioNavigation({
   data,
-  analytics,
   active,
   single,
   date,
-  select,
-  open,
+  routes,
   reload,
   createPortfolio,
   bin,
+  onCombined,
+  onPortfolio,
   onLogout,
 }: {
   data: Data;
   single?: Portfolio | undefined;
-  analytics: boolean;
-  active?: NavigationPage | undefined;
+  active: NavigationPage;
   date: string;
-  select: (id: string) => void;
-  open: (page: 'operations' | 'forecast') => void;
+  routes: SidebarPages;
+  onCombined: () => void;
+  onPortfolio: (id: string) => void;
   reload: () => void;
   createPortfolio: React.ReactNode;
   bin: React.ReactNode;
@@ -741,19 +741,13 @@ export function PortfolioNavigation({
   return (
     <WorkspaceSidebar
       data={data}
-      active={active ?? (single ? 'accounts' : analytics ? 'analytics' : 'overview')}
-      navigate={{
-        analytics: () => select('analytics'),
-        overview: () => select('overview'),
-        accounts: () => select(single?.id ?? scope[0]?.id ?? data.portfolios[0]!.id),
-        operations: () => open('operations'),
-        forecast: () => open('forecast'),
-      }}
+      active={active}
+      navigate={routes}
       addOperation={writable && ((action) => edit({ portfolioId: writable.id, action }))}
       combinedPressed={!single}
-      onCombined={() => select('overview')}
+      onCombined={onCombined}
       portfolioPressed={(id) => !!single && single.id === id}
-      onPortfolio={select}
+      onPortfolio={onPortfolio}
       createPortfolio={createPortfolio}
       bin={bin}
       onLogout={onLogout}
@@ -780,12 +774,15 @@ export function Journal({
   hint,
   viewerId,
   page,
-  changePage,
   jump,
   data,
-  initial,
+  selection,
+  onSelectionChange,
+  operationId,
+  onClearOperation,
+  onJumpConsumed,
+  routes,
   date,
-  exit,
   reload,
   createPortfolio,
   bin,
@@ -799,11 +796,14 @@ export function Journal({
   data: Data;
   viewerId: string;
   page: 'operations' | 'forecast';
-  changePage: (page: 'operations' | 'forecast') => void;
   jump?: { date: string; entry?: Entry } | undefined;
-  initial: string;
+  selection: readonly string[];
+  onSelectionChange: (ids: readonly string[]) => void;
+  operationId: string | null;
+  onClearOperation: () => void;
+  onJumpConsumed?: (() => void) | undefined;
+  routes: SidebarPages;
   date: string;
-  exit: (id: string) => void;
   reload: () => void;
   createPortfolio: React.ReactNode;
   bin: React.ReactNode;
@@ -813,7 +813,6 @@ export function Journal({
   onTopic?: ((topic: 'recurring' | 'import') => void) | undefined;
   onLogout?: (() => void) | undefined;
 }) {
-  const [id, select] = useState(initial);
   const [hideLoanPlans, hideLoans] = useState(false);
   const forecast = page === 'forecast';
   const journalDefault = singleMonth(date);
@@ -829,12 +828,17 @@ export function Journal({
   const [toolsOpen, setToolsOpen] = useState(false);
   useDestination('series', () => tool('series'));
   useDestination('history', () => tool('history'));
+  useDestination('exchange', () => setToolsOpen(true));
   const [seriesTarget, setSeriesTarget] = useState<SeriesTarget>();
   const [tag, filterTag] = useState('');
   const searchBox = useRef<HTMLInputElement>(null);
+  const summary = workspaceScope(data);
+  const single = summary.selected.length === 1 ? summary.selected[0] : undefined;
+  const scope = single ? [single] : summary.selected;
+  const deepOperation = useRef<string | null>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [forecast, id]);
+  }, [forecast, selection.join(',')]);
   useEffect(() => {
     const find = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -845,9 +849,30 @@ export function Journal({
     window.addEventListener('keydown', find);
     return () => window.removeEventListener('keydown', find);
   }, []);
-  const summary = workspaceScope(data);
-  const single = summary.single(id);
-  const scope = single ? [single] : summary.selected;
+  useEffect(() => {
+    if (!jump) return;
+    if (jump.date) setLocalPeriod(singleMonth(jump.date));
+    if (jump.entry) edit({ entry: jump.entry, portfolioId: jump.entry.portfolioId });
+    onJumpConsumed?.();
+  }, [jump, onJumpConsumed]);
+  useEffect(() => {
+    if (operationId) {
+      if (deepOperation.current === operationId) return;
+      const portfolio = data.portfolios.find((item) =>
+        item.rows.some((row) => row.id === operationId && row.kind !== 'TRANSFER_IN'),
+      );
+      const entry = portfolio?.rows.find((row) => row.id === operationId && row.kind !== 'TRANSFER_IN');
+      if (!portfolio || !entry || !summary.selected.some((item) => item.id === portfolio.id)) return;
+      deepOperation.current = operationId;
+      setLocalPeriod(singleMonth(entry.date));
+      edit({ entry, portfolioId: portfolio.id });
+      return;
+    }
+    const opened = deepOperation.current;
+    if (!opened) return;
+    deepOperation.current = null;
+    edit((current) => (current?.entry?.id === opened ? undefined : current));
+  }, [operationId, data, summary.selected]);
   const writable = scope.find(canWrite);
   const warningItem = single ?? (scope.length === 1 ? scope[0] : undefined);
   const map = new Map(scope.map((p) => [p.id, p]));
@@ -892,19 +917,50 @@ export function Journal({
   const overviewLabel = selectionLabel(summary);
   const batchBlocked = offlineBlocked('batchOperations', !!offlineRuntimeSnapshot());
   const portfolioSelect = (
-    <select aria-label={operationsRu.opPortfolio} value={single?.id ?? ''} onChange={(e) => select(e.target.value)}>
+    <select
+      aria-label={operationsRu.opPortfolio}
+      value={single?.id ?? ''}
+      onChange={(e) => onSelectionChange(e.target.value ? [e.target.value] : [])}
+    >
       <option value="">
         {overviewLabel} · {ru.overview}
       </option>
-      {data.portfolios.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-          {p.archived ? ' · ' + ru.archivedPortfolio : ''}
-        </option>
-      ))}
+      {data.portfolios
+        .filter((p) => !p.archived)
+        .map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
     </select>
   );
   const open = (row: Entry) => edit({ entry: row, portfolioId: row.portfolioId });
+  const closeDraft = () => {
+    const entry = draft?.entry;
+    if (entry && operationId && entry.id === operationId) {
+      deepOperation.current = null;
+      onClearOperation();
+    }
+    edit(undefined);
+  };
+  const savedDraft = (savedDate: string) => {
+    const editing = !!draft?.entry;
+    const closeOperation = !!draft?.entry && !!operationId && draft.entry.id === operationId;
+    if (closeOperation) {
+      deepOperation.current = null;
+      onClearOperation();
+    }
+    edit(undefined);
+    if (!editing) {
+      filterTag('');
+      choose('all');
+      search('');
+      setLocalPeriod(singleMonth(savedDate));
+    } else if (savedDate < localPeriod.from || savedDate > localPeriod.to) {
+      setLocalPeriod(singleMonth(savedDate));
+    }
+    reload();
+  };
   const addPurchase = writable
     ? (date: string, seed: Seed, purchase: PurchaseDraft) =>
         edit({ portfolioId: writable.id, date, seed, purchase })
@@ -916,21 +972,21 @@ export function Journal({
         data={data}
         active={forecast ? 'forecast' : 'operations'}
         navigate={{
-          analytics: () => exit('analytics'),
-          overview: () => exit('overview'),
-          accounts: () => exit(single?.id ?? scope[0]?.id ?? ''),
-          forecast: () => changePage('forecast'),
+          analytics: routes.analytics,
+          overview: routes.overview,
+          accounts: routes.accounts,
+          forecast: routes.forecast,
           operations: () => {
-            changePage('operations');
+            routes.operations();
             choose('all');
             search('');
           },
         }}
         addOperation={writable && newEntry}
         combinedPressed={!single}
-        onCombined={() => select('')}
+        onCombined={() => onSelectionChange([])}
         portfolioPressed={(id) => single?.id === id}
-        onPortfolio={(id) => select(id)}
+        onPortfolio={(id) => onSelectionChange([id])}
         createPortfolio={createPortfolio}
         bin={bin}
         onLogout={onLogout}
@@ -944,7 +1000,7 @@ export function Journal({
         {!forecast && hint}
         <div className="line">
           <div>
-            <h1>{forecast ? navRu.calendar : ru.operations}</h1>
+            <h1 tabIndex={-1}>{forecast ? navRu.calendar : ru.operations}</h1>
             <small className="scope-label">{single?.name ?? overviewLabel}</small>
             <div className="mobile-select">{portfolioSelect}</div>
           </div>
@@ -1134,7 +1190,7 @@ export function Journal({
                                 {row.group ? '⇄' : positive ? '↙' : '↗'}
                               </i>
                               <span>
-                                {info.title}
+                                <span className="entry-title">{info.title}</span>
                                 <small>
                                   {!single && p.name + ' · '}
                                   {info.line}
@@ -1251,25 +1307,13 @@ export function Journal({
           date={draft.date ?? (localPeriod.from.slice(0, 7) === date.slice(0, 7) ? date : localPeriod.from)}
           manageSeries={(target) => {
             const portfolioId = draft.entry?.portfolioId;
-            if (portfolioId) select(portfolioId);
+            if (portfolioId) onSelectionChange([portfolioId]);
             edit(undefined);
             setSeriesTarget(target);
             tool('series');
           }}
-          close={() => edit(undefined)}
-          saved={(savedDate) => {
-            const editing = !!draft.entry;
-            edit(undefined);
-            if (!editing) {
-              filterTag('');
-              choose('all');
-              search('');
-              setLocalPeriod(singleMonth(savedDate));
-            } else if (savedDate < localPeriod.from || savedDate > localPeriod.to) {
-              setLocalPeriod(singleMonth(savedDate));
-            }
-            reload();
-          }}
+          close={closeDraft}
+          saved={savedDraft}
         />
       )}
     </>

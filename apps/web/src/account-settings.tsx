@@ -2,7 +2,7 @@ import { IconPicker, useAppearance } from './icon-picker';
 import { AccountGroup } from './account-group';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
-import { useState, useRef, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { DatePicker } from './date-picker';
@@ -18,11 +18,10 @@ import { ManualLoans } from './manual-loans';
 import { ArchiveAccount, Reconcile } from './reconcile';
 import { accountsRu as text } from './accounts-ru';
 import { ru } from './ru';
+import { useAppRouter } from './routing/app-router';
 import './account-settings.css';
 
-import { useConfirm } from './confirm';
 import { AccountFormContext, useAccountBusy } from './account-form';
-import { useAccountLeaveGuard } from './account-leave-guard';
 
 const copy = text.settingsPage;
 export type AccountSettingsSection =
@@ -35,6 +34,7 @@ type Props = {
   reload: () => void;
   close: () => void;
   initial?: AccountSettingsSection | undefined;
+  onSelectSection: (section: AccountSettingsSection) => void;
 };
 type Entry = { key: AccountSettingsSection; title: string; hint: string; value?: string | undefined };
 type Group = { title: string; entries: Entry[] };
@@ -108,45 +108,64 @@ export function AccountSettings(props: Props) {
 }
 
 function SettingsPage(props: Props) {
-  const { account, item, date: today, reload, close, initial } = props;
+  const { account, item, date: today, reload, close, initial, onSelectSection } = props;
+  const router = useAppRouter();
   const date = today < account.opening ? account.opening : today;
   const groups = contents(props);
   const entries = groups.flatMap((g) => g.entries);
-  const [selected, select] = useState<AccountSettingsSection>(initial ?? 'main');
-  const active = entries.find((e) => e.key === selected) ?? entries[0]!;
+  const active = entries.find((e) => e.key === (initial ?? 'main')) ?? entries[0]!;
   const [expanded, expand] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, wait] = useState(false);
   const [dirty, mark] = useState<Set<string>>(new Set());
   const [versions, reset] = useState<Record<string, number>>({});
   const [savedSection, showSaved] = useState<AccountSettingsSection>();
-  const [card, selectCard] = useState<Section>(initial && initial in sections ? (initial as Section) : 'grace');
+  const internalSection = useRef<AccountSettingsSection | null>(null);
+  const lastSection = useRef(active.key);
+  const card: Section = active.key in sections ? (active.key as Section) : 'grace';
   const statementBlocked = offlineBlocked('reconcileCredit', !!offlineRuntimeSnapshot());
   const report = item.credits.find((r) => r.id === account.id);
-  const confirm = useConfirm();
-  const confirmLoss = () =>
-    confirm({
-      title: copy.unsavedTitle,
-      message: copy.confirmLoss,
-      confirmLabel: copy.leave,
-      cancelLabel: copy.stay,
-    });
-  useAccountLeaveGuard(async () => !busy && (!dirty.size || (await confirmLoss())), active.key);
+  useEffect(() => {
+    const dirtyNow = dirty.size > 0 && !busy;
+    router.setDirty(dirtyNow);
+  }, [dirty, busy, router.setDirty]);
+  useEffect(
+    () => () => {
+      router.setDirty(false);
+    },
+    [router.setDirty],
+  );
+  useLayoutEffect(() => {
+    if (lastSection.current === active.key) return;
+    lastSection.current = active.key;
+    const internal = internalSection.current === active.key;
+    internalSection.current = null;
+    if (!internal) {
+      mark(new Set());
+      reset((previous) => {
+        const next: Record<string, number> = { ...previous };
+        for (const key of dirty) next[key] = (next[key] ?? 0) + 1;
+        return next;
+      });
+      showSaved(undefined);
+    }
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'nearest' });
+  }, [active.key, dirty]);
   if (item.archived || item.role === 'VIEWER') return <p role="status">{ru.denied}</p>;
   function formKey(key: AccountSettingsSection) {
     return key in sections && (key !== 'limit' || account.credit) ? 'card' : key;
   }
   const current = formKey(active.key);
   function go(next: AccountSettingsSection) {
-    if (busy) return;
-    if (formKey(next) === 'card') selectCard(next as Section);
-    select(next);
+    if (busy || next === active.key) return;
+    internalSection.current = next;
     expand(false);
     showSaved(undefined);
-    requestAnimationFrame(() => {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.scrollIntoView({ block: 'nearest' });
-    });
+    const hadDirty = dirty.size > 0;
+    if (hadDirty) router.setDirty(false);
+    onSelectSection(next);
+    if (hadDirty) router.setDirty(true);
   }
   function render(key: string) {
     const visible = key === current;
@@ -163,12 +182,9 @@ function SettingsPage(props: Props) {
       reset((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
     }
     function cancel() {
-      void (async () => {
-        if (dirty.has(key) && !(await confirmLoss())) return;
-        clear();
-        showSaved(undefined);
-        if (account.archivedOn) close();
-      })();
+      clear();
+      showSaved(undefined);
+      if (account.archivedOn) close();
     }
     function saved() {
       clear();
@@ -177,14 +193,7 @@ function SettingsPage(props: Props) {
     const common = { item, account, date, reload, close: saved, touch, cancel };
     function fields() {
       if (key === 'archive')
-        return (
-          <ArchiveAccount
-            {...common}
-            date={today}
-            close={close}
-            allowSubmit={async () => dirty.size <= Number(dirty.has('archive')) || (await confirmLoss())}
-          />
-        );
+        return <ArchiveAccount {...common} date={today} close={close} allowSubmit={() => true} />;
       if (key === 'balance') return <Reconcile {...common} />;
       if (key === 'statement' && report)
         return (
@@ -215,7 +224,17 @@ function SettingsPage(props: Props) {
       <div
         hidden={!visible}
         key={key + '-' + (versions[key] ?? 0)}
-        onChangeCapture={key === 'main' ? undefined : touch}
+        onChangeCapture={
+          key === 'main'
+            ? undefined
+            : (event) => {
+                touch();
+                const target = event.target;
+                if (target instanceof HTMLElement && typeof target.focus === 'function') {
+                  target.focus({ preventScroll: true });
+                }
+              }
+        }
       >
         {fields()}
       </div>

@@ -13,6 +13,7 @@ import { settingsRu } from './settings-ru';
 import { Security } from './security';
 import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
+import { useAppRouter } from './routing/app-router';
 import './settings.css';
 
 export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'admin' | 'danger';
@@ -24,8 +25,21 @@ type SettingsUser = {
   timezone: string;
 };
 
-function mobileLayout() {
-  return window.matchMedia('(max-width: 859px)').matches;
+function followLink(event: React.MouseEvent<HTMLAnchorElement>, href: string, navigate: (href: string) => void) {
+  if (
+    event.button !== 0 ||
+    event.defaultPrevented ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    (event.currentTarget.target && event.currentTarget.target !== '_self') ||
+    event.currentTarget.hasAttribute('download')
+  ) {
+    return;
+  }
+  event.preventDefault();
+  navigate(href);
 }
 
 function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => Promise<void> }) {
@@ -132,10 +146,19 @@ function AccountSection({
   );
 }
 
+const sectionLabels: Record<Section, string> = {
+  account: settingsRu.account,
+  security: ru.security,
+  devices: settingsRu.devices,
+  telegram: settingsRu.telegram,
+  app: settingsRu.settingsApp,
+  admin: settingsRu.settingsAdmin,
+  danger: settingsRu.dangerZone,
+};
+
 export function Settings({
   user,
-  initialSection,
-  onSectionChange,
+  section,
   trust,
   busy,
   error,
@@ -143,85 +166,65 @@ export function Settings({
   lock,
   logout,
   forgetCurrent,
-  onClose,
   onIntro,
   onTour,
   onDeleted,
 }: {
   user: SettingsUser;
-  initialSection?: Section | undefined;
-  onSectionChange?: ((section: Section | null) => void) | undefined;
+  section: Section;
   trust: boolean;
   busy: boolean;
   error: string;
   refresh: () => Promise<void>;
   lock: () => Promise<void>;
-  logout: () => Promise<void>;
+  logout: () => void;
   forgetCurrent: () => Promise<void>;
-  onClose: () => void;
   onIntro: () => void;
   onTour: () => void;
   onDeleted: () => Promise<void> | void;
 }) {
-  const [section, setSection] = useState<Section | null>(
-    () => initialSection ?? (mobileLayout() ? null : 'account'),
-  );
+  const router = useAppRouter();
   const [credentials, setCredentials] = useState(false);
   const [devicesRevision, bumpDevicesRevision] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const pendingFocus = useRef<'content' | 'nav' | null>(null);
-
-  function changeSection(next: Section | null) {
-    setSection(next);
-    onSectionChange?.(next);
-  }
+  const navigate = (href: string) => router.navigate(href);
 
   useEffect(() => {
-    if (!initialSection) return;
     setCredentials(false);
-    setSection(initialSection);
-  }, [initialSection]);
+  }, [section]);
 
   useEffect(() => {
-    if (!user.isAdmin && section === 'admin') changeSection('account');
-  }, [user.isAdmin, section]);
-
-  useEffect(() => {
-    const target = pendingFocus.current;
+    const target = contentRef.current?.querySelector<HTMLElement>('h2, h1');
     if (!target) return;
-    pendingFocus.current = null;
-    if (target === 'content') {
-      const heading = contentRef.current?.querySelector<HTMLElement>('h2, h1');
-      heading?.focus({ preventScroll: true });
-    } else {
-      const button = navRef.current?.querySelector<HTMLButtonElement>(
-        'button[aria-current="true"], button:not(:disabled)',
-      );
-      button?.focus({ preventScroll: true });
-    }
-  }, [section, credentials]);
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, [section]);
+
+  useEffect(() => {
+    if (!credentials) return;
+    const target = contentRef.current?.querySelector<HTMLElement>('h2, h1');
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, [credentials]);
 
   const sections: { key: Section; label: string }[] = [
-    { key: 'account', label: settingsRu.settingsAccount },
-    { key: 'security', label: ru.security },
-    { key: 'devices', label: settingsRu.devices },
-    { key: 'telegram', label: settingsRu.telegram },
-    { key: 'app', label: settingsRu.settingsApp },
-    ...(user.isAdmin ? [{ key: 'admin' as const, label: settingsRu.settingsAdmin }] : []),
-    { key: 'danger', label: settingsRu.dangerZone },
+    { key: 'account', label: sectionLabels.account },
+    { key: 'security', label: sectionLabels.security },
+    { key: 'devices', label: sectionLabels.devices },
+    { key: 'telegram', label: sectionLabels.telegram },
+    { key: 'app', label: sectionLabels.app },
+    ...(user.isAdmin ? [{ key: 'admin' as const, label: sectionLabels.admin }] : []),
+    { key: 'danger', label: sectionLabels.danger },
   ];
 
   function back() {
-    pendingFocus.current = 'nav';
     setCredentials(false);
-    changeSection(mobileLayout() ? null : 'account');
+    navigate('/settings');
   }
 
-  function openSection(next: Section) {
-    pendingFocus.current = 'content';
-    setCredentials(false);
-    changeSection(next);
+  function closeSettings() {
+    navigate('/');
   }
 
   let content: ReactNode;
@@ -239,7 +242,7 @@ export function Settings({
         />
       </section>
     );
-  } else if (section === null || section === 'account') {
+  } else if (section === 'account') {
     content = (
       <AccountSection
         user={user}
@@ -248,7 +251,7 @@ export function Settings({
         error={error}
         onCredentials={() => setCredentials(true)}
         onLock={() => void lock()}
-        onLogout={() => void logout()}
+        onLogout={() => logout()}
         refresh={refresh}
       />
     );
@@ -265,7 +268,7 @@ export function Settings({
           onDeviceChange={() => bumpDevicesRevision((value) => value + 1)}
           onChange={() => {
             setCredentials(false);
-            changeSection('account');
+            navigate('/settings/account');
             void refresh();
           }}
         />
@@ -288,37 +291,41 @@ export function Settings({
   } else if (section === 'admin') {
     content = <AdminPanel currentUserId={user.id} />;
   } else {
-    content = <DangerZone onClose={onClose} onDeleted={onDeleted} />;
+    content = <DangerZone onClose={closeSettings} onDeleted={onDeleted} />;
   }
 
-  const showBack = section !== null && !['security', 'telegram'].includes(section);
   return (
     <section className="settings-page">
       <div className="settings-top">
         <h1>{ru.settingsTitle}</h1>
-        <button className="secondary settings-close" onClick={onClose}>
-          {settingsRu.settingsBackToWorkspace}
+        <button className="secondary settings-close" onClick={() => navigate('/')}>
+          {settingsRu.settingsRoot.backToWorkspace}
         </button>
       </div>
-      <div className="settings-shell" data-section={section ?? 'none'}>
-        <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav} ref={navRef}>
-          {sections.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              aria-current={section === item.key ? 'true' : undefined}
-              onClick={() => openSection(item.key)}
-            >
-              {item.label}
-            </button>
-          ))}
+      <div className="settings-shell" data-section={section}>
+        <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav}>
+          {sections.map((item) => {
+            const href = `/settings/${item.key}`;
+            return (
+              <a
+                key={item.key}
+                href={href}
+                aria-current={section === item.key ? 'true' : undefined}
+                onClick={(event) => followLink(event, href, navigate)}
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
         <div className="settings-content" ref={contentRef}>
-          {showBack && (
-            <button type="button" className="plain settings-back" onClick={back}>
-              {settingsRu.settingsSectionsBack}
-            </button>
-          )}
+          <a
+            className="plain settings-back"
+            href="/settings"
+            onClick={(event) => followLink(event, '/settings', navigate)}
+          >
+            {settingsRu.settingsSectionsBack}
+          </a>
           {content}
         </div>
       </div>

@@ -36,7 +36,10 @@
   position: sticky;
   top: 12px;
 }
-.settings-nav button {
+.settings-nav button,
+.settings-nav a {
+  display: flex;
+  align-items: center;
   margin: 0;
   min-height: var(--control-height);
   padding: 8px 12px;
@@ -47,12 +50,15 @@
   border-radius: 9px;
   overflow-wrap: normal;
   white-space: normal;
+  text-decoration: none;
 }
-.settings-nav button:hover {
+.settings-nav button:hover,
+.settings-nav a:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.settings-nav button[aria-current='true'] {
+.settings-nav button[aria-current='true'],
+.settings-nav a[aria-current='true'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -94,6 +100,11 @@
 }
 .settings-back {
   display: none;
+  text-decoration: none;
+}
+.settings-back:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .settings-account .email {
   margin-bottom: 12px;
@@ -421,7 +432,8 @@
   .settings-nav {
     position: static;
   }
-  .settings-nav button {
+  .settings-nav button,
+  .settings-nav a {
     min-height: var(--control-height-touch);
   }
   .settings-close {

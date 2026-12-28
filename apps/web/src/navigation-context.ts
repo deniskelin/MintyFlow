@@ -19,7 +19,13 @@ export type Destination =
   | 'credit'
   | 'capital'
   | 'settings';
-export type SettingsTarget = 'security' | 'telegram';
+export type SidebarPages = {
+  overview: () => void;
+  operations: () => void;
+  forecast: () => void;
+  accounts: () => void;
+  analytics: () => void;
+};
 export const NavigationContext = createContext<{
   open: (target: Destination, id: string) => void;
   settingsAvailable: boolean;

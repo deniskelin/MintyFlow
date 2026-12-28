@@ -185,7 +185,7 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
     const appearance = accountAppearance(a);
     return (
       <div key={a.id} className="account-line">
-        <button className="plain account-row" onClick={() => openAccount(a, false)}>
+        <button className="plain account-row" data-account-id={a.id} onClick={() => openAccount(a, false)}>
           {!compact && (
             <span
               className="account-badge"

@@ -293,9 +293,10 @@ export function Dashboard({
   };
   const end = through('room');
   const neededMonths = Math.max(12, ...keys.filter((k) => k !== 'attention').map(horizon));
+  const portfolioId = scope.length === 1 ? scope[0]!.id : undefined;
   const request = useMemo(
-    () => ({ data, month, date, end, neededMonths, attempt }),
-    [data, month, date, end, neededMonths, attempt],
+    () => ({ data, month, date, end, neededMonths, attempt, portfolioId }),
+    [data, month, date, end, neededMonths, attempt, portfolioId],
   );
   const [result, setResult] = useState<
     | { request: typeof request; days: Day[]; room: Awaited<ReturnType<typeof portfolioClient.spending>> }
@@ -314,6 +315,7 @@ export function Dashboard({
         months: request.neededMonths,
         start: request.month,
         today: today(),
+        ...(request.portfolioId ? { portfolio: request.portfolioId } : {}),
       }),
       portfolioClient.spending(request.date, request.end),
     ])

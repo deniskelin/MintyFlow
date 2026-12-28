@@ -1,5 +1,4 @@
-import { useState, useLayoutEffect, useRef, useCallback, type ComponentProps } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { useEffect, useState, useLayoutEffect, useRef, type ComponentProps } from 'react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
@@ -9,7 +8,6 @@ import { details, OperationForm, type Draft } from './journal';
 import { AccountSettings } from './account-settings';
 import { sections } from './card-menu';
 import { productLabels } from './account-product';
-import { AccountLeaveContext, type AccountGuard } from './account-leave-guard';
 import { accountAmount } from './account-list';
 import { accountAppearance } from './account-shared';
 import './account-page.css';
@@ -110,7 +108,14 @@ export type AccountRoute = {
   section?: string;
 };
 type Section = NonNullable<ComponentProps<typeof AccountSettings>['initial']>;
-function available(section: string, account: Account, item: Portfolio): section is Section {
+
+export function accountSettingsAvailable(account: Account, item: Portfolio): boolean {
+  const selected = item.types.find((type) => type.id === account.typeId);
+  return item.role !== 'VIEWER' && !item.archived && !!selected;
+}
+
+export function accountSectionAvailable(account: Account, item: Portfolio, section: string): section is Section {
+  if (!accountSettingsAvailable(account, item)) return false;
   if (account.archivedOn) return section === 'archive';
   switch (section) {
     case 'main':
@@ -132,77 +137,37 @@ function available(section: string, account: Account, item: Portfolio): section 
 
 export function AccountPage({
   route,
-  guard,
-  close,
-  changeRoute,
+  navigate,
   ...props
 }: Props & {
   route: AccountRoute;
-  guard: AccountGuard;
-  close: () => void | Promise<void>;
-  changeRoute: (route: AccountRoute) => void;
+  navigate: (href: string) => void;
 }) {
   const { account, item, date, reload } = props;
   const selected = item.types.find((type) => type.id === account.typeId);
-  const editable = item.role !== 'VIEWER' && !item.archived && !!selected;
-  const [settings, setSettings] = useState(route.settings && editable);
-  const [section, setSection] = useState(route.section);
-  const initial = section && available(section, account, item) ? section : undefined;
-  const tab = settings && editable ? 'settings' : 'overview';
+  const editable = accountSettingsAvailable(account, item);
+  const initial =
+    route.section && accountSectionAvailable(account, item, route.section) ? route.section : undefined;
+  const tab = route.settings && editable ? 'settings' : 'overview';
   const heading = useRef<HTMLHeadingElement>(null);
+  const lastTab = useRef(tab);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [account.id]);
-  const sectionRef = useRef(section);
-  sectionRef.current = section;
-  const updateSection = useCallback(
-    (value: string | undefined) => {
-      if (sectionRef.current === value) return;
-      sectionRef.current = value;
-      setSection(value);
-      changeRoute({
-        id: account.id,
-        settings: true,
-        ...(value ? { section: value } : {}),
-      });
-    },
-    [account.id, changeRoute],
-  );
-  async function backToList() {
-    if (guard.current && !(await guard.current())) return;
-    await close();
-  }
-  async function change(next: 'overview' | 'settings', target?: Section) {
-    if (next === tab) return;
-    if (guard.current && !(await guard.current())) return;
-    setSection(target);
-    setSettings(next === 'settings');
-    changeRoute({
-      id: account.id,
-      settings: next === 'settings',
-      ...(next === 'settings' && target ? { section: target } : {}),
-    });
-    document.getElementById('account-tab-' + next)?.focus();
+  useEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    document.getElementById('account-tab-' + tab)?.focus();
     window.scrollTo(0, 0);
+  }, [tab]);
+  function change(next: 'overview' | 'settings', target?: Section) {
+    const base = `/accounts/${item.id}/${account.id}`;
+    const href = next === 'overview' ? base : `${base}/settings${target && target !== 'main' ? `/${target}` : ''}`;
+    navigate(href);
   }
   return (
     <section className="detail account-page" aria-labelledby="account-title">
-      <nav className="account-navigation" aria-label={labels.trail}>
-        <button className="plain account-return" onClick={() => void backToList()}>
-          <ArrowLeft size={18} />
-          {labels.back}
-        </button>
-        <span className="account-crumbs" aria-label={labels.trail}>
-          <button type="button" className="plain" onClick={() => void backToList()}>
-            {labels.accounts}
-          </button>
-          <span aria-hidden="true">/</span>
-          <span>{item.name}</span>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{account.name}</span>
-        </span>
-      </nav>
       <div className="portfolio-heading line">
         <div>
           <h1 id="account-title" tabIndex={-1} ref={heading}>
@@ -242,11 +207,11 @@ export function AccountPage({
                 aria-selected={tab === key}
                 aria-controls={'account-pane-' + key}
                 tabIndex={tab === key ? 0 : -1}
-                onClick={() => void change(key)}
+                onClick={() => change(key)}
                 onKeyDown={(e) => {
                   if (!editable || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
                   e.preventDefault();
-                  void change(
+                  change(
                     e.key === 'Home'
                       ? 'overview'
                       : e.key === 'End'
@@ -269,7 +234,7 @@ export function AccountPage({
         aria-labelledby="account-tab-overview"
         hidden={tab !== 'overview'}
       >
-        {tab === 'overview' && <AccountOverview {...props} reconcile={() => void change('settings', 'balance')} />}
+        {tab === 'overview' && <AccountOverview {...props} reconcile={() => change('settings', 'balance')} />}
       </div>
       {editable && (
         <div
@@ -280,14 +245,15 @@ export function AccountPage({
           hidden={tab !== 'settings'}
         >
           {tab === 'settings' && (
-            <AccountLeaveContext value={{ guard, setSection: updateSection }}>
-              <AccountSettings
-                {...{ account, item, selected, date, reload, initial }}
-                close={() => {
-                  void close();
-                }}
-              />
-            </AccountLeaveContext>
+            <AccountSettings
+              {...{ account, item, selected: selected!, date, reload, initial }}
+              close={() => navigate(`/accounts/${item.id}`)}
+              onSelectSection={(section) =>
+                navigate(
+                  `/accounts/${item.id}/${account.id}/settings${section && section !== 'main' ? `/${section}` : ''}`,
+                )
+              }
+            />
           )}
         </div>
       )}

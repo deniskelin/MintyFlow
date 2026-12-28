@@ -4,9 +4,6 @@ export const accountsRu = {
     emptyHint: 'Создайте первый портфель, чтобы объединить счета и вести учёт.',
   },
   accountPage: {
-    back: 'К списку счетов',
-    accounts: 'Счета',
-    trail: 'Путь к счёту',
     overview: 'Обзор',
     settings: 'Настройки',
     tabs: 'Разделы счёта',

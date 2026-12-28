@@ -1,5 +1,5 @@
 import { SkipLink } from './skip-link';
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { DemoLauncher } from './demo';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
@@ -24,7 +24,6 @@ import './journal/journal-filters.css';
 import './journal/journal-table.css';
 import './admin.css';
 import './settings.css';
-import type { Section } from './settings';
 import { setUserTimezone } from './timezone';
 import {
   clearOfflineLogoutPending,
@@ -53,7 +52,6 @@ import {
   telegramWebAppAuth,
   telegramInvite,
 } from './telegram';
-const Settings = lazy(async () => ({ default: (await import('./settings')).Settings }));
 
 function remember(next: Session): Session {
   if (next.user) setUserTimezone(next.user.timezone);
@@ -382,8 +380,6 @@ export function Access() {
   }, []);
   const [introUser, setIntroUser] = useState('');
   const [tourUser, setTourUser] = useState('');
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<Section | undefined>();
   const [session, setSession] = useState<Session | null>(null);
   const [offline, setOffline] = useState<OfflineSnapshot | null>(null);
   const [offlineLocked, setOfflineLocked] = useState(false);
@@ -454,7 +450,6 @@ export function Access() {
         setOffline(null);
         setOfflineLocked(false);
         setError('');
-        setSettingsOpen(false);
         setSession({ user: null, registrationOpen: false });
         return;
       }
@@ -472,7 +467,6 @@ export function Access() {
           clearOfflineRuntime();
           if (!('locked' in current && current.locked)) void wipeOffline();
         }
-        if (!current.user) setSettingsOpen(false);
         setSession(remember(current));
         if (current.user) {
           void syncOfflineCache();
@@ -596,7 +590,6 @@ export function Access() {
   }, [signedIn, trust]);
 
   async function lock() {
-    setSettingsOpen(false);
     setBusy(true);
     ++revision.current;
     try {
@@ -622,7 +615,6 @@ export function Access() {
     setOfflineLocked(false);
     notifyOfflineQueue();
     setError('');
-    setSettingsOpen(false);
     setSession({ user: null, registrationOpen: false });
   }
 
@@ -756,17 +748,12 @@ export function Access() {
   async function refreshSettings() {
     await refresh(true);
   }
-  function closeSettings() {
-    setSettingsOpen(false);
-    setSettingsSection(undefined);
-  }
   function accountDeleted() {
     suppressTelegramAutoAuth();
     router.signOutToRoot();
     ++revision.current;
     signingOut.current = false;
     setError('');
-    setSettingsOpen(false);
     void wipeOffline();
     clearOfflineLogoutPending();
     clearOfflineRuntime();
@@ -776,10 +763,6 @@ export function Access() {
     setSession({ user: null, registrationOpen: false });
   }
   const path = router.pathModel;
-  function navigateFromShell(href: string) {
-    closeSettings();
-    router.navigate(href);
-  }
   return (
     <div className="workspace">
       <SkipLink />
@@ -788,7 +771,7 @@ export function Access() {
         nodes={path.nodes}
         navLabel={ru.screenPath.nav}
         homeLabel={ru.screenPath.homeShort.toLowerCase()}
-        onNavigate={navigateFromShell}
+        onNavigate={(href) => router.navigate(href)}
         actions={
           <>
             {session.user.isAdmin && (
@@ -796,11 +779,7 @@ export function Access() {
                 className="badge admin-open"
                 aria-label={ru.admin}
                 title={ru.admin}
-                onClick={() => {
-                  router.navigate('/settings/admin');
-                  setSettingsSection('admin');
-                  setSettingsOpen(true);
-                }}
+                onClick={() => router.navigate('/settings/admin')}
               >
                 <svg
                   className="admin-icon"
@@ -824,11 +803,7 @@ export function Access() {
             <button
               className="profile secondary"
               aria-label={`${accountLabel} — ${ru.settingsTitle}`}
-              onClick={() => {
-                router.navigate('/settings/account');
-                setSettingsSection(undefined);
-                setSettingsOpen(true);
-              }}
+              onClick={() => router.navigate('/settings/account')}
             >
               {accountLabel}
             </button>
@@ -840,39 +815,25 @@ export function Access() {
         consumeIntro={() => setIntroUser('')}
         tourRequested={tourUser === session.user.id}
         consumeTour={() => setTourUser('')}
-        openSettings={(section) => {
-          setSettingsSection(section);
-          setSettingsOpen(true);
+        settingsSession={{
+          user: session.user,
+          trust: !!trust,
+          busy,
+          error,
+          refresh: refreshSettings,
+          lock,
+          logout: () => void logout(),
+          forgetCurrent,
+          onIntro: () => {
+            setIntroUser(session.user.id);
+            router.navigate('/');
+          },
+          onTour: () => {
+            setTourUser(session.user.id);
+            router.navigate('/');
+          },
+          onDeleted: accountDeleted,
         }}
-        closeSettings={closeSettings}
-        settings={
-          settingsOpen ? (
-            <Suspense fallback={<p role="status">{ru.wait}</p>}>
-              <Settings
-                onIntro={() => {
-                  setIntroUser(session.user.id);
-                  closeSettings();
-                }}
-                onTour={() => {
-                  setTourUser(session.user.id);
-                  closeSettings();
-                }}
-                user={session.user}
-                initialSection={settingsSection}
-                onSectionChange={(section) => setSettingsSection(section ?? undefined)}
-                trust={!!trust}
-                busy={busy}
-                error={error}
-                refresh={refreshSettings}
-                lock={lock}
-                logout={logout}
-                forgetCurrent={forgetCurrent}
-                onClose={closeSettings}
-                onDeleted={accountDeleted}
-              />
-            </Suspense>
-          ) : undefined
-        }
         onLogout={() => void logout()}
         viewerId={session.user.id}
         timezone={session.user.timezone}

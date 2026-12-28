@@ -616,6 +616,24 @@ aside button[aria-pressed='true'] {
 .workspace-notices .intro-card {
   margin: 0 auto;
 }
+.route-messages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+.route-messages p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.route-messages button {
+  margin: 0;
+  flex: none;
+}
 .workspace > .offline-banner {
   grid-column: 2;
   margin: 10px var(--shell-padding) 0;

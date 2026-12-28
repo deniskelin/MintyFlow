@@ -3,7 +3,12 @@ import { accountsRu } from '../accounts-ru';
 import { navRu } from '../navigation.ru';
 import { ru } from '../ru';
 import { settingsRu } from '../settings-ru';
-import { buildScreenPathModel, classifyAuthReturnTarget, resolveAppUrl } from './app-router';
+import {
+  buildScreenPathModel,
+  classifyAuthReturnTarget,
+  isHistoryTraversalCause,
+  resolveAppUrl,
+} from './app-router';
 import { ROUTE_MESSAGES } from './screen-route';
 
 const PORTFOLIO = '11111111-1111-4111-8111-111111111111';
@@ -110,6 +115,14 @@ describe('resolveAppUrl', () => {
 });
 
 describe('classifyAuthReturnTarget', () => {
+  test('историческим переходом считаются только popstate, подтверждение и fallback', () => {
+    expect(isHistoryTraversalCause('popstate')).toBe(true);
+    expect(isHistoryTraversalCause('confirm')).toBe(true);
+    expect(isHistoryTraversalCause('fallback')).toBe(true);
+    expect(isHistoryTraversalCause('push')).toBe(false);
+    expect(isHistoryTraversalCause('replace')).toBe(false);
+    expect(isHistoryTraversalCause('initial')).toBe(false);
+  });
   test('корень — не цель возврата, launch — отдельный признак', () => {
     expect(classifyAuthReturnTarget('/')).toEqual({ returnTarget: null, launch: false });
     expect(classifyAuthReturnTarget('/?launch=1')).toEqual({ returnTarget: null, launch: true });
@@ -137,13 +150,13 @@ describe('classifyAuthReturnTarget', () => {
 });
 
 describe('buildScreenPathModel', () => {
-  test('главная без параметров — ссылка-бренд с aria-current, с scope — обычная ссылка на /', () => {
+  test('главная показывает бренд как текущий пункт пути, с scope бренд остаётся ссылкой на /', () => {
     const home = buildScreenPathModel(resolveAppUrl('/'));
     expect(home.brand).toEqual({ label: 'MintyFlow', href: '/', current: true });
     expect(home.nodes).toEqual([]);
 
     const scoped = buildScreenPathModel(resolveAppUrl(`/?scope=${PORTFOLIO}`));
-    expect(scoped.brand).toEqual({ label: 'MintyFlow', href: '/', current: false });
+    expect(scoped.brand).toEqual({ label: 'MintyFlow', href: '/', current: true });
     expect(scoped.nodes).toEqual([]);
   });
 

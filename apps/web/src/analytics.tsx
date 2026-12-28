@@ -1,4 +1,3 @@
-import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
 import { today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
@@ -441,6 +440,9 @@ export function Analytics({
   data,
   date,
   go,
+  mode,
+  onModeChange,
+  portfolioId,
   workingPeriod,
   applyWorkingPeriod,
   resetWorkingPeriod,
@@ -448,6 +450,9 @@ export function Analytics({
   data: Data;
   date: string;
   go: (j: Jump) => void;
+  mode: keyof typeof ru.reports;
+  onModeChange: (mode: keyof typeof ru.reports) => void;
+  portfolioId?: string | undefined;
   workingPeriod: PeriodRange | null;
   applyWorkingPeriod: (period: PeriodRange) => void;
   resetWorkingPeriod: () => void;
@@ -455,11 +460,7 @@ export function Analytics({
   const period = workingPeriod ?? singleMonth(date);
   const from = period.from;
   const to = period.to;
-  const [mode, choose] = useState<keyof typeof ru.reports>('summary'),
-    [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
-  useDestination('plan', () => choose('plan'));
-  useDestination('credit', () => choose('credit'));
-  useDestination('capital', () => choose('capital'));
+  const [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
   const [report, set] = useState<Report>(),
     [error, fail] = useState(''),
     [detail, show] = useState<{ name: string; lines: Line[] }>();
@@ -475,7 +476,7 @@ export function Analytics({
     }
     fail('');
     portfolioClient
-      .analytics({ from, to, today: current })
+      .analytics({ from, to, today: current, ...(portfolioId ? { portfolio: portfolioId } : {}) })
       .then((d) => {
         if (active) set(d);
       })
@@ -486,7 +487,7 @@ export function Analytics({
     return () => {
       active = false;
     };
-  }, [from, to, current, data]);
+  }, [from, to, current, data, portfolioId]);
   const drill: Drill = (name, lines) => show({ name, lines });
   const stats = report?.stats,
     lines = report?.lines ?? [],
@@ -522,7 +523,7 @@ export function Analytics({
           <select
             aria-label={analyticsRu.reportMode}
             value={mode}
-            onChange={(e) => choose(e.target.value as typeof mode)}
+            onChange={(e) => onModeChange(e.target.value as typeof mode)}
           >
             {Object.entries(ru.reports).map(([v, n]) => (
               <option key={v} value={v}>

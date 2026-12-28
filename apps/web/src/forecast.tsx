@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { today } from './account-shared';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
-import { portfoliosForecast } from './selection-reports';
+import { dashboardRu } from './dashboard-ru';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { payerName } from './payers';
@@ -177,7 +177,7 @@ export function Forecast({
     const load =
       scope.length === 1
         ? portfolioClient.forecast({ ...input, portfolio: scope[0]!.id })
-        : Promise.resolve().then(() => portfoliosForecast(scope, date, input));
+        : portfolioClient.forecast({ ...input, portfolios: scope.map((portfolio) => portfolio.id) });
     load
       .then((result) => {
         if (active) show(result);
@@ -188,7 +188,7 @@ export function Forecast({
     return () => {
       active = false;
     };
-  }, [scopeKey, fetchStartMonth, current, rows, metric, date]);
+  }, [scopeKey, fetchStartMonth, current, rows, metric]);
 
   async function swap(first: Entry, second: Entry) {
     working(true);
@@ -227,6 +227,12 @@ export function Forecast({
     return raw < period.from || raw > period.to ? undefined : raw;
   }
   const todayAllowed = !period || (current >= period.from && current <= period.to);
+  if (!scope.length)
+    return (
+      <section className="sheet empty-selection">
+        <p role="status">{dashboardRu.noSelection}</p>
+      </section>
+    );
 
   return (
     <>

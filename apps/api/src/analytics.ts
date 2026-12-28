@@ -5,8 +5,8 @@ import { coreEnvelopes } from './envelopes.js';
 import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { typeQuery, operationQuery } from './accounts.js';
-import { reference } from './operations.js';
 import { accessible } from './portfolio-access.js';
+import { requestedPortfolios } from './portfolio-query.js';
 import { ReadsPlan } from './plan-read.js';
 
 @Controller('api/portfolios')
@@ -23,20 +23,24 @@ export class AnalyticsController {
     @Query('from') from: string,
     @Query('to') to: string,
     @Query('today') today: string,
-    @Query('portfolio') portfolio?: string,
+    @Query('portfolio') portfolio?: string | string[],
   ) {
     const { user } = await this.access.require(cookie);
     const period = validateAnalytics({ from, to, today });
     if (!period.ok) throw new BadRequestException();
     const { from: fromDate, to: toDate, today: todayDate } = period.value;
-    const id = reference({ portfolio }, 'portfolio');
+    const requested = requestedPortfolios(portfolio);
     const scope = await this.db.$transaction(
       (tx) =>
         tx.portfolio.findMany({
           where: {
             ...accessible(user.id),
             archived: false,
-            ...(id ? { id } : user.selection.length ? { id: { in: user.selection } } : {}),
+            ...(requested.single
+              ? { id: requested.single }
+              : requested.ids.length
+                ? { id: { in: [...requested.ids] } }
+                : {}),
           },
           select: {
             types: typeQuery,
@@ -46,7 +50,7 @@ export class AnalyticsController {
         }),
       { isolationLevel: 'RepeatableRead' },
     );
-    if (id && !scope.length) throw new NotFoundException();
+    if (requested.single && !scope.length) throw new NotFoundException();
     const report = analyticsReport(
       scope,
       fromDate,

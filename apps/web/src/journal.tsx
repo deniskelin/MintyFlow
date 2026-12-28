@@ -7,6 +7,7 @@ import { useNavigation, useDestination, type SidebarPages } from './navigation-c
 import { FormSection } from './form-section';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
+import { dashboardRu } from './dashboard-ru';
 import { operationsRu } from './operations-ru';
 import { Dialog, rubles, kopecks } from './finance';
 import { selectionLabel, workspaceScope } from './workspace-scope';
@@ -1026,6 +1027,10 @@ export function Journal({
               title={(row) => details(row, map.get(row.portfolioId)!).title}
             />
           </Suspense>
+        ) : !scope.length ? (
+          <section className="sheet empty-selection">
+            <p role="status">{dashboardRu.noSelection}</p>
+          </section>
         ) : (
           <>
             <div className="ledger-filters">

@@ -5,7 +5,9 @@ import { DemoLauncher } from './demo';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
 import { Locked } from './devices';
 import { Workspace } from './workspace';
-import { clearInvite } from './finance';
+import { ScreenPath } from './screen-path';
+import { useAppRouter } from './routing/app-router';
+import { parseHashComponents } from './routing/hash-state';
 import { parseResponse } from './api';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
@@ -44,6 +46,7 @@ import { notifyOfflineQueue, syncOfflineOutbox } from './offline-queue';
 import { OfflineLock, OfflineWorkspace } from './offline-ui';
 import { SyncIndicator } from './outbox-ui';
 import {
+  invalidateTelegramWebApp,
   shouldTelegramAutoAuth,
   suppressTelegramAutoAuth,
   TelegramLoginButton,
@@ -57,15 +60,26 @@ function remember(next: Session): Session {
   return next;
 }
 
+function inviteFromHash(): string {
+  const component = parseHashComponents(location.hash).find(
+    (item) => item.rawKey === 'invite' || item.decodedKey === 'invite',
+  );
+  const value = component?.decodedValue ?? component?.rawValue ?? '';
+  return /^([\w-]{43})$/.exec(value)?.[1] ?? '';
+}
+
 function Credentials({
   first,
   invite,
   onSession,
+  onInviteAccepted,
 }: {
   first: boolean;
   invite: string;
   onSession: (session: Session) => void;
+  onInviteAccepted: () => void;
 }) {
+  const router = useAppRouter();
   const [signup, setSignup] = useState(false);
   const register = first || (!!invite && signup);
   const [visible, setVisible] = useState(false);
@@ -80,6 +94,22 @@ function Credentials({
   const [tgProfile, setTgProfile] = useState<{ username?: string | null; firstName?: string | null }>({});
   const tgStarted = useRef(false);
 
+  function finishAuth(next: Session, acceptedInvite = false) {
+    router.clearTelegramHash();
+    if (acceptedInvite) {
+      router.clearInviteHash();
+      onInviteAccepted();
+    }
+    onSession(next);
+  }
+
+  function failTelegramFinal() {
+    invalidateTelegramWebApp();
+    router.clearTelegramHash();
+    setError(ru.telegramLoginFailed);
+    setTgState('form');
+  }
+
   useEffect(() => {
     if (!shouldTelegramAutoAuth() || tgStarted.current) return;
     tgStarted.current = true;
@@ -87,17 +117,19 @@ function Credentials({
     telegramWebAppAuth(false, invite)
       .then((result) => {
         if (!active || !result) return;
-        if (result.response.ok && result.data && 'user' in result.data) onSession(result.data);
+        if (result.response.ok && result.data && 'user' in result.data) finishAuth(result.data);
         else if (result.response.ok && result.data && 'status' in result.data) {
           setTgProfile(result.data.telegram);
           setTgState('unlinked');
         } else {
           if (result.response.status === 403 && result.blockedReason !== null) {
             setError(blockedMessage(result.blockedReason));
+            setTgState('form');
           } else if (result.response.status === 400 || result.response.status === 401) {
-            setError(ru.telegramSessionExpired);
+            failTelegramFinal();
+          } else {
+            setTgState('form');
           }
-          setTgState('form');
         }
       })
       .catch(() => {
@@ -115,12 +147,12 @@ function Credentials({
       const result = await telegramWebAppAuth(true, invite);
       if (!result) return setTgState('form');
       if (result.response.ok && result.data && 'user' in result.data) {
-        if (invite) clearInvite();
-        onSession(result.data);
+        finishAuth(result.data, !!invite);
       } else if (result.response.status === 403 && result.blockedReason !== null)
         setError(blockedMessage(result.blockedReason));
       else if (result.response.status === 409) setError(ru.telegramClosed);
       else if (result.response.status === 410) setError(ru.expiredInvite);
+      else if (result.response.status === 400 || result.response.status === 401) failTelegramFinal();
       else setError(ru.connectionError);
     } catch {
       setError(ru.connectionError);
@@ -133,7 +165,7 @@ function Credentials({
     setBusy(true);
     setError('');
     try {
-      onSession(await keyLogin());
+      finishAuth(await keyLogin());
     } catch (e) {
       setError(e instanceof Error && e.message.startsWith(ru.blockedLogin) ? e.message : ru.passkeyError);
     } finally {
@@ -155,12 +187,10 @@ function Credentials({
         signal: AbortSignal.timeout(10000),
       });
       if (response.ok) {
-        if (register && invite) clearInvite();
-        onSession(
-          register
-            ? await parseResponse(response, registerResponseSchema)
-            : await parseResponse(response, grantSchema),
-        );
+        const next = register
+          ? await parseResponse(response, registerResponseSchema)
+          : await parseResponse(response, grantSchema);
+        finishAuth(next, register && !!invite);
       } else if (response.status === 410) setError(ru.expiredInvite);
       else if (response.status === 409 && invite) {
         setError(ru.emailTaken);
@@ -326,7 +356,7 @@ function Credentials({
           {ru.passkeyLogin}
         </button>
       )}
-      {!register && <TelegramLoginButton onSession={onSession} />}
+      {!register && <TelegramLoginButton onSession={(next) => finishAuth(next)} />}
       {!register && (
         <button type="button" className="plain" disabled={busy} onClick={() => setReset(true)}>
           {ru.reset}
@@ -343,11 +373,10 @@ function Credentials({
 }
 
 export function Access() {
-  const readInvite = () =>
-    /^([\w-]{43})$/.exec(new URLSearchParams(location.hash.slice(1)).get('invite') ?? '')?.[1] ?? '';
-  const [invite, setInvite] = useState(() => readInvite() || telegramInvite());
+  const router = useAppRouter();
+  const [invite, setInvite] = useState(() => inviteFromHash() || telegramInvite());
   useEffect(() => {
-    const changed = () => setInvite(readInvite());
+    const changed = () => setInvite(inviteFromHash());
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
@@ -362,6 +391,25 @@ export function Access() {
   const [error, setError] = useState('');
   const revision = useRef(0);
   const signingOut = useRef(false);
+  const activeUser = session?.user;
+  const authScreenVisible = !offline && !activeUser && !busy;
+
+  useEffect(() => {
+    if (activeUser) router.setAvailability({ isAdmin: activeUser.isAdmin });
+    else router.setAvailability(() => ({ isAdmin: true }));
+  }, [router.setAvailability, activeUser]);
+
+  useEffect(() => {
+    if (authScreenVisible) router.captureReturnTarget();
+  }, [authScreenVisible, router.captureReturnTarget, router.url]);
+
+  useEffect(() => {
+    if (offline !== null || activeUser) router.completeAuthentication();
+  }, [offline, activeUser, router.completeAuthentication]);
+
+  useEffect(() => {
+    if (activeUser) router.clearTelegramHash();
+  }, [activeUser?.id, router.clearTelegramHash]);
 
   async function fallbackOffline() {
     if (!offlineClientSupported()) {
@@ -567,6 +615,7 @@ export function Access() {
 
   async function completeSignOut() {
     await wipeOffline();
+    router.signOutToRoot();
     clearOfflineLogoutPending();
     clearOfflineRuntime();
     setOffline(null);
@@ -616,6 +665,7 @@ export function Access() {
 
   async function exitOffline() {
     await wipeOffline();
+    router.signOutToRoot();
     setOfflineLogoutPending();
     clearOfflineRuntime();
     setOffline(null);
@@ -645,6 +695,7 @@ export function Access() {
         }}
         onRetry={() => void refresh()}
         onWiped={() => {
+          router.signOutToRoot();
           setOfflineLogoutPending();
           clearOfflineRuntime();
           setOffline(null);
@@ -697,6 +748,7 @@ export function Access() {
         first={session.registrationOpen}
         invite={invite}
         onSession={(next) => setSession(remember(next))}
+        onInviteAccepted={() => setInvite('')}
       />
     );
   }
@@ -710,6 +762,7 @@ export function Access() {
   }
   function accountDeleted() {
     suppressTelegramAutoAuth();
+    router.signOutToRoot();
     ++revision.current;
     signingOut.current = false;
     setError('');
@@ -722,54 +775,66 @@ export function Access() {
     notifyOfflineQueue();
     setSession({ user: null, registrationOpen: false });
   }
+  const path = router.pathModel;
+  function navigateFromShell(href: string) {
+    closeSettings();
+    router.navigate(href);
+  }
   return (
     <div className="workspace">
       <SkipLink />
-      <div className="topline">
-        <span className="wordmark">
-          <img width="30" height="30" alt="" src="/icons/icon-rounded-64.png" />
-          <span>MintyFlow</span>
-        </span>
-        {session.user.isAdmin && (
-          <button
-            className="badge admin-open"
-            aria-label={ru.admin}
-            title={ru.admin}
-            onClick={() => {
-              setSettingsSection('admin');
-              setSettingsOpen(true);
-            }}
-          >
-            <svg
-              className="admin-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+      <ScreenPath
+        brand={path.brand}
+        nodes={path.nodes}
+        navLabel={ru.screenPath.nav}
+        homeLabel={ru.screenPath.homeShort.toLowerCase()}
+        onNavigate={navigateFromShell}
+        actions={
+          <>
+            {session.user.isAdmin && (
+              <button
+                className="badge admin-open"
+                aria-label={ru.admin}
+                title={ru.admin}
+                onClick={() => {
+                  router.navigate('/settings/admin');
+                  setSettingsSection('admin');
+                  setSettingsOpen(true);
+                }}
+              >
+                <svg
+                  className="admin-icon"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3 5 6v5c0 4.4 2.9 8 7 10 4.1-2 7-5.6 7-10V6l-7-3Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                <span className="admin-label">{ru.admin}</span>
+              </button>
+            )}
+            <SyncIndicator />
+            <button
+              className="profile secondary"
+              aria-label={`${accountLabel} — ${ru.settingsTitle}`}
+              onClick={() => {
+                router.navigate('/settings/account');
+                setSettingsSection(undefined);
+                setSettingsOpen(true);
+              }}
             >
-              <path d="M12 3 5 6v5c0 4.4 2.9 8 7 10 4.1-2 7-5.6 7-10V6l-7-3Z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-            <span className="admin-label">{ru.admin}</span>
-          </button>
-        )}
-        <SyncIndicator />
-        <button
-          className="profile secondary"
-          aria-label={`${accountLabel} — ${ru.settingsTitle}`}
-          onClick={() => {
-            setSettingsSection(undefined);
-            setSettingsOpen(true);
-          }}
-        >
-          {accountLabel}
-        </button>
-      </div>
+              {accountLabel}
+            </button>
+          </>
+        }
+      />
       <Workspace
         introRequested={introUser === session.user.id}
         consumeIntro={() => setIntroUser('')}

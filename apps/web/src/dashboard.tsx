@@ -5,7 +5,7 @@ import { CardSummary, widgetTitle } from './card-limits';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
 import { request } from './security';
 import { accountPreferences, asAccountSettings } from './preferences';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { today } from './account-shared';
 import type { Day } from './calendar';
 import { ClosingChart } from './closing-chart';
@@ -234,11 +234,7 @@ export function Dashboard({
   const [modal, open] = useState<Key | 'settings' | 'search'>(),
     [query, search] = useState(''),
     [more, expand] = useState(false);
-  const [days, show] = useState<Day[]>([]),
-    [room, setRoom] = useState<{ own: string; low: string; minimum: string; lowDate: string }>(),
-    [error, fail] = useState(false),
-    [loaded, markLoaded] = useState(false),
-    [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const scope = workspaceScope(data).selected,
     accounts = scope.flatMap((p) =>
       p.accounts
@@ -297,32 +293,40 @@ export function Dashboard({
   };
   const end = through('room');
   const neededMonths = Math.max(12, ...keys.filter((k) => k !== 'attention').map(horizon));
+  const request = useMemo(
+    () => ({ data, month, date, end, neededMonths, attempt }),
+    [data, month, date, end, neededMonths, attempt],
+  );
+  const [result, setResult] = useState<
+    | { request: typeof request; days: Day[]; room: Awaited<ReturnType<typeof portfolioClient.spending>> }
+    | { request: typeof request; error: true }
+  >();
+  const current = result?.request === request ? result : undefined;
+  const loading = !current;
+  const error = !!current && 'error' in current;
+  const days = current && 'days' in current ? current.days : [];
+  const room = current && 'room' in current ? current.room : undefined;
   useEffect(() => {
     let active = true;
     Promise.all([
       portfolioClient.forecast({
         metric: 'free',
-        months: neededMonths,
-        start: month,
+        months: request.neededMonths,
+        start: request.month,
         today: today(),
       }),
-      portfolioClient.spending(date, end),
+      portfolioClient.spending(request.date, request.end),
     ])
-      .then(([d, r]) => {
-        if (active) {
-          show(d);
-          setRoom(r);
-          markLoaded(true);
-          fail(false);
-        }
+      .then(([days, room]) => {
+        if (active) setResult({ request, days, room });
       })
       .catch(() => {
-        if (active) fail(true);
+        if (active) setResult({ request, error: true });
       });
     return () => {
       active = false;
     };
-  }, [data, month, date, end, neededMonths, attempt]);
+  }, [request]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && !document.querySelector('dialog[open]')) {
@@ -442,21 +446,19 @@ export function Dashboard({
     });
   };
   const retryLoad = () => {
-    fail(false);
-    markLoaded(false);
     setAttempt((value) => value + 1);
   };
   const writable = scope.find((item) => !item.archived && item.role !== 'VIEWER');
-  const loading = !loaded && !error;
   const kind = error ? 'is-error' : loading ? 'is-loading' : gap ? 'is-alert' : 'is-calm';
   const showFree = !s.hidden.includes('free');
   const showRoom = !s.hidden.includes('room');
   const showAttention = !s.hidden.includes('attention');
-  const showChart = !s.hidden.includes('chart') && (days.length > 0 || loading);
+  const showChart = !s.hidden.includes('chart') && days.length > 0;
   const showNext = !s.hidden.includes('next');
 
   const upcoming = pending.filter((r) => r.date >= date && r.date <= through('next')).slice(0, 3);
   const flowDays = days.filter((d) => d.date >= month && d.date <= through('chart'));
+  const chartGap = flowDays.find((d) => d.date >= date && BigInt(d.freeLow) < 0n);
   const minClosingLow = flowDays.reduce<bigint | undefined>((min, d) => {
     const low = BigInt(d.low);
     return min === undefined || low < min ? low : min;
@@ -471,11 +473,11 @@ export function Dashboard({
   const figures = (showFree || showRoom) && (
     <div className="home-figures">
       {showRoom && (
-        <button type="button" className="home-figure tile-room" onClick={() => open('room')}>
+        <button type="button" className="home-figure tile-room" disabled={!room} onClick={() => open('room')}>
           <span className="home-figure-label">
             {ru.spendable} <HomeIcon name="arrowRight" />
           </span>
-          <strong>{values.room ?? '…'}</strong>
+          <strong>{values.room ?? (error ? '—' : '…')}</strong>
           <small className="stat-note">
             {dashboardRu.homeUntil} {horizonText(through('room'))}, {dashboardRu.roomFigureTail}
           </small>
@@ -566,7 +568,7 @@ export function Dashboard({
                   <>
                     <HomeIcon name="alert" />
                     <span>
-                      {horizonText(gap.date)} · {ru.gap}
+                      {horizonText(gap.date)} · {ru.gap} · {dashboardRu.checkedUntil} {horizonText(through('gap'))}
                     </span>
                   </>
                 ) : (
@@ -688,10 +690,9 @@ export function Dashboard({
               <div className="sheet tile-next">
                 <div className="home-next-head">
                   <h2>{dashboardRu.eventsTitle}</h2>
-                  <button type="button" className="plain home-inline-link" onClick={() => go({ date })}>
-                    {dashboardRu.wholeForecast}
-                    <HomeIcon name="arrowRight" />
-                  </button>
+                  <span className="home-muted">
+                    {dashboardRu.homeUntil} {horizonText(through('next'))}
+                  </span>
                 </div>
                 {upcoming.length === 0 ? (
                   <p className="home-muted">{dashboardRu.noUpcoming}</p>
@@ -740,13 +741,13 @@ export function Dashboard({
                     select={(date) => go({ date })}
                     bare
                   />
-                  <div className={`home-flow-fact${gap ? ' is-danger' : ''}`}>
-                    <HomeIcon name={gap ? 'alert' : 'check'} />
+                  <div className={`home-flow-fact${chartGap ? ' is-danger' : ''}`}>
+                    <HomeIcon name={chartGap ? 'alert' : 'check'} />
                     <span>
-                      {gap ? (
+                      {chartGap ? (
                         <>
-                          <strong>{horizonText(gap.date)}</strong> · {ru.intradayLow} {rubles(gap.freeLow)} ·{' '}
-                          {ru.evening} {rubles(gap.close)}
+                          <strong>{horizonText(chartGap.date)}</strong> · {ru.intradayLow}{' '}
+                          {rubles(chartGap.freeLow)} · {ru.evening} {rubles(chartGap.close)}
                         </>
                       ) : (
                         <>
@@ -822,9 +823,14 @@ export function Dashboard({
                   <div className="home-more-grid">
                     {moreKeys.map((k) => (
                       <div className={'tile tile-' + k} key={k}>
-                        <button type="button" className="plain stat" onClick={() => open(k)}>
+                        <button
+                          type="button"
+                          className="plain stat"
+                          disabled={k === 'end' && !closing}
+                          onClick={() => open(k)}
+                        >
                           <span>{names[k]}</span>
-                          <strong>{values[k] ?? '…'}</strong>
+                          <strong>{values[k] ?? (error ? '—' : '…')}</strong>
                           <small className="stat-meta">
                             <span>
                               {k === 'end'
@@ -1000,6 +1006,8 @@ export function Dashboard({
                 <p>{dashboardRu.homeNoResults}</p>
               )}
             </>
+          ) : (modal === 'room' && !room) || (modal === 'end' && !closing) ? (
+            <p role="status">{error ? dashboardRu.forecastUnavailable : ru.calculating}</p>
           ) : (
             <>
               <h2>{names[modal]}</h2>

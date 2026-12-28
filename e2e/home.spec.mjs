@@ -8,6 +8,7 @@ import {
   createPortfolio,
   expect,
   goToSection,
+  pickAsOf,
   test,
 } from './fixtures.mjs';
 
@@ -126,6 +127,7 @@ test('gap briefing leads the page and is not repeated in attention', async ({ pa
   const hero = page.locator('.home-briefing.is-alert');
   await expect(hero).toBeVisible();
   await expect(hero).toHaveAttribute('data-status', 'gap');
+  await expect(hero).toContainText('Проверено до 30 ноября 2027');
   await expect(hero).toContainText('13 декабря');
   await expect(hero).toContainText('Не хватит');
   await expect(hero).toContainText('50 000 ₽');
@@ -382,3 +384,67 @@ test('long names and amounts do not overflow the home screen', async ({ page, us
     expect(Math.max(...overflow)).toBeLessThanOrEqual(1);
   }
 });
+
+for (const width of [390, 1440]) {
+  test(`${width} changed spending horizon never displays a previous result while pending or after failure`, async ({
+    page,
+    portfolio,
+  }) => {
+    expect(portfolio.id).toBeTruthy();
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.setFixedTime(fixedNow);
+    await page.goto('/');
+    const hero = page.locator('.home-briefing');
+    const room = hero.locator('.tile-room');
+    await expect(hero).toHaveAttribute('data-status', 'calm');
+    await expect(room).toContainText('До 31 декабря');
+    const previous = await room.locator('strong').innerText();
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const routePattern = '**/api/portfolios/forecast*';
+    await page.route(routePattern, async (route) => {
+      await gate;
+      await route.abort();
+    });
+    try {
+      await button(page, 'Настроить главную').click();
+      await page.getByRole('button', { name: /Горизонт · Можно потратить/ }).click();
+      await page.locator('.picker-chip').filter({ hasText: '3 мес.' }).click();
+      await page.locator('.picker-apply').click();
+      await page.keyboard.press('Escape');
+      await expect(room).toContainText('До 28 февраля');
+      await expect(room.locator('strong')).not.toHaveText(previous);
+      await expect(hero).toHaveAttribute('data-status', 'loading');
+      await expect(room).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(hero).toHaveAttribute('data-status', 'error');
+    await expect(room).toBeDisabled();
+    await expect(hero.locator('.tile-free')).toBeEnabled();
+    await expect(room.locator('strong')).not.toHaveText(previous);
+    await page.unroute(routePattern);
+    await button(hero, 'Проверить ещё раз').click();
+    await expect(hero).toHaveAttribute('data-status', 'calm');
+    await expect(room).toBeEnabled();
+    await expect(room).toContainText('До 28 февраля');
+  });
+
+  test(`${width} events show their horizon and date changes preserve focus`, async ({ page, portfolio }) => {
+    expect(portfolio.id).toBeTruthy();
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.setFixedTime(fixedNow);
+    await page.goto('/');
+    await button(page, 'Настроить главную').click();
+    await page.locator('dialog[open]').getByLabel('Остаток по дням', { exact: true }).uncheck();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.tile-next')).toContainText('До 31 декабря');
+    await expect(page.locator('.home-flow')).toHaveCount(0);
+    await pickAsOf(page, '2026-12-15');
+    await expect(page.locator('.tile-free')).toContainText('15 декабря');
+    await expect(page.locator('.home-briefing')).toHaveAttribute('data-status', 'calm');
+    await expect(page.locator('.home-title .as-of .period-trigger')).toBeFocused();
+  });
+}

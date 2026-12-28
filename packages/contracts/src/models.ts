@@ -995,6 +995,50 @@ export const importRowSchema = z.object({
   splits: z.never().optional(),
 });
 
+const columnIndex = z.number().int().min(0).max(255);
+export const importProfileSettingsSchema = z
+  .strictObject({
+    headers: z.array(z.string().max(256)).max(256),
+    width: z.number().int().min(2).max(256),
+    separator: z.enum(['auto', 'semi', 'comma', 'tab']),
+    format: z.enum(['auto', 'DMY', 'MDY', 'YMD']),
+    decimal: z.enum(['auto', ',', '.']),
+    actual: z.boolean(),
+    map: z.strictObject({
+      date: columnIndex,
+      amount: columnIndex,
+      kind: columnIndex.optional(),
+      name: columnIndex.optional(),
+      account: columnIndex.optional(),
+      category: columnIndex.optional(),
+      actual: columnIndex.optional(),
+      tags: columnIndex.optional(),
+      comment: columnIndex.optional(),
+    }),
+  })
+  .refine(
+    ({ headers, width, map }) =>
+      (!headers.length || headers.length === width) &&
+      map.date !== map.amount &&
+      Object.values(map).every((i) => i === undefined || i < width),
+  );
+export const importProfileNameSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]+$/u),
+});
+export const importProfileInputSchema = importProfileNameSchema.extend({
+  accountId: idSchema.nullable(),
+  settings: importProfileSettingsSchema,
+});
+export const importProfileSchema = importProfileInputSchema.extend({ id: idSchema });
+export const importProfileListSchema = z.array(importProfileSchema);
+export type ImportProfile = z.infer<typeof importProfileSchema>;
+export type ImportProfileInput = z.infer<typeof importProfileInputSchema>;
+
 export const importRuleKindSchema = z.enum(['INCOME', 'EXPENSE']);
 export type ImportRuleKind = z.infer<typeof importRuleKindSchema>;
 

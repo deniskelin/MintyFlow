@@ -217,6 +217,7 @@ model Portfolio {
   createdAt  DateTime   @default(now()) @db.Timestamptz(3)
   categories Category[]
   operations Operation[]
+  importProfiles ImportProfile[]
   importRules ImportRule[]
   snapshots  PlanSnapshot[]
   scenarios  PlanScenario[]
@@ -300,6 +301,7 @@ model Account {
   forbidNegative Boolean    @default(false)
   rules       AccountRule[]
   operations  Operation[]
+  importProfiles ImportProfile[]
   importRules ImportRule[]
   payments    Payment[]
   goals       PlanGoalAccount[]
@@ -752,4 +754,16 @@ model LoanRevision {
   terms Json
   reason String
   @@id([accountId, revision])
+}
+
+model ImportProfile {
+  id String @id @default(uuid()) @db.Uuid
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  accountId String? @db.Uuid
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  name String
+  settings Json
+
+  @@index([portfolioId])
 }

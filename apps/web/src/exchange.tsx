@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { importProfileSettingsSchema, type ImportProfile } from './contracts';
 import { Dialog, rubles } from './finance';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import type { ImportChoice, ImportMatchReason, ImportPreviewRow, ImportRule } from './contracts';
@@ -154,9 +155,32 @@ function ImportPanel({
     [error, fail] = useState(''),
     [negativeChallenge, setNegativeChallenge] = useState<NegativeConfirmationChallenge>(),
     [negativeConfirmation, setNegativeConfirmation] = useState<NegativeConfirmation>();
+  const [profiles, setProfiles] = useState<ImportProfile[]>();
+  const [profileId, chooseProfile] = useState('');
+  const [profileName, nameProfile] = useState('');
+  const [hasHeaders, setHeaders] = useState(true);
+  const [notice, notify] = useState('');
+  const [warning, warn] = useState('');
+  const invalidMapping =
+    (hasHeaders && table.length < 2) ||
+    map.date === undefined ||
+    map.amount === undefined ||
+    map.date === map.amount;
+  const current = profiles?.find((item) => item.id === profileId);
   const groupId = useId();
   useEffect(() => {
     let active = true;
+    void portfolioClient
+      .listImportProfiles(p.id)
+      .then((items) => {
+        if (active) setProfiles(items);
+      })
+      .catch(() => {
+        if (active) {
+          setProfiles([]);
+          fail(operationsRu.profileUnavailable);
+        }
+      });
     void portfolioClient
       .listImportRules(p.id)
       .then((rows) => {
@@ -174,19 +198,134 @@ function ImportPanel({
   const categoryLabel = (id: string | null | undefined) =>
     id ? (p.categories.find((item) => item.id === id)?.name ?? ru.noCategory) : ru.noCategory;
   const tagsLabel = (tags: readonly string[]) => (tags.length ? tags.join(', ') : operationsRu.rulesNoTags);
-  function populate(rows: string[][]) {
-    if (rows.length > 301) throw Error(ru.fileSize);
-    if (rows.length < 2 || rows[0]!.length < 2) throw Error();
-    set(rows);
-    bind(guess(rows[0]!));
+  function resetProfile(rows: string[][]) {
+    bind(guess(rows[0] ?? []));
+    chooseProfile('');
+    nameProfile('');
+    notify('');
+    warn('');
+    dates('auto');
+    units('auto');
+    assign('');
+    status(false);
+    setHeaders(true);
   }
-  async function load(action: () => Promise<string[][]>) {
+  function compatible(item: ImportProfile, rows: string[][], bytes?: ArrayBuffer) {
+    const { width, headers, separator } = item.settings;
+    const first = rows[0]!;
+    if (first.length !== width || headers.some((value, i) => value !== first[i])) return false;
+    if (bytes && separator !== 'auto') {
+      try {
+        return JSON.stringify(csv(bytes, separator)[0]) === JSON.stringify(first);
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+  async function applySettings(
+    item: ImportProfile,
+    rows: string[][],
+    automatic: boolean,
+    old: boolean,
+    bytes?: ArrayBuffer,
+  ) {
+    if (rows.length && !compatible(item, rows, bytes)) {
+      warn(operationsRu.profileMismatch);
+      return;
+    }
+    chooseProfile(item.id);
+    nameProfile(item.name);
+    notify('');
+    warn('');
+    if (!rows.length) return;
+    const s = item.settings;
+    const fallback = p.accounts.find((a) => a.id === item.accountId && !a.archivedOn)?.id ?? '';
+    const offset = s.headers.length ? 1 : 0;
+    bind(s.map);
+    dates(s.format);
+    units(s.decimal);
+    status(s.actual);
+    assign(fallback);
+    setHeaders(!!offset);
+    if (bytes) split(s.separator);
+    const ambiguous = rows.slice(offset).some((row) => {
+      const match = /^(\d{1,2})[./-](\d{1,2})[./-]\d{4}$/.exec(row[s.map.date]?.trim() ?? '');
+      return match && Number(match[1]) <= 12 && Number(match[2]) <= 12 && Number(match[1]) !== Number(match[2]);
+    });
+    if (item.accountId && !fallback) warn(operationsRu.profileAccount);
+    else if (ambiguous) warn(operationsRu.profileDate);
+    else if (rows.some((row) => row.length !== s.width)) warn(operationsRu.profileMismatch);
+    else if (automatic && rows.length > offset)
+      await preview(rows, s.map, s.format, old, s.decimal, fallback, s.actual, offset);
+  }
+  async function manage(action: 'create' | 'rename' | 'remove') {
+    wait(true);
+    fail('');
+    notify('');
+    try {
+      if (action === 'remove') {
+        await portfolioClient.removeImportProfile(p.id, profileId);
+        setProfiles((items) => items?.filter((item) => item.id !== profileId));
+        chooseProfile('');
+        nameProfile('');
+        notify(operationsRu.profileRemoved);
+        return;
+      }
+      const settings =
+        action === 'create'
+          ? importProfileSettingsSchema.safeParse({
+              headers: hasHeaders ? table[0] : [],
+              width: table[0]!.length,
+              separator,
+              format,
+              decimal,
+              actual,
+              map,
+            }).data
+          : undefined;
+      if (action === 'create' && !settings) throw Error(operationsRu.profileInvalid);
+      const saved = await portfolioClient.saveImportProfile(
+        p.id,
+        action === 'create' ? undefined : profileId,
+        settings ? { name: profileName, accountId: account || null, settings } : { name: profileName },
+      );
+      setProfiles((items) => [...(items ?? []).filter((item) => item.id !== saved.id), saved]);
+      chooseProfile(saved.id);
+      nameProfile(saved.name);
+      notify(operationsRu.profileSaved);
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function load(
+    action: () => Promise<string[][]>,
+    detect = true,
+    source?: { bytes?: ArrayBuffer; old?: boolean },
+  ) {
     wait(true);
     set([]);
     fail('');
     check(undefined);
+    resetProfile([]);
     try {
-      populate(await action());
+      const rows = await action();
+      if (rows.length > 301) throw Error(ru.fileSize);
+      if (!rows.length || rows[0]!.length < 2) throw Error();
+      set(rows);
+      resetProfile(rows);
+      if (!detect || !profiles?.length) return;
+      if (current && !table.length) {
+        await applySettings(current, rows, false, source?.old ?? false, source?.bytes);
+        return;
+      }
+      const matches = profiles.filter(
+        (item) => item.settings.headers.length && compatible(item, rows, source?.bytes),
+      );
+      if (matches.length === 1) await applySettings(matches[0]!, rows, true, source?.old ?? false, source?.bytes);
+      else warn(matches.length ? operationsRu.profileMultiple : operationsRu.profileMismatch);
     } catch (e) {
       fail(message(e) === ru.fileSize ? ru.fileSize : operationsRu.fileBad);
     } finally {
@@ -195,10 +334,6 @@ function ImportPanel({
   }
   async function file(f?: File) {
     labelFile(f?.name ?? '');
-    status(false);
-    assign('');
-    dates('auto');
-    units('auto');
     setBook(undefined);
     setRaw(undefined);
     change('0');
@@ -210,19 +345,29 @@ function ImportPanel({
     setSuggestionDismissed(false);
     setRuleNotice('');
     check(undefined);
-    if (!f) return;
-    await load(async () => {
-      if (f.size > 5 * 1024 * 1024) throw Error();
-      const bytes = await f.arrayBuffer();
-      if (/\.xlsx$/i.test(f.name)) {
-        const reader = await readWorkbook(bytes);
-        setBook(reader);
-        return reader.load(0);
-      }
-      if (!/\.csv$/i.test(f.name)) throw Error();
-      setRaw(bytes);
-      return csv(bytes, 'auto');
-    });
+    if (!f) {
+      resetProfile([]);
+      return;
+    }
+    const source: { bytes?: ArrayBuffer; old?: boolean } = {};
+    await load(
+      async () => {
+        if (f.size > 5 * 1024 * 1024) throw Error();
+        const bytes = await f.arrayBuffer();
+        if (/\.xlsx$/i.test(f.name)) {
+          const reader = await readWorkbook(bytes);
+          source.old = reader.old;
+          setBook(reader);
+          return reader.load(0);
+        }
+        if (!/\.csv$/i.test(f.name)) throw Error();
+        source.bytes = bytes;
+        setRaw(bytes);
+        return csv(bytes, 'auto');
+      },
+      true,
+      source,
+    );
   }
   async function applyPreview(
     rows: Row[],
@@ -277,16 +422,29 @@ function ImportPanel({
     setDecisions(nextDecisions);
     select(nextSelected);
   }
-  async function preview() {
+  async function preview(
+    data = table,
+    mapping = map,
+    dateFormat = format,
+    old = book?.old ?? false,
+    numberFormat = decimal,
+    fallback = account,
+    done = actual,
+    offset = hasHeaders ? 1 : 0,
+  ) {
+    if (data.length - offset > 300) {
+      fail(ru.fileSize);
+      return;
+    }
     const rows: Row[] = [],
       numbers: number[] = [],
       errors: string[] = [];
-    table.slice(1).forEach((cells, i) => {
-      const result = parseRow(cells, map, p, format, book?.old ?? false, decimal, account, actual);
+    data.slice(offset).forEach((cells, i) => {
+      const result = parseRow(cells, mapping, p, dateFormat, old, numberFormat, fallback, done);
       if (result.row) {
         rows.push(result.row);
-        numbers.push(i + 2);
-      } else errors.push(operationsRu.fileLine + ' ' + (i + 2) + ' · ' + result.error);
+        numbers.push(i + 1 + offset);
+      } else errors.push(operationsRu.fileLine + ' ' + (i + 1 + offset) + ' · ' + result.error);
     });
     wait(true);
     fail('');
@@ -739,7 +897,7 @@ function ImportPanel({
               return {
                 index,
                 kind: row.kind as 'INCOME' | 'EXPENSE',
-                name: row.name,
+                name: row.name ?? '',
                 accountId: row.accountId || null,
                 categoryId: edit?.categoryManual ? (edit.categoryId ?? null) : info.result.categoryId,
                 tags: edit?.tagsManual ? (edit.tags ?? []) : info.result.tags,
@@ -753,6 +911,11 @@ function ImportPanel({
     return (
       <div>
         <h3>{operationsRu.fileReview}</h3>
+        {current && (
+          <small>
+            {operationsRu.profileApplied} · {current.name}
+          </small>
+        )}
         <small>
           {filename}
           {book ? ' · ' + book.sheets[+sheet]!.name : ''}
@@ -871,7 +1034,9 @@ function ImportPanel({
     <div hidden={!!review}>
       <label>
         {operationsRu.fileLabel}
-        <input type="file" accept=".csv,.xlsx" onChange={(e) => file(e.target.files?.[0])} />
+        {profiles && (
+          <input disabled={busy} type="file" accept=".csv,.xlsx" onChange={(e) => file(e.target.files?.[0])} />
+        )}
       </label>
       {filename && <small>{filename}</small>}
       <small>{operationsRu.fileHint}</small>
@@ -883,7 +1048,7 @@ function ImportPanel({
             status(false);
             assign('');
             change(v);
-            void load(() => book.load(+v));
+            void load(() => book.load(+v), true, { old: book.old });
           }}
         >
           {book.sheets.map((s, i) => (
@@ -899,7 +1064,7 @@ function ImportPanel({
           value={separator}
           set={(v) => {
             split(v as Separator);
-            void load(() => Promise.resolve(csv(raw, v as Separator)));
+            void load(() => Promise.resolve(csv(raw, v as Separator)), false);
           }}
         >
           {Object.entries(operationsRu.fileSeparators).map(([v, n]) => (
@@ -909,8 +1074,35 @@ function ImportPanel({
           ))}
         </Picker>
       )}
+      {!!profiles?.length && (
+        <Picker
+          name={operationsRu.profileLabel}
+          value={profileId}
+          set={(id) => {
+            resetProfile(table);
+            const item = profiles.find((row) => row.id === id);
+            if (item) void applySettings(item, table, false, book?.old ?? false, raw);
+          }}
+        >
+          <option value="">{operationsRu.profileManual}</option>
+          {profiles.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </Picker>
+      )}
+      {warning && (
+        <p role="alert" className="import-warning">
+          {warning}
+        </p>
+      )}
       {table.length > 0 && (
         <>
+          <label className="toggle">
+            <input type="checkbox" checked={hasHeaders} onChange={(e) => setHeaders(e.target.checked)} />
+            {operationsRu.profileHeaders}
+          </label>
           <h3>{operationsRu.fileMapping}</h3>
           <div className="file-grid">
             {fields.map((k) => (
@@ -957,14 +1149,45 @@ function ImportPanel({
             </Picker>
           </div>
           <small>{operationsRu.fileAccountHint}</small>
-          <button
-            disabled={busy || map.date === undefined || map.amount === undefined || map.amount === map.date}
-            onClick={preview}
-          >
+          <button disabled={busy || invalidMapping} onClick={() => void preview()}>
             {operationsRu.filePreview}
           </button>
         </>
       )}
+      {(!!table.length || current) && (
+        <>
+          <label>
+            {operationsRu.profileName}
+            <input maxLength={80} value={profileName} onChange={(e) => nameProfile(e.target.value)} />
+          </label>
+          <div className="file-actions">
+            {table.length > 0 && (
+              <button
+                className="secondary"
+                disabled={busy || invalidMapping || !profileName.trim() || profileName.trim() === current?.name}
+                onClick={() => void manage('create')}
+              >
+                {operationsRu.profileSave}
+              </button>
+            )}
+            {current && (
+              <>
+                <button
+                  className="secondary"
+                  disabled={busy || !profileName.trim() || profileName.trim() === current.name}
+                  onClick={() => void manage('rename')}
+                >
+                  {operationsRu.profileRename}
+                </button>
+                <button className="plain" disabled={busy} onClick={() => void manage('remove')}>
+                  {operationsRu.profileRemove}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+      {notice && <p role="status">{notice}</p>}
       {error && (
         <p role="alert" className="error">
           {error}

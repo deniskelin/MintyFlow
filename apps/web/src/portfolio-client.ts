@@ -34,10 +34,13 @@ import {
   idResponse,
   importConfirmResponseSchema,
   importPreviewResponseSchema,
+  importProfileListSchema,
+  importProfileSchema,
   importRuleListSchema,
   importRuleSchema,
   type ImportConfirmResponse,
   type ImportPreviewResponse,
+  type ImportProfile,
   type ImportRule,
   invitationResponse,
   movePreviewSchema,
@@ -818,6 +821,46 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         body: input,
         schema: exportRowListSchema,
         timeoutMs: 25000,
+      }),
+
+    listImportProfiles: (portfolioId: string) =>
+      request<ImportProfile[]>({
+        capability: 'listImportProfiles',
+        offline: onlineOnly,
+        path: routeAddress('importProfiles.list', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        schema: importProfileListSchema,
+      }),
+
+    saveImportProfile: (portfolioId: string, profileId: string | undefined, input: object) =>
+      request<ImportProfile>({
+        capability: 'saveImportProfile',
+        offline: onlineOnly,
+        path: profileId
+          ? routeAddress('importProfiles.update', {
+              params: { portfolioId, id: profileId },
+              relativeTo: portfolioRouteMount,
+            })
+          : routeAddress('importProfiles.create', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
+        body: input,
+        schema: importProfileSchema,
+      }),
+
+    removeImportProfile: (portfolioId: string, profileId: string) =>
+      request<void>({
+        capability: 'removeImportProfile',
+        offline: onlineOnly,
+        path: routeAddress('importProfiles.remove', {
+          params: { portfolioId, id: profileId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
       }),
 
     listImportRules: (portfolioId: string) =>

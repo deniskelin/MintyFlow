@@ -16,7 +16,7 @@
     "/fileSeparators/semi": "Точка с запятой",
     "/fileSeparators/comma": "Запятая",
     "/fileSeparators/tab": "Табуляция",
-    "/fileHint": "Первая строка — заголовки. До 300 доходов и расходов за раз. Поддерживаются XLSX без формул и CSV в UTF-8 или Windows-1251, до 5 МБ.",
+    "/fileHint": "До 300 доходов и расходов за раз. Поддерживаются XLSX без формул и CSV в UTF-8 или Windows-1251, до 5 МБ.",
     "/fileMapping": "Сопоставление столбцов",
     "/fileColumns/date": "Дата",
     "/fileColumns/amount": "Сумма",

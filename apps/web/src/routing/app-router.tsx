@@ -98,6 +98,23 @@ export function transitionRouteMessages(
   return canonicalizing ? previous : [];
 }
 
+export function scheduleTransitionMessages(
+  setMessages: (update: (previous: readonly RouteMessage[]) => readonly RouteMessage[]) => void,
+  nextMessages: readonly RouteMessage[],
+  canonicalizingRef: { readonly current: boolean },
+): void {
+  const canonicalizing = canonicalizingRef.current;
+  setMessages((previous) => transitionRouteMessages(nextMessages, previous, canonicalizing));
+}
+
+export function shouldEnableLaunchAfterAuthentication(input: {
+  readonly authRequired: boolean;
+  readonly pendingLaunch: boolean;
+  readonly rootEntry: boolean;
+}): boolean {
+  return input.pendingLaunch || (input.authRequired && input.rootEntry);
+}
+
 /** Canonicalization must wait until the session or offline unlock is confirmed. */
 export function authHeldUrlReplacement(
   currentUrl: string,
@@ -522,9 +539,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       resolutionRef.current = next;
       setResolution(next);
       setTransitionCause(transition.cause);
-      setMessages((previousMessages) =>
-        transitionRouteMessages(next.messages, previousMessages, normalizingRef.current),
-      );
+      scheduleTransitionMessages(setMessages, next.messages, normalizingRef);
       if (next.pendingLaunch) {
         updatePendingLaunch(true);
       } else if (transition.cause === 'push' || transition.cause === 'popstate') {
@@ -763,14 +778,11 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       setMessages(current.messages);
       withNormalizing(() => engine.replace(current.url, { guard: false }));
     }
-    if (!authRequired) return;
-    if (current.pendingLaunch) {
-      updatePendingLaunch(true);
-      return;
-    }
     const rootEntry =
       current.route.key === 'home' && current.path === '/' && current.search === '' && !hasInviteHash(current.hash);
-    if (rootEntry) updatePendingLaunch(true);
+    if (shouldEnableLaunchAfterAuthentication({ authRequired, pendingLaunch: current.pendingLaunch, rootEntry })) {
+      updatePendingLaunch(true);
+    }
   }, [clearReturnTarget, resolveOptions, updatePendingLaunch, withNormalizing]);
 
   const applyLaunchStart = useCallback(

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.22.0](https://github.com/deniskelin/MintyFlow/compare/v2.21.0...v2.22.0) (2026-12-28)
+
+
+### Features
+
+* **web:** добавить путь экранов и маршруты интерфейса ([#457](https://github.com/deniskelin/MintyFlow/issues/457)) ([a8d7ab4](https://github.com/deniskelin/MintyFlow/commit/a8d7ab46293cc3ebef5a0832af8fdd193be8b0e0))
+
 ## [2.21.0](https://github.com/deniskelin/MintyFlow/compare/v2.20.3...v2.21.0) (2026-12-28)
 
 

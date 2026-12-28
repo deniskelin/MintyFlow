@@ -1,0 +1,148 @@
+import { notificationCategories, type NotificationSettings, type NotificationType } from '@mintyflow/contracts';
+import { quietNow } from './timezone.js';
+
+type Preference = NotificationSettings['preferences'][number];
+type Values = Preference['values'];
+type Rule = NotificationSettings['effective'][number];
+type Channel = Rule['channel'];
+type Privacy = NonNullable<Values['privacy']>;
+type Detail = NonNullable<Values['details']>[number];
+
+export interface NotificationContext {
+  preferences: readonly Preference[];
+  timezone: string;
+  now: Date;
+  portfolioId?: string;
+  telegram?: { available: boolean; connected: boolean };
+  importance?: 'info' | 'normal' | 'important' | 'critical';
+  daysUntil?: number;
+  assignedToRecipient?: boolean;
+  active?: boolean;
+  hasAccess?: boolean;
+  privacyLimits?: readonly { privacy: Privacy; details?: readonly Detail[] }[];
+}
+
+function key({ portfolioId, category, type, channel }: Preference['scope']) {
+  return [portfolioId, category, type, channel].join('/');
+}
+
+export function mergePreferences(previous: readonly Preference[], changes: readonly Preference[]) {
+  const result = new Map<string, Preference>();
+  for (const { scope, values } of [...previous, ...changes]) {
+    const id = key(scope);
+    const merged = { ...result.get(id)?.values, ...values };
+    for (const field of Object.keys(merged) as (keyof Values)[]) {
+      if (merged[field] == null) delete merged[field];
+    }
+    if (Object.keys(merged).length) result.set(id, { scope, values: merged });
+    else result.delete(id);
+  }
+  return [...result.values()];
+}
+
+const privacyLevels: Privacy[] = ['minimal', 'standard', 'detailed'];
+
+function restrictDetails(values: Values, limits: NotificationContext['privacyLimits'] = []) {
+  let privacy = values.privacy ?? 'minimal';
+  let details = values.details ?? [];
+  for (const limit of limits) {
+    if (privacyLevels.indexOf(limit.privacy) < privacyLevels.indexOf(privacy)) privacy = limit.privacy;
+    if (limit.details) details = details.filter((field) => limit.details?.includes(field));
+  }
+  values.privacy = privacy;
+  values.details = privacy === 'detailed' ? details : [];
+}
+
+function disabled(values: Values) {
+  return values.enabled === false || values.mode === 'off';
+}
+
+// Один снимок настроек для всех типов одного получателя и портфеля.
+export function notificationRules(context: NotificationContext) {
+  const { now, timezone, preferences, portfolioId, telegram, importance } = context;
+  const index = new Map(preferences.map((p) => [key(p.scope), p.values]));
+  const read = (scope: Preference['scope']) => index.get(key(scope)) ?? {};
+  const general = read({});
+  const channels: NotificationSettings['channels'] = (['center', 'toast', 'telegram'] as const).map((channel) => {
+    const values = read({ channel });
+    const external = channel === 'telegram';
+    return {
+      channel,
+      available: !external || !!telegram?.available,
+      connected: !external || !!telegram?.connected,
+      enabled:
+        !disabled(general) &&
+        !disabled(values) &&
+        (!external || values.enabled === true || values.mode === 'immediate'),
+    };
+  });
+
+  function resolve(type: NotificationType, channel: Channel): Rule {
+    const category = notificationCategories[type];
+    const personal = ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
+    const external = channel === 'telegram';
+    const values: Values = {
+      enabled: true,
+      mode: external ? 'off' : 'immediate',
+      counter: 'all',
+      onlyAssigned: false,
+      ...(type === 'upcoming' && { daysBefore: 2 }),
+      ...(type === 'dueToday' && { dueTime: '09:00' }),
+      ...(type === 'cashGap' && { daysAhead: 7 }),
+    };
+    const reasons: Rule['reasons'] = [];
+    const capability = channels.find((item) => item.channel === channel)!;
+    const quietWindows = new Set<Values['quiet']>();
+    let explicitMode = false;
+    let portfolioDisabled = false;
+    for (const base of portfolioId && !personal ? [{}, { portfolioId }] : [{}]) {
+      for (const event of [{}, { category }, { type }]) {
+        for (const target of [{}, { channel }]) {
+          const scope = { ...base, ...event, ...target };
+          const layer = read(scope);
+          if (scope.portfolioId && !scope.type && !scope.category && disabled(layer)) portfolioDisabled = true;
+          if (layer.quiet) quietWindows.add(layer.quiet);
+          if (scope.channel && layer.mode) explicitMode = true;
+          Object.assign(values, layer);
+        }
+      }
+    }
+    if (!capability.enabled || disabled(values)) reasons.push('disabled');
+    if (portfolioDisabled) reasons.push('portfolioDisabled');
+    if (!capability.available) reasons.push('unavailable');
+    if (!capability.connected) reasons.push('unverified');
+    if (!personal && context.hasAccess === false) reasons.push('noAccess');
+    if (context.active === false) reasons.push('inactive');
+    if (category === 'payments' && values.onlyAssigned && context.assignedToRecipient === false)
+      reasons.push('notResponsible');
+    if (
+      type === 'upcoming' &&
+      context.daysUntil !== undefined &&
+      (context.daysUntil < 0 || context.daysUntil > (values.daysBefore ?? 2))
+    )
+      reasons.push('threshold');
+    if (channel === 'toast') {
+      if (resolve(type, 'center').mode === 'off') reasons.push('centerDisabled');
+      const level = importance ?? (type === 'invitation' || type === 'upcoming' ? 'normal' : 'important');
+      if ((level === 'normal' || level === 'info') && !explicitMode && !reasons.includes('threshold'))
+        reasons.push('threshold');
+    }
+    if (channel !== 'center') {
+      if (general.pause === 'indefinite' || (general.pause && Date.parse(general.pause) > now.getTime()))
+        reasons.push('paused');
+      if ([...quietWindows].some((q) => q && quietNow(now, timezone, q.start, q.end))) reasons.push('quietHours');
+    }
+    if (external) {
+      const limit = read({ channel });
+      restrictDetails(values, [
+        ...(context.privacyLimits ?? []),
+        {
+          privacy: personal ? 'minimal' : (limit.privacy ?? 'detailed'),
+          ...(limit.details && { details: limit.details }),
+        },
+      ]);
+    }
+    return { type, channel, values, reasons, mode: reasons.length ? 'off' : 'immediate' };
+  }
+  return { channels, resolve };
+}

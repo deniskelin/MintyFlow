@@ -21,6 +21,8 @@
 
 ## Разработка
 
+- [Техническое задание на центр уведомлений и настройку каналов](features/notifications.md)
+
 - [Сборка, проверки и выпуск версий](guides/development.md)
 - [Архитектура](architecture/architecture.md), [типобезопасность](architecture/type-safety.md) и [архитектурные решения](adr/README.md)
 - [Путь экранов и маршруты](features/screen-path.md): [карта путей](features/screen-path-map.md) и [план реализации](features/screen-path-plan.md)

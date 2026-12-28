@@ -193,7 +193,7 @@ for (const theme of themes) {
       await expect(page.locator('#account-tab-overview')).toBeFocused();
       await audit(page, 'account overview ' + suffix);
       await backToAccounts(page);
-      await expect(page.locator('.account-row').filter({ hasText: 'Зарплатный' })).toBeFocused();
+      await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeFocused();
       await goToSection(page, 'Операции');
       await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
       await expect(page.locator('.ledger-row').first()).toBeVisible();

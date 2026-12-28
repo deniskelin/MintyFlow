@@ -255,6 +255,29 @@ type RequestOptions<T> = RequestRoute & {
 export type PortfolioClient = ReturnType<typeof createPortfolioClient>;
 
 export function createPortfolioClient(transport: PortfolioTransport = fetchTransport) {
+  async function sessionStillValid(signal: AbortSignal): Promise<boolean> {
+    try {
+      const response = await transport({
+        method: 'GET',
+        url: '/api/auth/session',
+        headers: {},
+        timeoutMs: 5000,
+        signal,
+      });
+      if (!response.ok) return false;
+      const payload: unknown = await response.json();
+      return (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'user' in payload &&
+        (payload as { user?: unknown }).user !== null &&
+        (payload as { user?: unknown }).user !== undefined
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async function request<T>(options: RequestOptions<T>): Promise<T> {
     if (offlineRuntimeSnapshot()) {
       if (options.offline === 'online-only') {
@@ -313,7 +336,9 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         throw new PortfolioClientError('expired-invite', ru.expiredInvite);
       }
       if (response.status === 401 && options.confirmUnauthorized) {
-        throw new PortfolioClientError('confirm-error', ru.confirmError);
+        if (await sessionStillValid(controller.signal)) {
+          throw new PortfolioClientError('confirm-error', ru.confirmError);
+        }
       }
       if (response.status === 401) {
         abortPortfolioRequests();
@@ -1270,21 +1295,34 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         confirmUnauthorized: true,
       }),
 
-    forecast: (input: { metric: string; months?: number; start: string; today: string; portfolio?: string }) =>
+    forecast: (input: {
+      metric: string;
+      months?: number;
+      start: string;
+      today: string;
+      portfolio?: string;
+      portfolios?: readonly string[];
+    }) =>
       request<ProjectionDay[]>({
         ...offlineCapabilities.forecast.route(input),
         schema: detailedProjectionDayListSchema,
       }),
 
-    analytics: (input: { from: string; to: string; today: string; portfolio?: string }) =>
+    analytics: (input: {
+      from: string;
+      to: string;
+      today: string;
+      portfolio?: string;
+      portfolios?: readonly string[];
+    }) =>
       request<AnalyticsReport>({
         ...offlineCapabilities.analytics.route(input),
         schema: analyticsReportSchema,
       }),
 
-    spending: (today: string, through: string) =>
+    spending: (today: string, through: string, portfolios?: readonly string[]) =>
       request<SpendingResult>({
-        ...offlineCapabilities.spending.route(today, through),
+        ...offlineCapabilities.spending.route(today, through, portfolios),
         schema: spendingResponseSchema,
       }),
 

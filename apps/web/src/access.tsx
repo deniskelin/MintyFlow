@@ -409,6 +409,7 @@ export function Access() {
   }, [activeUser?.id, router.clearTelegramHash]);
 
   async function fallbackOffline() {
+    abortPortfolioRequests();
     if (!offlineClientSupported()) {
       setSession(null);
       setOffline(null);
@@ -465,6 +466,7 @@ export function Access() {
           deactivateOfflineRuntime();
           notifyOfflineQueue();
         } else {
+          abortPortfolioRequests();
           clearOfflineRuntime();
           if (!('locked' in current && current.locked)) void wipeOffline();
         }

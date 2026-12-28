@@ -12,7 +12,6 @@ import { ClosingChart } from './closing-chart';
 import { Dialog, rubles } from './finance';
 import { workspaceScope } from './workspace-scope';
 import { portfolioClient } from './portfolio-client';
-import { selectionForecast, selectionSpending } from './selection-reports';
 import { navRu } from './navigation.ru';
 import { useNavigation } from './navigation-context';
 import { details, type Entry } from './journal';
@@ -322,50 +321,38 @@ export function Dashboard({
       };
     }
     const single = selected.length === 1 ? selected[0] : undefined;
-    if (single) {
-      Promise.all([
-        portfolioClient.forecast({
-          metric: 'free',
-          months: request.neededMonths,
-          start: request.month,
-          today: today(),
-          portfolio: single.id,
-        }),
-        portfolioClient.portfolioSpending(single.id, request.date, request.end),
-      ])
-        .then(([days, room]) => {
-          if (active) setResult({ request, days, room });
-        })
-        .catch(() => {
-          if (active) setResult({ request, error: true });
-        });
-    } else {
-      try {
-        const days = selectionForecast(
-          request.data,
-          selected.map((item) => item.id),
-          request.date,
-          {
+    const load = single
+      ? Promise.all([
+          portfolioClient.forecast({
             metric: 'free',
             months: request.neededMonths,
             start: request.month,
             today: today(),
-          },
-        );
-        const room = selectionSpending(
-          request.data,
-          selected.map((item) => item.id),
-          request.date,
-          {
-            today: request.date,
-            through: request.end,
-          },
-        );
-        setResult({ request, days, room });
-      } catch {
-        setResult({ request, error: true });
-      }
-    }
+            portfolio: single.id,
+          }),
+          portfolioClient.portfolioSpending(single.id, request.date, request.end),
+        ])
+      : Promise.all([
+          portfolioClient.forecast({
+            metric: 'free',
+            months: request.neededMonths,
+            start: request.month,
+            today: today(),
+            portfolios: selected.map((item) => item.id),
+          }),
+          portfolioClient.spending(
+            request.date,
+            request.end,
+            selected.map((item) => item.id),
+          ),
+        ]);
+    load
+      .then(([days, room]) => {
+        if (active) setResult({ request, days, room });
+      })
+      .catch(() => {
+        if (active) setResult({ request, error: true });
+      });
     return () => {
       active = false;
     };

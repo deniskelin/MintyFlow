@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import type { WorkspaceData } from '@mintyflow/contracts';
+import type { AnalyticsReport, ProjectionDay } from '@mintyflow/contracts';
 import { offlineRead, type OfflineSnapshot } from './offline-projection';
-import {
-  portfoliosAnalytics,
-  portfoliosForecast,
-  portfoliosSpending,
-  selectedActivePortfolios,
-} from './selection-reports';
 
 const portfolioId = '10000000-0000-4000-8000-000000000001';
 const otherPortfolioId = '10000000-0000-4000-8000-000000000002';
@@ -81,7 +75,10 @@ function operation(overrides: Record<string, unknown>) {
 }
 
 function makeSnapshot(): OfflineSnapshot {
-  const rules = [{ since: '2026-12-01', free: true, savings: false, net: true, creditMode: 'OWN' }];
+  const rules = [
+    { since: '2026-12-01', free: true, savings: false, net: false, creditMode: 'OWN' },
+    { since: '2027-01-01', free: true, savings: true, net: true, creditMode: 'OWN' },
+  ];
   const debitType = {
     id: debitTypeId,
     name: 'Дебетовая',
@@ -188,6 +185,7 @@ function makeSnapshot(): OfflineSnapshot {
             due: '2026-12-20',
             position: '3',
             closed: false,
+            initialPlan: { date: '2026-12-20', amount: '10000' },
           }),
         ],
       },
@@ -219,92 +217,85 @@ function makeSnapshot(): OfflineSnapshot {
   } as unknown as OfflineSnapshot;
 }
 
-function workspaceAt(snapshot: OfflineSnapshot, date: string, today = date): WorkspaceData {
-  return offlineRead(snapshot, { kind: 'workspace', date, today }) as WorkspaceData;
-}
-
 describe('selection reports', () => {
-  test('explicit selection keeps all active ids and ignores archived ids', () => {
+  const date = '2026-12-12';
+  const analyticsInput = { from: '2026-12-01', to: '2026-12-31', today: date };
+
+  test('multi and all-active analytics keep initialPlan from raw snapshot data', () => {
     const snapshot = makeSnapshot();
-    const ids = selectedActivePortfolios(snapshot.portfolios, [portfolioId, otherPortfolioId, archivedPortfolioId]);
-    expect(ids.map((item) => item.id)).toEqual([portfolioId, otherPortfolioId]);
-    expect(selectedActivePortfolios(snapshot.portfolios, [portfolioId]).map((item) => item.id)).toEqual([
-      portfolioId,
-    ]);
+    for (const input of [
+      { ...analyticsInput, portfolios: [portfolioId, otherPortfolioId] },
+      { ...analyticsInput, portfolios: [portfolioId] },
+      analyticsInput,
+    ]) {
+      const report = offlineRead(snapshot, { kind: 'analytics', input }) as AnalyticsReport;
+      const line = report.lines.find((item) => item.id === openOperationId);
+      expect(line).toMatchObject({
+        initial: { date: '2026-12-20', amount: '10000' },
+        plan: '10000',
+        remaining: '10000',
+      });
+    }
   });
 
-  test('presented workspace reports match the offline snapshot for one and many portfolios', () => {
+  test('multi forecast keeps dated type rules and matches the single active portfolio', () => {
     const snapshot = makeSnapshot();
-    const date = '2026-12-12';
-    const data = workspaceAt(snapshot, date);
-    const today = '2026-12-12';
-    const forecastInput = { metric: 'free', months: 2, start: '2026-12-01', today };
-    const analyticsInput = { from: '2026-12-01', to: '2026-12-31', today };
-    const spendingInput = { today, through: '2026-12-31' };
-
-    const rawForecast = offlineRead(snapshot, {
+    const input = { metric: 'net', months: 2, start: '2026-12-01', today: date };
+    const single = offlineRead(snapshot, {
       kind: 'forecast',
-      input: { ...forecastInput, portfolio: portfolioId },
-    });
-    expect(portfoliosForecast([data.portfolios[0]!], date, forecastInput)).toEqual(rawForecast);
-
-    const rawAnalytics = offlineRead(snapshot, {
-      kind: 'analytics',
-      input: { ...analyticsInput, portfolio: portfolioId },
-    });
-    expect(portfoliosAnalytics([data.portfolios[0]!], date, analyticsInput)).toEqual(rawAnalytics);
-
-    const selected = data.portfolios.filter((portfolio) => !portfolio.archived);
-    const combinedForecast = offlineRead(snapshot, { kind: 'forecast', input: forecastInput });
-    expect(portfoliosForecast(selected, date, forecastInput)).toEqual(combinedForecast);
-
-    const combinedAnalytics = offlineRead(snapshot, { kind: 'analytics', input: analyticsInput });
-    expect(portfoliosAnalytics(selected, date, analyticsInput)).toEqual(combinedAnalytics);
-
-    const combinedSpending = offlineRead(snapshot, { kind: 'spending', ...spendingInput });
-    expect(portfoliosSpending(selected, date, spendingInput)).toEqual(combinedSpending);
+      input: { ...input, portfolio: portfolioId },
+    }) as ProjectionDay[];
+    const multi = offlineRead(snapshot, {
+      kind: 'forecast',
+      input: { ...input, portfolios: [portfolioId, otherPortfolioId] },
+    }) as ProjectionDay[];
+    expect(multi).toEqual(single);
+    expect(single.find((day) => day.date === '2026-12-15')?.close).toBe('0');
+    expect(single.find((day) => day.date === '2027-01-01')?.close).toBe('1530000');
   });
 
-  test('explicit selection is not affected by saved snapshot selection', () => {
+  test('explicit selection is not affected by saved snapshot selection and excludes archives', () => {
     const snapshot = makeSnapshot();
-    snapshot.selection = [];
+    snapshot.selection = [otherPortfolioId];
     snapshot.allSelected = false;
-    const date = '2026-12-12';
-    const data = workspaceAt(snapshot, date);
-    const portfolio = data.portfolios.find((item) => item.id === portfolioId)!;
-    const report = portfoliosAnalytics([portfolio], date, {
-      from: '2026-12-01',
-      to: '2026-12-31',
-      today: date,
-    });
-    expect(report.stats).toMatchObject({ income: '50000', expense: '10000' });
-
-    const ignored = offlineRead(snapshot, {
+    const selected = offlineRead(snapshot, {
       kind: 'analytics',
-      input: { from: '2026-12-01', to: '2026-12-31', today: date },
-    }) as { stats: { income: string; expense: string } };
-    expect(ignored.stats).toMatchObject({ income: '50000', expense: '10000' });
+      input: { ...analyticsInput, portfolios: [portfolioId] },
+    }) as AnalyticsReport;
+    expect(selected.stats).toMatchObject({ income: '50000', expense: '10000' });
+
+    const all = offlineRead(snapshot, { kind: 'analytics', input: analyticsInput }) as AnalyticsReport;
+    expect(all.stats).toMatchObject({ income: '50000', expense: '10000' });
+
+    const archived = offlineRead(snapshot, {
+      kind: 'analytics',
+      input: { ...analyticsInput, portfolios: [archivedPortfolioId] },
+    }) as AnalyticsReport;
+    expect(archived.stats).toMatchObject({ income: '0', expense: '0' });
+
+    const empty = offlineRead(snapshot, {
+      kind: 'analytics',
+      input: { ...analyticsInput, portfolios: [] },
+    }) as AnalyticsReport;
+    expect(empty.stats).toMatchObject({ income: '0', expense: '0' });
   });
 
-  test('forecast metric and period are validated for client reports', () => {
+  test('multi spending uses exactly the selected active portfolios', () => {
     const snapshot = makeSnapshot();
-    const date = '2026-12-12';
-    const portfolio = workspaceAt(snapshot, date).portfolios[0]!;
-    expect(() =>
-      portfoliosForecast([portfolio], date, {
-        metric: 'free',
-        months: 37,
-        start: '2026-12-01',
-        today: date,
-      }),
-    ).toThrow();
-    expect(() =>
-      portfoliosForecast([portfolio], date, {
-        metric: '99999999-0000-4000-8000-000000000009',
-        months: 1,
-        start: '2026-12-01',
-        today: date,
-      }),
-    ).toThrow();
+    const full = offlineRead(snapshot, {
+      kind: 'spending',
+      today: date,
+      through: '2026-12-31',
+      portfolios: [portfolioId, otherPortfolioId],
+    }) as { minimum: string; own: string };
+    expect(full.minimum).toBe('10000');
+
+    const other = offlineRead(snapshot, {
+      kind: 'spending',
+      today: date,
+      through: '2026-12-31',
+      portfolios: [otherPortfolioId],
+    }) as { minimum: string; own: string };
+    expect(other).toMatchObject({ minimum: '0', own: '0' });
   });
 });

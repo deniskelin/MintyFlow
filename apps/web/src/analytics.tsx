@@ -3,9 +3,9 @@ import { today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
-import { portfoliosAnalytics, portfoliosForecast } from './selection-reports';
 import { workspaceScope } from './workspace-scope';
 import { formatDay, type Jump } from './dashboard';
+import { dashboardRu } from './dashboard-ru';
 import type { Data } from './workspace';
 import { ru } from './ru';
 import { analyticsRu } from './analytics-ru';
@@ -384,7 +384,7 @@ function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: D
   );
 }
 
-function Goal({ data, date }: { data: Data; date: string }) {
+function Goal({ data }: { data: Data }) {
   const [value, set] = useState(''),
     [curve, show] = useState<{ date: string; close: string }[]>(),
     [failed, fail] = useState(false);
@@ -409,7 +409,7 @@ function Goal({ data, date }: { data: Data; date: string }) {
     const load =
       scope.length === 1
         ? portfolioClient.forecast({ ...input, portfolio: scope[0]!.id })
-        : Promise.resolve().then(() => portfoliosForecast(scope, date, input));
+        : portfolioClient.forecast({ ...input, portfolios: scope.map((portfolio) => portfolio.id) });
     load
       .then((d) => {
         if (active) show(d);
@@ -420,7 +420,7 @@ function Goal({ data, date }: { data: Data; date: string }) {
     return () => {
       active = false;
     };
-  }, [start, data, date, scopeKey]);
+  }, [start, data, scopeKey]);
   let target: bigint | undefined;
   try {
     target = BigInt(kopecks(value));
@@ -490,11 +490,17 @@ export function Analytics({
       return;
     }
     fail('');
+    if (!scope.length) {
+      set(undefined);
+      return () => {
+        active = false;
+      };
+    }
     const input = { from, to, today: current };
     const load =
       scope.length === 1
         ? portfolioClient.analytics({ ...input, portfolio: scope[0]!.id })
-        : Promise.resolve().then(() => portfoliosAnalytics(scope, date, input));
+        : portfolioClient.analytics({ ...input, portfolios: scope.map((portfolio) => portfolio.id) });
     load
       .then((d) => {
         if (active) set(d);
@@ -506,7 +512,7 @@ export function Analytics({
     return () => {
       active = false;
     };
-  }, [from, to, current, data, date, scopeKey]);
+  }, [from, to, current, data, scopeKey]);
   const drill: Drill = (name, lines) => show({ name, lines });
   const stats = report?.stats,
     lines = report?.lines ?? [],
@@ -565,7 +571,11 @@ export function Analytics({
           />
         </div>
       </section>
-      {error ? (
+      {!scope.length ? (
+        <p role="status" className="report-state empty-selection">
+          {dashboardRu.noSelection}
+        </p>
+      ) : error ? (
         <p role="alert" className="report-state error">
           {error}
         </p>
@@ -638,7 +648,7 @@ export function Analytics({
             <Trend key={mode} forecast={mode === 'forecast'} points={report.timeline} go={go} />
           )}
           {mode === 'capital' && <Ring label={analyticsRu.reportAssets} items={buckets(false)} drill={drill} />}
-          {mode === 'forecast' && <Goal data={data} date={date} />}
+          {mode === 'forecast' && <Goal data={data} />}
           {mode === 'credit' && (
             <>
               <Ring label={analyticsRu.reportDebt} items={buckets(true)} drill={drill} />

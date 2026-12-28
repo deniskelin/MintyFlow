@@ -83,6 +83,13 @@ describe('primitives', () => {
     expect(forecastQuerySchema.safeParse({ start: '2026-12-01', today: '2026-12-18', portfolio: '' }).success).toBe(
       true,
     );
+    expect(
+      forecastQuerySchema.safeParse({
+        start: '2026-12-01',
+        today: '2026-12-18',
+        portfolio: ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'],
+      }).success,
+    ).toBe(true);
     expect(forecastQuerySchema.safeParse({ start: '2026-12-01' }).success).toBe(false);
   });
 

@@ -175,6 +175,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
   await fill(page, 'name', 'Офлайн расход');
+  await expect(page.getByRole('button', { name: /Применить подсказку/ })).toHaveCount(0);
   await fill(page, 'amount', '50000');
   await fillDate(page, 'date', '2026-12-12');
   await button(page, 'Сохранить').click();
@@ -195,6 +196,13 @@ test('offline operation chains sync through the outbox after connection returns'
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(page.getByRole('button', { name: 'Центр синхронизации' })).toContainText('2');
+
+  await page.locator('.ledger .add-op').click();
+  await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
+  await fill(page, 'name', 'офлайн рас');
+  await page.getByRole('button', { name: /Применить подсказку.*Зарплатный/ }).click();
+  await expect(page.locator('dialog[open] select[name=accountId]')).toHaveValue(portfolio.account('Зарплатный').id);
+  await page.keyboard.press('Escape');
 
   await context.setOffline(false);
   await expect

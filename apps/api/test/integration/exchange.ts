@@ -1023,6 +1023,8 @@ export function exchangeTests(cookie: () => string) {
     const isolated = await json(await call(path, { rows: [row] }), importPreviewResponseSchema);
     expect(isolated.rows[0]).toMatchObject({ result: { categoryId: null, tags: ['Еда'] } });
     expect(isolated.rows[0]!.rule?.tags).toEqual(['Еда']);
+    expect(await json(await call(rulesPath), importRuleListSchema)).toEqual(listed);
+    expect(await json(await call(other.root + '/import-rules'), importRuleListSchema)).toEqual([foreignRule]);
     expect((await call(rulesPath + '/' + foreignRule.id, { ...foreignRule, tags: ['Чужое'] })).status).toBe(404);
     expect((await call(rulesPath + '/' + foreignRule.id + '/remove', {})).status).toBe(404);
 

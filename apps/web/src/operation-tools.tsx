@@ -1,5 +1,8 @@
 import { FormSection } from './form-section';
-import { useState, type FormEvent } from 'react';
+import { manualHint } from '@mintyflow/core';
+import type { ImportRule } from './contracts';
+import { offlineRuntimeSnapshot } from './offline';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -46,18 +49,46 @@ export function splitValues(form: FormData, total: string) {
   return parts;
 }
 export function Classification({
+  name,
+  kind,
+  accounts,
+  accountId,
+  setAccountId,
   item,
   seed,
   done,
   recurring = false,
   children,
 }: {
+  name: string;
+  kind: string;
+  accounts: Portfolio['accounts'];
+  accountId: string;
+  setAccountId: (value: string) => void;
   item: Portfolio;
   seed?: Seed | undefined;
   done: boolean;
   recurring?: boolean | undefined;
   children: React.ReactNode;
 }) {
+  const [categoryId, setCategory] = useState(seed?.categoryId ?? '');
+  const [tagText, setTags] = useState(seed?.tags.join(', ') ?? '');
+  const [rules, setRules] = useState<ImportRule[]>([]);
+  useEffect(() => {
+    if (offlineRuntimeSnapshot() || !navigator.onLine) return;
+    let active = true;
+    void portfolioClient
+      .listImportRules(item.id)
+      .then((result) => {
+        if (active) setRules(result);
+      })
+      .catch(() => {
+        /* История доступна и без правил. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [item.id]);
   const [count, resize] = useState(seed?.splits.length ?? 0);
   const categories = item.categories.filter((c) => !c.archived);
   const options = categories.map((c) => (
@@ -66,11 +97,31 @@ export function Classification({
     </option>
   ));
   const single = recurring || count === 0;
+  const hint = manualHint({
+    portfolioId: item.id,
+    kind,
+    name,
+    accountId,
+    rows: item.rows,
+    rules,
+    accounts: new Set(accounts.map((a) => a.id)),
+    categories: new Set(categories.map((c) => c.id)),
+  });
+  const account = !accountId && accounts.find((a) => a.id === hint?.accountId);
+  const category = single && !categoryId && categories.find((c) => c.id === hint?.categoryId);
+  const suggestedTags = !tagText.trim() && hint?.tags.join(', ');
+  const summary = [account && account.name, category && category.name, suggestedTags].filter(Boolean).join(' · ');
+
   return (
     <>
       <label hidden={!single}>
         {operationsRu.opCategory}
-        <select name="categoryId" defaultValue={seed?.categoryId ?? ''} disabled={!single}>
+        <select
+          name="categoryId"
+          value={categoryId}
+          onChange={(e) => setCategory(e.target.value)}
+          disabled={!single}
+        >
           <option value="">{ru.noCategory}</option>
           {options}
         </select>
@@ -124,8 +175,21 @@ export function Classification({
         )}
         <label>
           {operationsRu.tags}
-          <input name="tags" defaultValue={seed?.tags.join(', ')} />
+          <input name="tags" value={tagText} onChange={(e) => setTags(e.target.value)} />
         </label>
+        {summary && (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => {
+              if (account) setAccountId(account.id);
+              if (category) setCategory(category.id);
+              if (suggestedTags) setTags(suggestedTags);
+            }}
+          >
+            {operationsRu.applyHint} · {summary}
+          </button>
+        )}
         {children}
       </FormSection>
     </>

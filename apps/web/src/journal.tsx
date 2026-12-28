@@ -141,6 +141,7 @@ export function OperationForm({
   const [amountText, setAmountText] = useState(
     row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : '',
   );
+  const [accountId, setAccountId] = useState(row?.accountId ?? seed?.accountId ?? draft.accountId ?? '');
   const [nameText, setNameText] = useState(seed?.name ?? '');
   const [opDate, setOpDate] = useState(row ? today() : date);
   const purchaseKey = useRef(
@@ -466,7 +467,17 @@ export function OperationForm({
                 {portfolios.filter(canWrite).length > 1 && (
                   <label>
                     {operationsRu.opPortfolio}
-                    <select value={portfolioId} onChange={(event) => select(event.target.value)}>
+                    <select
+                      value={portfolioId}
+                      onChange={(event) => {
+                        select(event.target.value);
+                        setAccountId(
+                          event.target.value === draft.portfolioId
+                            ? (seed?.accountId ?? draft.accountId ?? '')
+                            : '',
+                        );
+                      }}
+                    >
                       {portfolios.filter(canWrite).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -499,7 +510,8 @@ export function OperationForm({
                 <select
                   name="accountId"
                   required={markDone}
-                  defaultValue={row?.accountId ?? seed?.accountId ?? draft.accountId ?? ''}
+                  value={accountId}
+                  onChange={(event) => setAccountId(event.target.value)}
                 >
                   <option value="">{markDone ? operationsRu.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
@@ -525,6 +537,11 @@ export function OperationForm({
               )}
               {!row && (
                 <Classification
+                  name={nameText}
+                  kind={kind}
+                  accounts={accounts}
+                  accountId={accountId}
+                  setAccountId={setAccountId}
                   done={done}
                   item={item}
                   seed={portfolioId === draft.portfolioId ? seed : undefined}

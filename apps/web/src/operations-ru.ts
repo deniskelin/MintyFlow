@@ -1,4 +1,5 @@
 export const operationsRu = {
+  applyHint: 'Применить подсказку',
   hideLoanPlans: 'Скрыть плановые платежи по займам',
   fileImport: 'Импорт',
   fileExport: 'Экспорт',

@@ -95,12 +95,15 @@ test('account screen and its settings show the header path instead of the old ac
   await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки']);
   await expectPathLink(page, account.name, `/accounts/${portfolio.id}/${account.id}`);
   await expectCurrentPath(page, 'Настройки');
-  await expect(accountContent(page).getByRole('heading', { level: 2, name: 'Название и значок' })).toBeVisible();
+  const settingsHeading = accountContent(page).getByRole('heading', { level: 2, name: 'Название и значок' });
+  await expect(settingsHeading).toBeVisible();
+  await expect(settingsHeading).toBeFocused();
 
   await pathNav(page).getByRole('link', { name: account.name, exact: true }).click();
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}`);
   await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name]);
   await expect(page.getByRole('tab', { name: 'Обзор', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { level: 1, name: account.name, exact: true })).toBeFocused();
 });
 
 test('accounts root lists active portfolios before archived ones with roles and return focus', async ({
@@ -698,6 +701,11 @@ test('unknown and forbidden routes redirect with messages and without leaking un
   await expectPath(page, ['MintyFlow']);
   await expectMessage(page, 'Экран не найден');
 
+  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Операции', exact: true }).click();
+  await expect(page).toHaveURL('/operations');
+  await expectPath(page, ['MintyFlow', 'Операции']);
+  await expect(page.locator('.route-messages')).toHaveCount(0);
+
   await page.goto(`/operations/foo?portfolio=${portfolio.id}#fragment`);
   await expect(page).toHaveURL((url) => {
     return (
@@ -846,6 +854,56 @@ test('manifest start_url launch applies start section once while return target w
     await expectPath(returning, ['MintyFlow', 'Операции']);
   } finally {
     await returnContext.close();
+  }
+});
+
+test('launch outside root leads to clean home without applying the start section for signed-in and guest users', async ({
+  page,
+  browser,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  const preferences = await apiGet(user.api, '/api/auth/preferences');
+  await apiPost(user.api, '/api/auth/preferences', {
+    ...preferences,
+    preferences: { ...(preferences.preferences ?? {}), start: 'accounts' },
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/foo?launch=1');
+  await expect(page).toHaveURL('/');
+  expect(new URL(page.url()).searchParams.has('launch')).toBe(false);
+  await expectPath(page, ['MintyFlow']);
+  await expectMessage(page, 'Экран не найден');
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+
+  const guestContext = await browser.newContext({
+    baseURL: BASE_URL,
+    locale: 'ru-RU',
+    timezoneId: 'Europe/Moscow',
+    viewport: { width: 1440, height: 900 },
+  });
+  const guest = await guestContext.newPage();
+  try {
+    await guest.goto('/foo?launch=1');
+    await expect(guest.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
+    await expect(guest).toHaveURL((url) => url.pathname === '/foo' && url.searchParams.get('launch') === '1');
+    await guest.locator('input[name=email]').fill(user.email);
+    await guest.locator('input[name=password]').fill(user.password);
+    await button(guest, 'Войти').click();
+    await expect(guest).toHaveURL('/');
+    expect(new URL(guest.url()).searchParams.has('launch')).toBe(false);
+    await expectPath(guest, ['MintyFlow']);
+    await expectMessage(guest, 'Экран не найден');
+    await expect(guest.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+    await guest.reload();
+    await expect(guest).toHaveURL('/');
+    await expect(guest.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  } finally {
+    await guestContext.close();
   }
 });
 

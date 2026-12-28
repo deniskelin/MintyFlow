@@ -152,7 +152,8 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await toggle.click();
   await expect.poll(async () => (await apiGet(user.api, '/api/portfolios')).seenHints ?? []).toContain('disabled');
   await expect(page.locator('.settings-onboarding')).toContainText('Выключены');
-  await button(page, 'К портфелям').click();
+  await button(page, 'Вернуться в рабочее пространство').click();
+  await expect(page).toHaveURL('/');
   await goToSection(page, 'Прогноз');
   await expect(page.locator('.context-hint')).toHaveCount(0);
 
@@ -166,12 +167,16 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await button(page, 'Сбросить просмотренные подсказки').click();
   await expect(page.getByText('Просмотренные подсказки сброшены.')).toBeVisible();
   await expect.poll(async () => (await apiGet(user.api, '/api/portfolios')).seenHints ?? []).toEqual([]);
-  await button(page, 'К портфелям').click();
+  await button(page, 'Вернуться в рабочее пространство').click();
+  await expect(page).toHaveURL('/');
   await goToSection(page, 'Операции');
   await expect(page.locator('.context-hint')).toContainText('В журнале можно отфильтровать');
   await button(page, 'Скрыть подсказку').click();
 
   await goToSection(page, 'Счета');
+  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
+  await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-credits').click();
   await expect(page.locator('.context-hint')).toContainText('построить график платежей');
   await button(page, 'Скрыть подсказку').click();

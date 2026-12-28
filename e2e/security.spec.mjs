@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { E2E_PROJECT } from './config.mjs';
-import { button, expect, fill, test } from './fixtures.mjs';
+import { button, expect, fill, openSettingsSection, test } from './fixtures.mjs';
 
 function resetToken(email) {
   let output;
@@ -86,8 +86,8 @@ test('password login, validation errors and password reset through the UI', asyn
     await button(page, 'Войти').click();
     await expect(page.getByText(user.email)).toBeVisible();
     await page.getByRole('button', { name: /— Настройки$/ }).click();
-    await button(page, 'Аккаунт').click();
-    await button(page, 'Выйти').click();
+    await expect(page).toHaveURL('/settings/account');
+    await page.locator('.settings-account').getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
 
     await button(page, 'Сбросить пароль').click();
@@ -117,7 +117,8 @@ test('password login, validation errors and password reset through the UI', asyn
 test('TOTP enrollment, backup code login and disabling two-factor auth through the UI', async ({ page, user }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Безопасность').click();
+  await expect(page).toHaveURL('/settings/account');
+  await openSettingsSection(page, 'Безопасность');
   await button(page, 'Подключить приложение').click();
   await fill(page, 'password', user.password);
   await button(page, 'Подтвердить').click();
@@ -130,8 +131,9 @@ test('TOTP enrollment, backup code login and disabling two-factor auth through t
   await button(page, 'Я сохранил коды').click();
   await expect(page.locator('.security')).toContainText('Осталось резервных кодов · 10');
   await button(page, 'Назад').click();
-  await button(page, 'Аккаунт').click();
-  await button(page, 'Выйти').click();
+  await expect(page).toHaveURL('/settings');
+  await page.getByRole('link', { name: 'Мой аккаунт', exact: true }).click();
+  await page.locator('.settings-account').getByRole('button', { name: 'Выйти', exact: true }).click();
 
   await page.locator('input[name=email]').fill(user.email);
   await page.locator('input[name=password]').fill(user.password);
@@ -145,7 +147,8 @@ test('TOTP enrollment, backup code login and disabling two-factor auth through t
   await expect(page.getByText(user.email)).toBeVisible();
 
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Безопасность').click();
+  await expect(page).toHaveURL('/settings/account');
+  await openSettingsSection(page, 'Безопасность');
   await button(page, 'Отключить второй фактор').click();
   await fill(page, 'password', user.password);
   await page.locator('input[name=code]').fill(codes[1]);
@@ -168,7 +171,8 @@ test('passkey can be added and removed through security settings', async ({ page
   });
   await page.goto('/');
   await page.getByRole('button', { name: /— Настройки$/ }).click();
-  await button(page, 'Безопасность').click();
+  await expect(page).toHaveURL('/settings/account');
+  await openSettingsSection(page, 'Безопасность');
   await button(page, 'Добавить ключ').click();
   await fill(page, 'password', user.password);
   await button(page, 'Подтвердить').click();

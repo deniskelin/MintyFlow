@@ -378,9 +378,14 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
         if (!operationIds.has(plan.id)) throw new ArchiveValidationError('FX_OPERATION');
       }
       for (const entry of fx.data.entries) {
+        if (entry.kind === 'OPEN' || entry.kind === 'RATE') continue;
         if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(entry.id) && !operationIds.has(entry.id))
           throw new ArchiveValidationError('FX_OPERATION');
-        if (entry.peer && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(entry.peer) && !operationIds.has(entry.peer))
+        if (
+          entry.peer &&
+          /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(entry.peer) &&
+          !operationIds.has(entry.peer)
+        )
           throw new ArchiveValidationError('FX_PEER');
       }
     }
@@ -554,7 +559,7 @@ export function normalizeArchive(staged: StagedArchive, currentUserId: string): 
         let credit = account.credit;
         if (credit != null) {
           try {
-            const policy = CreditPolicyStore.decode(credit, null);
+            const policy = CreditPolicyStore.decode(credit);
             credit = { ...policy, authorId: normalizePerson(policy.authorId, sourceUserId, currentUserId) };
           } catch {
             // validated earlier

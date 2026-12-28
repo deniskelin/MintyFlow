@@ -638,13 +638,16 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     return this.getImportJob(userId, job.id);
   }
 
-  async resumeImport(userId: string, jobId: string): Promise<DataArchiveJob> {
+  async resumeImport(userId: string, jobId: string, idempotencyKey?: string): Promise<DataArchiveJob> {
     const job = await this.db.dataArchiveJob.findFirst({
       where: { id: jobId, userId, kind: 'IMPORT' },
       include: { items: true },
     });
     if (!job) throw new NotFoundException();
+    const resumeKey = idempotencyKey ? canonicalHash({ action: 'resume', jobId, key: idempotencyKey }) : null;
+    const params = (job.params ?? {}) as Record<string, unknown>;
     if (job.status === 'SUCCEEDED' || job.status === 'PARTIAL' || job.status === 'FAILED') return jobView(job);
+    if (job.status === 'APPLYING' && resumeKey && params.resumeKey === resumeKey) return jobView(job);
     if (job.status !== 'INTERRUPTED') throw new ConflictException({ code: 'RESUME_NOT_ALLOWED' });
     const decisions = dataArchiveDecisionsParsedSchema.parse(job.decisions);
     // Reconcile items interrupted mid-transaction before any new preflight.
@@ -683,7 +686,15 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     await this.preflight(userId, refreshed, decisions);
     const changed = await this.db.dataArchiveJob.updateMany({
       where: { id: jobId, status: refreshed.status },
-      data: { status: 'APPLYING', cancelRequested: false, leaseOwner: null, leaseUntil: null },
+      data: {
+        status: 'APPLYING',
+        cancelRequested: false,
+        leaseOwner: null,
+        leaseUntil: null,
+        ...(resumeKey
+          ? { params: { ...params, resumeKey } }
+          : {}),
+      },
     });
     if (!changed.count) throw new ConflictException({ code: 'JOB_CHANGED' });
     void this.runImportJob(jobId);

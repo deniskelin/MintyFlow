@@ -100,10 +100,11 @@ export class DataArchiveController {
   @Post('imports/:jobId/resume')
   async resumeImport(
     @Headers('cookie') cookie: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Param('jobId', ParseUUIDPipe) jobId: string,
   ) {
     const { userId } = await this.access.require(cookie);
-    return this.service.resumeImport(userId, jobId);
+    return this.service.resumeImport(userId, jobId, idempotencyKey);
   }
 
   @Delete('imports/:jobId')

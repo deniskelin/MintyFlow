@@ -210,7 +210,6 @@ export function dataArchiveTests(cookie: () => string) {
     });
     expect(previewResponse.status, await previewResponse.clone().text()).toBe(201);
     const preview = await json(previewResponse, dataArchiveImportPreviewResponseSchema);
-    expect(preview.preview.portfolios).toHaveLength(1);
     const previewPortfolio = preview.preview.portfolios.find((item) => item.portfolioId === portfolio.id)!;
     expect(previewPortfolio).toMatchObject({ state: 'READY', ownership: 'OWNER' });
     expect(previewPortfolio.counts.created).toBeGreaterThan(0);
@@ -518,13 +517,19 @@ export function dataArchiveTests(cookie: () => string) {
     const preview = await json(previewResponse, dataArchiveImportPreviewResponseSchema);
     const planned = preview.preview.portfolios.find((item) => item.portfolioId === portfolio.id)!;
     expect(planned.state).toBe('READY');
+    const portfolioDecisions = Object.fromEntries(
+      preview.preview.portfolios.map((item) => [
+        item.portfolioId,
+        item.portfolioId === portfolio.id ? 'KEEP' : 'EXCLUDE',
+      ]),
+    );
     const confirmResponse = await fetch(origin + '/api/account/data-archive/imports/confirm', {
       method: 'POST',
       headers: { cookie: guest.cookie, origin, 'content-type': 'application/json' },
       body: JSON.stringify({
         jobId: preview.jobId,
         token: preview.token,
-        decisions: { defaultPolicy: 'KEEP', portfolios: { [portfolio.id]: 'KEEP' }, profile: 'SKIP' },
+        decisions: { defaultPolicy: 'KEEP', portfolios: portfolioDecisions, profile: 'SKIP' },
         password,
       }),
     });

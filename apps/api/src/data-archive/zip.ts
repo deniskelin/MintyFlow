@@ -251,7 +251,7 @@ export function readZip(buffer: Buffer, limits: ZipLimits): Map<string, Buffer> 
     if (uncompressed > limits.maxEntryBytes) throw new ZipFormatError('ZIP_ENTRY_TOO_LARGE');
     total += uncompressed;
     if (total > limits.maxTotalBytes) throw new ZipFormatError('ZIP_TOO_LARGE');
-    if (uncompressed > 1024 * 1024 && uncompressed / Math.max(compressed, 1) > limits.maxCompressionRatio)
+    if (uncompressed > 64 * 1024 && uncompressed / Math.max(compressed, 1) > limits.maxCompressionRatio)
       throw new ZipFormatError('ZIP_BOMB');
     entries.push({ name, method, flags, crc, compressed, uncompressed, localOffset });
   }

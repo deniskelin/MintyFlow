@@ -202,15 +202,11 @@ export async function collectPortfolioStatic(
       if (!book.success) throw new Error('ARCHIVE_SOURCE_FX_INVALID');
       for (const plan of book.data.plans ?? []) seeds.fxIds.add(plan.id);
       for (const entry of book.data.entries) {
+        // OPEN and RATE entries are valuation bookkeeping, not operation references.
+        if (entry.kind === 'OPEN' || entry.kind === 'RATE') continue;
         if (isUuid(entry.id)) seeds.fxIds.add(entry.id);
         if (entry.peer && isUuid(entry.peer)) seeds.fxIds.add(entry.peer);
-        if (entry.peerAccountId) {
-          // peerAccountId is an account reference; accounts are always exported in full.
-        }
         if (entry.group) seeds.fxGroups.add(entry.group);
-        if (entry.id && !isUuid(entry.id)) {
-          // Non-UUID entry ids can still be operation ids in legacy books; keep them out of UUID closure.
-        }
       }
     }
     if (account.credit != null) {

@@ -8,6 +8,7 @@ import {
   normalizeReturnTarget,
   normalizeScreenQuery,
   normalizeScreenUrl,
+  pathWithHash,
   queryParametersForRoute,
   resolveLaunchUrl,
   resolveScreenUrl,
@@ -375,6 +376,59 @@ describe('стартовый раздел и launch=1', () => {
       launched: false,
       replace: true,
     });
+  });
+
+  test('launch вне корня удаляется без применения стартового раздела', () => {
+    expect(resolveLaunchUrl('/foo?launch=1', { start: 'accounts' })).toMatchObject({
+      url: '/',
+      path: '/',
+      launched: false,
+      replace: true,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveLaunchUrl('/foo/bar?launch=1', { start: 'accounts' })).toMatchObject({
+      url: '/',
+      launched: false,
+      replace: true,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveLaunchUrl('/foo?launch=1&unknown=1', { start: 'accounts' })).toMatchObject({
+      url: '/',
+      launched: false,
+      replace: true,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveLaunchUrl(`/foo?launch=1&scope=${P}`, { start: 'accounts' })).toMatchObject({
+      url: `/?scope=${P}`,
+      launched: false,
+      replace: true,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveLaunchUrl('/foo?launch=2', { start: 'accounts' })).toMatchObject({
+      url: '/',
+      launched: false,
+      replace: true,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveLaunchUrl('/operations?launch=2', { start: 'accounts' })).toMatchObject({
+      url: '/operations',
+      launched: false,
+      replace: true,
+    });
+    expect(resolveLaunchUrl('/?launch=1&unknown=1', { start: 'accounts' })).toMatchObject({
+      url: '/accounts',
+      launched: true,
+      replace: true,
+    });
+    const rules = resolveLaunchUrl(`/accounts/${P}/${A}/settings/rules?launch=1`, { start: 'accounts' });
+    expect(rules.url).toBe(`/accounts/${P}/${A}/settings/rules`);
+    expect(rules.launched).toBe(false);
+  });
+
+  test('pathWithHash сохраняет hash для редиректа', () => {
+    expect(pathWithHash('/', '#fragment')).toBe('/#fragment');
+    expect(pathWithHash('/accounts', 'fragment')).toBe('/accounts#fragment');
+    expect(pathWithHash('/', '')).toBe('/');
   });
 
   test('глубокая ссылка, приглашение или цель возврата важнее стартового раздела', () => {

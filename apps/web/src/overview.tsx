@@ -5,7 +5,7 @@ import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';
 import { formatDateTime } from './timezone';
 import { Dialog, rubles } from './finance';
-import { selectionLabel, workspaceScope } from './workspace-scope';
+import { explicitSelectionIds, selectionLabel, workspaceScope } from './workspace-scope';
 import { portfolioClient } from './portfolio-client';
 import './analytics.css';
 import { Dashboard, HomeIcon, type HomeProps } from './dashboard';
@@ -53,7 +53,7 @@ export function Overview({
   const [selection, setSelection] = useState<string[]>();
   function save() {
     if (!selection) return;
-    const next = selection.length === active.length ? [] : [...selection].sort();
+    const next = explicitSelectionIds(selection);
     setSelection(undefined);
     onSelectionChange(next);
   }
@@ -120,7 +120,6 @@ export function Overview({
             go={go}
             mode={reportMode}
             onModeChange={onReportModeChange}
-            portfolioId={scope.selected.length === 1 ? scope.selected[0]!.id : undefined}
             workingPeriod={workingPeriod}
             applyWorkingPeriod={applyWorkingPeriod}
             resetWorkingPeriod={resetWorkingPeriod}

@@ -1,7 +1,5 @@
 import {
-  analyticsReport,
   balanceView,
-  forecastReport,
   purchaseCheckView,
   spendingRoomView,
   validateAnalytics,
@@ -24,6 +22,13 @@ import type {
   ParsedOfflineCommand,
 } from './offline/types';
 import { ru } from './ru';
+import {
+  analyticsSelection,
+  forecastSelection,
+  offlineReportSource,
+  spendingSelection,
+  type ReportPortfolioSource,
+} from './selection-reports';
 import { workspaceScope } from './workspace-scope';
 
 export { offlineToday };
@@ -244,13 +249,18 @@ function optionalReference(text: string | null | undefined) {
   return text;
 }
 
-function reportPortfolios(snapshot: OfflineSnapshot, input: string | undefined, report: 'analytics' | 'forecast') {
+function reportSources(
+  snapshot: OfflineSnapshot,
+  input: string | undefined,
+  report: 'analytics' | 'forecast',
+): ReportPortfolioSource[] {
   const id = optionalReference(input);
-  const view = workspaceScope(snapshot);
-  if (!id) return view.selected;
-  const single = view.single(id);
+  if (!id) {
+    return snapshot.portfolios.filter((portfolio) => !portfolio.archived).map(offlineReportSource);
+  }
+  const single = snapshot.portfolios.find((portfolio) => portfolio.id === id);
   if (!single || (report === 'analytics' && single.archived)) throw new Error(ru.denied);
-  return [single];
+  return [offlineReportSource(single)];
 }
 
 export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadRequest): unknown {
@@ -297,33 +307,23 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
     case 'forecast': {
       const period = validateForecast({ ...request.input, months: request.input.months ?? 12 });
       if (!period.ok) throw new Error(ru.badData);
-      const { start, months, today } = period.value;
-      const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
-      const metric = request.input.metric ?? '';
-      const accounts = scope.flatMap((item) =>
-        item.types.flatMap((type) => type.accounts.map((account) => ({ ...account, base: type.base }))),
-      );
-      if (
-        metric &&
-        !['free', 'available', 'savings', 'net', 'debt'].includes(metric) &&
-        !accounts.some((account) => account.id === metric)
-      )
-        throw new Error(ru.denied);
-      return forecastReport(
-        scope.flatMap((item) => item.types),
-        scope.flatMap((item) => item.operations),
-        start,
-        months,
-        today,
-        metric,
-      );
+      const sources = reportSources(snapshot, request.input.portfolio, request.kind);
+      return forecastSelection(sources, {
+        metric: request.input.metric ?? '',
+        months: period.value.months,
+        start: period.value.start,
+        today: period.value.today,
+      });
     }
     case 'analytics': {
       const period = validateAnalytics(request.input);
       if (!period.ok) throw new Error(ru.badData);
-      const { from, to, today } = period.value;
-      const scope = reportPortfolios(snapshot, request.input.portfolio, request.kind);
-      return analyticsReport(scope, from, to, today);
+      const sources = reportSources(snapshot, request.input.portfolio, request.kind);
+      return analyticsSelection(sources, {
+        from: period.value.from,
+        to: period.value.to,
+        today: period.value.today,
+      });
     }
     case 'spending': {
       const today = validDate(request.today);
@@ -331,16 +331,8 @@ export function offlineRead(snapshot: OfflineSnapshot, request: OfflineReadReque
       const end = new Date(today);
       end.setUTCMonth(end.getUTCMonth() + 36, 1);
       if (through < today || Date.parse(through) >= end.getTime()) throw new Error(ru.badData);
-      const scope = workspaceScope(snapshot).selected;
-      const minimum = scope.reduce((sum, item) => sum + BigInt(item.minimum), 0n);
-      const result = spendingRoomView(
-        scope.flatMap((item) => item.types),
-        scope.flatMap((item) => item.operations),
-        today,
-        through,
-        minimum,
-      );
-      return { own: result.own, low: result.low, lowDate: result.lowDate, minimum: result.minimum };
+      const sources = snapshot.portfolios.filter((portfolio) => !portfolio.archived).map(offlineReportSource);
+      return spendingSelection(sources, { today, through });
     }
     case 'portfolioSpending': {
       const today = validDate(request.today);

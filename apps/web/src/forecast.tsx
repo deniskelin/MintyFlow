@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { today } from './account-shared';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
+import { portfoliosForecast } from './selection-reports';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { payerName } from './payers';
@@ -112,7 +113,8 @@ export function Forecast({
   const [busy, working] = useState(false);
   const [error, report] = useState('');
   const [failed, fail] = useState('');
-  const id = single?.id ?? '';
+  const id = (scope.length === 1 ? scope[0]?.id : single?.id) ?? '';
+  const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
   const current = today();
   const accounts = scope.flatMap((p) =>
     p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
@@ -160,14 +162,23 @@ export function Forecast({
   useEffect(() => {
     let active = true;
     fail('');
-    portfolioClient
-      .forecast({
-        portfolio: id,
-        start: fetchStartMonth + '-01',
-        today: current,
-        months: MAX_MONTHS,
-        metric,
-      })
+    if (!scope.length) {
+      show([]);
+      return () => {
+        active = false;
+      };
+    }
+    const input = {
+      start: fetchStartMonth + '-01',
+      today: current,
+      months: MAX_MONTHS,
+      metric,
+    };
+    const load =
+      scope.length === 1
+        ? portfolioClient.forecast({ ...input, portfolio: scope[0]!.id })
+        : Promise.resolve().then(() => portfoliosForecast(scope, date, input));
+    load
       .then((result) => {
         if (active) show(result);
       })
@@ -177,7 +188,7 @@ export function Forecast({
     return () => {
       active = false;
     };
-  }, [id, fetchStartMonth, current, rows, metric]);
+  }, [scopeKey, fetchStartMonth, current, rows, metric, date]);
 
   async function swap(first: Entry, second: Entry) {
     working(true);

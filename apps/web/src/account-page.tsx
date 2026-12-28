@@ -1,4 +1,4 @@
-import { useEffect, useState, useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { useState, useLayoutEffect, useRef, type ComponentProps } from 'react';
 import type { Account, Portfolio } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
@@ -9,7 +9,7 @@ import { AccountSettings } from './account-settings';
 import { sections } from './card-menu';
 import { productLabels } from './account-product';
 import { accountAmount } from './account-list';
-import { accountAppearance } from './account-shared';
+import { accountAppearance, accountTabFocusTarget } from './account-shared';
 import './account-page.css';
 
 const t = accountsRu.accountList;
@@ -156,13 +156,14 @@ export function AccountPage({
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [account.id]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastTab.current === tab) return;
     lastTab.current = tab;
-    if (keepTabFocus.current) {
-      keepTabFocus.current = false;
+    const target = accountTabFocusTarget(tab, keepTabFocus.current);
+    keepTabFocus.current = false;
+    if (target === 'tab') {
       document.getElementById('account-tab-' + tab)?.focus();
-    } else if (tab === 'overview') {
+    } else if (target === 'overview-heading') {
       heading.current?.focus({ preventScroll: true });
     } else {
       document

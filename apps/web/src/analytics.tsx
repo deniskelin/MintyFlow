@@ -3,6 +3,8 @@ import { today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import { portfoliosAnalytics, portfoliosForecast } from './selection-reports';
+import { workspaceScope } from './workspace-scope';
 import { formatDay, type Jump } from './dashboard';
 import type { Data } from './workspace';
 import { ru } from './ru';
@@ -382,20 +384,33 @@ function Bars({ report, plan, drill }: { report: Report; plan: boolean; drill: D
   );
 }
 
-function Goal({ data }: { data: Data }) {
+function Goal({ data, date }: { data: Data; date: string }) {
   const [value, set] = useState(''),
     [curve, show] = useState<{ date: string; close: string }[]>(),
     [failed, fail] = useState(false);
   const start = today();
+  const scope = workspaceScope(data).selected;
+  const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
   useEffect(() => {
     let active = true;
-    portfolioClient
-      .forecast({
-        metric: 'net',
-        months: 36,
-        start: start.slice(0, 7) + '-01',
-        today: start,
-      })
+    fail(false);
+    if (!scope.length) {
+      show([]);
+      return () => {
+        active = false;
+      };
+    }
+    const input = {
+      metric: 'net',
+      months: 36,
+      start: start.slice(0, 7) + '-01',
+      today: start,
+    };
+    const load =
+      scope.length === 1
+        ? portfolioClient.forecast({ ...input, portfolio: scope[0]!.id })
+        : Promise.resolve().then(() => portfoliosForecast(scope, date, input));
+    load
       .then((d) => {
         if (active) show(d);
       })
@@ -405,7 +420,7 @@ function Goal({ data }: { data: Data }) {
     return () => {
       active = false;
     };
-  }, [start, data]);
+  }, [start, data, date, scopeKey]);
   let target: bigint | undefined;
   try {
     target = BigInt(kopecks(value));
@@ -442,7 +457,6 @@ export function Analytics({
   go,
   mode,
   onModeChange,
-  portfolioId,
   workingPeriod,
   applyWorkingPeriod,
   resetWorkingPeriod,
@@ -452,7 +466,6 @@ export function Analytics({
   go: (j: Jump) => void;
   mode: keyof typeof ru.reports;
   onModeChange: (mode: keyof typeof ru.reports) => void;
-  portfolioId?: string | undefined;
   workingPeriod: PeriodRange | null;
   applyWorkingPeriod: (period: PeriodRange) => void;
   resetWorkingPeriod: () => void;
@@ -460,6 +473,8 @@ export function Analytics({
   const period = workingPeriod ?? singleMonth(date);
   const from = period.from;
   const to = period.to;
+  const scope = workspaceScope(data).selected;
+  const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
   const [filter, limit] = useState<keyof typeof analyticsRu.reportFilters>('all');
   const [report, set] = useState<Report>(),
     [error, fail] = useState(''),
@@ -475,8 +490,12 @@ export function Analytics({
       return;
     }
     fail('');
-    portfolioClient
-      .analytics({ from, to, today: current, ...(portfolioId ? { portfolio: portfolioId } : {}) })
+    const input = { from, to, today: current };
+    const load =
+      scope.length === 1
+        ? portfolioClient.analytics({ ...input, portfolio: scope[0]!.id })
+        : Promise.resolve().then(() => portfoliosAnalytics(scope, date, input));
+    load
       .then((d) => {
         if (active) set(d);
       })
@@ -487,7 +506,7 @@ export function Analytics({
     return () => {
       active = false;
     };
-  }, [from, to, current, data, portfolioId]);
+  }, [from, to, current, data, date, scopeKey]);
   const drill: Drill = (name, lines) => show({ name, lines });
   const stats = report?.stats,
     lines = report?.lines ?? [],
@@ -619,7 +638,7 @@ export function Analytics({
             <Trend key={mode} forecast={mode === 'forecast'} points={report.timeline} go={go} />
           )}
           {mode === 'capital' && <Ring label={analyticsRu.reportAssets} items={buckets(false)} drill={drill} />}
-          {mode === 'forecast' && <Goal data={data} />}
+          {mode === 'forecast' && <Goal data={data} date={date} />}
           {mode === 'credit' && (
             <>
               <Ring label={analyticsRu.reportDebt} items={buckets(true)} drill={drill} />

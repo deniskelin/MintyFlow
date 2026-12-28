@@ -4,10 +4,12 @@ import { navRu } from '../navigation.ru';
 import { ru } from '../ru';
 import { settingsRu } from '../settings-ru';
 import {
+  authHeldUrlReplacement,
   buildScreenPathModel,
   classifyAuthReturnTarget,
   isHistoryTraversalCause,
   resolveAppUrl,
+  transitionRouteMessages,
 } from './app-router';
 import { ROUTE_MESSAGES } from './screen-route';
 
@@ -100,6 +102,41 @@ describe('resolveAppUrl', () => {
       pendingLaunch: false,
       replace: true,
     });
+  });
+
+  test('launch вне корня сбрасывается и после входа не открывает стартовый раздел', () => {
+    expect(resolveAppUrl('/foo?launch=1', { applyStart: true, start: 'accounts' })).toMatchObject({
+      url: '/',
+      launched: false,
+      pendingLaunch: false,
+      replace: true,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveAppUrl('/foo/bar?launch=1')).toMatchObject({
+      url: '/',
+      launched: false,
+      pendingLaunch: false,
+      messages: [ROUTE_MESSAGES.screenNotFound],
+    });
+    expect(resolveAppUrl('/?launch=1&unknown=1', { applyStart: true, start: 'accounts' }).url).toBe('/accounts');
+  });
+
+  test('сообщения маршрута очищаются обычным переходом и сохраняются канонизацией', () => {
+    const direct = resolveAppUrl('/unknown-root');
+    expect(direct).toMatchObject({ url: '/', messages: [ROUTE_MESSAGES.screenNotFound], replace: true });
+    const operations = resolveAppUrl('/operations');
+    expect(operations.messages).toEqual([]);
+    expect(transitionRouteMessages(operations.messages, direct.messages, false)).toEqual([]);
+    expect(transitionRouteMessages([], direct.messages, true)).toEqual(direct.messages);
+    expect(transitionRouteMessages(direct.messages, operations.messages, false)).toEqual(direct.messages);
+  });
+
+  test('неканонический URL удерживается до входа и канонизируется после него', () => {
+    const raw = `/accounts/${PORTFOLIO}/${ACCOUNT}/settings/rules/?unknown=1#fragment`;
+    const resolved = resolveAppUrl(raw);
+    expect(resolved.url).toBe(`/accounts/${PORTFOLIO}/${ACCOUNT}/settings/rules#fragment`);
+    expect(authHeldUrlReplacement(raw, resolved.url, true)).toBeNull();
+    expect(authHeldUrlReplacement(raw, resolved.url, false)).toBe(resolved.url);
   });
 
   test('стартовый раздел учитывает доступность и неизвестное значение', () => {

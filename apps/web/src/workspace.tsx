@@ -1121,7 +1121,7 @@ function WorkspaceContent({
                 home={home}
                 go={(target) => {
                   setJump(target);
-                  setJournal(target.entry ? 'operations' : 'forecast');
+                  setJournal(target.entry || target.expenses ? 'operations' : 'forecast');
                 }}
                 data={data}
                 date={loadedDate}

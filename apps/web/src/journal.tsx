@@ -46,6 +46,8 @@ import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
 import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
 import { DatePicker, PeriodPicker } from './date-picker';
+import type { Jump } from './dashboard';
+import { insightsRu } from './insights-ru';
 import { singleMonth, type PeriodRange } from './period';
 import { payerName } from './payers';
 import type { Entry as ContractEntry } from './contracts';
@@ -817,7 +819,7 @@ export function Journal({
   viewerId: string;
   page: 'operations' | 'forecast';
   changePage: (page: 'operations' | 'forecast') => void;
-  jump?: { date: string; entry?: Entry } | undefined;
+  jump?: Jump | undefined;
   initial: string;
   date: string;
   exit: (id: string) => void;
@@ -833,9 +835,14 @@ export function Journal({
   const [id, select] = useState(initial);
   const [hideLoanPlans, hideLoans] = useState(false);
   const forecast = page === 'forecast';
+  const [expenses, setExpenses] = useState(jump?.expenses);
   const journalDefault = singleMonth(date);
   const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
-    jump?.date ? singleMonth(jump.date) : journalDefault,
+    expenses
+      ? { mode: 'dates', from: expenses.from, to: expenses.to }
+      : jump?.date
+        ? singleMonth(jump.date)
+        : journalDefault,
   );
   const [query, search] = useState('');
   const [filter, choose] = useState<keyof typeof operationsRu.opFilters>('all');
@@ -872,7 +879,22 @@ export function Journal({
   const rows = allRows.filter((row) => row.date >= localPeriod.from && row.date <= localPeriod.to);
   const choices = [...new Map(rows.flatMap((r) => r.tags).map((t) => [t.toLowerCase(), t])).values()].sort();
   const activeTag = choices.includes(tag) ? tag : '';
+  const sourceCategories = new Map(allRows.map((r) => [r.id, r.categoryId]));
   const visible = rows.filter((row) => {
+    if (expenses) {
+      if (
+        !row.actual ||
+        (!['EXPENSE', 'INTEREST', 'FEE'].includes(row.kind) && !(expenses.refunds && row.kind === 'REFUND'))
+      )
+        return false;
+      const category = row.sourceId ? (sourceCategories.get(row.sourceId) ?? row.categoryId) : row.categoryId;
+      if (
+        row.allocations.length
+          ? !row.allocations.some((a) => a.categoryId === expenses.categoryId && BigInt(a.amount) !== 0n)
+          : category !== expenses.categoryId
+      )
+        return false;
+    }
     if (hideLoanPlans && !row.actual && row.transfer === 'LOAN_PAYMENT') return false;
     if (activeTag && !row.tags.some((t) => t.toLowerCase() === activeTag.toLowerCase())) return false;
     if (filter === 'mine') {
@@ -989,6 +1011,11 @@ export function Journal({
           </Suspense>
         ) : (
           <>
+            {expenses && (
+              <button className="plain" onClick={() => setExpenses(undefined)}>
+                {expenses.name} · {insightsRu.clear}
+              </button>
+            )}
             <div className="ledger-filters">
               <div className="switcher">
                 {(Object.keys(operationsRu.opFilters) as (keyof typeof operationsRu.opFilters)[]).map((key) => (

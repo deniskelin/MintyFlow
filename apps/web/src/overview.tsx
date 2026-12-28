@@ -127,7 +127,11 @@ export function Overview({
         </Suspense>
       ) : (
         <>
-          <Dashboard heading={heading} key={scope.ids.join()} {...{ home, go, select, data, date, reload }} />
+          <Dashboard
+            heading={heading}
+            key={scope.ids.join()}
+            {...{ home, go, select, data, date, reload, workingPeriod }}
+          />
           {scope.selected.length !== 1 && (
             <section className="sheet">
               <h2>{ru.flags.free}</h2>

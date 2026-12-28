@@ -1,3 +1,4 @@
+import { expenseInsights } from '@mintyflow/core';
 import { workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
 import { describe, expect, test } from 'vitest';
 import {
@@ -282,6 +283,33 @@ function command(parsed: ParsedOfflineCommand, id = 'cmd-' + parsed.action): Out
 }
 
 describe('offline projection reads', () => {
+  test('расчёт по снимку учитывает только факт выбранных портфелей', () => {
+    const source = snapshot();
+    const portfolio = source.portfolios[0]!;
+    Object.assign(portfolio.operations[0]!, { categoryId });
+    Object.assign(portfolio, {
+      envelopes: [
+        {
+          id: 'budget',
+          categoryId,
+          month: '2026-12',
+          amount: '20000',
+          portfolioId,
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    });
+    const today = '2026-12-12';
+    const read = (snapshot: OfflineSnapshot) => {
+      const data = offlineRead(snapshot, { kind: 'workspace', date: today, today }) as WorkspaceData;
+      return expenseInsights(data.rows, portfolio.envelopes, { from: '2026-12-01', to: '2026-12-31' }, today);
+    };
+    expect(read(source).pace).toEqual([
+      { categoryId, budget: 20000n, spent: 10000n, forecast: 25833n, exhaustion: '2026-12-24' },
+    ]);
+    expect(read({ ...source, selection: [], allSelected: false }).pace).toEqual([]);
+  });
   test('offline reports enforce calendar limits before looking up the portfolio', () => {
     const source = snapshot();
     const today = '2026-01-15';

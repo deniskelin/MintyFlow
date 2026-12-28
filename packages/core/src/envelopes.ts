@@ -90,17 +90,20 @@ export function envelopeState(envelopes: readonly Envelope[], operations: readon
   }
   function apply(row: EnvelopeSpendRow) {
     if (!row.included || row.expense === ZERO || !envelopes.length) return;
-    for (const share of sharesFor(row, byId)) {
+    applyShares(row.at, sharesFor(row, byId));
+  }
+  function applyShares(at: string, shares: Share[]) {
+    for (const share of shares) {
       const months = byCategory.get(share.categoryId);
-      if (!months || row.at.slice(0, 7) < months[0]!.key) continue;
-      const month = slot(months, row.at.slice(0, 7));
+      if (!months || at.slice(0, 7) < months[0]!.key) continue;
+      const month = slot(months, at.slice(0, 7));
       month.spent = add(month.spent, share.amount);
     }
   }
-  function reserveAt(date: DateOnly) {
+  function reserveAt(date: DateOnly, categories?: Map<string, bigint>) {
     let reserved = ZERO;
     const key = date.slice(0, 7);
-    for (const months of byCategory.values()) {
+    for (const [categoryId, months] of byCategory) {
       let carry = ZERO;
       for (const month of months) {
         if (month.key > key) break;
@@ -114,12 +117,13 @@ export function envelopeState(envelopes: readonly Envelope[], operations: readon
           else if (budget.rollover === 'CAP' && budget.cap !== undefined && carry > budget.cap) carry = budget.cap;
         }
       }
+      categories?.set(categoryId, carry);
       reserved = add(reserved, carry);
     }
     return reserved;
   }
 
-  return { apply, reserveAt };
+  return { apply, applyShares, reserveAt };
 }
 
 export type EnvelopeState = ReturnType<typeof envelopeState>;

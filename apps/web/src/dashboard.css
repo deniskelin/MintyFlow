@@ -1543,3 +1543,16 @@
     margin-top: 4px;
   }
 }
+
+.expense-insights button.plain,
+button.expense-guide {
+  display: block;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.expense-insights h2 {
+  margin: 0;
+}

@@ -1,3 +1,4 @@
+import { expenseInsights } from '@mintyflow/core';
 import {
   detailedProjectionDayListSchema,
   envelopeSchema,
@@ -105,6 +106,18 @@ export function envelopeTests(cookie: () => string) {
       ).ok,
     ).toBe(true);
     const afterSpend = await current('2026-12-20', '2026-12-12');
+    const insights = expenseInsights(
+      afterSpend.rows,
+      afterSpend.envelopes,
+      { from: '2026-12-01', to: '2026-12-31' },
+      '2026-12-20',
+    );
+    expect(insights.changes).toEqual([
+      { categoryId: food, current: 50000n, previous: 0n, average: 0n, difference: 50000n },
+    ]);
+    expect(insights.pace).toEqual([
+      { categoryId: food, budget: 300000n, spent: 50000n, forecast: 77500n, exhaustion: null },
+    ]);
     expect(afterSpend.totals.free).toBe('700000');
     expect(afterSpend.accounts.find((a) => a.id === accountId)!.balance).toBe('950000');
 

@@ -129,7 +129,7 @@ function SettingsPage(props: Props) {
   const card: Section = active.key in sections ? (active.key as Section) : 'grace';
   const statementBlocked = offlineBlocked('reconcileCredit', !!offlineRuntimeSnapshot());
   const report = item.credits.find((r) => r.id === account.id);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dirtyNow = dirty.size > 0 && !busy;
     router.setDirty(dirtyNow);
   }, [dirty, busy, router.setDirty]);

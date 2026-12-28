@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import { BASE_URL, money } from './config.mjs';
 import { contrastOf } from './contrast.mjs';
-import { addAccount, apiPost, expect, goToSection, openSettingsSection, test } from './fixtures.mjs';
+import { addAccount, apiPost, expect, openPortfolioAccounts, openSettingsSection, test } from './fixtures.mjs';
 import { contrastSamples, measure } from '../docs/ux-audit/measure.mjs';
 
 // Синтетическая фикстура 0A: фиксируем дату, часовой пояс, роль владельца и данные.
@@ -82,7 +82,7 @@ for (const theme of ['light', 'dark']) {
       await page.clock.setFixedTime(fixedNow);
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto('/');
-      await goToSection(page, 'Счета');
+      await openPortfolioAccounts(page);
       await page.locator('#tab-budget').click();
       await expect(page.locator('.goals')).toBeVisible();
       await expect(page.locator('.goal-card')).toHaveCount(2);

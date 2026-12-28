@@ -1,4 +1,4 @@
-import { goToSection } from './fixtures.mjs';
+import { goToSection, openPortfolioAccounts } from './fixtures.mjs';
 import { expect } from '@playwright/test';
 
 export async function seedDecember(page) {
@@ -55,6 +55,7 @@ export async function seedDecember(page) {
   const result = await api('/forecast?portfolio=' + p.id + '&start=2026-12-01&today=2026-12-12&months=1');
   expect(result[12]).toMatchObject({ low: '-5000000', close: '5000000' });
   expect(result[17].close).toBe('25000000');
+  return p.id;
 }
 
 export async function december(page) {
@@ -62,13 +63,13 @@ export async function december(page) {
   const pageErrors = [];
   const onPageError = (error) => pageErrors.push(String(error));
   page.on('pageerror', onPageError);
-  await seedDecember(page);
+  const scope = await seedDecember(page);
   for (const [width, height] of [
     [1440, 940],
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.goto('/');
+    await page.goto('/?scope=' + scope);
     for (const [selector, value] of [
       ['.tile-free strong', '150 000 ₽'],
       ['.tile-room strong', '0 ₽'],
@@ -217,7 +218,7 @@ export async function december(page) {
     await goToSection(page, 'Прогноз');
     await expect(page.getByRole('combobox', { name: 'Представление', exact: true })).toBeVisible();
     expect(await shell()).toEqual(home);
-    await goToSection(page, 'Счета');
+    await openPortfolioAccounts(page, 'Декабрь');
     await expect(page.locator('.summary')).toBeVisible();
     expect(await shell()).toEqual(home);
     await goToSection(page, 'Сводный обзор');

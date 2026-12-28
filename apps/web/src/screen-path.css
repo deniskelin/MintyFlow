@@ -89,7 +89,7 @@
 .screen-path-brand-label {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .screen-path-brand:hover,
@@ -173,7 +173,7 @@
 .screen-path-label {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   word-break: normal;
 }
 

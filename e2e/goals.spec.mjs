@@ -1,5 +1,4 @@
 import {
-  goToSection,
   addAccount,
   addOperation,
   apiPost,
@@ -7,6 +6,7 @@ import {
   confirmTransfer,
   expect,
   getPortfolio,
+  openPortfolioAccounts,
   test,
 } from './fixtures.mjs';
 
@@ -31,7 +31,7 @@ test('creates and deletes a savings goal with linked account and recurring contr
     done: true,
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-budget').click();
   const section = page.locator('.goals');
   await expect(section).toBeVisible();
@@ -92,7 +92,7 @@ test('previews goal contributions from the card, creates planned transfers and c
     contributions: [],
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-budget').click();
   const section = page.locator('.goals');
   const card = section.locator('.goal-card').filter({ hasText: 'Отпуск по графику' });
@@ -116,7 +116,7 @@ test('previews goal contributions from the card, creates planned transfers and c
   expect(transfer).toBeTruthy();
   await confirmTransfer(user.api, transfer.group, { date: '2026-12-12', amount: '10000' });
   await page.reload();
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await page.locator('#tab-budget').click();
   const refreshed = page.locator('.goals .goal-card').filter({ hasText: 'Отпуск по графику' });
   await expect(refreshed).toContainText('10 000 ₽');

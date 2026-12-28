@@ -90,7 +90,7 @@
 }
 .settings-root-link span {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .settings-root-link svg {
   flex: none;

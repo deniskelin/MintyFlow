@@ -17,14 +17,14 @@
 .account-page .portfolio-heading h1 {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .account-page .portfolio-heading small {
   color: var(--text-muted);
 }
 .account-page .account-sum {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .account-inspector {
   min-width: 0;

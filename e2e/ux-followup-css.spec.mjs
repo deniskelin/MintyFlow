@@ -11,6 +11,7 @@ import {
   expect,
   goToSection,
   openJournalTools,
+  openPortfolioAccounts,
   seedCalendarHistory,
   test,
 } from './fixtures.mjs';
@@ -494,7 +495,7 @@ test('длинные UUID, email и названия не переполняют
       expect(await brokenWords(page.locator('.home-title')), `${label}: заголовок`).toEqual([]);
 
       // Счета: длинные счета, категории и email участника в диалоге.
-      await goToSection(page, 'Счета');
+      await openPortfolioAccounts(page);
       await expect(page.locator('#portfolio-accounts')).toBeVisible();
       expect(await rootOverflow(page), `${label}: Счета`).toBeLessThanOrEqual(1);
       await expectNoAggressiveWrap(page, userSelectors, `${label}: Счета`);

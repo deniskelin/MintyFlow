@@ -118,7 +118,7 @@ describe('smoke helpers', () => {
         response.end(
           JSON.stringify({
             name: 'MintyFlow',
-            start_url: '/',
+            start_url: '/?launch=1',
             scope: '/',
             display: 'standalone',
             lang: 'ru',

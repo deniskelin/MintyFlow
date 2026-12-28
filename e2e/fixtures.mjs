@@ -511,6 +511,14 @@ export async function goToSection(page, name) {
   await button(nav, 'Ещё').click();
   await button(page.locator('.navigation-menu .navigation-link'), label).click();
 }
+export async function openPortfolioAccounts(page, name = 'Семья') {
+  await goToSection(page, 'Счета');
+  const list = page.getByRole('list', { name: 'Доступные портфели' });
+  if (await list.isVisible().catch(() => false)) {
+    await list.getByRole('link', { name: new RegExp(name) }).click();
+  }
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
 export async function openJournalTools(page) {
   const toggle = page.locator('.journal-tools-toggle');
   if ((await toggle.isVisible().catch(() => false)) && (await toggle.getAttribute('aria-expanded')) !== 'true') {

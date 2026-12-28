@@ -15,6 +15,7 @@ import {
   getPortfolio,
   goToSection,
   openJournalTools,
+  openPortfolioAccounts,
   standardPortfolio,
   test,
 } from './fixtures.mjs';
@@ -387,7 +388,7 @@ async function seedBaselineFixture(user) {
 }
 
 async function goAccounts(page) {
-  await goToSection(page, 'Счета');
+  await openPortfolioAccounts(page);
   await expect(page.locator('.detail h1').first()).toBeVisible();
   await expect(page.locator('#portfolio-accounts')).toBeVisible();
   // Goals загружаются отдельным запросом после workspace: ждём их, чтобы высота была стабильной.

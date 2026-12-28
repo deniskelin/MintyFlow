@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -659,7 +660,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     return () => document.removeEventListener('focusin', track);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === 'undefined' || !needsBeforeUnload(dirty)) return undefined;
     const handler = (event: BeforeUnloadEvent) => {
       handleBeforeUnload(event, dirtyRef.current);

@@ -841,6 +841,7 @@ export function Journal({
 }) {
   const [hideLoanPlans, hideLoans] = useState(false);
   const forecast = page === 'forecast';
+  const [forecastJump, setForecastJump] = useState(page === 'forecast' ? jump?.date : undefined);
   const [expenses, setExpenses] = useState(jump?.expenses);
   const journalDefault = singleMonth(date);
   const [localPeriod, setLocalPeriod] = useState<PeriodRange>(() =>
@@ -882,10 +883,14 @@ export function Journal({
   }, []);
   useEffect(() => {
     if (!jump) return;
+    if (page === 'forecast' && jump.date) setForecastJump(jump.date);
     if (jump.date) setLocalPeriod(singleMonth(jump.date));
     if (jump.entry) edit({ entry: jump.entry, portfolioId: jump.entry.portfolioId });
     onJumpConsumed?.();
-  }, [jump, onJumpConsumed]);
+  }, [jump, page, onJumpConsumed]);
+  useEffect(() => {
+    if (page !== 'forecast') setForecastJump(undefined);
+  }, [page]);
   useEffect(() => {
     if (operationId) {
       if (deepOperation.current === operationId) return;
@@ -1056,7 +1061,7 @@ export function Journal({
           <Forecast
             key={single?.id ?? 'all'}
             viewerId={viewerId}
-            jump={jump?.date}
+            jump={forecastJump}
             scope={scope}
             add={writable ? (day) => edit({ portfolioId: writable.id, date: day }) : undefined}
             single={single}

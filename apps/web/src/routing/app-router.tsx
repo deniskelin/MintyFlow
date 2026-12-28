@@ -89,6 +89,24 @@ function uniqueMessages(messages: readonly RouteMessage[]): readonly RouteMessag
   return messages.filter((message, index) => messages.indexOf(message) === index);
 }
 
+export function transitionRouteMessages(
+  next: readonly RouteMessage[],
+  previous: readonly RouteMessage[],
+  canonicalizing: boolean,
+): readonly RouteMessage[] {
+  if (next.length > 0) return next;
+  return canonicalizing ? previous : [];
+}
+
+/** Canonicalization must wait until the session or offline unlock is confirmed. */
+export function authHeldUrlReplacement(
+  currentUrl: string,
+  resolvedUrl: string,
+  authPending: boolean,
+): string | null {
+  return authPending || resolvedUrl === currentUrl ? null : resolvedUrl;
+}
+
 export function resolveAppUrl(input: string, options: ResolveAppUrlOptions = {}): AppUrlResolution {
   const availability = options.availability;
   const queryAvailability = options.queryAvailability;
@@ -455,7 +473,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const pendingLaunchRef = useRef(initialResolution.pendingLaunch);
   const [returnTarget, setReturnTargetState] = useState<string | null>(null);
   const returnTargetRef = useRef<string | null>(null);
-  const authPendingRef = useRef(false);
+  const authPendingRef = useRef(true);
   const engineRef = useRef<HistoryEngine | null>(null);
   const startedRef = useRef(false);
   const normalizingRef = useRef(false);
@@ -503,9 +521,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       resolutionRef.current = next;
       setResolution(next);
       setTransitionCause(transition.cause);
-      if (next.messages.length > 0 || !normalizingRef.current) {
-        setMessages(next.messages);
-      }
+      setMessages((previousMessages) =>
+        transitionRouteMessages(next.messages, previousMessages, normalizingRef.current),
+      );
       if (next.pendingLaunch) {
         updatePendingLaunch(true);
       } else if (transition.cause === 'push' || transition.cause === 'popstate') {
@@ -518,10 +536,11 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       ) {
         updatePendingLaunch(false);
       }
-      if (next.url !== transition.url) {
+      const replacement = authHeldUrlReplacement(transition.url, next.url, authPendingRef.current);
+      if (replacement) {
         const engine = engineRef.current;
         if (engine) {
-          withNormalizing(() => engine.replace(next.url, { guard: false }));
+          withNormalizing(() => engine.replace(replacement, { guard: false }));
         }
       }
     },
@@ -533,8 +552,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     const initial = initialResolutionRef.current;
     if (!initial) return undefined;
     const currentUrl = readBrowserUrl();
-    if (initial.url !== currentUrl) {
-      window.history.replaceState(window.history.state, '', initial.url);
+    const replacement = authHeldUrlReplacement(currentUrl, initial.url, authPendingRef.current);
+    if (replacement) {
+      window.history.replaceState(window.history.state, '', replacement);
     }
     const engine = createHistoryEngine({
       history: browserHistoryAdapter(),
@@ -576,8 +596,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     setResolution(next);
     if (next.messages.length > 0) setMessages(next.messages);
     if (next.pendingLaunch) updatePendingLaunch(true);
-    if (next.url !== currentUrl) {
-      withNormalizing(() => engine.replace(next.url, { guard: false }));
+    const replacement = authHeldUrlReplacement(currentUrl, next.url, authPendingRef.current);
+    if (replacement) {
+      withNormalizing(() => engine.replace(replacement, { guard: false }));
     }
   }, [resolveOptions, updatePendingLaunch, withNormalizing]);
 
@@ -601,8 +622,9 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       setResolution(next);
       if (next.messages.length > 0) setMessages(next.messages);
       if (next.pendingLaunch) updatePendingLaunch(true);
-      if (!engine.isManaged(window.history.state, currentUrl) || next.url !== currentUrl) {
-        withNormalizing(() => engine.replace(next.url, { guard: false }));
+      const replacement = authHeldUrlReplacement(currentUrl, next.url, authPendingRef.current);
+      if (replacement && (!engine.isManaged(window.history.state, currentUrl) || replacement !== currentUrl)) {
+        withNormalizing(() => engine.replace(replacement, { guard: false }));
       }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -668,12 +690,13 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       if (next.url === resolutionRef.current.url || next.url === readBrowserUrl()) return;
       if (next.messages.length > 0) setMessages(next.messages);
       if (options.replace === true) {
-        withNormalizing(() => engine.replace(next.url, { guard: options.guard !== false }));
+        engine.replace(next.url, { guard: options.guard !== false });
       } else {
-        withNormalizing(() => engine.push(next.url));
+        engine.push(next.url);
       }
+      if (next.messages.length > 0) setMessages(next.messages);
     },
-    [resolveOptions, withNormalizing],
+    [resolveOptions],
   );
 
   const replace = useCallback(
@@ -687,14 +710,13 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       const newEpoch = options.newEpoch === true;
       if (!newEpoch && next.url === readBrowserUrl()) return;
       if (next.messages.length > 0) setMessages(next.messages);
-      withNormalizing(() =>
-        engine.replace(next.url, {
-          ...(guard ? {} : { guard: false }),
-          ...(newEpoch ? { newEpoch: true } : {}),
-        }),
-      );
+      engine.replace(next.url, {
+        ...(guard ? {} : { guard: false }),
+        ...(newEpoch ? { newEpoch: true } : {}),
+      });
+      if (next.messages.length > 0) setMessages(next.messages);
     },
-    [resolveOptions, withNormalizing],
+    [resolveOptions],
   );
 
   const clearMessages = useCallback(() => setMessages([]), []);
@@ -721,19 +743,22 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     if (target) {
       clearReturnTarget();
       updatePendingLaunch(false);
-      if (!engine) return;
       const currentUrl = readBrowserUrl();
-      if (target.url !== currentUrl) {
-        const next = resolveAppUrl(target.url, resolveOptions());
-        if (next.url !== currentUrl) {
-          if (next.messages.length > 0) setMessages(next.messages);
-          withNormalizing(() => engine.replace(next.url, { guard: false }));
-        }
+      const next = resolveAppUrl(target.url, resolveOptions());
+      setMessages(next.messages);
+      if (!engine) return;
+      if (next.url !== currentUrl) {
+        withNormalizing(() => engine.replace(next.url, { guard: false }));
       }
       return;
     }
     if (!wasAuthPending) return;
-    const current = resolveAppUrl(readBrowserUrl(), resolveOptions());
+    const currentUrl = readBrowserUrl();
+    const current = resolveAppUrl(currentUrl, resolveOptions());
+    if (current.url !== currentUrl && engine) {
+      setMessages(current.messages);
+      withNormalizing(() => engine.replace(current.url, { guard: false }));
+    }
     if (current.pendingLaunch) {
       updatePendingLaunch(true);
       return;
@@ -802,37 +827,40 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     }
   }, [clearReturnTarget, resolveOptions, updatePendingLaunch]);
 
-  const updateHash = useCallback((transform: (hash: string) => string): boolean => {
-    const currentUrl = readBrowserUrl();
-    const parts = splitScreenUrl(currentUrl);
-    const nextHash = transform(parts.hash);
-    if (nextHash === parts.hash) return false;
+  const updateHash = useCallback(
+    (transform: (hash: string) => string): boolean => {
+      const currentUrl = readBrowserUrl();
+      const parts = splitScreenUrl(currentUrl);
+      const nextHash = transform(parts.hash);
+      if (nextHash === parts.hash) return false;
 
-    const stored = returnTargetRef.current;
-    if (stored) {
-      const storedParts = splitScreenUrl(stored);
-      const nextStored = normalizeReturnTarget(
-        `${storedParts.pathname}${storedParts.search}${transform(storedParts.hash)}`,
-      );
-      const classified = nextStored
-        ? classifyAuthReturnTarget(nextStored.url)
-        : { returnTarget: null, launch: false };
-      returnTargetRef.current = classified.returnTarget;
-      setReturnTargetState(classified.returnTarget);
-    }
-
-    const nextUrl = `${parts.pathname}${parts.search}${nextHash}`;
-    const engine = engineRef.current;
-    if (!engine) {
-      if (typeof window !== 'undefined') {
-        window.history.replaceState(window.history.state, '', nextUrl);
+      const stored = returnTargetRef.current;
+      if (stored) {
+        const storedParts = splitScreenUrl(stored);
+        const nextStored = normalizeReturnTarget(
+          `${storedParts.pathname}${storedParts.search}${transform(storedParts.hash)}`,
+        );
+        const classified = nextStored
+          ? classifyAuthReturnTarget(nextStored.url)
+          : { returnTarget: null, launch: false };
+        returnTargetRef.current = classified.returnTarget;
+        setReturnTargetState(classified.returnTarget);
       }
+
+      const nextUrl = `${parts.pathname}${parts.search}${nextHash}`;
+      const engine = engineRef.current;
+      if (!engine) {
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(window.history.state, '', nextUrl);
+        }
+        return true;
+      }
+      withNormalizing(() => engine.replace(nextUrl, { guard: false }));
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('hashchange'));
       return true;
-    }
-    engine.replace(nextUrl, { guard: false });
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('hashchange'));
-    return true;
-  }, []);
+    },
+    [withNormalizing],
+  );
 
   const clearTelegramHash = useCallback(() => updateHash(stripTelegramHash), [updateHash]);
   const clearInviteHash = useCallback(

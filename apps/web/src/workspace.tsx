@@ -16,9 +16,9 @@ import type { TourStepId } from './onboarding/tour-steps';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog, kopecks, rubles } from './finance';
-import { workspaceScope } from './workspace-scope';
+import { explicitSelectionIds, workspaceScope } from './workspace-scope';
 import { MoneyInput } from './money-input';
-import { portfolioClient } from './portfolio-client';
+import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Sharing, Accept } from './sharing';
@@ -43,6 +43,7 @@ import { useWorkingPeriod } from './working-period';
 import { AccountsRoot, type AccountsRootFocus, type AccountsRootPortfolio } from './accounts-root';
 import { SettingsRoot, type SettingsRootFocus, type SettingsRootSection } from './settings-root';
 import { isHistoryTraversalCause, useAppRouter, type AppRouterAvailability } from './routing/app-router';
+import { pathWithHash } from './routing/screen-url';
 import type {
   AccountSettingsPathSection,
   AppSettingsSection,
@@ -745,7 +746,8 @@ function WorkspaceContent({
       });
       void id;
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof PortfolioClientError && error.kind === 'session-expired') return false;
       if (next === revision.current) setError(ru.connectionError);
       return false;
     }
@@ -776,9 +778,9 @@ function WorkspaceContent({
     if (!offline) return;
     if (route.key === 'settings' || route.key === 'settingsSection') {
       setOfflineNotice(ru.offlineUnavailable);
-      router.replace('/', { guard: false });
+      router.replace(pathWithHash('/', router.hash), { guard: false });
     }
-  }, [offline, route.key, router.replace]);
+  }, [offline, route.key, router.replace, router.hash]);
   useEffect(() => {
     if (offline && router.messages.length > 0) setOfflineNotice(ru.offlineUnavailable);
   }, [offline, router.messages]);
@@ -996,7 +998,7 @@ function WorkspaceContent({
   }, [titleLabel]);
 
   function withHash(href: string): string {
-    return `${href}${router.hash}`;
+    return pathWithHash(href, router.hash);
   }
   function selectionUrl(path: string, ids: readonly string[]): string {
     const allowed =
@@ -1006,7 +1008,7 @@ function WorkspaceContent({
       path === '/reports' ||
       path.startsWith('/reports/');
     if (!allowed) return path;
-    const unique = [...new Set(ids.filter(Boolean).map((id) => id.toLowerCase()))].sort();
+    const unique = explicitSelectionIds(ids);
     if (!unique.length) return path;
     const parameter = path === '/' ? 'scope' : 'portfolio';
     const params = new URLSearchParams();

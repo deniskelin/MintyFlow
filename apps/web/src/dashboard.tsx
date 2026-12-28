@@ -12,6 +12,7 @@ import { ClosingChart } from './closing-chart';
 import { Dialog, rubles } from './finance';
 import { workspaceScope } from './workspace-scope';
 import { portfolioClient } from './portfolio-client';
+import { selectionForecast, selectionSpending } from './selection-reports';
 import { navRu } from './navigation.ru';
 import { useNavigation } from './navigation-context';
 import { details, type Entry } from './journal';
@@ -293,10 +294,10 @@ export function Dashboard({
   };
   const end = through('room');
   const neededMonths = Math.max(12, ...keys.filter((k) => k !== 'attention').map(horizon));
-  const portfolioId = scope.length === 1 ? scope[0]!.id : undefined;
+  const portfolioIds = scope.map((portfolio) => portfolio.id).join(',');
   const request = useMemo(
-    () => ({ data, month, date, end, neededMonths, attempt, portfolioId }),
-    [data, month, date, end, neededMonths, attempt, portfolioId],
+    () => ({ data, month, date, end, neededMonths, attempt, portfolioIds }),
+    [data, month, date, end, neededMonths, attempt, portfolioIds],
   );
   const [result, setResult] = useState<
     | { request: typeof request; days: Day[]; room: Awaited<ReturnType<typeof portfolioClient.spending>> }
@@ -309,22 +310,62 @@ export function Dashboard({
   const room = current && 'room' in current ? current.room : undefined;
   useEffect(() => {
     let active = true;
-    Promise.all([
-      portfolioClient.forecast({
-        metric: 'free',
-        months: request.neededMonths,
-        start: request.month,
-        today: today(),
-        ...(request.portfolioId ? { portfolio: request.portfolioId } : {}),
-      }),
-      portfolioClient.spending(request.date, request.end),
-    ])
-      .then(([days, room]) => {
-        if (active) setResult({ request, days, room });
-      })
-      .catch(() => {
-        if (active) setResult({ request, error: true });
+    const selected = workspaceScope(request.data).selected;
+    if (!selected.length) {
+      setResult({
+        request,
+        days: [],
+        room: { own: '0', low: '0', lowDate: request.date, minimum: '0' },
       });
+      return () => {
+        active = false;
+      };
+    }
+    const single = selected.length === 1 ? selected[0] : undefined;
+    if (single) {
+      Promise.all([
+        portfolioClient.forecast({
+          metric: 'free',
+          months: request.neededMonths,
+          start: request.month,
+          today: today(),
+          portfolio: single.id,
+        }),
+        portfolioClient.portfolioSpending(single.id, request.date, request.end),
+      ])
+        .then(([days, room]) => {
+          if (active) setResult({ request, days, room });
+        })
+        .catch(() => {
+          if (active) setResult({ request, error: true });
+        });
+    } else {
+      try {
+        const days = selectionForecast(
+          request.data,
+          selected.map((item) => item.id),
+          request.date,
+          {
+            metric: 'free',
+            months: request.neededMonths,
+            start: request.month,
+            today: today(),
+          },
+        );
+        const room = selectionSpending(
+          request.data,
+          selected.map((item) => item.id),
+          request.date,
+          {
+            today: request.date,
+            through: request.end,
+          },
+        );
+        setResult({ request, days, room });
+      } catch {
+        setResult({ request, error: true });
+      }
+    }
     return () => {
       active = false;
     };

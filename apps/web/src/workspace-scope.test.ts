@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ru } from './ru';
-import { selectionLabel, selectionSummary, workspaceScope } from './workspace-scope';
+import { explicitSelectionIds, selectionLabel, selectionSummary, workspaceScope } from './workspace-scope';
 
 describe('workspace portfolio selection', () => {
   const portfolios = [
@@ -17,5 +17,10 @@ describe('workspace portfolio selection', () => {
   test('selecting all current ids explicitly does not opt in to future portfolios', () => {
     const scope = workspaceScope({ portfolios, selection: ['a'], allSelected: false });
     expect(selectionSummary(scope)).toBe(ru.selectedPortfolios + ' · 1 / 1');
+  });
+
+  test('saving all current active portfolios keeps every id in the explicit selection', () => {
+    expect(explicitSelectionIds(['B', 'a', 'b'])).toEqual(['a', 'b']);
+    expect(explicitSelectionIds([])).toEqual([]);
   });
 });

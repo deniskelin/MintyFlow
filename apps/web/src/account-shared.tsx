@@ -29,6 +29,13 @@ export function accountAppearance(account: {
   };
 }
 
+export type AccountTabFocusTarget = 'tab' | 'overview-heading' | 'settings-heading';
+
+export function accountTabFocusTarget(tab: 'overview' | 'settings', keepTabFocus: boolean): AccountTabFocusTarget {
+  if (keepTabFocus) return 'tab';
+  return tab === 'overview' ? 'overview-heading' : 'settings-heading';
+}
+
 export const portfolioSections = {
   credits: 'portfolio-credits',
   accounts: 'portfolio-accounts',

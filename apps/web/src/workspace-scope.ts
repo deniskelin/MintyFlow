@@ -26,3 +26,7 @@ export function selectionSummary(scope: WorkspaceScope) {
 export function selectionLabel(scope: WorkspaceScope) {
   return scope.selected.length === 1 ? scope.selected[0]!.name : selectionSummary(scope);
 }
+
+export function explicitSelectionIds(ids: readonly string[]): string[] {
+  return [...new Set(ids.filter(Boolean).map((id) => id.toLowerCase()))].sort();
+}

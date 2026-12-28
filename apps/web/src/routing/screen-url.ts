@@ -289,6 +289,11 @@ export function normalizeScreenQuery(
   };
 }
 
+export function pathWithHash(path: string, hash: string): string {
+  if (!hash) return path;
+  return hash.startsWith('#') ? `${path}${hash}` : `${path}#${hash}`;
+}
+
 export function splitScreenUrl(url: string): ScreenUrlParts {
   const hashIndex = url.indexOf('#');
   const hash = hashIndex >= 0 ? url.slice(hashIndex) : '';
@@ -511,8 +516,21 @@ export function resolveLaunchUrl(input: string | ScreenUrlParts, options: Launch
   }
 
   if (!launchValid) {
+    if (rootPath) {
+      return {
+        url: canonical.url,
+        path: canonical.path,
+        hash: canonical.hash,
+        route: canonical.route,
+        launched: false,
+        replace: true,
+        message: canonical.message,
+        messages: canonical.messages,
+      };
+    }
+    const query = queryWithoutLaunch(canonical.route, canonical.query.state, options.queryAvailability);
     return {
-      url: canonical.url,
+      url: `${canonical.path}${query.search}${canonical.hash}`,
       path: canonical.path,
       hash: canonical.hash,
       route: canonical.route,

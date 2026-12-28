@@ -4,6 +4,7 @@ import { ru } from './ru';
 import { DemoLauncher } from './demo';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
 import { Locked } from './devices';
+import { abortPortfolioRequests, subscribeSessionLoss } from './portfolio-client';
 import { Workspace } from './workspace';
 import { ScreenPath } from './screen-path';
 import { useAppRouter } from './routing/app-router';
@@ -479,6 +480,26 @@ export function Access() {
       if (request === revision.current) setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (signingOut.current) return undefined;
+    return subscribeSessionLoss(() => {
+      if (signingOut.current) return;
+      abortPortfolioRequests();
+      ++revision.current;
+      router.captureReturnTarget();
+      router.clearMessages();
+      setOffline(null);
+      setOfflineLocked(false);
+      setError('');
+      setBusy(false);
+      setSession((previous) => ({
+        user: null,
+        registrationOpen: previous && 'registrationOpen' in previous ? previous.registrationOpen === true : false,
+      }));
+      void refresh(true);
+    });
+  }, [router.captureReturnTarget, router.clearMessages]);
 
   useEffect(() => {
     void refresh();

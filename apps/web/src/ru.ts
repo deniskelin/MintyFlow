@@ -230,6 +230,8 @@ export const ru = {
   archivedPortfolio: 'В архиве',
   trash: 'Корзина',
   belowMinimum: 'Ниже неснижаемого остатка',
+  portfoliosSection: 'Портфели',
+  portfoliosOpenList: 'Открыть полный список портфелей',
   accounts: 'Счета',
   addAccount: 'Добавить счёт',
   adjustment: 'Корректировка баланса',

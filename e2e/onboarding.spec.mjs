@@ -173,8 +173,8 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await expect(page.locator('.context-hint')).toContainText('В журнале можно отфильтровать');
   await button(page, 'Скрыть подсказку').click();
 
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await goToSection(page, 'Портфели');
+  await expect(page.getByRole('heading', { name: 'Портфели', exact: true })).toBeVisible();
   await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
   await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-credits').click();

@@ -138,7 +138,7 @@ for (const viewport of viewports) {
         {
           name: 'accounts',
           open: async () => {
-            await goToSection(page, 'Счета');
+            await goToSection(page, 'Портфели');
             const list = page.getByRole('list', { name: 'Доступные портфели' });
             await expect(list).toBeVisible();
             await list.locator(`a[href="/accounts/${portfolio.id}"]`).click();

@@ -156,7 +156,7 @@ test('browser forward guard restores history on stay and opens target on continu
   await button(page, 'Продолжить').click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(rulesUrl);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки', 'Правила учёта']);
   expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
 });
 
@@ -219,7 +219,7 @@ test('rapid browser back presses show one dialog, keep the screen on stay and do
   await button(page, 'Остаться').click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(url);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
   await expect(savings).toHaveValue('true');
   expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
   await page.waitForTimeout(350);
@@ -270,7 +270,7 @@ test('rapid browser back presses open the first target after accept without extr
   await button(page, 'Продолжить').click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}/settings`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки']);
   await expect(accountContent(page).getByRole('heading', { level: 2, name: 'Название и значок' })).toBeVisible();
   expect(await page.evaluate(() => globalThis.history.length)).toBe(lengthBefore);
   await page.waitForTimeout(350);
@@ -325,7 +325,7 @@ test('dirty account form triggers beforeunload on reload and external navigation
   await page.reload();
   expect(beforeUnloadDialogs.length).toBe(dialogsBeforeCleanReload);
   await expect(page.getByRole('heading', { level: 1, name: 'Черновик имени', exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Черновик имени', 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Черновик имени', 'Настройки']);
 });
 
 test('protected address without session returns after login, while explicit logout clears the return target', async ({
@@ -388,7 +388,7 @@ test('session guard still clears old target when logout is started from a protec
   await page.setViewportSize({ width: 1440, height: 900 });
   const account = portfolio.account('Зарплатный');
   await page.goto(`/accounts/${portfolio.id}/${account.id}/settings/rules`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки', 'Правила учёта']);
   await button(page, 'Выйти').click();
   await expect(page.getByRole('heading', { name: 'Вход в MintyFlow', exact: true })).toBeVisible();
   await expect(page).toHaveURL('/');

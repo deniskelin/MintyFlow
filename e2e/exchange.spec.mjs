@@ -212,7 +212,7 @@ test('previews CSV, imports once and round trips all three exports', async ({ pa
   await expect(dialog).toContainText('Возможные дубликаты · 3');
   await expect(button(page, 'Подтвердить импорт')).toBeDisabled();
   await dialog.locator('.dismiss').click();
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
 });
 
 test('confirms a CSV statement row on another date and amount, cancels safely and keeps analytics consistent', async ({

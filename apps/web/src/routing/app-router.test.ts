@@ -242,7 +242,7 @@ describe('buildScreenPathModel', () => {
     const resolution = resolveAppUrl(`/accounts/${PORTFOLIO}/${ACCOUNT}`);
     const withoutLabels = buildScreenPathModel(resolution);
     expect(withoutLabels.nodes.map((node) => node.label)).toEqual([
-      ru.accounts,
+      ru.portfoliosSection,
       settingsRu.journalUi.metadataLabels.portfolioId,
       settingsRu.journalUi.metadataLabels.accountId,
     ]);
@@ -258,7 +258,7 @@ describe('buildScreenPathModel', () => {
       portfolios: { [PORTFOLIO]: 'Личный' },
       accounts: { [ACCOUNT]: 'Кредитка' },
     });
-    expect(withLabels.nodes.map((node) => node.label)).toEqual([ru.accounts, 'Личный', 'Кредитка']);
+    expect(withLabels.nodes.map((node) => node.label)).toEqual([ru.portfoliosSection, 'Личный', 'Кредитка']);
   });
 
   test('потомок отчёта сохраняет выборку portfolio в ссылке предка «Отчёты»', () => {
@@ -285,7 +285,7 @@ describe('buildScreenPathModel', () => {
         (node) => node.label,
       ),
     ).toEqual([
-      ru.accounts,
+      ru.portfoliosSection,
       settingsRu.journalUi.metadataLabels.portfolioId,
       settingsRu.journalUi.metadataLabels.accountId,
       accountsRu.accountPage.settings,

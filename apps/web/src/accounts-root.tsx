@@ -137,7 +137,7 @@ export function AccountsRoot({
     <section className={['accounts-root', className].filter(Boolean).join(' ')} aria-labelledby={headingId}>
       <header className="accounts-root-head">
         <h1 id={headingId} ref={headingRef} tabIndex={-1}>
-          {ru.accounts}
+          {ru.portfoliosSection}
         </h1>
         {hasActions && (
           <div className="accounts-root-actions" role="group" aria-label={ru.entityActions}>

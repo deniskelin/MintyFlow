@@ -43,8 +43,8 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await page.getByRole('link', { name: 'Вернуться в рабочее пространство', exact: true }).click();
   await expect(page).toHaveURL('/');
 
-  await goToSection(page, 'Счета');
-  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await goToSection(page, 'Портфели');
+  await expect(page.getByRole('heading', { name: 'Портфели', exact: true })).toBeVisible();
   await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
   await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await button(page, 'Участники').click();

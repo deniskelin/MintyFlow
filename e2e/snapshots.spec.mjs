@@ -11,7 +11,7 @@ test('creates a plan snapshot and explains forecast changes', async ({ page, use
     accountId: account.id,
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Прогноз');
   await button(page, 'Снимки плана').click();
   const dialog = page.locator('dialog');

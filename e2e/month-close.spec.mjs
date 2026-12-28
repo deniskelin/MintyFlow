@@ -15,7 +15,7 @@ test('closes the month: reconciles balances, reviews overdue plans and creates a
     accountId: account.id,
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Прогноз');
   await button(page, 'Закрыть месяц').click();
   const dialog = page.locator('dialog[open]');

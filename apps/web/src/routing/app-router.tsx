@@ -304,7 +304,7 @@ function routeLabel(route: ScreenRoute, labels: AppRouterPathLabels): string {
     case 'calendar':
       return navRu.calendar;
     case 'accounts':
-      return ru.accounts;
+      return ru.portfoliosSection;
     case 'portfolio':
       return (
         labels.portfolios?.[route.portfolioId] ??

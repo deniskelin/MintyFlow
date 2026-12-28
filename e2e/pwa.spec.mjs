@@ -4,7 +4,7 @@ import { goToSection, button, expect, pwaManifest, test } from './fixtures.mjs';
 test('compact navigation, theme settings, search and calendar notice on mobile', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
   await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   for (const colorScheme of ['dark', 'light']) {
@@ -57,14 +57,14 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await tab('Календарь').click();
   await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
   await expect(tab('Календарь')).toHaveAttribute('aria-current', 'page');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await tab('Операция').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tab('Ещё')).toHaveAttribute('aria-current', 'page');
   await tab('Календарь').click();
   await tab('Главная').click();
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
 });
 
 test('portfolio picker stays clear of the date across breakpoints and desktop navigation', async ({
@@ -73,7 +73,7 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await page.setViewportSize({ width: 1440, height: 900 });
   await goToSection(page, 'Главная');
   for (const width of [390, 721, 1440]) {
@@ -89,10 +89,10 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
       await goToSection(page, 'Главная');
     }
   }
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   const menu = page.locator('nav.workspace-nav');
   const tab = (name) => menu.getByRole('button', { name, exact: true });
-  await expect(tab('Счета')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.workspace-sidebar .portfolio-panel-title')).toHaveAttribute('aria-current', 'page');
   await tab('Главная').click();
   await expect(tab('Главная')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
@@ -102,10 +102,12 @@ test('portfolio picker stays clear of the date across breakpoints and desktop na
   await expect(page.getByRole('heading', { name: 'Календарь', exact: true })).toBeVisible();
   await tab('Главная').click();
   await expect(page.locator('.tile-room strong')).toHaveText('294 999,50 ₽');
-  for (const name of ['Отчёты', 'Операции', 'Счета']) {
+  for (const name of ['Отчёты', 'Операции']) {
     await button(page, name).click();
     await expect(tab(name)).toHaveAttribute('aria-current', 'page');
   }
+  await page.locator('.workspace-sidebar .portfolio-panel-title').click();
+  await expect(page.locator('.workspace-sidebar .portfolio-panel-title')).toHaveAttribute('aria-current', 'page');
   expect(await page.locator('.workspace-main').evaluate((node) => node.clientWidth)).toBeGreaterThan(1100);
   if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -177,7 +179,7 @@ test.describe('lazy routes without service worker interception', () => {
     await button(page, 'Повторить загрузку раздела').click();
     await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
     await goToSection(page, 'Главная');
-    await goToSection(page, 'Счета');
+    await goToSection(page, 'Портфели');
     await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
     await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
   });

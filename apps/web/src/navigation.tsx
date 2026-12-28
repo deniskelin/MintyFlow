@@ -23,10 +23,11 @@ const icons = {
 export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'settings'>;
 export type NavigationPage = Section | 'settings';
 type Link = Section | Exclude<Destination, 'calendarNotice'>;
-const primary: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
+const primary: Section[] = ['overview', 'operations', 'forecast', 'analytics'];
+const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
 const defaults: Section[] = ['overview', 'operations', 'forecast'];
 const groups: [string, Link[]][] = [
-  [ru.mainGroup, primary],
+  [ru.mainGroup, sections],
   [ru.accountGroup, ['loans', 'newAccount', 'newLoan']],
   [ru.operations, ['series', 'exchange', 'history']],
   [navRu.planning, ['calendar', 'scenarios', 'envelopes', 'goals']],
@@ -37,7 +38,7 @@ const labels: Record<Link, string> = {
   overview: navRu.home,
   forecast: navRu.calendar,
   operations: ru.operations,
-  accounts: ru.accounts,
+  accounts: ru.portfoliosSection,
   analytics: navRu.reports,
   calendar: ru.calendarMonth,
   scenarios: navRu.scenarios,
@@ -59,7 +60,7 @@ const labels: Record<Link, string> = {
   settings: settingsRu.settingsOpen,
 };
 function isSection(key: string): key is Section {
-  return primary.some((page) => key === page);
+  return sections.some((page) => key === page);
 }
 export function Icon({ path }: { path: string }) {
   return (

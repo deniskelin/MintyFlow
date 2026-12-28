@@ -15,7 +15,7 @@ import {
 const brand: ScreenPathBrand = { label: 'MintyFlow', href: '/', current: false };
 
 const nodes: ScreenPathNode[] = [
-  { key: 'accounts', label: 'Счета', href: '/accounts' },
+  { key: 'accounts', label: 'Портфели', href: '/accounts' },
   { key: 'portfolio', label: 'Личный', href: '/accounts/p1' },
   { key: 'account', label: 'Кредитка', href: '/accounts/p1/a1' },
 ];
@@ -269,7 +269,7 @@ test('long unbroken labels stay whole in markup and use wrapping label class', (
     <ScreenPath
       brand={brand}
       nodes={[
-        { key: 'accounts', label: 'Счета', href: '/accounts' },
+        { key: 'accounts', label: 'Портфели', href: '/accounts' },
         { key: 'account', label: longLabel, href: '/accounts/p1/a1' },
       ]}
     />,

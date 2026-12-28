@@ -43,7 +43,7 @@ test('purchase check finds the date after salary and creates a planned expense i
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await expect(page.locator('.tile-free')).toBeVisible();
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Прогноз');
   await page.getByLabel('Представление', { exact: true }).selectOption('list');
   const spending = page.locator('.spending');

@@ -1,4 +1,4 @@
-import { Layers } from 'lucide-react';
+import { ChevronRight, Layers, List } from 'lucide-react';
 import { selectionSummary, workspaceScope } from './workspace-scope';
 import { ItemIcon } from './icon-picker';
 import { useEffect, useState } from 'react';
@@ -86,7 +86,20 @@ export function WorkspaceSidebar({
       />
       {data && (
         <section className="portfolio-panel sheet" aria-label={operationsRu.portfolios}>
-          <h2>{operationsRu.portfolios}</h2>
+          <h2>
+            <button
+              type="button"
+              className="portfolio-panel-title"
+              aria-label={`${ru.portfoliosSection}: ${ru.portfoliosOpenList}`}
+              aria-current={active === 'accounts' ? 'page' : undefined}
+              title={ru.portfoliosOpenList}
+              onClick={navigate.accounts}
+            >
+              <List aria-hidden="true" size={16} className="portfolio-panel-title-icon" />
+              <span className="portfolio-panel-title-label">{ru.portfoliosSection}</span>
+              <ChevronRight aria-hidden="true" size={16} className="portfolio-panel-title-chevron" />
+            </button>
+          </h2>
           <div className="choices">
             <button
               type="button"

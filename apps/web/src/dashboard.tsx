@@ -946,7 +946,12 @@ export function Dashboard({
                       [
                         'start',
                         dashboardRu.homeStart,
-                        { ...dashboardRu.homeSections, analytics: navRu.reports, forecast: navRu.calendar },
+                        {
+                          ...dashboardRu.homeSections,
+                          accounts: ru.portfoliosSection,
+                          analytics: navRu.reports,
+                          forecast: navRu.calendar,
+                        },
                       ],
                     ] as const
                   ).map(([field, label, choices]) => (

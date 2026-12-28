@@ -89,7 +89,8 @@
 .screen-path-brand-label {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: break-word;
+  /* Названия портфелей и счетов могут быть без пробелов — допускаем перенос по символам. */
+  overflow-wrap: anywhere;
 }
 
 .screen-path-brand:hover,
@@ -173,7 +174,8 @@
 .screen-path-label {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: break-word;
+  /* Названия портфелей и счетов могут быть без пробелов — допускаем перенос по символам. */
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 

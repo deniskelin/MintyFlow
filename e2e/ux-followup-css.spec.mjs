@@ -128,6 +128,14 @@ test('overflow-wrap anywhere остаётся только у техническ
     '.journal-details-code',
     '.journal-details-useragent',
     '.journal-details-raw',
+    // В новых экранах и пути допустимы длинные названия портфелей и счетов без пробелов.
+    '.screen-path-brand-label',
+    '.screen-path-label',
+    '.accounts-root-row-name',
+    '.settings-root-link span',
+    '.account-page .portfolio-heading h1',
+    '.account-page .account-sum',
+    '.route-messages p',
   ]);
   const found = new Set();
   for (const file of cssFiles('apps/web/src')) {

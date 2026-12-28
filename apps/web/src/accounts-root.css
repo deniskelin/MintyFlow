@@ -103,7 +103,7 @@
   min-width: 0;
   font-weight: 650;
   line-height: 1.3;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .accounts-root-row-meta {
   display: flex;

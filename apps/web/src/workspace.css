@@ -628,7 +628,7 @@ aside button[aria-pressed='true'] {
 .route-messages p {
   margin: 0;
   min-width: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .route-messages button {
   margin: 0;

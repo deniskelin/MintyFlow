@@ -54,7 +54,9 @@ export function Overview({
   const [selection, setSelection] = useState<string[]>();
   function save() {
     if (!selection) return;
-    const next = explicitSelectionIds(selection);
+    const activeIds = active.map((item) => item.id);
+    const allActive = activeIds.length > 0 && activeIds.every((id) => selection.includes(id));
+    const next = allActive ? [] : explicitSelectionIds(selection);
     setSelection(undefined);
     onSelectionChange(next);
   }

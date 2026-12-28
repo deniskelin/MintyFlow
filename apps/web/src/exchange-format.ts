@@ -159,6 +159,7 @@ export function parseRow(
       (done && !a) ||
       (accountId &&
         (!a ||
+          a.fx ||
           a.archivedOn ||
           date < a.opening ||
           p.types.some((t) => t.id === a.typeId && ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(t.base))))

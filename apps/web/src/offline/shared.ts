@@ -48,7 +48,9 @@ export function findOperation(snapshot: OfflineSnapshot, portfolioId: string, id
 
 export function accountExists(portfolio: OfflinePortfolio, accountId: string) {
   return portfolio.types.some((type) =>
-    type.accounts.some((account) => account.id === accountId && !account.archivedOn),
+    type.accounts.some(
+      (account) => account.id === accountId && (account.currency ?? 'RUB') === 'RUB' && !account.archivedOn,
+    ),
   );
 }
 

@@ -1,5 +1,5 @@
 import { expenseInsights } from '@mintyflow/core';
-import { workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
+import { accountSchema, workspaceDataSchema, type WorkspaceData } from '@mintyflow/contracts';
 import { describe, expect, test } from 'vitest';
 import {
   offlineCommandPath,
@@ -283,6 +283,47 @@ function command(parsed: ParsedOfflineCommand, id = 'cmd-' + parsed.action): Out
 }
 
 describe('offline projection reads', () => {
+  test('Старый снимок RUB и оценённый валютный остаток имеют одинаковый вклад в капитал', () => {
+    const source = snapshot();
+    const date = '2026-12-12';
+    const read = () =>
+      (offlineRead(source, { kind: 'workspace', date, today: date }) as WorkspaceData).portfolios[0]!;
+    const before = read();
+    const raw = source.portfolios[0]!.types[0]!.accounts[0]!;
+    const fx = {
+      version: 1,
+      rates: [{ currency: 'USD', date: '2026-12-01', micros: '100000000' }],
+      entries: [
+        {
+          id: 'opening',
+          kind: 'OPEN',
+          date: '2026-12-01',
+          minor: '10000',
+          rub: '1000000',
+          micros: '100000000',
+          rateDate: '2026-12-01',
+          name: 'Карта',
+        },
+      ],
+    };
+    Object.assign(raw, { currency: 'USD', fx });
+    const after = read();
+    expect(after.totals).toEqual(before.totals);
+    const result = after.accounts.find((a) => a.id === raw.id)!;
+    expect(accountSchema.safeParse({ ...result, fx: { ...fx, version: 2 } }).success).toBe(false);
+    expect(accountSchema.safeParse({ ...result, fx: null }).success).toBe(false);
+    expect(after.accounts.find((a) => a.id === raw.id)).toMatchObject({ fx, currency: 'USD' });
+    expect(() =>
+      parseOfflineCommand(
+        { snapshot: source, base: source, outbox: [], newId: () => generatedId },
+        {
+          kind: 'operation.create',
+          portfolioId,
+          input: { accountId: raw.id, date, amount: '100', kind: 'EXPENSE', done: true },
+        },
+      ),
+    ).toThrow(ru.offlineQueueInvalid);
+  });
   test('расчёт по снимку учитывает только факт выбранных портфелей', () => {
     const source = snapshot();
     const portfolio = source.portfolios[0]!;

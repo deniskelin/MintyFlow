@@ -1,4 +1,6 @@
 import {
+  apiPost,
+  getPortfolio,
   goToSection,
   button,
   expect,
@@ -27,6 +29,45 @@ async function enableOffline(page, user, pin) {
   await goToSection(page, 'Счета');
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
 }
+
+test('Офлайн показывает валютный остаток по курсу портфеля без повторного пересчёта', async ({
+  page,
+  user,
+  portfolio,
+  context,
+}) => {
+  const path = '/api/portfolios/' + portfolio.id + '/accounts';
+  const typeId = (await getPortfolio(user.api, portfolio.id)).types.find((t) => t.base === 'DEBIT').id;
+  await apiPost(user.api, path, {
+    typeId,
+    name: 'Валютный',
+    opening: '2025-01-01',
+    currency: 'EUR',
+    balance: '200',
+    micros: '90000000',
+  });
+  const account = (await getPortfolio(user.api, portfolio.id)).accounts.find((a) => a.currency === 'EUR');
+  await apiPost(user.api, path + '/' + account.id, {
+    name: 'Курс',
+    since: '2025-01-02',
+    micros: '95000000',
+    movement: { kind: 'RATE', revision: 1 },
+  });
+  await enableOffline(page, user, '012345');
+  const row = page.locator('.account-row').filter({ hasText: 'Валютный' });
+  await expect(row).toContainText('190 ₽');
+  await context.setOffline(true);
+  await page.reload();
+  await fill(page, 'pin', '012345');
+  await button(page, 'Открыть офлайн-данные').click();
+  await goToSection(page, 'Счета');
+  await expect(row).toContainText('190 ₽');
+  await row.click();
+  const panel = page.locator('.account-inspector');
+  await expect(panel).toContainText('2 EUR · 190 ₽');
+  await expect(panel).toContainText('95 ₽ · 2025-01-02');
+  await expect(panel.getByRole('button', { name: 'Записать' })).toHaveCount(0);
+});
 
 test('Telegram Web App SDK cannot open an existing trusted browser snapshot', async ({
   page,

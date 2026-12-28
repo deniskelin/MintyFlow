@@ -1,3 +1,4 @@
+import { currencyRu } from './currency-ru';
 import { lazySection } from './lazy-section';
 import { navRu } from './navigation.ru';
 import { offlineRuntimeSnapshot } from './offline';
@@ -216,10 +217,12 @@ export function OperationForm({
         <p>{ru.denied}</p>
       </Dialog>
     );
-  const readOnly = row && (row.actual || !canWrite(item));
+  const foreign = row && item.accounts.some((a) => a.id === row.accountId && a.fx);
+  const readOnly = row && (foreign || row.actual || !canWrite(item));
   const info = row && details(row, item);
   const accounts = item.accounts.filter(
     (a) =>
+      !a.fx &&
       !a.archivedOn &&
       !['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(item.types.find((t) => t.id === a.typeId)!.base),
   );
@@ -443,7 +446,8 @@ export function OperationForm({
             {!row.included && <p>{ru.excludedOp}</p>}
           </div>
         )}
-        {available > 0n && (
+        {(foreign || (!row && item.accounts.some((a) => a.fx))) && <small>{currencyRu.viaAccount}</small>}
+        {!foreign && available > 0n && (
           <button type="button" onClick={() => setRefund(true)}>
             {row?.sourceId ? operationsRu.duplicateOp : operationsRu.planRefund}
           </button>

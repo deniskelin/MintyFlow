@@ -1,6 +1,15 @@
 import { lazySection } from './lazy-section';
 import { IconPicker, useAppearance } from './icon-picker';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
 import type { TourStepId } from './onboarding/tour-steps';
 import { ru } from './ru';
@@ -329,8 +338,13 @@ function WorkspaceContent({
   const activeIds = data
     ? data.portfolios.filter((portfolio) => !portfolio.archived).map((portfolio) => portfolio.id)
     : [];
+  const explicitSelectionKey = explicitSelection.join(',');
   const allowedSelectionIds = explicitSelection.length ? explicitSelection : activeIds;
-  const viewData = data ? withWorkspaceSelection(data, explicitSelection) : undefined;
+  const viewData = useMemo(
+    () =>
+      data ? withWorkspaceSelection(data, explicitSelectionKey ? explicitSelectionKey.split(',') : []) : undefined,
+    [data, explicitSelectionKey],
+  );
 
   async function reload(id?: string): Promise<boolean> {
     const next = ++revision.current;

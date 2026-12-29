@@ -27,6 +27,25 @@ test('retry waits twice at most and returns the last build status', async () => 
   assert.equal(runs, 3);
 });
 
+test('retries transient BuildKit lease loss during Docker build', async () => {
+  const delays = [];
+  let runs = 0;
+  for (const tail of [
+    '#11 ERROR: lease "z7dphegicrufn4z6zc2p9308f": not found',
+    'target setup: failed to solve: lease "thqayw9vsmjlfpa0xe5052v7k": not found',
+  ]) {
+    runs = 0;
+    delays.length = 0;
+    const status = await retryBuild(
+      () => ({ status: ++runs === 2 ? 0 : 1, tail }),
+      (ms) => delays.push(ms),
+    );
+    assert.equal(status, 0);
+    assert.equal(runs, 2);
+    assert.deepEqual(delays, [2000]);
+  }
+});
+
 test('build logs stay out of stdout and failures show the tail', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'p0-docker-log-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

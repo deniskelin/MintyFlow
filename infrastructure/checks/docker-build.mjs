@@ -107,12 +107,12 @@ export async function retryBuild(run, wait = sleep) {
     )
       return status;
     if (
-      !/ECONNRESET|ETIMEDOUT|EAI_AGAIN|i\/o timeout|connection reset by peer|temporary failure resolving|TLS handshake timeout|(?:status(?: code)?[: ]+|HTTP(?:\/\S+)? )(?:502|503|504)\b/i.test(
+      !/ECONNRESET|ETIMEDOUT|EAI_AGAIN|i\/o timeout|connection reset by peer|temporary failure resolving|TLS handshake timeout|lease\s+"[^"]+"[:\s]+not found|(?:status(?: code)?[: ]+|HTTP(?:\/\S+)? )(?:502|503|504)\b/i.test(
         tail,
       )
     )
       return status;
-    console.error('Сетевой сбой Docker. Повтор сборки через ' + delay / 1000 + ' с.');
+    console.error('Временный сбой Docker. Повтор сборки через ' + delay / 1000 + ' с.');
     await wait(delay);
   }
 }

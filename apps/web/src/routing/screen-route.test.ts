@@ -33,6 +33,7 @@ describe('дерево экранов и канонические пути', () 
       [{ key: 'report', report: 'plan' }, '/reports/plan'],
       [{ key: 'settings' }, '/settings'],
       [{ key: 'settingsSection', section: 'account' }, '/settings/account'],
+      [{ key: 'settingsSection', section: 'data' }, '/settings/data'],
     ];
     for (const [route, path] of cases) {
       expect(screenRoutePath(route)).toBe(path);
@@ -129,6 +130,17 @@ describe('разбор и канонизация пути', () => {
     expect(account.route).toEqual({ key: 'settingsSection', section: 'account' });
     expect(account.replace).toBe(false);
     expect(account.message).toBeNull();
+
+    const data = resolveScreenPath('/settings/data', {
+      isSettingsSectionAvailable: (section) => section === 'data',
+    });
+    expect(data.route).toEqual({ key: 'settingsSection', section: 'data' });
+    expect(data.path).toBe('/settings/data');
+    expect(data.replace).toBe(false);
+    expect(data.message).toBeNull();
+    expect(resolveScreenPath('/settings/data', { isSettingsSectionAvailable: () => false }).message).toBe(
+      ROUTE_MESSAGES.sectionUnavailable,
+    );
   });
 
   test('разбор с проверкой ключей возвращает undefined для специальных и лишних сегментов', () => {

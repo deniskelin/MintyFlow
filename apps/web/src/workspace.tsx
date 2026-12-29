@@ -44,6 +44,7 @@ import type {
 } from './routing/screen-route';
 import { sections as cardMenuSections } from './card-menu';
 import { settingsRu } from './settings-ru';
+import { settingsSectionAvailable } from './settings-availability';
 
 const Details = lazySection(async () => (await import('./portfolio-details')).Details);
 const AccountPage = lazySection(async () => (await import('./account-page')).AccountPage);
@@ -178,6 +179,7 @@ const appSettingsPathLabels: Readonly<Record<AppSettingsSection, string>> = {
   devices: settingsRu.devices,
   telegram: settingsRu.telegram,
   app: settingsRu.settingsApp,
+  data: settingsRu.dataArchive.title,
   admin: settingsRu.settingsAdmin,
   danger: settingsRu.dangerZone,
 };
@@ -390,13 +392,15 @@ function WorkspaceContent({
       void reload();
     }
   }, [settingsRoute]);
+  const routeSettingsSection = route.key === 'settingsSection' ? route.section : null;
   useEffect(() => {
     if (!offline) return;
-    if (route.key === 'settings' || route.key === 'settingsSection') {
+    const offlineSection = route.key === 'settingsSection' && route.section === 'data';
+    if ((route.key === 'settings' || route.key === 'settingsSection') && !offlineSection) {
       setOfflineNotice(ru.offlineUnavailable);
       router.replace(pathWithHash('/', router.hash), { guard: false });
     }
-  }, [offline, route.key, router.replace, router.hash]);
+  }, [offline, route.key, routeSettingsSection, router.replace, router.hash]);
   useEffect(() => {
     if (offline && router.messages.length > 0) setOfflineNotice(ru.offlineUnavailable);
   }, [offline, router.messages]);
@@ -431,7 +435,7 @@ function WorkspaceContent({
         return accountSectionAvailable(account, portfolio, section);
       },
       isSettingsSectionAvailable: (section) =>
-        !offline && (section !== 'admin' || settingsSession?.user.isAdmin === true),
+        settingsSectionAvailable(section, offline === true, settingsSession?.user.isAdmin === true),
       isReportAvailable: () => true,
       isOperationAvailable: (operationId) => {
         const id = operationId.toLowerCase();
@@ -890,16 +894,37 @@ function WorkspaceContent({
     </Fragment>
   );
 
-  if (settingsRoute && !offline && settingsSession) {
-    const settingsSections: SettingsRootSection[] = [
+  const offlineDataSettings = offline && route.key === 'settingsSection' && route.section === 'data';
+  const offlineSettingsSession: WorkspaceSettingsSession | undefined = offlineDataSettings
+    ? {
+        user: { id: viewerId, email: null, isAdmin: false, timezone: timezone ?? 'UTC' },
+        trust: false,
+        busy: false,
+        error: '',
+        refresh: () => Promise.resolve(),
+        lock: () => Promise.resolve(),
+        logout: () => onLogout?.(),
+        forgetCurrent: () => Promise.resolve(),
+        onIntro: () => undefined,
+        onTour: () => undefined,
+        onDeleted: () => undefined,
+      }
+    : undefined;
+  const effectiveSettingsSession = settingsSession ?? offlineSettingsSession;
+  if (settingsRoute && effectiveSettingsSession && (!offline || offlineDataSettings)) {
+    const allSettingsSections: SettingsRootSection[] = [
       { key: 'account', label: settingsRu.account },
       { key: 'security', label: ru.security },
       { key: 'devices', label: settingsRu.devices },
       { key: 'telegram', label: settingsRu.telegram },
       { key: 'app', label: settingsRu.settingsApp },
-      ...(settingsSession.user.isAdmin ? [{ key: 'admin', label: settingsRu.settingsAdmin }] : []),
+      { key: 'data', label: settingsRu.dataArchive.title },
+      ...(effectiveSettingsSession.user.isAdmin ? [{ key: 'admin', label: settingsRu.settingsAdmin }] : []),
       { key: 'danger', label: settingsRu.dangerZone },
     ];
+    const settingsSections = offline
+      ? allSettingsSections.filter((item) => item.key === 'data')
+      : allSettingsSections;
     const sidebar =
       data && viewData ? (
         <PortfolioNavigation
@@ -957,18 +982,19 @@ function WorkspaceContent({
             />
           ) : (
             <SettingsPanel
-              user={settingsSession.user}
+              user={effectiveSettingsSession.user}
               section={route.section}
-              trust={settingsSession.trust}
-              busy={settingsSession.busy}
-              error={settingsSession.error}
-              refresh={settingsSession.refresh}
-              lock={settingsSession.lock}
-              logout={settingsSession.logout}
-              forgetCurrent={settingsSession.forgetCurrent}
-              onIntro={settingsSession.onIntro}
-              onTour={settingsSession.onTour}
-              onDeleted={settingsSession.onDeleted}
+              trust={effectiveSettingsSession.trust}
+              busy={effectiveSettingsSession.busy}
+              error={effectiveSettingsSession.error}
+              refresh={effectiveSettingsSession.refresh}
+              lock={effectiveSettingsSession.lock}
+              logout={effectiveSettingsSession.logout}
+              forgetCurrent={effectiveSettingsSession.forgetCurrent}
+              onIntro={effectiveSettingsSession.onIntro}
+              onTour={effectiveSettingsSession.onTour}
+              onDeleted={effectiveSettingsSession.onDeleted}
+              offline={offline === true}
             />
           )}
         </div>

@@ -245,6 +245,8 @@ function appSettingsSectionLabel(section: AppSettingsSection): string {
       return settingsRu.telegram;
     case 'app':
       return settingsRu.settingsApp;
+    case 'data':
+      return settingsRu.dataArchive.title;
     case 'admin':
       return settingsRu.settingsAdmin;
     case 'danger':

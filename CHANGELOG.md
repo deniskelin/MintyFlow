@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.28.1](https://github.com/deniskelin/MintyFlow/compare/v2.28.0...v2.28.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **checks:** показывать точный перерасход бюджета и уточнить ретро-правила ([#514](https://github.com/deniskelin/MintyFlow/issues/514)) ([c66e119](https://github.com/deniskelin/MintyFlow/commit/c66e1192cbcaca5ae94620e6d820c2eda063174e))
+
 ## [2.28.0](https://github.com/deniskelin/MintyFlow/compare/v2.27.0...v2.28.0) (2026-12-29)
 
 

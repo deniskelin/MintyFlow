@@ -89,10 +89,13 @@ for (const width of [390, 1440]) {
     await page.locator('.settings-content').getByRole('link', { name: 'Уведомления', exact: true }).click();
     await expect(panel.getByRole('heading', { name: 'Уведомления', exact: true })).toBeFocused();
     await expect(days).toBeVisible();
+    await days.fill('6');
     await page.context().setOffline(true);
     await expect(page.getByText('Нет подключения к серверу', { exact: true })).toBeVisible();
     await expect(panel).toBeHidden();
     await page.context().setOffline(false);
+    await expect(days).toHaveValue('6');
+    await expect(save).toBeEnabled();
   });
 }
 test('Тестовый канал не передаёт финансовые данные', async ({ page, portfolio }) => {

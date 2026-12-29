@@ -44,6 +44,7 @@ export type ReportPathKey = Exclude<ReportKey, 'summary'>;
 export type ScreenKey =
   | 'home'
   | 'capabilities'
+  | 'notifications'
   | 'operations'
   | 'calendar'
   | 'accounts'
@@ -64,6 +65,7 @@ export type ScreenKey =
 export type ScreenRoute =
   | { readonly key: 'home' }
   | { readonly key: 'capabilities' }
+  | { readonly key: 'notifications' }
   | { readonly key: 'operations' }
   | { readonly key: 'calendar' }
   | { readonly key: 'accounts' }
@@ -96,6 +98,7 @@ export interface ScreenTreeEntry {
 export const SCREEN_TREE: readonly ScreenTreeEntry[] = [
   { key: 'home', parent: null, segment: null, pathTemplate: '/' },
   { key: 'capabilities', parent: 'home', segment: 'capabilities', pathTemplate: '/capabilities' },
+  { key: 'notifications', parent: 'home', segment: 'notifications', pathTemplate: '/notifications' },
   { key: 'operations', parent: 'home', segment: 'operations', pathTemplate: '/operations' },
   { key: 'calendar', parent: 'home', segment: 'calendar', pathTemplate: '/calendar' },
   { key: 'accounts', parent: 'home', segment: 'accounts', pathTemplate: '/accounts' },
@@ -231,6 +234,8 @@ export function screenRoutePath(route: ScreenRoute): string {
       return '/';
     case 'capabilities':
       return '/capabilities';
+    case 'notifications':
+      return '/notifications';
     case 'operations':
       return '/operations';
     case 'calendar':
@@ -276,6 +281,8 @@ export function screenRouteSegment(route: ScreenRoute): string | null {
       return null;
     case 'capabilities':
       return 'capabilities';
+    case 'notifications':
+      return 'notifications';
     case 'operations':
       return 'operations';
     case 'calendar':
@@ -327,6 +334,7 @@ export function screenRouteAncestors(route: ScreenRoute): readonly ScreenPathNod
     case 'home':
       break;
     case 'capabilities':
+    case 'notifications':
     case 'operations':
     case 'calendar':
     case 'accounts':
@@ -414,6 +422,11 @@ function parseSegments(
     return { route: { key: 'capabilities' }, message: ROUTE_MESSAGES.screenNotFound, reasons };
   }
 
+  if (firstKey === 'notifications') {
+    if (segments.length === 1) return { route: { key: 'notifications' }, message: null, reasons };
+    reasons.push('no-match');
+    return { route: { key: 'notifications' }, message: ROUTE_MESSAGES.screenNotFound, reasons };
+  }
   if (firstKey === 'operations') {
     if (segments.length === 1) return { route: { key: 'operations' }, message: null, reasons };
     reasons.push('no-match');

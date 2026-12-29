@@ -80,6 +80,7 @@ export function queryParametersForRoute(route: ScreenRoute): readonly QueryParam
       return ['portfolio'];
     case 'newAccount':
       return ['base'];
+    case 'notifications':
     case 'accounts':
     case 'newPortfolio':
     case 'portfolio':

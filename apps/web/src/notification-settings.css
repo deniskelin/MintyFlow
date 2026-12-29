@@ -1,6 +1,6 @@
 .notify {
   container-type: inline-size;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .notify fieldset {
   min-width: 0;

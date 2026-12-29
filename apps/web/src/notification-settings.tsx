@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { NotificationDraftContext } from './notification-draft';
+import { useContext, useEffect, useState } from 'react';
 import type { NotificationSettings } from './contracts';
 import { Dialog } from './finance';
 import { useAppRouter } from './routing/app-router';
@@ -94,9 +95,13 @@ function ChangeList({ rows }: { rows: Preference[] }) {
 }
 export function NotificationPanel({ portfolios }: { portfolios: { id: string; name: string }[] }) {
   const { setDirty, navigate } = useAppRouter();
+  const context = useContext(NotificationDraftContext);
+  const [resume] = useState(() =>
+    context && context.cache.current?.userId === context.userId ? context.cache.current : null,
+  );
   const [data, setData] = useState<NotificationSettings>();
-  const [portfolioId, setPortfolioId] = useState('');
-  const [draft, setDraft] = useState<Preference[]>([]);
+  const [portfolioId, setPortfolioId] = useState(resume?.portfolioId ?? '');
+  const [draft, setDraft] = useState<Preference[]>(resume?.draft ?? []);
   const [preview, setPreview] = useState<Preference[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -113,14 +118,23 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
     };
   }, []);
   useEffect(() => {
+    if (context && data)
+      context.cache.current = draft.length
+        ? { userId: context.userId, portfolioId, draft, version: data.version }
+        : null;
+  }, [context, data, draft, portfolioId]);
+  useEffect(() => {
     setDirty(draft.length > 0);
     return () => setDirty(false);
   }, [draft.length, setDirty]);
   useEffect(() => {
     let live = true;
-    void getPreferences('')
+    void getPreferences(resume?.portfolioId ?? '')
       .then((result) => {
-        if (live) setData(result);
+        if (live) {
+          setData(result);
+          if (resume && resume.version !== result.version) setError(t.conflict);
+        }
       })
       .catch((e) => {
         if (live) setError(failure(e));
@@ -165,6 +179,7 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
       setData(next);
       setRevision((n) => n + 1);
       setMessage(t.saved);
+      window.dispatchEvent(new Event('notification-change'));
       // PATCH рассчитывает итог для единственного портфеля из изменений, иначе для аккаунта.
       const ids = new Set(draft.flatMap((p) => (p.scope.portfolioId ? [p.scope.portfolioId] : [])));
       setPortfolioId(ids.size === 1 ? ([...ids][0] ?? '') : '');

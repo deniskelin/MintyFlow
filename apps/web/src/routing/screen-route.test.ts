@@ -20,6 +20,7 @@ describe('дерево экранов и канонические пути', () 
     const cases: readonly [ScreenRoute, string][] = [
       [{ key: 'home' }, '/'],
       [{ key: 'capabilities' }, '/capabilities'],
+      [{ key: 'notifications' }, '/notifications'],
       [{ key: 'operations' }, '/operations'],
       [{ key: 'calendar' }, '/calendar'],
       [{ key: 'accounts' }, '/accounts'],

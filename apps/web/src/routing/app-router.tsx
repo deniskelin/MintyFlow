@@ -301,6 +301,8 @@ function routeLabel(route: ScreenRoute, labels: AppRouterPathLabels): string {
       return 'MintyFlow';
     case 'capabilities':
       return navRu.all;
+    case 'notifications':
+      return ru.inbox.title;
     case 'operations':
       return ru.operations;
     case 'calendar':
@@ -432,6 +434,7 @@ export function isHistoryTraversalCause(cause: AppTransitionCause): boolean {
 }
 
 export interface AppNavigateOptions {
+  readonly onArrival?: () => void;
   readonly replace?: boolean;
   readonly guard?: boolean;
 }
@@ -554,9 +557,13 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     }
   }, []);
 
+  const arrival = useRef<{ url: string; run: () => void } | null>(null);
   const handleTransition = useCallback(
     (transition: HistoryTransition) => {
       const next = resolveAppUrl(transition.url, resolveOptions());
+      const pending = arrival.current;
+      arrival.current = null;
+      if (pending?.url === next.url && !next.messages.length) pending.run();
       const previous = resolutionRef.current;
       resolutionRef.current = next;
       setResolution(next);
@@ -727,6 +734,8 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       const next = resolveAppUrl(target.url, resolveOptions());
       if (next.url === resolutionRef.current.url || next.url === readBrowserUrl()) return;
       if (next.messages.length > 0) setMessages(next.messages);
+      arrival.current =
+        options.onArrival && !next.messages.length ? { url: next.url, run: options.onArrival } : null;
       if (options.replace === true) {
         engine.replace(next.url, { guard: options.guard !== false });
       } else {
@@ -848,6 +857,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     if (confirmationRef.current !== null) {
       confirmationRef.current = null;
       setConfirmation(null);
+      arrival.current = null;
       engine?.cancel();
     }
     setMessages([]);
@@ -919,6 +929,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     const engine = engineRef.current;
     confirmationRef.current = null;
     setConfirmation(null);
+    arrival.current = null;
     engine?.cancel();
   }, []);
 

@@ -17,7 +17,7 @@ export class NotificationError extends Error {
     super(String(status));
   }
 }
-async function request<T>(path: string, schema: ResponseSchema<T>, method = 'GET', body?: unknown) {
+export async function request<T>(path: string, schema: ResponseSchema<T>, method = 'GET', body?: unknown) {
   const response = await fetch('/api/' + path, {
     method,
     signal: AbortSignal.timeout(10000),

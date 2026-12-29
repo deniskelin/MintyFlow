@@ -41,12 +41,12 @@ import { ConfirmProvider } from './confirm';
 import { NavigationContext, type Destination, type SidebarPages } from './navigation-context';
 import { useWorkingPeriod } from './working-period';
 import { AccountsRoot, type AccountsRootFocus, type AccountsRootPortfolio } from './accounts-root';
-import { SettingsRoot, type SettingsRootFocus } from './settings-root';
+import type { SettingsRootFocus } from './settings-root';
+import { PwaUpdateProvider } from './pwa-update-context';
 import { isHistoryTraversalCause, useAppRouter, type AppRouterAvailability } from './routing/app-router';
 import { pathWithHash } from './routing/screen-url';
 import { initialDocumentFocusSuppressed } from './workspace-focus';
 import type { ReportKey, ScreenRoute } from './routing/screen-route';
-import { settingsRu } from './settings-ru';
 import { settingsSectionAvailable } from './settings-availability';
 
 const Bell = lazySection(async () => (await import('./notification-bell')).Bell, null);
@@ -55,6 +55,7 @@ const Details = lazySection(async () => (await import('./portfolio-details')).De
 const AccountPage = lazySection(async () => (await import('./account-page')).AccountPage);
 const AdminPanel = lazySection(async () => (await import('./admin')).AdminPanel);
 const SettingsPanel = lazySection(async () => (await import('./settings')).Settings);
+const SettingsRoot = lazySection(async () => (await import('./settings-root')).SettingsRoot);
 
 export type { Category, Portfolio };
 export type Data = WorkspaceData;
@@ -264,9 +265,11 @@ export function Workspace(props: WorkspaceProps) {
   if (!home.ready) return null;
   return (
     <ConfirmProvider>
-      <HomeContext value={home}>
-        <WorkspaceContent {...props} home={home} />
-      </HomeContext>
+      <PwaUpdateProvider>
+        <HomeContext value={home}>
+          <WorkspaceContent {...props} home={home} />
+        </HomeContext>
+      </PwaUpdateProvider>
     </ConfirmProvider>
   );
 }
@@ -934,19 +937,19 @@ function WorkspaceContent({
   const offlineSettingsSession: WorkspaceSettingsSession | undefined =
     offlineDataSettings || offlineRootSettings
       ? {
-        user: { id: viewerId, email: null, isAdmin: false, timezone: timezone ?? 'UTC' },
-        trust: false,
-        busy: false,
-        error: '',
-        refresh: () => Promise.resolve(),
-        lock: () => Promise.resolve(),
-        logout: () => onLogout?.(),
-        forgetCurrent: () => Promise.resolve(),
-        onIntro: () => undefined,
-        onTour: () => undefined,
-        onDeleted: () => undefined,
-      }
-    : undefined;
+          user: { id: viewerId, email: null, isAdmin: false, timezone: timezone ?? 'UTC' },
+          trust: false,
+          busy: false,
+          error: '',
+          refresh: () => Promise.resolve(),
+          lock: () => Promise.resolve(),
+          logout: () => onLogout?.(),
+          forgetCurrent: () => Promise.resolve(),
+          onIntro: () => undefined,
+          onTour: () => undefined,
+          onDeleted: () => undefined,
+        }
+      : undefined;
   const effectiveSettingsSession = settingsSession ?? offlineSettingsSession;
   if (
     effectiveSettingsSession &&

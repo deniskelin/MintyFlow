@@ -31,8 +31,9 @@ function Summary({ overview }: { overview: DangerOverview }) {
       <h3 className="settings-subtitle">{settingsRu.dangerSummaryTitle}</h3>
       <ul>
         <li>
-          {settingsRu.dangerCountPortfolios}: {summary.portfolios} ({settingsRu.dangerCountActive} — {summary.active},{' '}
-          {settingsRu.dangerCountArchived} — {summary.archived}, {settingsRu.dangerCountTrashed} — {summary.trashed})
+          {settingsRu.dangerCountPortfolios}: {summary.portfolios} ({settingsRu.dangerCountActive} —{' '}
+          {summary.active}, {settingsRu.dangerCountArchived} — {summary.archived}, {settingsRu.dangerCountTrashed} —{' '}
+          {summary.trashed})
         </li>
         <li>
           {settingsRu.dangerCountAccounts}: {summary.accounts}
@@ -69,6 +70,9 @@ export function DangerZone({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const retryButtonRef = useRef<HTMLButtonElement>(null);
+  const focusRetryAfterError = useRef(false);
+  const focusFormError = useRef(false);
   const phraseRef = useRef<HTMLInputElement>(null);
   const triggerAction = useRef<Action>('reset');
   const resetButtonRef = useRef<HTMLButtonElement>(null);
@@ -114,7 +118,10 @@ export function DangerZone({
     setFormError('');
     void accountRequest('danger', dangerOverviewSchema).then(
       (next) => {
-        if (sequence === requestSequence.current) setOverview(next);
+        if (sequence === requestSequence.current) {
+          focusRetryAfterError.current = false;
+          setOverview(next);
+        }
       },
       (error: unknown) => {
         if (sequence === requestSequence.current) setLoadError(requestError(error, settingsRu.dangerLoadFailed));
@@ -135,11 +142,22 @@ export function DangerZone({
   }, [action, done]);
 
   useEffect(() => {
-    if (formError) errorRef.current?.focus({ preventScroll: true });
+    if (loadError && focusRetryAfterError.current) {
+      focusRetryAfterError.current = false;
+      retryButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [loadError]);
+
+  useEffect(() => {
+    if (formError && focusFormError.current) {
+      focusFormError.current = false;
+      errorRef.current?.focus({ preventScroll: true });
+    }
   }, [formError]);
 
   function select(next?: Action) {
     setFormError('');
+    focusFormError.current = false;
     if (next) {
       restoreFocus.current = true;
       triggerAction.current = next;
@@ -159,6 +177,7 @@ export function DangerZone({
     const expected = action === 'reset' ? overview.phrases.reset : overview.phrases.deleteAccount;
     const phrase = values.phrase ?? '';
     if (normalizePhrase(phrase) !== normalizePhrase(expected)) {
+      focusFormError.current = false;
       setFormError(settingsRu.dangerPhraseMismatch);
       phraseRef.current?.focus();
       return;
@@ -185,6 +204,7 @@ export function DangerZone({
         await onDeleted();
       }
     } catch (e) {
+      focusFormError.current = true;
       setFormError(requestError(e, ru.connectionError));
     } finally {
       setBusy(false);
@@ -298,7 +318,15 @@ export function DangerZone({
         )}
         {!overview && !loadError && <p role="status">{ru.checking}</p>}
         {!overview && loadError && (
-          <button className="secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>
+          <button
+            className="secondary"
+            type="button"
+            ref={retryButtonRef}
+            onClick={() => {
+              focusRetryAfterError.current = true;
+              setReloadKey((value) => value + 1);
+            }}
+          >
             {ru.retry}
           </button>
         )}

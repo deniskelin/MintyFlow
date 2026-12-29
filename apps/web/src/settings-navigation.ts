@@ -9,10 +9,7 @@ export const SETTINGS_ACCOUNT_CHILDREN = [
 
 export const SETTINGS_STANDALONE_SECTIONS = ['appearance', 'help', 'about'] as const;
 
-export const SETTINGS_SECTION_IDS = [
-  ...SETTINGS_ACCOUNT_CHILDREN,
-  ...SETTINGS_STANDALONE_SECTIONS,
-] as const;
+export const SETTINGS_SECTION_IDS = [...SETTINGS_ACCOUNT_CHILDREN, ...SETTINGS_STANDALONE_SECTIONS] as const;
 
 export type SettingsAccountSectionId = (typeof SETTINGS_ACCOUNT_CHILDREN)[number];
 export type SettingsStandaloneSectionId = (typeof SETTINGS_STANDALONE_SECTIONS)[number];

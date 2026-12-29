@@ -1,4 +1,3 @@
-import { Appearance } from './appearance';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
@@ -18,16 +17,9 @@ import { TimezoneSelect } from './timezone-select';
 import { useAppRouter } from './routing/app-router';
 import './settings.css';
 import { NotificationPanel } from './notification-settings';
-import {
-  settingsRootGroups,
-  type SettingsGroupId,
-  type SettingsSectionId,
-} from './settings-navigation';
-import {
-  settingsGroupDescription,
-  settingsGroupLabel,
-  settingsSectionLabel,
-} from './settings-navigation-labels';
+import { VisualizationSettings } from './visualization-settings';
+import { settingsRootGroups, type SettingsSectionId } from './settings-navigation';
+import { settingsGroupDescription, settingsGroupLabel, settingsSectionLabel } from './settings-navigation-labels';
 
 export type Section = SettingsSectionId;
 
@@ -176,7 +168,7 @@ function SettingsSidebar({ section, offline }: { section: SettingsSectionId; off
             aria-current={section === group.section ? 'page' : undefined}
             onClick={(event) => followLink(event, `/settings/${group.section}`, navigate)}
           >
-            {settingsGroupLabel(group.id as SettingsGroupId)}
+            {settingsGroupLabel(group.id)}
           </a>
         ),
       )}
@@ -221,8 +213,8 @@ export function Settings({
   const [dangerOpenToken, setDangerOpenToken] = useState(0);
   const [dangerBlocking, setDangerBlocking] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const skipAccountHeadingFocus = useRef(false);
   const navigate = (href: string) => router.navigate(href);
-  const pendingDanger = section === 'account' && router.effects.includes('open-danger');
 
   useEffect(() => {
     setCredentials(false);
@@ -231,18 +223,23 @@ export function Settings({
   useEffect(() => {
     if (section === 'account' && router.effects.includes('open-danger')) {
       if (router.consumeEffect('open-danger')) {
+        skipAccountHeadingFocus.current = true;
         setDangerOpenToken((value) => value + 1);
       }
     }
   }, [section, router.effects, router.consumeEffect]);
 
   useEffect(() => {
-    if (pendingDanger) return;
+    if (section === 'account' && skipAccountHeadingFocus.current) {
+      skipAccountHeadingFocus.current = false;
+      return;
+    }
+    skipAccountHeadingFocus.current = false;
     const target = contentRef.current?.querySelector<HTMLElement>('h2, h1');
     if (!target) return;
     if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
     target.focus({ preventScroll: true });
-  }, [section, pendingDanger]);
+  }, [section]);
 
   useEffect(() => {
     if (!credentials) return;
@@ -335,21 +332,7 @@ export function Settings({
   } else if (section === 'data') {
     content = <DataArchive userId={user.id} offline={offline} hasPassword={Boolean(user.email)} />;
   } else if (section === 'appearance') {
-    content = (
-      <section className="security settings-visualization">
-        <h2 className="settings-section-title">{settingsRu.settingsSectionAppearance}</h2>
-        <p className="tg-hint settings-section-hint">{settingsGroupDescription('appearance')}</p>
-        <div className="settings-pair">
-          <section className="settings-subsection" aria-labelledby="settings-appearance-title">
-            <h3 className="settings-subtitle" id="settings-appearance-title">
-              {settingsRu.settingsAppearanceBlock}
-            </h3>
-            <Appearance />
-          </section>
-          <VisualizationIconsBlock />
-        </div>
-      </section>
-    );
+    content = <VisualizationSettings />;
   } else if (section === 'help') {
     content = (
       <section className="security settings-help">
@@ -381,17 +364,6 @@ export function Settings({
           {content}
         </div>
       </div>
-    </section>
-  );
-}
-
-function VisualizationIconsBlock() {
-  return (
-    <section className="settings-subsection" aria-labelledby="settings-icons-title">
-      <h3 className="settings-subtitle" id="settings-icons-title">
-        {settingsRu.settingsIconsBlock}
-      </h3>
-      <p className="tg-hint">{settingsRu.settingsIconsHint}</p>
     </section>
   );
 }

@@ -1,7 +1,4 @@
-import {
-  settingsSectionAvailable,
-  type SettingsSectionId,
-} from './settings-navigation';
+import { settingsSectionAvailable, type SettingsSectionId } from './settings-navigation';
 
 export type AppSettingsSection = SettingsSectionId;
 

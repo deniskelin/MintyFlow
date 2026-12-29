@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent } from 'react';
-import { ChevronRight, CircleHelp, Info, Palette, type LucideIcon } from 'lucide-react';
 import { ru } from './ru';
 import { settingsRu } from './settings-ru';
 import {
@@ -7,13 +6,8 @@ import {
   settingsRootGroups,
   settingsRootFocusKeys,
   type SettingsGroupId,
-  type SettingsSectionId,
 } from './settings-navigation';
-import {
-  settingsGroupDescription,
-  settingsGroupLabel,
-  settingsSectionLabel,
-} from './settings-navigation-labels';
+import { settingsGroupDescription, settingsGroupLabel, settingsSectionLabel } from './settings-navigation-labels';
 import './settings-root.css';
 
 export type SettingsRootSection = {
@@ -63,7 +57,7 @@ export function isPlainSettingsSpaClick(
   );
 }
 
-export function settingsSectionHref(section: SettingsRootSection | SettingsSectionId | string): string {
+export function settingsSectionHref(section: SettingsRootSection | string): string {
   if (typeof section !== 'string' && section.href) return section.href;
   const key = typeof section === 'string' ? section : section.key;
   return `/settings/${key}`;
@@ -79,11 +73,52 @@ export function resolveSettingsRootFocusTarget(
   return { target: 'heading' };
 }
 
-const groupIcons: Partial<Record<SettingsGroupId, LucideIcon>> = {
-  appearance: Palette,
-  help: CircleHelp,
-  about: Info,
+const groupIconPaths: Partial<Record<SettingsGroupId, string>> = {
+  appearance:
+    'M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5C21 6.1 17 3 12 3ZM7.5 11.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2ZM10 7.8a1 1 0 1 1 0-2 1 1 0 0 1 0 2ZM14.5 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.7 9.2a2.4 2.4 0 1 1 3.9 1.9c-.8.6-1.6 1.1-1.6 2.2M12 16.8h.01',
+  about: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 10.8v5.4M12 7.4h.01',
 };
+
+function Chevron({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m9 18 6-6-6-6" />
+    </svg>
+  );
+}
+
+function GroupIcon({ group }: { group: SettingsGroupId }) {
+  const path = groupIconPaths[group];
+  if (!path) return null;
+  return (
+    <svg
+      aria-hidden="true"
+      className="settings-card-icon"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
 
 export function SettingsRoot({
   offline = false,
@@ -161,7 +196,7 @@ export function SettingsRoot({
                 <li key={section.key}>
                   <a className="settings-root-link" {...anchorProps(section.key, href)}>
                     <span>{section.label}</span>
-                    <ChevronRight aria-hidden="true" size={18} />
+                    <Chevron />
                   </a>
                 </li>
               );
@@ -202,12 +237,9 @@ export function SettingsRoot({
                       const href = settingsSectionHref(section);
                       return (
                         <li key={section}>
-                          <a
-                            className="settings-account-link"
-                            {...anchorProps(section, href)}
-                          >
+                          <a className="settings-account-link" {...anchorProps(section, href)}>
                             <span>{settingsSectionLabel(section)}</span>
-                            <ChevronRight aria-hidden="true" size={18} />
+                            <Chevron />
                           </a>
                         </li>
                       );
@@ -219,19 +251,18 @@ export function SettingsRoot({
           }
           const section = group.section!;
           const href = settingsSectionHref(section);
-          const GroupIcon = groupIcons[group.id];
           return (
             <a
               key={group.id}
               className="settings-root-link settings-standalone-card"
               {...anchorProps(section, href)}
             >
-              {GroupIcon && <GroupIcon aria-hidden="true" className="settings-card-icon" size={22} />}
+              <GroupIcon group={group.id} />
               <span className="settings-card-text">
                 <strong>{label}</strong>
                 <span className="settings-card-description">{description}</span>
               </span>
-              <ChevronRight aria-hidden="true" className="settings-card-chevron" size={18} />
+              <Chevron className="settings-card-chevron" />
             </a>
           );
         })}

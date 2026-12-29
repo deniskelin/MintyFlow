@@ -259,7 +259,15 @@ function useLibrary(enabled: boolean) {
   return { library, failed, retry: () => setFailed(false) };
 }
 
-export function ItemIcon({ item, loaded }: { item: Appearance; loaded?: Library | undefined }) {
+export function ItemIcon({
+  item,
+  loaded,
+  badge,
+}: {
+  item: Appearance;
+  loaded?: Library | undefined;
+  badge?: boolean | undefined;
+}) {
   const id = item.icon ?? 'wallet';
   const { library: dynamic } = useLibrary(!loaded && id.startsWith(prefix));
   const library = loaded ?? dynamic;
@@ -269,7 +277,14 @@ export function ItemIcon({ item, loaded }: { item: Appearance; loaded?: Library 
     : library && id.startsWith(prefix) && Object.hasOwn(library, name)
       ? library[name]!
       : Wallet;
-  return <Glyph aria-hidden="true" className="portfolio-icon" size={18} color={item.color ?? defaultColor} />;
+  const color = item.color ?? defaultColor;
+  const glyph = <Glyph aria-hidden="true" className="portfolio-icon" size={18} color={color} />;
+  if (!badge) return glyph;
+  return (
+    <span className="item-badge" style={{ color, '--account-color': color } as React.CSSProperties}>
+      {glyph}
+    </span>
+  );
 }
 
 export function useAppearance(item?: Appearance, required = false) {

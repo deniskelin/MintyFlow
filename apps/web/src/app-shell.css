@@ -38,9 +38,23 @@
 }
 
 .workspace > .screen-path .screen-path-actions button.profile {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--control-height);
   margin: 0;
   padding: 8px 14px;
+}
+
+.workspace > .screen-path .screen-path-actions button.profile .profile-icon {
+  display: none;
+}
+
+.workspace > .screen-path .screen-path-actions button.profile .profile-label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .workspace > .screen-path .screen-path-actions .sync-indicator {
@@ -91,14 +105,23 @@
   }
 
   .workspace > .screen-path .screen-path-actions button.profile {
-    flex: 0 1 auto;
-    max-width: 34%;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: var(--control-height-touch);
+    min-width: var(--control-height-touch);
     min-height: var(--control-height-touch);
-    padding: 5px 8px;
-    font-size: 11px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    height: var(--control-height-touch);
+    max-width: none;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  .workspace > .screen-path .screen-path-actions button.profile .profile-icon {
+    display: block;
+  }
+
+  .workspace > .screen-path .screen-path-actions button.profile .profile-label {
+    display: none;
   }
 
   .workspace > .screen-path .screen-path-actions .sync-indicator {

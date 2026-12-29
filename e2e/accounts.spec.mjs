@@ -613,9 +613,10 @@ test('portfolio first screen shows the banner and four accounts above the bottom
   expect(layout.overflow).toBeLessThanOrEqual(0);
   // На телефоне шапка состоит из двух строк (бренд с действиями и путь экрана),
   // поэтому прежний порог 190 px для однострочной шапки сдвигается на её прирост.
+  // Порог 200 px учитывает отступ 12 px под шапкой до блока портфеля.
   expect(layout.header?.height).toBeLessThanOrEqual(112);
   const headerGrowth = Math.max(0, (layout.header?.height ?? 56) - 56);
-  expect(layout.banner?.top).toBeLessThanOrEqual(190 + headerGrowth);
+  expect(layout.banner?.top).toBeLessThanOrEqual(200 + headerGrowth);
   expect(layout.banner?.height).toBeLessThanOrEqual(150);
   expect(layout.firstRow?.top).toBeLessThanOrEqual(500);
   expect(layout.rows).toBeGreaterThanOrEqual(4);

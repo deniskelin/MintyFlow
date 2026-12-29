@@ -76,6 +76,6 @@ export function notificationSettingsTests(ownerCookie: () => string) {
         })
       ).status,
     ).toBe(404);
-    expect(await read()).toMatchObject({ version: 4, preferences: [] });
+    expect(await read()).toMatchObject({ version: 5, preferences: [] });
   });
 }

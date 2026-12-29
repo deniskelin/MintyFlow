@@ -175,7 +175,9 @@ export class AuthController {
       if (!installation.registrationOpen && !invite) throw new ConflictException();
       if (
         invite &&
-        !(await tx.invitation.count({ where: { tokenHash: tokenHash(invite), expiresAt: { gt: new Date() } } }))
+        !(await tx.invitation.count({
+          where: { tokenHash: tokenHash(invite), recipientId: null, expiresAt: { gt: new Date() } },
+        }))
       )
         throw new GoneException();
       if (invite && (await tx.user.findUnique({ where: { email } }))) throw new ConflictException();

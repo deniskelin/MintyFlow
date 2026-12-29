@@ -1,3 +1,4 @@
+import { removeInvitations } from './membership-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -34,6 +35,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
         actorId: '',
         mutate: async (tx, write) => {
           const now = new Date();
+          await removeInvitations(tx, { expiresAt: { lte: now } });
           const expired = await tx.portfolio.findMany({
             where: { purgeAt: { lte: now } },
             select: { id: true },
@@ -130,7 +132,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       return;
     }
     if (action === 'ARCHIVE' && !item.purgeAt) {
-      await tx.invitation.deleteMany({ where: { portfolioId: id } });
+      await removeInvitations(tx, { portfolioId: id });
       await tx.portfolio.update({ where: { id }, data: { archived: true } });
       return;
     }
@@ -148,7 +150,9 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       const group = { in: peers.map((r) => r.group!) };
       await tx.operation.updateMany({ where: { group, closed: false }, data: { cancelled: true } });
       await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });
-      await tx.invitation.deleteMany({ where: { portfolioId: id } });
+      await removeInvitations(tx, { portfolioId: id });
+      await tx.notification.deleteMany({ where: { portfolioId: id } });
+      await tx.telegramDelivery.deleteMany({ where: { portfolioId: id, status: { not: 'SENT' } } });
       await tx.portfolio.update({ where: { id }, data: { purgeAt: new Date(now + 30 * 86400000) } });
       return;
     }

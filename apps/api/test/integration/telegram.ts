@@ -36,7 +36,7 @@ function internal(path: string, body: object = {}) {
   });
 }
 
-function initData(
+export function initData(
   user: Record<string, unknown>,
   authDate = Math.floor(Date.now() / 1000),
   extra: Record<string, string> = {},

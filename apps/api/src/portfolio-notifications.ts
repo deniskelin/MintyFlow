@@ -1,3 +1,4 @@
+import { forgetPortfolio, notifyMember, removeInvitations } from './membership-notifications.js';
 import { randomUUID } from 'node:crypto';
 import { authorLabel } from './authors.js';
 import { mergeEvents } from './telegram-config.js';
@@ -31,10 +32,12 @@ async function enqueuePortfolioEvent(
 ) {
   if (input.actorId === input.recipientId) return;
   const [actor, recipient, override] = await Promise.all([
-    tx.user.findUnique({
-      where: { id: input.actorId },
-      select: { email: true, telegramAccount: { select: { username: true } } },
-    }),
+    input.kind === 'ownership'
+      ? tx.user.findUnique({
+          where: { id: input.actorId },
+          select: { email: true, telegramAccount: { select: { username: true } } },
+        })
+      : null,
     tx.user.findUnique({
       where: { id: input.recipientId },
       select: {
@@ -64,7 +67,7 @@ async function enqueuePortfolioEvent(
   const lines =
     input.kind === 'ownership'
       ? [`Портфель передан вам · «${input.portfolioName}»`, `Передал: ${actorName}`, `Когда: ${when}`]
-      : [`Портфель удалён · «${input.portfolioName}»`, `Удалил: ${actorName}`, `Когда: ${when}`];
+      : ['Портфель, к которому у вас был доступ, удалён.'];
   await tx.telegramDelivery.create({
     data: {
       userId: input.recipientId,
@@ -90,6 +93,8 @@ export async function notifyOwnershipTransfer(
     at?: Date;
   },
 ) {
+  await removeInvitations(tx, { portfolioId: input.portfolioId });
+  await notifyMember(tx, input.recipientId, { type: 'ownership', portfolioId: input.portfolioId }, input.at);
   await enqueuePortfolioEvent(tx, {
     ...input,
     kind: 'ownership',
@@ -106,6 +111,7 @@ export async function notifyPortfolioDeletion(
     at?: Date;
   },
 ) {
+  await removeInvitations(tx, { portfolioId: input.portfolioId });
   const members = await tx.membership.findMany({
     where: { portfolioId: input.portfolioId },
     select: { userId: true },
@@ -113,6 +119,7 @@ export async function notifyPortfolioDeletion(
   });
   for (const member of members) {
     if (member.userId === input.actorId) continue;
+    await notifyMember(tx, member.userId, { type: 'portfolioDeleted' }, input.at);
     await enqueuePortfolioEvent(tx, {
       portfolioId: input.portfolioId,
       portfolioName: input.portfolioName,
@@ -122,4 +129,6 @@ export async function notifyPortfolioDeletion(
       kind: 'portfolioDeleted',
     });
   }
+  for (const userId of [input.actorId, ...members.map((m) => m.userId)].sort())
+    await forgetPortfolio(tx, input.portfolioId, userId);
 }

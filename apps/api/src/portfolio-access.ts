@@ -1,3 +1,4 @@
+import { removeInvitations } from './membership-notifications.js';
 import { ConflictException, ForbiddenException, GoneException, NotFoundException } from '@nestjs/common';
 import { tokenHash } from './access.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -49,19 +50,35 @@ export async function owner(tx: Tx, portfolioId: string, userId: string) {
   if ((await permission(tx, portfolioId, userId)) !== 'OWNER') throw new ForbiddenException();
 }
 
-export async function join(tx: Tx, userId: string, token: string) {
-  const hash = tokenHash(token);
-  const invite = await tx.invitation.findUnique({ where: { tokenHash: hash } });
+export async function consumeInvitation(tx: Tx, userId: string, key: { token: string } | { invitationId: string }) {
+  const invite = await tx.invitation.findFirst({
+    where:
+      'token' in key
+        ? { tokenHash: tokenHash(key.token), OR: [{ recipientId: null }, { recipientId: userId }] }
+        : { id: key.invitationId, recipientId: userId },
+    select: { id: true, portfolioId: true, role: true },
+  });
   if (!invite) throw new GoneException();
-  const { portfolioId, role } = invite;
+  const { portfolioId } = invite;
   const item = await lock(tx, portfolioId);
-  const result = await tx.invitation.deleteMany({ where: { tokenHash: hash, expiresAt: { gt: new Date() } } });
+  const result = await tx.invitation.deleteMany({ where: { id: invite.id, expiresAt: { gt: new Date() } } });
   if (!item || item.purgeAt || item.archived || !result.count) throw new GoneException();
+  await tx.notification.deleteMany({ where: { type: 'invitation', reason: invite.id } });
+  return { ...invite, ownerId: item.ownerId };
+}
+
+export async function join(tx: Tx, userId: string, token: string | { invitationId: string }) {
+  const { portfolioId, role, ownerId } = await consumeInvitation(
+    tx,
+    userId,
+    typeof token === 'string' ? { token } : token,
+  );
   if (
-    item.ownerId === userId ||
+    ownerId === userId ||
     (await tx.membership.findUnique({ where: { portfolioId_userId: { portfolioId, userId } } }))
   )
     throw new ConflictException();
+  await removeInvitations(tx, { portfolioId, recipientId: userId });
   await tx.membership.create({ data: { portfolioId, userId, role, welcomePending: true } });
   await tx.user.update({ where: { id: userId }, data: { onboarded: true } });
   return { portfolioId };

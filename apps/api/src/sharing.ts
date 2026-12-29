@@ -1,3 +1,4 @@
+import { forgetPortfolio, notifyMember, removeInvitations } from './membership-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -14,7 +15,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { Access, AuthGuard, tokenHash } from './access.js';
 import { clearPayerAssignments } from './payment-assignments.js';
-import { join } from './portfolio-access.js';
+import { consumeInvitation, join } from './portfolio-access.js';
 import { notifyOwnershipTransfer } from './portfolio-notifications.js';
 import {
   Portfolio,
@@ -23,7 +24,7 @@ import {
   type TransactionRequest,
   type WritePortfolioRequest,
 } from './portfolio-request.js';
-import type { AcceptInput, InvitationInput, MemberInput } from '@mintyflow/contracts';
+import type { AcceptInput, InvitationInput, InvitationReply, MemberInput } from '@mintyflow/contracts';
 
 @Controller('api/portfolios')
 @UseGuards(AuthGuard)
@@ -37,8 +38,20 @@ export class SharingController {
     const role = body.role;
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 86400000);
-    await tx.invitation.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    await tx.invitation.create({ data: { tokenHash: tokenHash(token), portfolioId, role, expiresAt } });
+    const recipientId = body.recipientId;
+    if (recipientId) {
+      if (
+        recipientId === ctx.userId ||
+        !(await tx.user.count({ where: { id: recipientId, status: 'ACTIVE' } })) ||
+        (await tx.membership.count({ where: { portfolioId, userId: recipientId } }))
+      )
+        throw new NotFoundException();
+      await removeInvitations(tx, { portfolioId, recipientId });
+    }
+    const invite = await tx.invitation.create({
+      data: { tokenHash: tokenHash(token), portfolioId, role, expiresAt, recipientId: recipientId ?? null },
+    });
+    if (recipientId) await notifyMember(tx, recipientId, { type: 'invitation', id: invite.id, expiresAt });
     ctx.declareAudit({ category: 'sharing', action: 'invitation.create', metadata: { role } });
     return { token, expiresAt };
   }
@@ -47,8 +60,26 @@ export class SharingController {
   @HttpCode(204)
   @PortfolioWrite('owner')
   async cancel(@Portfolio() ctx: WritePortfolioRequest) {
-    await ctx.tx.invitation.deleteMany({ where: { portfolioId: ctx.portfolioId } });
+    await removeInvitations(ctx.tx, { portfolioId: ctx.portfolioId });
     ctx.declareAudit({ category: 'sharing', action: 'invitation.revoke' });
+  }
+
+  @Post('invitations/reply')
+  @PortfolioTransaction()
+  async reply(@Portfolio() ctx: TransactionRequest, @Body() body: InvitationReply) {
+    const key = { invitationId: body.invitationId };
+    if (body.decision === 'decline') {
+      await consumeInvitation(ctx.tx, ctx.userId, key);
+      ctx.declareAudit({ category: 'sharing', action: 'invitation.decline' });
+      return { ok: true };
+    }
+    const result = await join(ctx.tx, ctx.userId, key);
+    ctx.declareAudit({
+      category: 'sharing',
+      action: 'invitation.accept',
+      metadata: { portfolioId: result.portfolioId },
+    });
+    return result;
   }
 
   @Post('accept')
@@ -78,8 +109,11 @@ export class SharingController {
     ctx.declareAudit({ category: 'sharing', action: 'member.change', metadata: { member, action } });
     const where = { portfolioId, userId: member };
     if (action === 'MANAGER' || action === 'VIEWER') {
-      const result = await tx.membership.updateMany({ where, data: { role: action } });
-      if (!result.count) throw new NotFoundException();
+      const current = await tx.membership.findUnique({ where: { portfolioId_userId: where } });
+      if (!current) throw new NotFoundException();
+      if (current.role === action) return;
+      await tx.membership.update({ where: { portfolioId_userId: where }, data: { role: action } });
+      await notifyMember(tx, member, { portfolioId, type: 'roleChanged' });
       if (action === 'VIEWER') await clearPayerAssignments(tx, portfolioId, member);
       return;
     }
@@ -87,9 +121,8 @@ export class SharingController {
     if (!(await tx.membership.deleteMany({ where })).count) throw new NotFoundException();
     if (action === 'REVOKE') {
       await clearPayerAssignments(tx, portfolioId, member);
-      await tx.telegramDelivery.deleteMany({
-        where: { userId: member, portfolioId, status: { not: 'SENT' } },
-      });
+      await forgetPortfolio(tx, portfolioId, member);
+      await notifyMember(tx, member, { type: 'accessRevoked' });
     }
     if (action === 'TRANSFER') {
       const portfolio = await tx.portfolio.findUniqueOrThrow({
@@ -98,7 +131,7 @@ export class SharingController {
       });
       await tx.portfolio.update({ where: { id: portfolioId }, data: { ownerId: member } });
       await tx.membership.create({ data: { portfolioId, userId, role: 'MANAGER' } });
-      await tx.invitation.deleteMany({ where: { portfolioId } });
+
       await notifyOwnershipTransfer(tx, {
         portfolioId,
         portfolioName: portfolio.name,
@@ -115,9 +148,7 @@ export class SharingController {
     if (ctx.role === 'OWNER') throw new ForbiddenException();
     await ctx.tx.membership.deleteMany({ where: { portfolioId: ctx.portfolioId, userId: ctx.userId } });
     await clearPayerAssignments(ctx.tx, ctx.portfolioId, ctx.userId);
-    await ctx.tx.telegramDelivery.deleteMany({
-      where: { userId: ctx.userId, portfolioId: ctx.portfolioId, status: { not: 'SENT' } },
-    });
+    await forgetPortfolio(ctx.tx, ctx.portfolioId, ctx.userId);
     ctx.declareAudit({ category: 'sharing', action: 'member.leave' });
   }
 }

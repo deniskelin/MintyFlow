@@ -221,10 +221,10 @@ export function portfolioNotificationTests(adminCookie: () => string) {
       operationId: null,
       confirmable: false,
     });
-    expect(deletion!.text).toContain('Удаляемый общий');
-    expect(deletion!.text).toContain(owner.email);
-    expect(deletion!.text).toContain('Удалил:');
-    expect(deletion!.text).toContain('Когда:');
+    expect(deletion!.text).toBe('Портфель, к которому у вас был доступ, удалён.');
+    expect(deletion!.text).not.toContain(removed.name);
+    expect(deletion!.text).not.toContain(owner.email);
+    expect(deletion!.text).not.toMatch(/https?:|tg:|\/portfolios/);
     expect(deletion!.text).not.toContain('Секретный счёт');
     expect(deletion!.text).not.toContain('1234567');
     expect(messages.filter((message) => message.chatId === viewerTg.chatId)).toEqual([]);
@@ -266,7 +266,9 @@ export function portfolioNotificationTests(adminCookie: () => string) {
       kind: 'portfolioDeleted',
       portfolioId: null,
     });
-    expect(messages.find((message) => message.chatId === viewerTg.chatId)!.text).toContain('Удаление при сбросе');
+    expect(messages.find((message) => message.chatId === viewerTg.chatId)!.text).not.toContain(
+      'Удаление при сбросе',
+    );
     expect(messages.filter((message) => message.chatId === outsiderTg.chatId)).toEqual([]);
   });
 }

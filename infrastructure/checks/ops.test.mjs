@@ -166,8 +166,12 @@ describe('ops helpers', () => {
         draft: false,
         checks: { state: 'success', text: 'checks: success' },
       },
-      releaseRuns: [{ conclusion: 'success', head_sha: 'abcdef123456', created_at: '2026-12-17T05:51:04Z' }],
-      productionRuns: [{ conclusion: 'failure', head_sha: 'abcdef123456', created_at: '2026-12-17T05:59:33Z' }],
+      releaseRuns: [
+        { id: 123, conclusion: 'success', head_sha: 'abcdef123456', created_at: '2026-12-17T05:51:04Z' },
+      ],
+      productionRuns: [
+        { id: 124, conclusion: 'failure', head_sha: 'abcdef123456', created_at: '2026-12-17T05:59:33Z' },
+      ],
       local: { head: '1111111', describe: 'v1.2.0', version: '1.2.0' },
     });
     const text = lines.join('\n');
@@ -176,6 +180,8 @@ describe('ops helpers', () => {
     assert.match(text, /Секрет RELEASE_PLEASE_TOKEN: настроен/);
     assert.match(text, /Релизный PR: #42 chore\(main\): release 1\.4\.0/);
     assert.match(text, /Проверки релизного PR: checks: success/);
+    assert.match(text, /Выпуск: #123 success/);
+    assert.match(text, /Продакшен: #124 failure/);
     assert.match(text, /отличается от релиза 1\.3\.0/);
     assert.match(text, /git pull --ff-only origin main/);
     assert.match(text, /статусом failure/);

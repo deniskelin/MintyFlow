@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkMigrations, migrationName } from './migrations.mjs';
@@ -39,6 +39,15 @@ test('application and production compose enable icon color references', () => {
     const compose = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(compose, /ICON_COLOR_REFERENCES_ENABLED:\s*["']1["']/, file);
   }
+});
+
+test('E2E opens settings with current section names', () => {
+  const specs = readdirSync(new URL('../../e2e/', import.meta.url)).filter((file) => file.endsWith('.spec.mjs'));
+  const legacyCall = /(?:openSettingsSection|showSettingsSection)\([^)]*['"]Приложение и состояние системы['"]/;
+  const offenders = specs.filter((file) =>
+    legacyCall.test(readFileSync(new URL('../../e2e/' + file, import.meta.url), 'utf8')),
+  );
+  assert.deepEqual(offenders, []);
 });
 
 test('bundle summary prints exact byte overage and remaining balance', () => {

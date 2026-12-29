@@ -9,6 +9,15 @@ export const USAGE =
 
 export class GitHubLogError extends Error {}
 
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPE = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+export function sanitizeLog(text) {
+  return String(text).replace(ANSI_ESCAPE, '').replace(CONTROL_CHARACTERS, '');
+}
+
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
@@ -103,11 +112,18 @@ export function fetchFailureLogs(runId, options = {}) {
   const files = [];
   for (const job of failed) {
     const log = retry(() =>
-      runGh(['api', `repos/${repo}/actions/jobs/${job.id}/logs`, '-H', 'Accept: application/vnd.github+json']),
+      runGh([
+        'api',
+        `repos/${repo}/actions/jobs/${job.id}/logs`,
+        '--allow-escape-sequences',
+        '-H',
+        'Accept: application/vnd.github+json',
+      ]),
     );
     const path = resolve(outDir, `run-${runId}-job-${job.id}.log`);
-    writeFileSync(path, log, 'utf8');
-    const lines = log.replace(/(?:\r?\n)+$/, '').split(/\r?\n/);
+    const cleaned = sanitizeLog(log);
+    writeFileSync(path, cleaned, 'utf8');
+    const lines = cleaned.replace(/(?:\r?\n)+$/, '').split(/\r?\n/);
     files.push({
       jobId: job.id,
       job: job.name,

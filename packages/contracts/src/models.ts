@@ -1,5 +1,6 @@
 import { envelopeListSchema, envelopeTemplateSchema } from './envelopes.js';
 import { z } from 'zod';
+import { accountTypeColorInputSchema, colorReferenceSchema } from './icon-colors.js';
 import {
   accountBaseSchema,
   amountInputSchema,
@@ -694,10 +695,7 @@ export const portfolioIconSchema = z.union([
 ]);
 export const appearanceInputSchema = z.object({
   icon: portfolioIconSchema.nullish(),
-  color: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/i)
-    .nullish(),
+  color: colorReferenceSchema.nullish(),
 });
 
 export const portfolioPresentSchema = z.object({
@@ -828,7 +826,7 @@ export const categoryInputSchema = z.object({
 });
 export const portfolioSettingsInputSchema = z.object({
   name: z.string(),
-  color: z.string().optional(),
+  color: colorReferenceSchema.optional(),
   icon: portfolioIconSchema.optional(),
   minimum: z.string().optional(),
 });
@@ -936,7 +934,7 @@ export const accountInputSchema = z.object({
 
 export const typeInputSchema = typeFlagsInputSchema.extend({
   base: accountBaseSchema.optional(),
-  color: z.string().optional(),
+  color: accountTypeColorInputSchema.optional(),
   icon: z.string().optional(),
   name: z.string().optional(),
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.29.0](https://github.com/deniskelin/MintyFlow/compare/v2.28.1...v2.29.0) (2026-12-29)
+
+
+### Features
+
+* адаптивные цвета значков и панель выбора цвета ([#517](https://github.com/deniskelin/MintyFlow/issues/517)) ([5537230](https://github.com/deniskelin/MintyFlow/commit/553723035036fce4bc2b62391054cb73ddf69183))
+
 ## [2.28.1](https://github.com/deniskelin/MintyFlow/compare/v2.28.0...v2.28.1) (2026-12-29)
 
 

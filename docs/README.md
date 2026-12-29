@@ -18,6 +18,7 @@
 | Составить бюджет | [Планирование](features/financial-planning.md), [конверты](features/envelopes.md), [цели](features/goals.md) |
 | Сравнить планы | [Сценарии](features/scenarios.md), [снимки](features/snapshots.md) |
 | Работать вне браузера | [Офлайн-режим](features/offline.md), [Telegram](features/telegram.md) |
+| Следить за сроками и рисками | [Центр уведомлений и подписки](features/notification-center.md) |
 
 ## Разработка
 

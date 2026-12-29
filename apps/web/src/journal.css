@@ -96,17 +96,13 @@
 .ledger-row small {
   margin: 0;
 }
-.ledger .line button,
-.workspace-nav .add-op {
+.ledger .line button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   margin: 0;
   min-height: var(--control-height-touch);
-}
-.workspace-nav .add-op {
-  margin: 8px 0 12px;
 }
 .workspace-sidebar .sidebar-toggle {
   width: auto;
@@ -386,21 +382,8 @@ dialog:has(.operation-form) {
     margin: 0;
     padding: 3px 0;
   }
-  .workspace-nav .add-op {
-    order: 1;
-    margin: 0 6px;
-    padding: 0;
-    min-height: var(--control-height-touch);
-    border-radius: 13px;
-    font-size: 0;
-    flex: 0 0 var(--control-height-touch);
-    gap: 0;
-  }
   .switcher button {
     min-height: var(--control-height-touch);
-  }
-  .workspace-nav > button:nth-last-of-type(-n + 2) {
-    order: 2;
   }
   .ledger-filters {
     margin-top: 14px;
@@ -474,10 +457,6 @@ dialog:has(.operation-form) {
   }
   .workspace-sidebar.collapsed .sidebar-toggle {
     margin: 0 auto 6px;
-  }
-  .workspace-sidebar.collapsed .workspace-nav .add-op {
-    margin: 0 auto 10px;
-    padding: 0;
   }
   .workspace-sidebar.collapsed aside.sheet {
     padding: 8px 6px;

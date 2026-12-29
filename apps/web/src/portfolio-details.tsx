@@ -186,7 +186,8 @@ export function Details({
         <div className="portfolio-title">
           <div className="portfolio-title-row">
             <h1 tabIndex={-1}>
-              <ItemIcon item={item} /> {item.name}
+              <ItemIcon item={item} badge />
+              {item.name}
             </h1>
             <details className="portfolio-switcher">
               <summary
@@ -218,7 +219,7 @@ export function Details({
                       selectPortfolio(portfolio.id);
                     }}
                   >
-                    <ItemIcon item={portfolio} />
+                    <ItemIcon item={portfolio} badge />
                     <span>
                       {portfolio.name}
                       <small>{portfolio.archived ? ru.archivedPortfolio : ru.roles[portfolio.role]}</small>

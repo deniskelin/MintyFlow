@@ -89,7 +89,7 @@ test('password login, validation errors and password reset through the UI', asyn
 
     await page.locator('input[name=password]').fill(user.password);
     await button(page, 'Войти').click();
-    await expect(page.getByText(user.email)).toBeVisible();
+    await expect(page.getByRole('button', { name: `${user.email} — Настройки` })).toBeVisible();
     await page.getByRole('button', { name: /— Настройки$/ }).click();
     await expect(page).toHaveURL('/settings/account');
     await page.locator('.settings-account').getByRole('button', { name: 'Выйти', exact: true }).click();
@@ -113,7 +113,7 @@ test('password login, validation errors and password reset through the UI', asyn
     await expect(page.getByRole('alert')).toHaveText('Неверная почта или пароль.');
     await page.locator('input[name=password]').fill(newPassword);
     await button(page, 'Войти').click();
-    await expect(page.getByText(user.email)).toBeVisible();
+    await expect(page.getByRole('button', { name: `${user.email} — Настройки` })).toBeVisible();
   } finally {
     await context.close();
   }
@@ -149,7 +149,7 @@ test('TOTP enrollment, backup code login and disabling two-factor auth through t
   await expect(page.getByRole('alert')).toHaveText('Код недействителен или уже использован. Попробуйте новый.');
   await page.locator('input[name=code]').fill(codes[0]);
   await button(page, 'Войти').click();
-  await expect(page.getByText(user.email)).toBeVisible();
+  await expect(page.getByRole('button', { name: `${user.email} — Настройки` })).toBeVisible();
 
   await page.getByRole('button', { name: /— Настройки$/ }).click();
   await expect(page).toHaveURL('/settings/account');

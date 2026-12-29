@@ -138,9 +138,9 @@ test('browser considers the app installable and keeps manifest on the current or
 test('offline shell serves cached assets and restores the session online', async ({ page, context, user }) => {
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await expect(page.getByText(user.email)).toBeVisible();
+  await expect(page.getByRole('button', { name: `${user.email} — Настройки` })).toBeVisible();
   await context.setOffline(true);
-  await expect(page.getByText(user.email)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `${user.email} — Настройки` })).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('Нет подключения к серверу')).toBeVisible();
   const paths = await page.evaluate(async () => {
@@ -154,7 +154,7 @@ test('offline shell serves cached assets and restores the session online', async
   }
   expect(paths.every((path) => path === '/' || path.startsWith('/assets/'))).toBe(true);
   await context.setOffline(false);
-  await expect(page.getByText(user.email)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: `${user.email} — Настройки` })).toBeVisible({ timeout: 15000 });
 });
 
 test.describe('lazy routes without service worker interception', () => {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.0](https://github.com/deniskelin/MintyFlow/compare/v2.23.0...v2.24.0) (2026-12-29)
+
+
+### Features
+
+* **web:** переименовать раздел счетов в портфели ([#495](https://github.com/deniskelin/MintyFlow/issues/495)) ([b157504](https://github.com/deniskelin/MintyFlow/commit/b157504b0924fce5692b080528dc0789d0b675d3))
+
 ## [2.23.0](https://github.com/deniskelin/MintyFlow/compare/v2.22.1...v2.23.0) (2026-12-29)
 
 

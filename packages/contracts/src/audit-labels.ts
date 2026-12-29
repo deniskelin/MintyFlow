@@ -16,6 +16,7 @@ export const auditCategoryLabels = {
   calendar: 'Календарь',
   exchange: 'Импорт и экспорт',
   telegram: 'Telegram',
+  data: 'Архив данных',
 } as const satisfies Record<AdminAuditCategory, string>;
 export type AuditCategoryLabel = keyof typeof auditCategoryLabels;
 
@@ -38,6 +39,8 @@ export const auditActionLabels = {
   'account.reset': 'Сброс данных аккаунта',
   'account.delete': 'Удаление аккаунта',
   'profile.timezone': 'Смена часового пояса',
+  'data.export': 'Выгрузка архива данных',
+  'data.import': 'Импорт архива данных',
   'admin.user.block': 'Блокировка пользователя',
   'admin.user.unblock': 'Разблокировка пользователя',
   'admin.user.revoke_sessions': 'Завершение всех сеансов',

@@ -16,6 +16,7 @@ export const adminAuditCategories = [
   'calendar',
   'exchange',
   'telegram',
+  'data',
 ] as const;
 export const adminAuditCategorySchema = z.enum(adminAuditCategories);
 export type AdminAuditCategory = z.infer<typeof adminAuditCategorySchema>;

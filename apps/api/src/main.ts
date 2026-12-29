@@ -1,6 +1,9 @@
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
-import { json, Router, type Response } from 'express';
+import { json, raw, Router, type Response } from 'express';
+import { DataArchiveController } from './data-archive/controller.js';
+import { DataArchiveService } from './data-archive/service.js';
+import { archiveConfig } from './data-archive/store.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get, Header, Module, ServiceUnavailableException } from '@nestjs/common';
@@ -109,10 +112,12 @@ class HealthController {
     LegacyAdminController,
     AdminPanelController,
     AuditController,
+    DataArchiveController,
   ],
   providers: [
     Database,
     Access,
+    DataArchiveService,
     { provide: APP_INTERCEPTOR, useClass: ContractsInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PortfolioRequestInterceptor },
@@ -134,6 +139,10 @@ async function start() {
   const loans = Router();
   loans.post(['/preview', '/apply'], json({ limit: '512kb' }));
   app.use('/api/portfolios/:portfolioId/loans/:id', loans);
+  app.use(
+    '/api/account/data-archive/imports/preview',
+    raw({ type: () => true, limit: archiveConfig().maxZipBytes }),
+  );
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3000), '0.0.0.0');
 }

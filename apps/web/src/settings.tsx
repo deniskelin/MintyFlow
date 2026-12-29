@@ -6,6 +6,7 @@ import { CredentialsForm } from './credentials-form';
 import { ActivityLog, AdminPanel } from './admin';
 import { AppInfo } from './app-info';
 import { DangerZone } from './danger-zone';
+import { DataArchive } from './data-archive';
 import { Devices } from './devices';
 import { ru } from './ru';
 import { OnboardingSettings } from './onboarding/settings';
@@ -16,7 +17,7 @@ import { TimezoneSelect } from './timezone-select';
 import { useAppRouter } from './routing/app-router';
 import './settings.css';
 
-export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'admin' | 'danger';
+export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'data' | 'admin' | 'danger';
 
 type SettingsUser = {
   id: string;
@@ -152,6 +153,7 @@ const sectionLabels: Record<Section, string> = {
   devices: settingsRu.devices,
   telegram: settingsRu.telegram,
   app: settingsRu.settingsApp,
+  data: settingsRu.dataArchive.title,
   admin: settingsRu.settingsAdmin,
   danger: settingsRu.dangerZone,
 };
@@ -169,6 +171,7 @@ export function Settings({
   onIntro,
   onTour,
   onDeleted,
+  offline = false,
 }: {
   user: SettingsUser;
   section: Section;
@@ -182,6 +185,7 @@ export function Settings({
   onIntro: () => void;
   onTour: () => void;
   onDeleted: () => Promise<void> | void;
+  offline?: boolean | undefined;
 }) {
   const router = useAppRouter();
   const [credentials, setCredentials] = useState(false);
@@ -208,15 +212,17 @@ export function Settings({
     target.focus({ preventScroll: true });
   }, [credentials]);
 
-  const sections: { key: Section; label: string }[] = [
+  const allSections: { key: Section; label: string }[] = [
     { key: 'account', label: sectionLabels.account },
     { key: 'security', label: sectionLabels.security },
     { key: 'devices', label: sectionLabels.devices },
     { key: 'telegram', label: sectionLabels.telegram },
     { key: 'app', label: sectionLabels.app },
+    { key: 'data', label: sectionLabels.data },
     ...(user.isAdmin ? [{ key: 'admin' as const, label: sectionLabels.admin }] : []),
     { key: 'danger', label: sectionLabels.danger },
   ];
+  const sections = offline ? allSections.filter((item) => item.key === 'data') : allSections;
 
   function back() {
     setCredentials(false);
@@ -288,6 +294,8 @@ export function Settings({
         <AppInfo timezone={user.timezone} />
       </section>
     );
+  } else if (section === 'data') {
+    content = <DataArchive userId={user.id} offline={offline} hasPassword={Boolean(user.email)} />;
   } else if (section === 'admin') {
     content = <AdminPanel currentUserId={user.id} />;
   } else {
@@ -319,13 +327,15 @@ export function Settings({
           })}
         </nav>
         <div className="settings-content" ref={contentRef}>
-          <a
-            className="plain settings-back"
-            href="/settings"
-            onClick={(event) => followLink(event, '/settings', navigate)}
-          >
-            {settingsRu.settingsSectionsBack}
-          </a>
+          {!offline && (
+            <a
+              className="plain settings-back"
+              href="/settings"
+              onClick={(event) => followLink(event, '/settings', navigate)}
+            >
+              {settingsRu.settingsSectionsBack}
+            </a>
+          )}
           {content}
         </div>
       </div>

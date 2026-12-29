@@ -331,7 +331,13 @@ async function watchRun(context) {
 
 async function watchPr(context) {
   const { id, log } = context;
-  const args = ['pr', 'view', String(id), '--json', 'state,headRefOid,mergeStateStatus,statusCheckRollup'];
+  const args = [
+    'pr',
+    'view',
+    String(id),
+    '--json',
+    'state,headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup',
+  ];
   let previousMeta = null;
   let previousChecks = null;
   let lastData = null;
@@ -364,17 +370,26 @@ async function watchPr(context) {
           const list = checks.map((check) => `${check.name}:${check.conclusion}`).join(', ');
           const base = `PR #${id} headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'} checks: ${list}`;
           const failed = checks.filter((check) => !OK_CONCLUSIONS.has(check.conclusion));
-          if (failed.length === 0) return finish(context, 0, base);
-          const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
-          return finish(context, 1, `${base}; failed: ${failedList}` + failedSteps(jobs));
+          if (failed.length > 0) {
+            const failedList = failed.map((check) => `${check.name}:${check.conclusion}`).join(', ');
+            return finish(context, 1, `${base}; failed: ${failedList}` + failedSteps(jobs));
+          }
+          const reviewBlocked = ['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(
+            String(data.reviewDecision ?? '').toUpperCase(),
+          );
+          if (String(data.mergeStateStatus ?? '').toUpperCase() !== 'BLOCKED' || reviewBlocked) {
+            return finish(context, 0, base);
+          }
+          maybeProgress(context, 'ожидает обязательных проверок (mergeState=BLOCKED)', data.headRefOid);
+        } else {
+          const pending = checks.filter((check) => !isCheckCompleted(check));
+          const stages = stageNames(jobs) || pending.map((check) => check.key + ' ' + check.status).join(', ');
+          maybeProgress(
+            context,
+            'ожидает проверок=' + pending.length + ' ' + stages + failedSteps(jobs),
+            data.headRefOid,
+          );
         }
-        const pending = checks.filter((check) => !isCheckCompleted(check));
-        const stages = stageNames(jobs) || pending.map((check) => check.key + ' ' + check.status).join(', ');
-        maybeProgress(
-          context,
-          'ожидает проверок=' + pending.length + ' ' + stages + failedSteps(jobs),
-          data.headRefOid,
-        );
       }
     } catch (error) {
       lastError = error;

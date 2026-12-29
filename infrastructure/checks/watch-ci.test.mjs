@@ -192,7 +192,7 @@ describe('watch-ci', () => {
       'view',
       '77',
       '--json',
-      'state,headRefOid,mergeStateStatus,statusCheckRollup',
+      'state,headRefOid,mergeStateStatus,reviewDecision,statusCheckRollup',
     ]);
     assert.equal(lines.length, 1);
     assert.match(lines[0], /PR #77/);
@@ -205,6 +205,79 @@ describe('watch-ci', () => {
     assert.match(log, /проверки \(1\): tests:IN_PROGRESS/);
     assert.match(log, /~ проверка tests: IN_PROGRESS -> COMPLETED\/SUCCESS/);
     assert.match(log, /\+ проверка lint: COMPLETED\/SKIPPED/);
+  });
+
+  test('PR ждёт обязательные проверки, если в rollup уже завершились только title и docs', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const gh = async () => {
+      calls += 1;
+      if (calls === 1)
+        return {
+          state: 'OPEN',
+          headRefOid: 'deadbeef',
+          mergeStateStatus: 'BLOCKED',
+          reviewDecision: '',
+          statusCheckRollup: [
+            { __typename: 'CheckRun', name: 'title', status: 'COMPLETED', conclusion: 'SKIPPED' },
+            { __typename: 'CheckRun', name: 'docs', status: 'COMPLETED', conclusion: 'SUCCESS' },
+          ],
+        };
+      return {
+        state: 'OPEN',
+        headRefOid: 'deadbeef',
+        mergeStateStatus: 'CLEAN',
+        reviewDecision: '',
+        statusCheckRollup: [{ __typename: 'CheckRun', name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      };
+    };
+    const result = await runWatch({
+      target: 'pr',
+      id: '492',
+      logPath,
+      gh,
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(calls, 2);
+    assert.deepEqual(clock.sleeps, [30_000]);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /checks:SUCCESS/);
+  });
+
+  test('PR, заблокированный ожиданием ревью, не ждёт бесконечно', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const result = await runWatch({
+      target: 'pr',
+      id: '493',
+      logPath,
+      gh: async () => {
+        calls += 1;
+        return {
+          state: 'OPEN',
+          headRefOid: 'cafebabe',
+          mergeStateStatus: 'BLOCKED',
+          reviewDecision: 'REVIEW_REQUIRED',
+          statusCheckRollup: [
+            { __typename: 'CheckRun', name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' },
+          ],
+        };
+      },
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(calls, 1);
+    assert.deepEqual(clock.sleeps, []);
+    assert.match(lines[0], /checks:SUCCESS/);
   });
 
   test('failed PR завершается кодом 1 и явно перечисляет failed', async () => {

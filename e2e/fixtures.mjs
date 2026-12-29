@@ -79,27 +79,57 @@ export async function setDevicePin(page, user, pin) {
   await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
 }
 
+// Русские названия разделов настроек и их канонические ключи. Старые названия
+// оставлены только для совместимости и ведут на новые канонические страницы.
 const settingsSectionKeys = {
+  Настройки: 'root',
   'Мой аккаунт': 'account',
   Аккаунт: 'account',
   Безопасность: 'security',
   'Устройства и действия': 'devices',
   'Telegram-уведомления': 'telegram',
-  'Приложение и состояние системы': 'app',
+  Уведомления: 'notifications',
+  'Архив данных': 'data',
+  Визуализация: 'appearance',
+  'Помощь и знакомство': 'help',
+  'О программе': 'about',
   Администрирование: 'admin',
-  'Опасная зона': 'danger',
+  // Старые названия: «Приложение и состояние системы» → /settings/about,
+  // «Опасная зона» → /settings/account (канонический «Мой аккаунт»).
+  'Приложение и состояние системы': 'about',
+  'Опасная зона': 'account',
 };
 
+const settingsSectionTargets = {
+  root: { path: '/settings', heading: /^Настройки$/ },
+  account: { path: '/settings/account', heading: /^(Мой аккаунт|Аккаунт)$/ },
+  security: { path: '/settings/security', heading: /^Безопасность$/ },
+  devices: { path: '/settings/devices', heading: /^Устройства и действия$/ },
+  telegram: { path: '/settings/telegram', heading: /^Telegram-уведомления$/ },
+  notifications: { path: '/settings/notifications', heading: /^Уведомления$/ },
+  data: { path: '/settings/data', heading: /^Архив данных$/ },
+  appearance: { path: '/settings/appearance', heading: /^Визуализация$/ },
+  help: { path: '/settings/help', heading: /^Помощь и знакомство$/ },
+  about: { path: '/settings/about', heading: /^О программе$/ },
+  admin: { path: '/admin', heading: /^(Администрирование|Пользователи)$/ },
+};
+
+/**
+ * Открывает каноническую страницу раздела настроек и ждёт видимый заголовок.
+ * Корень `/settings` и `/admin` не обязаны содержать `.settings-content`,
+ * поэтому для них заголовок ищется по всей странице.
+ */
 export async function openSettingsSection(page, name) {
   const key = settingsSectionKeys[name];
-  if (!key) throw new Error('Unknown settings section: ' + name);
-  await page.goto('/settings/' + key);
+  const target = settingsSectionTargets[key];
+  if (!target) throw new Error('Unknown settings section: ' + name);
+  await page.goto(target.path);
   const content = page.locator('.settings-content');
-  const heading =
-    key === 'account'
-      ? content.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()
-      : content.getByRole('heading', { name, exact: true }).first();
-  await expect(heading).toBeVisible();
+  if ((await content.count()) > 0) {
+    await expect(content.getByRole('heading', { name: target.heading }).first()).toBeVisible();
+    return;
+  }
+  await expect(page.getByRole('heading', { name: target.heading }).first()).toBeVisible();
 }
 
 export const visibleTrigger = (page, name) =>

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.28.0](https://github.com/deniskelin/MintyFlow/compare/v2.27.0...v2.28.0) (2026-12-29)
+
+
+### Features
+
+* добавить центр уведомлений, настройки каналов и доставку в Telegram ([#512](https://github.com/deniskelin/MintyFlow/issues/512)) ([fd318e1](https://github.com/deniskelin/MintyFlow/commit/fd318e1636a7f90f12e5dfa8809a7cadbe90dd4d))
+
+
+### Bug Fixes
+
+* **web:** исправить открытие операций, фокус и обработку ссылок в пути экранов ([#486](https://github.com/deniskelin/MintyFlow/issues/486)) ([c8ec020](https://github.com/deniskelin/MintyFlow/commit/c8ec020ae797d3ed0be1951c99fc47355b58569e))
+
 ## [2.27.0](https://github.com/deniskelin/MintyFlow/compare/v2.26.1...v2.27.0) (2026-12-29)
 
 

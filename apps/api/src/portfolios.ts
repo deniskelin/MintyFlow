@@ -28,7 +28,13 @@ import { today as planningDay } from './schedule.js';
 import { forecastReport, spendingRoomView, validateForecast } from '@mintyflow/core';
 import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { reference } from './operations.js';
-import { portfolioIconSchema, type CategoryInput, type PortfolioSettingsInput } from '@mintyflow/contracts';
+import {
+  colorReferenceSchema,
+  portfolioIconSchema,
+  type CategoryInput,
+  type PortfolioSettingsInput,
+} from '@mintyflow/contracts';
+import { defaultIconColor } from './icon-colors.js';
 import { ReadsPlan } from './plan-read.js';
 import { PortfolioProjection, portfolioSelection } from './portfolio-projection.js';
 import { requestedPortfolios } from './portfolio-query.js';
@@ -94,15 +100,31 @@ const defaults = [
   'Досуг',
   'Другие расходы',
 ];
-function settings(body: PortfolioSettingsInput) {
-  const color = body.color ?? '#059669';
-  const minimum = body.minimum ?? '0';
-  if (!/^#[a-f\d]{6}$/i.test(color) || !/^\d{1,18}$/.test(minimum)) throw new BadRequestException();
-  if (body.icon !== undefined && !portfolioIconSchema.safeParse(body.icon).success) throw new BadRequestException();
-  return { name: nameOf(body), color, ...(body.icon && { icon: body.icon }), minimum: BigInt(minimum) };
+function parsePortfolioColor(raw: unknown) {
+  if (raw === null || raw === undefined) throw new BadRequestException();
+  const parsed = colorReferenceSchema.safeParse(raw);
+  if (!parsed.success) throw new BadRequestException();
+  return parsed.data;
 }
 
-function seed(userId: string, data: ReturnType<typeof settings>) {
+function settingsFields(body: PortfolioSettingsInput) {
+  const minimum = body.minimum ?? '0';
+  if (!/^\d{1,18}$/.test(minimum)) throw new BadRequestException();
+  if (body.icon !== undefined && !portfolioIconSchema.safeParse(body.icon).success) throw new BadRequestException();
+  return { name: nameOf(body), ...(body.icon !== undefined && { icon: body.icon }), minimum: BigInt(minimum) };
+}
+
+function creationSettings(body: PortfolioSettingsInput) {
+  const color = body.color === undefined ? defaultIconColor() : parsePortfolioColor(body.color);
+  return { ...settingsFields(body), color };
+}
+
+function updateSettings(body: PortfolioSettingsInput) {
+  const fields = settingsFields(body);
+  return body.color === undefined ? fields : { ...fields, color: parsePortfolioColor(body.color) };
+}
+
+function seed(userId: string, data: ReturnType<typeof creationSettings>) {
   return {
     ...data,
     ownerId: userId,
@@ -294,7 +316,7 @@ export class PortfoliosController {
   private changeIntro(userId: string, input: IntroInput | undefined) {
     return this.db.$transaction((tx) =>
       updateIntro(tx, userId, input, (name) =>
-        tx.portfolio.create({ data: seed(userId, settings({ name })), select: { id: true } }),
+        tx.portfolio.create({ data: seed(userId, creationSettings({ name })), select: { id: true } }),
       ),
     );
   }
@@ -302,7 +324,7 @@ export class PortfoliosController {
   @Post()
   async create(@Headers('cookie') cookie: string, @Body() body: PortfolioSettingsInput) {
     const { userId } = await this.access.require(cookie);
-    const data = settings(body);
+    const data = creationSettings(body);
     const [, portfolio] = await this.db.$transaction([
       this.db.user.update({ where: { id: userId }, data: { onboarded: true } }),
       this.db.portfolio.create({
@@ -317,7 +339,7 @@ export class PortfoliosController {
   @HttpCode(204)
   @PortfolioWrite()
   async change(@Portfolio() ctx: WritePortfolioRequest, @Body() body: PortfolioSettingsInput) {
-    const data = settings(body);
+    const data = updateSettings(body);
     await ctx.tx.portfolio.update({ where: { id: ctx.portfolioId }, data });
     ctx.declareAudit({ category: 'portfolio', action: 'portfolio.settings', entityId: ctx.portfolioId });
   }
@@ -332,16 +354,41 @@ export class PortfoliosController {
   ) {
     const { tx, portfolioId } = ctx;
     const name = nameOf(body);
-    const data = { name, normalized: name.toLowerCase(), ...readAppearance(body) };
+    const base = { name, normalized: name.toLowerCase() };
+    const appearance = readAppearance(body);
+    const hasIcon = appearance.icon !== undefined;
+    const hasColor = appearance.color !== undefined;
     const archived = body.archived;
     try {
       if (id) {
-        const result = await tx.category.updateMany({
+        const existing = await tx.category.findFirst({
           where: { id, portfolioId },
-          data: { ...data, ...(archived !== undefined ? { archived } : {}) },
+          select: { icon: true, color: true },
         });
-        if (!result.count) throw new NotFoundException();
-      } else await tx.category.create({ data: { ...data, portfolioId } });
+        if (!existing) throw new NotFoundException();
+        if (!hasIcon && !hasColor) {
+          await tx.category.updateMany({
+            where: { id, portfolioId },
+            data: { ...base, ...(archived !== undefined ? { archived } : {}) },
+          });
+        } else {
+          const icon = hasIcon ? (appearance.icon ?? null) : existing.icon;
+          let color = hasColor ? (appearance.color ?? null) : existing.color;
+          if (icon === null) {
+            if (hasColor && appearance.color !== null) throw new BadRequestException();
+            color = null;
+          }
+          await tx.category.updateMany({
+            where: { id, portfolioId },
+            data: { ...base, icon, color, ...(archived !== undefined ? { archived } : {}) },
+          });
+        }
+      } else {
+        const icon = hasIcon ? (appearance.icon ?? null) : null;
+        if (icon === null && hasColor && appearance.color !== null) throw new BadRequestException();
+        const color = icon === null ? null : (appearance.color ?? defaultIconColor());
+        await tx.category.create({ data: { ...base, icon, color, portfolioId } });
+      }
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
         throw new ConflictException();

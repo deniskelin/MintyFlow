@@ -77,15 +77,10 @@ export async function notificationSettings(
     if (version !== patch.version) throw new ConflictException();
     preferences = mergePreferences(preferences, changes);
     const data = { preferences, version: version + 1 };
-    const result = stored
-      ? await tx.notificationSettings.updateMany({ where: { userId, version }, data })
-      : await tx.notificationSettings.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
-    if (!result.count) throw new ConflictException();
-    version = data.version;
     const affected = changes.some(({ scope }) => !scope.portfolioId)
       ? [...allowed]
       : changes.map(({ scope }) => scope.portfolioId!);
-    // Как при записи плана, сначала блокируем портфели в порядке id, затем обновляем задания.
+    // Как при отзыве доступа, блокируем портфели до записи настроек. При конфликте версии задания тоже откатятся.
     if (affected.length)
       await tx.$executeRaw`
       INSERT INTO "NotificationJob" ("portfolioId")
@@ -95,6 +90,11 @@ export async function notificationSettings(
         "sourceVersion" = "NotificationJob"."sourceVersion" + 1,
         pending = true, "queuedAt" = CURRENT_TIMESTAMP
     `;
+    const result = stored
+      ? await tx.notificationSettings.updateMany({ where: { userId, version }, data })
+      : await tx.notificationSettings.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
+    if (!result.count) throw new ConflictException();
+    version = data.version;
   }
   preferences = preferences.filter(({ scope }) => !scope.portfolioId || allowed.has(scope.portfolioId));
   const { channels, resolve } = notificationRules({

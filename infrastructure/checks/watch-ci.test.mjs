@@ -168,6 +168,7 @@ describe('watch-ci', () => {
         headRefOid: 'deadbeef',
         mergeStateStatus: 'CLEAN',
         statusCheckRollup: [
+          { __typename: 'CheckRun', name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' },
           { __typename: 'CheckRun', name: 'tests', status: 'COMPLETED', conclusion: 'SUCCESS' },
           { __typename: 'CheckRun', name: 'lint', status: 'COMPLETED', conclusion: 'SKIPPED' },
         ],
@@ -249,6 +250,51 @@ describe('watch-ci', () => {
     assert.match(lines[0], /checks:SUCCESS/);
   });
 
+  test('PR ждёт обязательную проверку checks даже при mergeState CLEAN', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const gh = async () => {
+      calls += 1;
+      if (calls === 1)
+        return {
+          state: 'OPEN',
+          headRefOid: 'deadbeef',
+          mergeStateStatus: 'CLEAN',
+          reviewDecision: '',
+          statusCheckRollup: [
+            { __typename: 'CheckRun', name: 'title', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            { __typename: 'CheckRun', name: 'docs', status: 'COMPLETED', conclusion: 'SUCCESS' },
+          ],
+        };
+      return {
+        state: 'OPEN',
+        headRefOid: 'deadbeef',
+        mergeStateStatus: 'CLEAN',
+        reviewDecision: '',
+        statusCheckRollup: [{ __typename: 'CheckRun', name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      };
+    };
+    const result = await runWatch({
+      target: 'pr',
+      id: '90',
+      interval: 5,
+      timeout: 20,
+      logPath,
+      gh,
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(calls, 2);
+    assert.deepEqual(clock.sleeps, [5000]);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /checks:SUCCESS/);
+    assert.match(lines[0], /mergeState=CLEAN/);
+  });
+
   test('PR, заблокированный ожиданием ревью, не ждёт бесконечно', async () => {
     const logPath = tempLog();
     const clock = fakeClock();
@@ -289,6 +335,7 @@ describe('watch-ci', () => {
       headRefOid: 'cafebabe',
       mergeStateStatus: 'UNSTABLE',
       statusCheckRollup: [
+        { __typename: 'CheckRun', name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' },
         { __typename: 'CheckRun', name: 'tests', status: 'COMPLETED', conclusion: 'FAILURE' },
         { __typename: 'StatusContext', context: 'legacy', state: 'SUCCESS' },
       ],

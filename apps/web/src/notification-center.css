@@ -1,0 +1,98 @@
+.inbox {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  container-type: inline-size;
+}
+.inbox h1,
+.inbox h3,
+.inbox p {
+  margin: 0 0 0.6rem;
+}
+.inbox h3 {
+  margin-top: 1.2rem;
+  font-size: 1rem;
+}
+.inbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.inbox-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.inbox button,
+.inbox summary,
+.inbox select,
+.inbox input:not([type='checkbox']) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.inbox summary {
+  cursor: pointer;
+  padding: 0.65rem 0;
+  font-weight: 650;
+}
+.inbox button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.inbox-filters > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.6rem;
+  align-items: end;
+}
+.inbox label {
+  margin: 0;
+  min-width: 0;
+}
+.inbox select,
+.inbox input:not([type='checkbox']) {
+  width: 100%;
+}
+.inbox article {
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 0.7rem 1rem;
+  margin-bottom: 0.75rem;
+  background: var(--surface);
+}
+.inbox article.inbox-new {
+  border-inline-start: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+.inbox time {
+  margin-left: auto;
+  font-size: var(--text-small);
+}
+.inbox article strong {
+  font-size: 1.05rem;
+}
+.inbox .inbox-check {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.inbox input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}
+@container (max-width:25rem) {
+  .inbox-row button {
+    flex: 1 1 auto;
+    padding-inline: 0.6rem;
+  }
+  .inbox article {
+    padding: 0.5rem;
+  }
+}

@@ -1,3 +1,4 @@
+import type { Memory as InboxMemory } from './notification-center';
 import { lazySection } from './lazy-section';
 import type { PortfolioFocus } from './portfolio-details';
 import { IconPicker, useAppearance } from './icon-picker';
@@ -48,6 +49,8 @@ import type { ReportKey, ScreenRoute } from './routing/screen-route';
 import { settingsRu } from './settings-ru';
 import { settingsSectionAvailable } from './settings-availability';
 
+const Bell = lazySection(async () => (await import('./notification-bell')).Bell, null);
+const Inbox = lazySection(async () => (await import('./notification-center')).Inbox);
 const Details = lazySection(async () => (await import('./portfolio-details')).Details);
 const AccountPage = lazySection(async () => (await import('./account-page')).AccountPage);
 const AdminPanel = lazySection(async () => (await import('./admin')).AdminPanel);
@@ -861,8 +864,17 @@ function WorkspaceContent({
     settingsAvailable: !!settingsSession,
     complete: () => requestDestination(undefined),
   };
+  const inboxProps = {
+    portfolios: data?.portfolios ?? [],
+    timezone: timezone ?? 'UTC',
+    reload,
+    setJump,
+    showMembers: () => requestDestination('members'),
+  };
+  const inboxMemory = useRef<InboxMemory>({});
   const overlays = (
     <Fragment key="workspace-overlays">
+      {!offline && data && <Bell {...inboxProps} />}
       {invite && (
         <Accept
           token={invite}
@@ -904,6 +916,7 @@ function WorkspaceContent({
       { key: 'account', label: settingsRu.account },
       { key: 'security', label: ru.security },
       { key: 'devices', label: settingsRu.devices },
+      { key: 'notifications', label: settingsRu.notifications.title },
       { key: 'telegram', label: settingsRu.telegram },
       { key: 'app', label: settingsRu.settingsApp },
       { key: 'data', label: settingsRu.dataArchive.title },
@@ -975,6 +988,7 @@ function WorkspaceContent({
             />
           ) : (
             <SettingsPanel
+              portfolios={data?.portfolios.filter((p) => !p.archived) ?? []}
               user={effectiveSettingsSession.user}
               section={route.section}
               trust={effectiveSettingsSession.trust}
@@ -1078,24 +1092,32 @@ function WorkspaceContent({
     </>,
   );
 
-  if (route.key === 'capabilities') {
+  if (route.key === 'capabilities' || route.key === 'notifications') {
     const selectedId = query.portfolio.length === 1 ? query.portfolio[0] : undefined;
     const selected = selectedId ? data.portfolios.find((portfolio) => portfolio.id === selectedId) : undefined;
     const sidebar = (
       <PortfolioNavigation
         content={(addOperation) => (
           <div id="workspace-content" tabIndex={-1} className="workspace-main">
-            <CapabilitiesScreen
-              addOperation={addOperation}
-              portfolios={data.portfolios}
-              selectedId={selected?.id}
-              routes={sidebarRoutes}
-              onSelectPortfolio={(id) =>
-                router.replace(withHash(id ? `/capabilities?portfolio=${id}` : '/capabilities'))
-              }
-              onLogout={onLogout}
-              offline={offline}
-            />
+            {route.key === 'notifications' ? (
+              offline ? (
+                <p role="status">{ru.offlineUnavailable}</p>
+              ) : (
+                <Inbox {...inboxProps} memory={inboxMemory.current} />
+              )
+            ) : (
+              <CapabilitiesScreen
+                addOperation={addOperation}
+                portfolios={data.portfolios}
+                selectedId={selected?.id}
+                routes={sidebarRoutes}
+                onSelectPortfolio={(id) =>
+                  router.replace(withHash(id ? `/capabilities?portfolio=${id}` : '/capabilities'))
+                }
+                onLogout={onLogout}
+                offline={offline}
+              />
+            )}
           </div>
         )}
         data={viewData}

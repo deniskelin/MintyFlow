@@ -1,3 +1,4 @@
+import { syncTelegram } from './telegram-preferences.js';
 import {
   BadRequestException,
   Body,
@@ -688,7 +689,7 @@ export class AdminPanelController {
       await tx.passwordReset.deleteMany({ where: { userId: id } });
       await tx.telegramLinkToken.deleteMany({ where: { userId: id } });
       await tx.telegramLoginRequest.deleteMany({ where: { userId: id } });
-      await tx.telegramDelivery.deleteMany({ where: { userId: id, status: { not: 'SENT' } } });
+      await tx.telegramDelivery.deleteMany({ where: { userId: id, status: { in: ['PENDING', 'RESERVED'] } } });
       await clearPayerEverywhere(tx, id);
       await audit(tx, {
         actorId: admin.userId,
@@ -817,10 +818,11 @@ export class AdminPanelController {
     await this.db.$transaction(async (tx) => {
       await tx.telegramAccount.deleteMany({ where: { userId: id } });
       await tx.telegramDelivery.deleteMany({ where: { userId: id } });
+      await syncTelegram(tx, id, 'reset');
       await tx.telegramSnooze.deleteMany({ where: { userId: id } });
       await tx.telegramLinkToken.deleteMany({ where: { userId: id } });
       await tx.telegramLoginRequest.deleteMany({ where: { userId: id } });
-      await tx.telegramSettings.updateMany({ where: { userId: id }, data: { enabled: false } });
+      await tx.telegramSettings.deleteMany({ where: { userId: id } });
       await audit(tx, {
         actorId: admin.userId,
         targetUserId: id,

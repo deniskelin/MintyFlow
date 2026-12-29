@@ -73,7 +73,7 @@ async function transferOwnedPortfolio(
     create: { portfolioId: portfolio.id, userId, role: 'MANAGER' },
     update: { role: 'MANAGER' },
   });
-  await tx.invitation.deleteMany({ where: { portfolioId: portfolio.id } });
+
   await notifyOwnershipTransfer(tx, {
     portfolioId: portfolio.id,
     portfolioName: portfolio.name,

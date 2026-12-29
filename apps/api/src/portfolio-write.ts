@@ -90,7 +90,17 @@ export async function writePortfolio<T>({
           if (preview) throw new PortfolioRollback(result);
           if (!declaration) throw new Error('Запись портфеля не объявила событие журнала или отказ от него.');
           const portfolioIds = touchedPortfolios(tx);
-          for (const id of portfolioIds) await actualizePlan(tx, id);
+          for (const id of portfolioIds) {
+            await actualizePlan(tx, id);
+            // Удалённый портфель уже не требует пересчёта. Повторы команды сюда не попадают.
+            await tx.$executeRaw`
+              INSERT INTO "NotificationJob" ("portfolioId")
+              SELECT id FROM "Portfolio" WHERE id = ${id}::uuid
+              ON CONFLICT ("portfolioId") DO UPDATE SET
+                "sourceVersion" = "NotificationJob"."sourceVersion" + 1,
+                pending = true, "queuedAt" = CURRENT_TIMESTAMP
+            `;
+          }
           const finalized = (finalize ? await finalize(tx, result) : result) as T;
           if (declaration.kind === 'audit') {
             await audit(tx, auditInput(actorId, portfolioIds, declaration.event));

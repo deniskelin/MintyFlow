@@ -17,8 +17,9 @@ import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
 import { useAppRouter } from './routing/app-router';
 import './settings.css';
+import { NotificationPanel } from './notification-settings';
 
-export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'data' | 'danger';
+export type Section = 'account' | 'security' | 'devices' | 'notifications' | 'telegram' | 'app' | 'data' | 'danger';
 
 type SettingsUser = {
   id: string;
@@ -135,6 +136,7 @@ const sectionLabels: Record<Section, string> = {
   account: settingsRu.account,
   security: ru.security,
   devices: settingsRu.devices,
+  notifications: settingsRu.notifications.title,
   telegram: settingsRu.telegram,
   app: settingsRu.settingsApp,
   data: settingsRu.dataArchive.title,
@@ -142,6 +144,7 @@ const sectionLabels: Record<Section, string> = {
 };
 
 export function Settings({
+  portfolios,
   user,
   section,
   trust,
@@ -157,6 +160,7 @@ export function Settings({
   offline = false,
 }: {
   user: SettingsUser;
+  portfolios: { id: string; name: string }[];
   section: Section;
   trust: boolean;
   busy: boolean;
@@ -199,6 +203,7 @@ export function Settings({
     { key: 'account', label: sectionLabels.account },
     { key: 'security', label: sectionLabels.security },
     { key: 'devices', label: sectionLabels.devices },
+    { key: 'notifications', label: settingsRu.notifications.title },
     { key: 'telegram', label: sectionLabels.telegram },
     { key: 'app', label: sectionLabels.app },
     { key: 'data', label: sectionLabels.data },
@@ -263,9 +268,19 @@ export function Settings({
         <ActivityLog userId={user.id} reloadKey={devicesRevision} />
       </section>
     );
+  } else if (section === 'notifications') {
+    content = <NotificationPanel key={user.id} portfolios={portfolios} />;
   } else if (section === 'telegram') {
     content = (
-      <TelegramSettingsPanel user={{ id: user.id, email: user.email }} back={back} refreshSession={refresh} />
+      <>
+        <a
+          href="/settings/notifications"
+          onClick={(event) => followLink(event, '/settings/notifications', navigate)}
+        >
+          {settingsRu.notifications.title}
+        </a>
+        <TelegramSettingsPanel user={{ id: user.id, email: user.email }} back={back} refreshSession={refresh} />
+      </>
     );
   } else if (section === 'app') {
     content = (

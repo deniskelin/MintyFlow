@@ -14,6 +14,8 @@ flowchart TD
   Home --> Accounts["Портфели<br/>/accounts"]
   Home --> Reports["Отчёты<br/>/reports<br/>[?portfolio=…]"]
   Home --> Settings["Настройки<br/>/settings"]
+  Home --> Notifications["Уведомления<br/>/notifications"]
+  Settings --> NotificationSettings["Уведомления<br/>/settings/notifications"]
   Accounts --> NewPortfolio["Новый портфель<br/>/accounts/new<br/>путь: … › Портфели › Новый портфель"]
   Accounts --> Portfolio["Счета портфеля<br/>/accounts/{portfolioId}<br/>путь: … › Портфели › Портфель"]
   Portfolio --> PortfolioSettings["Настройки портфеля<br/>/accounts/{portfolioId}/settings<br/>путь: … › Портфель › Настройки"]
@@ -31,6 +33,7 @@ flowchart TD
 | Экран | Путь в шапке | Канонический адрес |
 | --- | --- | --- |
 | Главная | `MintyFlow` | `/` или `/?scope={portfolioId}…` |
+| Центр уведомлений | `MintyFlow › Уведомления` | `/notifications` |
 | Все возможности | `MintyFlow › Все возможности` | `/capabilities` или `/capabilities?portfolio={portfolioId}` |
 | Операции | `MintyFlow › Операции` | `/operations` или `/operations?portfolio={portfolioId}…` |
 | Календарь | `MintyFlow › Календарь` | `/calendar` или `/calendar?portfolio={portfolioId}…` |
@@ -45,6 +48,8 @@ flowchart TD
 | Отчёты | `MintyFlow › Отчёты` | `/reports` или `/reports?portfolio={portfolioId}…` |
 | Отчёт | `MintyFlow › Отчёты › {Отчёт}` | `/reports/{report}` или `/reports/{report}?portfolio={portfolioId}…` |
 | Настройки, список разделов | `MintyFlow › Настройки` | `/settings` |
+| Подписки и расписание | `MintyFlow › Настройки › Уведомления` | `/settings/notifications` |
+| Подключение Telegram | `MintyFlow › Настройки › Telegram-уведомления` | `/settings/telegram` |
 | Раздел настроек приложения | `MintyFlow › Настройки › {Раздел}` | `/settings/{section}` |
 | Архив данных (раздел настроек) | `MintyFlow › Настройки › Архив данных` | `/settings/data` |
 

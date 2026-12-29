@@ -1,0 +1,62 @@
+#notification-bell {
+  display: contents;
+}
+.screen-path-actions .inbox-bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  margin: 0;
+  padding: 0;
+}
+.inbox-bell b,
+.inbox-bell strong {
+  position: absolute;
+  background: var(--action);
+  color: var(--action-text);
+  padding: 2px 4px;
+  line-height: 1;
+  font-size: 12px;
+  border-radius: 12px;
+  right: -3px;
+  top: -3px;
+}
+.inbox-bell strong {
+  left: 0;
+  right: auto;
+}
+.inbox-toasts {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  width: min(22rem, 100% - 2rem);
+  z-index: 90;
+  display: grid;
+  gap: 0.5rem;
+}
+.inbox-toasts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 1rem;
+  box-shadow: 0 6px 25px #0002;
+  padding: 0.4rem;
+}
+.inbox-toasts button {
+  text-align: left;
+  overflow-wrap: break-word;
+  white-space: normal;
+  min-width: 44px;
+}
+@media (721px <= width <= 1000px) {
+  .screen-path-wide .screen-path-actions:not(:has(.admin-open, .sync-indicator)) {
+    max-width: 200px;
+  }
+}
+@media (max-width: 420px) {
+  .workspace .screen-path-compact {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 58%);
+  }
+}

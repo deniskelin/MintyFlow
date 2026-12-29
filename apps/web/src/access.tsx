@@ -1,4 +1,5 @@
 import { SkipLink } from './skip-link';
+import { NotificationDraftContext, type NotificationDraft } from './notification-draft';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { DemoLauncher } from './demo';
@@ -372,6 +373,7 @@ function Credentials({
 }
 
 export function Access() {
+  const draft = useRef<NotificationDraft | null>(null);
   const router = useAppRouter();
   const [invite, setInvite] = useState(() => inviteFromHash() || telegramInvite());
   useEffect(() => {
@@ -389,6 +391,14 @@ export function Access() {
   const revision = useRef(0);
   const signingOut = useRef(false);
   const activeUser = session?.user;
+  useEffect(() => {
+    if (
+      (session && (!activeUser || draft.current?.userId !== activeUser.id)) ||
+      router.route.key !== 'settingsSection' ||
+      router.route.section !== 'notifications'
+    )
+      draft.current = null;
+  }, [session, activeUser, router.route]);
   const authScreenVisible = !offline && !activeUser && !busy;
 
   useEffect(() => {
@@ -822,6 +832,7 @@ export function Access() {
                 <span className="admin-label">{ru.admin}</span>
               </button>
             )}
+            <span id="notification-bell" />
             <SyncIndicator />
             <button
               className="profile secondary"
@@ -848,36 +859,38 @@ export function Access() {
           </>
         }
       />
-      <Workspace
-        introRequested={introUser === session.user.id}
-        consumeIntro={() => setIntroUser('')}
-        tourRequested={tourUser === session.user.id}
-        consumeTour={() => setTourUser('')}
-        settingsSession={{
-          user: session.user,
-          trust: !!trust,
-          busy,
-          error,
-          refresh: refreshSettings,
-          lock,
-          logout: () => void logout(),
-          forgetCurrent,
-          onIntro: () => {
-            setIntroUser(session.user.id);
-            router.navigate('/');
-          },
-          onTour: () => {
-            setTourUser(session.user.id);
-            router.navigate('/');
-          },
-          onDeleted: accountDeleted,
-        }}
-        onLogout={() => void logout()}
-        viewerId={session.user.id}
-        timezone={session.user.timezone}
-        key={session.user.id}
-        invite={invite}
-      />
+      <NotificationDraftContext value={{ cache: draft, userId: session.user.id }}>
+        <Workspace
+          introRequested={introUser === session.user.id}
+          consumeIntro={() => setIntroUser('')}
+          tourRequested={tourUser === session.user.id}
+          consumeTour={() => setTourUser('')}
+          settingsSession={{
+            user: session.user,
+            trust: !!trust,
+            busy,
+            error,
+            refresh: refreshSettings,
+            lock,
+            logout: () => void logout(),
+            forgetCurrent,
+            onIntro: () => {
+              setIntroUser(session.user.id);
+              router.navigate('/');
+            },
+            onTour: () => {
+              setTourUser(session.user.id);
+              router.navigate('/');
+            },
+            onDeleted: accountDeleted,
+          }}
+          onLogout={() => void logout()}
+          viewerId={session.user.id}
+          timezone={session.user.timezone}
+          key={session.user.id}
+          invite={invite}
+        />
+      </NotificationDraftContext>
     </div>
   );
 }

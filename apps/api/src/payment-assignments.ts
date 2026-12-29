@@ -37,8 +37,57 @@ export async function validatePayer(
 
 export async function clearOperationDeliveries(tx: Tx, operationIds: readonly string[]) {
   if (!operationIds.length) return;
+  // До фонового пересчёта старое назначение уже не должно давать действие или доставку.
+  const ids = [...operationIds];
+  const cards = await tx.notification.findMany({
+    where: { operationId: { in: ids }, assigned: true, status: 'active' },
+    select: {
+      id: true,
+      userId: true,
+      operationId: true,
+      version: true,
+      sourceVersion: true,
+      type: true,
+      cardKey: true,
+    },
+  });
+  if (cards.length) {
+    const operations = await tx.operation.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, payerId: true },
+    });
+    const payers = new Map(operations.map((o) => [o.id, o.payerId]));
+    const now = new Date();
+    for (const card of cards) {
+      if (card.operationId && payers.get(card.operationId) === card.userId) continue;
+      await tx.notificationEvent.updateMany({
+        where: { notificationId: card.id, expiresAt: null },
+        data: { expiresAt: now },
+      });
+      await tx.notification.update({
+        where: { id: card.id, version: card.version },
+        data: {
+          status: 'stale',
+          assigned: false,
+          placement: 'archive',
+          snoozedUntil: null,
+          version: { increment: 1 },
+          events: {
+            create: {
+              version: card.version + 1,
+              type: card.type,
+              status: 'stale',
+              source: card.cardKey,
+              sourceVersion: card.sourceVersion,
+              occurredAt: now,
+            },
+          },
+        },
+      });
+    }
+  }
   await tx.telegramDelivery.deleteMany({
-    where: { operationId: { in: [...operationIds] }, status: 'PENDING' },
+    where: { operationId: { in: ids }, status: 'PENDING' },
   });
 }
 

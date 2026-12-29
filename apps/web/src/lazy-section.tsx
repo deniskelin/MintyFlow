@@ -1,9 +1,12 @@
-import { Suspense, use, useState, type ComponentType } from 'react';
+import { Suspense, use, useState, type ReactNode, type ComponentType } from 'react';
 import { ru } from './ru';
 
 // Общий промис переживает повторный рендер Suspense. Отказ импорта не должен
 // навсегда закрепляться за маршрутом, как у одного экземпляра React.lazy.
-export function lazySection<Props extends object>(load: () => Promise<ComponentType<Props>>) {
+export function lazySection<Props extends object>(
+  load: () => Promise<ComponentType<Props>>,
+  fallback: ReactNode = <p role="status">{ru.sectionLoading}</p>,
+) {
   function request() {
     return load().catch(() => null);
   }
@@ -29,7 +32,7 @@ export function lazySection<Props extends object>(load: () => Promise<ComponentT
   }
   return function LazySection(props: Props) {
     return (
-      <Suspense fallback={<p role="status">{ru.sectionLoading}</p>}>
+      <Suspense fallback={fallback}>
         <Content {...props} />
       </Suspense>
     );

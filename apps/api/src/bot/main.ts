@@ -1,3 +1,4 @@
+import { sendAttempt, TelegramApiError } from './delivery.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { botToken, telegramInternalToken } from '../telegram-config.js';
@@ -15,20 +16,6 @@ const pollInterval = Number(process.env.TELEGRAM_POLL_INTERVAL_MS ?? 15_000);
 const stateFile = process.env.TELEGRAM_STATE_FILE ?? '/state/offset';
 let botUsername = '';
 let stopped = false;
-
-class TelegramApiError extends Error {
-  constructor(
-    message: string,
-    readonly code?: number,
-  ) {
-    super(message);
-    this.name = 'TelegramApiError';
-  }
-}
-
-function permanentTelegramError(error: unknown) {
-  return error instanceof TelegramApiError && (error.code === 400 || error.code === 403);
-}
 
 function log(message: string, error?: unknown) {
   if (error === undefined) console.log(`[telegram] ${message}`);
@@ -53,8 +40,14 @@ async function telegram<T = unknown>(method: string, payload: object = {}): Prom
     result?: T;
     error_code?: number;
     description?: string;
+    parameters?: { retry_after?: number };
   };
-  if (!result.ok) throw new TelegramApiError(result.description || `HTTP ${response.status}`, result.error_code);
+  if (!result.ok)
+    throw new TelegramApiError(
+      result.description || `HTTP ${response.status}`,
+      result.error_code,
+      result.parameters?.retry_after,
+    );
   return result.result as T;
 }
 
@@ -112,7 +105,8 @@ function messageMarkup(message: DeliveryMessage) {
   const rows: TelegramButton[][] = [];
   const actions: TelegramButton[] = [];
   if (message.confirmable) actions.push({ text: 'Подтвердить', callback_data: 'confirm:' + message.id });
-  actions.push({ text: 'Отложить', callback_data: 'snooze:' + message.id });
+  if (['assigned', 'upcoming', 'dueToday', 'overdue', 'cashGap', 'credit'].includes(message.kind))
+    actions.push({ text: 'Отложить', callback_data: 'snooze:' + message.id });
   if (actions.length) rows.push(actions);
   const url = operationUrl(message);
   if (url) {
@@ -443,34 +437,24 @@ async function setupBot() {
 
 async function deliverOnce() {
   try {
-    const result = await internal<{ messages: DeliveryMessage[] }>('poll', {
-      limit: 25,
-    });
-    for (const message of result.messages) {
-      try {
-        const replyMarkup = messageMarkup(message);
-        await telegram('sendMessage', {
+    const { reservations } = await internal<{ reservations: string[] }>('poll', { limit: 25, reserve: true });
+    for (const reservation of reservations) {
+      const {
+        messages: [message],
+      } = await internal<{ messages: DeliveryMessage[] }>('poll', { reservation });
+      if (!message) continue;
+      const replyMarkup = messageMarkup(message);
+      const result = await sendAttempt(() =>
+        telegram('sendMessage', {
           chat_id: message.chatId,
           text: message.text,
           ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-        });
-        await internal('result', { id: message.id, ok: true });
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : 'Telegram API error';
-        log('Ошибка отправки', error);
-        try {
-          await internal('result', {
-            id: message.id,
-            ok: false,
-            error: detail,
-            permanent: permanentTelegramError(error),
-          });
-        } catch (reportError) {
-          log('Не удалось сообщить результат отправки', reportError);
-        }
-      }
+        }),
+      );
+      // Сбой подтверждения API не означает отказ Telegram.
+      await internal('result', { id: message.id, reservation, ...result });
     }
-    return result.messages.length;
+    return reservations.length;
   } catch (error) {
     log('Ошибка опроса очереди', error);
     return 0;

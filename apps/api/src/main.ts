@@ -1,3 +1,4 @@
+import { FinancialNotificationScheduler } from './financial-notification-scheduler.js';
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
 import { json, raw, Router, type Response } from 'express';
@@ -44,6 +45,8 @@ import { MovesController } from './moves.js';
 import { GapRepairController } from './gap-repair.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
+import { NotificationsController } from './notifications.js';
+import { NotificationSettingsController, NotificationChannelsController } from './notification-settings.js';
 import { TelegramController } from './telegram.js';
 import { TelegramInternalController } from './telegram-internal.js';
 import { TelegramAuthController } from './telegram-auth.js';
@@ -105,6 +108,9 @@ class HealthController {
     ExchangeController,
     ImportProfilesController,
     ImportRulesController,
+    NotificationsController,
+    NotificationSettingsController,
+    NotificationChannelsController,
     TelegramController,
     TelegramInternalController,
     TelegramAuthController,
@@ -115,6 +121,7 @@ class HealthController {
     DataArchiveController,
   ],
   providers: [
+    FinancialNotificationScheduler,
     Database,
     Access,
     DataArchiveService,

@@ -18,8 +18,11 @@
 | Составить бюджет | [Планирование](features/financial-planning.md), [конверты](features/envelopes.md), [цели](features/goals.md) |
 | Сравнить планы | [Сценарии](features/scenarios.md), [снимки](features/snapshots.md) |
 | Работать вне браузера | [Офлайн-режим](features/offline.md), [Telegram](features/telegram.md) |
+| Следить за сроками и рисками | [Центр уведомлений и подписки](features/notification-center.md) |
 
 ## Разработка
+
+- [Техническое задание на центр уведомлений и настройку каналов](features/notifications.md)
 
 - [Сборка, проверки и выпуск версий](guides/development.md)
 - [Архитектура](architecture/architecture.md), [типобезопасность](architecture/type-safety.md) и [архитектурные решения](adr/README.md)

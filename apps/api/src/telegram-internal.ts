@@ -1,3 +1,4 @@
+import { syncTelegram } from './telegram-preferences.js';
 import {
   BadRequestException,
   Body,
@@ -16,9 +17,16 @@ import { progressOf } from './core-adapters.js';
 import { accountFor } from './operations.js';
 import { clearOperationDeliveries } from './payment-assignments.js';
 import { writePortfolio } from './portfolio-write.js';
-import { writable } from './portfolio-access.js';
+import { accessible, writable } from './portfolio-access.js';
 import { validInternalToken, telegramInternalToken } from './telegram-config.js';
-import { claimDeliveries, generateDeliveries, recordDelivery } from './telegram-delivery.js';
+import { matchesSource } from './telegram-snooze.js';
+import {
+  claimDeliveries,
+  reserveDeliveries,
+  prepareDelivery,
+  generateDeliveries,
+  recordDelivery,
+} from './telegram-delivery.js';
 import { todayIn } from './timezone.js';
 import type {
   TelegramActionInput,
@@ -38,14 +46,6 @@ function digits(value: unknown, signed = false) {
 
 function nextDay(day: string) {
   return new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-}
-
-function money(value: bigint) {
-  const negative = value < 0n;
-  const digits = (negative ? -value : value).toString().padStart(3, '0');
-  const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  const fraction = digits.slice(-2);
-  return (negative ? '−' : '') + whole + (fraction === '00' ? '' : ',' + fraction) + ' ₽';
 }
 
 @Controller('api/internal/telegram')
@@ -79,7 +79,12 @@ export class TelegramInternalController {
     this.guard(internal);
     const raw = input.limit ?? 50;
     if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > 100) throw new BadRequestException();
+    if (input.reservation) {
+      const message = await prepareDelivery(this.db, input.reservation);
+      return { messages: message ? [message] : [] };
+    }
     await generateDeliveries(this.db);
+    if (input.reserve) return { messages: [], reservations: await reserveDeliveries(this.db, raw) };
     return { messages: await claimDeliveries(this.db, raw) };
   }
 
@@ -89,8 +94,7 @@ export class TelegramInternalController {
     this.guard(internal);
     const id = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(input.id) ? input.id : '';
     if (!id || typeof input.ok !== 'boolean') throw new BadRequestException();
-    const error = typeof input.error === 'string' ? input.error : undefined;
-    await recordDelivery(this.db, id, input.ok, error, input.permanent === true);
+    await recordDelivery(this.db, input);
   }
 
   @Post('link')
@@ -127,8 +131,14 @@ export class TelegramInternalController {
       if (owner.status === 'BLOCKED') return { ok: false, code: 'blocked', reason: owner.blockReason ?? '' };
       const byTelegram = await tx.telegramAccount.findUnique({ where: { telegramId } });
       if (byTelegram && byTelegram.userId !== record.userId) return { ok: false, code: 'taken' };
+      if (chatId !== telegramId) throw new BadRequestException();
       const byUser = await tx.telegramAccount.findUnique({ where: { userId: record.userId } });
       const bot = { botState: 'OK' as const, lastBotError: null, lastBotCheckAt: now };
+      if (byUser && byUser.telegramId !== telegramId) {
+        await syncTelegram(tx, record.userId, 'reset');
+        await tx.telegramSettings.deleteMany({ where: { userId: record.userId } });
+        await tx.telegramSnooze.deleteMany({ where: { userId: record.userId } });
+      }
       if (byUser) {
         await tx.telegramAccount.update({
           where: { userId: record.userId },
@@ -146,7 +156,9 @@ export class TelegramInternalController {
       // После привязки прежние ссылки становятся недействительными.
       await tx.telegramLinkToken.deleteMany({ where: { userId: record.userId } });
       // Сообщения старому чату больше не отправляем.
-      await tx.telegramDelivery.deleteMany({ where: { userId: record.userId, status: { not: 'SENT' } } });
+      await tx.telegramDelivery.deleteMany({
+        where: { userId: record.userId, status: { in: ['PENDING', 'RESERVED'] } },
+      });
       await audit(tx, {
         actorId: record.userId,
         targetUserId: record.userId,
@@ -215,7 +227,13 @@ export class TelegramInternalController {
     const account = await this.db.telegramAccount.findUnique({ where: { telegramId } });
     if (!account) return { ok: false, message: 'Telegram ещё не привязан к аккаунту MintyFlow.' };
     const delivery = await this.db.telegramDelivery.findFirst({
-      where: { id: deliveryId, userId: account.userId, chatId: account.chatId },
+      where: {
+        id: deliveryId,
+        userId: account.userId,
+        chatId: account.chatId,
+        status: { in: ['SENT', 'SENDING'] },
+        NOT: { dedupeKey: { startsWith: 'snoozed:' } },
+      },
     });
     if (!delivery) return { ok: false, message: 'Уведомление уже обработано или устарело.' };
     const user = await this.db.user.findUnique({
@@ -230,15 +248,59 @@ export class TelegramInternalController {
     }
     const day = todayIn(user?.timezone ?? 'Europe/Moscow', new Date());
     if (action === 'SNOOZE') {
+      if (!user || !delivery.portfolioId || ['test', 'ownership', 'roleChanged'].includes(delivery.kind))
+        return { ok: false, message: 'Напоминание недоступно.' };
       const until = nextDay(day);
-      await this.db.$transaction([
-        this.db.telegramSnooze.upsert({
-          where: { userId_dedupeKey: { userId: account.userId, dedupeKey: delivery.dedupeKey } },
-          create: { userId: account.userId, dedupeKey: delivery.dedupeKey, until },
+      const success = await this.db.$transaction(async (tx) => {
+        const { userId } = account;
+        const portfolio = await tx.portfolio.findFirst({
+          where: { id: delivery.portfolioId!, ...accessible(userId), archived: false },
+        });
+        if (!portfolio) return false;
+        if (delivery.operationId) {
+          const op = await tx.operation.findFirst({
+            where: {
+              id: delivery.operationId,
+              portfolioId: portfolio.id,
+              suspended: false,
+              purgeAt: null,
+              cancelled: false,
+              closed: false,
+            },
+            include: { payments: true },
+          });
+          if (
+            !op ||
+            progressOf(op).outstanding <= 0n ||
+            (delivery.dedupeKey.startsWith('payer:') && op.payerId !== userId)
+          )
+            return false;
+        }
+        const updated = await tx.telegramDelivery.updateMany({
+          where: { id: delivery.id, dedupeKey: delivery.dedupeKey },
+          data: { dedupeKey: 'snoozed:' + delivery.id, confirmable: false, status: 'SENT', lockedUntil: null },
+        });
+        if (!updated.count) return false;
+        await tx.telegramSnooze.upsert({
+          where: { userId_dedupeKey: { userId, dedupeKey: delivery.dedupeKey } },
+          create: { userId, dedupeKey: delivery.dedupeKey, until },
           update: { until },
-        }),
-        this.db.telegramDelivery.deleteMany({ where: { id: delivery.id } }),
-      ]);
+        });
+        const [date] = await tx.$queryRaw<
+          { wake: Date }[]
+        >`SELECT ${until}::date::timestamp AT TIME ZONE ${user.timezone} AS wake`;
+        const cards = await tx.notification.findMany({
+          where: { userId, portfolioId: portfolio.id, status: 'active' },
+        });
+        for (const card of cards)
+          if (matchesSource(card, delivery.dedupeKey))
+            await tx.notification.updateMany({
+              where: { id: card.id, status: 'active' },
+              data: { placement: 'snoozed', snoozedUntil: date!.wake, version: { increment: 1 } },
+            });
+        return true;
+      });
+      if (!success) return { ok: false, message: 'Уведомление уже обработано или устарело.' };
       return { ok: true, message: 'Напомним об этом завтра.' };
     }
     if (!delivery.confirmable || !delivery.operationId || !delivery.portfolioId)
@@ -258,6 +320,10 @@ export class TelegramInternalController {
           if (!operation) {
             write.declareNoAudit();
             return { ok: false, message: 'Операция не найдена. Откройте приложение.' };
+          }
+          if (delivery.dedupeKey.startsWith('payer:') && operation.payerId !== account.userId) {
+            write.declareNoAudit();
+            return { ok: false, message: 'Ответственный изменился.' };
           }
           if (operation.cancelled) {
             write.declareNoAudit();
@@ -312,7 +378,7 @@ export class TelegramInternalController {
           });
           return {
             ok: true,
-            message: `Подтверждено: ${operation.name || (operation.kind === 'INCOME' ? 'Доход' : 'Расход')} · ${money(outstanding)}`,
+            message: 'Подтверждено.',
           };
         },
       });

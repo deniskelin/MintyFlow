@@ -241,6 +241,8 @@ function appSettingsSectionLabel(section: AppSettingsSection): string {
       return ru.security;
     case 'devices':
       return settingsRu.devices;
+    case 'notifications':
+      return settingsRu.notifications.title;
     case 'telegram':
       return settingsRu.telegram;
     case 'app':

@@ -904,6 +904,7 @@ function WorkspaceContent({
       { key: 'account', label: settingsRu.account },
       { key: 'security', label: ru.security },
       { key: 'devices', label: settingsRu.devices },
+      { key: 'notifications', label: settingsRu.notifications.title },
       { key: 'telegram', label: settingsRu.telegram },
       { key: 'app', label: settingsRu.settingsApp },
       { key: 'data', label: settingsRu.dataArchive.title },
@@ -975,6 +976,7 @@ function WorkspaceContent({
             />
           ) : (
             <SettingsPanel
+              portfolios={data?.portfolios.filter((p) => !p.archived) ?? []}
               user={effectiveSettingsSession.user}
               section={route.section}
               trust={effectiveSettingsSession.trust}

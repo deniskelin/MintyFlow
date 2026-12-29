@@ -36,6 +36,8 @@ describe('дерево экранов и канонические пути', () 
       [{ key: 'reports' }, '/reports'],
       [{ key: 'report', report: 'plan' }, '/reports/plan'],
       [{ key: 'settings' }, '/settings'],
+      [{ key: 'settingsSection', section: 'notifications' }, '/settings/notifications'],
+      [{ key: 'settingsSection', section: 'telegram' }, '/settings/telegram'],
       [{ key: 'settingsSection', section: 'account' }, '/settings/account'],
       [{ key: 'settingsSection', section: 'data' }, '/settings/data'],
     ];

@@ -27,6 +27,7 @@ export const APP_SETTINGS_SECTIONS = [
   'account',
   'security',
   'devices',
+  'notifications',
   'telegram',
   'app',
   'data',

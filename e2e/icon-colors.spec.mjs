@@ -236,7 +236,7 @@ test('color change asks before leaving while palette change and cancelled draft 
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/settings`);
 });
 
-test('icon picker has no horizontal overflow at 320, 390 and 1440 px', async ({ page }) => {
+test('icon picker has no horizontal overflow at 320, 390 and 1440 px', async ({ page, user }) => {
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     for (const width of [320, 390, 1440]) {

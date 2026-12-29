@@ -97,7 +97,7 @@ for (const theme of ['light', 'dark']) {
           }
           await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
           await expectNoWarning();
-          const yellow = buttons.nth(4);
+          const yellow = buttons.nth(5);
           await expect(yellow).toHaveAccessibleName('Жёлтый');
           await yellow.click();
           await expect(yellow).toHaveAttribute('aria-pressed', 'true');

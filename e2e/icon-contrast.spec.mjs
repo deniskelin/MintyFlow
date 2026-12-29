@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark']) {
     async ({ page, context, portfolio }) => {
       expect(portfolio.id).toBeTruthy();
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-      await openSettingsSection(page, 'Приложение и состояние системы');
+      await openSettingsSection(page, 'Визуализация');
       for (const [palette, name] of Object.entries(palettes)) {
         await page.locator('.palette-picker').getByRole('radio', { name }).check();
         await expect(page.locator('html')).toHaveAttribute('data-palette', palette);

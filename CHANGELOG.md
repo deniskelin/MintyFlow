@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.1](https://github.com/deniskelin/MintyFlow/compare/v2.30.0...v2.30.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **tooling:** закрыть находки ретро по цветам значков ([#521](https://github.com/deniskelin/MintyFlow/issues/521)) ([12be721](https://github.com/deniskelin/MintyFlow/commit/12be721de44fdbd4f5721f383e1f77d9d483e367))
+
 ## [2.30.0](https://github.com/deniskelin/MintyFlow/compare/v2.29.0...v2.30.0) (2026-12-29)
 
 

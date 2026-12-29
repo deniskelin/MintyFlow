@@ -214,8 +214,9 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     const staleInterrupted = await this.db.dataArchiveJob.findMany({
       where: {
         kind: 'IMPORT',
-        status: 'INTERRUPTED',
+        status: { in: ['INTERRUPTED', 'PARTIAL', 'FAILED'] },
         createdAt: { lte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+        OR: [{ archivePath: { not: null } }, { stagingPath: { not: null } }],
       },
     });
     for (const job of staleInterrupted) {
@@ -223,7 +224,13 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       await removeArchivePath(job.stagingPath);
       await this.db.dataArchiveJob.update({
         where: { id: job.id },
-        data: { status: 'EXPIRED', errorCode: 'EXPIRED', expiresAt: new Date(now.getTime() + config.retentionMs) },
+        data: {
+          status: 'EXPIRED',
+          errorCode: 'EXPIRED',
+          archivePath: null,
+          stagingPath: null,
+          expiresAt: new Date(now.getTime() + config.retentionMs),
+        },
       });
     }
     const terminal: ApplyingStatus[] = [
@@ -460,6 +467,8 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       staged = parseArchive(buffer);
     } catch (error) {
       if (error instanceof ArchiveValidationError) {
+        if (['ZIP_BOMB', 'ZIP_TOO_MANY_ENTRIES', 'ZIP_ENTRY_TOO_LARGE', 'ZIP_TOO_LARGE'].includes(error.code))
+          throw new PayloadTooLargeException({ code: error.code });
         if (isClientValidationCode(error.code)) throw new BadRequestException({ code: error.code });
         throw new UnprocessableEntityException({ code: error.code });
       }
@@ -690,9 +699,12 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     if (!job) throw new NotFoundException();
     const resumeKey = idempotencyKey ? canonicalHash({ action: 'resume', jobId, key: idempotencyKey }) : null;
     const params = (job.params ?? {}) as Record<string, unknown>;
-    if (job.status === 'SUCCEEDED' || job.status === 'PARTIAL' || job.status === 'FAILED') return jobView(job);
+    if (job.status === 'SUCCEEDED') return jobView(job);
     if (job.status === 'APPLYING' && resumeKey && params.resumeKey === resumeKey) return jobView(job);
-    if (job.status !== 'INTERRUPTED') throw new ConflictException({ code: 'RESUME_NOT_ALLOWED' });
+    const resumable = job.status === 'INTERRUPTED' || job.status === 'PARTIAL' || job.status === 'FAILED';
+    if (!resumable) throw new ConflictException({ code: 'RESUME_NOT_ALLOWED' });
+    if (!job.archivePath || !job.stagingPath) throw new ConflictException({ code: 'RESUME_EXPIRED' });
+    if (!job.items.some((item) => item.state === 'PENDING' || item.state === 'RUNNING')) return jobView(job);
     const decisions = dataArchiveDecisionsParsedSchema.parse(job.decisions);
     // Reconcile items interrupted mid-transaction before any new preflight.
     for (const item of job.items) {
@@ -724,7 +736,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       include: { items: true },
     });
     if (!refreshed.items.some((item) => item.state === 'PENDING')) {
-      await this.finishImportJob(jobId);
+      if (job.status === 'INTERRUPTED') await this.finishImportJob(jobId);
       return this.getImportJob(userId, jobId);
     }
     await this.preflight(userId, refreshed, decisions);
@@ -1023,11 +1035,20 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     else status = 'SUCCEEDED';
     const config = archiveConfig();
     const terminal = ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED', 'CANCELLED'].includes(status);
-    if (terminal) {
+    const resumablePending =
+      (status === 'PARTIAL' || status === 'FAILED') && items.some((item) => item.state === 'PENDING');
+    const keepFiles = !terminal || resumablePending;
+    if (!keepFiles) {
       await removeArchivePath(job.archivePath);
       await removeArchivePath(job.stagingPath);
     }
     const errorItem = items.find((item) => item.state === 'CONFLICT' || item.state === 'FAILED');
+    const uploadDeadline = job.createdAt.getTime() + 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(
+      resumablePending
+        ? Math.min(uploadDeadline, Date.now() + config.retentionMs)
+        : Date.now() + config.retentionMs,
+    );
     await this.db.dataArchiveJob.update({
       where: { id: jobId },
       data: {
@@ -1035,7 +1056,8 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         errorCode: errorItem?.errorCode ?? (status === 'CANCELLED' ? 'CANCELLED' : null),
         leaseOwner: null,
         leaseUntil: null,
-        expiresAt: new Date(Date.now() + config.retentionMs),
+        ...(keepFiles ? {} : { archivePath: null, stagingPath: null }),
+        expiresAt,
         result: {
           applied,
           skipped: items.filter((item) => item.state === 'SKIPPED').length,

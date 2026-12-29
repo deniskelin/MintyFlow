@@ -14,8 +14,10 @@ import {
   fxSchema,
   goalContributionsSchema,
   importProfileSettingsSchema,
+  loanAmendmentSchema,
   loanDraftSchema,
   productTermsSchema,
+  refinancingSchema,
   scenarioChangesSchema,
   templateDataSchema,
   type DataArchiveCounts,
@@ -426,15 +428,24 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
     if (!accountIds.has(plan.accountId)) throw new ArchiveValidationError('LOAN_PLAN_ACCOUNT');
     if (!accountIds.has(plan.sourceId)) throw new ArchiveValidationError('LOAN_PLAN_SOURCE');
     if (!storedRows.safeParse(plan.rows).success) throw new ArchiveValidationError('LOAN_ROWS');
-    if (plan.terms && typeof plan.terms === 'object' && Object.keys(plan.terms).length) {
-      if (!loanDraftSchema.safeParse(plan.terms).success) throw new ArchiveValidationError('LOAN_TERMS');
-    }
+    if (!plan.terms || typeof plan.terms !== 'object' || Array.isArray(plan.terms))
+      throw new ArchiveValidationError('LOAN_TERMS');
+    if (Object.keys(plan.terms).length && !loanDraftSchema.safeParse(plan.terms).success)
+      throw new ArchiveValidationError('LOAN_TERMS');
     const revisions = new Set<number>();
     for (const revision of plan.history) {
       if (revisions.has(revision.revision)) throw new ArchiveValidationError('LOAN_REVISION');
       revisions.add(revision.revision);
       if (!accountIds.has(revision.sourceId)) throw new ArchiveValidationError('LOAN_REVISION_SOURCE');
       if (!storedRows.safeParse(revision.rows).success) throw new ArchiveValidationError('LOAN_REVISION_ROWS');
+      if (!revision.terms || typeof revision.terms !== 'object' || Array.isArray(revision.terms))
+        throw new ArchiveValidationError('LOAN_REVISION_TERMS');
+      if (Object.keys(revision.terms).length && !loanDraftSchema.safeParse(revision.terms).success)
+        throw new ArchiveValidationError('LOAN_REVISION_TERMS');
+      if (revision.amendment != null && !loanAmendmentSchema.safeParse(revision.amendment).success)
+        throw new ArchiveValidationError('LOAN_AMENDMENT');
+      if (revision.refinancing != null && !refinancingSchema.safeParse(revision.refinancing).success)
+        throw new ArchiveValidationError('LOAN_REFINANCING');
     }
   }
   try {

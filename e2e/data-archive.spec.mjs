@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import {
   addOperation,
   apiGet,
+  apiPost,
   button,
   confirmOperation,
   createTelegramUser,
@@ -58,6 +59,20 @@ test('data archive exports all-time zip and imports it into another account', as
   expect(archive.length).toBeGreaterThan(22);
   expect(archive[0]).toBe(0x50);
   expect(archive[1]).toBe(0x4b);
+
+  // Restore on a clean target: a portfolio that still exists under another owner is blocked by the spec,
+  // so remove the source portfolio after exporting it.
+  const portfolioName = portfolio.portfolio.name;
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/lifecycle`, {
+    action: 'TRASH',
+    name: portfolioName,
+  });
+  await apiPost(user.api, `/api/portfolios/${portfolio.id}/lifecycle`, {
+    action: 'PURGE',
+    name: portfolioName,
+    confirm: true,
+    password: user.password,
+  });
 
   const telegram = await createTelegramUser('archive');
   const targetContext = await browser.newContext();

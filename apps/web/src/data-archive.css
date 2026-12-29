@@ -32,7 +32,11 @@
   overflow-wrap: break-word;
 }
 .data-archive-warning ul,
-.data-archive-items ul,
+.data-archive-items ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  overflow-wrap: break-word;
+}
 .data-archive-collisions ul {
   margin: 6px 0 0;
   padding-left: 20px;

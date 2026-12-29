@@ -17,6 +17,7 @@ import {
 import { expect, test } from 'vitest';
 import { api, json, origin, post } from './http';
 import { readZip } from '../../src/data-archive/zip.js';
+import { withTestDatabase } from './database';
 
 const password = 'MintyFlow test fixture 2026';
 
@@ -695,6 +696,102 @@ export function dataArchiveTests(cookie: () => string) {
     expect(goals[0]).toMatchObject({ id: goal.id, name: 'Отпуск', targetAmount: '1000000' });
     const snapshots = await json(await api(guest.cookie, path + '/snapshots'), snapshotListSchema);
     expect(snapshots.map((item) => item.id)).toEqual([snapshot.id]);
+  });
+
+  test('resume continues an interrupted job after restart without repeating applied work', async () => {
+    const admin = cookie();
+    const portfolio = await json(await api(admin, '', { name: 'Прерванный импорт' }), portfolioPresentSchema);
+    const path = '/' + portfolio.id;
+    const account = {
+      name: 'Счёт импорта',
+      opening: '2026-12-01',
+      typeId: portfolio.types[0]!.id,
+      balance: '150000',
+    };
+    expect((await api(admin, path + '/accounts', account)).ok).toBe(true);
+    const current = await archiveView(admin, portfolio.id);
+    const accountId = current.accounts[0]!.id;
+    expect(
+      (
+        await api(admin, path + '/operations', {
+          kind: 'EXPENSE',
+          name: 'Операция для возобновления',
+          date: '2026-12-09',
+          amount: '4321',
+          accountId,
+          done: true,
+        })
+      ).ok,
+    ).toBe(true);
+    const exportResponse = await fetch(origin + '/api/account/data-archive/exports', {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: null, to: null }),
+    });
+    const exportJob = await json(exportResponse, dataArchiveJobSchema);
+    expect((await waitForJob('exports', admin, exportJob.id, ['READY', 'FAILED'])).status).toBe('READY');
+    const archive = Buffer.from(
+      await (
+        await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}/download`, {
+          headers: { cookie: admin },
+        })
+      ).arrayBuffer(),
+    );
+    const purgeName = portfolio.name;
+    expect((await api(admin, path + '/lifecycle', { action: 'TRASH', name: purgeName })).ok).toBe(true);
+    expect(
+      (await api(admin, path + '/lifecycle', { action: 'PURGE', name: purgeName, confirm: true, password })).ok,
+    ).toBe(true);
+    const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/zip' },
+      body: archive,
+    });
+    expect(previewResponse.status).toBe(201);
+    const preview = await json(previewResponse, dataArchiveImportPreviewResponseSchema);
+    const portfolioDecisions = Object.fromEntries(
+      preview.preview.portfolios.map((item) => [
+        item.portfolioId,
+        item.portfolioId === portfolio.id ? 'KEEP' : 'EXCLUDE',
+      ]),
+    );
+    // Simulate a process restart while the first portfolio item was RUNNING and before its transaction.
+    await withTestDatabase(async (pool) => {
+      await pool.query(
+        `UPDATE "DataArchiveJob" SET status = 'INTERRUPTED', decisions = $2::jsonb WHERE id = $1::uuid`,
+        [
+          preview.jobId,
+          JSON.stringify({ defaultPolicy: 'KEEP', portfolios: portfolioDecisions, records: [], profile: 'SKIP' }),
+        ],
+      );
+      await pool.query(
+        `UPDATE "DataArchiveItem" SET state = 'RUNNING', "attemptNo" = 1, "idempotencyKey" = $2, "bodyHash" = $3
+         WHERE "jobId" = $1::uuid AND kind = 'PORTFOLIO'`,
+        [preview.jobId, `${preview.jobId}:${portfolio.id}:1`, 'interrupted-body-hash'],
+      );
+      await pool.query(
+        `UPDATE "DataArchiveItem" SET state = 'SKIPPED', result = '{"reason":"excluded"}'::jsonb
+         WHERE "jobId" = $1::uuid AND kind = 'PROFILE'`,
+        [preview.jobId],
+      );
+    });
+    const resume = await fetch(origin + `/api/account/data-archive/imports/${preview.jobId}/resume`, {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(resume.status, await resume.clone().text()).toBe(201);
+    const resumed = await waitForJob('imports', admin, preview.jobId, [
+      'SUCCEEDED',
+      'PARTIAL',
+      'CONFLICT',
+      'FAILED',
+    ]);
+    expect(resumed.status, JSON.stringify(resumed)).toBe('SUCCEEDED');
+    const restored = await archiveView(admin, portfolio.id);
+    expect(restored.name).toBe('Прерванный импорт');
+    expect(restored.rows).toHaveLength(1);
+    expect(restored.rows[0]).toMatchObject({ name: 'Операция для возобновления', amount: '4321' });
   });
 
   test('invalid archives and tokens are rejected without writing', async () => {

@@ -52,7 +52,7 @@ test('plans without an account, confirms a different amount and filters operatio
   await button(page, 'В плане').click();
   await expect(salary).toHaveCount(0);
   await button(page, 'Все').click();
-  const center = await page.locator('nav .add-op').boundingBox();
+  const center = await page.locator('nav [data-tour="add-operation"]').boundingBox();
   expect(Math.abs(center.x + center.width / 2 - 195)).toBeLessThan(1);
   expect((await page.locator('nav.workspace-nav').boundingBox()).height).toBeLessThan(58);
   await page.emulateMedia({ colorScheme: 'dark' });

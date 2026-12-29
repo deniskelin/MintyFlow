@@ -737,6 +737,7 @@ export function HomeActions({
 }
 
 export function PortfolioNavigation({
+  content,
   data,
   active,
   single,
@@ -749,6 +750,7 @@ export function PortfolioNavigation({
   onPortfolio,
   onLogout,
 }: {
+  content?: (add: ((action: QuickAction) => void) | undefined) => React.ReactNode;
   data: Data;
   single?: Portfolio | undefined;
   active: NavigationPage;
@@ -764,36 +766,40 @@ export function PortfolioNavigation({
   const scope = single ? [single] : workspaceScope(data).selected;
   const writable = scope.find(canWrite);
   const [draft, edit] = useState<Draft>();
+  const add = writable && ((action?: QuickAction) => edit({ portfolioId: writable.id, action }));
   return (
-    <WorkspaceSidebar
-      data={data}
-      active={active}
-      navigate={routes}
-      addOperation={writable && ((action) => edit({ portfolioId: writable.id, action }))}
-      combinedPressed={!single}
-      onCombined={onCombined}
-      portfolioPressed={(id) => !!single && single.id === id}
-      onPortfolio={onPortfolio}
-      createPortfolio={createPortfolio}
-      bin={bin}
-      onLogout={onLogout}
-      compactMobile={!!single}
-    >
-      {draft && (
-        <OperationForm
-          draft={draft}
-          portfolios={scope}
-          all={data.portfolios}
-          date={date}
-          copy={(seed) => edit({ ...draft, seed })}
-          close={() => edit(undefined)}
-          saved={() => {
-            edit(undefined);
-            reload();
-          }}
-        />
-      )}
-    </WorkspaceSidebar>
+    <>
+      <WorkspaceSidebar
+        data={data}
+        active={active}
+        navigate={routes}
+        addOperation={add}
+        combinedPressed={!single}
+        onCombined={onCombined}
+        portfolioPressed={(id) => !!single && single.id === id}
+        onPortfolio={onPortfolio}
+        createPortfolio={createPortfolio}
+        bin={bin}
+        onLogout={onLogout}
+        compactMobile={!!single}
+      >
+        {draft && (
+          <OperationForm
+            draft={draft}
+            portfolios={scope}
+            all={data.portfolios}
+            date={date}
+            copy={(seed) => edit({ ...draft, seed })}
+            close={() => edit(undefined)}
+            saved={() => {
+              edit(undefined);
+              reload();
+            }}
+          />
+        )}
+      </WorkspaceSidebar>
+      {content?.(add)}
+    </>
   );
 }
 export function Journal({

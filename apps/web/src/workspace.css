@@ -692,20 +692,6 @@ aside button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.workspace-sidebar .workspace-nav .add-op {
-  justify-content: center;
-  min-height: 44px;
-  margin: 0 0 8px;
-  border-radius: var(--control-radius);
-  color: var(--action-text);
-  background: var(--action);
-}
-.workspace-sidebar .workspace-nav .add-op:hover {
-  background: var(--action-hover);
-}
-.workspace-sidebar .workspace-nav .add-op span {
-  font-weight: 600;
-}
 .workspace-sidebar button.sidebar-toggle {
   display: inline-flex;
   align-items: center;
@@ -1151,22 +1137,6 @@ aside button[aria-pressed='true'] {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .workspace-sidebar .workspace-nav .add-op {
-    order: 1;
-    flex: 0 0 var(--control-height-touch);
-    width: var(--control-height-touch);
-    min-height: var(--control-height-touch);
-    margin: 0 6px;
-    padding: 0;
-    gap: 0;
-    border-radius: 13px;
-  }
-  .workspace-sidebar .workspace-nav .add-op span {
-    display: none;
-  }
-  .workspace-sidebar .workspace-nav > :is(button, a):nth-last-of-type(-n + 2) {
-    order: 2;
   }
   .workspace-sidebar > .portfolio-panel {
     display: flex;

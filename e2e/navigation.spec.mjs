@@ -55,7 +55,7 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   const more = nav.getByRole('link', { name: 'Ещё', exact: true });
   await more.click();
   await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Все возможности', exact: true })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ещё', exact: true })).toBeFocused();
   const menu = page.locator('.capabilities .navigation-menu');
   await expect(menu.getByRole('button', { name: /^Тема: / })).toBeVisible();
   await expect(button(menu, 'Выйти')).toBeVisible();
@@ -66,16 +66,88 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
 
   await more.click();
   await expect(menu.getByRole('heading', { name: 'Кнопки на телефоне', exact: true })).toBeVisible();
-  await menu.getByLabel('Кнопка 2').selectOption('analytics');
+  const grip = (name) => menu.getByRole('button', { name: 'Переместить ' + name, exact: true });
+  await grip('Отчёты').dragTo(grip('Операции'));
+  await expect(button(nav, 'Отчёты')).toBeVisible();
+  await grip('Новая операция').press('ArrowDown');
+  await expect(button(nav, 'Операция')).toHaveCount(0);
+  await button(menu, 'Новая операция').click();
+  await expect(button(page.locator('dialog'), 'Расход')).toBeVisible();
+  await page.keyboard.press('Escape');
   await button(nav, 'Отчёты').click();
   await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await page.reload();
   await expect(button(nav, 'Отчёты')).toBeVisible();
-  expect(await navLabels()).toEqual(['Главная', 'Отчёты', 'Операция', 'Календарь', 'Ещё']);
+  expect(await navLabels()).toEqual(['Главная', 'Отчёты', 'Операции', 'Календарь', 'Ещё']);
 
   await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
-  await button(menu, 'Вернуть исходные кнопки').click();
+  await button(menu, 'Сбросить').click();
   expect(await navLabels()).toEqual(defaultLabels);
+});
+
+test('phone preserves legacy shortcuts and supports tapping the grip', async ({ page, user, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  const path = '/api/auth/preferences';
+  const settings = await apiGet(user.api, path);
+  await apiPost(user.api, path, {
+    ...settings,
+    preferences: { mobileShortcuts: ['accounts', 'analytics', 'overview'] },
+  });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/');
+  const nav = page.locator('nav.workspace-nav');
+  await expect(nav.locator('button, a')).toHaveText(['Портфели', 'Отчёты', 'Операция', 'Главная', 'Ещё']);
+  await nav.getByRole('link', { name: 'Ещё' }).click();
+  await button(page, 'Переместить Главная').click();
+  await button(page, 'Переместить Главная, Позиция 5').click();
+  await expect(nav.locator('button, a')).toHaveText(['Портфели', 'Отчёты', 'Операция', 'Операции', 'Ещё']);
+});
+
+test('desktop menu reorders items and changes their count by dragging across the divider', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const nav = page.locator('nav.workspace-nav');
+  const navButton = (name) => nav.getByRole('button', { name, exact: true });
+  for (const name of ['Главная', 'Операции', 'Операция', 'Календарь', 'Отчёты']) {
+    await expect(navButton(name)).toBeVisible();
+  }
+  await expect(navButton('Портфели')).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Все возможности', exact: true }).click();
+  const menu = page.locator('.capabilities .navigation-menu');
+  await expect(menu.getByRole('heading', { name: 'Меню на компьютере', exact: true })).toBeVisible();
+  const grip = (name) => menu.getByRole('button', { name: 'Переместить ' + name, exact: true });
+  await expect(menu.locator('.shortcut-row')).toHaveCount(6);
+  await expect(menu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(5);
+
+  await grip('Отчёты').dragTo(grip('Главная'));
+  await grip('Новая операция').dragTo(grip('Портфели'));
+  await expect(menu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(4);
+  await grip('Портфели').dragTo(grip('Главная'));
+  await expect(menu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(5);
+  await expect(navButton('Портфели')).toBeVisible();
+  await expect(navButton('Операция')).toHaveCount(0);
+
+  await page.reload();
+  await expect(navButton('Портфели')).toBeVisible();
+  const labels = await nav
+    .locator('button:not(.sidebar-toggle), a')
+    .evaluateAll((items) => items.map((item) => item.getAttribute('aria-label') || item.textContent.trim()));
+  expect(labels).toEqual(['Отчёты', 'Портфели', 'Главная', 'Операции', 'Календарь', 'Все возможности']);
+
+  await page.getByRole('link', { name: 'Все возможности', exact: true }).click();
+  const reloaded = page.locator('.capabilities .navigation-menu');
+  await button(reloaded, 'Новая операция').click();
+  await expect(page.locator('dialog[open]')).toContainText('Что добавить?');
+  await page.keyboard.press('Escape');
+  await button(reloaded, 'Сбросить').click();
+  for (const name of ['Главная', 'Операции', 'Операция', 'Календарь', 'Отчёты']) {
+    await expect(navButton(name)).toBeVisible();
+  }
+  await expect(navButton('Портфели')).toHaveCount(0);
 });
 
 test('settings use the unified menu and portfolio reaches settings from it', async ({ page, portfolio }) => {

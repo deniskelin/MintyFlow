@@ -1,4 +1,5 @@
 import { accountsRu } from './accounts-ru';
+import type { Preferences } from '@mintyflow/contracts';
 import { navRu } from './navigation.ru';
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Dialog } from './finance';
@@ -24,9 +25,33 @@ const icons = {
 export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'settings'>;
 export type NavigationPage = Section | 'settings' | 'capabilities' | 'admin';
 type Link = Section | Exclude<Destination, 'calendarNotice'> | 'newPortfolio';
-const primary: Section[] = ['overview', 'operations', 'forecast', 'analytics'];
 const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
-const defaults: Section[] = ['overview', 'operations', 'forecast'];
+export type Shortcut = Section | 'create';
+export const defaultOrder: Shortcut[] = ['overview', 'operations', 'create', 'forecast', 'analytics', 'accounts'];
+export function shortcutOrder(saved?: readonly string[]): Shortcut[] {
+  const valid = saved?.filter((key): key is Shortcut => key === 'create' || isSection(key)) ?? [];
+  if (new Set(valid).size !== valid.length) return defaultOrder;
+  if (valid.length === defaultOrder.length) return valid;
+  if (valid.length !== 3 || valid.includes('create')) return defaultOrder;
+  valid.splice(2, 0, 'create');
+  return [...valid, ...defaultOrder.filter((key) => !valid.includes(key))];
+}
+export function desktopShortcutConfig(
+  preferences: Pick<Preferences, 'desktopShortcuts' | 'desktopShortcutCount' | 'visibility' | 'favorites'>,
+): { order: Shortcut[]; visible: number } {
+  const saved = preferences.desktopShortcuts;
+  const order = shortcutOrder(saved);
+  if (saved?.length === defaultOrder.length && saved.every((key) => order.includes(key as Shortcut))) {
+    return { order, visible: preferences.desktopShortcutCount ?? 5 };
+  }
+  const hidden = (key: Shortcut) =>
+    !(preferences.favorites ?? []).includes(key) && preferences.visibility?.[key] === 'hide';
+  const visible = defaultOrder.slice(0, 5).filter((key) => !hidden(key));
+  return { order: [...visible, ...defaultOrder.filter((key) => !visible.includes(key))], visible: visible.length };
+}
+export function shortcutIcon(key: Shortcut) {
+  return key === 'create' ? 'M5 12h14M12 5v14' : icons[key === 'forecast' ? 'calendar' : key];
+}
 const groups: [string, Link[]][] = [
   [ru.mainGroup, sections],
   [ru.accountGroup, ['newPortfolio', 'loans', 'newAccount', 'newLoan']],
@@ -153,13 +178,7 @@ export function Navigation({
   const { preferences } = useHomeContext();
   const nav = useNavigation();
   const [panel, show] = useState<'quick'>();
-  const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
-  useEffect(() => {
-    const media = matchMedia('(max-width: 720px)');
-    const update = () => setCompact(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
+  const compact = useCompactNavigation();
   const toggleLabel = collapsed ? navRu.expandMenu : navRu.collapseMenu;
   const writable = !!portfolio && !portfolio.archived && portfolio.role !== 'VIEWER';
   const available = (key: Link) =>
@@ -177,8 +196,11 @@ export function Navigation({
   }
   const favorites = preferences.favorites ?? [];
   const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
-  const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];
-  const shortcuts = configured.length === 3 && new Set(configured).size === 3 ? configured : defaults;
+  const shortcuts = shortcutOrder(preferences.mobileShortcuts)
+    .filter((key) => key !== 'create' || add)
+    .slice(0, 4);
+  const desktop = desktopShortcutConfig(preferences);
+  const desktopItems = desktop.order.filter((key) => key !== 'create' || add).slice(0, desktop.visible);
   const close = () => show(undefined);
   const selectionDestinations: ReadonlySet<Link> = new Set(['plan', 'capital', 'credit', 'calendar']);
   function follow(key: Link) {
@@ -202,7 +224,7 @@ export function Navigation({
         aria-current={active === key ? 'page' : undefined}
         onClick={() => follow(key)}
       >
-        <Icon path={icons[key === 'forecast' ? 'calendar' : key]} />
+        <Icon path={shortcutIcon(key)} />
         <span>{title}</span>
       </button>
     );
@@ -210,13 +232,14 @@ export function Navigation({
   const addButton = add && (
     <button
       type="button"
-      className="add-op"
+      key="create"
+      className="plain"
       data-tour="add-operation"
       title={ru.operation}
       aria-label={ru.operation}
       onClick={() => (compact ? show('quick') : add())}
     >
-      <Icon path="M5 12h14M12 5v14" />
+      <Icon path={shortcutIcon('create')} />
       <span>{ru.operation}</span>
     </button>
   );
@@ -227,7 +250,7 @@ export function Navigation({
       ? active === 'settings' || active === 'capabilities' || !shortcuts.includes(active)
       : active === 'settings' ||
         active === 'capabilities' ||
-        (preferences.visibility?.[active] === 'hide' && !favorites.includes(active)));
+        (isSection(active) && !desktopItems.includes(active)));
   return (
     <>
       <nav className="workspace-nav" aria-label={settingsRu.settingsMenu}>
@@ -244,15 +267,10 @@ export function Navigation({
           </button>
         )}
         {compact ? (
-          <>
-            {shortcuts.slice(0, 2).map(route)}
-            {addButton}
-            {route(shortcuts[2]!)}
-          </>
+          shortcuts.map((key) => (key === 'create' ? addButton : route(key)))
         ) : (
           <>
-            {addButton}
-            {primary.filter((k) => preferences.visibility?.[k] !== 'hide' || favorites.includes(k)).map(route)}
+            {desktopItems.map((key) => (key === 'create' ? addButton : route(key)))}
             {pinned
               .filter((k) => !isSection(k))
               .map((key) => (
@@ -282,28 +300,43 @@ export function Navigation({
           <span>{more}</span>
         </a>
       </nav>
-      {panel === 'quick' && add && (
-        <Dialog close={close} title={navRu.add} mobile="sheet">
-          <div className="navigation-menu">
-            {(Object.keys(actions) as QuickAction[]).map((key) => (
-              <button
-                type="button"
-                className="secondary"
-                key={key}
-                onClick={() => {
-                  close();
-                  add(key);
-                }}
-              >
-                {actions[key]}
-              </button>
-            ))}
-          </div>
-        </Dialog>
-      )}
+      {panel === 'quick' && add && <QuickMenu close={close} add={add} />}
     </>
   );
 }
 
 export { groups as capabilityGroups, labels as capabilityLabels, isSection as isCapabilitySection, portfolioLinks };
 export type CapabilityLink = Link;
+
+export function QuickMenu({ close, add }: { close: () => void; add: (action: QuickAction) => void }) {
+  return (
+    <Dialog close={close} title={navRu.add} mobile="sheet">
+      <div className="navigation-menu">
+        {(Object.keys(actions) as QuickAction[]).map((key) => (
+          <button
+            type="button"
+            className="secondary"
+            key={key}
+            onClick={() => {
+              close();
+              add(key);
+            }}
+          >
+            {actions[key]}
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+export function useCompactNavigation() {
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 720px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return compact;
+}

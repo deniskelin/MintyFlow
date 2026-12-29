@@ -177,8 +177,12 @@ for (const theme of themes) {
 
       if (viewport.width <= 720) {
         await page.locator('nav.workspace-nav').getByRole('link', { name: 'Ещё', exact: true }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Все возможности', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: 'Ещё', exact: true })).toBeVisible();
         await audit(page, `mobile-capabilities ${suffix}`);
+      } else {
+        await page.locator('nav.workspace-nav').getByRole('link', { name: 'Все возможности', exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Все возможности', exact: true })).toBeVisible();
+        await audit(page, `desktop-capabilities ${suffix}`);
       }
 
       await openPortfolioAccounts(page);

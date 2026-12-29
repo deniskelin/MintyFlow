@@ -1,0 +1,80 @@
+.shortcuts {
+  margin-block: 0 20px;
+}
+.shortcut-header,
+.navigation-menu .shortcut-row,
+.navigation-menu .shortcut-settings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.capabilities .shortcut-header h2 {
+  margin: 0;
+  padding: 0;
+}
+.shortcuts > p,
+.shortcut-divider {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  margin: 0 0 12px;
+}
+.shortcut-list,
+.shortcut-settings {
+  background: var(--surface-2);
+  border-radius: 16px;
+}
+.shortcut-list {
+  display: flex;
+  flex-direction: column;
+}
+.shortcut-divider {
+  background: var(--surface);
+  margin: 0;
+  padding: 12px 10px 6px;
+}
+.shortcut-settings {
+  margin-top: 12px;
+}
+.capabilities .shortcuts .navigation-link > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  padding: 12px;
+  min-height: 48px;
+  font-weight: 500;
+}
+.shortcuts svg {
+  flex: none;
+}
+.shortcut-row[data-border='true'] {
+  border-top: 1px solid var(--border);
+}
+.shortcut-row[data-moving='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 12px;
+}
+.shortcut-steps {
+  display: flex;
+}
+.shortcut-steps button,
+.shortcut-row .shortcut-grip {
+  width: 44px;
+  text-align: center;
+  padding: 0;
+}
+.shortcut-row .shortcut-grip {
+  touch-action: none;
+  cursor: grab;
+  color: var(--muted);
+  user-select: none;
+}
+.shortcut-grip svg {
+  stroke-width: 3.5;
+}
+.shortcut-grip:active {
+  cursor: grabbing;
+}

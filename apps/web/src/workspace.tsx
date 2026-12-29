@@ -1154,8 +1154,23 @@ function WorkspaceContent({
   if (route.key === 'capabilities') {
     const selectedId = query.portfolio.length === 1 ? query.portfolio[0] : undefined;
     const selected = selectedId ? data.portfolios.find((portfolio) => portfolio.id === selectedId) : undefined;
-    const sidebar = selected ? (
+    const sidebar = (
       <PortfolioNavigation
+        content={(addOperation) => (
+          <div id="workspace-content" tabIndex={-1} className="workspace-main">
+            <CapabilitiesScreen
+              addOperation={addOperation}
+              portfolios={data.portfolios}
+              selectedId={selected?.id}
+              routes={sidebarRoutes}
+              onSelectPortfolio={(id) =>
+                router.replace(withHash(id ? `/capabilities?portfolio=${id}` : '/capabilities'))
+              }
+              onLogout={onLogout}
+              offline={offline}
+            />
+          </div>
+        )}
         data={viewData}
         active="capabilities"
         single={selected}
@@ -1170,37 +1185,11 @@ function WorkspaceContent({
         onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
         onLogout={onLogout}
       />
-    ) : (
-      <WorkspaceSidebar
-        data={data}
-        active="capabilities"
-        navigate={sidebarRoutes}
-        addOperation={undefined}
-        combinedPressed
-        onCombined={() => router.navigate(withHash('/'))}
-        portfolioPressed={() => false}
-        onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
-        createPortfolio={add}
-        bin={bin}
-        onLogout={onLogout}
-      />
     );
     return (
       <NavigationContext value={navigation}>
         {commonNotices}
         {sidebar}
-        <div id="workspace-content" tabIndex={-1} className="workspace-main">
-          <CapabilitiesScreen
-            portfolios={data.portfolios}
-            selectedId={selected?.id}
-            routes={sidebarRoutes}
-            onSelectPortfolio={(id) =>
-              router.replace(withHash(id ? `/capabilities?portfolio=${id}` : '/capabilities'))
-            }
-            onLogout={onLogout}
-            offline={offline}
-          />
-        </div>
         {overlays}
       </NavigationContext>
     );

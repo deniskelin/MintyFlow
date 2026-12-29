@@ -53,7 +53,7 @@
   outline: 2px solid var(--accent);
 }
 @media (max-width: 720px) {
-  .workspace-nav > :is(button, a):not(.add-op) span {
+  .workspace-nav > :is(button, a) span {
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;

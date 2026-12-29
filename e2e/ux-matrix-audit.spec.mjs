@@ -573,13 +573,13 @@ test.describe('UX matrix audit re-run', () => {
       },
       'operation-form': async (p) => {
         await goAccounts(p);
-        await p.locator('.workspace-nav .add-op').click();
+        await p.locator('.workspace-nav [data-tour="add-operation"]').click();
         if (p.viewportSize().width <= 720) await button(p, 'Запланировать').click();
         await expect(p.locator('dialog[open] .operation-form')).toBeVisible();
       },
       'operation-form-more': async (p) => {
         await goAccounts(p);
-        await p.locator('.workspace-nav .add-op').click();
+        await p.locator('.workspace-nav [data-tour="add-operation"]').click();
         if (p.viewportSize().width <= 720) await button(p, 'Запланировать').click();
         const form = p.locator('dialog[open] .operation-form');
         await expect(form).toBeVisible();
@@ -587,7 +587,7 @@ test.describe('UX matrix audit re-run', () => {
         await expect(form.locator('details.form-section').first()).toHaveJSProperty('open', true);
       },
       'quick-add': async (p) => {
-        await p.locator('.workspace-nav .add-op').click();
+        await p.locator('.workspace-nav [data-tour="add-operation"]').click();
         await expect(p.locator('dialog[open]')).toContainText('Что добавить?');
       },
       'menu-all': async (p) => {

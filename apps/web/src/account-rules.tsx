@@ -54,7 +54,7 @@ function Rule({
         <strong>{ru.flags[field]}</strong>
         <small>{locked ? 'Выданный заём недоступен для расходов до возврата.' : help[field]}</small>
         <select aria-label={ru.flags[field]} name={field} value={value} onChange={(e) => set(e.target.value)}>
-          {inherit && <option value="inherit">По типу счёта</option>}
+          {inherit && <option value="inherit">{accountsRu.inheritFromType}</option>}
           {!locked && <option value="true">{ru.enabled}</option>}
           <option value="false">{ru.flagOff}</option>
         </select>

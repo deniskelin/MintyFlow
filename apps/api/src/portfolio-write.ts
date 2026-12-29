@@ -25,7 +25,9 @@ export class PortfolioRollback<T = unknown> extends Error {
   }
 }
 
-export type PortfolioWriteScope = PortfolioAuditDeclaration;
+export type PortfolioWriteScope = PortfolioAuditDeclaration & {
+  setFinalize(finalize: (tx: Tx, result: unknown) => unknown): void;
+};
 
 export type PortfolioWriteParams<T> = {
   db: Database;
@@ -60,6 +62,7 @@ export async function writePortfolio<T>({
 }: PortfolioWriteParams<T>): Promise<T> {
   const pendingCommand = preview ? undefined : command;
   let rollback: { result: T } | undefined;
+  let finalize: ((tx: Tx, result: unknown) => unknown) | undefined;
   try {
     return await db.$transaction(
       async (tx) => {
@@ -78,17 +81,22 @@ export async function writePortfolio<T>({
               if (declaration) throw new Error('Событие журнала для записи уже объявлено.');
               declaration = { kind: 'none' };
             },
+            setFinalize: (next) => {
+              if (finalize) throw new Error('Finalize для записи уже объявлен.');
+              finalize = next;
+            },
           };
           const result = await mutate(tx, write);
           if (preview) throw new PortfolioRollback(result);
           if (!declaration) throw new Error('Запись портфеля не объявила событие журнала или отказ от него.');
           const portfolioIds = touchedPortfolios(tx);
           for (const id of portfolioIds) await actualizePlan(tx, id);
+          const finalized = (finalize ? await finalize(tx, result) : result) as T;
           if (declaration.kind === 'audit') {
             await audit(tx, auditInput(actorId, portfolioIds, declaration.event));
           }
-          if (pendingCommand) await completeSyncCommand(tx, pendingCommand, result);
-          return result;
+          if (pendingCommand) await completeSyncCommand(tx, pendingCommand, finalized);
+          return finalized;
         } catch (error) {
           if (error instanceof PortfolioRollback) rollback = { result: error.result as T };
           throw error;

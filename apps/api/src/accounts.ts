@@ -19,6 +19,7 @@ import { balanceView, toDateOnly, type DateOnly, type Envelope } from '@mintyflo
 import { AuthGuard, nameOf } from './access.js';
 import type { AccountInput, TypeInput } from '@mintyflow/contracts';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
+import { PortfolioProjection } from './portfolio-projection.js';
 
 export const typeQuery = {
   orderBy: [{ base: 'asc' }, { name: 'desc' }, { id: 'asc' }],
@@ -96,14 +97,32 @@ export class AccountsController {
     ctx.declareAudit({ category: 'accounts', action: 'type.create' });
   }
 
-  @Post(['accounts', 'accounts/:id'])
+  @Post('accounts')
+  @HttpCode(200)
+  @PortfolioWrite()
+  async create(@Portfolio() ctx: WritePortfolioRequest, @Body() body: AccountInput) {
+    ctx.declareAudit({ category: 'accounts', action: 'account.create' });
+    const created = await this.persist(ctx, undefined, body);
+    if (!created) throw new Error('Счёт не создан.');
+    ctx.setFinalize((tx) =>
+      PortfolioProjection.account(tx, ctx.portfolioId, created.id, ctx.userId, created.opening),
+    );
+    return created.id;
+  }
+
+  @Post('accounts/:id')
   @HttpCode(204)
   @PortfolioWrite()
-  async save(
+  async update(
     @Portfolio() ctx: WritePortfolioRequest,
-    @Param('id', new ParseUUIDPipe({ optional: true })) id: string | undefined,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: AccountInput,
   ) {
+    ctx.declareAudit({ category: 'accounts', action: 'account.update', metadata: { accountId: id } });
+    await this.persist(ctx, id, body);
+  }
+
+  private async persist(ctx: WritePortfolioRequest, id: string | undefined, body: AccountInput) {
     const { tx, portfolioId } = ctx;
     if (body.movement && !id) throw new BadRequestException();
     if (body.introLoan && (id || body.introRevision === undefined)) throw new BadRequestException();
@@ -133,7 +152,6 @@ export class AccountsController {
       });
       if (!account) throw new NotFoundException();
       if (since < account.opening) throw new BadRequestException();
-      ctx.declareAudit({ category: 'accounts', action: 'account.update', metadata: { accountId: id } });
       if (body.movement) return currencyMovement(ctx, account, since, body);
       const edit = body.edit;
       if (account.fx && edit?.section === 'product') throw new BadRequestException();
@@ -202,9 +220,9 @@ export class AccountsController {
       },
     });
     await replayOpening(ctx, account);
-    ctx.declareAudit({ category: 'accounts', action: 'account.create' });
     if (body.introLoan) await createIntroLoan(ctx, account.id, opening, balance, body.introLoan);
     if (body.introRevision !== undefined)
       await linkIntro(ctx, body.introRevision, type.base === 'LOAN' ? 'loan' : 'account', account.id);
+    return { id: account.id, opening: account.opening };
   }
 }

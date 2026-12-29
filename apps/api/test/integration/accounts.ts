@@ -1,4 +1,5 @@
 import {
+  accountSchema,
   analyticsReportSchema,
   detailedProjectionDayListSchema,
   goalViewListSchema,
@@ -7,7 +8,7 @@ import {
   workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api, json, post } from './http';
+import { api, json, origin, post } from './http';
 
 export function accountTests(cookie: () => string) {
   test('Валютный остаток переоценивается, факт и перевод сохраняют курс', async () => {
@@ -25,8 +26,8 @@ export function accountTests(cookie: () => string) {
       currency: 'USD',
     };
     expect((await call(path, create)).status).toBe(400);
-    expect((await call(path, { ...create, micros: '90500000' })).status).toBe(204);
-    expect((await call(path, { ...create, name: 'Рубли', currency: 'RUB', balance: '0' })).status).toBe(204);
+    expect((await call(path, { ...create, micros: '90500000' })).status).toBe(200);
+    expect((await call(path, { ...create, name: 'Рубли', currency: 'RUB', balance: '0' })).status).toBe(200);
     const p = await at(opening);
     const usd = p.accounts.find((a) => a.currency === 'USD')!;
     const rub = p.accounts.find((a) => a.currency === 'RUB')!;
@@ -94,8 +95,8 @@ export function accountTests(cookie: () => string) {
     };
     const at = async (date: string) =>
       (await json(await call('?date=' + date), workspaceDataSchema)).portfolios.find((p) => p.id === id)!;
-    expect((await call(path, { ...create, micros: '90000000' })).status).toBe(204);
-    expect((await call(path, { ...create, name: 'Вторая карта' })).status).toBe(204);
+    expect((await call(path, { ...create, micros: '90000000' })).status).toBe(200);
+    expect((await call(path, { ...create, name: 'Вторая карта' })).status).toBe(200);
     const [a, b] = (await at(opening)).accounts;
     const first = path + '/' + a!.id,
       second = path + '/' + b!.id;
@@ -161,6 +162,104 @@ export function accountTests(cookie: () => string) {
     ).toBe(204);
     expect((await at('2026-12-12')).totals.net).toBe('170000');
   });
+  test('account creation returns Account at opening and caches the original snapshot for idempotency', async () => {
+    const { id, types } = await json(
+      await api(cookie(), '', { name: 'Ответ создания счёта' }),
+      portfolioPresentSchema,
+    );
+    const call = (path: string, data?: object, key?: string) =>
+      fetch(origin + '/api/portfolios/' + id + path, {
+        method: data ? 'POST' : 'GET',
+        headers: {
+          cookie: cookie(),
+          origin,
+          ...(data ? { 'content-type': 'application/json' } : {}),
+          ...(key ? { 'idempotency-key': key } : {}),
+        },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+    const opening = '2025-01-01';
+    const input = {
+      name: 'Основной счёт',
+      typeId: types.find((type) => type.base === 'DEBIT')!.id,
+      opening,
+      balance: '150000',
+      limit: '0',
+      free: true,
+    };
+    const key = 'account-create-idempotent-key';
+    const created = await call('/accounts', input, key);
+    expect(created.status).toBe(200);
+    const account = await json(created, accountSchema);
+    const projection = await json(
+      await api(cookie(), '?date=' + opening + '&today=' + opening),
+      workspaceDataSchema,
+    );
+    const expected = projection.portfolios
+      .find((item) => item.id === id)!
+      .accounts.find((item) => item.id === account.id);
+    expect(expected).toBeDefined();
+    expect(account).toEqual(expected);
+    expect(account).toMatchObject({ name: 'Основной счёт', base: 'DEBIT', balance: '150000', limit: '0' });
+    expect(account.flags.free).toBe(true);
+
+    const update = await call('/accounts/' + account.id, {
+      name: 'Переименованный',
+      since: opening,
+      renameOnly: true,
+    });
+    expect(update.status).toBe(204);
+    const replay = await call('/accounts', input, key);
+    expect(replay.status).toBe(200);
+    expect(await json(replay, accountSchema)).toEqual(account);
+    expect((await call('/accounts', { ...input, name: 'Другой' }, key)).status).toBe(409);
+    const workspace = await json(
+      await api(cookie(), '?date=' + opening + '&today=' + opening),
+      workspaceDataSchema,
+    );
+    expect(workspace.portfolios.find((item) => item.id === id)!.accounts).toHaveLength(1);
+  });
+
+  test('currency and credit account creation responses match the opening projection', async () => {
+    const { id, types } = await json(await api(cookie(), '', { name: 'Валюты и лимит' }), portfolioPresentSchema);
+    const root = '/' + id;
+    const opening = '2025-01-01';
+    const usd = await api(cookie(), root + '/accounts', {
+      name: 'Доллары',
+      typeId: types.find((type) => type.base === 'DEBIT')!.id,
+      opening,
+      balance: '2',
+      currency: 'USD',
+      micros: '90500000',
+    });
+    expect(usd.status).toBe(200);
+    const usdAccount = await json(usd, accountSchema);
+    expect(usdAccount.currency).toBe('USD');
+    expect(usdAccount.fx?.entries[0]).toMatchObject({ kind: 'OPEN', minor: '2', rub: '181' });
+    const credit = await api(cookie(), root + '/accounts', {
+      name: 'Карта',
+      typeId: types.find((type) => type.base === 'CREDIT')!.id,
+      opening,
+      balance: '-100000',
+      limit: '500000',
+    });
+    expect(credit.status).toBe(200);
+    const creditAccount = await json(credit, accountSchema);
+    expect(creditAccount).toMatchObject({
+      name: 'Карта',
+      base: 'CREDIT',
+      balance: '-100000',
+      limit: '500000',
+    });
+    const projection = await json(
+      await api(cookie(), '?date=' + opening + '&today=' + opening),
+      workspaceDataSchema,
+    );
+    const accounts = projection.portfolios.find((item) => item.id === id)!.accounts;
+    expect(usdAccount).toEqual(accounts.find((item) => item.id === usdAccount.id));
+    expect(creditAccount).toEqual(accounts.find((item) => item.id === creditAccount.id));
+  });
+
   test('accounts stay in one portfolio and retain dated rules and exact initial balances', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
     const { id, types } = await json(await call('', { name: 'Бюджет' }), portfolioPresentSchema);

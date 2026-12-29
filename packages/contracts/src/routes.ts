@@ -31,6 +31,7 @@ import {
   accountBalanceQuerySchema,
   accountBalanceResponseSchema,
   accountInputSchema,
+  accountSchema,
   fxSchema,
   validCurrencyBook,
   appearanceSchema,
@@ -716,6 +717,7 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/accounts',
     body: accountInputSchema,
+    response: accountSchema,
   },
   {
     id: 'portfolios.accounts.item.save',

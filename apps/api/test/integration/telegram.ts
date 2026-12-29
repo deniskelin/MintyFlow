@@ -553,7 +553,7 @@ export function telegramTests(adminCookie: () => string) {
           limit: '0',
         })
       ).status,
-    ).toBe(204);
+    ).toBe(200);
     for (const [name, date, amount] of [
       ['Завтра', '2026-12-13', '10000'],
       ['Через три дня', '2026-12-15', '20000'],
@@ -737,7 +737,7 @@ export function telegramTests(adminCookie: () => string) {
           limit: '3000000',
         })
       ).status,
-    ).toBe(204);
+    ).toBe(200);
     const creditId = await accountId('Кредитка');
     expect(
       (
@@ -777,7 +777,7 @@ export function telegramTests(adminCookie: () => string) {
           limit: '0',
         })
       ).status,
-    ).toBe(204);
+    ).toBe(200);
     for (const [name, date] of [
       ['Свой портфель', '2026-12-13'],
       ['Сегодня в портфеле', '2026-12-12'],

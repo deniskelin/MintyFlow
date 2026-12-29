@@ -76,7 +76,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await fill(page, 'password', user.password);
   await button(page, 'Сохранить').click();
   await expect(page.getByRole('status').filter({ hasText: 'Офлайн-режим включён' })).toBeVisible();
-  await button(page, 'Вернуться в рабочее пространство').click();
+  await page.getByRole('link', { name: 'MintyFlow — на главную', exact: true }).click();
   await expect(page).toHaveURL('/');
   await openPortfolioAccounts(page);
   await page.locator('#tab-credits').click();

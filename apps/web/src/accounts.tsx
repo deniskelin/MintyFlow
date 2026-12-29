@@ -11,7 +11,7 @@ import {
   type AccountType,
   type PortfolioSectionKey,
 } from './account-shared';
-import { useDestination } from './navigation-context';
+import { useAppRouter } from './routing/app-router';
 import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -327,13 +327,8 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
 export function Accounts(props: Props & { openAccount: (account: Account, settings: boolean) => void }) {
   const { item, open = true, onToggle } = props;
   const section = portfolioSections.accounts;
+  const router = useAppRouter();
   const [editor, edit] = useState<Editor>();
-  useDestination('newAccount', () => {
-    if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account' });
-  });
-  useDestination('newLoan', () => {
-    if (item.role !== 'VIEWER' && !item.archived) edit({ kind: 'account', loan: true });
-  });
   const { preferences, patchPreferences } = useHomeContext();
   const [view, setView] = useState(false);
   const [types, showTypes] = useState(false);
@@ -428,7 +423,7 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
                 className="primary portfolio-short"
                 title={ru.addAccount}
                 aria-label={ru.addAccount}
-                onClick={() => edit({ kind: 'account' })}
+                onClick={() => router.navigate(`/accounts/${item.id}/new`)}
               >
                 <Plus size={18} aria-hidden="true" />
                 <span>{ru.addAccount}</span>

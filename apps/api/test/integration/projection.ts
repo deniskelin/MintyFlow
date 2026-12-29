@@ -26,7 +26,7 @@ export function projectionTests(cookie: () => string) {
       balance: '150000',
       limit: '0',
     });
-    expect(accountResponse.status).toBe(204);
+    expect(accountResponse.status).toBe(200);
     const projection = await json(
       await api(c, '/' + created.id + '/projection?date=2026-12-12&today=2026-12-12'),
       portfolioPresentSchema,
@@ -54,7 +54,7 @@ export function projectionTests(cookie: () => string) {
       balance: '30000000',
       limit: '0',
     });
-    expect(accountResponse.status).toBe(204);
+    expect(accountResponse.status).toBe(200);
     const workspace = await json(await api(c, '?date=2026-12-12&today=2026-12-12'), workspaceDataSchema);
     const account = workspace.portfolios
       .find((item) => item.id === created.id)!

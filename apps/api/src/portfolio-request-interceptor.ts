@@ -118,6 +118,7 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
               async requireWrite() {
                 await recordActor(tx, userId);
               },
+              setFinalize: (finalize) => write.setFinalize(finalize),
               portfolio: {
                 ownerId: portfolio.ownerId,
                 name: portfolio.name,
@@ -145,6 +146,7 @@ export class PortfolioRequestInterceptor implements NestInterceptor {
               if (role === 'VIEWER') throw new ForbiddenException();
               await recordActor(tx, userId);
             },
+            setFinalize: (finalize) => write.setFinalize(finalize),
           };
           return portfolioRequest;
         },

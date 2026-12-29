@@ -80,7 +80,7 @@ test('viewer skips the family overview and disables hints across sessions', asyn
       await expect(card).toContainText(text);
     }
     await expect(button(card, 'Настроить уведомления')).toBeVisible();
-    await expect(guest.getByRole('button', { name: 'Настройки портфеля' })).toHaveCount(0);
+    await expect(guest.getByRole('link', { name: 'Настройки портфеля', exact: true })).toHaveCount(0);
     await expect(button(guest, 'Добавить счёт')).toHaveCount(0);
     await expect(button(guest, 'Операция')).toHaveCount(0);
     await button(card, 'Пропустить').click();
@@ -138,7 +138,7 @@ test('existing manager sees the granted rights and loses the overview after revo
     const card = guest.getByRole('region', { name: 'Вас пригласили в портфель' });
     await expect(card).toContainText('Управляющий');
     await expect(card).toContainText('Можно изменять настройки');
-    await expect(button(guest, 'Настройки портфеля')).toBeVisible();
+    await expect(guest.getByRole('link', { name: 'Настройки портфеля', exact: true })).toBeVisible();
     await apiPost(user.api, path, { action: 'REVOKE' });
     await guest.reload();
     await expect(guest.getByText('Пока нет портфелей')).toBeVisible();

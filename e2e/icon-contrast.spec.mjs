@@ -1,4 +1,4 @@
-import { button, expect, test } from './fixtures.mjs';
+import { expect, test } from './fixtures.mjs';
 import { contrastOf } from './contrast.mjs';
 
 for (const theme of ['light', 'dark']) {
@@ -6,8 +6,9 @@ for (const theme of ['light', 'dark']) {
     expect(portfolio.id).toBeTruthy();
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await page.goto('/');
-    await button(page, 'Создать портфель').click();
-    const dialog = page.getByRole('dialog');
+    await page.getByRole('link', { name: 'Создать портфель', exact: true }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
+    const dialog = page.locator('.modal-screen');
     const warning = dialog.getByText(/Значок сливается/);
     const color = dialog.locator('input[type=color]');
     const preview = dialog.locator('.color svg');

@@ -9,7 +9,13 @@ describe('Forecast', () => {
   test('shows an explicit empty state instead of an endless forecast calculation', () => {
     const html = renderToStaticMarkup(
       <NavigationContext
-        value={{ open: () => undefined, settingsAvailable: false, pending: undefined, complete: () => undefined }}
+        value={{
+          open: () => undefined,
+          navigate: () => undefined,
+          settingsAvailable: false,
+          pending: undefined,
+          complete: () => undefined,
+        }}
       >
         <Forecast
           viewerId="viewer"

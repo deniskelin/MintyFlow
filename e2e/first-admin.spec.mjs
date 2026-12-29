@@ -28,7 +28,8 @@ test('first admin can skip setup and sign in again on a new device', async ({ pa
       intro: { status: 'skipped' },
       portfolios: [{ id: portfolios[0].id, accounts: [], rows: [], series: [] }],
     });
-    await button(returning, 'Создать портфель').click();
+    await returning.getByRole('link', { name: 'Создать портфель', exact: true }).first().click();
+    await expect(returning.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
     await fill(returning, 'name', 'Семья');
     await fill(returning, 'minimum', '5000,50');
     await button(returning, 'Сохранить').click();

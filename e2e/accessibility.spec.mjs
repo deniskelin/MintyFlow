@@ -176,12 +176,9 @@ for (const theme of themes) {
       await audit(page, `home ${suffix}`);
 
       if (viewport.width <= 720) {
-        await button(page.locator('nav.workspace-nav'), 'Ещё').click();
-        const menu = page.locator('dialog[open]');
-        await expect(menu).toBeVisible();
-        await audit(page, `mobile-more-menu ${suffix}`);
-        await page.keyboard.press('Escape');
-        await expect(menu).toHaveCount(0);
+        await page.locator('nav.workspace-nav').getByRole('link', { name: 'Ещё', exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Все возможности', exact: true })).toBeVisible();
+        await audit(page, `mobile-capabilities ${suffix}`);
       }
 
       await openPortfolioAccounts(page);
@@ -273,11 +270,10 @@ for (const theme of themes) {
 
       await page.locator('#tab-accounts').click();
       await button(page, 'Добавить счёт').click();
-      const accountDialog = page.locator('dialog[open]');
-      await expect(accountDialog).toBeVisible();
-      await audit(page, `account-dialog ${suffix}`);
-      await page.keyboard.press('Escape');
-      await expect(accountDialog).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 1, name: 'Новый счёт', exact: true })).toBeVisible();
+      await audit(page, `account-screen ${suffix}`);
+      await button(page, 'Отмена').click();
+      await expect(page.locator('.account-row').first()).toBeVisible();
 
       await goToSection(page, 'Прогноз');
       await expect(page.locator('.cal-grid [data-date]').first()).toBeVisible();

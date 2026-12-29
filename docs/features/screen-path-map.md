@@ -8,12 +8,16 @@
 
 ```mermaid
 flowchart TD
+  Home["MintyFlow<br/>/ · Главная<br/>[?scope=…]"] --> Capabilities["Все возможности<br/>/capabilities<br/>[?portfolio=…]"]
   Home["MintyFlow<br/>/ · Главная<br/>[?scope=…]"] --> Operations["Операции<br/>/operations<br/>[?portfolio=…]"]
   Home --> Calendar["Календарь<br/>/calendar<br/>[?portfolio=…]"]
   Home --> Accounts["Портфели<br/>/accounts"]
   Home --> Reports["Отчёты<br/>/reports<br/>[?portfolio=…]"]
   Home --> Settings["Настройки<br/>/settings"]
+  Accounts --> NewPortfolio["Новый портфель<br/>/accounts/new<br/>путь: … › Портфели › Новый портфель"]
   Accounts --> Portfolio["Счета портфеля<br/>/accounts/{portfolioId}<br/>путь: … › Портфели › Портфель"]
+  Portfolio --> PortfolioSettings["Настройки портфеля<br/>/accounts/{portfolioId}/settings<br/>путь: … › Портфель › Настройки"]
+  Portfolio --> NewAccount["Новый счёт<br/>/accounts/{portfolioId}/new<br/>[?base=LOAN]<br/>путь: … › Портфель › Новый счёт"]
   Portfolio --> Account["Обзор счёта<br/>/accounts/{portfolioId}/{accountId}<br/>путь: … › Портфель › Счёт"]
   Account --> AccountSettings["Настройки счёта<br/>…/settings<br/>путь: … › Счёт › Настройки"]
   AccountSettings --> AccountSection["Раздел настроек счёта<br/>…/settings/{section}<br/>путь: … › Настройки › Раздел"]
@@ -27,10 +31,14 @@ flowchart TD
 | Экран | Путь в шапке | Канонический адрес |
 | --- | --- | --- |
 | Главная | `MintyFlow` | `/` или `/?scope={portfolioId}…` |
+| Все возможности | `MintyFlow › Все возможности` | `/capabilities` или `/capabilities?portfolio={portfolioId}` |
 | Операции | `MintyFlow › Операции` | `/operations` или `/operations?portfolio={portfolioId}…` |
 | Календарь | `MintyFlow › Календарь` | `/calendar` или `/calendar?portfolio={portfolioId}…` |
 | Портфели, корень раздела | `MintyFlow › Портфели` | `/accounts` |
+| Новый портфель | `MintyFlow › Портфели › Новый портфель` | `/accounts/new` |
 | Счета портфеля | `MintyFlow › Портфели › {Портфель}` | `/accounts/{portfolioId}` |
+| Настройки портфеля | `MintyFlow › Портфели › {Портфель} › Настройки` | `/accounts/{portfolioId}/settings` |
+| Новый счёт | `MintyFlow › Портфели › {Портфель} › Новый счёт` | `/accounts/{portfolioId}/new` или `/accounts/{portfolioId}/new?base=LOAN` |
 | Обзор счёта | `MintyFlow › Портфели › {Портфель} › {Счёт}` | `/accounts/{portfolioId}/{accountId}` |
 | Настройки счёта, раздел по умолчанию | `… › {Счёт} › Настройки` | `/accounts/{portfolioId}/{accountId}/settings` |
 | Раздел настроек счёта | `… › {Счёт} › Настройки › {Раздел}` | `/accounts/{portfolioId}/{accountId}/settings/{section}` |
@@ -63,6 +71,8 @@ flowchart TD
 | --- | --- | --- | --- |
 | `scope` | только `/` | выборка Главной | пользователь меняет — `push`; нормализация — `replace` |
 | `portfolio` | Операции, Календарь, Отчёты, отчёт | выборка раздела | пользователь меняет — `push`; нормализация — `replace` |
+| `portfolio` | только `/capabilities` | контекст портфеля для портфельных действий | одиночный; выбор пользователя — `replace`, нормализация — `replace` |
+| `base` | только `/accounts/{portfolioId}/new` | предустановка «Кредит / Заём» (`LOAN`) | одиночный; ручная смена типа или неверное значение — `replace` |
 | `operation` | только `/operations` | открыть операцию по глубокой ссылке | остаётся, пока форма открыта; закрытие или ошибка — `replace` без параметра |
 | `launch` | только `/` | запуск PWA и применение стартового раздела | одноразово потребляется `replace`; допустимо только значение `1` |
 | `#invite=…` | hash | приглашение | сохраняется через вход; удаляется только после принятия или явного отказа |

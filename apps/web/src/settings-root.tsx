@@ -17,7 +17,6 @@ export type SettingsRootProps = {
   onNavigate?: ((href: string) => void) | undefined;
   focus?: SettingsRootFocus | undefined;
   focusKey?: string | number | undefined;
-  backHref?: string | null | undefined;
   className?: string | undefined;
 };
 
@@ -65,14 +64,7 @@ export function resolveSettingsRootFocusTarget(
   return { target: 'heading' };
 }
 
-export function SettingsRoot({
-  sections,
-  onNavigate,
-  focus,
-  focusKey,
-  backHref = '/',
-  className,
-}: SettingsRootProps) {
+export function SettingsRoot({ sections, onNavigate, focus, focusKey, className }: SettingsRootProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rows = useRef(new Map<string, HTMLAnchorElement>());
   const headingId = useId();
@@ -113,11 +105,6 @@ export function SettingsRoot({
         <h1 id={headingId} ref={headingRef} tabIndex={-1}>
           {ru.settingsTitle}
         </h1>
-        {backHref !== null && (
-          <a className="settings-root-back" href={backHref} onClick={(event) => follow(event, backHref)}>
-            {settingsRu.settingsRoot.backToWorkspace}
-          </a>
-        )}
       </header>
       <nav className="settings-root-nav" aria-label={settingsRu.settingsSectionsNav}>
         <ul className="settings-root-list">

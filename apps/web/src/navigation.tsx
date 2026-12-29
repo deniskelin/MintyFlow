@@ -1,5 +1,6 @@
+import { accountsRu } from './accounts-ru';
 import { navRu } from './navigation.ru';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Dialog } from './finance';
 import { ru } from './ru';
 import { settingsRu } from './settings-ru';
@@ -21,14 +22,14 @@ const icons = {
   settings: settingsIcon,
 };
 export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'settings'>;
-export type NavigationPage = Section | 'settings';
-type Link = Section | Exclude<Destination, 'calendarNotice'>;
+export type NavigationPage = Section | 'settings' | 'capabilities';
+type Link = Section | Exclude<Destination, 'calendarNotice'> | 'newPortfolio';
 const primary: Section[] = ['overview', 'operations', 'forecast', 'analytics'];
 const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
 const defaults: Section[] = ['overview', 'operations', 'forecast'];
 const groups: [string, Link[]][] = [
   [ru.mainGroup, sections],
-  [ru.accountGroup, ['loans', 'newAccount', 'newLoan']],
+  [ru.accountGroup, ['newPortfolio', 'loans', 'newAccount', 'newLoan']],
   [ru.operations, ['series', 'exchange', 'history']],
   [navRu.planning, ['calendar', 'scenarios', 'envelopes', 'goals']],
   [navRu.reports, ['plan', 'capital', 'credit']],
@@ -43,6 +44,7 @@ const labels: Record<Link, string> = {
   calendar: ru.calendarMonth,
   scenarios: navRu.scenarios,
   loans: navRu.loans,
+  newPortfolio: accountsRu.newPortfolio,
   newLoan: navRu.newLoan,
   newAccount: ru.addAccount,
   series: navRu.series,
@@ -59,8 +61,31 @@ const labels: Record<Link, string> = {
   security: ru.security,
   settings: settingsRu.settingsOpen,
 };
+const portfolioLinks: ReadonlySet<Link> = new Set([
+  'loans',
+  'newAccount',
+  'newLoan',
+  'series',
+  'history',
+  'scenarios',
+  'envelopes',
+  'goals',
+  'members',
+  'categories',
+]);
 function isSection(key: string): key is Section {
   return sections.some((page) => key === page);
+}
+function isPlainLinkClick(event: ReactMouseEvent<HTMLAnchorElement>): boolean {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.defaultPrevented &&
+    (!event.currentTarget.target || event.currentTarget.target === '_self')
+  );
 }
 export function Icon({ path }: { path: string }) {
   return (
@@ -116,7 +141,6 @@ export function Navigation({
   open,
   portfolio,
   add,
-  onLogout,
 }: {
   active: NavigationPage;
   collapsed: boolean;
@@ -126,9 +150,9 @@ export function Navigation({
   add: ((action?: QuickAction) => void) | undefined;
   onLogout?: (() => void) | undefined;
 }) {
-  const { preferences, patchPreferences } = useHomeContext();
+  const { preferences } = useHomeContext();
   const nav = useNavigation();
-  const [panel, show] = useState<'all' | 'quick'>();
+  const [panel, show] = useState<'quick'>();
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 720px)').matches);
   useEffect(() => {
     const media = matchMedia('(max-width: 720px)');
@@ -144,6 +168,13 @@ export function Navigation({
       : key === 'newLoan' || key === 'newAccount'
         ? writable
         : true;
+  const capabilitiesHref = portfolio ? `/capabilities?portfolio=${portfolio.id}` : '/capabilities';
+  function followHref(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
+    if (!isPlainLinkClick(event)) return;
+    event.preventDefault();
+    close();
+    nav.navigate(href);
+  }
   const favorites = preferences.favorites ?? [];
   const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
   const configured = preferences.mobileShortcuts?.filter(isSection) ?? [];
@@ -153,7 +184,11 @@ export function Navigation({
   function follow(key: Link) {
     close();
     if (isSection(key)) open[key]();
-    else nav.open(key, selectionDestinations.has(key) ? '' : (portfolio?.id ?? ''));
+    else if (key === 'newPortfolio') nav.navigate('/accounts/new');
+    else if (key === 'newAccount' || key === 'newLoan') {
+      if (!portfolio) return;
+      nav.navigate(`/accounts/${portfolio.id}/new${key === 'newLoan' ? '?base=LOAN' : ''}`);
+    } else nav.open(key, selectionDestinations.has(key) ? '' : (portfolio?.id ?? ''));
   }
   function route(key: Section) {
     const title = labels[key];
@@ -187,8 +222,10 @@ export function Navigation({
   );
   const more = compact ? navRu.more : navRu.all;
   const moreCurrent = compact
-    ? active === 'settings' || !shortcuts.includes(active)
-    : active === 'settings' || (preferences.visibility?.[active] === 'hide' && !favorites.includes(active));
+    ? active === 'settings' || active === 'capabilities' || !shortcuts.includes(active)
+    : active === 'settings' ||
+      active === 'capabilities' ||
+      (preferences.visibility?.[active] === 'hide' && !favorites.includes(active));
   return (
     <>
       <nav className="workspace-nav" aria-label={settingsRu.settingsMenu}>
@@ -231,120 +268,18 @@ export function Navigation({
               ))}
           </>
         )}
-        <button
-          type="button"
+        <a
           className="plain"
+          href={capabilitiesHref}
           title={more}
           aria-label={more}
           aria-current={moreCurrent ? 'page' : undefined}
-          onClick={() => show('all')}
+          onClick={(event) => followHref(event, capabilitiesHref)}
         >
           <Icon path={icons.more} />
           <span>{more}</span>
-        </button>
+        </a>
       </nav>
-      {panel === 'all' && (
-        <Dialog close={close} title={navRu.all} size="lg" mobile="sheet">
-          <div className="navigation-menu">
-            {portfolio && <small>{portfolio.name}</small>}
-            {pinned.length > 0 && (
-              <div className="pinned-links">
-                <strong>{navRu.pinned}</strong>
-                {pinned.map((key) => (
-                  <button key={key} className="secondary" onClick={() => follow(key)}>
-                    {labels[key]}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="navigation-groups">
-              {groups.map(([group, items]) => (
-                <details open key={group}>
-                  <summary>{group}</summary>
-                  {items.filter(available).map((key) => {
-                    const pinned = favorites.includes(key);
-                    const label = labels[key];
-                    return (
-                      <div className="navigation-link" key={key}>
-                        <button
-                          className="plain"
-                          aria-current={active === key ? 'page' : undefined}
-                          onClick={() => follow(key)}
-                        >
-                          {label}
-                        </button>
-                        <button
-                          type="button"
-                          className="plain"
-                          aria-label={(pinned ? navRu.unpin : navRu.pin) + label}
-                          aria-pressed={pinned}
-                          onClick={() =>
-                            patchPreferences({
-                              favorites: pinned ? favorites.filter((k) => k !== key) : [...favorites, key],
-                            })
-                          }
-                        >
-                          {pinned ? '★' : '☆'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </details>
-              ))}
-            </div>
-            <details>
-              <summary>{navRu.shortcuts}</summary>
-              {shortcuts.map((key, index) => (
-                <label key={index}>
-                  {navRu.shortcut} {index + 1}
-                  <select
-                    value={key}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      if (!isSection(next)) return;
-                      const updated = [...shortcuts];
-                      const other = updated.indexOf(next);
-                      if (other !== -1) updated[other] = key;
-                      updated[index] = next;
-                      patchPreferences({ mobileShortcuts: updated });
-                    }}
-                  >
-                    {primary.map((page) => (
-                      <option key={page} value={page}>
-                        {labels[page]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-              <button
-                type="button"
-                className="plain"
-                onClick={() => patchPreferences({ mobileShortcuts: defaults })}
-              >
-                {navRu.reset}
-              </button>
-            </details>
-            {compact && (
-              <div className="navigation-actions">
-                <ThemeToggle />
-                {onLogout && (
-                  <button
-                    type="button"
-                    className="plain"
-                    onClick={() => {
-                      close();
-                      onLogout();
-                    }}
-                  >
-                    {ru.logout}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </Dialog>
-      )}
       {panel === 'quick' && add && (
         <Dialog close={close} title={navRu.add} mobile="sheet">
           <div className="navigation-menu">
@@ -367,3 +302,6 @@ export function Navigation({
     </>
   );
 }
+
+export { groups as capabilityGroups, labels as capabilityLabels, isSection as isCapabilitySection, portfolioLinks };
+export type CapabilityLink = Link;

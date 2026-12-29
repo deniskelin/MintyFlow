@@ -6,7 +6,13 @@ export const ru = {
     home: 'MintyFlow — на главную',
     homeShort: 'На главную',
   },
+  capabilities: {
+    portfolio: 'Портфель',
+    choosePortfolio: 'Выберите портфель',
+    needPortfolio: 'Сначала выберите портфель для этого действия.',
+  },
   routeErrors: {
+    invalidBase: 'Предустановка типа счёта недоступна',
     portfolioNotFound: 'Портфель не найден или недоступен',
     accountNotFound: 'Счёт не найден',
     accountNotFoundInPortfolio: 'Счёт не найден в этом портфеле',

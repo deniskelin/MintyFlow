@@ -403,6 +403,18 @@ export const PortfolioProjection = {
     return presentPortfolio(row, userId, toDateOnly(date), toDateOnly(today), reports, rules(portfolioId));
   },
 
+  async account(tx: Tx, portfolioId: string, accountId: string, userId: string, opening: string) {
+    const row = await tx.portfolio.findUnique({ where: { id: portfolioId }, select: portfolioSelection() });
+    if (!row) throw new NotFoundException();
+    const rules = await loadLoanRules(tx, [portfolioId]);
+    const reports = await CreditReport.reports(tx, userId, portfolioId);
+    const day = toDateOnly(opening);
+    const presented = presentPortfolio(row, userId, day, day, reports, rules(portfolioId));
+    const account = presented.accounts.find((item) => item.id === accountId);
+    if (!account) throw new NotFoundException();
+    return account;
+  },
+
   async offline(tx: Tx, user: User, serverToday: string) {
     const [portfolios, trash] = await Promise.all([
       tx.portfolio.findMany({

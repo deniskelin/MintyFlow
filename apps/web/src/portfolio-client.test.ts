@@ -621,4 +621,46 @@ describe('PortfolioClient', () => {
     expect(release).toBeDefined();
     await expect(pending).rejects.toThrow('aborted');
   });
+
+  test('createAccount разбирает ответ Account по схеме контракта', async () => {
+    const requests: PortfolioTransportRequest[] = [];
+    const account = {
+      id: uuid,
+      typeId: '00000000-0000-4000-8000-000000000003',
+      name: 'Основной',
+      icon: 'wallet',
+      color: '#059669',
+      currency: 'RUB',
+      opening: '2026-12-01',
+      overdueIncome: false,
+      overdueExpense: true,
+      forbidNegative: false,
+      archivedOn: null,
+      credit: null,
+      creditRevision: 0,
+      statements: [],
+      createdAt: now,
+      base: 'DEBIT',
+      balance: '150000',
+      limit: '0',
+      flags: { free: true, savings: false, net: true },
+    };
+    const client = createPortfolioClient(
+      createMemoryTransport((request) => {
+        requests.push(request);
+        return { body: account };
+      }),
+    );
+    const created = await client.createAccount(uuid, { name: 'Основной' });
+    expect(created).toEqual(account);
+    expect(requests[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/portfolios/' + uuid + '/accounts',
+    });
+    await client.updateAccount(uuid, uuid, { name: 'Основной' });
+    expect(requests[1]).toMatchObject({
+      method: 'POST',
+      url: '/api/portfolios/' + uuid + '/accounts/' + uuid,
+    });
+  });
 });

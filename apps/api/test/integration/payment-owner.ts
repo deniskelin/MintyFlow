@@ -113,7 +113,7 @@ export function paymentOwnerTests(adminCookie: () => string) {
           limit: '0',
         })
       ).status,
-    ).toBe(204);
+    ).toBe(200);
     const state = async (cookie: string, date = '2026-12-21') =>
       (await json(await api(cookie, '?date=' + date + '&today=2026-12-12'), workspaceDataSchema)).portfolios.find(
         (portfolio) => portfolio.id === hub.id,
@@ -337,7 +337,7 @@ export function paymentOwnerTests(adminCookie: () => string) {
           limit: '0',
         })
       ).status,
-    ).toBe(204);
+    ).toBe(200);
     const state = async (cookie: string) =>
       (await json(await api(cookie, '?date=2026-12-13&today=2026-12-12'), workspaceDataSchema)).portfolios.find(
         (portfolio) => portfolio.id === hub.id,

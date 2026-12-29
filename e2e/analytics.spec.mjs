@@ -400,15 +400,14 @@ test('selected portfolio survives period change and manual theme works on phone'
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/');
   await goToSection(page, 'Аналитика');
-  await page.getByRole('button', { name: 'Ещё', exact: true }).click();
-  const menu = page.locator('dialog[open]');
+  await page.locator('nav.workspace-nav').getByRole('link', { name: 'Ещё', exact: true }).click();
+  const menu = page.locator('.capabilities .navigation-menu');
   const theme = menu.locator('.shell-theme');
   await expect(theme).toBeVisible();
   await theme.click();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await goToSection(page, 'Аналитика');
   await applyPeriod(page, page.locator('.analytics-period .period-trigger'), '2026-11-01', '2026-11-30');
   await page.reload();
   await goToSection(page, 'Аналитика');

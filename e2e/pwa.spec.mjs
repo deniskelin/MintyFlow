@@ -11,13 +11,13 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('.portfolio-switcher')).toBeVisible();
     expect((await page.locator('.portfolio-switcher').boundingBox()).height).toBeLessThan(130);
-    const settings = button(page, 'Настройки портфеля');
+    const settings = page.getByRole('link', { name: 'Настройки портфеля', exact: true });
     await settings.hover();
     await expect.poll(() => contrastOf(settings)).toBeGreaterThanOrEqual(4.5);
     if (process.env.MINTYFLOW_PREVIEW) await page.screenshot({ path: 'test-results/menu-' + colorScheme + '.png' });
   }
   const bar = page.locator('nav.workspace-nav');
-  const tab = (name) => bar.getByRole('button', { name, exact: true });
+  const tab = (name) => bar.getByRole(name === 'Ещё' ? 'link' : 'button', { name, exact: true });
   await expect(tab('Ещё')).toHaveAttribute('aria-current', 'page');
   await tab('Главная').click();
   await expect(tab('Главная')).toHaveAttribute('aria-current', 'page');

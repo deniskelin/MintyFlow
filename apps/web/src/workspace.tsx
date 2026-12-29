@@ -8,8 +8,15 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
+const CapabilitiesScreen = lazySection(async () => (await import('./capabilities-screen')).CapabilitiesScreen);
+const NewAccountScreen = lazySection(async () => (await import('./new-account-screen')).NewAccountScreen);
+const NewPortfolioScreen = lazySection(async () => (await import('./new-portfolio-screen')).NewPortfolioScreen);
+const PortfolioSettingsScreen = lazySection(
+  async () => (await import('./portfolio-settings-screen')).PortfolioSettingsScreen,
+);
 import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
 import type { TourStepId } from './onboarding/tour-steps';
 import { ru } from './ru';
@@ -206,6 +213,8 @@ function routeMessageText(message: string): string {
       return ru.routeErrors.operationUnavailable;
     case 'Выборка портфелей изменена':
       return ru.routeErrors.invalidPortfolioSelection;
+    case 'Предустановка типа счёта недоступна':
+      return ru.routeErrors.invalidBase;
     default:
       return message;
   }
@@ -324,6 +333,7 @@ function WorkspaceContent({
   const [jump, setJump] = useState<Jump>();
   const [welcomeId, showWelcome] = useState<string>();
   const pendingPortfolio = useRef<string | null>(null);
+  const pendingAccount = useRef<{ portfolioId: string; accountId: string } | null>(null);
   const previousRoute = useRef<{ path: string; route: ScreenRoute } | null>(null);
   const focusSequence = useRef(0);
   const [entryFocus, setEntryFocus] = useState<{
@@ -424,12 +434,26 @@ function WorkspaceContent({
         pendingPortfolio.current === id.toLowerCase() ||
         data.portfolios.some((portfolio) => portfolio.id === id.toLowerCase()),
       isAccountAvailable: (portfolioId, accountId) => {
+        const pending = pendingAccount.current;
+        if (
+          pending &&
+          pending.portfolioId === portfolioId.toLowerCase() &&
+          pending.accountId === accountId.toLowerCase()
+        )
+          return true;
         const portfolio = data.portfolios.find((item) => item.id === portfolioId.toLowerCase());
         return portfolio?.accounts.some((account) => account.id === accountId.toLowerCase()) ?? false;
       },
       isAccountSettingsAvailable: (portfolioId, accountId) => {
         const portfolio = data.portfolios.find((item) => item.id === portfolioId.toLowerCase());
         const account = portfolio?.accounts.find((item) => item.id === accountId.toLowerCase());
+        const pending = pendingAccount.current;
+        if (
+          pending &&
+          pending.portfolioId === portfolioId.toLowerCase() &&
+          pending.accountId === accountId.toLowerCase()
+        )
+          return true;
         return !!(portfolio && account && accountSettingsAvailable(account, portfolio));
       },
       isAccountSectionAvailable: (portfolioId, accountId, section) => {
@@ -457,6 +481,15 @@ function WorkspaceContent({
       data.portfolios.some((portfolio) => portfolio.id === pendingPortfolio.current)
     ) {
       pendingPortfolio.current = null;
+    }
+    const pending = pendingAccount.current;
+    if (
+      pending &&
+      data.portfolios
+        .find((portfolio) => portfolio.id === pending.portfolioId)
+        ?.accounts.some((account) => account.id === pending.accountId)
+    ) {
+      pendingAccount.current = null;
     }
   }, [
     data,
@@ -513,6 +546,8 @@ function WorkspaceContent({
   ]);
   const portfolioForRoute =
     route.key === 'portfolio' ||
+    route.key === 'portfolioSettings' ||
+    route.key === 'newAccount' ||
     route.key === 'account' ||
     route.key === 'accountSettings' ||
     route.key === 'accountSection'
@@ -619,6 +654,20 @@ function WorkspaceContent({
 
   function withHash(href: string): string {
     return pathWithHash(href, router.hash);
+  }
+  function followHref(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
+    if (
+      event.button !== 0 ||
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      (event.currentTarget.target && event.currentTarget.target !== '_self')
+    )
+      return;
+    event.preventDefault();
+    router.navigate(withHash(href));
   }
   function selectionUrl(path: string, ids: readonly string[]): string {
     const allowed =
@@ -729,6 +778,12 @@ function WorkspaceContent({
       selectedPortfolioId ||
       firstPortfolioId ||
       '';
+    if (target === 'newAccount' || target === 'newLoan') {
+      requestDestination(undefined);
+      if (portfolioId)
+        router.navigate(withHash(`/accounts/${portfolioId}/new${target === 'newLoan' ? '?base=LOAN' : ''}`));
+      return;
+    }
     if (target === 'settings') {
       requestDestination(undefined);
       router.navigate('/settings');
@@ -807,11 +862,12 @@ function WorkspaceContent({
     router.navigate(withHash(`/accounts/${id}`));
   }
   const add = (
-    <button
+    <a
       className="new-portfolio"
+      href="/accounts/new"
       title={accountsRu.newPortfolio}
       aria-label={accountsRu.newPortfolio}
-      onClick={() => edit({ type: 'portfolio' })}
+      onClick={(event) => followHref(event, '/accounts/new')}
     >
       <svg
         width="18"
@@ -828,7 +884,7 @@ function WorkspaceContent({
         <path d="M12 11v5M9.5 13.4h5" />
       </svg>
       <span>{accountsRu.newPortfolio}</span>
-    </button>
+    </a>
   );
   const bin = data ? (
     <Bin
@@ -878,6 +934,7 @@ function WorkspaceContent({
   );
   const navigation = {
     open: visit,
+    navigate: (href: string) => router.navigate(withHash(href)),
     pending,
     settingsAvailable: !!settingsSession,
     complete: () => requestDestination(undefined),
@@ -1090,6 +1147,184 @@ function WorkspaceContent({
     </>,
   );
 
+  if (route.key === 'capabilities') {
+    const selectedId = query.portfolio.length === 1 ? query.portfolio[0] : undefined;
+    const selected = selectedId ? data.portfolios.find((portfolio) => portfolio.id === selectedId) : undefined;
+    const sidebar = selected ? (
+      <PortfolioNavigation
+        data={viewData}
+        active="capabilities"
+        single={selected}
+        date={loadedDate}
+        routes={sidebarRoutes}
+        reload={() => {
+          void reload();
+        }}
+        createPortfolio={add}
+        bin={bin}
+        onCombined={() => router.navigate(withHash('/'))}
+        onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
+        onLogout={onLogout}
+      />
+    ) : (
+      <WorkspaceSidebar
+        data={data}
+        active="capabilities"
+        navigate={sidebarRoutes}
+        addOperation={undefined}
+        combinedPressed
+        onCombined={() => router.navigate(withHash('/'))}
+        portfolioPressed={() => false}
+        onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
+        createPortfolio={add}
+        bin={bin}
+        onLogout={onLogout}
+      />
+    );
+    return (
+      <NavigationContext value={navigation}>
+        {commonNotices}
+        {sidebar}
+        <div id="workspace-content" tabIndex={-1} className="workspace-main">
+          <CapabilitiesScreen
+            portfolios={data.portfolios}
+            selectedId={selected?.id}
+            routes={sidebarRoutes}
+            onSelectPortfolio={(id) =>
+              router.replace(withHash(id ? `/capabilities?portfolio=${id}` : '/capabilities'))
+            }
+            onLogout={onLogout}
+            offline={offline}
+          />
+        </div>
+        {overlays}
+      </NavigationContext>
+    );
+  }
+  if (route.key === 'newPortfolio') {
+    return (
+      <NavigationContext value={navigation}>
+        {commonNotices}
+        <PortfolioNavigation
+          data={viewData}
+          active="accounts"
+          date={loadedDate}
+          routes={sidebarRoutes}
+          reload={() => {
+            void reload();
+          }}
+          createPortfolio={null}
+          bin={null}
+          onCombined={() => router.navigate(withHash('/'))}
+          onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
+          onLogout={onLogout}
+        />
+        <div id="workspace-content" tabIndex={-1} className="workspace-main">
+          <NewPortfolioScreen
+            onCreated={async (id) => {
+              pendingPortfolio.current = id;
+              const ok = await reload(id);
+              if (ok) router.replace(withHash(`/accounts/${id}`));
+            }}
+          />
+        </div>
+        {overlays}
+      </NavigationContext>
+    );
+  }
+  if (route.key === 'portfolioSettings') {
+    if (!portfolioForRoute) {
+      return (
+        <NavigationContext value={navigation}>
+          {commonNotices}
+          <div id="workspace-content" tabIndex={-1} className="workspace-main">
+            <p role="status">{ru.wait}</p>
+          </div>
+        </NavigationContext>
+      );
+    }
+    return (
+      <NavigationContext value={navigation}>
+        {commonNotices}
+        <PortfolioNavigation
+          data={viewData}
+          active="accounts"
+          single={portfolioForRoute}
+          date={loadedDate}
+          routes={sidebarRoutes}
+          reload={() => {
+            void reload();
+          }}
+          createPortfolio={add}
+          bin={bin}
+          onCombined={() => router.navigate(withHash('/'))}
+          onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
+          onLogout={onLogout}
+        />
+        <div id="workspace-content" tabIndex={-1} className="workspace-main">
+          <PortfolioSettingsScreen
+            key={portfolioForRoute.id}
+            item={portfolioForRoute}
+            reload={(id) => {
+              void reload(id);
+            }}
+          />
+        </div>
+        {overlays}
+      </NavigationContext>
+    );
+  }
+  if (route.key === 'newAccount') {
+    if (!portfolioForRoute) {
+      return (
+        <NavigationContext value={navigation}>
+          {commonNotices}
+          <div id="workspace-content" tabIndex={-1} className="workspace-main">
+            <p role="status">{ru.wait}</p>
+          </div>
+        </NavigationContext>
+      );
+    }
+    const writable = portfolioForRoute.role !== 'VIEWER' && !portfolioForRoute.archived;
+    return (
+      <NavigationContext value={navigation}>
+        {commonNotices}
+        <PortfolioNavigation
+          data={viewData}
+          active="accounts"
+          single={portfolioForRoute}
+          date={loadedDate}
+          routes={sidebarRoutes}
+          reload={() => {
+            void reload();
+          }}
+          createPortfolio={add}
+          bin={bin}
+          onCombined={() => router.navigate(withHash('/'))}
+          onPortfolio={(id) => router.navigate(withHash(`/accounts/${id}`))}
+          onLogout={onLogout}
+        />
+        <div id="workspace-content" tabIndex={-1} className="workspace-main">
+          {writable ? (
+            <NewAccountScreen
+              key={portfolioForRoute.id}
+              item={portfolioForRoute}
+              date={loadedDate}
+              baseParam={query.base}
+              onCreated={async (accountId) => {
+                pendingAccount.current = { portfolioId: portfolioForRoute.id, accountId };
+                const ok = await reload();
+                if (ok) router.replace(withHash(`/accounts/${portfolioForRoute.id}/${accountId}`));
+              }}
+            />
+          ) : (
+            <p role="status">{ru.denied}</p>
+          )}
+        </div>
+        {overlays}
+      </NavigationContext>
+    );
+  }
   if (route.key === 'home') {
     if (data.portfolios.length === 0) {
       return (
@@ -1201,7 +1436,7 @@ function WorkspaceContent({
             portfolios={accountsRootPortfolios}
             onNavigate={(href) => router.navigate(withHash(href))}
             canCreate={!offline}
-            onCreate={() => edit({ type: 'portfolio' })}
+            onCreate={() => router.navigate(withHash('/accounts/new'))}
             basket={data.trash.length ? bin : undefined}
             focus={entryFocus.accounts}
             focusKey={entryFocus.key}

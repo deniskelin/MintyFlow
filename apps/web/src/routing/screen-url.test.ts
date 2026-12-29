@@ -36,6 +36,38 @@ describe('query-модель', () => {
     expect(queryParametersForRoute({ key: 'settings' })).toEqual([]);
     expect(queryParametersForRoute({ key: 'settingsSection', section: 'account' })).toEqual([]);
     expect(queryParametersForRoute({ key: 'account', portfolioId: P, accountId: A })).toEqual([]);
+    expect(queryParametersForRoute({ key: 'capabilities' })).toEqual(['portfolio']);
+    expect(queryParametersForRoute({ key: 'newAccount', portfolioId: P })).toEqual(['base']);
+    expect(queryParametersForRoute({ key: 'newPortfolio' })).toEqual([]);
+    expect(queryParametersForRoute({ key: 'portfolioSettings', portfolioId: P })).toEqual([]);
+  });
+
+  test('capabilities принимает одиночный portfolio, а newAccount — base=LOAN', () => {
+    const single = normalizeScreenQuery({ key: 'capabilities' }, `?portfolio=${P}`);
+    expect(single.state.portfolio).toEqual([P]);
+    expect(single.search).toBe(`?portfolio=${P}`);
+    const duplicate = normalizeScreenQuery({ key: 'capabilities' }, `?portfolio=${P}&portfolio=${P}`);
+    expect(duplicate.state.portfolio).toEqual([P]);
+    expect(duplicate.search).toBe(`?portfolio=${P}`);
+    const conflict = normalizeScreenQuery({ key: 'capabilities' }, `?portfolio=${P}&portfolio=${P2}`);
+    expect(conflict.state.portfolio).toEqual([]);
+    expect(conflict.search).toBe('');
+    expect(conflict.messages).toContain(ROUTE_MESSAGES.portfolioSelectionChanged);
+    const unavailable = normalizeScreenQuery({ key: 'capabilities' }, `?portfolio=${P}`, {
+      isPortfolioActive: () => false,
+    });
+    expect(unavailable.state.portfolio).toEqual([]);
+    expect(unavailable.messages).toContain(ROUTE_MESSAGES.portfolioNotFound);
+
+    const base = normalizeScreenQuery({ key: 'newAccount', portfolioId: P }, '?base=LOAN');
+    expect(base.state.base).toBe('LOAN');
+    expect(base.search).toBe('?base=LOAN');
+    const invalidBase = normalizeScreenQuery({ key: 'newAccount', portfolioId: P }, '?base=CREDIT');
+    expect(invalidBase.state.base).toBeNull();
+    expect(invalidBase.search).toBe('');
+    expect(invalidBase.messages).toContain(ROUTE_MESSAGES.invalidBase);
+    const elsewhereBase = normalizeScreenQuery({ key: 'newPortfolio' }, '?base=LOAN');
+    expect(elsewhereBase.changes).toContainEqual({ kind: 'query', parameter: 'base', reason: 'disallowed' });
   });
 
   test('scope на Главной: нижний регистр, дедупликация, сортировка, удаление невалидных', () => {

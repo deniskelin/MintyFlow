@@ -17,7 +17,8 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Создать портфель').click();
+  await page.getByRole('link', { name: 'Создать портфель', exact: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
   await fill(page, 'name', 'Личное');
   await button(page, 'Сохранить').click();
   await expect(page.getByRole('heading', { name: 'Личное' })).toBeVisible();
@@ -88,7 +89,7 @@ test('shares with a viewer, promotes, demotes and revokes', async ({ page, brows
     await guest.getByRole('button', { name: 'Создать аккаунт и принять приглашение' }).click();
     await selectPortfolio(guest, 'Семья');
     await expect(guest.getByRole('heading', { name: 'Семья' })).toBeVisible();
-    await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
+    await expect(guest.getByRole('link', { name: 'Настройки портфеля', exact: true })).toHaveCount(0);
     const menu = guest.getByRole('navigation');
     await goToSection(guest, 'Прогноз');
     await expect(menu.getByRole('button', { name: 'Операция', exact: true })).toHaveCount(0);
@@ -101,7 +102,7 @@ test('shares with a viewer, promotes, demotes and revokes', async ({ page, brows
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await guest.reload();
     await selectPortfolio(guest, 'Семья');
-    await expect(button(guest, 'Настройки портфеля')).toBeVisible();
+    await expect(guest.getByRole('link', { name: 'Настройки портфеля', exact: true })).toBeVisible();
     const addCategory = (name) =>
       guest.request.post('/api/portfolios/' + portfolio.id + '/categories', {
         headers: { origin: BASE_URL },
@@ -116,7 +117,7 @@ test('shares with a viewer, promotes, demotes and revokes', async ({ page, brows
     await guest.reload();
     await selectPortfolio(guest, 'Семья');
     await expect(guest.getByRole('heading', { name: 'Семья' })).toBeVisible();
-    await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
+    await expect(guest.getByRole('link', { name: 'Настройки портфеля', exact: true })).toHaveCount(0);
     const shared = await getPortfolio(guest.request, portfolio.id);
     expect(shared.role).toBe('VIEWER');
     const names = shared.categories.map((category) => category.name);
@@ -136,7 +137,8 @@ test('shares with a viewer, promotes, demotes and revokes', async ({ page, brows
 test('portfolio icon follows the chosen color on creation and editing', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
-  await button(page, 'Создать портфель').click();
+  await page.getByRole('link', { name: 'Создать портфель', exact: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
   await fill(page, 'name', 'Поездки');
   await page.locator('input[name=color]').fill('#2468ac');
   const search = page.getByRole('searchbox', { name: 'Поиск значков' });
@@ -162,7 +164,8 @@ test('portfolio icon follows the chosen color on creation and editing', async ({
   await expect(heading.locator('svg')).toHaveCSS('width', '22px');
   await expect(heading.locator('svg')).toHaveAttribute('stroke', '#2468ac');
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, 'Настройки портфеля').click();
+  await page.getByRole('link', { name: 'Настройки портфеля', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Настройки портфеля', exact: true })).toBeVisible();
   await expect(button(page, 'Путешествия')).toHaveAttribute('aria-pressed', 'true');
   await category.selectOption({ label: 'Дом и семья' });
   await search.fill('дети малыш');

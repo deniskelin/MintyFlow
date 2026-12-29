@@ -152,7 +152,7 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await toggle.click();
   await expect.poll(async () => (await apiGet(user.api, '/api/portfolios')).seenHints ?? []).toContain('disabled');
   await expect(page.locator('.settings-onboarding')).toContainText('Выключены');
-  await button(page, 'Вернуться в рабочее пространство').click();
+  await page.getByRole('link', { name: 'MintyFlow — на главную', exact: true }).click();
   await expect(page).toHaveURL('/');
   await goToSection(page, 'Прогноз');
   await expect(page.locator('.context-hint')).toHaveCount(0);
@@ -167,7 +167,7 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await button(page, 'Сбросить просмотренные подсказки').click();
   await expect(page.getByText('Просмотренные подсказки сброшены.')).toBeVisible();
   await expect.poll(async () => (await apiGet(user.api, '/api/portfolios')).seenHints ?? []).toEqual([]);
-  await button(page, 'Вернуться в рабочее пространство').click();
+  await page.getByRole('link', { name: 'MintyFlow — на главную', exact: true }).click();
   await expect(page).toHaveURL('/');
   await goToSection(page, 'Операции');
   await expect(page.locator('.context-hint')).toContainText('В журнале можно отфильтровать');

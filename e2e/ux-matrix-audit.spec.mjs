@@ -594,9 +594,9 @@ test.describe('UX matrix audit re-run', () => {
         const compact = p.viewportSize().width <= 720;
         await p
           .locator('.workspace-nav')
-          .getByRole('button', { name: compact ? 'Ещё' : 'Все возможности', exact: true })
+          .getByRole('link', { name: compact ? 'Ещё' : 'Все возможности', exact: true })
           .click();
-        await expect(p.locator('dialog[open] .navigation-menu')).toBeVisible();
+        await expect(p.locator('.capabilities .navigation-menu')).toBeVisible();
       },
     };
     const order = [

@@ -9,6 +9,7 @@ import {
   fill,
   fillDate,
   goToSection,
+  returnToPortfolio,
   test,
 } from './fixtures.mjs';
 
@@ -29,7 +30,9 @@ for (const width of [390, 1440])
     await page.locator('select[name=currency]').selectOption('USD');
     await fill(page, 'rate', '90,50');
     await fill(page, 'balance', '10');
-    await button(page, 'Сохранить').click();
+    await button(page, 'Создать счёт').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Доллары', exact: true })).toBeVisible();
+    await returnToPortfolio(page, 'Валюты');
     await page.locator('.account-row').filter({ hasText: 'Доллары' }).click();
     const panel = page.locator('.account-inspector');
     await expect(panel).toContainText('10 USD');

@@ -32,6 +32,15 @@ export async function selectPortfolio(page, name) {
   await switcher.locator('.portfolio-switcher-menu button').filter({ hasText: name }).first().click();
 }
 
+export async function returnToPortfolio(page, name = 'Семья') {
+  await page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .getByRole('link', { name, exact: true })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
 export async function openPortfolioMenu(page) {
   const panel = page.locator('.workspace-sidebar:not(.compact-mobile) > .portfolio-panel');
   const switcher = page.locator('.portfolio-switcher');
@@ -517,8 +526,8 @@ export async function goToSection(page, name) {
     await button(nav, label).click();
     return;
   }
-  await button(nav, 'Ещё').click();
-  await button(page.locator('.navigation-menu .navigation-link'), label).click();
+  await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
+  await button(page.locator('.capabilities .navigation-menu .navigation-link'), label).click();
 }
 export async function openPortfolioById(page, portfolioId, name = 'Семья') {
   await page.goto('/accounts/' + portfolioId);

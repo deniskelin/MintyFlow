@@ -139,6 +139,21 @@ button.profile {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--control-radius);
+  background: var(--action);
+  color: var(--action-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.new-portfolio:hover {
+  background: var(--action-hover);
+  color: var(--action-text);
 }
 .new-portfolio svg {
   flex: none;
@@ -655,7 +670,7 @@ aside button[aria-pressed='true'] {
   border: 0;
   border-radius: 0;
 }
-.workspace-sidebar .workspace-nav > button {
+.workspace-sidebar .workspace-nav > :is(button, a) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -669,11 +684,11 @@ aside button[aria-pressed='true'] {
   white-space: normal;
   overflow-wrap: normal;
 }
-.workspace-sidebar .workspace-nav > button span {
+.workspace-sidebar .workspace-nav > :is(button, a) span {
   min-width: 0;
   overflow-wrap: break-word;
 }
-.workspace-sidebar .workspace-nav > button[aria-current='page'] {
+.workspace-sidebar .workspace-nav > :is(button, a)[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -894,11 +909,11 @@ aside button[aria-pressed='true'] {
     align-items: center;
     padding: 10px 6px;
   }
-  .workspace-sidebar.collapsed .workspace-nav > button {
+  .workspace-sidebar.collapsed .workspace-nav > :is(button, a) {
     justify-content: center;
     padding: 6px;
   }
-  .workspace-sidebar.collapsed .workspace-nav > button span,
+  .workspace-sidebar.collapsed .workspace-nav > :is(button, a) span,
   .workspace-sidebar.collapsed .portfolio-panel-title-label,
   .workspace-sidebar.collapsed .portfolio-panel-title-chevron,
   .workspace-sidebar.collapsed .portfolio-panel .choices button span,
@@ -968,11 +983,11 @@ aside button[aria-pressed='true'] {
     align-items: center;
     padding: 10px 6px;
   }
-  .workspace-sidebar .workspace-nav > button {
+  .workspace-sidebar .workspace-nav > :is(button, a) {
     justify-content: center;
     padding: 6px;
   }
-  .workspace-sidebar .workspace-nav > button span,
+  .workspace-sidebar .workspace-nav > :is(button, a) span,
   .workspace-sidebar button.sidebar-toggle,
   .portfolio-panel .choices button span,
   .portfolio-panel .choices button small,
@@ -1115,7 +1130,7 @@ aside button[aria-pressed='true'] {
     border-top: 1px solid var(--border);
     box-shadow: 0 -4px 16px #0000000d;
   }
-  .workspace-sidebar .workspace-nav > button {
+  .workspace-sidebar .workspace-nav > :is(button, a) {
     flex: 1 1 0;
     flex-direction: column;
     justify-content: center;
@@ -1131,7 +1146,7 @@ aside button[aria-pressed='true'] {
     text-align: center;
     white-space: nowrap;
   }
-  .workspace-sidebar .workspace-nav > button span {
+  .workspace-sidebar .workspace-nav > :is(button, a) span {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1150,7 +1165,7 @@ aside button[aria-pressed='true'] {
   .workspace-sidebar .workspace-nav .add-op span {
     display: none;
   }
-  .workspace-sidebar .workspace-nav > button:nth-last-of-type(-n + 2) {
+  .workspace-sidebar .workspace-nav > :is(button, a):nth-last-of-type(-n + 2) {
     order: 2;
   }
   .workspace-sidebar > .portfolio-panel {
@@ -1427,4 +1442,94 @@ aside button[aria-pressed='true'] {
   .workspace-sidebar.compact-mobile > .portfolio-panel {
     display: none;
   }
+}
+
+.modal-screen {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+}
+.modal-screen h1 {
+  margin: 0;
+}
+.modal-form {
+  display: grid;
+  gap: 12px;
+}
+.modal-form fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+}
+.modal-form legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.modal-actions button {
+  width: auto;
+}
+.modal-danger {
+  margin-top: 20px;
+}
+.capabilities {
+  display: grid;
+  gap: 16px;
+}
+.capabilities h1 {
+  margin: 0;
+}
+.capabilities .navigation-menu h2 {
+  margin: 12px 0 6px;
+  font-size: 1rem;
+}
+.capabilities .navigation-link a:first-child,
+.capabilities .navigation-link button:first-child {
+  display: block;
+  color: var(--text);
+  padding: 8px 10px;
+  overflow-wrap: break-word;
+  text-decoration: none;
+}
+.capabilities .navigation-link a:first-child:hover {
+  background: var(--accent-soft);
+}
+.capabilities .navigation-link a:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.workspace-sidebar .workspace-nav > a {
+  border: none;
+  border-radius: var(--control-radius);
+  text-decoration: none;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .workspace-sidebar .workspace-nav > a {
+    order: 2;
+  }
+}
+
+a.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--control-radius);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
 }

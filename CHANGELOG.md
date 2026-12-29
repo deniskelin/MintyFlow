@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.0](https://github.com/deniskelin/MintyFlow/compare/v2.29.0...v2.30.0) (2026-12-29)
+
+
+### Features
+
+* **web:** реорганизовать навигацию настроек и добавить визуализацию ([#516](https://github.com/deniskelin/MintyFlow/issues/516)) ([f9f067a](https://github.com/deniskelin/MintyFlow/commit/f9f067a28fad1a2a4e4330d055e69038630ec67b))
+
 ## [2.29.0](https://github.com/deniskelin/MintyFlow/compare/v2.28.1...v2.29.0) (2026-12-29)
 
 

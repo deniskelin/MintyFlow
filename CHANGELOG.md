@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.27.0](https://github.com/deniskelin/MintyFlow/compare/v2.26.1...v2.27.0) (2026-12-29)
+
+
+### Features
+
+* **web:** настроить порядок и количество пунктов меню перетаскиванием ([#510](https://github.com/deniskelin/MintyFlow/issues/510)) ([b0f88e9](https://github.com/deniskelin/MintyFlow/commit/b0f88e9f02a21077a2a2fe90ed7dd2100b39715e))
+
 ## [2.26.1](https://github.com/deniskelin/MintyFlow/compare/v2.26.0...v2.26.1) (2026-12-29)
 
 

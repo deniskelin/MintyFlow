@@ -297,7 +297,10 @@ export function toJournalEventView(event: AuditEvent, context: JournalLabelConte
   return {
     id: event.id,
     occurredAt: event.createdAt,
-    actor: actor(event, context.userId),
+    actor:
+      context.global && event.actorId
+        ? { type: 'user', label: shortId(event.actorId), id: event.actorId }
+        : actor(event, context.userId),
     action: { code: event.action, label: actionLabel(event.action) },
     category: { code: event.category, label: categoryLabel(event.category) },
     target,

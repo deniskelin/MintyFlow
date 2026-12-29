@@ -121,10 +121,13 @@ export const adminUserRowSchema = z.object({
 });
 export type AdminUserRow = z.infer<typeof adminUserRowSchema>;
 
-export const adminUsersPageSchema = z.object({
+export const adminRegistrationSchema = z.object({
   registrationOpen: z.boolean(),
   requiresPassword: z.boolean(),
   totp: z.boolean(),
+});
+export type AdminRegistration = z.infer<typeof adminRegistrationSchema>;
+export const adminUsersPageSchema = adminRegistrationSchema.extend({
   users: z.array(adminUserRowSchema),
   page: z.number().int().min(1),
   limit: z.number().int().min(1),

@@ -47,16 +47,6 @@ describe('SettingsRoot', () => {
     expect(html).not.toContain('Вернуться в рабочее пространство');
   });
 
-  test('административный раздел появляется только в переданном списке', () => {
-    const withAdmin = [...sections, { key: 'admin', label: 'Администрирование', href: '/settings/admin' }];
-    const html = renderToStaticMarkup(<SettingsRoot sections={withAdmin} />);
-    expect(html).toContain('href="/settings/admin"');
-    expect(html).toContain('Администрирование');
-
-    const withoutAdmin = renderToStaticMarkup(<SettingsRoot sections={sections} />);
-    expect(withoutAdmin).not.toContain('Администрирование');
-  });
-
   test('строит канонический href при отсутствии явного значения и сохраняет явный href', () => {
     const html = renderToStaticMarkup(
       <SettingsRoot
@@ -68,7 +58,6 @@ describe('SettingsRoot', () => {
     );
     expect(html).toContain('href="/settings/security"');
     expect(html).toContain('href="/custom"');
-    expect(settingsSectionHref({ key: 'admin', label: 'Администрирование' })).toBe('/settings/admin');
     expect(settingsSectionHref({ key: 'account', label: 'Аккаунт', href: '/settings/account' })).toBe(
       '/settings/account',
     );

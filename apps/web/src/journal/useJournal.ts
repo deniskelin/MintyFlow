@@ -53,6 +53,7 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
 
   async function fetchAudit(targetPage: number, targetFilters: AuditFilterState, limit?: number) {
     const params = auditQuery(targetFilters, targetPage, limit);
+    if (admin === 'global') return auditRequest('/api/admin/audit', auditPageSchema, params);
     if (admin) return auditRequest('/api/admin/users/' + userId + '/audit', auditPageSchema, params);
     return auditRequest('/api/audit', auditOwnResponseSchema, params);
   }
@@ -197,7 +198,12 @@ export function useJournal({ userId, admin, portfolios: providedPortfolios, relo
   const allTime = allTimeRange(fullRange, today());
   const periodValue = filters.period ?? allTime;
   const devices = data?.devices ?? [];
-  const views = toJournalEventViews(data?.events ?? [], { userId, portfolios, devices });
+  const views = toJournalEventViews(data?.events ?? [], {
+    userId,
+    portfolios,
+    devices,
+    global: admin === 'global',
+  });
   const filterCount = activeAuditFilterCount(filters);
   const hasActive = hasAuditFilters(filters);
 

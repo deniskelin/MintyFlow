@@ -173,7 +173,7 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
         </div>
         <div className="journal-details-row">
           <dt>{ru.adminPanel.actor}</dt>
-          <dd>{event.actor.label}</dd>
+          <dd className="journal-details-value">{event.actor.id ?? event.actor.label}</dd>
         </div>
         <div className="journal-details-row">
           <dt>{ru.adminPanel.category}</dt>

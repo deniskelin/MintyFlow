@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
 import { CredentialsForm } from './credentials-form';
-import { ActivityLog, AdminPanel } from './admin';
+import { followLink } from './routing/follow-link';
+import { ActivityLog } from './admin';
 import { AppInfo } from './app-info';
 import { DangerZone } from './danger-zone';
 import { DataArchive } from './data-archive';
@@ -17,7 +18,7 @@ import { TimezoneSelect } from './timezone-select';
 import { useAppRouter } from './routing/app-router';
 import './settings.css';
 
-export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'data' | 'admin' | 'danger';
+export type Section = 'account' | 'security' | 'devices' | 'telegram' | 'app' | 'data' | 'danger';
 
 type SettingsUser = {
   id: string;
@@ -25,23 +26,6 @@ type SettingsUser = {
   isAdmin: boolean;
   timezone: string;
 };
-
-function followLink(event: React.MouseEvent<HTMLAnchorElement>, href: string, navigate: (href: string) => void) {
-  if (
-    event.button !== 0 ||
-    event.defaultPrevented ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey ||
-    (event.currentTarget.target && event.currentTarget.target !== '_self') ||
-    event.currentTarget.hasAttribute('download')
-  ) {
-    return;
-  }
-  event.preventDefault();
-  navigate(href);
-}
 
 function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => Promise<void> }) {
   const [error, setError] = useState('');
@@ -154,7 +138,6 @@ const sectionLabels: Record<Section, string> = {
   telegram: settingsRu.telegram,
   app: settingsRu.settingsApp,
   data: settingsRu.dataArchive.title,
-  admin: settingsRu.settingsAdmin,
   danger: settingsRu.dangerZone,
 };
 
@@ -219,7 +202,6 @@ export function Settings({
     { key: 'telegram', label: sectionLabels.telegram },
     { key: 'app', label: sectionLabels.app },
     { key: 'data', label: sectionLabels.data },
-    ...(user.isAdmin ? [{ key: 'admin' as const, label: sectionLabels.admin }] : []),
     { key: 'danger', label: sectionLabels.danger },
   ];
   const sections = offline ? allSections.filter((item) => item.key === 'data') : allSections;
@@ -296,8 +278,6 @@ export function Settings({
     );
   } else if (section === 'data') {
     content = <DataArchive userId={user.id} offline={offline} hasPassword={Boolean(user.email)} />;
-  } else if (section === 'admin') {
-    content = <AdminPanel currentUserId={user.id} />;
   } else {
     content = <DangerZone onClose={closeSettings} onDeleted={onDeleted} />;
   }

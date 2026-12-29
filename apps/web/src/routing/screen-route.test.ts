@@ -77,10 +77,10 @@ describe('дерево экранов и канонические пути', () 
       '/reports',
       '/reports/credit',
     ]);
-    expect(screenRouteAncestors({ key: 'settingsSection', section: 'admin' }).map((node) => node.href)).toEqual([
+    expect(screenRouteAncestors({ key: 'adminSection', section: 'journal' }).map((node) => node.href)).toEqual([
       '/',
-      '/settings',
-      '/settings/admin',
+      '/admin',
+      '/admin/journal',
     ]);
     expect(screenRouteAncestors({ key: 'operations' }).map((node) => node.current)).toEqual([false, true]);
   });
@@ -275,9 +275,12 @@ describe('специальные редиректы и общее правило
     expect(denied.message).toBe(ROUTE_MESSAGES.sectionUnavailable);
 
     const allowed = resolveScreenPath('/settings/admin', { isAdmin: true });
-    expect(allowed.path).toBe('/settings/admin');
-    expect(allowed.message).toBeNull();
-    expect(allowed.replace).toBe(false);
+    expect(allowed.path).toBe('/admin');
+    expect(allowed.replace).toBe(true);
+    for (const path of ['/admin', '/admin/settings', '/admin/journal']) {
+      expect(resolveScreenPath(path, { isAdmin: true }).path).toBe(path);
+      expect(resolveScreenPath(path, { isAdmin: false }).path).toBe('/');
+    }
   });
 
   test('недоступный раздел настроек приложения и отчёт ведут на корневые экраны', () => {

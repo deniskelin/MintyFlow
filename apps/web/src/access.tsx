@@ -802,7 +802,7 @@ export function Access() {
                 className="badge admin-open"
                 aria-label={ru.admin}
                 title={ru.admin}
-                onClick={() => router.navigate('/settings/admin')}
+                onClick={() => router.navigate('/admin')}
               >
                 <svg
                   className="admin-icon"

@@ -2,10 +2,11 @@ import type { AuditDevice, AuditOwnResponse, AuditPage, AuditRange } from '../co
 import type { AuditFilterState } from '../audit-journal';
 import type { PeriodRange } from '../period';
 
-export type JournalActorType = 'self' | 'admin' | 'system';
+export type JournalActorType = 'user' | 'self' | 'admin' | 'system';
 
 export type JournalEventActor = {
   type: JournalActorType;
+  id?: string;
   label: string;
 };
 
@@ -66,7 +67,7 @@ export type JournalPortfolio = JournalPortfolioInput & {
 
 export type JournalProps = {
   userId: string;
-  admin?: boolean;
+  admin?: boolean | 'global';
   portfolios?: JournalPortfolioInput[];
   title?: string;
   hint?: string;
@@ -74,6 +75,7 @@ export type JournalProps = {
 };
 
 export type JournalLabelContext = {
+  global?: boolean;
   userId: string;
   portfolios: readonly JournalPortfolioInput[];
   devices: readonly AuditDevice[];

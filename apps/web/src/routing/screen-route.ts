@@ -28,7 +28,6 @@ export const APP_SETTINGS_SECTIONS = [
   'telegram',
   'app',
   'data',
-  'admin',
   'danger',
 ] as const;
 
@@ -54,6 +53,8 @@ export type ScreenKey =
   | 'accountSection'
   | 'reports'
   | 'report'
+  | 'admin'
+  | 'adminSection'
   | 'settings'
   | 'settingsSection';
 
@@ -77,6 +78,8 @@ export type ScreenRoute =
     }
   | { readonly key: 'reports' }
   | { readonly key: 'report'; readonly report: ReportPathKey }
+  | { readonly key: 'admin' }
+  | { readonly key: 'adminSection'; readonly section: 'settings' | 'journal' }
   | { readonly key: 'settings' }
   | { readonly key: 'settingsSection'; readonly section: AppSettingsSection };
 
@@ -127,6 +130,8 @@ export const SCREEN_TREE: readonly ScreenTreeEntry[] = [
   },
   { key: 'reports', parent: 'home', segment: 'reports', pathTemplate: '/reports' },
   { key: 'report', parent: 'reports', segment: 'report', pathTemplate: '/reports/{report}' },
+  { key: 'admin', parent: 'home', segment: 'admin', pathTemplate: '/admin' },
+  { key: 'adminSection', parent: 'admin', segment: 'section', pathTemplate: '/admin/{section}' },
   { key: 'settings', parent: 'home', segment: 'settings', pathTemplate: '/settings' },
   { key: 'settingsSection', parent: 'settings', segment: 'section', pathTemplate: '/settings/{section}' },
 ];
@@ -247,6 +252,10 @@ export function screenRoutePath(route: ScreenRoute): string {
       return '/reports';
     case 'report':
       return `/reports/${route.report}`;
+    case 'admin':
+      return '/admin';
+    case 'adminSection':
+      return '/admin/' + route.section;
     case 'settings':
       return '/settings';
     case 'settingsSection':
@@ -288,6 +297,10 @@ export function screenRouteSegment(route: ScreenRoute): string | null {
       return 'reports';
     case 'report':
       return route.report;
+    case 'admin':
+      return 'admin';
+    case 'adminSection':
+      return route.section;
     case 'settings':
       return 'settings';
     case 'settingsSection':
@@ -315,6 +328,7 @@ export function screenRouteAncestors(route: ScreenRoute): readonly ScreenPathNod
     case 'calendar':
     case 'accounts':
     case 'reports':
+    case 'admin':
     case 'settings':
       routes.push(route);
       break;
@@ -350,6 +364,9 @@ export function screenRouteAncestors(route: ScreenRoute): readonly ScreenPathNod
       break;
     case 'report':
       routes.push({ key: 'reports' }, route);
+      break;
+    case 'adminSection':
+      routes.push({ key: 'admin' }, route);
       break;
     case 'settingsSection':
       routes.push({ key: 'settings' }, route);
@@ -546,6 +563,28 @@ function parseSegments(
     return { route: { key: 'report', report }, message: ROUTE_MESSAGES.screenNotFound, reasons };
   }
 
+  const legacyAdmin = firstKey === 'settings' && segments[1]?.toLowerCase() === 'admin';
+  if (firstKey === 'admin' || legacyAdmin) {
+    if (availability.isAdmin !== true) {
+      reasons.push('special-redirect');
+      return {
+        route: legacyAdmin ? { key: 'settings' } : { key: 'home' },
+        message: ROUTE_MESSAGES.sectionUnavailable,
+        reasons,
+      };
+    }
+    if (legacyAdmin) reasons.push('special-redirect');
+    const section = legacyAdmin ? undefined : segments[1]?.toLowerCase();
+    if (section && section !== segments[1]) reasons.push('case');
+    const route: ScreenRoute =
+      section === 'journal' || section === 'settings' ? { key: 'adminSection', section } : { key: 'admin' };
+    if (segments.length > (legacyAdmin || route.key === 'adminSection' ? 2 : 1)) {
+      reasons.push('no-match');
+      return { route, message: ROUTE_MESSAGES.screenNotFound, reasons };
+    }
+    return { route, message: null, reasons };
+  }
+
   if (firstKey === 'settings') {
     if (segments.length === 1) return { route: { key: 'settings' }, message: null, reasons };
     const rawSection = segments[1] ?? '';
@@ -556,10 +595,6 @@ function parseSegments(
       return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionNotFound, reasons };
     }
     const section: AppSettingsSection = sectionKey;
-    if (section === 'admin' && availability.isAdmin !== true) {
-      reasons.push('special-redirect');
-      return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionUnavailable, reasons };
-    }
     if (availability.isSettingsSectionAvailable?.(section) === false) {
       reasons.push('special-redirect');
       return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionUnavailable, reasons };

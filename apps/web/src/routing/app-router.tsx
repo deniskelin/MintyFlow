@@ -247,8 +247,6 @@ function appSettingsSectionLabel(section: AppSettingsSection): string {
       return settingsRu.settingsApp;
     case 'data':
       return settingsRu.dataArchive.title;
-    case 'admin':
-      return settingsRu.settingsAdmin;
     case 'danger':
       return settingsRu.dangerZone;
   }
@@ -333,6 +331,10 @@ function routeLabel(route: ScreenRoute, labels: AppRouterPathLabels): string {
       return navRu.reports;
     case 'report':
       return reportLabel(route.report, labels);
+    case 'admin':
+      return settingsRu.settingsAdmin;
+    case 'adminSection':
+      return settingsRu.adminSections[route.section];
     case 'settings':
       return ru.settingsTitle;
     case 'settingsSection':

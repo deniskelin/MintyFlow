@@ -87,6 +87,8 @@ export function queryParametersForRoute(route: ScreenRoute): readonly QueryParam
     case 'account':
     case 'accountSettings':
     case 'accountSection':
+    case 'admin':
+    case 'adminSection':
     case 'settings':
     case 'settingsSection':
       return [];

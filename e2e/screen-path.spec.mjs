@@ -1053,8 +1053,8 @@ test('settings root and admin section use canonical paths and return focus to th
   try {
     await admin.goto('/');
     await admin.getByRole('button', { name: 'Администратор', exact: true }).click();
-    await expect(admin).toHaveURL('/settings/admin');
-    await expectPath(admin, ['MintyFlow', 'Настройки', 'Администрирование']);
+    await expect(admin).toHaveURL('/admin');
+    await expectPath(admin, ['MintyFlow', 'Администрирование']);
     await expect(admin.getByRole('heading', { name: 'Администрирование', exact: true })).toBeVisible();
 
     await admin.goto('/settings');
@@ -1062,6 +1062,7 @@ test('settings root and admin section use canonical paths and return focus to th
     await expect(heading).toBeVisible();
     await expect(heading).toBeFocused();
     const nav = admin.getByRole('navigation', { name: 'Разделы настроек' });
+    await expect(nav.getByRole('link', { name: 'Администрирование' })).toHaveCount(0);
     await nav.getByRole('link', { name: 'Безопасность', exact: true }).click();
     await expect(admin).toHaveURL('/settings/security');
     await expectPath(admin, ['MintyFlow', 'Настройки', 'Безопасность']);

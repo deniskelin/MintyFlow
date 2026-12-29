@@ -1517,3 +1517,19 @@ aside button[aria-pressed='true'] {
     order: 2;
   }
 }
+
+a.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--control-radius);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}

@@ -62,6 +62,14 @@ export function summarizeReleaseChecks(checkRuns, runs) {
         state: 'action-required',
         text: 'ожидают подтверждения (action_required) — проверьте секрет RELEASE_PLEASE_TOKEN и права Actions',
       };
+    const pendingRun = normalizedRuns.some(
+      (run) =>
+        String(run.event ?? '').toLowerCase() === 'pull_request' &&
+        ['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(
+          String(run.status ?? '').toLowerCase(),
+        ),
+    );
+    if (pendingRun) return { state: 'pending', text: 'checks: запущены или ожидают выполнения' };
     return {
       state: 'missing',
       text: 'обязательная проверка checks не появилась — проверьте секрет RELEASE_PLEASE_TOKEN и права Actions',

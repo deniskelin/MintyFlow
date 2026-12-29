@@ -213,6 +213,9 @@ describe('ops helpers', () => {
     );
     assert.equal(actionRequired.state, 'action-required');
     assert.match(actionRequired.text, /RELEASE_PLEASE_TOKEN/);
+    const queued = summarizeReleaseChecks([], [{ event: 'pull_request', status: 'queued', conclusion: null }]);
+    assert.equal(queued.state, 'pending');
+    assert.match(queued.text, /ожидают выполнения/);
     assert.equal(summarizeReleaseChecks([], []).state, 'missing');
     assert.equal(
       summarizeReleaseChecks([{ name: 'checks', status: 'completed', conclusion: 'success' }], []).state,

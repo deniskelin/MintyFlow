@@ -33,6 +33,7 @@ test('retries transient BuildKit lease loss during Docker build', async () => {
   for (const tail of [
     '#11 ERROR: lease "z7dphegicrufn4z6zc2p9308f": not found',
     'target setup: failed to solve: lease "thqayw9vsmjlfpa0xe5052v7k": not found',
+    '#16 [web dependencies] RUN pnpm install\n#16 CANCELED\ntarget setup: failed to solve: lease "4hagbzt8p7v1c2ofkfrtlbj2s": not found',
   ]) {
     runs = 0;
     delays.length = 0;

@@ -33,7 +33,7 @@ mise run orca-child -- --branch $branch --agent $agentId --spec-file $specPath
 
 ## Приёмка и очистка
 
-1. После каждого уточнения дождитесь нового `worker_done`. Для интеграции воркер сообщает точный `git rev-parse HEAD`, результаты проверок и пустой `git status --short`. До публикации PR проверьте, что коммиты отправлены в нужную ветку.
+1. После каждого уточнения дождитесь нового `worker_done`. Для интеграции воркер сообщает точный `git rev-parse HEAD`, результаты проверок и пустой `git status --short`. Если HEAD не указан или `git -C <worktree> status --short` показывает изменения, верните воркеру требование зафиксировать работу и не принимайте её до нового `worker_done` с чистым статусом. До публикации PR проверьте, что коммиты отправлены в нужную ветку.
 2. Сверьте `git rev-parse <ветка>` и `git log <base>..<branch>` с последним отчётом. При расхождении запросите новый отчёт до интеграции и очистки.
 3. Для порученного слияния следуйте [процедуре merge и очистки](../ops/p0-worktrees.md#безопасный-merge-любого-pr). При остатках каталога сверьте `git worktree list --porcelain` и разберите файлы вручную. [Диагностика Windows](diagnostics.md#windows-git-и-worktree).
 4. Завершившихся retained-воркеров освободите при необходимости через `orchestration worker-release --dispatch <dispatch_id>`. Сверьте `git worktree list` и `orchestration worker-list --environment local`.

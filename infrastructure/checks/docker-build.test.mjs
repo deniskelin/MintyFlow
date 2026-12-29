@@ -7,12 +7,12 @@ import { test } from 'node:test';
 import { captureBuildLog, inspectBuild, networkSummary, retryBuild } from './docker-build.mjs';
 import { composeTaskArgs, taskSteps } from './test-compose.mjs';
 
-test('retry waits twice at most and returns the last build status', async () => {
+test('retry waits three times at most and returns the last build status', async () => {
   const delays = [];
   let runs = 0;
-  const run = () => ({ status: ++runs === 3 ? 0 : 1, tail: 'Lockfile is up to date\nread ECONNRESET' });
+  const run = () => ({ status: ++runs === 4 ? 0 : 1, tail: 'Lockfile is up to date\nread ECONNRESET' });
   assert.equal(await retryBuild(run, (ms) => delays.push(ms)), 0);
-  assert.deepEqual(delays, [2000, 8000]);
+  assert.deepEqual(delays, [2000, 8000, 16000]);
   runs = 0;
   assert.equal(
     await retryBuild(
@@ -24,7 +24,7 @@ test('retry waits twice at most and returns the last build status', async () => 
     ),
     1,
   );
-  assert.equal(runs, 3);
+  assert.equal(runs, 4);
 });
 
 test('retries transient BuildKit lease loss during Docker build', async () => {

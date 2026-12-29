@@ -801,6 +801,23 @@ export const settingsRu = {
     botStates: { UNKNOWN: 'Неизвестно', OK: 'Доступен', BLOCKED: 'Бот заблокирован', FAILED: 'Ошибка доставки' },
     portfolioStatuses: { ACTIVE: 'Активный', ARCHIVED: 'Архивный', TRASHED: 'В корзине' },
   },
+  visualization: {
+    title: 'Визуализация',
+    appearance: 'Оформление',
+    icons: 'Значки',
+    iconsHint: 'История хранится в этом браузере. Очистка не изменит оформление портфелей, счетов и категорий',
+    recentIcons: 'Недавние значки',
+    empty: 'История пуста',
+    clear: 'Очистить историю',
+    loading: 'Загрузка истории…',
+    clearing: 'Очищаем историю…',
+    cleared: 'История очищена',
+    corrupted: 'История недавних значков повреждена. Очистите историю или попробуйте прочитать её снова.',
+    readError: 'Не удалось прочитать историю недавних значков.',
+    clearError: 'Не удалось очистить историю недавних значков.',
+    retryRead: 'Повторить чтение',
+    retryClear: 'Повторить очистку',
+  },
 };
 
 export type AuditResultName = keyof typeof settingsRu.auditUi.results;

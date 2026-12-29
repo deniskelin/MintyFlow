@@ -1491,7 +1491,7 @@ aside button[aria-pressed='true'] {
   color: var(--danger);
   font-size: 12px;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .icon-color-actions {
   display: flex;
@@ -1514,7 +1514,7 @@ aside button[aria-pressed='true'] {
   min-height: 1em;
   color: var(--text-muted);
   font-size: 12px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .optional-icon {
   min-width: 0;

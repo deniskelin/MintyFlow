@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.2](https://github.com/deniskelin/MintyFlow/compare/v2.30.1...v2.30.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **production:** включить цвета значков в production compose ([#523](https://github.com/deniskelin/MintyFlow/issues/523)) ([168132c](https://github.com/deniskelin/MintyFlow/commit/168132c10c4b2b8515123018990a9b0c111ad211))
+
 ## [2.30.1](https://github.com/deniskelin/MintyFlow/compare/v2.30.0...v2.30.1) (2026-12-29)
 
 

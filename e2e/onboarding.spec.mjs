@@ -120,7 +120,7 @@ test('quick setup creates the personal portfolio, opens the forecast and starts 
     await page.reload();
     await expect(page.locator('.tour-card')).toHaveCount(0);
 
-    await openSettingsSection(page, 'Приложение и состояние системы');
+    await openSettingsSection(page, 'Помощь и знакомство');
     await button(page, 'Экскурсия по приложению').click();
     await expect(page.locator('.tour-card')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -145,7 +145,7 @@ test('settings toggles and resets contextual hints, new section hints appear onc
     .poll(async () => (await apiGet(user.api, '/api/portfolios')).seenHints ?? [])
     .toContain('operations');
 
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'Помощь и знакомство');
   const toggle = page.locator('.settings-onboarding-hints input[type=checkbox]');
   await expect(toggle).toBeEnabled();
   await expect(toggle).toBeChecked();
@@ -157,7 +157,7 @@ test('settings toggles and resets contextual hints, new section hints appear onc
   await goToSection(page, 'Прогноз');
   await expect(page.locator('.context-hint')).toHaveCount(0);
 
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'Помощь и знакомство');
   await expect(toggle).toBeEnabled();
   await expect(toggle).not.toBeChecked();
   await toggle.click();

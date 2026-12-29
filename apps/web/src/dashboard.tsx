@@ -3,7 +3,6 @@ import { insights, type ExpenseFilter } from './insights';
 import { insightsRu as insightText } from './insights-ru';
 import { singleMonth, type PeriodRange } from './period';
 import { useAppearance } from './theme';
-import { Appearance } from './appearance';
 import { LoanOverdue } from './loan-overdue';
 import { CardSummary, widgetTitle } from './card-limits';
 import { preferencesResponseSchema, preferencesSchema, type Preferences } from '@mintyflow/contracts';
@@ -939,7 +938,6 @@ export function Dashboard({
               <div className="home-settings-grid">
                 <section className="home-settings-section">
                   <h3>{dashboardRu.homeAppearance}</h3>
-                  <Appearance />
                   {(
                     [
                       ['density', dashboardRu.homeDensity, dashboardRu.densityOptions],

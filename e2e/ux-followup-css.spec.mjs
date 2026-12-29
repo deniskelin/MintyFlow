@@ -136,11 +136,12 @@ test('overflow-wrap anywhere остаётся только у техническ
     '.account-page .portfolio-heading h1',
     '.account-page .account-sum',
     '.route-messages p',
-    // Технические значения архива данных: UUID коллизий, имя файла и версии.
+    // Технические значения архива и диагностики: UUID, версии и идентификаторы сборки.
     '.data-archive-collisions ul',
     '.data-archive-collisions code',
     '.data-archive-selected',
     '.data-archive-meta dd',
+    '.app-rows dd',
   ]);
   const found = new Set();
   for (const file of cssFiles('apps/web/src')) {

@@ -796,4 +796,8 @@ export const accountsRu = {
     actualLabel: 'Внесено',
     plannedLabel: 'План',
   },
+  recentIconsCorrupted: 'История недавних значков повреждена.',
+  recentIconsError: 'Не удалось прочитать историю значков.',
+  clearRecentIcons: 'Очистить историю',
+  retryRecentIcons: 'Повторить чтение',
 };

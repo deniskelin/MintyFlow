@@ -5,7 +5,7 @@ for (const width of [390, 1440]) {
     expect(portfolio.id).toBeTruthy();
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/');
-    await openSettingsSection(page, 'Приложение и состояние системы');
+    await openSettingsSection(page, 'Визуализация');
     const root = page.locator('html');
     const picker = page.locator('.palette-picker');
     const radios = picker.getByRole('radio');
@@ -40,7 +40,7 @@ test('login screen keeps the last applied theme and palette after logout and rel
 }) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'Визуализация');
   await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
   await page.getByRole('radio', { name: 'Ирис' }).check();
   const root = page.locator('html');

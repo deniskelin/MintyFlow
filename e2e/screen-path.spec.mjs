@@ -289,21 +289,31 @@ test('settings root lists sections on desktop and phone and opens account withou
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Настройки', exact: true })).toBeVisible();
     await expectPath(page, ['MintyFlow', 'Настройки']);
-    const nav = page.getByRole('navigation', { name: 'Разделы настроек' });
-    await expect(nav).toBeVisible();
+    const root = page.locator('.settings-root');
+    await expect(root).toBeVisible();
     for (const [label, href] of [
       ['Мой аккаунт', '/settings/account'],
       ['Безопасность', '/settings/security'],
       ['Устройства и действия', '/settings/devices'],
+      ['Уведомления', '/settings/notifications'],
       ['Telegram-уведомления', '/settings/telegram'],
-      ['Приложение и состояние системы', '/settings/app'],
-      ['Опасная зона', '/settings/danger'],
+      ['Архив данных', '/settings/data'],
     ]) {
-      const link = nav.getByRole('link', { name: label, exact: true });
+      const link = root.getByRole('link', { name: label, exact: true });
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', href);
     }
-    await expect(nav.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
+    for (const [label, href] of [
+      ['Визуализация', '/settings/appearance'],
+      ['Помощь и знакомство', '/settings/help'],
+      ['О программе', '/settings/about'],
+    ]) {
+      const card = root.locator(`a.settings-standalone-card[href="${href}"]`);
+      await expect(card).toBeVisible();
+      await expect(card).toContainText(label);
+    }
+    await expect(root.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
+    await expect(root.getByRole('link', { name: 'Опасная зона', exact: true })).toHaveCount(0);
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -321,10 +331,7 @@ test('settings root lists sections on desktop and phone and opens account withou
   await expectPath(page, ['MintyFlow', 'Настройки', 'Мой аккаунт']);
 
   await page.goto('/settings');
-  await page
-    .getByRole('navigation', { name: 'Разделы настроек' })
-    .getByRole('link', { name: 'Безопасность', exact: true })
-    .click();
+  await page.locator('.settings-root').getByRole('link', { name: 'Безопасность', exact: true }).click();
   await expect(page).toHaveURL('/settings/security');
   await expectPath(page, ['MintyFlow', 'Настройки', 'Безопасность']);
 });
@@ -337,10 +344,7 @@ test('mobile settings open sections as history entries and return to the list wi
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/settings');
   await expect(page.getByRole('button', { name: new RegExp(user.email) })).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Разделы настроек' })
-    .getByRole('link', { name: 'Безопасность', exact: true })
-    .click();
+  await page.locator('.settings-root').getByRole('link', { name: 'Безопасность', exact: true }).click();
   await expect(page).toHaveURL('/settings/security');
   await expectPath(page, ['MintyFlow', 'Настройки', 'Безопасность']);
   const back = page
@@ -1095,9 +1099,10 @@ test('settings root and admin section use canonical paths and return focus to th
     const heading = admin.getByRole('heading', { level: 1, name: 'Настройки', exact: true });
     await expect(heading).toBeVisible();
     await expect(heading).toBeFocused();
-    const nav = admin.getByRole('navigation', { name: 'Разделы настроек' });
-    await expect(nav.getByRole('link', { name: 'Администрирование' })).toHaveCount(0);
-    await nav.getByRole('link', { name: 'Безопасность', exact: true }).click();
+    const root = admin.locator('.settings-root');
+    await expect(root).toBeVisible();
+    await expect(root.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
+    await root.getByRole('link', { name: 'Безопасность', exact: true }).click();
     await expect(admin).toHaveURL('/settings/security');
     await expectPath(admin, ['MintyFlow', 'Настройки', 'Безопасность']);
     await admin
@@ -1105,7 +1110,7 @@ test('settings root and admin section use canonical paths and return focus to th
       .getByRole('link', { name: 'Настройки', exact: true })
       .click();
     await expect(admin).toHaveURL('/settings');
-    await expect(nav.getByRole('link', { name: 'Безопасность', exact: true })).toBeFocused();
+    await expect(root.getByRole('link', { name: 'Безопасность', exact: true })).toBeFocused();
   } finally {
     await context.close();
   }

@@ -102,13 +102,12 @@ test('calm overview puts the spendable amount first and keeps both calculations 
 
   // Ручной выбор светлой темы сохраняется вопреки тёмной системной.
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/');
-  await button(page, 'Настроить главную').click();
+  await page.goto('/settings/appearance');
   await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.goto('/');
 
   await page.locator('.tile-free').click();
   await expect(page.locator('dialog[open]')).toContainText('Будущие плановые операции здесь не учтены');

@@ -58,9 +58,32 @@
   color: var(--accent);
 }
 .settings-nav button[aria-current='true'],
-.settings-nav a[aria-current='true'] {
+.settings-nav button[aria-current='page'],
+.settings-nav a[aria-current='true'],
+.settings-nav a[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.settings-nav-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.settings-nav-heading {
+  padding: 6px 12px 2px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  line-height: 1.25;
+  text-transform: none;
+}
+.settings-nav-top {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.settings-content {
+  container-type: inline-size;
 }
 .settings-content {
   min-width: 0;
@@ -461,5 +484,168 @@
   }
   .device-actions .device-action {
     min-height: var(--control-height-touch);
+  }
+}
+.settings-visualization,
+.settings-help,
+.settings-about {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.settings-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+@container (min-width: 960px) {
+  .settings-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.danger-zone.settings-danger-zone {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.danger-heading {
+  margin: 0;
+}
+.danger-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.danger-toggle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.danger-toggle[aria-disabled='true'] {
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+.danger-toggle-icon {
+  flex: none;
+  transition: transform 120ms ease;
+}
+.danger-toggle[aria-expanded='true'] .danger-toggle-icon {
+  transform: rotate(180deg);
+}
+.danger-content {
+  margin-top: var(--space-3);
+}
+.app-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}
+.app-section > .app-section-title {
+  margin: 0;
+}
+.app-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.app-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 8px 12px;
+  align-items: baseline;
+}
+.app-rows dt {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  overflow-wrap: break-word;
+}
+.app-rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.app-copy-manual {
+  width: 100%;
+  min-height: 88px;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.app-details summary {
+  cursor: pointer;
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  font-weight: 650;
+}
+.app-details[open] summary {
+  margin-bottom: var(--space-3);
+}
+.app-details > * + * {
+  margin-top: var(--space-3);
+}
+.app-open-diagnostics {
+  justify-self: start;
+  width: auto;
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.app-links-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-links-list a {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.app-support .app-details,
+.app-diagnostics .app-details {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .settings-content .button,
+  .settings-content .danger-toggle {
+    min-height: var(--control-height-touch);
+  }
+  .app-rows > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -355,7 +355,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
     );
   });
   await button(page, 'Сохранить PIN').click();
-  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()).toBeVisible();
   await expect
     .poll(
       async () => {

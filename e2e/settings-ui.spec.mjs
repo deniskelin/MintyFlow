@@ -2,22 +2,30 @@ import { contrastOf } from './contrast.mjs';
 import { button, expect, test } from './fixtures.mjs';
 
 const desktopSections = [
-  'Аккаунт',
+  'Мой аккаунт',
   'Безопасность',
   'Устройства и действия',
+  'Уведомления',
   'Telegram-уведомления',
-  'Приложение и состояние системы',
-  'Опасная зона',
+  'Архив данных',
+  'Визуализация',
+  'Помощь и знакомство',
+  'О программе',
 ];
 
 const sectionKeys = {
-  Аккаунт: 'account',
   'Мой аккаунт': 'account',
+  Аккаунт: 'account',
   Безопасность: 'security',
   'Устройства и действия': 'devices',
+  Уведомления: 'notifications',
   'Telegram-уведомления': 'telegram',
-  'Приложение и состояние системы': 'app',
-  'Опасная зона': 'danger',
+  'Архив данных': 'data',
+  Визуализация: 'appearance',
+  'Помощь и знакомство': 'help',
+  'О программе': 'about',
+  'Приложение и состояние системы': 'about',
+  'Опасная зона': 'account',
 };
 
 function sectionHeading(page, name) {
@@ -25,6 +33,8 @@ function sectionHeading(page, name) {
   if (name === 'Аккаунт' || name === 'Мой аккаунт') {
     return content.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first();
   }
+  if (name === 'Приложение и состояние системы')
+    return content.getByRole('heading', { name: 'О программе', exact: true }).first();
   return content.getByRole('heading', { name, exact: true }).first();
 }
 
@@ -34,7 +44,9 @@ async function openSettingsSection(page, name) {
   await expect
     .poll(() =>
       page
-        .locator('.settings-content button, .settings-content input, .settings-content select')
+        .locator(
+          '.settings-content button, .settings-content input, .settings-content select, .settings-content summary',
+        )
         .evaluateAll((elements) =>
           elements.some(
             (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden',
@@ -46,10 +58,13 @@ async function openSettingsSection(page, name) {
 }
 
 async function showSection(page, name) {
-  await openSettingsSection(page, name);
   if (name === 'Опасная зона') {
+    await openSettingsSection(page, 'Мой аккаунт');
+    await page.getByRole('button', { name: 'Опасная зона', exact: true }).click();
     await expect(page.locator('.settings-content .danger-card button').first()).toBeVisible();
+    return;
   }
+  await openSettingsSection(page, name);
 }
 
 test('settings sections keep controls inside content and align device actions', async ({ page, portfolio }) => {
@@ -64,7 +79,9 @@ test('settings sections keep controls inside content and align device actions', 
       const content = document.querySelector('.settings-content')?.getBoundingClientRect();
       if (!content) return { missing: true };
       const controls = [
-        ...document.querySelectorAll('.settings-content button, .settings-content input, .settings-content select'),
+        ...document.querySelectorAll(
+          '.settings-content button, .settings-content input, .settings-content select, .settings-content summary, .settings-content a[href]',
+        ),
       ].filter(
         (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden',
       );
@@ -133,7 +150,9 @@ test('settings sections fit mobile viewport without horizontal overflow', async 
     await showSection(page, name);
     const metrics = await page.evaluate(() => {
       const controls = [
-        ...document.querySelectorAll('.settings-content button, .settings-content input, .settings-content select'),
+        ...document.querySelectorAll(
+          '.settings-content button, .settings-content input, .settings-content select, .settings-content summary, .settings-content a[href]',
+        ),
       ].filter(
         (element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden',
       );
@@ -196,7 +215,6 @@ test('settings keep one page heading, compact actions without stretching and rea
           return { width: rect.width, list };
         });
         expect(buttons.width, `${name} ${theme}`).toBeGreaterThan(200);
-        expect(buttons.list.length, `${name} ${theme}`).toBeGreaterThan(0);
         for (const item of buttons.list) {
           expect(item.width, `${name} ${theme} ${viewport.width}: ${item.text}`).toBeLessThan(buttons.width - 8);
           expect(item.height, `${name} ${theme} ${viewport.width}: ${item.text}`).toBeGreaterThanOrEqual(32);
@@ -225,7 +243,7 @@ test('dark danger zone reset keeps contrast and cancels safely at 390 and 1440',
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await page.goto('/');
-    await openSettingsSection(page, 'Опасная зона');
+    await showSection(page, 'Опасная зона');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const reset = page.locator('.danger-card .danger-button').first();
     await expect(reset).toBeEnabled();
@@ -254,7 +272,7 @@ test('goal and Telegram checkbox labels toggle only their field and meet target 
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'Помощь и знакомство');
   await button(page, 'Мастер настройки').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();

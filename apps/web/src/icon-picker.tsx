@@ -123,6 +123,12 @@ import {
 } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import {
+  clearRecentIcons,
+  readRecentIcons,
+  remember as rememberIcon,
+  type RecentIconsReadResult,
+} from './recent-icons';
+import {
   panelCommit,
   panelEdit,
   panelFields,
@@ -254,7 +260,6 @@ type Appearance = {
   base?: string | null | undefined;
 };
 type Library = Readonly<Record<string, LucideIcon>>;
-const recentKey = 'mintyflow.recentIcons';
 const prefix = 'lucide:';
 const pageSize = 40;
 
@@ -386,22 +391,11 @@ export function appearancePaint(snapshot: AppearanceSnapshot, reference: string)
   };
 }
 
-function recentIcons(): string[] {
-  try {
-    const data: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]');
-    return Array.isArray(data)
-      ? data.filter((id): id is string => portfolioIconSchema.safeParse(id).success).slice(0, 5)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 function featured(id: string): id is PortfolioIconName {
   return Object.hasOwn(icons, id);
 }
 
-function labelFor(id: string) {
+export function iconLabel(id: string) {
   return featured(id)
     ? accountsRu.portfolioIcons[id].label
     : id.startsWith(prefix)
@@ -472,14 +466,7 @@ export function useAppearance(item?: Appearance, required = false, kind?: Appear
     remember: () => {
       const current = appearanceState(initial, snapshot);
       if (!current.icon || (!required && !current.changed)) return;
-      try {
-        localStorage.setItem(
-          recentKey,
-          JSON.stringify([current.icon, ...recentIcons().filter((key) => key !== current.icon)].slice(0, 5)),
-        );
-      } catch {
-        // Недоступное хранилище не мешает сохранить оформление.
-      }
+      rememberIcon(current.icon);
     },
   };
 }
@@ -782,7 +769,7 @@ function PickerBody({ value, label }: PickerProps) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [limit, setLimit] = useState(pageSize);
-  const [recent] = useState(recentIcons);
+  const [recent, setRecent] = useState<RecentIconsReadResult>(() => readRecentIcons());
   const [panel, setPanel] = useState<PanelState | null>(null);
   const [paletteId, setPaletteId] = useState(() => {
     const info = classifyColorReference(value.color);
@@ -838,9 +825,24 @@ function PickerBody({ value, label }: PickerProps) {
         )
       : [];
   const empty = !matches.length && !extra.length && (!includeLibrary || !!library);
+  const recentIcons = recent.status === 'valid' ? recent.icons : [];
+  const recentIssue =
+    recent.status === 'corrupted'
+      ? { message: accountsRu.recentIconsCorrupted, action: 'clear' as const }
+      : recent.status === 'error'
+        ? { message: accountsRu.recentIconsError, action: 'retry' as const }
+        : null;
+  const showRecent = !category && !search && (recentIcons.length > 0 || recentIssue !== null);
+  function retryRecent() {
+    setRecent(readRecentIcons());
+  }
+  function clearRecent() {
+    const result = clearRecentIcons();
+    setRecent(result.ok ? { status: 'empty', icons: [] } : { status: 'error' });
+  }
 
   function option(key: string, previous = false) {
-    const title = labelFor(key);
+    const title = iconLabel(key);
     const selectedIconColor = resolveIconColor(previewReference);
     return (
       <button
@@ -865,7 +867,7 @@ function PickerBody({ value, label }: PickerProps) {
             <span ref={preview} className="icon-color-preview" aria-live="polite">
               {icon && (
                 <>
-                  <ItemIcon item={{ icon, color: previewReference }} /> {labelFor(icon)}
+                  <ItemIcon item={{ icon, color: previewReference }} /> {iconLabel(icon)}
                 </>
               )}
             </span>
@@ -962,7 +964,7 @@ function PickerBody({ value, label }: PickerProps) {
           <span ref={preview} className="icon-color-preview" aria-live="polite">
             {icon && (
               <>
-                <ItemIcon item={{ icon, color: actualIconHex(previewReference) }} /> {labelFor(icon)}
+                <ItemIcon item={{ icon, color: actualIconHex(previewReference) }} /> {iconLabel(icon)}
               </>
             )}
           </span>
@@ -1002,10 +1004,33 @@ function PickerBody({ value, label }: PickerProps) {
         </select>
         {full && <small>{accountsRu.libraryHint}</small>}
         <div className="portfolio-results" key={JSON.stringify([category, query])}>
-          {!category && !search && recent.length > 0 && (
-            <div className="recent-icons">
+          {showRecent && (
+            <div className="recent-icons" role="group" aria-label={accountsRu.recentIcons}>
               <strong>{accountsRu.recentIcons}</strong>
-              {recent.map((key) => option(key, true))}
+              {recentIssue ? (
+                <div
+                  role="alert"
+                  style={{
+                    gridColumn: '1 / -1',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: '6px 8px',
+                  }}
+                >
+                  <span>{recentIssue.message}</span>
+                  <button
+                    type="button"
+                    className="plain"
+                    style={{ width: 'auto', minHeight: 32, padding: '4px 8px' }}
+                    onClick={recentIssue.action === 'clear' ? clearRecent : retryRecent}
+                  >
+                    {recentIssue.action === 'clear' ? accountsRu.clearRecentIcons : accountsRu.retryRecentIcons}
+                  </button>
+                </div>
+              ) : (
+                recentIcons.map((key) => option(key, true))
+              )}
             </div>
           )}
           {empty && (

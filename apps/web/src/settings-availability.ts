@@ -1,5 +1,9 @@
-import type { AppSettingsSection } from './routing/screen-route';
+import { settingsSectionAvailable, type SettingsSectionId } from './settings-navigation';
 
-export function settingsSectionAvailable(section: AppSettingsSection, offline: boolean): boolean {
-  return !offline || section === 'data';
+export type AppSettingsSection = SettingsSectionId;
+
+export function settingsSectionAvailableFor(section: AppSettingsSection, offline: boolean): boolean {
+  return settingsSectionAvailable(section, offline);
 }
+
+export { settingsSectionAvailable };

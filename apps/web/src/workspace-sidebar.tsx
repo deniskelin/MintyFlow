@@ -1,7 +1,7 @@
 import { ChevronRight, Layers, List } from 'lucide-react';
 import { selectionSummary, workspaceScope } from './workspace-scope';
 import { ItemIcon } from './icon-picker';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Icon,
   Navigation,
@@ -66,11 +66,47 @@ export function WorkspaceSidebar({
 }) {
   const nav = useNavigation();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const panelRef = useRef<HTMLElement>(null);
+  const pendingPanelFocus = useRef(false);
+  const [compact, setCompact] = useState(
+    () => typeof matchMedia !== 'undefined' && matchMedia('(max-width: 720px)').matches,
+  );
   const scope = data && workspaceScope(data);
   const scopeSummary = scope ? selectionSummary(scope) : '';
   const portfolio = data
     ? (data.portfolios.find((p) => portfolioPressed(p.id)) ?? scope?.selected[0] ?? data.portfolios[0])
     : undefined;
+  useEffect(() => {
+    if (typeof matchMedia === 'undefined') return undefined;
+    const media = matchMedia('(max-width: 720px)');
+    const update = () => {
+      if (media.matches) {
+        const element = document.activeElement;
+        if (element instanceof HTMLElement && panelRef.current?.contains(element)) {
+          pendingPanelFocus.current = true;
+        }
+      }
+      setCompact(media.matches);
+    };
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const hidePortfolio = compact && (active === 'settings' || active === 'admin');
+  useLayoutEffect(() => {
+    if (!hidePortfolio) {
+      pendingPanelFocus.current = false;
+      return;
+    }
+    if (!pendingPanelFocus.current) return;
+    pendingPanelFocus.current = false;
+    const target = document.querySelector<HTMLElement>(
+      '#workspace-content h1, #workspace-content .settings-section-title, #workspace-content .admin-page h1',
+    );
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, [hidePortfolio]);
   return (
     <div
       className={'workspace-sidebar' + (collapsed ? ' collapsed' : '') + (compactMobile ? ' compact-mobile' : '')}
@@ -84,8 +120,8 @@ export function WorkspaceSidebar({
         add={addOperation}
         onLogout={onLogout}
       />
-      {data && (
-        <section className="portfolio-panel sheet" aria-label={operationsRu.portfolios}>
+      {data && !hidePortfolio && (
+        <section ref={panelRef} className="portfolio-panel sheet" aria-label={operationsRu.portfolios}>
           <h2>
             <button
               type="button"

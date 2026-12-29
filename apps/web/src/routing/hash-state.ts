@@ -69,7 +69,7 @@ export function parseHashComponents(hash: string): readonly HashComponent[] {
       rawValue,
       decodedKey,
       decodedValue,
-      telegram: decodedKey !== null && isTelegramHashKey(decodedKey),
+      telegram: decodedKey !== null && decodedValue !== null && isTelegramHashKey(decodedKey),
     };
   });
 }
@@ -116,9 +116,9 @@ export function extractTelegramHash(hash: string): TelegramWebAppHash | null {
   if (components.length === 0) return null;
   const params: Record<string, string> = {};
   for (const component of components) {
-    if (component.decodedKey === null) continue;
+    if (component.decodedKey === null || component.decodedValue === null) continue;
     if (component.decodedKey in params) continue;
-    params[component.decodedKey] = component.decodedValue ?? component.rawValue ?? '';
+    params[component.decodedKey] = component.decodedValue;
   }
   return { components, params };
 }

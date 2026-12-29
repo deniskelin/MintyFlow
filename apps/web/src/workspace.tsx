@@ -1,4 +1,5 @@
 import { lazySection } from './lazy-section';
+import type { PortfolioFocus } from './portfolio-details';
 import { IconPicker, useAppearance } from './icon-picker';
 import {
   Fragment,
@@ -43,13 +44,7 @@ import { SettingsRoot, type SettingsRootFocus, type SettingsRootSection } from '
 import { isHistoryTraversalCause, useAppRouter, type AppRouterAvailability } from './routing/app-router';
 import { pathWithHash } from './routing/screen-url';
 import { initialDocumentFocusSuppressed } from './workspace-focus';
-import type {
-  AccountSettingsPathSection,
-  AppSettingsSection,
-  ReportKey,
-  ScreenRoute,
-} from './routing/screen-route';
-import { sections as cardMenuSections } from './card-menu';
+import type { ReportKey, ScreenRoute } from './routing/screen-route';
 import { settingsRu } from './settings-ru';
 import { settingsSectionAvailable } from './settings-availability';
 
@@ -160,64 +155,6 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
       </form>
     </Dialog>
   );
-}
-
-const accountSectionPathLabels: Readonly<Record<AccountSettingsPathSection, string>> = {
-  rules: accountsRu.rules,
-  forecast: accountsRu.settingsPage.forecast,
-  product: accountsRu.settingsPage.terms,
-  loan: accountsRu.settingsPage.loan,
-  statement: accountsRu.settingsPage.statement,
-  balance: accountsRu.settingsPage.reconcile,
-  archive: accountsRu.accountList.archive,
-  limit: cardMenuSections.limit,
-  grace: cardMenuSections.grace,
-  minimum: cardMenuSections.minimum,
-  interest: cardMenuSections.interest,
-  fees: cardMenuSections.fees,
-  allowance: cardMenuSections.allowance,
-  planning: cardMenuSections.planning,
-  recurring: cardMenuSections.recurring,
-  alerts: cardMenuSections.alerts,
-};
-
-const appSettingsPathLabels: Readonly<Record<AppSettingsSection, string>> = {
-  account: settingsRu.account,
-  security: ru.security,
-  devices: settingsRu.devices,
-  telegram: settingsRu.telegram,
-  app: settingsRu.settingsApp,
-  data: settingsRu.dataArchive.title,
-  danger: settingsRu.dangerZone,
-};
-
-function routeMessageText(message: string): string {
-  switch (message) {
-    case 'Портфель не найден или недоступен':
-      return ru.routeErrors.portfolioNotFound;
-    case 'Счёт не найден в этом портфеле':
-      return ru.routeErrors.accountNotFoundInPortfolio;
-    case 'Счёт не найден':
-      return ru.routeErrors.accountNotFound;
-    case 'Раздел не найден':
-      return ru.routeErrors.settingsSectionNotFound;
-    case 'Раздел недоступен':
-      return ru.routeErrors.settingsSectionUnavailable;
-    case 'Отчёт не найден':
-      return ru.routeErrors.reportNotFound;
-    case 'Экран не найден':
-      return ru.routeErrors.screenNotFound;
-    case 'Ссылка устарела':
-      return ru.routeErrors.staleLink;
-    case 'Операция не найдена':
-      return ru.routeErrors.operationUnavailable;
-    case 'Выборка портфелей изменена':
-      return ru.routeErrors.invalidPortfolioSelection;
-    case 'Предустановка типа счёта недоступна':
-      return ru.routeErrors.invalidBase;
-    default:
-      return message;
-  }
 }
 
 function compareEntryRows(left: Data['rows'][number], right: Data['rows'][number]): number {
@@ -335,6 +272,7 @@ function WorkspaceContent({
   const [welcomeId, showWelcome] = useState<string>();
   const pendingPortfolio = useRef<string | null>(null);
   const pendingAccount = useRef<{ portfolioId: string; accountId: string } | null>(null);
+  const [portfolioFocus, setPortfolioFocus] = useState<PortfolioFocus>();
   const previousRoute = useRef<{ path: string; route: ScreenRoute } | null>(null);
   const focusSequence = useRef(0);
   const [entryFocus, setEntryFocus] = useState<{
@@ -353,7 +291,6 @@ function WorkspaceContent({
     ? data.portfolios.filter((portfolio) => !portfolio.archived).map((portfolio) => portfolio.id)
     : [];
   const explicitSelectionKey = explicitSelection.join(',');
-  const allowedSelectionIds = explicitSelection.length ? explicitSelection : activeIds;
   const viewData = useMemo(
     () =>
       data ? withWorkspaceSelection(data, explicitSelectionKey ? explicitSelectionKey.split(',') : []) : undefined,
@@ -466,9 +403,9 @@ function WorkspaceContent({
       },
       isSettingsSectionAvailable: (section) => settingsSectionAvailable(section, offline === true),
       isReportAvailable: () => true,
-      isOperationAvailable: (operationId) => {
+      isOperationAvailable: (operationId, portfolioIds) => {
         const id = operationId.toLowerCase();
-        const allowed = new Set(allowedSelectionIds);
+        const allowed = new Set(portfolioIds.length ? portfolioIds : activeIds);
         return data.portfolios.some(
           (portfolio) =>
             allowed.has(portfolio.id) && portfolio.rows.some((row) => row.id === id && row.kind !== 'TRANSFER_IN'),
@@ -491,7 +428,7 @@ function WorkspaceContent({
     ) {
       pendingAccount.current = null;
     }
-  }, [data, offline, explicitSelection.join(','), allowedSelectionIds.join(','), router.setAvailability]);
+  }, [data, offline, router.setAvailability]);
   useEffect(() => {
     if (!data) {
       router.setPathLabels({});
@@ -502,9 +439,6 @@ function WorkspaceContent({
       accounts: Object.fromEntries(
         data.portfolios.flatMap((portfolio) => portfolio.accounts.map((account) => [account.id, account.name])),
       ),
-      accountSections: accountSectionPathLabels,
-      appSettingsSections: appSettingsPathLabels,
-      reports: ru.reports,
     });
   }, [data, router.setPathLabels]);
   useEffect(() => {
@@ -578,6 +512,7 @@ function WorkspaceContent({
     // Исключение — список счетов портфеля: его матрица фокуса требует заголовок и при открытии.
     if (initialDocumentFocusSuppressed(current.key, router.transitionCause)) return;
     if (!previous && current.key !== 'portfolio') return;
+    if (current.key !== 'portfolio') setPortfolioFocus(undefined);
     if (current.key === 'accounts') {
       let target: AccountsRootFocus = { target: 'heading' };
       if (traversal && previous) {
@@ -606,7 +541,7 @@ function WorkspaceContent({
     }
     if (current.key === 'portfolio') {
       let accountId: string | undefined;
-      if (previous) {
+      if (traversal && previous) {
         const source = previous.route;
         if (
           (source.key === 'account' || source.key === 'accountSettings' || source.key === 'accountSection') &&
@@ -615,15 +550,7 @@ function WorkspaceContent({
           accountId = source.accountId;
         }
       }
-      if (accountId) {
-        const row = document.querySelector<HTMLElement>(`[data-account-id="${accountId}"]`);
-        if (row && row.getClientRects().length > 0) {
-          row.focus({ preventScroll: true });
-          return;
-        }
-      }
-      const heading = document.querySelector<HTMLElement>('#workspace-content .detail h1');
-      heading?.focus({ preventScroll: true });
+      setPortfolioFocus({ portfolioId: current.portfolioId, accountId });
       return;
     }
     if (
@@ -644,8 +571,8 @@ function WorkspaceContent({
   }, [data, router.path, router.route, router.transitionCause]);
   const titleLabel = router.pathModel.nodes.at(-1)?.label ?? 'MintyFlow';
   useEffect(() => {
-    document.title = titleLabel === 'MintyFlow' ? 'MintyFlow' : `${titleLabel} — MintyFlow`;
-  }, [titleLabel]);
+    document.title = route.key === 'home' ? 'MintyFlow' : `${titleLabel} — MintyFlow`;
+  }, [route.key, titleLabel]);
 
   function withHash(href: string): string {
     return pathWithHash(href, router.hash);
@@ -905,7 +832,7 @@ function WorkspaceContent({
     router.messages.length > 0 ? (
       <section className="sheet route-messages" role="status" aria-live="polite">
         {router.messages.map((message) => (
-          <p key={message}>{routeMessageText(message)}</p>
+          <p key={message}>{ru.routeErrors[message]}</p>
         ))}
         <button type="button" className="plain" aria-label={ru.close} onClick={() => router.clearMessages()}>
           {ru.close}
@@ -1478,6 +1405,7 @@ function WorkspaceContent({
         />
         <div id="workspace-content" tabIndex={-1} className="workspace-main">
           <Details
+            focus={portfolioFocus}
             budgetMonth={(working.period?.from ?? date).slice(0, 7)}
             selectPortfolio={(id) => {
               setHintTopic(undefined);

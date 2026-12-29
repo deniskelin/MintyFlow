@@ -12,7 +12,7 @@ import { FamilyContributions } from './family-contributions';
 import { CalendarNotice } from './series';
 import { DatePicker } from './date-picker';
 import { ItemIcon } from './icon-picker';
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { rubles } from './finance';
 import type { Category, Hint, Portfolio } from '@mintyflow/contracts';
 import type { Editor } from './workspace';
@@ -21,7 +21,10 @@ import { Lifecycle } from './overview';
 import { useNavigation } from './navigation-context';
 import { useAppRouter } from './routing/app-router';
 
+export type PortfolioFocus = { portfolioId: string; accountId: string | undefined };
+
 export function Details({
+  focus,
   budgetMonth,
   openAccount,
   selectPortfolio,
@@ -35,6 +38,7 @@ export function Details({
   changeDate,
   onTopic,
 }: {
+  focus: PortfolioFocus | undefined;
   budgetMonth: string;
   openAccount: (account: Account, settings: boolean, section?: string) => void;
   selectPortfolio: (id: string) => void;
@@ -64,6 +68,15 @@ export function Details({
     event.preventDefault();
     router.navigate(href);
   }
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (focus?.portfolioId !== item.id) return;
+    const row =
+      focus.accountId &&
+      heading.current?.closest('.detail')?.querySelector<HTMLElement>(`[data-account-id="${focus.accountId}"]`);
+    const target = row && row.getClientRects().length ? row : heading.current;
+    target?.focus({ preventScroll: true });
+  }, [item.id, focus]);
   useEffect(() => {
     const selector =
       navigation.pending === 'members'
@@ -185,7 +198,7 @@ export function Details({
       <div className="portfolio-heading line">
         <div className="portfolio-title">
           <div className="portfolio-title-row">
-            <h1 tabIndex={-1}>
+            <h1 ref={heading} tabIndex={-1}>
               <ItemIcon item={item} badge />
               {item.name}
             </h1>

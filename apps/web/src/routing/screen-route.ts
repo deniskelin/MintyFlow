@@ -1,3 +1,5 @@
+import type { ru } from '../ru';
+
 export const ACCOUNT_SETTINGS_SECTIONS = [
   'main',
   'rules',
@@ -145,18 +147,18 @@ export interface ScreenPathNode {
 }
 
 export const ROUTE_MESSAGES = {
-  portfolioNotFound: 'Портфель не найден или недоступен',
-  accountNotFound: 'Счёт не найден в этом портфеле',
-  accountMissing: 'Счёт не найден',
-  sectionNotFound: 'Раздел не найден',
-  sectionUnavailable: 'Раздел недоступен',
-  reportNotFound: 'Отчёт не найден',
-  screenNotFound: 'Экран не найден',
-  linkExpired: 'Ссылка устарела',
-  operationNotFound: 'Операция не найдена',
-  portfolioSelectionChanged: 'Выборка портфелей изменена',
-  invalidBase: 'Предустановка типа счёта недоступна',
-} as const;
+  invalidBase: 'invalidBase',
+  portfolioNotFound: 'portfolioNotFound',
+  accountNotFound: 'accountNotFoundInPortfolio',
+  accountMissing: 'accountNotFound',
+  sectionNotFound: 'settingsSectionNotFound',
+  sectionUnavailable: 'settingsSectionUnavailable',
+  reportNotFound: 'reportNotFound',
+  screenNotFound: 'screenNotFound',
+  linkExpired: 'staleLink',
+  operationNotFound: 'operationUnavailable',
+  portfolioSelectionChanged: 'invalidPortfolioSelection',
+} as const satisfies Record<string, keyof typeof ru.routeErrors>;
 
 export type RouteMessage = (typeof ROUTE_MESSAGES)[keyof typeof ROUTE_MESSAGES];
 

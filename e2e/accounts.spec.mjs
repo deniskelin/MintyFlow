@@ -640,7 +640,7 @@ test('account page keeps URL, browser history, breadcrumbs and deep links', asyn
   await expect(page).toHaveURL(`/accounts/${portfolio.id}`);
   await expect(page.locator('.account-page')).toHaveCount(0);
   await expect(row).toBeVisible();
-  await expect(row).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Семья', exact: true })).toBeFocused();
   await row.click();
   await expectAccountPage(page, 'Зарплатный', 'Обзор');
   await page.goBack();

@@ -37,8 +37,8 @@ test('quiet mode keeps successful output only in the log', (t) => {
   const r = run(t);
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /verbose-output/);
-  assert.match(r.stdout, /9\/9/);
-  assert.equal(r.log().match(/verbose-output/g).length, 9);
+  assert.match(r.stdout, /10\/10/);
+  assert.equal(r.log().match(/verbose-output/g).length, 10);
   assert.match(r.log(), /diagnostic/);
 });
 test('quiet mode stops at the failed step and prints diagnostics', (t) => {

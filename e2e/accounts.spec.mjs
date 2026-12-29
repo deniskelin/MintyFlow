@@ -480,6 +480,7 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
 
 test('shares the icon picker across accounts and categories and loads Lucide on demand', async ({ page, user }) => {
   const created = await createPortfolio(user.api, { name: 'Семья' });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await openPortfolioById(page, created.id);
   await button(page, 'Добавить счёт').click();
@@ -507,7 +508,7 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await expect(page.getByRole('heading', { level: 1, name: 'Поездки', exact: true })).toBeVisible();
   await returnToPortfolio(page);
   const row = page.locator('.account-row').filter({ hasText: 'Поездки' });
-  await expect(row.locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#4f46e5');
+  await expect(row.locator('.lucide-alarm-clock')).toHaveCSS('stroke', 'rgb(67, 56, 202)');
   await page.locator('#tab-budget').click();
   await button(page, 'Добавить категорию').click();
   await fill(page, 'name', 'Экскурсии');
@@ -518,14 +519,14 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
   await page.locator('#tab-budget').click();
-  await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#0284c7');
+  await expect(button(page, 'Экскурсии').locator('.lucide-alarm-clock')).toHaveCSS('stroke', 'rgb(3, 105, 161)');
   await page.locator('#tab-accounts').click();
   await openSettings(page, 'Поездки');
   await button(page, 'Значок счёта').click();
   await button(page, 'Звезда').click();
   await savePanel(page);
   await backToAccounts(page);
-  await expect(row.locator('.lucide-star')).toHaveAttribute('stroke', '#4f46e5');
+  await expect(row.locator('.lucide-star')).toHaveCSS('stroke', 'rgb(67, 56, 202)');
   await page.locator('#tab-budget').click();
   await button(page, 'Экскурсии').click();
   await button(page, 'Значок категории').click();

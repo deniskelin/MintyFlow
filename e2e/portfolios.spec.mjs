@@ -134,13 +134,34 @@ test('shares with a viewer, promotes, demotes and revokes', async ({ page, brows
   }
 });
 
+async function chooseCustomColor(page, hex) {
+  const swatches = page.getByRole('group', { name: 'Цвет значка' });
+  const custom = swatches.getByRole('button', { name: 'Свой цвет', exact: true });
+  await custom.click();
+  await expect(custom).toHaveAttribute('aria-expanded', 'true');
+  const controls = await custom.getAttribute('aria-controls');
+  expect(controls).toBeTruthy();
+  const panel = page.locator(`[id="${controls}"]`);
+  await expect(panel).toBeVisible();
+  const hexField = panel.getByLabel(/HEX/i);
+  await hexField.fill(hex);
+  await hexField.press('Enter');
+  await panel.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(panel).toBeHidden();
+  await expect(custom).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.color').first()).toContainText('Свой цвет · ' + hex.toLowerCase());
+}
+
 test('portfolio icon follows the chosen color on creation and editing', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
   await page.getByRole('link', { name: 'Создать портфель', exact: true }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
   await fill(page, 'name', 'Поездки');
-  await page.locator('input[name=color]').fill('#2468ac');
+  const swatches = page.getByRole('group', { name: 'Цвет значка' });
+  await expect(swatches.getByRole('button')).toHaveCount(17);
+  await expect(page.getByRole('combobox', { name: 'Палитра цветов' })).toHaveValue('popular');
+  await chooseCustomColor(page, '#2468ac');
   const search = page.getByRole('searchbox', { name: 'Поиск значков' });
   const category = page.getByLabel('Категория значков');
   const choices = page.locator('.portfolio-icons button');
@@ -174,7 +195,7 @@ test('portfolio icon follows the chosen color on creation and editing', async ({
   await search.fill('другой запрос');
   await expect(page.locator('.color').first()).toContainText('Ребёнок');
   expect(await page.locator('.portfolio-picker').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.locator('input[name=color]').fill('#a24567');
+  await chooseCustomColor(page, '#a24567');
   await button(page, 'Сохранить').click();
   const icon = page.locator('.choices button').filter({ hasText: 'Поездки' }).locator('svg');
   await expect(icon).toHaveAttribute('stroke', '#a24567');

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.26.0](https://github.com/deniskelin/MintyFlow/compare/v2.25.0...v2.26.0) (2026-12-29)
+
+
+### Features
+
+* **admin:** вынести администрирование из настроек и добавить общий журнал действий ([#475](https://github.com/deniskelin/MintyFlow/issues/475)) ([b46805a](https://github.com/deniskelin/MintyFlow/commit/b46805a9247939f946b7a136dc5e2e9777891638))
+
+
+### Bug Fixes
+
+* **web:** выровнять значок портфеля и доработать мобильную шапку ([#502](https://github.com/deniskelin/MintyFlow/issues/502)) ([8443c78](https://github.com/deniskelin/MintyFlow/commit/8443c780f1e9a28497199cd9dc06b837e09e55ca))
+
 ## [2.25.0](https://github.com/deniskelin/MintyFlow/compare/v2.24.0...v2.25.0) (2026-12-29)
 
 

@@ -79,6 +79,77 @@ function workflowPath(file) {
   return file.startsWith(root) ? file.slice(root.length + 1).replaceAll('\\', '/') : file;
 }
 
+function workflowJob(source, id) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === `  ${id}:`);
+  if (start === -1) return null;
+  const end = lines.findIndex((line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(line));
+  return lines.slice(start, end === -1 ? undefined : end).join('\n');
+}
+
+export function validateDocsOnlyChecks(source) {
+  const failures = [];
+  const scope = workflowJob(source, 'scope');
+  if (!scope || !scope.includes('docs_only: ${{ steps.scope.outputs.docs_only }}')) {
+    failures.push('задание scope не публикует docs_only.');
+  } else {
+    if (!scope.includes('node infrastructure/checks/docs-only.mjs')) {
+      failures.push('задание scope не использует docs-only.mjs.');
+    }
+    if (!scope.includes('.previous_filename')) {
+      failures.push('задание scope не учитывает прежние имена переименованных файлов.');
+    }
+  }
+
+  const skipped = ['quality', 'backend', 'operations', 'scripts', 'weights', 'browser'];
+  for (const id of skipped) {
+    const job = workflowJob(source, id);
+    if (!job) {
+      failures.push(`нет задания ${id}.`);
+      continue;
+    }
+    if (!/needs:\s*(?:scope|\[[^\]]*\bscope\b[^\]]*\])/.test(job)) {
+      failures.push(`задание ${id} не зависит от scope.`);
+    }
+    if (!job.includes("if: needs.scope.outputs.docs_only != 'true'")) {
+      failures.push(`задание ${id} не пропускается для PR только с документацией.`);
+    }
+  }
+
+  const docsCheck = workflowJob(source, 'docs_check');
+  if (!docsCheck) {
+    failures.push('нет задания docs_check для PR только с документацией.');
+  } else {
+    if (!/needs:\s*scope\b/.test(docsCheck)) failures.push('задание docs_check не зависит от scope.');
+    if (!docsCheck.includes("if: needs.scope.outputs.docs_only == 'true'")) {
+      failures.push('задание docs_check не ограничено PR только с документацией.');
+    }
+    if (!docsCheck.includes('node infrastructure/checks/docs.mjs')) {
+      failures.push('задание docs_check не запускает проверку документации.');
+    }
+  }
+
+  const resultChecks = workflowJob(source, 'checks');
+  if (!resultChecks) {
+    failures.push('нет итогового задания checks.');
+  } else {
+    if (!resultChecks.includes('DOCS_CHECK: ${{ needs.docs_check.result }}')) {
+      failures.push('итоговое задание checks не читает результат docs_check.');
+    }
+    const expected = [
+      'expected="scope=success docs_check=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"',
+      'expected="scope=success docs_check=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"',
+    ];
+    for (const line of expected) {
+      if (!resultChecks.includes(line)) {
+        failures.push('итоговое задание checks неверно агрегирует результаты docs-only и полного режимов.');
+        break;
+      }
+    }
+  }
+  return failures;
+}
+
 export function validateWorkflowInvariants(workflows) {
   const failures = [];
   const byName = new Map();
@@ -104,6 +175,11 @@ export function validateWorkflowInvariants(workflows) {
     }
     if (!triggers.includes('workflow_call')) {
       failures.push(`${checks.path}: нет workflow_call для проверки коммита релиза.`);
+    }
+    if (/\njobs:\s*\n/.test(`\n${checks.source}`)) {
+      for (const failure of validateDocsOnlyChecks(checks.source)) {
+        failures.push(`${checks.path}: ${failure}`);
+      }
     }
   }
 

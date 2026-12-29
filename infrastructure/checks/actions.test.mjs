@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { extractActions, validateWorkflowInvariants, verifyActions, workflowFiles } from './actions.mjs';
+import {
+  extractActions,
+  validateDocsOnlyChecks,
+  validateWorkflowInvariants,
+  verifyActions,
+  workflowFiles,
+} from './actions.mjs';
 
 const sha = '0123456789abcdef0123456789abcdef01234567';
 
@@ -56,6 +62,23 @@ describe('workflow invariants', () => {
   test('accepts repository workflows', () => {
     const workflows = workflowFiles().map((file) => ({ file, source: readFileSync(file, 'utf8') }));
     assert.deepEqual(validateWorkflowInvariants(workflows), []);
+  });
+
+  test('guards shortened checks wiring for docs-only PRs', () => {
+    const file = workflowFiles().find((path) => path.endsWith('checks.yml'));
+    const source = readFileSync(file, 'utf8');
+    assert.deepEqual(validateDocsOnlyChecks(source), []);
+
+    const withoutBrowserGuard = source.replace(
+      "  browser:\n    needs: [scope, weights]\n    if: needs.scope.outputs.docs_only != 'true'",
+      '  browser:\n    needs: [scope, weights]',
+    );
+    assert.notEqual(withoutBrowserGuard, source);
+    assert.match(validateDocsOnlyChecks(withoutBrowserGuard).join('\n'), /browser/);
+
+    const wrongAggregation = source.replace('docs_check=success', 'docs=success');
+    assert.notEqual(wrongAggregation, source);
+    assert.match(validateDocsOnlyChecks(wrongAggregation).join('\n'), /агрегирует/);
   });
 
   test('rejects visibility guards and accidental triggers', () => {

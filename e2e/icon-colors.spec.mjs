@@ -237,6 +237,7 @@ test('color change asks before leaving while palette change and cancelled draft 
 });
 
 test('icon picker has no horizontal overflow at 320, 390 and 1440 px', async ({ page, user }) => {
+  expect(user.id).toBeTruthy();
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     for (const width of [320, 390, 1440]) {

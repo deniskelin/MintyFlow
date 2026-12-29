@@ -29,7 +29,7 @@ test('anonymous mortgage comparison includes purchases and resets without reques
 
 async function loanStep(page) {
   await page.goto('/');
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'Помощь и знакомство');
   await button(page, 'Мастер настройки').click();
   await button(page, 'Настроить свои финансы').click();
   const dialog = page.getByRole('dialog');

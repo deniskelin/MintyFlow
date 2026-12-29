@@ -634,13 +634,17 @@
 .app-links-list a {
   color: var(--accent);
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .app-support .app-details,
 .app-diagnostics .app-details {
   min-width: 0;
 }
 @media (max-width: 720px) {
+  .settings-content .button,
+  .settings-content .danger-toggle {
+    min-height: var(--control-height-touch);
+  }
   .app-rows > div {
     grid-template-columns: minmax(0, 1fr);
   }

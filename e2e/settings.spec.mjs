@@ -1,38 +1,42 @@
 import { readFileSync } from 'node:fs';
-import { apiGet, apiPost, button, createTelegramUser, expect, fill, test } from './fixtures.mjs';
+import {
+  apiGet,
+  apiPost,
+  button,
+  createTelegramUser,
+  expect,
+  fill,
+  openSettingsSection,
+  test,
+} from './fixtures.mjs';
 
-const settingsSectionKeys = {
-  'Мой аккаунт': 'account',
-  Аккаунт: 'account',
-  Безопасность: 'security',
-  'Устройства и действия': 'devices',
-  'Telegram-уведомления': 'telegram',
-  'Приложение и состояние системы': 'app',
-  Администрирование: 'admin',
-  'Опасная зона': 'danger',
-};
-
-async function openSettingsSection(page, name) {
-  await page.goto('/settings/' + settingsSectionKeys[name]);
-  await expect(page.locator('.settings-content').getByRole('heading', { name, exact: true }).first()).toBeVisible();
+async function openDangerZone(page) {
+  await openSettingsSection(page, 'Мой аккаунт');
+  await page.getByRole('button', { name: 'Опасная зона', exact: true }).click();
+  await expect(page.locator('.danger-card button').first()).toBeVisible();
 }
 
-test('app section shows server version and support details', async ({ page, portfolio }) => {
+test('about section shows server version and support details', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'О программе');
   const version = readFileSync(new URL('../version.txt', import.meta.url), 'utf8').trim();
   const content = page.locator('.settings-content');
-  await expect(content.getByRole('heading', { name: `MintyFlow ${version}`, exact: true })).toBeVisible();
-  await expect(content.locator('.app-overview [role="status"]')).toHaveText('Все сервисы доступны');
-  await expect(content.locator('.app-versions')).toContainText(`Сервер ${version}`);
-  await expect(content.locator('.app-versions')).toContainText(`Интерфейс ${version}`);
-  await expect(content.locator('.services > dl')).toContainText('PostgreSQL');
-  await content.locator('.app-details summary').click();
-  await expect(content.locator('.app-details')).toContainText('Режим');
-  await expect(content.locator('.app-details')).toContainText('Часовой пояс');
-  const build = content.locator('.app-details dl div').filter({ hasText: 'Сборка интерфейса' });
-  await expect(build.locator('dd')).toHaveText(/^[0-9a-f]{8}$/);
+  await expect(content.getByRole('heading', { name: 'О программе', exact: true })).toBeVisible();
+  await expect(content.locator('.app-overview')).toContainText(`Версия клиента`);
+  await expect(content.locator('.app-overview')).toContainText(version);
+  await expect(content.locator('.app-overview')).toContainText('Состояние PostgreSQL');
+  const support = content.locator('.app-support');
+  await expect(support.locator('.app-details')).toContainText('Подробности для поддержки');
+  await support.getByText('Подробности для поддержки', { exact: true }).click();
+  await expect(support).toContainText('Режим запуска');
+  await expect(support).toContainText('Часовой пояс');
+  await expect(support).toContainText('Браузер и основная версия');
+  const diagnostics = content.locator('.app-diagnostics');
+  await diagnostics.getByText('Техническая диагностика', { exact: true }).click();
+  await expect(diagnostics).toContainText('Публичный идентификатор сборки');
+  await expect(diagnostics.locator('dd').filter({ hasText: /^[0-9a-f]{8}$/ })).toBeVisible();
+  await expect(content.getByRole('link', { name: 'GitHub-репозиторий MintyFlow' })).toBeVisible();
 });
 
 test('devices and actions section merges devices, offline mode and journal with mobile back and subform layout', async ({
@@ -74,7 +78,7 @@ test('devices and actions section merges devices, offline mode and journal with 
     .getByRole('link', { name: 'Настройки', exact: true })
     .click();
   await expect(page).toHaveURL('/settings');
-  const settingsRoot = page.getByRole('navigation', { name: 'Разделы настроек' });
+  const settingsRoot = page.locator('.settings-root');
   await expect(settingsRoot).toBeVisible();
   await expect(settingsRoot.getByRole('link', { name: 'Мои действия', exact: true })).toHaveCount(0);
   await settingsRoot.getByRole('link', { name: 'Устройства и действия', exact: true }).click();
@@ -149,7 +153,7 @@ test('danger confirmation keeps cancellable focus route without applying reset',
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');
-  await openSettingsSection(page, 'Опасная зона');
+  await openDangerZone(page);
   const reset = button(page, 'Сбросить мои данные');
   await reset.click();
   const confirmHeading = page.getByRole('heading', { name: 'Подтвердите сброс данных', exact: true });
@@ -180,7 +184,7 @@ test('Telegram account without a password resets data through the active session
     await apiPost(telegram.api, '/api/portfolios', { name: 'Telegram-портфель', minimum: '0' });
     await page.goto('/');
     await expect(page.getByRole('button', { name: /Telegram-портфель.*Владелец/ })).toBeVisible();
-    await openSettingsSection(page, 'Опасная зона');
+    await openDangerZone(page);
     await expect(page.getByRole('heading', { name: 'Опасная зона' })).toBeVisible();
     await button(page, 'Сбросить мои данные').click();
     await expect(page.getByRole('heading', { name: 'Подтвердите сброс данных' })).toBeVisible();

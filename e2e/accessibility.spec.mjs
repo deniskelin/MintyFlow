@@ -140,22 +140,39 @@ const settingsSectionKeys = {
   Аккаунт: 'account',
   Безопасность: 'security',
   'Устройства и действия': 'devices',
+  Уведомления: 'notifications',
   'Telegram-уведомления': 'telegram',
-  'Приложение и состояние системы': 'app',
+  'Архив данных': 'data',
+  Визуализация: 'appearance',
+  'Помощь и знакомство': 'help',
+  'О программе': 'about',
+  'Приложение и состояние системы': 'about',
   Администрирование: 'admin',
-  'Опасная зона': 'danger',
+  'Опасная зона': 'account',
+};
+
+const settingsHeadings = {
+  'Мой аккаунт': /^(Аккаунт|Мой аккаунт)$/,
+  Аккаунт: /^(Аккаунт|Мой аккаунт)$/,
+  Безопасность: /^Безопасность$/,
+  'Устройства и действия': /^Устройства и действия$/,
+  Уведомления: /^Уведомления$/,
+  'Telegram-уведомления': /^Telegram-уведомления$/,
+  'Архив данных': /^Архив данных$/,
+  Визуализация: /^Визуализация$/,
+  'Помощь и знакомство': /^Помощь и знакомство$/,
+  'О программе': /^О программе$/,
+  'Приложение и состояние системы': /^О программе$/,
+  'Опасная зона': /^(Аккаунт|Мой аккаунт)$/,
 };
 
 async function showSettingsSection(page, name) {
   const key = settingsSectionKeys[name];
   await page.goto('/settings/' + key);
-  const heading =
-    key === 'account'
-      ? page
-          .locator('.settings-content')
-          .getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ })
-          .first()
-      : page.locator('.settings-content').getByRole('heading', { name, exact: true }).first();
+  const heading = page
+    .locator('.settings-content')
+    .getByRole('heading', { name: settingsHeadings[name] ?? new RegExp(`^${name}$`) })
+    .first();
   await expect(heading).toBeVisible();
   await page.waitForLoadState('networkidle');
   await page.addStyleTag({ content: stableCss });
@@ -340,13 +357,20 @@ for (const theme of themes) {
       await page.keyboard.press('Escape');
       await expect(details).toHaveCount(0);
 
-      await showSettingsSection(page, 'Приложение и состояние системы');
+      await showSettingsSection(page, 'О программе');
       await audit(page, `settings-app ${suffix}`);
+
+      await showSettingsSection(page, 'Визуализация');
+      await audit(page, `settings-appearance ${suffix}`);
+
+      await showSettingsSection(page, 'Помощь и знакомство');
+      await audit(page, `settings-help ${suffix}`);
 
       await showSettingsSection(page, 'Telegram-уведомления');
       await audit(page, `settings-telegram ${suffix}`);
 
       await showSettingsSection(page, 'Опасная зона');
+      await page.getByRole('button', { name: 'Опасная зона', exact: true }).click();
       await expect(page.locator('.danger-card button').first()).toBeVisible();
       await audit(page, `settings-danger ${suffix}`);
       await page.locator('.danger-card .danger-button').first().click();
@@ -463,16 +487,21 @@ test('calendar cash gaps keep axe clean in light theme', async ({ page, user, po
   await audit(page, 'calendar-gap-open-march light 1440');
 });
 
-test('palette picker and overview remain accessible in all palettes', async ({ page, portfolio }) => {
+test('palette picker in appearance settings remains accessible in all palettes', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await preparePage(page, 'light', viewports[1]);
+  await page.goto('/settings/appearance');
+  await expect(
+    page.locator('.settings-content').getByRole('heading', { name: 'Визуализация', exact: true }),
+  ).toBeVisible();
+  await page.addStyleTag({ content: stableCss });
+  await page.evaluate(() => document.fonts.ready);
+  await injectAxe(page);
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     for (const id of ['standard', 'ocean', 'iris', 'terracotta', 'lagoon', 'berry', 'graphite']) {
-      await button(page, 'Настроить главную').click();
       await page.locator('.palette-picker input[value="' + id + '"]').check();
       if (id === 'standard') await audit(page, 'picker ' + theme);
-      await page.keyboard.press('Escape');
       await expect(page.locator('html')).toHaveAttribute('data-palette', id);
       await audit(page, id + ' ' + theme);
     }

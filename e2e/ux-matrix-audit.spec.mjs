@@ -445,7 +445,7 @@ async function openAnalytics(page, mode = 'summary') {
 async function openSettings(page) {
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+  await expect(page.locator('.settings-root')).toBeVisible();
 }
 
 test.describe('UX matrix audit re-run', () => {
@@ -676,13 +676,7 @@ test.describe('UX matrix audit re-run', () => {
     const openers = {
       settings: async (p) => {
         await openSettings(p);
-        await expect
-          .poll(() =>
-            p
-              .locator('.settings-content')
-              .evaluate((element) => element.querySelectorAll('button, input, select').length),
-          )
-          .toBeGreaterThan(0);
+        await expect.poll(() => p.locator('.settings-root a[href^="/settings/"]').count()).toBeGreaterThan(0);
       },
       'settings-security': async (p) => {
         await openSettingsSection(p, 'Безопасность');
@@ -699,14 +693,16 @@ test.describe('UX matrix audit re-run', () => {
         await expect(p.locator('.telegram-panel .tg-card').first()).toBeVisible();
       },
       'settings-app': async (p) => {
-        await openSettingsSection(p, 'Приложение и состояние системы');
+        await openSettingsSection(p, 'О программе');
         await expect(p.locator('.app-overview')).toBeVisible();
-        await expect(p.locator('.app-overview [role="status"]')).toHaveText('Все сервисы доступны');
-        await expect(p.locator('.settings-content .services > button')).toBeEnabled();
-        await expect(p.locator('.settings-content .services > button')).toHaveCSS('opacity', '1');
+        await expect(p.locator('.app-overview')).toContainText('Версия клиента');
+        await expect(p.locator('.app-diagnostics summary')).toBeVisible();
+        await p.locator('.app-diagnostics summary').click();
+        await expect(p.locator('.app-diagnostics .app-actions button').first()).toBeEnabled();
       },
       'settings-danger': async (p) => {
         await openSettingsSection(p, 'Опасная зона');
+        await p.getByRole('button', { name: 'Опасная зона', exact: true }).click();
         await expect(p.locator('.danger-card .danger-button').first()).toBeEnabled();
         await expect(p.locator('.danger-card').first()).toBeVisible();
       },

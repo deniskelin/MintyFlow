@@ -177,6 +177,7 @@ for (const viewport of [
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await page.goto('/');
     await openSettingsSection(page, 'Опасная зона');
+    await page.getByRole('button', { name: 'Опасная зона', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('heading', { name: 'Опасная зона', exact: true })).toBeVisible();
 

@@ -4,7 +4,7 @@ const workspace = (api) => apiGet(api, '/api/portfolios');
 const click = (page, text) => button(page, text).click();
 async function launch(page) {
   await page.goto('/');
-  await openSettingsSection(page, 'Приложение и состояние системы');
+  await openSettingsSection(page, 'Помощь и знакомство');
   await click(page, 'Мастер настройки');
   await click(page, 'Настроить свои финансы');
 }

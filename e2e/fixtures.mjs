@@ -76,7 +76,7 @@ export async function setDevicePin(page, user, pin) {
   await fill(page, 'repeat', pin);
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
-  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()).toBeVisible();
 }
 
 // Русские названия разделов настроек и их канонические ключи. Старые названия

@@ -52,7 +52,7 @@ test('current device edits info and PIN separately, other devices can only be fo
   await fill(page, 'repeat', '654321');
   await fill(page, 'password', user.password);
   await button(page, 'Сохранить PIN').click();
-  await expect(page.getByRole('heading', { name: 'Аккаунт', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()).toBeVisible();
 
   // Старый PIN больше не открывает устройство, новый работает.
   await button(page, 'Заблокировать').click();
@@ -63,7 +63,7 @@ test('current device edits info and PIN separately, other devices can only be fo
   await fill(page, 'pin', '654321');
   await button(page, 'Разблокировать').click();
   await expect(page).toHaveURL('/settings/account');
-  await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()).toBeVisible();
 
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();

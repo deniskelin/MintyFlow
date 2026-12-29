@@ -168,7 +168,7 @@ test('settings use the unified menu and portfolio reaches settings from it', asy
     }
     await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
     await expect(nav).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+    await expect(page.locator('.settings-root')).toBeVisible();
     await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
     if (viewport.width <= 720) {
       await button(nav, 'Главная').click();
@@ -203,10 +203,7 @@ test('unified menu routes between settings, journal and portfolios from both ent
   await expect(nav).toBeVisible();
   await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
 
-  await page
-    .getByRole('navigation', { name: 'Разделы настроек' })
-    .getByRole('link', { name: 'Безопасность', exact: true })
-    .click();
+  await page.locator('.settings-root').getByRole('link', { name: 'Безопасность', exact: true }).click();
   await expect(page).toHaveURL('/settings/security');
   await expect(
     page.locator('.settings-content').getByRole('heading', { name: 'Безопасность', exact: true }),
@@ -219,7 +216,7 @@ test('unified menu routes between settings, journal and portfolios from both ent
 
   await button(page.locator('.workspace-sidebar'), 'Настройки').click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+  await expect(page.locator('.settings-root')).toBeVisible();
 
   const dacha = page.locator('.workspace-sidebar .portfolio-panel .choices button[title="Дача"]');
   await dacha.click();
@@ -255,12 +252,9 @@ test('menu opens a requested settings section and mobile settings keep the botto
   await expect(page).toHaveURL('/settings');
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Ещё', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+  await expect(page.locator('.settings-root')).toBeVisible();
 
-  await page
-    .getByRole('navigation', { name: 'Разделы настроек' })
-    .getByRole('link', { name: 'Устройства и действия', exact: true })
-    .click();
+  await page.locator('.settings-root').getByRole('link', { name: 'Устройства и действия', exact: true }).click();
   await expect(page).toHaveURL('/settings/devices');
   await expect(
     page.locator('.settings-content').getByRole('heading', { name: 'Устройства и действия', exact: true }),
@@ -270,7 +264,7 @@ test('menu opens a requested settings section and mobile settings keep the botto
     .getByRole('link', { name: 'Настройки', exact: true })
     .click();
   await expect(page).toHaveURL('/settings');
-  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+  await expect(page.locator('.settings-root')).toBeVisible();
 
   await button(nav, 'Главная').click();
   await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();

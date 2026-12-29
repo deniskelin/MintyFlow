@@ -158,6 +158,7 @@ test('last administrator sees disabled self-demotion and account deletion with r
 
     await page.goto('/');
     await openSettingsSection(page, 'Опасная зона');
+    await page.getByRole('button', { name: 'Опасная зона', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Опасная зона' })).toBeVisible();
     await expect(page.getByRole('note')).toContainText('Нельзя удалить аккаунт единственного администратора');
     await expect(page.locator('#danger-last-admin-reason')).toBeVisible();
@@ -268,7 +269,7 @@ test('regular and viewer roles do not get admin navigation or API access', async
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/settings');
-  await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+  await expect(page.locator('.settings-root')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Администратор', exact: true })).toHaveCount(0);
   const denied = await user.api.get('/api/admin/users?page=1&limit=50');
@@ -301,7 +302,7 @@ test('regular and viewer roles do not get admin navigation or API access', async
       .getByRole('link', { name: 'Настройки', exact: true })
       .click();
     await expect(viewerPage).toHaveURL('/settings');
-    await expect(viewerPage.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
+    await expect(viewerPage.locator('.settings-root')).toBeVisible();
     await expect(viewerPage.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);
     const viewerDenied = await viewer.get('/api/admin/users?page=1&limit=50');
     expect(viewerDenied.status()).toBe(403);

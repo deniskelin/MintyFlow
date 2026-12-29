@@ -111,7 +111,7 @@ function AccountSection({
 }) {
   return (
     <section className="security settings-account">
-      <h2 className="settings-section-title">{settingsRu.settingsAccount}</h2>
+      <h2 className="settings-section-title">{settingsRu.account}</h2>
       <p className="email">{user.email ?? ru.telegramAccount}</p>
       <TimezoneForm timezone={user.timezone} onSaved={refresh} />
       {error && (

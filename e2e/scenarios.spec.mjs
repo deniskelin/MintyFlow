@@ -38,7 +38,7 @@ test('previews a delayed income template, shows the first new gap and saves a se
   const historyBefore = await apiGet(user.api, `/api/portfolios/${stress.id}/operations/history`);
   const planBefore = historyBefore.map((row) => [row.name, row.due, row.amount, row.cancelled]);
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Прогноз');
   await button(page, 'Сценарии').click();
   const dialog = page.locator('dialog[open]');
@@ -129,7 +129,7 @@ test('creates a scenario with added, edited and cancelled operations and compare
     accountId: account.id,
   });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Прогноз');
   await button(page, 'Сценарии').click();
   const dialog = page.locator('dialog[open]');

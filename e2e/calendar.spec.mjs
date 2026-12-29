@@ -15,7 +15,7 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
   await seedCalendarHistory(user.api, portfolio);
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Операции');
   for (const [name, amount] of [
     ['Аренда', '500000'],
@@ -111,5 +111,5 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
   await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
   await expect(room.first()).toHaveText('66 999,50 ₽');
   await page.locator('.cal-period .period-clear').click();
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
 });

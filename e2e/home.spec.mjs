@@ -361,7 +361,7 @@ test('context hints are compact, dismissible and stay disabled across screens', 
   await page.reload();
   await goToSection(page, 'Операции');
   await expect(page.locator('.context-hint')).toHaveCount(0);
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await expect(page.locator('.context-hint')).toContainText('Остатки на счетах');
   await goToSection(page, 'Аналитика');
   await expect(page.locator('.context-hint')).toContainText('Выберите период отчёта');
@@ -372,7 +372,7 @@ test('context hints are compact, dismissible and stay disabled across screens', 
   await expect(page.locator('.context-hint')).toHaveCount(0);
   await expect.poll(async () => (await apiGet(user.api, '/api/portfolios')).seenHints ?? []).toContain('disabled');
   await page.reload();
-  for (const section of ['Операции', 'Счета', 'Аналитика', 'Прогноз']) {
+  for (const section of ['Операции', 'Портфели', 'Аналитика', 'Прогноз']) {
     await goToSection(page, section);
     await expect(page.locator('.context-hint')).toHaveCount(0);
   }

@@ -89,7 +89,7 @@ test('viewer skips the family overview and disables hints across sessions', asyn
     const disable = button(guest, 'Отключить все подсказки');
     await expect(disable).toBeVisible();
     await goToSection(guest, 'Сводный обзор');
-    await goToSection(guest, 'Счета');
+    await goToSection(guest, 'Портфели');
     await expect(disable).toHaveCount(0);
     await goToSection(guest, 'Прогноз');
     await disable.click();

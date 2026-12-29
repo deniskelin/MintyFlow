@@ -509,6 +509,10 @@ export { expect };
 export async function goToSection(page, name) {
   const nav = page.locator('nav.workspace-nav');
   const label = { 'Сводный обзор': 'Главная', Прогноз: 'Календарь', Аналитика: 'Отчёты' }[name] ?? name;
+  if (label === 'Портфели' && page.viewportSize().width > 720) {
+    await page.locator('.workspace-sidebar .portfolio-panel-title').click();
+    return;
+  }
   if (page.viewportSize().width > 720 || ['Главная', 'Календарь', 'Операции'].includes(label)) {
     await button(nav, label).click();
     return;
@@ -520,9 +524,9 @@ export async function openPortfolioById(page, portfolioId, name = 'Семья') 
   await page.goto('/accounts/' + portfolioId);
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
-/** Меню «Счета» открывает корень `/accounts`; помощник входит в портфель через список доступных портфелей. */
+/** Кнопка «Портфели» в панели портфелей открывает корень `/accounts`; помощник входит в портфель через список доступных портфелей. */
 export async function openPortfolioAccounts(page, name = 'Семья') {
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   const list = page.getByRole('list', { name: 'Доступные портфели' });
   if (await list.isVisible().catch(() => false)) {
     await list.getByRole('link', { name: new RegExp(name) }).click();

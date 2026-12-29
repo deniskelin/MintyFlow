@@ -10,10 +10,10 @@
 flowchart TD
   Home["MintyFlow<br/>/ · Главная<br/>[?scope=…]"] --> Operations["Операции<br/>/operations<br/>[?portfolio=…]"]
   Home --> Calendar["Календарь<br/>/calendar<br/>[?portfolio=…]"]
-  Home --> Accounts["Счета<br/>/accounts"]
+  Home --> Accounts["Портфели<br/>/accounts"]
   Home --> Reports["Отчёты<br/>/reports<br/>[?portfolio=…]"]
   Home --> Settings["Настройки<br/>/settings"]
-  Accounts --> Portfolio["Счета портфеля<br/>/accounts/{portfolioId}<br/>путь: … › Счета › Портфель"]
+  Accounts --> Portfolio["Счета портфеля<br/>/accounts/{portfolioId}<br/>путь: … › Портфели › Портфель"]
   Portfolio --> Account["Обзор счёта<br/>/accounts/{portfolioId}/{accountId}<br/>путь: … › Портфель › Счёт"]
   Account --> AccountSettings["Настройки счёта<br/>…/settings<br/>путь: … › Счёт › Настройки"]
   AccountSettings --> AccountSection["Раздел настроек счёта<br/>…/settings/{section}<br/>путь: … › Настройки › Раздел"]
@@ -29,9 +29,9 @@ flowchart TD
 | Главная | `MintyFlow` | `/` или `/?scope={portfolioId}…` |
 | Операции | `MintyFlow › Операции` | `/operations` или `/operations?portfolio={portfolioId}…` |
 | Календарь | `MintyFlow › Календарь` | `/calendar` или `/calendar?portfolio={portfolioId}…` |
-| Счета, корень раздела | `MintyFlow › Счета` | `/accounts` |
-| Счета портфеля | `MintyFlow › Счета › {Портфель}` | `/accounts/{portfolioId}` |
-| Обзор счёта | `MintyFlow › Счета › {Портфель} › {Счёт}` | `/accounts/{portfolioId}/{accountId}` |
+| Портфели, корень раздела | `MintyFlow › Портфели` | `/accounts` |
+| Счета портфеля | `MintyFlow › Портфели › {Портфель}` | `/accounts/{portfolioId}` |
+| Обзор счёта | `MintyFlow › Портфели › {Портфель} › {Счёт}` | `/accounts/{portfolioId}/{accountId}` |
 | Настройки счёта, раздел по умолчанию | `… › {Счёт} › Настройки` | `/accounts/{portfolioId}/{accountId}/settings` |
 | Раздел настроек счёта | `… › {Счёт} › Настройки › {Раздел}` | `/accounts/{portfolioId}/{accountId}/settings/{section}` |
 | Отчёты | `MintyFlow › Отчёты` | `/reports` или `/reports?portfolio={portfolioId}…` |
@@ -53,7 +53,7 @@ flowchart TD
 
 - Выборка не входит в путь, но входит в канонический адрес; изменения пользователя создают запись истории, нормализация — заменяет текущую.
 - Явная выборка переносится между Главной, Операциями, Календарём, Отчётами и отчётами с преобразованием `scope ↔ portfolio`.
-- Прямое открытие, новая вкладка и возврат из Счетов или Настроек не восстанавливают скрытую выборку.
+- Прямое открытие, новая вкладка и возврат из Портфелей или Настроек не восстанавливают скрытую выборку.
 - Контекстное действие с Главной по одному портфелю передаёт именно его: `/calendar?portfolio={id}`. Агрегированная карточка передаёт текущую выборку Главной.
 - `portfolio` на корне `/` — всегда старая ссылка на счета: `/?portfolio={id} → /accounts/{id}`, а не выборка Главной.
 

@@ -33,7 +33,7 @@ describe('AccountsRoot', () => {
     const html = renderToStaticMarkup(<AccountsRoot portfolios={portfolios} />);
     expect(html).toContain('<section class="accounts-root"');
     expect(html).toContain('tabindex="-1"');
-    expect(html).toContain('>Счета</h1>');
+    expect(html).toContain('>Портфели</h1>');
     expect(html).toContain('href="/accounts/p-active-1"');
     expect(html).toContain('href="/accounts/p-active-2"');
     expect(html).toContain('href="/accounts/p-archived-1"');
@@ -58,7 +58,7 @@ describe('AccountsRoot', () => {
     const html = renderToStaticMarkup(<AccountsRoot portfolios={[portfolios[1]!]} />);
     expect(html).toContain('href="/accounts/p-active-1"');
     expect(html.match(/class="accounts-root-row"/g)).toHaveLength(1);
-    expect(html).toContain('>Счета</h1>');
+    expect(html).toContain('>Портфели</h1>');
     expect(html).not.toContain('Пока нет портфелей');
   });
 

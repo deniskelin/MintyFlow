@@ -723,7 +723,40 @@ aside button[aria-pressed='true'] {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted);
+}
+.portfolio-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+.portfolio-panel-title:hover {
+  background: var(--accent-soft);
+}
+.portfolio-panel-title[aria-current='page'] {
+  background: var(--accent-soft);
+}
+.portfolio-panel-title-icon {
+  display: none;
+  flex: none;
+}
+.portfolio-panel-title-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.portfolio-panel-title-chevron {
+  flex: none;
 }
 .portfolio-panel .choices {
   display: flex;
@@ -866,7 +899,8 @@ aside button[aria-pressed='true'] {
     padding: 6px;
   }
   .workspace-sidebar.collapsed .workspace-nav > button span,
-  .workspace-sidebar.collapsed .portfolio-panel h2,
+  .workspace-sidebar.collapsed .portfolio-panel-title-label,
+  .workspace-sidebar.collapsed .portfolio-panel-title-chevron,
   .workspace-sidebar.collapsed .portfolio-panel .choices button span,
   .workspace-sidebar.collapsed .portfolio-panel .choices button small,
   .workspace-sidebar.collapsed .portfolio-panel > .new-portfolio span,
@@ -880,6 +914,15 @@ aside button[aria-pressed='true'] {
     width: 100%;
     align-items: center;
     padding-top: 8px;
+  }
+  .workspace-sidebar.collapsed .portfolio-panel-title {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .workspace-sidebar.collapsed .portfolio-panel-title-icon {
+    display: block;
   }
   .workspace-sidebar.collapsed .portfolio-panel .choices {
     width: 100%;
@@ -931,7 +974,6 @@ aside button[aria-pressed='true'] {
   }
   .workspace-sidebar .workspace-nav > button span,
   .workspace-sidebar button.sidebar-toggle,
-  .portfolio-panel h2,
   .portfolio-panel .choices button span,
   .portfolio-panel .choices button small,
   .portfolio-panel > .new-portfolio span,
@@ -942,6 +984,19 @@ aside button[aria-pressed='true'] {
     width: 100%;
     align-items: center;
     padding-top: 8px;
+  }
+  .portfolio-panel-title {
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .portfolio-panel-title-icon {
+    display: block;
+  }
+  .portfolio-panel-title-label,
+  .portfolio-panel-title-chevron {
+    display: none;
   }
   .portfolio-panel .choices {
     width: 100%;

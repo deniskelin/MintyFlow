@@ -13,7 +13,7 @@ test('groups collapse, pinned links persist and hidden accounts still allow addi
   await page.goto('/');
   const nav = page.locator('nav.workspace-nav');
   await button(nav, 'Все возможности').click();
-  await expect(button(nav, 'Счета')).toHaveCount(0);
+  await expect(button(nav, 'Портфели')).toHaveCount(0);
   const menu = page.locator('.navigation-menu');
   const finance = menu.getByText('Счета и кредиты', { exact: true });
   await finance.click();
@@ -69,13 +69,13 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
 
   await more.click();
   await menu.getByText('Кнопки на телефоне').click();
-  await menu.getByLabel('Кнопка 2').selectOption('accounts');
+  await menu.getByLabel('Кнопка 2').selectOption('analytics');
   await page.keyboard.press('Escape');
-  await button(nav, 'Счета').click();
-  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await button(nav, 'Отчёты').click();
+  await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await page.reload();
-  await expect(button(nav, 'Счета')).toBeVisible();
-  expect(await navLabels()).toEqual(['Главная', 'Счета', 'Операция', 'Календарь', 'Ещё']);
+  await expect(button(nav, 'Отчёты')).toBeVisible();
+  expect(await navLabels()).toEqual(['Главная', 'Отчёты', 'Операция', 'Календарь', 'Ещё']);
 
   await more.click();
   await menu.getByText('Кнопки на телефоне').click();
@@ -104,11 +104,14 @@ test('settings use the unified menu and portfolio reaches settings from it', asy
     await expect(nav).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
     await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
-    await button(nav, viewport.width <= 720 ? 'Главная' : 'Счета').click();
+    if (viewport.width <= 720) {
+      await button(nav, 'Главная').click();
+      await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+    } else {
+      await page.locator('.workspace-sidebar .portfolio-panel-title').click();
+      await expect(page.getByRole('heading', { name: 'Портфели', exact: true })).toBeVisible();
+    }
     await expect(page.locator('.workspace-main')).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: viewport.width <= 720 ? 'Главная' : 'Счета', exact: true }),
-    ).toBeVisible();
     await expect(page.locator('.settings-page')).toHaveCount(0);
     await expect(page.locator('.workspace-sidebar')).toBeVisible();
   }
@@ -218,8 +221,8 @@ test('collapsed sidebar keeps settings available and remembers its state', async
   await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
   await expect(page.locator('.workspace-sidebar .shell-settings')).toHaveAttribute('aria-current', 'page');
 
-  await button(page.locator('nav.workspace-nav'), 'Счета').click();
-  await expect(page.getByRole('heading', { name: 'Счета', exact: true })).toBeVisible();
+  await page.locator('.workspace-sidebar .portfolio-panel-title').click();
+  await expect(page.getByRole('heading', { name: 'Портфели', exact: true })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
 });
 
@@ -314,7 +317,7 @@ for (const [width, height] of [
     await more.click();
     await button(menu, 'Календарь на месяц').click();
     await expect(view).toHaveValue('month');
-    await goToSection(page, 'Счета');
+    await goToSection(page, 'Портфели');
     await page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', { name: /Семья/ }).click();
     await expect(page.getByRole('heading', { name: 'Семья', exact: true })).toBeVisible();
     const row = page.locator('.accounts .account-row').filter({ hasText: 'Зарплатный' });

@@ -218,7 +218,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Операции');
   await page.locator('.ledger .add-op').click();
   await page.locator('dialog[open]').getByText('Дополнительные параметры', { exact: true }).click();
@@ -235,7 +235,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await expect(page.getByRole('heading', { name: 'MintyFlow офлайн' })).toBeVisible();
   await fill(page, 'pin', pin);
   await button(page, 'Открыть офлайн-данные').click();
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await goToSection(page, 'Операции');
   await row.click();
   await fill(page, 'amount', '40000');

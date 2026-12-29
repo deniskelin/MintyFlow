@@ -712,7 +712,7 @@ test('manual hints respect account, portfolio and manual choices', async ({ page
   });
   const other = await createPortfolio(user.api, { name: 'Отдельный' });
   await page.goto('/');
-  await goToSection(page, 'Счета');
+  await goToSection(page, 'Портфели');
   await selectPortfolio(page, 'Семья');
   await page.locator('button.account-row').filter({ hasText: account.name }).click();
   await button(page.locator('.account-page'), 'Операция').click();

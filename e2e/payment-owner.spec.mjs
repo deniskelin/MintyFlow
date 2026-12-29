@@ -26,7 +26,7 @@ test('назначает ответственного, показывает ег
   try {
     await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
     await page.goto('/');
-    await goToSection(page, 'Счета');
+    await goToSection(page, 'Портфели');
     await goToSection(page, 'Операции');
 
     await page.locator('.ledger .add-op').click();

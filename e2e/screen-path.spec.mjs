@@ -83,8 +83,8 @@ test('account screen and its settings show the header path instead of the old ac
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/accounts/${portfolio.id}/${account.id}`);
   await expect(page.getByRole('heading', { level: 1, name: account.name, exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name]);
-  await expectPathLink(page, 'Счета', '/accounts');
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name]);
+  await expectPathLink(page, 'Портфели', '/accounts');
   await expectPathLink(page, 'Семья', `/accounts/${portfolio.id}`);
   await expectCurrentPath(page, account.name);
   await expect(page.getByRole('button', { name: 'К списку счетов', exact: true })).toHaveCount(0);
@@ -93,7 +93,7 @@ test('account screen and its settings show the header path instead of the old ac
 
   await page.getByRole('tab', { name: 'Настройки', exact: true }).click();
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}/settings`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки']);
   await expectPathLink(page, account.name, `/accounts/${portfolio.id}/${account.id}`);
   await expectCurrentPath(page, 'Настройки');
   const settingsHeading = accountContent(page).getByRole('heading', { level: 2, name: 'Название и значок' });
@@ -102,7 +102,7 @@ test('account screen and its settings show the header path instead of the old ac
 
   await pathNav(page).getByRole('link', { name: account.name, exact: true }).click();
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name]);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name]);
   await expect(page.getByRole('tab', { name: 'Обзор', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { level: 1, name: account.name, exact: true })).toBeFocused();
 });
@@ -119,12 +119,12 @@ test('accounts root lists active portfolios before archived ones with roles and 
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/accounts');
-  const heading = page.getByRole('heading', { level: 1, name: 'Счета', exact: true });
+  const heading = page.getByRole('heading', { level: 1, name: 'Портфели', exact: true });
   await expect(heading).toBeVisible();
   await expect(heading).toBeFocused();
-  await expectPath(page, ['MintyFlow', 'Счета']);
-  await expectCurrentPath(page, 'Счета');
-  await expect(pathNav(page).getByRole('link', { name: 'Счета', exact: true })).toHaveCount(0);
+  await expectPath(page, ['MintyFlow', 'Портфели']);
+  await expectCurrentPath(page, 'Портфели');
+  await expect(pathNav(page).getByRole('link', { name: 'Портфели', exact: true })).toHaveCount(0);
 
   const list = page.getByRole('list', { name: 'Доступные портфели' });
   await expect(list).toBeVisible();
@@ -146,7 +146,7 @@ test('accounts root lists active portfolios before archived ones with roles and 
 
   await activeLink.click();
   await expect(page).toHaveURL(`/accounts/${first.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Активный первый']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Активный первый']);
   await page.goBack();
   await expect(page).toHaveURL('/accounts');
   await expect(activeLink).toBeFocused();
@@ -155,8 +155,8 @@ test('accounts root lists active portfolios before archived ones with roles and 
 test('accounts root keeps a single portfolio on /accounts without auto-redirect', async ({ page, portfolio }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/accounts');
-  await expect(page.getByRole('heading', { level: 1, name: 'Счета', exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета']);
+  await expect(page.getByRole('heading', { level: 1, name: 'Портфели', exact: true })).toBeVisible();
+  await expectPath(page, ['MintyFlow', 'Портфели']);
   await expect(page).toHaveURL('/accounts');
   const list = page.getByRole('list', { name: 'Доступные портфели' });
   await expect(list.getByRole('link')).toHaveCount(1);
@@ -170,7 +170,7 @@ test('accounts root with only archived portfolios shows the archived list', asyn
   const archived = await createPortfolio(user.api, { name: 'Только архивный' });
   await apiPost(user.api, `/api/portfolios/${archived.id}/lifecycle`, { action: 'ARCHIVE' });
   await page.goto('/accounts');
-  await expect(page.getByRole('heading', { level: 1, name: 'Счета', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Портфели', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Пока нет портфелей', exact: true })).toHaveCount(0);
   const link = page.getByRole('list', { name: 'Доступные портфели' }).getByRole('link', {
     name: /Только архивный/,
@@ -183,8 +183,8 @@ test('accounts root with only archived portfolios shows the archived list', asyn
 test('accounts root empty state creates a portfolio and keeps the root on cancel', async ({ page, user }) => {
   expect(await getPortfolios(user.api)).toEqual([]);
   await page.goto('/accounts');
-  await expect(page.getByRole('heading', { level: 1, name: 'Счета', exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета']);
+  await expect(page.getByRole('heading', { level: 1, name: 'Портфели', exact: true })).toBeVisible();
+  await expectPath(page, ['MintyFlow', 'Портфели']);
   await expect(page.getByRole('heading', { name: 'Пока нет портфелей', exact: true })).toBeVisible();
   const create = button(page, 'Создать портфель');
   await expect(create).toBeVisible();
@@ -201,7 +201,7 @@ test('accounts root empty state creates a portfolio and keeps the root on cancel
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(page).toHaveURL((url) => /^\/accounts\/[0-9a-f-]{36}$/.test(url.pathname));
   await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета', 'Новый портфель']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Новый портфель']);
 });
 
 test('account settings path shows sections, survives reload, saves and returns to base section', async ({
@@ -210,7 +210,7 @@ test('account settings path shows sections, survives reload, saves and returns t
 }) => {
   const account = portfolio.account('Зарплатный');
   const base = `/accounts/${portfolio.id}/${account.id}/settings`;
-  const path = ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки'];
+  const path = ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки'];
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(base);
   await expectPath(page, path);
@@ -237,9 +237,9 @@ test('account settings path shows sections, survives reload, saves and returns t
   await fill(page, 'name', 'Зарплатная карта');
   await savePanel(page);
   await expect(page).toHaveURL(base);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатная карта', 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатная карта', 'Настройки']);
   await page.reload();
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатная карта', 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатная карта', 'Настройки']);
   await expect(page.getByRole('heading', { level: 1, name: 'Зарплатная карта', exact: true })).toBeVisible();
 });
 
@@ -354,27 +354,27 @@ test('legacy account links redirect by replace, including settings sections, unk
     {
       legacy: `/?portfolio=${p}&account=${a}&tab=overview`,
       target: `/accounts/${p}/${a}`,
-      path: ['MintyFlow', 'Счета', 'Семья', 'Зарплатный'],
+      path: ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный'],
     },
     {
       legacy: `/?portfolio=${p}&account=${a}&tab=settings`,
       target: `/accounts/${p}/${a}/settings`,
-      path: ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки'],
+      path: ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки'],
     },
     {
       legacy: `/?portfolio=${p}&account=${a}&tab=settings&section=main`,
       target: `/accounts/${p}/${a}/settings`,
-      path: ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки'],
+      path: ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки'],
     },
     {
       legacy: `/?portfolio=${p}&account=${a}&tab=settings&section=rules`,
       target: `/accounts/${p}/${a}/settings/rules`,
-      path: ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта'],
+      path: ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта'],
     },
     {
       legacy: `/?portfolio=${p}`,
       target: `/accounts/${p}`,
-      path: ['MintyFlow', 'Счета', 'Семья'],
+      path: ['MintyFlow', 'Портфели', 'Семья'],
     },
   ];
 
@@ -393,7 +393,7 @@ test('legacy account links redirect by replace, including settings sections, unk
   await expect(page).toHaveURL((url) => {
     return url.pathname === `/accounts/${p}/${a}/settings/rules` && url.hash === '#fragment';
   });
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
 
   await page.goto('/');
   await page.goto(`/?portfolio=${p}&account=${a}&tab=unknown`);
@@ -408,12 +408,12 @@ test('legacy account links redirect by replace, including settings sections, unk
   await page.goto('/');
   await page.goto(`/?portfolio=${p}&account=${a}&section=rules`);
   await expect(page).toHaveURL(`/accounts/${p}/${a}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный']);
 
   await page.goto('/');
   await page.goto(`/?portfolio=${p}&account=${a}&tab=settings&section=RULES`);
   await expect(page).toHaveURL(`/accounts/${p}/${a}/settings/rules`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
 
   await page.goto('/');
   await page.goto(`/?portfolio=${p}&account=not-a-uuid`);
@@ -656,7 +656,7 @@ test('unknown and forbidden routes redirect with messages and without leaking un
 
   await page.goto(`/accounts/${unknownPortfolio}`);
   await expect(page).toHaveURL('/accounts');
-  await expectPath(page, ['MintyFlow', 'Счета']);
+  await expectPath(page, ['MintyFlow', 'Портфели']);
   await expectMessage(page, 'Портфель не найден или недоступен');
   await expect(page.getByText(unknownPortfolio)).toHaveCount(0);
 
@@ -667,7 +667,7 @@ test('unknown and forbidden routes redirect with messages and without leaking un
 
   await page.goto(`/accounts/${portfolio.id}/${unknownAccount}`);
   await expect(page).toHaveURL(`/accounts/${portfolio.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья']);
   await expectMessage(page, 'Счёт не найден в этом портфеле');
   await expect(page.getByText(unknownAccount)).toHaveCount(0);
 
@@ -678,7 +678,7 @@ test('unknown and forbidden routes redirect with messages and without leaking un
 
   await page.goto(`/accounts/${portfolio.id}/${account.id}/settings/unknown`);
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}/settings`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки']);
   await expectMessage(page, /^Раздел (не найден|настроек счёта недоступен|недоступен)$/);
 
   await page.goto('/settings/unknown');
@@ -725,7 +725,7 @@ test('unknown and forbidden routes redirect with messages and without leaking un
 
   await page.goto(`/accounts/${portfolio.id}/${account.id}/foo`);
   await expect(page).toHaveURL(`/accounts/${portfolio.id}/${account.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный']);
   await expectMessage(page, 'Экран не найден');
 
   await page.goto('/reports/summary/foo');
@@ -752,7 +752,7 @@ test('uppercase UUID in path is canonicalized to lowercase by replace', async ({
       url.search === '' &&
       url.hash === '',
   );
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', 'Зарплатный', 'Настройки', 'Правила учёта']);
   await page.goBack();
   await expect(page).toHaveURL('/');
   await expectPath(page, ['MintyFlow']);
@@ -917,7 +917,7 @@ test('all screen routes open by canonical address, survive reload and expose anc
   const p = portfolio.id;
   const a = account.id;
   const brand = { label: 'MintyFlow', href: '/' };
-  const accountsLink = { label: 'Счета', href: '/accounts' };
+  const accountsLink = { label: 'Портфели', href: '/accounts' };
   const portfolioLink = { label: 'Семья', href: `/accounts/${p}` };
   const accountLink = { label: account.name, href: `/accounts/${p}/${a}` };
   const accountSettingsLink = { label: 'Настройки', href: `/accounts/${p}/${a}/settings` };
@@ -925,21 +925,21 @@ test('all screen routes open by canonical address, survive reload and expose anc
   const settingsLink = { label: 'Настройки', href: '/settings' };
   const cases = [
     { url: '/', labels: ['MintyFlow'], links: [] },
-    { url: '/accounts', labels: ['MintyFlow', 'Счета'], links: [brand] },
-    { url: `/accounts/${p}`, labels: ['MintyFlow', 'Счета', 'Семья'], links: [brand, accountsLink] },
+    { url: '/accounts', labels: ['MintyFlow', 'Портфели'], links: [brand] },
+    { url: `/accounts/${p}`, labels: ['MintyFlow', 'Портфели', 'Семья'], links: [brand, accountsLink] },
     {
       url: `/accounts/${p}/${a}`,
-      labels: ['MintyFlow', 'Счета', 'Семья', account.name],
+      labels: ['MintyFlow', 'Портфели', 'Семья', account.name],
       links: [brand, accountsLink, portfolioLink],
     },
     {
       url: `/accounts/${p}/${a}/settings`,
-      labels: ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки'],
+      labels: ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки'],
       links: [brand, accountsLink, portfolioLink, accountLink],
     },
     {
       url: `/accounts/${p}/${a}/settings/rules`,
-      labels: ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки', 'Правила учёта'],
+      labels: ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки', 'Правила учёта'],
       links: [brand, accountsLink, portfolioLink, accountLink, accountSettingsLink],
     },
     { url: '/operations', labels: ['MintyFlow', 'Операции'], links: [brand] },
@@ -987,18 +987,18 @@ test('base redirects and non-canonical paths use replace while duplicate names k
 
   await page.goto(`/accounts/${first.id}`);
   await expect(page).toHaveURL(`/accounts/${first.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Личный']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Личный']);
   await page.goto(`/accounts/${second.id}`);
   await expect(page).toHaveURL(`/accounts/${second.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Личный']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Личный']);
   await page.goto(`/accounts/${first.id}/${firstAccount.id}`);
   await expect(page).toHaveURL(`/accounts/${first.id}/${firstAccount.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Личный', 'Личный']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Личный', 'Личный']);
 
   await page.goto('/');
   await page.goto(`/accounts/${first.id}/${firstAccount.id}/settings/main`);
   await expect(page).toHaveURL(`/accounts/${first.id}/${firstAccount.id}/settings`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Личный', 'Личный', 'Настройки']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Личный', 'Личный', 'Настройки']);
   await page.goBack();
   await expect(page).toHaveURL('/');
 
@@ -1031,7 +1031,7 @@ test('base redirects and non-canonical paths use replace while duplicate names k
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(`/accounts/${first.id}`);
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семейный']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семейный']);
 });
 
 test('settings root and admin section use canonical paths and return focus to the section link', async ({

@@ -16,7 +16,7 @@ async function openSixLevelPath(page, portfolio) {
   const account = portfolio.account('Зарплатный');
   await page.goto(`/accounts/${portfolio.id}/${account.id}/settings/rules`);
   await expect(page.getByRole('heading', { level: 1, name: account.name, exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета', 'Семья', account.name, 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', 'Семья', account.name, 'Настройки', 'Правила учёта']);
   return account;
 }
 
@@ -30,7 +30,7 @@ test('screen path exposes a labelled navigation, ordered list and hidden non-foc
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('list')).toBeVisible();
   await expectPathLink(page, 'MintyFlow', '/');
-  await expectPathLink(page, 'Счета', '/accounts');
+  await expectPathLink(page, 'Портфели', '/accounts');
   await expectPathLink(page, 'Семья', `/accounts/${portfolio.id}`);
   await expectPathLink(page, account.name, `/accounts/${portfolio.id}/${account.id}`);
   await expectPathLink(page, 'Настройки', `/accounts/${portfolio.id}/${account.id}/settings`);
@@ -147,7 +147,7 @@ test('phone keyboard order runs from brand through actions to path and brand sta
   const brandBoxSmall = await brand.boundingBox();
   expect(brandBoxSmall?.width).toBeGreaterThan(60);
   await expectNoHorizontalOverflow(page, '320');
-  for (const label of ['Счета', 'Семья', account.name, 'Настройки', 'Правила учёта']) {
+  for (const label of ['Портфели', 'Семья', account.name, 'Настройки', 'Правила учёта']) {
     const item = pathNav(page).getByText(label, { exact: true }).first();
     await expect(item, `320: ${label}`).toBeVisible();
     const box = await item.boundingBox();
@@ -177,7 +177,7 @@ test('screen path fits key widths without horizontal clipping or hidden ancestor
     ).toBeVisible();
     const nav = pathNav(page);
     await expect(nav, `${width}: путь`).toBeVisible();
-    for (const label of ['Счета', 'Семья', account.name, 'Настройки', 'Правила учёта']) {
+    for (const label of ['Портфели', 'Семья', account.name, 'Настройки', 'Правила учёта']) {
       const item = nav.getByText(label, { exact: true }).first();
       await expect(item, `${width}: ${label}`).toBeVisible();
       const box = await item.boundingBox();
@@ -204,10 +204,10 @@ test('long unbroken portfolio and account names wrap inside the path at 320 with
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(`/accounts/${portfolio.id}/${account.id}/settings/rules`);
   await expect(page.getByRole('heading', { level: 1, name: longAccount, exact: true })).toBeVisible();
-  await expectPath(page, ['MintyFlow', 'Счета', longPortfolio, longAccount, 'Настройки', 'Правила учёта']);
+  await expectPath(page, ['MintyFlow', 'Портфели', longPortfolio, longAccount, 'Настройки', 'Правила учёта']);
   await expectNoHorizontalOverflow(page, '320 long names');
   const nav = pathNav(page);
-  for (const label of ['Счета', longPortfolio, longAccount, 'Настройки', 'Правила учёта']) {
+  for (const label of ['Портфели', longPortfolio, longAccount, 'Настройки', 'Правила учёта']) {
     const item = nav.getByText(label, { exact: true }).first();
     await expect(item, label).toBeVisible();
     const box = await item.boundingBox();

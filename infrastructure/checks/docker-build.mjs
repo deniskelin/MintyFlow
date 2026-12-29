@@ -100,7 +100,9 @@ export async function retryBuild(run, wait = sleep) {
   for (const delay of [2000, 8000, 0]) {
     const { status, tail } = await run();
     if (status !== 1 || !delay) return status ?? 1;
+    const leaseLost = /lease\s+"[^"]+"[:\s]+not found/i.test(tail);
     if (
+      !leaseLost &&
       /certificate|x509|unauthorized|forbidden|denied|integrity|checksum|lockfile is (?:outdated|broken)|ERR_PNPM_OUTDATED|ENOSPC|canceled|terminated|\b(?:401|403|407)\b/i.test(
         tail,
       )

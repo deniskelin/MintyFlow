@@ -256,7 +256,7 @@ jobs:
             playwright-report/
           if-no-files-found: ignore
           include-hidden-files: true
-  docs:
+  docs_check:
     needs: scope
     if: needs.scope.outputs.docs_only == 'true'
     runs-on: ubuntu-latest
@@ -275,7 +275,7 @@ jobs:
           node infrastructure/checks/docs.mjs
   checks:
     if: always()
-    needs: [scope, docs, quality, backend, operations, scripts, browser, weights]
+    needs: [scope, docs_check, quality, backend, operations, scripts, browser, weights]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -283,7 +283,7 @@ jobs:
         env:
           DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
           SCOPE: ${{ needs.scope.result }}
-          DOCS: ${{ needs.docs.result }}
+          DOCS_CHECK: ${{ needs.docs_check.result }}
           WEIGHTS: ${{ needs.weights.result }}
           QUALITY: ${{ needs.quality.result }}
           BACKEND: ${{ needs.backend.result }}
@@ -291,11 +291,11 @@ jobs:
           SCRIPTS: ${{ needs.scripts.result }}
           BROWSER: ${{ needs.browser.result }}
         run: |
-          actual="scope=$SCOPE docs=$DOCS quality=$QUALITY backend=$BACKEND operations=$OPERATIONS scripts=$SCRIPTS browser=$BROWSER weights=$WEIGHTS"
+          actual="scope=$SCOPE docs_check=$DOCS_CHECK quality=$QUALITY backend=$BACKEND operations=$OPERATIONS scripts=$SCRIPTS browser=$BROWSER weights=$WEIGHTS"
           echo "docs_only=$DOCS_ONLY $actual"
           if [[ "$DOCS_ONLY" == "true" ]]; then
-            expected="scope=success docs=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"
+            expected="scope=success docs_check=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"
           else
-            expected="scope=success docs=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"
+            expected="scope=success docs_check=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"
           fi
           [[ "$actual" == "$expected" ]]

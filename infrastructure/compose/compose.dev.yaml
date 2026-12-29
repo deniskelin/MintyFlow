@@ -14,6 +14,7 @@ services:
   api:
     environment:
       APP_ORIGIN: http://127.0.0.1:4174
+      ICON_COLOR_REFERENCES_ENABLED: "1"
     develop:
       watch:
         - action: rebuild

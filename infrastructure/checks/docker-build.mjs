@@ -97,7 +97,7 @@ function attempt(args, env) {
 }
 
 export async function retryBuild(run, wait = sleep) {
-  for (const delay of [2000, 8000, 0]) {
+  for (const delay of [2000, 8000, 16000, 0]) {
     const { status, tail } = await run();
     if (status !== 1 || !delay) return status ?? 1;
     const leaseLost = /lease\s+"[^"]+"[:\s]+not found/i.test(tail);

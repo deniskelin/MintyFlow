@@ -3,6 +3,7 @@ services:
     environment:
       APP_ORIGIN: http://localhost:8080
       ICON_COLOR_REFERENCES_ENABLED: "1"
+      FINANCIAL_NOTIFICATION_SCHEDULER_DISABLED: "0"
       TEST_TELEGRAM_TTL_MS: "900000"
   web:
     networks: [app, data]

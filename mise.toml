@@ -111,9 +111,9 @@ tools = { node = "24" }
 run = "node infrastructure/checks/local-tests.mjs --e2e"
 
 [tasks.check-ui]
-description = "Проверить стили, контраст и снимки интерфейса в Linux"
+description = "Проверить стили, контраст, снимки и состояние форм в Linux"
 tools = { node = "24" }
-run = "node infrastructure/checks/linux-e2e.mjs e2e/ux-followup-css.spec.mjs e2e/visual.spec.mjs e2e/icon-contrast.spec.mjs"
+run = "node infrastructure/checks/linux-e2e.mjs e2e/ux-followup-css.spec.mjs e2e/visual.spec.mjs e2e/icon-contrast.spec.mjs e2e/icon-colors.spec.mjs e2e/account-settings.spec.mjs e2e/history-guard.spec.mjs e2e/accessibility.spec.mjs"
 
 [tasks.migration]
 description = "Создать SQL-миграцию с уникальной меткой UTC"

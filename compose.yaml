@@ -117,6 +117,7 @@ services:
     environment:
       <<: *pg
       APP_ORIGIN: http://127.0.0.1:${MINTYFLOW_PORT:-4173}
+      ICON_COLOR_REFERENCES_ENABLED: "1"
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
       TOTP_KEY_FILE: /run/security/totp-key
       PIN_KEY_FILE: /run/security/pin-key

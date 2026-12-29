@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { Database } from './database.js';
+import { financialNotificationSchedulerEnabled } from './financial-notification-scheduler-flag.js';
 import { financialRules } from './financial-notification-rules.js';
 import { recalculateFinancialNotifications } from './financial-notifications.js';
 import { Prisma } from './generated/prisma/client.js';
@@ -42,6 +43,7 @@ export class FinancialNotificationScheduler implements OnModuleInit, OnModuleDes
   constructor(private readonly db: Database) {}
 
   onModuleInit() {
+    if (!financialNotificationSchedulerEnabled()) return;
     const tick = () => {
       this.running = this.runBatch(new Date())
         .catch(() => {

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.23.0](https://github.com/deniskelin/MintyFlow/compare/v2.22.1...v2.23.0) (2026-12-29)
+
+
+### Features
+
+* добавить архив данных с экспортом и импортом ([#490](https://github.com/deniskelin/MintyFlow/issues/490)) ([51cece9](https://github.com/deniskelin/MintyFlow/commit/51cece9de70abdd11e33ca1876439c062995b575))
+
+
+### Bug Fixes
+
+* **web:** убрать мелькание главной при фоновом обновлении ([#491](https://github.com/deniskelin/MintyFlow/issues/491)) ([1b46a73](https://github.com/deniskelin/MintyFlow/commit/1b46a736da34d2cd4b3cccdaf5e2f22585e7089e))
+
 ## [2.22.1](https://github.com/deniskelin/MintyFlow/compare/v2.22.0...v2.22.1) (2026-12-28)
 
 

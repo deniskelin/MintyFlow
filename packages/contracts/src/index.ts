@@ -21,3 +21,4 @@ export * from './debt-strategies.js';
 export * from './purchase.js';
 export * from './subscriptions.js';
 export * from './data-archive.js';
+export * from './icon-colors.js';

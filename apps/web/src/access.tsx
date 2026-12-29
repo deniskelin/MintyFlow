@@ -27,6 +27,7 @@ import './journal/journal-table.css';
 import './admin.css';
 import './settings.css';
 import { setUserTimezone } from './timezone';
+import { setIconColorReferencesEnabled } from './icon-colors-feature';
 import {
   clearOfflineLogoutPending,
   clearOfflineRuntime,
@@ -57,6 +58,7 @@ import {
 
 function remember(next: Session): Session {
   if (next.user) setUserTimezone(next.user.timezone);
+  setIconColorReferencesEnabled(next.iconColorReferencesEnabled);
   return next;
 }
 

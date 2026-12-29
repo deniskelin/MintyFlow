@@ -1,4 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   Wallet,
   Coins,
@@ -102,8 +113,37 @@ import {
   Umbrella,
   type LucideIcon,
 } from 'lucide-react';
-import { portfolioIconGroups, portfolioIconSchema, type PortfolioIconName } from '@mintyflow/contracts';
+import {
+  iconPalette,
+  iconPalettes,
+  portfolioIconGroups,
+  portfolioIconSchema,
+  sameColorReference,
+  type PortfolioIconName,
+} from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
+import {
+  panelCommit,
+  panelEdit,
+  panelFields,
+  panelFromHex,
+  panelHasErrors,
+  panelSetHue,
+  panelSetSaturationLightness,
+  type PanelError,
+  type PanelKey,
+  type PanelState,
+} from './color-panel';
+import { isHexColor, isLowContrast, rgbToHex, type Rgb } from './color-utils';
+import {
+  actualIconHex,
+  actualIconRgb,
+  classifyColorReference,
+  DEFAULT_ICON_COLOR,
+  elementBackgroundRgb,
+  resolveIconColor,
+} from './icon-colors';
+import { iconColorReferencesEnabled, useIconColorReferencesEnabled } from './icon-colors-feature';
 
 const icons = {
   wallet: Wallet,
@@ -208,12 +248,143 @@ const icons = {
   umbrella: Umbrella,
 } satisfies Record<PortfolioIconName, LucideIcon>;
 
-type Appearance = { icon?: string | null | undefined; color?: string | null | undefined };
+type Appearance = {
+  icon?: string | null | undefined;
+  color?: string | null | undefined;
+  base?: string | null | undefined;
+};
 type Library = Readonly<Record<string, LucideIcon>>;
 const recentKey = 'mintyflow.recentIcons';
 const prefix = 'lucide:';
-const defaultColor = '#059669';
 const pageSize = 40;
+
+const accountFallbackColors: Readonly<Record<string, string>> = {
+  DEBIT: '#0284c7',
+  CASH: '#059669',
+  SAVINGS: '#059669',
+  DEPOSIT: '#4f46e5',
+  CREDIT: '#d97706',
+  LOAN: '#dc2626',
+  RECEIVABLE: '#0284c7',
+  BROKERAGE: '#4f46e5',
+  OTHER: '#475569',
+};
+
+export type AppearanceKind = 'portfolio' | 'account' | 'category';
+export type AppearanceConfig = {
+  item?: Appearance | undefined;
+  required?: boolean | undefined;
+  kind?: AppearanceKind | undefined;
+};
+export type AppearanceSnapshot = { icon: string | null; storedColor: string | null; removed: boolean };
+export type AppearanceInitial = {
+  item: Appearance | undefined;
+  required: boolean;
+  kind: AppearanceKind;
+  isNew: boolean;
+  snapshot: AppearanceSnapshot;
+  initialIcon: string | null;
+  initialStoredColor: string | null;
+};
+export type AppearanceFields = { icon?: string | null; color?: string | null };
+export type AppearanceView = {
+  icon: string | null;
+  color: string;
+  storedColor: string | null;
+  initialStoredColor: string | null;
+  changed: boolean;
+  required: boolean;
+  fields: AppearanceFields;
+};
+
+function legacyFallbackColor(item: Appearance | undefined, kind: AppearanceKind) {
+  if (kind === 'account') {
+    return accountFallbackColors[item?.base ?? ''] ?? accountFallbackColors.OTHER!;
+  }
+  return DEFAULT_ICON_COLOR;
+}
+
+export function appearanceInitialState(config: AppearanceConfig): AppearanceInitial {
+  const required = config.required ?? false;
+  const kind = config.kind ?? (required ? 'portfolio' : 'account');
+  const item = config.item;
+  const isNew = item == null;
+  const validIcon = item?.icon && portfolioIconSchema.safeParse(item.icon).success ? item.icon : null;
+  const initialIcon = validIcon ?? (kind === 'portfolio' ? 'wallet' : null);
+  const defaultNewColor = iconColorReferencesEnabled() ? 'theme' : DEFAULT_ICON_COLOR;
+  const initialStoredColor = isNew ? defaultNewColor : (item.color ?? null);
+  return {
+    item,
+    required,
+    kind,
+    isNew,
+    snapshot: { icon: initialIcon, storedColor: initialStoredColor, removed: false },
+    initialIcon,
+    initialStoredColor,
+  };
+}
+
+export function appearanceState(initial: AppearanceInitial, snapshot: AppearanceSnapshot): AppearanceView {
+  const reference = snapshot.storedColor ?? legacyFallbackColor(initial.item, initial.kind);
+  const color = isHexColor(reference) ? reference.toLowerCase() : reference;
+  const changed =
+    snapshot.icon !== initial.initialIcon || !sameColorReference(snapshot.storedColor, initial.initialStoredColor);
+  const newColor = iconColorReferencesEnabled() ? 'theme' : DEFAULT_ICON_COLOR;
+  let fields: AppearanceFields = {};
+  if (initial.isNew) {
+    if (initial.kind === 'portfolio') {
+      fields = { icon: snapshot.icon, color: snapshot.storedColor ?? newColor };
+    } else if (initial.kind === 'account') {
+      const storedColor = snapshot.storedColor ?? newColor;
+      fields = snapshot.icon ? { icon: snapshot.icon, color: storedColor } : { color: storedColor };
+    } else if (snapshot.icon !== null) {
+      fields = { icon: snapshot.icon, color: snapshot.storedColor ?? newColor };
+    }
+  } else if (snapshot.removed) {
+    fields = { icon: null, color: null };
+  } else {
+    if (snapshot.icon !== initial.initialIcon || initial.required) fields.icon = snapshot.icon;
+    if (!sameColorReference(snapshot.storedColor, initial.initialStoredColor)) {
+      fields.color = snapshot.storedColor;
+    }
+  }
+  return {
+    icon: snapshot.icon,
+    color,
+    storedColor: snapshot.storedColor,
+    initialStoredColor: initial.initialStoredColor,
+    changed,
+    required: initial.required,
+    fields,
+  };
+}
+
+export function appearanceChoose(
+  initial: AppearanceInitial,
+  snapshot: AppearanceSnapshot,
+  id: string | null,
+): AppearanceSnapshot {
+  if (id === null) {
+    if (initial.isNew) {
+      return {
+        icon: null,
+        storedColor: initial.kind === 'category' ? initial.initialStoredColor : snapshot.storedColor,
+        removed: false,
+      };
+    }
+    return { ...snapshot, icon: null, removed: true };
+  }
+  return { icon: id, storedColor: snapshot.storedColor, removed: false };
+}
+
+export function appearancePaint(snapshot: AppearanceSnapshot, reference: string): AppearanceSnapshot {
+  const storedColor = isHexColor(reference) ? reference.toLowerCase() : reference;
+  return {
+    icon: snapshot.icon ?? 'wallet',
+    storedColor,
+    removed: false,
+  };
+}
 
 function recentIcons(): string[] {
   try {
@@ -263,10 +434,12 @@ export function ItemIcon({
   item,
   loaded,
   badge,
+  color: colorOverride,
 }: {
   item: Appearance;
   loaded?: Library | undefined;
   badge?: boolean | undefined;
+  color?: string | undefined;
 }) {
   const id = item.icon ?? 'wallet';
   const { library: dynamic } = useLibrary(!loaded && id.startsWith(prefix));
@@ -277,44 +450,32 @@ export function ItemIcon({
     : library && id.startsWith(prefix) && Object.hasOwn(library, name)
       ? library[name]!
       : Wallet;
-  const color = item.color ?? defaultColor;
+  const color = colorOverride !== undefined ? colorOverride : resolveIconColor(item.color);
   const glyph = <Glyph aria-hidden="true" className="portfolio-icon" size={18} color={color} />;
   if (!badge) return glyph;
   return (
-    <span className="item-badge" style={{ color, '--account-color': color } as React.CSSProperties}>
+    <span className="item-badge" style={{ color, '--account-color': color } as CSSProperties}>
       {glyph}
     </span>
   );
 }
 
-export function useAppearance(item?: Appearance, required = false) {
-  const initialIcon =
-    item?.icon && portfolioIconSchema.safeParse(item.icon).success ? item.icon : required ? 'wallet' : null;
-  const initialColor = item?.color ?? defaultColor;
-  const [icon, setIcon] = useState(initialIcon);
-  const [color, setColor] = useState(initialColor);
-  const changed = icon !== initialIcon || (icon !== null && color !== initialColor);
+export function useAppearance(item?: Appearance, required = false, kind?: AppearanceKind) {
+  const [initial] = useState(() => appearanceInitialState({ item, required, kind }));
+  const [snapshot, setSnapshot] = useState(initial.snapshot);
+  const view = appearanceState(initial, snapshot);
   return {
-    icon,
-    color,
-    changed,
-    required,
-    fields: required || changed ? { icon, color: icon ? color : null } : {},
-    choose: (id: string | null) => setIcon(id),
-    paint: (value: string) => {
-      setColor(value);
-      if (!icon) setIcon('wallet');
-    },
-    reset: () => {
-      setIcon(initialIcon);
-      setColor(initialColor);
-    },
+    ...view,
+    choose: (id: string | null) => setSnapshot((previous) => appearanceChoose(initial, previous, id)),
+    paint: (reference: string) => setSnapshot((previous) => appearancePaint(previous, reference)),
+    reset: () => setSnapshot(initial.snapshot),
     remember: () => {
-      if (!icon || (!required && !changed)) return;
+      const current = appearanceState(initial, snapshot);
+      if (!current.icon || (!required && !current.changed)) return;
       try {
         localStorage.setItem(
           recentKey,
-          JSON.stringify([icon, ...recentIcons().filter((key) => key !== icon)].slice(0, 5)),
+          JSON.stringify([current.icon, ...recentIcons().filter((key) => key !== current.icon)].slice(0, 5)),
         );
       } catch {
         // Недоступное хранилище не мешает сохранить оформление.
@@ -336,6 +497,67 @@ const groups = (Object.keys(portfolioIconGroups) as (keyof typeof portfolioIconG
   }),
 }));
 
+const paletteNameMap: Readonly<Record<string, string>> = accountsRu.iconPaletteNames;
+const colorNameMap: Readonly<Record<string, Readonly<Record<string, string>>>> = accountsRu.iconColorNames;
+
+function paletteDisplayName(id: string) {
+  return paletteNameMap[id] ?? id;
+}
+
+function colorDisplayName(paletteId: string, colorId: string) {
+  return colorNameMap[paletteId]?.[colorId] ?? accountsRu.iconColorUnknown;
+}
+
+function colorLabel(reference: string) {
+  const info = classifyColorReference(reference);
+  if (info.type === 'theme') return accountsRu.iconColorTheme;
+  if (info.type === 'palette') {
+    return info.known ? colorDisplayName(info.paletteId, info.colorId) : accountsRu.iconColorUnknown;
+  }
+  if (info.type === 'custom') return accountsRu.iconColorCustomValue.replace('{color}', info.hex);
+  return accountsRu.iconColorUnknown;
+}
+
+function panelErrorText(error: PanelError | undefined) {
+  if (error === 'hex') return accountsRu.invalidHex;
+  if (error === 'range') return accountsRu.outOfRange;
+  if (error === 'number') return accountsRu.invalidNumber;
+  return '';
+}
+
+function useLowContrast(color: string) {
+  const preview = useRef<HTMLSpanElement>(null);
+  const [background, setBackground] = useState<Rgb | null>(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const update = () => {
+      setBackground(elementBackgroundRgb(preview.current));
+      setRevision((value) => value + 1);
+    };
+    update();
+    let observer: MutationObserver | undefined;
+    if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+      observer = new MutationObserver(update);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style', 'data-theme', 'data-palette'],
+      });
+    }
+    const media =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : undefined;
+    media?.addEventListener('change', update);
+    return () => {
+      observer?.disconnect();
+      media?.removeEventListener('change', update);
+    };
+  }, []);
+  const foreground = useMemo(() => actualIconRgb(color), [color, revision]);
+  const lowContrast = background !== null && isLowContrast(foreground, background);
+  return { preview, lowContrast };
+}
+
 type PickerProps = { value: ReturnType<typeof useAppearance>; label: string };
 export function IconPicker({ value, label }: PickerProps) {
   const [open, setOpen] = useState(value.required);
@@ -356,45 +578,247 @@ export function IconPicker({ value, label }: PickerProps) {
   );
 }
 
-function luminance(rgb: number[]) {
-  const channel = (byte: number) => {
-    const value = byte / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(rgb[0]!) + 0.7152 * channel(rgb[1]!) + 0.0722 * channel(rgb[2]!);
-}
+type ColorPanelProps = {
+  panel: PanelState;
+  panelId: string;
+  headingId: string;
+  onChange: (updater: (previous: PanelState) => PanelState) => void;
+  onCancel: () => void;
+  onSave: (hex: string) => void;
+};
 
-function useLowContrast(color: string) {
-  const preview = useRef<HTMLSpanElement>(null);
-  const [background, setBackground] = useState<number>();
+export function ColorPanel({ panel, panelId, headingId, onChange, onCancel, onSave }: ColorPanelProps) {
+  const [copyStatus, setCopyStatus] = useState<'' | 'copied' | 'failed'>('');
+  const hInput = useRef<HTMLInputElement>(null);
+  const hexInput = useRef<HTMLInputElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    const container = preview.current?.closest('dialog, .modal-screen');
-    if (!container) return;
-    const update = () => {
-      const rgb = getComputedStyle(container).backgroundColor.match(/\d+/g)?.map(Number);
-      setBackground(rgb && rgb.length >= 3 ? luminance(rgb) : undefined);
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['style', 'data-theme', 'data-palette'],
-    });
-    return () => observer.disconnect();
+    hInput.current?.focus();
   }, []);
-  const a = luminance([1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16)));
-  const lowContrast =
-    background !== undefined && (Math.max(a, background) + 0.05) / (Math.min(a, background) + 0.05) < 3;
-  return { preview, lowContrast };
+
+  function pointerUpdate(event: ReactPointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    onChange((previous) => panelSetSaturationLightness(previous, Math.round(x * 100), Math.round((1 - y) * 100)));
+  }
+
+  async function copyHex() {
+    const value = panel.draft.hex;
+    setCopyStatus('');
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        setCopyStatus('copied');
+        return;
+      }
+    } catch {
+      // Переходим к доступному запасному способу копирования.
+    }
+    const input = hexInput.current;
+    if (input) {
+      input.focus();
+      input.select();
+      try {
+        if (typeof document !== 'undefined' && document.execCommand('copy')) {
+          setCopyStatus('copied');
+          return;
+        }
+      } catch {
+        // Ошибка копирования не должна ломать панель.
+      }
+    }
+    setCopyStatus('failed');
+  }
+
+  function inputHandlers(key: PanelKey) {
+    return {
+      value: panel.fields[key],
+      onChange: (event: ChangeEvent<HTMLInputElement>) =>
+        onChange((previous) => panelEdit(previous, key, event.target.value)),
+      onBlur: () => onChange((previous) => panelCommit(previous, key)),
+      onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          onChange((previous) => panelCommit(previous, key));
+        }
+      },
+      'aria-invalid': panel.errors[key] ? true : undefined,
+      'aria-describedby': panel.errors[key] ? `${panelId}-${key}-error` : undefined,
+      autoComplete: 'off',
+      spellCheck: false,
+    };
+  }
+
+  function fieldError(key: PanelKey) {
+    const error = panel.errors[key];
+    return error ? (
+      <small id={`${panelId}-${key}-error`} className="icon-color-error">
+        {panelErrorText(error)}
+      </small>
+    ) : null;
+  }
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onCancel();
+    }
+  }
+
+  const displayed = panelFields(panel.draft);
+  const saturation = Number(displayed.s);
+  const lightness = Number(displayed.l);
+  const hue = Number(displayed.h);
+
+  return (
+    <section id={panelId} className="icon-color-panel" aria-labelledby={headingId} onKeyDown={handleKeyDown}>
+      <h3 id={headingId}>{accountsRu.iconColorCustom}</h3>
+      <div
+        ref={area}
+        className="icon-color-area"
+        aria-hidden="true"
+        style={{
+          background: `linear-gradient(to bottom, #fff 0%, transparent 50%, #000 100%), linear-gradient(to right, #808080 0%, transparent 100%), hsl(${hue} 100% 50%)`,
+        }}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // Захват указателя может быть недоступен в среде без браузера.
+          }
+          pointerUpdate(event);
+        }}
+        onPointerMove={(event) => {
+          if (event.buttons > 0 || event.currentTarget.hasPointerCapture?.(event.pointerId)) pointerUpdate(event);
+        }}
+      >
+        <span
+          className="icon-color-area-marker"
+          style={{
+            left: `${saturation}%`,
+            top: `${100 - lightness}%`,
+            backgroundColor: panel.draft.hex,
+          }}
+        />
+      </div>
+      <input
+        type="range"
+        className="icon-color-hue"
+        min={0}
+        max={359}
+        step={1}
+        value={hue}
+        aria-label={accountsRu.hueSlider}
+        style={{ '--icon-color-hue': `hsl(${hue} 100% 50%)` } as CSSProperties}
+        onChange={(event) => onChange((previous) => panelSetHue(previous, Number(event.target.value)))}
+      />
+      <div className="icon-color-preview-swatch" style={{ backgroundColor: panel.draft.hex }} aria-hidden="true" />
+      <div className="icon-color-channels icon-color-hsl">
+        <label className="icon-color-field">
+          <span>H</span>
+          <input {...inputHandlers('h')} ref={hInput} aria-label={accountsRu.hueField} inputMode="numeric" />
+          {fieldError('h')}
+        </label>
+        <label className="icon-color-field">
+          <span>S</span>
+          <input {...inputHandlers('s')} aria-label={accountsRu.saturationField} inputMode="numeric" />
+          {fieldError('s')}
+        </label>
+        <label className="icon-color-field">
+          <span>L</span>
+          <input {...inputHandlers('l')} aria-label={accountsRu.lightnessField} inputMode="numeric" />
+          {fieldError('l')}
+        </label>
+      </div>
+      <div className="icon-color-channels icon-color-rgb">
+        <label className="icon-color-field">
+          <span>R</span>
+          <input {...inputHandlers('r')} aria-label={accountsRu.redField} inputMode="numeric" />
+          {fieldError('r')}
+        </label>
+        <label className="icon-color-field">
+          <span>G</span>
+          <input {...inputHandlers('g')} aria-label={accountsRu.greenField} inputMode="numeric" />
+          {fieldError('g')}
+        </label>
+        <label className="icon-color-field">
+          <span>B</span>
+          <input {...inputHandlers('b')} aria-label={accountsRu.blueField} inputMode="numeric" />
+          {fieldError('b')}
+        </label>
+      </div>
+      <label className="icon-color-field icon-color-hex-field">
+        <span>#</span>
+        <input {...inputHandlers('hex')} ref={hexInput} aria-label={accountsRu.hexField} />
+        {fieldError('hex')}
+      </label>
+      <div className="icon-color-actions">
+        <button type="button" className="plain icon-color-copy" onClick={() => void copyHex()}>
+          {accountsRu.copyHex}
+        </button>
+        <span className="icon-color-copy-status" role="status" aria-live="polite">
+          {copyStatus === 'copied' ? accountsRu.copiedHex : copyStatus === 'failed' ? accountsRu.copyHexFailed : ''}
+        </span>
+        <span className="icon-color-actions-spacer" />
+        <button type="button" className="secondary" onClick={onCancel}>
+          {accountsRu.colorCancel}
+        </button>
+        <button type="button" disabled={panelHasErrors(panel)} onClick={() => onSave(panel.draft.hex)}>
+          {accountsRu.colorSave}
+        </button>
+      </div>
+    </section>
+  );
 }
 
 function PickerBody({ value, label }: PickerProps) {
-  const { icon, color, choose, paint, required } = value;
+  const { icon, required } = value;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [limit, setLimit] = useState(pageSize);
   const [recent] = useState(recentIcons);
-  const { preview, lowContrast } = useLowContrast(color);
+  const [panel, setPanel] = useState<PanelState | null>(null);
+  const [paletteId, setPaletteId] = useState(() => {
+    const info = classifyColorReference(value.color);
+    return info.type === 'palette' && info.known ? info.paletteId : (iconPalettes[0]?.id ?? 'popular');
+  });
+  const palette = iconPalette(paletteId) ?? iconPalettes[0]!;
+  const customRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const headingId = useId();
+  const selected = classifyColorReference(value.color);
+  const selectedPaletteReference = selected.type === 'palette' && selected.known ? selected.reference : null;
+  const previewReference = panel ? panel.draft.hex : value.color;
+  const { preview, lowContrast } = useLowContrast(previewReference);
+  const previewLabel = colorLabel(previewReference);
+  const referencesEnabled = useIconColorReferencesEnabled();
+
+  function closePanel(refocus: boolean) {
+    setPanel(null);
+    if (refocus) customRef.current?.focus();
+  }
+
+  function toggleCustom() {
+    if (panel) {
+      closePanel(true);
+      return;
+    }
+    const rgb = actualIconRgb(value.color);
+    setPanel(panelFromHex(rgbToHex(rgb)));
+  }
+
+  function pickColor(reference: string, event: ReactMouseEvent<HTMLButtonElement>) {
+    if (panel) setPanel(null);
+    value.paint(reference);
+    event.currentTarget.focus();
+  }
+
   const search = normalize(query);
   const terms = search.split(/\s+/);
   const full = category === 'lucide';
@@ -414,8 +838,10 @@ function PickerBody({ value, label }: PickerProps) {
         )
       : [];
   const empty = !matches.length && !extra.length && (!includeLibrary || !!library);
+
   function option(key: string, previous = false) {
     const title = labelFor(key);
+    const selectedIconColor = resolveIconColor(previewReference);
     return (
       <button
         type="button"
@@ -424,47 +850,124 @@ function PickerBody({ value, label }: PickerProps) {
         aria-label={previous ? accountsRu.recentIcons + ' · ' + title : title}
         title={title}
         aria-pressed={icon === key}
-        onClick={() => choose(key)}
+        onClick={() => value.choose(key)}
       >
-        <ItemIcon loaded={library} item={{ color: icon === key ? color : 'currentColor', icon: key }} />
+        <ItemIcon loaded={library} item={{ icon: key }} color={icon === key ? selectedIconColor : 'currentColor'} />
       </button>
     );
   }
+
   return (
     <>
-      <div className="color">
-        <label className="color">
-          {accountsRu.color}
-          <input
-            type="color"
-            name={required ? 'color' : undefined}
-            value={color}
-            onChange={(event) => paint(event.target.value)}
-          />
-        </label>
-        <span ref={preview} aria-live="polite">
-          {icon && (
-            <>
-              <ItemIcon item={value} /> {labelFor(icon)}
-            </>
+      {referencesEnabled ? (
+        <>
+          <div className="color icon-color-preview-row">
+            <span ref={preview} className="icon-color-preview" aria-live="polite">
+              {icon && (
+                <>
+                  <ItemIcon item={{ icon, color: previewReference }} /> {labelFor(icon)}
+                </>
+              )}
+            </span>
+            <span className="icon-color-current">{previewLabel}</span>
+          </div>
+          <div className="icon-swatches" role="group" aria-label={accountsRu.iconColorSwatches}>
+            <button
+              type="button"
+              className="plain icon-color-swatch icon-color-theme"
+              title={accountsRu.iconColorTheme}
+              aria-label={accountsRu.iconColorTheme}
+              aria-pressed={selected.type === 'theme'}
+              onClick={(event) => pickColor('theme', event)}
+            >
+              <span style={{ backgroundColor: resolveIconColor('theme') }} />
+            </button>
+            {palette.colors.map((color) => {
+              const reference = `palette:${palette.id}:${color.id}`;
+              const name = colorDisplayName(palette.id, color.id);
+              return (
+                <button
+                  type="button"
+                  className="plain icon-color-swatch"
+                  key={reference}
+                  title={name}
+                  aria-label={name}
+                  aria-pressed={selectedPaletteReference === reference}
+                  onClick={(event) => pickColor(reference, event)}
+                >
+                  <span style={{ backgroundColor: resolveIconColor(reference) }} />
+                </button>
+              );
+            })}
+            <button
+              ref={customRef}
+              type="button"
+              className="plain icon-color-swatch icon-color-custom"
+              title={accountsRu.iconColorCustom}
+              aria-label={accountsRu.iconColorCustom}
+              aria-pressed={selected.type === 'custom'}
+              aria-expanded={panel !== null}
+              aria-controls={panelId}
+              onClick={toggleCustom}
+            >
+              <span className="icon-color-custom-circle" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+          </div>
+          <label className="icon-palette-control">
+            <span>{accountsRu.iconColorPalette}</span>
+            <select
+              aria-label={accountsRu.iconColorPalette}
+              value={paletteId}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next !== paletteId) setPaletteId(next);
+              }}
+            >
+              {iconPalettes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {paletteDisplayName(item.id)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {panel && (
+            <ColorPanel
+              panel={panel}
+              panelId={panelId}
+              headingId={headingId}
+              onChange={(updater) => setPanel((previous) => (previous ? updater(previous) : previous))}
+              onCancel={() => closePanel(true)}
+              onSave={(hex) => {
+                value.paint(hex);
+                closePanel(true);
+              }}
+            />
           )}
-        </span>
-      </div>
-      <div className="icon-swatches" role="group" aria-label={accountsRu.color}>
-        {Object.entries(accountsRu.iconColors).map(([hex, title]) => (
-          <button
-            type="button"
-            className="plain"
-            key={hex}
-            title={title}
-            aria-label={title}
-            aria-pressed={color === hex}
-            onClick={() => paint(hex)}
-          >
-            <span style={{ backgroundColor: hex }} />
-          </button>
-        ))}
-      </div>
+        </>
+      ) : (
+        <div className="color icon-color-preview-row">
+          <label className="color">
+            {accountsRu.color}
+            <input
+              type="color"
+              value={actualIconHex(previewReference)}
+              onChange={(event) => value.paint(event.target.value)}
+            />
+          </label>
+          <span ref={preview} className="icon-color-preview" aria-live="polite">
+            {icon && (
+              <>
+                <ItemIcon item={{ icon, color: actualIconHex(previewReference) }} /> {labelFor(icon)}
+              </>
+            )}
+          </span>
+        </div>
+      )}
       {icon && lowContrast && <small role="status">{accountsRu.lowIconContrast}</small>}
       <div role="group" aria-label={label} className="portfolio-picker">
         <strong>{label}</strong>
@@ -555,7 +1058,7 @@ function PickerBody({ value, label }: PickerProps) {
           )}
         </div>
         {!required && icon && (
-          <button type="button" className="plain" onClick={() => choose(null)}>
+          <button type="button" className="plain" onClick={() => value.choose(null)}>
             {accountsRu.clearIcon}
           </button>
         )}

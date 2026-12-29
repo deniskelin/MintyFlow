@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { paletteIdSchema, type PaletteId, type Preferences } from '@mintyflow/contracts';
+import { ensureIconColorStyles } from './icon-colors';
 
 type Colors = { background: string; surface: string; text: string; action: string };
 type Theme = Record<'light' | 'dark', Colors>;
@@ -76,6 +77,7 @@ function readAppearance(storage: Pick<Storage, 'getItem'>): StoredAppearance | u
 }
 
 export function startTheme() {
+  ensureIconColorStyles();
   // До ответа сессии доступны только цвета последней темы, без данных аккаунта.
   const saved = readAppearance(localStorage) ?? readAppearance(sessionStorage);
   if (saved) {

@@ -3,7 +3,7 @@ import { formValues } from './api';
 import { CreditModeChoices, ForecastFields, RuleFields } from './account-rules';
 import { accountsRu } from './accounts-ru';
 import { DatePicker } from './date-picker';
-import { kopecks } from './finance';
+import { isAppearancePickerTarget, isFormDirty, kopecks } from './finance';
 import { IconPicker, useAppearance } from './icon-picker';
 import { MoneyInput } from './money-input';
 import { offlineRuntimeSnapshot } from './offline';
@@ -30,7 +30,7 @@ export function NewAccountScreen({
   onCreated: (accountId: string) => Promise<void> | void;
 }) {
   const router = useAppRouter();
-  const appearance = useAppearance(undefined, false);
+  const appearance = useAppearance(undefined, false, 'account');
   const initial = item.types.find((type) => type.base === (baseParam === 'LOAN' ? 'LOAN' : 'DEBIT') && !type.name);
   const [typeId, setType] = useState(initial?.id ?? '');
   const [currency, setCurrency] = useState('RUB');
@@ -46,8 +46,8 @@ export function NewAccountScreen({
     heading.current?.focus({ preventScroll: true });
   }, []);
   useLayoutEffect(() => {
-    router.setDirty(dirty && !busy);
-  }, [dirty, busy, router.setDirty]);
+    router.setDirty(isFormDirty(dirty, appearance.changed) && !busy);
+  }, [dirty, appearance.changed, busy, router.setDirty]);
   useEffect(
     () => () => {
       router.setDirty(false);
@@ -105,7 +105,8 @@ export function NewAccountScreen({
       <p>{item.name}</p>
       <form
         className="modal-form"
-        onChange={() => {
+        onChange={(event) => {
+          if (isAppearancePickerTarget(event.target)) return;
           setDirty(true);
           setError('');
         }}

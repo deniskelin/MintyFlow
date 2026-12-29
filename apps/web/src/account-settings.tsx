@@ -17,6 +17,7 @@ import { Bank } from './bank';
 import { ManualLoans } from './manual-loans';
 import { ArchiveAccount, Reconcile } from './reconcile';
 import { accountsRu as text } from './accounts-ru';
+import { sameColorReference } from '@mintyflow/contracts';
 import { ru } from './ru';
 import { useAppRouter } from './routing/app-router';
 import './account-settings.css';
@@ -124,6 +125,7 @@ function SettingsPage(props: Props) {
   const [dirty, mark] = useState<Set<string>>(new Set());
   const [versions, reset] = useState<Record<string, number>>({});
   const [savedSection, showSaved] = useState<AccountSettingsSection>();
+
   const internalSection = useRef<AccountSettingsSection | null>(null);
   const lastSection = useRef(active.key);
   const card: Section = active.key in sections ? (active.key as Section) : 'grace';
@@ -327,13 +329,18 @@ function AccountFields({
   touch,
   cancel,
   saved,
-}: Props & { section: string; touch: () => void; cancel: () => void; saved: () => void }) {
+}: Props & {
+  section: string;
+  touch: () => void;
+  cancel: () => void;
+  saved: () => void;
+}) {
   const [name, rename] = useState(account.name);
   const [busy, wait] = useAccountBusy();
   const [error, fail] = useState('');
   const [limit, preview] = useState<string>();
   const saveBlocked = offlineBlocked('saveAccount', !!offlineRuntimeSnapshot());
-  const appearance = useAppearance(account);
+  const appearance = useAppearance(account, false, 'account');
   const changed = name !== account.name || appearance.changed;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -424,12 +431,14 @@ function AccountFields({
             value={{
               ...appearance,
               choose: (id) => {
+                const previous = appearance.icon;
                 appearance.choose(id);
-                touch();
+                if (id !== previous) touch();
               },
               paint: (color) => {
+                const previous = appearance.storedColor;
                 appearance.paint(color);
-                touch();
+                if (!sameColorReference(color, previous)) touch();
               },
             }}
             label={text.accountIcon}

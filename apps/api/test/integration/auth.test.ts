@@ -22,6 +22,7 @@ import {
   workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { exchangeTests } from './exchange';
+import { iconColorTests } from './icon-colors';
 import { portfolioTests } from './portfolios';
 import { projectionTests } from './projection';
 import { contractTests } from './contracts';
@@ -85,7 +86,7 @@ function sessionCookie(response: Response) {
 let responses: Response[];
 let admin: { email: string; isAdmin: boolean };
 beforeAll(async () => {
-  expect(await session()).toEqual({ user: null, registrationOpen: true });
+  expect(await session()).toMatchObject({ user: null, registrationOpen: true });
   responses = await Promise.all(
     ['one@example.test', 'two@example.test'].map((email) => post('register', { email, password })),
   );
@@ -171,6 +172,7 @@ paymentOwnerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 dangerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 adminTests(() => sessionCookie(responses.find((r) => r.ok)!));
 deviceTests(() => sessionCookie(responses.find((r) => r.ok)!));
+iconColorTests(() => sessionCookie(responses.find((r) => r.ok)!));
 
 test('login rejects an incorrect password without issuing a session', async () => {
   const result = await post('login', { email: admin.email, password: password + '!' });

@@ -10,6 +10,7 @@ import {
   operationKindSchema,
   roleSchema,
 } from './primitives.js';
+import { accountTypeColorSchema, archiveColorReferenceSchema } from './icon-colors.js';
 
 export const dataArchiveFormat = 'mintyflow-data-archive';
 export const dataArchiveFormatVersion = 1;
@@ -197,7 +198,7 @@ export const dataArchivePortfolioFileSchema = z.object({
   portfolio: z.object({
     id: idSchema,
     name: z.string().min(1),
-    color: z.string(),
+    color: archiveColorReferenceSchema,
     icon: z.string(),
     minimum: moneySchema,
     createdAt: isoDateSchema,
@@ -222,7 +223,7 @@ export const dataArchiveAccountTypeSchema = z.object({
   base: accountBaseSchema,
   name: z.string().nullable(),
   icon: z.string().nullable(),
-  color: z.string().nullable(),
+  color: accountTypeColorSchema,
   rules: z.array(archiveTypeRuleSchema),
 });
 
@@ -248,7 +249,7 @@ export const dataArchiveAccountSchema = z.object({
   archivedOn: dateSchema.nullable(),
   createdAt: isoDateSchema,
   icon: z.string().nullable(),
-  color: z.string().nullable(),
+  color: archiveColorReferenceSchema.nullable(),
   productTerms: z.unknown().nullable(),
   credit: z.unknown().nullable(),
   creditRevision: z.number().int().nonnegative(),
@@ -293,7 +294,7 @@ export const dataArchiveCategorySchema = z.object({
   archived: z.boolean(),
   createdAt: isoDateSchema,
   icon: z.string().nullable(),
-  color: z.string().nullable(),
+  color: archiveColorReferenceSchema.nullable(),
 });
 
 export const dataArchiveImportProfileSchema = z.object({

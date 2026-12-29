@@ -294,6 +294,7 @@ async function main() {
       APP_ORIGIN: webOrigin,
       WEBAUTHN_RP_ID: '',
       CONTRACT_VALIDATION: '1',
+      ICON_COLOR_REFERENCES_ENABLED: '1',
       TEST_RATE_LIMIT_TOTAL: '1000',
       TEST_CONFIRM_LIMIT: '1000',
       TEST_PLANNING_DATE: '2026-12-12',

@@ -16,7 +16,7 @@ import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { Dialog, kopecks, rubles } from './finance';
+import { Dialog, isAppearancePickerTarget, isFormDirty, kopecks, requestDialogClose, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
@@ -129,9 +129,12 @@ type Props = {
 };
 function EditorForm({ item, all, date, reload, editor, close }: Props & { editor: Editor; close: () => void }) {
   const type = editor.kind === 'type' ? editor.existing : undefined;
-  const appearance = useAppearance();
+  const appearance = useAppearance(undefined, false, 'account');
   const isAccount = editor.kind === 'account';
-
+  const [fieldsDirty, setFieldsDirty] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const dirty = isAccount && isFormDirty(fieldsDirty, appearance.changed);
   const [copy, setCopy] = useState<AccountType>();
 
   const [typeId, setType] = useState(
@@ -186,142 +189,178 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (leaving) close();
+  }, [leaving, close]);
+
+  function requestClose() {
+    if (busy) return;
+    requestDialogClose(dirty, () => setConfirmLeave(true), close);
+  }
+
   return (
-    <Dialog
-      close={() => {
-        if (!busy) close();
-      }}
-    >
-      <form onSubmit={save}>
-        <h2>{title}</h2>
-        {!isAccount && !type && sources.length > 0 && (
-          <label>
-            {accountsRu.copyType}
-            <select
-              value={copy?.id ?? ''}
-              onChange={(event) => {
-                const template = sources.find((s) => s.type.id === event.target.value)?.type;
-                setCopy(template);
-                if (template) setType(item.types.find((t) => t.base === template.base && !t.name)!.id);
-              }}
-            >
-              <option value="">—</option>
-              {sources.map((s) => (
-                <option key={s.type.id} value={s.type.id}>
-                  {s.portfolio} · {label(s.type)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div key={copy?.id}>
-          {!type && (
+    <>
+      <Dialog close={close} onRequestClose={requestClose}>
+        <form
+          onChange={(event) => {
+            if (isAppearancePickerTarget(event.target)) return;
+            setFieldsDirty(true);
+          }}
+          onSubmit={save}
+        >
+          <h2>{title}</h2>
+          {!isAccount && !type && sources.length > 0 && (
             <label>
-              {isAccount ? accountsRu.accountName : accountsRu.typeName}
-              <input name="name" required maxLength={80} defaultValue={copy?.name ?? ''} />
-            </label>
-          )}
-          {isAccount && <IconPicker value={appearance} label={accountsRu.accountIcon} />}
-          {!type && (
-            <label>
-              {isAccount ? accountsRu.accountType : accountsRu.baseType}
-              <select name="typeId" value={typeId} onChange={(e) => setType(e.target.value)}>
-                {item.types
-                  .filter((t) => isAccount || !t.name)
-                  .map((t) => (
-                    <option
-                      key={t.id}
-                      value={t.id}
-                      disabled={currency !== 'RUB' && !['DEBIT', 'CASH', 'SAVINGS', 'BROKERAGE'].includes(t.base)}
-                    >
-                      {label(t)}
-                    </option>
-                  ))}
+              {accountsRu.copyType}
+              <select
+                value={copy?.id ?? ''}
+                onChange={(event) => {
+                  const template = sources.find((s) => s.type.id === event.target.value)?.type;
+                  setCopy(template);
+                  if (template) setType(item.types.find((t) => t.base === template.base && !t.name)!.id);
+                }}
+              >
+                <option value="">—</option>
+                {sources.map((s) => (
+                  <option key={s.type.id} value={s.type.id}>
+                    {s.portfolio} · {label(s.type)}
+                  </option>
+                ))}
               </select>
             </label>
           )}
-          {!isAccount && !type && (
-            <div className="pin-row">
+          <div key={copy?.id}>
+            {!type && (
               <label>
-                {accountsRu.icon}
-                <input name="icon" maxLength={10} required defaultValue={copy?.icon ?? '●'} />
+                {isAccount ? accountsRu.accountName : accountsRu.typeName}
+                <input name="name" required maxLength={80} defaultValue={copy?.name ?? ''} />
               </label>
+            )}
+            {isAccount && <IconPicker value={appearance} label={accountsRu.accountIcon} />}
+            {!type && (
               <label>
-                {accountsRu.color}
-                <input name="color" type="color" defaultValue={copy?.color ?? '#059669'} />
+                {isAccount ? accountsRu.accountType : accountsRu.baseType}
+                <select name="typeId" value={typeId} onChange={(e) => setType(e.target.value)}>
+                  {item.types
+                    .filter((t) => isAccount || !t.name)
+                    .map((t) => (
+                      <option
+                        key={t.id}
+                        value={t.id}
+                        disabled={currency !== 'RUB' && !['DEBIT', 'CASH', 'SAVINGS', 'BROKERAGE'].includes(t.base)}
+                      >
+                        {label(t)}
+                      </option>
+                    ))}
+                </select>
               </label>
-            </div>
-          )}
-          {isAccount && (
-            <>
-              {['DEBIT', 'CASH', 'SAVINGS', 'BROKERAGE'].includes(selected.base) && (
-                <>
-                  <label>
-                    {currencyRu.currency}
-                    <select name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                      {['RUB', 'USD', 'EUR', 'CNY'].map((code) => (
-                        <option key={code}>{code}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {currency !== 'RUB' && (
-                    <>
-                      <label>
-                        {currencyRu.rate}
-                        <input
-                          required={!item.accounts.some((a) => a.currency === currency)}
-                          name="rate"
-                          inputMode="decimal"
-                        />
-                        {item.accounts.some((a) => a.currency === currency) && <small>{currencyRu.shared}</small>}
-                      </label>
-                      <small>{currencyRu.limits}</small>
-                    </>
-                  )}
-                </>
-              )}
-              <label>
-                {ru.balance}
-                <MoneyInput name="balance" required defaultValue="0" />
-              </label>
-              {['CREDIT', 'LOAN'].includes(selected.base) && <small>{accountsRu.debtHint}</small>}
-              {selected.base === 'RECEIVABLE' && <small>{accountsRu.loanHint}</small>}
-              {selected.base === 'CREDIT' && (
+            )}
+            {!isAccount && !type && (
+              <div className="pin-row">
                 <label>
-                  {accountsRu.limit}
-                  <MoneyInput name="limit" defaultValue="0" required />
+                  {accountsRu.icon}
+                  <input name="icon" maxLength={10} required defaultValue={copy?.icon ?? '●'} />
                 </label>
-              )}
-            </>
+                <label>
+                  {accountsRu.color}
+                  <input name="color" type="color" defaultValue={copy?.color ?? '#059669'} />
+                </label>
+              </div>
+            )}
+            {isAccount && (
+              <>
+                {['DEBIT', 'CASH', 'SAVINGS', 'BROKERAGE'].includes(selected.base) && (
+                  <>
+                    <label>
+                      {currencyRu.currency}
+                      <select name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                        {['RUB', 'USD', 'EUR', 'CNY'].map((code) => (
+                          <option key={code}>{code}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {currency !== 'RUB' && (
+                      <>
+                        <label>
+                          {currencyRu.rate}
+                          <input
+                            required={!item.accounts.some((a) => a.currency === currency)}
+                            name="rate"
+                            inputMode="decimal"
+                          />
+                          {item.accounts.some((a) => a.currency === currency) && <small>{currencyRu.shared}</small>}
+                        </label>
+                        <small>{currencyRu.limits}</small>
+                      </>
+                    )}
+                  </>
+                )}
+                <label>
+                  {ru.balance}
+                  <MoneyInput name="balance" required defaultValue="0" />
+                </label>
+                {['CREDIT', 'LOAN'].includes(selected.base) && <small>{accountsRu.debtHint}</small>}
+                {selected.base === 'RECEIVABLE' && <small>{accountsRu.loanHint}</small>}
+                {selected.base === 'CREDIT' && (
+                  <label>
+                    {accountsRu.limit}
+                    <MoneyInput name="limit" defaultValue="0" required />
+                  </label>
+                )}
+              </>
+            )}
+
+            <label>
+              {isAccount ? accountsRu.opening : 'С какой даты действуют правила'}
+              <DatePicker
+                required
+                name={isAccount ? 'opening' : 'since'}
+
+                defaultValue={date}
+                ariaLabel={isAccount ? accountsRu.opening : 'С какой даты действуют правила'}
+              />
+            </label>
+            <FormSection title={accountsRu.rules}>
+              <RuleFields key={typeId} type={copy ?? selected} inherit={isAccount} />{' '}
+              {isAccount && selected.base === 'CREDIT' && <CreditModeChoices />}
+              {isAccount && <ForecastFields />}
+            </FormSection>
+          </div>
+          {saveBlocked && <p role="status">{ru.offlineUnavailable}</p>}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
           )}
-
-          <label>
-            {isAccount ? accountsRu.opening : 'С какой даты действуют правила'}
-            <DatePicker
-              required
-              name={isAccount ? 'opening' : 'since'}
-
-              defaultValue={date}
-              ariaLabel={isAccount ? accountsRu.opening : 'С какой даты действуют правила'}
-            />
-          </label>
-          <FormSection title={accountsRu.rules}>
-            <RuleFields key={typeId} type={copy ?? selected} inherit={isAccount} />{' '}
-            {isAccount && selected.base === 'CREDIT' && <CreditModeChoices />}
-            {isAccount && <ForecastFields />}
-          </FormSection>
-        </div>
-        {saveBlocked && <p role="status">{ru.offlineUnavailable}</p>}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button disabled={busy || saveBlocked} title={saveBlocked ? ru.offlineUnavailable : undefined}>
-          {ru.save}
-        </button>
-      </form>
-    </Dialog>
+          <button disabled={busy || saveBlocked} title={saveBlocked ? ru.offlineUnavailable : undefined}>
+            {ru.save}
+          </button>
+        </form>
+      </Dialog>
+      {confirmLeave && (
+        <Dialog
+          close={() => setConfirmLeave(false)}
+          title={accountsRu.settingsPage.unsavedTitle}
+          description={accountsRu.settingsPage.confirmLoss}
+          initialFocus=".settings-dialog-actions .secondary"
+        >
+          <div className="settings-dialog-actions">
+            <button type="button" className="secondary" autoFocus onClick={() => setConfirmLeave(false)}>
+              {accountsRu.settingsPage.stay}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmLeave(false);
+                setLeaving(true);
+              }}
+            >
+              {accountsRu.settingsPage.leave}
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 export function Accounts(props: Props & { openAccount: (account: Account, settings: boolean) => void }) {

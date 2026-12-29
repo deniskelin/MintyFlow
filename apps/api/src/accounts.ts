@@ -17,7 +17,8 @@ import { linkIntro } from './intro.js';
 import { AccountBase, CreditMode, Prisma } from './generated/prisma/client.js';
 import { balanceView, toDateOnly, type DateOnly, type Envelope } from '@mintyflow/core';
 import { AuthGuard, nameOf } from './access.js';
-import type { AccountInput, TypeInput } from '@mintyflow/contracts';
+import { accountTypeColorInputSchema, type AccountInput, type TypeInput } from '@mintyflow/contracts';
+import { defaultIconColor } from './icon-colors.js';
 import { Portfolio, PortfolioWrite, type WritePortfolioRequest } from './portfolio-request.js';
 import { PortfolioProjection } from './portfolio-projection.js';
 
@@ -70,7 +71,9 @@ export class AccountsController {
     const { tx, portfolioId } = ctx;
     const since = dateOnly(body.since);
     const data = { free: body.free, savings: body.savings, net: body.net };
+    const parsedColor = accountTypeColorInputSchema.safeParse(body.color);
     if (id) {
+      if (body.color !== undefined && !parsedColor.success) throw new BadRequestException();
       if (!(await tx.accountType.findFirst({ where: { id, portfolioId } }))) throw new NotFoundException();
       await tx.typeRule.upsert({
         where: { typeId_since: { typeId: id, since } },
@@ -81,18 +84,18 @@ export class AccountsController {
       return;
     }
     const base = body.base;
-    const color = body.color ?? '';
     const icon = (body.icon ?? '').trim();
-    if (
-      !base ||
-      !Object.values(AccountBase).includes(base) ||
-      !/^#[0-9a-f]{6}$/i.test(color) ||
-      !icon ||
-      icon.length > 10
-    )
+    if (!base || !Object.values(AccountBase).includes(base) || !parsedColor.success || !icon || icon.length > 10)
       throw new BadRequestException();
     await tx.accountType.create({
-      data: { portfolioId, base, name: nameOf(body), color, icon, rules: { create: { since, ...data } } },
+      data: {
+        portfolioId,
+        base,
+        name: nameOf(body),
+        color: parsedColor.data,
+        icon,
+        rules: { create: { since, ...data } },
+      },
     });
     ctx.declareAudit({ category: 'accounts', action: 'type.create' });
   }
@@ -212,6 +215,7 @@ export class AccountsController {
     const account = await tx.account.create({
       data: {
         ...config,
+        color: appearance.color ?? defaultIconColor(),
         typeId,
         opening,
         ...(await openingValue(ctx, body, type.base, opening, balance)),

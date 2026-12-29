@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.0](https://github.com/deniskelin/MintyFlow/compare/v2.24.0...v2.25.0) (2026-12-29)
+
+
+### Features
+
+* **web:** перевести создание счёта, портфеля и все возможности на экраны ([#496](https://github.com/deniskelin/MintyFlow/issues/496)) ([56072b0](https://github.com/deniskelin/MintyFlow/commit/56072b053cdfc578f22220f3d8f7fc692e9108c0))
+
 ## [2.24.0](https://github.com/deniskelin/MintyFlow/compare/v2.23.0...v2.24.0) (2026-12-29)
 
 

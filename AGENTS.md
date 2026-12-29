@@ -23,7 +23,7 @@
 | `packages/core` | [Финансовая модель](docs/guides/development.md#финансовая-модель) — обязателен TDD. Сначала подтвердите ожидаемое падение теста. Покрытие строк, ветвей и функций от 95%. |
 | Запись и пересчёт портфеля | [Правила записи](docs/architecture/portfolio-write.md) |
 | API и контракты | [Типизация](docs/architecture/type-safety.md) и [архитектура](docs/architecture/architecture.md) |
-| Web, UX и доступность | [Интерфейс](docs/features/interface.md#тексты-и-словари) — строки в словари. Для визуальных изменений — [замеры и сценарии](docs/guides/development.md#ux-аудит-и-замеры-интерфейса). При сквозных изменениях маршрутов, навигации или общей оболочки — полный `mise run e2e` (или e2e-linux) до push. |
+| Web, UX и доступность | [Интерфейс](docs/features/interface.md#тексты-и-словари) — строки в словари. Для визуальных изменений — [замеры и сценарии](docs/guides/development.md#ux-аудит-и-замеры-интерфейса). При сквозных изменениях маршрутов, навигации или общей оболочки — полный `mise run e2e-linux` до push. |
 | Разработка и установка | [Соглашения](docs/guides/development.md#от-требования-до-релиза), [локальная сборка](docs/guides/deployment.md#локальная-сборка) |
 | Сбой | [Диагностика](docs/agents/diagnostics.md). При сбое загрузки повторите через [HTTP-прокси](docs/agents/diagnostics.md#сеть-прокси-и-docker). |
 | Production или выпуск | До команд изучите [production](docs/production.md) и [правила выпуска](docs/guides/development.md#выпуск-версии). |

@@ -8,6 +8,8 @@ export const DEFAULT_TIMEOUT_SECONDS = 1800;
 export const DEFAULT_PROGRESS_SECONDS = 300;
 export const DEFAULT_LOG_PATH = '.local/ci-watch.log';
 export const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
+/** Обязательные проверки PR: без них остальные завершившиеся проверки не дают права завершить ожидание. */
+export const MANDATORY_PR_CHECKS = ['checks'];
 export const USAGE =
   'Использование: node infrastructure/checks/watch-ci.mjs run <run-id>|pr <number> [--sha <commit>] [--interval 30] [--timeout 1800] [--log .local/ci-watch.log]';
 
@@ -361,12 +363,13 @@ async function watchPr(context) {
         const previousSnapshot = logPrChanges(log, data, checks, previousMeta, previousChecks);
         previousMeta = previousSnapshot.meta;
         previousChecks = previousSnapshot.checks;
+        const missingMandatory = MANDATORY_PR_CHECKS.filter((name) => !checks.some((check) => check.name === name));
         if (checks.length === 0) {
           if (state === 'CLOSED' || state === 'MERGED') {
             const summary = `PR #${id} (${state}) headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'}: PR закрыт или слит до появления проверок`;
             return finish(context, 1, summary);
           }
-        } else if (checks.every(isCheckCompleted)) {
+        } else if (missingMandatory.length === 0 && checks.every(isCheckCompleted)) {
           const list = checks.map((check) => `${check.name}:${check.conclusion}`).join(', ');
           const base = `PR #${id} headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'} checks: ${list}`;
           const failed = checks.filter((check) => !OK_CONCLUSIONS.has(check.conclusion));
@@ -382,11 +385,21 @@ async function watchPr(context) {
           }
           maybeProgress(context, 'ожидает обязательных проверок (mergeState=BLOCKED)', data.headRefOid);
         } else {
+          if (missingMandatory.length > 0 && (state === 'CLOSED' || state === 'MERGED')) {
+            const summary = `PR #${id} (${state}) headSha=${data.headRefOid || '—'} mergeState=${data.mergeStateStatus || '—'}: PR закрыт или слит до появления обязательных проверок ${missingMandatory.join(', ')}`;
+            return finish(context, 1, summary);
+          }
           const pending = checks.filter((check) => !isCheckCompleted(check));
-          const stages = stageNames(jobs) || pending.map((check) => check.key + ' ' + check.status).join(', ');
+          const missingText = missingMandatory.length
+            ? `ожидает обязательных проверок: ${missingMandatory.join(', ')}`
+            : '';
+          const stages =
+            [stageNames(jobs), missingText, pending.map((check) => check.key + ' ' + check.status).join(', ')]
+              .filter(Boolean)
+              .join('; ') || 'проверки ещё не запускались';
           maybeProgress(
             context,
-            'ожидает проверок=' + pending.length + ' ' + stages + failedSteps(jobs),
+            'ожидает проверок=' + (pending.length + missingMandatory.length) + ' ' + stages + failedSteps(jobs),
             data.headRefOid,
           );
         }
@@ -405,11 +418,15 @@ async function watchPr(context) {
   else if (lastData && lastChecks.length === 0)
     reason = `проверки не появились (state=${lastData.state || 'unknown'})`;
   else if (lastData) {
+    const missing = MANDATORY_PR_CHECKS.filter((name) => !lastChecks.some((check) => check.name === name));
     const pending = lastChecks
       .filter((check) => !isCheckCompleted(check))
       .map((check) => `${check.name}:${formatState(check.status, check.conclusion)}`)
       .join(', ');
-    reason = `не все проверки завершены: ${pending || 'нет данных'}`;
+    reason = `не все проверки завершены: ${
+      [pending, missing.length ? `нет обязательных: ${missing.join(', ')}` : ''].filter(Boolean).join('; ') ||
+      'нет данных'
+    }`;
   } else reason = 'нет данных о PR';
   const summary = `Ошибка: таймаут ожидания PR #${id} (${context.timeout} с): ${reason}`;
   log(`финал: ${summary}`);

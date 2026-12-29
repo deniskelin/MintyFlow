@@ -34,6 +34,13 @@ test('documented bundle limits match check-bundle-size.mjs', () => {
   assert.deepEqual({ initial: Number(row[1]), deferred: Number(row[2]), total: Number(row[3]) }, limits);
 });
 
+test('application and production compose enable icon color references', () => {
+  for (const file of ['../../compose.yaml', '../../infrastructure/production/compose.yaml']) {
+    const compose = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(compose, /ICON_COLOR_REFERENCES_ENABLED:\s*["']1["']/, file);
+  }
+});
+
 test('bundle summary prints exact byte overage and remaining balance', () => {
   assert.match(budgetSummary('Вся сборка', 630 * 1024 + 10, 630), /645130 \/ 645120 Б gzip.*перерасход 10 Б/);
   assert.match(budgetSummary('Вся сборка', 630 * 1024 - 10, 630), /645110 \/ 645120 Б gzip.*запас 10 Б/);

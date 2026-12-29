@@ -18,6 +18,7 @@ services:
     environment:
       <<: *db
       APP_ORIGIN: https://fiiiiig.mooo.com
+      ICON_COLOR_REFERENCES_ENABLED: "1"
       TOTP_KEY_FILE: /run/secrets/totp
       PIN_KEY_FILE: /run/secrets/pin
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token

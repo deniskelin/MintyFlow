@@ -33,6 +33,13 @@ export function exceeded(bytes) {
   return Object.keys(limits).filter((key) => bytes[key] > limits[key] * 1024);
 }
 
+export function budgetSummary(label, used, limitKib) {
+  const limit = limitKib * 1024;
+  const delta = limit - used;
+  const balance = delta < 0 ? 'перерасход ' + -delta : 'запас ' + delta;
+  return `${label}: ${used} / ${limit} Б gzip (${(used / 1024).toFixed(1)} / ${limitKib} КиБ, ${balance} Б)`;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dist = fileURLToPath(new URL('../dist/', import.meta.url));
   const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8'));
@@ -44,8 +51,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const bytes = measure(manifest, files);
   console.log('Начальный JS gzip, байт', bytes.initialJs);
   const labels = { initial: 'Начальная загрузка', deferred: 'Отложенные модули', total: 'Вся сборка' };
-  for (const key of Object.keys(limits))
-    console.log(labels[key], (bytes[key] / 1024).toFixed(1), '/', limits[key], 'КиБ gzip');
+  for (const key of Object.keys(limits)) console.log(budgetSummary(labels[key], bytes[key], limits[key]));
   for (const key of exceeded(bytes)) {
     console.error('Превышен бюджет веб-сборки — ' + labels[key]);
     process.exitCode = 1;

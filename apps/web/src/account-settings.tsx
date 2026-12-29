@@ -2,7 +2,7 @@ import { IconPicker, useAppearance } from './icon-picker';
 import { AccountGroup } from './account-group';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { DatePicker } from './date-picker';
@@ -125,15 +125,7 @@ function SettingsPage(props: Props) {
   const [dirty, mark] = useState<Set<string>>(new Set());
   const [versions, reset] = useState<Record<string, number>>({});
   const [savedSection, showSaved] = useState<AccountSettingsSection>();
-  const reportMainDirty = useCallback((value: boolean) => {
-    mark((previous) => {
-      if (previous.has('main') === value) return previous;
-      const next = new Set(previous);
-      if (value) next.add('main');
-      else next.delete('main');
-      return next;
-    });
-  }, []);
+
   const internalSection = useRef<AccountSettingsSection | null>(null);
   const lastSection = useRef(active.key);
   const card: Section = active.key in sections ? (active.key as Section) : 'grace';
@@ -232,17 +224,7 @@ function SettingsPage(props: Props) {
           />
         );
       if (key === 'card') return <Settings card={account} {...common} report={report} section={card} select={go} />;
-      return (
-        <AccountFields
-          {...props}
-          date={date}
-          section={key}
-          saved={saved}
-          touch={touch}
-          cancel={cancel}
-          reportDirty={reportMainDirty}
-        />
-      );
+      return <AccountFields {...props} date={date} section={key} saved={saved} touch={touch} cancel={cancel} />;
     }
     return (
       <div
@@ -347,13 +329,11 @@ function AccountFields({
   touch,
   cancel,
   saved,
-  reportDirty,
 }: Props & {
   section: string;
   touch: () => void;
   cancel: () => void;
   saved: () => void;
-  reportDirty: (dirty: boolean) => void;
 }) {
   const [name, rename] = useState(account.name);
   const [busy, wait] = useAccountBusy();
@@ -362,15 +342,6 @@ function AccountFields({
   const saveBlocked = offlineBlocked('saveAccount', !!offlineRuntimeSnapshot());
   const appearance = useAppearance(account, false, 'account');
   const changed = name !== account.name || appearance.changed;
-  useLayoutEffect(() => {
-    if (section === 'main') reportDirty(changed);
-  }, [changed, section, reportDirty]);
-  useEffect(
-    () => () => {
-      if (section === 'main') reportDirty(false);
-    },
-    [section, reportDirty],
-  );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);

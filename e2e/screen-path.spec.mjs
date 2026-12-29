@@ -190,15 +190,15 @@ test('accounts root empty state creates a portfolio and keeps the root on cancel
   await expect(create).toBeVisible();
 
   await create.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/accounts/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
+  await expectPath(page, ['MintyFlow', 'Счета', 'Новый портфель']);
+  await button(page, 'Отмена').click();
   await expect(page).toHaveURL('/accounts');
 
   await create.click();
-  await dialog.locator('input[name=name]').fill('Новый портфель');
-  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.locator('input[name=name]').fill('Новый портфель');
+  await button(page, 'Сохранить').click();
   await expect(page).toHaveURL((url) => /^\/accounts\/[0-9a-f-]{36}$/.test(url.pathname));
   await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
   await expectPath(page, ['MintyFlow', 'Портфели', 'Новый портфель']);
@@ -309,7 +309,9 @@ test('mobile settings open sections as history entries and return to the list wi
     .click();
   await expect(page).toHaveURL('/settings/security');
   await expectPath(page, ['MintyFlow', 'Настройки', 'Безопасность']);
-  const back = page.getByRole('link', { name: 'К разделам', exact: true });
+  const back = page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .getByRole('link', { name: 'Настройки', exact: true });
   await expect(back).toBeVisible();
   await expect(back).toHaveAttribute('href', '/settings');
   await back.click();
@@ -332,7 +334,10 @@ test('mobile settings open sections as history entries and return to the list wi
     await direct.setViewportSize({ width: 390, height: 844 });
     await direct.goto('/settings/security');
     await expectPath(direct, ['MintyFlow', 'Настройки', 'Безопасность']);
-    await direct.getByRole('link', { name: 'К разделам', exact: true }).click();
+    await direct
+      .getByRole('navigation', { name: 'Путь экрана' })
+      .getByRole('link', { name: 'Настройки', exact: true })
+      .click();
     await expect(direct).toHaveURL('/settings');
     await direct.goBack();
     await expect(direct).toHaveURL('/settings/security');
@@ -1024,12 +1029,11 @@ test('base redirects and non-canonical paths use replace while duplicate names k
   await expect(page).toHaveURL('/');
 
   await page.goto(`/accounts/${first.id}`);
-  await button(page, 'Настройки портфеля').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.locator('input[name=name]').fill('Семейный');
-  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  await page.getByRole('link', { name: 'Настройки портфеля', exact: true }).click();
+  await expect(page).toHaveURL(`/accounts/${first.id}/settings`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Настройки портфеля', exact: true })).toBeVisible();
+  await page.locator('input[name=name]').fill('Семейный');
+  await button(page, 'Сохранить').click();
   await expect(page).toHaveURL(`/accounts/${first.id}`);
   await expectPath(page, ['MintyFlow', 'Портфели', 'Семейный']);
 });
@@ -1061,7 +1065,10 @@ test('settings root and admin section use canonical paths and return focus to th
     await nav.getByRole('link', { name: 'Безопасность', exact: true }).click();
     await expect(admin).toHaveURL('/settings/security');
     await expectPath(admin, ['MintyFlow', 'Настройки', 'Безопасность']);
-    await admin.getByRole('link', { name: 'К разделам', exact: true }).click();
+    await admin
+      .getByRole('navigation', { name: 'Путь экрана' })
+      .getByRole('link', { name: 'Настройки', exact: true })
+      .click();
     await expect(admin).toHaveURL('/settings');
     await expect(nav.getByRole('link', { name: 'Безопасность', exact: true })).toBeFocused();
   } finally {

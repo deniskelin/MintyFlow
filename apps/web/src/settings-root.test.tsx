@@ -44,8 +44,7 @@ describe('SettingsRoot', () => {
     expect(html).not.toContain('/settings/admin');
     expect(html.indexOf('href="/settings/account"')).toBeLessThan(html.indexOf('href="/settings/security"'));
     expect(html.indexOf('href="/settings/security"')).toBeLessThan(html.indexOf('href="/settings/devices"'));
-    expect(html).toContain('Вернуться в рабочее пространство');
-    expect(html).toContain('href="/"');
+    expect(html).not.toContain('Вернуться в рабочее пространство');
   });
 
   test('административный раздел появляется только в переданном списке', () => {
@@ -73,13 +72,6 @@ describe('SettingsRoot', () => {
     expect(settingsSectionHref({ key: 'account', label: 'Аккаунт', href: '/settings/account' })).toBe(
       '/settings/account',
     );
-  });
-
-  test('ссылка возврата в рабочее пространство включается по умолчанию и отключается пропсом', () => {
-    const hidden = renderToStaticMarkup(<SettingsRoot sections={sections} backHref={null} />);
-    expect(hidden).not.toContain('Вернуться в рабочее пространство');
-    const custom = renderToStaticMarkup(<SettingsRoot sections={sections} backHref="/workspace" />);
-    expect(custom).toContain('href="/workspace"');
   });
 
   test('фокус-инициатор выбирает пункт раздела или заголовок при его отсутствии', () => {

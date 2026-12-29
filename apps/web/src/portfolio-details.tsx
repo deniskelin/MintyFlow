@@ -19,6 +19,7 @@ import type { Editor } from './workspace';
 import { Sharing } from './sharing';
 import { Lifecycle } from './overview';
 import { useNavigation } from './navigation-context';
+import { useAppRouter } from './routing/app-router';
 
 export function Details({
   budgetMonth,
@@ -48,6 +49,21 @@ export function Details({
   onTopic?: ((topic: Exclude<Hint, 'disabled'>) => void) | undefined;
 }) {
   const navigation = useNavigation();
+  const router = useAppRouter();
+  function followLink(event: React.MouseEvent<HTMLAnchorElement>, href: string) {
+    if (
+      event.button !== 0 ||
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      (event.currentTarget.target && event.currentTarget.target !== '_self')
+    )
+      return;
+    event.preventDefault();
+    router.navigate(href);
+  }
   useEffect(() => {
     const selector =
       navigation.pending === 'members'
@@ -132,7 +148,6 @@ export function Details({
   }
   useEffect(() => {
     const pending = navigation.pending;
-    if (pending === 'newAccount' || pending === 'newLoan') setTab('accounts');
     if (!pending) return;
     const key: PortfolioSectionKey | undefined =
       pending === 'loans'
@@ -210,16 +225,16 @@ export function Details({
                     </span>
                   </button>
                 ))}
-                <button
-                  type="button"
+                <a
                   className="secondary"
+                  href="/accounts/new"
                   onClick={(event) => {
                     event.currentTarget.closest('details')?.removeAttribute('open');
-                    edit({ type: 'portfolio' });
+                    followLink(event, '/accounts/new');
                   }}
                 >
                   {accountsRu.newPortfolio}
-                </button>
+                </a>
                 {bin}
               </div>
             </details>
@@ -237,15 +252,16 @@ export function Details({
         <div className="line portfolio-heading-actions">
           {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}
           {canEdit && (
-            <button
+            <a
               className="secondary portfolio-short"
+              href={`/accounts/${item.id}/settings`}
               aria-label={accountsRu.settings}
               title={accountsRu.settings}
-              onClick={() => edit({ type: 'portfolio', item })}
+              onClick={(event) => followLink(event, `/accounts/${item.id}/settings`)}
             >
               <Settings size={18} aria-hidden="true" />
               <span>{accountsRu.settings}</span>
-            </button>
+            </a>
           )}
         </div>
       </div>

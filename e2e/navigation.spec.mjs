@@ -12,17 +12,16 @@ test('groups collapse, pinned links persist and hidden accounts still allow addi
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   const nav = page.locator('nav.workspace-nav');
-  await button(nav, 'Все возможности').click();
+  await nav.getByRole('link', { name: 'Все возможности', exact: true }).click();
+  await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
   await expect(button(nav, 'Портфели')).toHaveCount(0);
-  const menu = page.locator('.navigation-menu');
-  const finance = menu.getByText('Счета и кредиты', { exact: true });
-  await finance.click();
-  await expect(button(menu, 'Добавить кредит')).toBeHidden();
-  await finance.click();
+  const menu = page.locator('.capabilities .navigation-menu');
+  await expect(menu.getByRole('heading', { name: 'Счета и кредиты', exact: true })).toBeVisible();
   await button(menu, 'Закрепить История и корзина').click();
   await expect(button(menu.locator('.pinned-links'), 'История и корзина')).toBeVisible();
-  await button(menu, 'Добавить кредит').click();
-  await expect(page.locator('dialog select[name=typeId] option:checked')).toContainText('Кредит / Заём');
+  await menu.getByRole('link', { name: 'Добавить кредит', exact: true }).click();
+  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]+\/new\?base=LOAN$/);
+  await expect(page.locator('select[name=typeId] option:checked')).toContainText('Кредит / Заём');
   await page.reload();
   await button(nav, 'История и корзина').click();
   const history = page.locator('.op-history');
@@ -40,26 +39,24 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   const defaultLabels = ['Главная', 'Операции', 'Операция', 'Календарь', 'Ещё'];
   const navLabels = () =>
     nav
-      .getByRole('button')
-      .evaluateAll((buttons) => buttons.map((item) => item.getAttribute('aria-label') || item.textContent.trim()));
-  await expect(nav.getByRole('button')).toHaveCount(5);
+      .locator('button, a')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('aria-label') || item.textContent.trim()));
+  await expect(nav.locator('button, a')).toHaveCount(5);
   expect(await navLabels()).toEqual(defaultLabels);
-  for (const name of defaultLabels) await expect(button(nav, name)).toBeVisible();
+  for (const name of ['Главная', 'Операции', 'Операция', 'Календарь'])
+    await expect(button(nav, name)).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Ещё', exact: true })).toBeVisible();
   await button(nav, 'Операция').click();
-  const menu = page.locator('.navigation-menu');
+  const quick = page.locator('.navigation-menu');
   for (const action of ['Расход', 'Доход', 'Перевод', 'Запланировать', 'Платёж по кредиту'])
-    await expect(button(menu, action)).toBeVisible();
+    await expect(button(quick, action)).toBeVisible();
   await page.keyboard.press('Escape');
 
-  const more = button(nav, 'Ещё');
-  await more.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(more).toBeFocused();
-
+  const more = nav.getByRole('link', { name: 'Ещё', exact: true });
   await more.click();
+  await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Все возможности', exact: true })).toBeFocused();
+  const menu = page.locator('.capabilities .navigation-menu');
   await expect(menu.getByRole('button', { name: /^Тема: / })).toBeVisible();
   await expect(button(menu, 'Выйти')).toBeVisible();
   await button(menu.locator('.navigation-link'), 'Отчёты').click();
@@ -68,19 +65,16 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
 
   await more.click();
-  await menu.getByText('Кнопки на телефоне').click();
+  await expect(menu.getByRole('heading', { name: 'Кнопки на телефоне', exact: true })).toBeVisible();
   await menu.getByLabel('Кнопка 2').selectOption('analytics');
-  await page.keyboard.press('Escape');
   await button(nav, 'Отчёты').click();
   await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await page.reload();
   await expect(button(nav, 'Отчёты')).toBeVisible();
   expect(await navLabels()).toEqual(['Главная', 'Отчёты', 'Операция', 'Календарь', 'Ещё']);
 
-  await more.click();
-  await menu.getByText('Кнопки на телефоне').click();
+  await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
   await button(menu, 'Вернуть исходные кнопки').click();
-  await page.keyboard.press('Escape');
   expect(await navLabels()).toEqual(defaultLabels);
 });
 
@@ -95,7 +89,7 @@ test('settings use the unified menu and portfolio reaches settings from it', asy
     await expect(page.locator('.tile-free')).toBeVisible();
     const nav = page.locator('nav.workspace-nav');
     if (viewport.width <= 720) {
-      await button(nav, 'Ещё').click();
+      await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
       await button(page.locator('.navigation-menu .navigation-link'), 'Открыть настройки').click();
     } else {
       await button(page.locator('.workspace-sidebar'), 'Настройки').click();
@@ -128,7 +122,7 @@ test('unified menu routes between settings, journal and portfolios from both ent
   await page.goto('/');
   const nav = page.locator('nav.workspace-nav');
 
-  await button(nav, 'Все возможности').click();
+  await nav.getByRole('link', { name: 'Все возможности', exact: true }).click();
   const menu = page.locator('.navigation-menu');
   const openSettings = menu.getByRole('button', { name: 'Открыть настройки', exact: true });
   await expect(openSettings).toBeVisible();
@@ -171,7 +165,7 @@ test('menu opens a requested settings section and mobile settings keep the botto
   await page.goto('/');
   const nav = page.locator('nav.workspace-nav');
 
-  await button(nav, 'Все возможности').click();
+  await nav.getByRole('link', { name: 'Все возможности', exact: true }).click();
   await page
     .locator('.navigation-menu .navigation-link')
     .getByRole('button', { name: 'Безопасность', exact: true })
@@ -184,11 +178,11 @@ test('menu opens a requested settings section and mobile settings keep the botto
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('.tile-free')).toBeVisible();
-  await button(nav, 'Ещё').click();
+  await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
   await button(page.locator('.navigation-menu'), 'Открыть настройки').click();
   await expect(page).toHaveURL('/settings');
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
-  await expect(button(nav, 'Ещё')).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Ещё', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
 
   await page
@@ -199,7 +193,10 @@ test('menu opens a requested settings section and mobile settings keep the botto
   await expect(
     page.locator('.settings-content').getByRole('heading', { name: 'Устройства и действия', exact: true }),
   ).toBeVisible();
-  await page.getByRole('link', { name: 'К разделам', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .getByRole('link', { name: 'Настройки', exact: true })
+    .click();
   await expect(page).toHaveURL('/settings');
   await expect(page.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
 
@@ -304,7 +301,7 @@ for (const [width, height] of [
     await page.clock.setFixedTime(new Date('2026-12-12T09:00:00Z'));
     await page.goto('/');
     const nav = page.locator('nav.workspace-nav');
-    const more = button(nav, width === 390 ? 'Ещё' : 'Все возможности');
+    const more = nav.getByRole('link', { name: width === 390 ? 'Ещё' : 'Все возможности', exact: true });
     const menu = page.locator('.navigation-groups');
     await more.click();
     await expect(button(menu, 'Календарь')).toHaveCount(1);

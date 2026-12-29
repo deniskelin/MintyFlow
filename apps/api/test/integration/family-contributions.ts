@@ -45,7 +45,7 @@ async function addAccount(
     balance,
     limit: '0',
   });
-  expect(response.status).toBe(204);
+  expect(response.status).toBe(200);
   const workspace = await json(await api(cookie, '?date=2027-01-20&today=2026-12-26'), workspaceDataSchema);
   return workspace.portfolios
     .find((item) => item.id === portfolio.id)!

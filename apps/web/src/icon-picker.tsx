@@ -353,10 +353,10 @@ function useLowContrast(color: string) {
   const preview = useRef<HTMLSpanElement>(null);
   const [background, setBackground] = useState<number>();
   useEffect(() => {
-    const dialog = preview.current?.closest('dialog');
-    if (!dialog) return;
+    const container = preview.current?.closest('dialog, .modal-screen');
+    if (!container) return;
     const update = () => {
-      const rgb = getComputedStyle(dialog).backgroundColor.match(/\d+/g)?.map(Number);
+      const rgb = getComputedStyle(container).backgroundColor.match(/\d+/g)?.map(Number);
       setBackground(rgb && rgb.length >= 3 ? luminance(rgb) : undefined);
     };
     update();

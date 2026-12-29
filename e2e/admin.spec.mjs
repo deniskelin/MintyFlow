@@ -280,7 +280,10 @@ test('regular and viewer roles do not get admin navigation or API access', async
     await expect(viewerPage.getByRole('region', { name: 'Вас пригласили в портфель' })).toHaveCount(0);
     await viewerPage.getByRole('button', { name: /— Настройки$/ }).click();
     await expect(viewerPage).toHaveURL('/settings/account');
-    await viewerPage.getByRole('link', { name: 'К разделам', exact: true }).click();
+    await viewerPage
+      .getByRole('navigation', { name: 'Путь экрана' })
+      .getByRole('link', { name: 'Настройки', exact: true })
+      .click();
     await expect(viewerPage).toHaveURL('/settings');
     await expect(viewerPage.getByRole('navigation', { name: 'Разделы настроек' })).toBeVisible();
     await expect(viewerPage.getByRole('link', { name: 'Администрирование', exact: true })).toHaveCount(0);

@@ -26,6 +26,7 @@ import {
   fill,
   fillDate,
   pickAsOf,
+  returnToPortfolio,
   standardPortfolio,
   test,
 } from './fixtures.mjs';
@@ -40,20 +41,26 @@ test('creates accounts, available credit and savings rules', async ({ page, user
     '12.12.2026',
   );
   await button(page, 'Добавить счёт').click();
+  await expect(page).toHaveURL(new RegExp(`/accounts/${created.id}/new$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый счёт', exact: true })).toBeVisible();
   await fill(page, 'name', 'Зарплатный');
   await fillDate(page, 'opening', '2026-01-01');
   await fill(page, 'balance', '300000');
-  await button(page, 'Сохранить').click();
+  await button(page, 'Создать счёт').click();
+  await expect(page).toHaveURL(new RegExp(`/accounts/${created.id}/[0-9a-f-]{36}$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Зарплатный', exact: true })).toBeVisible();
+  await returnToPortfolio(page);
   await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Кредитка 1');
   await page.locator('select[name=typeId]').selectOption({ label: 'Кредитный' });
   await fill(page, 'balance', '-260000');
   await fill(page, 'limit', '500000');
-  await page.locator('dialog[open]').locator('summary').filter({ hasText: 'Правила учёта' }).click();
   await page.locator('select[name=free]').selectOption('true');
   await page.getByRole('radio', { name: 'Собственные средства и доступный лимит' }).check();
-  await button(page, 'Сохранить').click();
+  await button(page, 'Создать счёт').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Кредитка 1', exact: true })).toBeVisible();
+  await returnToPortfolio(page);
   await expect(page.locator('.metrics strong').last()).toHaveText('40 000 ₽');
   await page.locator('.metric-link').first().click();
   await expect(page.locator('.metrics-detail')).toContainText('540 000 ₽');
@@ -118,7 +125,9 @@ test('reconciles, inspects authorship, restores and archives a zero balance acco
   await fill(page, 'name', 'Сверка');
   await fill(page, 'balance', '103450');
   await fillDate(page, 'opening', '2026-01-01');
-  await button(page, 'Сохранить').click();
+  await button(page, 'Создать счёт').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Сверка', exact: true })).toBeVisible();
+  await returnToPortfolio(page);
   const account = page.locator('button.account-row').filter({ hasText: 'Сверка' });
   await openSettings(page, 'Сверка');
   await selectPanel(page, 'balance');
@@ -274,9 +283,10 @@ test('portfolio sections support heading navigation, keyboard disclosure and can
 
   await page.locator('.goals .portfolio-section-toggle').click();
   await expect(page.locator('.goals .portfolio-section-toggle')).toHaveAttribute('aria-expanded', 'false');
-  await page.locator('nav.workspace-nav').getByRole('button', { name: 'Все возможности', exact: true }).click();
+  await page.locator('nav.workspace-nav').getByRole('link', { name: 'Все возможности', exact: true }).click();
+  await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
   await page
-    .locator('.navigation-menu .navigation-link')
+    .locator('.capabilities .navigation-menu .navigation-link')
     .getByRole('button', { name: 'Цели накоплений', exact: true })
     .click();
   await expect(page.locator('.goals .portfolio-section-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -368,7 +378,7 @@ test('viewer reads portfolio data without edit controls or owner actions', async
     await expect(button(guest, 'Добавить категорию')).toHaveCount(0);
     await expect(button(guest, 'Добавить цель')).toHaveCount(0);
     await expect(button(guest, 'Добавить конверт')).toHaveCount(0);
-    await expect(button(guest, 'Настройки портфеля')).toHaveCount(0);
+    await expect(guest.getByRole('link', { name: 'Настройки портфеля', exact: true })).toHaveCount(0);
     await expect(guest.getByRole('group', { name: 'Действия портфеля' })).toHaveCount(0);
     await expect(button(guest, 'Настройки счёта · Зарплатный')).toHaveCount(0);
     await guest.locator('.account-row').filter({ hasText: 'Зарплатный' }).click();
@@ -493,7 +503,9 @@ test('shares the icon picker across accounts and categories and loads Lucide on 
   await expect(page.locator('.portfolio-icons button[aria-pressed]')).toHaveCount(80);
   await search.fill('alarm clock');
   await button(page, 'Alarm Clock').click();
-  await button(page, 'Сохранить').click();
+  await button(page, 'Создать счёт').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Поездки', exact: true })).toBeVisible();
+  await returnToPortfolio(page);
   const row = page.locator('.account-row').filter({ hasText: 'Поездки' });
   await expect(row.locator('.lucide-alarm-clock')).toHaveAttribute('stroke', '#4f46e5');
   await page.locator('#tab-budget').click();

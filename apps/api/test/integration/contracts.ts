@@ -83,7 +83,7 @@ export function contractTests(cookie: () => string) {
       { name: 'Дебет', typeId: typeId('DEBIT'), opening: '2026-12-01', balance: '30000000', limit: '0' },
       { name: 'Кредит', typeId: typeId('CREDIT'), opening: '2026-12-01', balance: '-1000000', limit: '5000000' },
     ]) {
-      expect((await post(root + '/accounts', account)).status).toBe(204);
+      expect((await post(root + '/accounts', account)).status).toBe(200);
     }
     const state = async () => {
       const response = await fetch(origin + '/api/portfolios?date=2026-12-12&today=2026-12-12', {

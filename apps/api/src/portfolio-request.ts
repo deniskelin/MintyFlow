@@ -21,6 +21,7 @@ export type WritePortfolioRequest = PortfolioContextBase &
   PortfolioAuditDeclaration & {
     tx: Tx;
     requireWrite(): Promise<void>;
+    setFinalize(finalize: (tx: Tx, result: unknown) => unknown): void;
   };
 
 export type TransactionRequest = PortfolioAuditDeclaration & {

@@ -191,7 +191,7 @@ export function forecastTests(cookie: () => string) {
         free: true,
         net,
       });
-      expect(response.status).toBe(204);
+      expect(response.status).toBe(200);
     };
     await account(first, 'Первый счёт', '5000000', false);
     await account(second, 'Второй счёт', '1000000', true);
@@ -291,7 +291,7 @@ export function forecastTests(cookie: () => string) {
             savings: false,
           })
         ).status,
-      ).toBe(204);
+      ).toBe(200);
     };
     await account(first, 'Счёт A', '100000');
     await account(second, 'Счёт B', '200000');

@@ -21,7 +21,10 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   await expect(page).toHaveURL('/settings/account');
   await expect(timezone).toHaveValue('Asia/Vladivostok');
 
-  await page.getByRole('link', { name: 'К разделам', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .getByRole('link', { name: 'Настройки', exact: true })
+    .click();
   await expect(page).toHaveURL('/settings');
   await page.getByRole('link', { name: 'Telegram-уведомления', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Telegram-уведомления' })).toBeVisible();
@@ -40,7 +43,7 @@ test('Telegram panel shows link timer, copies the link and shares invitations', 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(botLink);
   await button(page, 'Назад').click();
   await expect(page).toHaveURL('/settings');
-  await page.getByRole('link', { name: 'Вернуться в рабочее пространство', exact: true }).click();
+  await page.getByRole('link', { name: 'MintyFlow — на главную', exact: true }).click();
   await expect(page).toHaveURL('/');
 
   await goToSection(page, 'Портфели');

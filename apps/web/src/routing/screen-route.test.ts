@@ -19,10 +19,14 @@ describe('дерево экранов и канонические пути', () 
   test('строит канонический путь и href для каждого маршрута', () => {
     const cases: readonly [ScreenRoute, string][] = [
       [{ key: 'home' }, '/'],
+      [{ key: 'capabilities' }, '/capabilities'],
       [{ key: 'operations' }, '/operations'],
       [{ key: 'calendar' }, '/calendar'],
       [{ key: 'accounts' }, '/accounts'],
+      [{ key: 'newPortfolio' }, '/accounts/new'],
       [{ key: 'portfolio', portfolioId: P }, `/accounts/${P}`],
+      [{ key: 'portfolioSettings', portfolioId: P }, `/accounts/${P}/settings`],
+      [{ key: 'newAccount', portfolioId: P }, `/accounts/${P}/new`],
       [{ key: 'account', portfolioId: P, accountId: A }, `/accounts/${P}/${A}`],
       [{ key: 'accountSettings', portfolioId: P, accountId: A }, `/accounts/${P}/${A}/settings`],
       [
@@ -79,6 +83,36 @@ describe('дерево экранов и канонические пути', () 
       '/settings/admin',
     ]);
     expect(screenRouteAncestors({ key: 'operations' }).map((node) => node.current)).toEqual([false, true]);
+  });
+
+  test('новые маршруты имеют предков и не смешивают статические сегменты с UUID', () => {
+    expect(screenRouteAncestors({ key: 'capabilities' }).map((node) => node.href)).toEqual(['/', '/capabilities']);
+    expect(screenRouteAncestors({ key: 'newPortfolio' }).map((node) => node.href)).toEqual([
+      '/',
+      '/accounts',
+      '/accounts/new',
+    ]);
+    expect(screenRouteAncestors({ key: 'portfolioSettings', portfolioId: P }).map((node) => node.href)).toEqual([
+      '/',
+      '/accounts',
+      `/accounts/${P}`,
+      `/accounts/${P}/settings`,
+    ]);
+    expect(screenRouteAncestors({ key: 'newAccount', portfolioId: P }).map((node) => node.href)).toEqual([
+      '/',
+      '/accounts',
+      `/accounts/${P}`,
+      `/accounts/${P}/new`,
+    ]);
+    expect(resolveScreenPath(`/accounts/${P}/new`).route).toEqual({ key: 'newAccount', portfolioId: P });
+    expect(resolveScreenPath(`/accounts/${P}/settings`).route).toEqual({
+      key: 'portfolioSettings',
+      portfolioId: P,
+    });
+    expect(resolveScreenPath('/accounts/NEW').path).toBe('/accounts/new');
+    expect(resolveScreenPath('/ACCOUNTS/').path).toBe('/accounts');
+    expect(resolveScreenPath(`/accounts/${P}/categories`).message).toBe(ROUTE_MESSAGES.screenNotFound);
+    expect(resolveScreenPath(`/accounts/${P}/categories/new`).message).toBe(ROUTE_MESSAGES.screenNotFound);
   });
 });
 

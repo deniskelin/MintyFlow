@@ -10,7 +10,7 @@ import {
 } from './screen-route';
 import { hasInviteHash } from './hash-state';
 
-export type QueryParameterName = 'scope' | 'portfolio' | 'operation' | 'launch';
+export type QueryParameterName = 'scope' | 'portfolio' | 'operation' | 'launch' | 'base';
 
 export type QueryChangeReason =
   | 'invalid-uuid'
@@ -23,6 +23,8 @@ export type QueryChangeReason =
   | 'conflicting-operation'
   | 'unavailable-operation'
   | 'invalid-launch'
+  | 'invalid-base'
+  | 'conflicting'
   | 'disallowed'
   | 'unknown';
 
@@ -45,6 +47,7 @@ export interface ScreenQueryState {
   readonly portfolio: readonly string[];
   readonly operation: string | null;
   readonly launch: boolean;
+  readonly base: string | null;
 }
 
 export interface NormalizedQuery {
@@ -61,20 +64,26 @@ export interface ScreenUrlParts {
   readonly hash: string;
 }
 
-const modelParameters: ReadonlySet<string> = new Set(['scope', 'portfolio', 'operation', 'launch']);
+const modelParameters: ReadonlySet<string> = new Set(['scope', 'portfolio', 'operation', 'launch', 'base']);
 
 export function queryParametersForRoute(route: ScreenRoute): readonly QueryParameterName[] {
   switch (route.key) {
     case 'home':
       return ['launch', 'scope'];
+    case 'capabilities':
+      return ['portfolio'];
     case 'operations':
       return ['operation', 'portfolio'];
     case 'calendar':
     case 'reports':
     case 'report':
       return ['portfolio'];
+    case 'newAccount':
+      return ['base'];
     case 'accounts':
+    case 'newPortfolio':
     case 'portfolio':
+    case 'portfolioSettings':
     case 'account':
     case 'accountSettings':
     case 'accountSection':
@@ -195,6 +204,72 @@ function normalizeSingleOperation(
   return { operation, changes, messages };
 }
 
+function normalizeCapabilityPortfolio(
+  rawValues: readonly string[],
+  activeSet: ReadonlySet<string> | undefined,
+  availability: QueryAvailability | undefined,
+): {
+  readonly values: readonly string[];
+  readonly changes: readonly QueryChange[];
+  readonly messages: readonly RouteMessage[];
+} {
+  const changes: QueryChange[] = [];
+  const messages: RouteMessage[] = [];
+  const ids = new Set<string>();
+  let invalid = false;
+  let unavailable = false;
+  let lowercase = false;
+  for (const raw of rawValues) {
+    const normalized = normalizeUuid(raw);
+    if (!normalized) {
+      invalid = true;
+      changes.push({ kind: 'query', parameter: 'portfolio', reason: 'invalid-uuid' });
+      continue;
+    }
+    if (normalized !== raw) lowercase = true;
+    const activeBySet = activeSet === undefined || activeSet.has(normalized);
+    const activeByCallback = availability?.isPortfolioActive?.(normalized) !== false;
+    if (!activeBySet || !activeByCallback) {
+      unavailable = true;
+      changes.push({ kind: 'query', parameter: 'portfolio', reason: 'unavailable' });
+      continue;
+    }
+    ids.add(normalized);
+  }
+  if (invalid || unavailable) {
+    messages.push(ROUTE_MESSAGES.portfolioNotFound);
+    return { values: [], changes, messages };
+  }
+  if (ids.size > 1) {
+    changes.push({ kind: 'query', parameter: 'portfolio', reason: 'conflicting' });
+    messages.push(ROUTE_MESSAGES.portfolioSelectionChanged);
+    return { values: [], changes, messages };
+  }
+  const value = [...ids][0];
+  if (!value) {
+    changes.push({ kind: 'query', parameter: 'portfolio', reason: 'invalid-uuid' });
+    messages.push(ROUTE_MESSAGES.portfolioNotFound);
+    return { values: [], changes, messages };
+  }
+  if (lowercase) changes.push({ kind: 'query', parameter: 'portfolio', reason: 'lowercase' });
+  if (rawValues.length > 1) changes.push({ kind: 'query', parameter: 'portfolio', reason: 'duplicate' });
+  return { values: [value], changes, messages };
+}
+
+function normalizeBaseQuery(rawValues: readonly string[]): {
+  readonly base: string | null;
+  readonly changes: readonly QueryChange[];
+  readonly messages: readonly RouteMessage[];
+} {
+  if (rawValues.length === 0) return { base: null, changes: [], messages: [] };
+  if (rawValues.length === 1 && rawValues[0] === 'LOAN') return { base: 'LOAN', changes: [], messages: [] };
+  return {
+    base: null,
+    changes: [{ kind: 'query', parameter: 'base', reason: 'invalid-base' }],
+    messages: [ROUTE_MESSAGES.invalidBase],
+  };
+}
+
 function normalizeSingleLaunch(rawValues: readonly string[]): {
   readonly launch: boolean;
   readonly changes: readonly QueryChange[];
@@ -241,22 +316,27 @@ export function normalizeScreenQuery(
   const portfolioValues = grouped.get('portfolio') ?? [];
   const operationValues = grouped.get('operation') ?? [];
   const launchValues = grouped.get('launch') ?? [];
+  const baseValues = grouped.get('base') ?? [];
 
   const scope = scopeValues.length
     ? normalizeSelection(scopeValues, 'scope', activeSet, availability)
     : { values: [], changes: [], messages: [] };
   const portfolio = portfolioValues.length
-    ? normalizeSelection(portfolioValues, 'portfolio', activeSet, availability)
+    ? route.key === 'capabilities'
+      ? normalizeCapabilityPortfolio(portfolioValues, activeSet, availability)
+      : normalizeSelection(portfolioValues, 'portfolio', activeSet, availability)
     : { values: [], changes: [], messages: [] };
   const operation = operationValues.length
     ? normalizeSingleOperation(operationValues, availability)
     : { operation: null, changes: [], messages: [] };
   const launch = launchValues.length ? normalizeSingleLaunch(launchValues) : { launch: false, changes: [] };
+  const base = normalizeBaseQuery(baseValues);
 
-  changes.push(...scope.changes, ...portfolio.changes, ...operation.changes, ...launch.changes);
-  messages.push(...scope.messages, ...portfolio.messages, ...operation.messages);
+  changes.push(...scope.changes, ...portfolio.changes, ...operation.changes, ...launch.changes, ...base.changes);
+  messages.push(...scope.messages, ...portfolio.messages, ...operation.messages, ...base.messages);
 
   const output: { readonly name: QueryParameterName; readonly values: readonly string[] }[] = [];
+  if (base.base !== null) output.push({ name: 'base', values: [base.base] });
   if (launch.launch) output.push({ name: 'launch', values: ['1'] });
   if (operation.operation !== null) output.push({ name: 'operation', values: [operation.operation] });
   if (portfolio.values.length > 0) output.push({ name: 'portfolio', values: portfolio.values });
@@ -282,6 +362,7 @@ export function normalizeScreenQuery(
       portfolio: portfolio.values,
       operation: operation.operation,
       launch: launch.launch,
+      base: base.base,
     },
     changed,
     changes,
@@ -481,6 +562,7 @@ function queryWithoutLaunch(
   availability?: QueryAvailability,
 ): NormalizedQuery {
   const params = new URLSearchParams();
+  if (state.base !== null) params.append('base', state.base);
   for (const id of state.scope) params.append('scope', id);
   for (const id of state.portfolio) params.append('portfolio', id);
   if (state.operation !== null) params.append('operation', state.operation);

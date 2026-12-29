@@ -14,6 +14,7 @@ import {
   type LoanImpact,
   acceptResponse,
   accountBalanceResponseSchema,
+  accountSchema,
   analyticsReportSchema,
   creditReportSchema,
   creditPreviewSchema,
@@ -71,6 +72,7 @@ import {
   undoResponseSchema,
   workspaceDataSchema,
   type AnalyticsReport,
+  type Account,
   type AccountBalance,
   type CreditReport,
   type EnvelopeBatch,
@@ -431,21 +433,48 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: null,
       }),
 
-    saveAccount: (portfolioId: string, accountId: string | undefined, input: object) =>
+    createAccount: (portfolioId: string, input: object) =>
+      request<Account>({
+        ...offlineCapabilities.saveAccount,
+        path: routeAddress('portfolios.accounts.save', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: accountSchema,
+      }),
+
+    updateAccount: (portfolioId: string, accountId: string, input: object) =>
       request<void>({
         ...offlineCapabilities.saveAccount,
-        path: accountId
-          ? routeAddress('portfolios.accounts.item.save', {
-              params: { portfolioId, id: accountId },
-              relativeTo: portfolioRouteMount,
-            })
-          : routeAddress('portfolios.accounts.save', {
-              params: { portfolioId },
-              relativeTo: portfolioRouteMount,
-            }),
+        path: routeAddress('portfolios.accounts.item.save', {
+          params: { portfolioId, id: accountId },
+          relativeTo: portfolioRouteMount,
+        }),
         body: input,
         schema: null,
       }),
+
+    saveAccount: (portfolioId: string, accountId: string | undefined, input: object) =>
+      accountId
+        ? request<void>({
+            ...offlineCapabilities.saveAccount,
+            path: routeAddress('portfolios.accounts.item.save', {
+              params: { portfolioId, id: accountId },
+              relativeTo: portfolioRouteMount,
+            }),
+            body: input,
+            schema: null,
+          })
+        : request<Account>({
+            ...offlineCapabilities.saveAccount,
+            path: routeAddress('portfolios.accounts.save', {
+              params: { portfolioId },
+              relativeTo: portfolioRouteMount,
+            }),
+            body: input,
+            schema: accountSchema,
+          }),
 
     saveAccountType: (portfolioId: string, typeId: string | undefined, input: object) =>
       request<void>({

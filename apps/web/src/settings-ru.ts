@@ -1,9 +1,6 @@
 import { auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
 
 export const settingsRu = {
-  settingsRoot: {
-    backToWorkspace: 'Вернуться в рабочее пространство',
-  },
   noPasskey: 'Для ключей доступа откройте MintyFlow через HTTPS по имени сервера.',
   resetToken: 'Код от администратора',
   resetHint:

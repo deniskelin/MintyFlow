@@ -49,7 +49,9 @@ test('devices and actions section merges devices, offline mode and journal with 
   await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
   await expect(page.locator('.device').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'К разделам', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Путь экрана' }).getByRole('link', { name: 'Настройки', exact: true }),
+  ).toBeVisible();
 
   // Быстрый переход к журналу не требует прокрутки списка устройств.
   const jump = page.locator('.settings-subnav');
@@ -67,7 +69,10 @@ test('devices and actions section merges devices, offline mode and journal with 
   await jump.getByRole('button', { name: 'Устройства', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeFocused();
 
-  await page.getByRole('link', { name: 'К разделам', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Путь экрана' })
+    .getByRole('link', { name: 'Настройки', exact: true })
+    .click();
   await expect(page).toHaveURL('/settings');
   const settingsRoot = page.getByRole('navigation', { name: 'Разделы настроек' });
   await expect(settingsRoot).toBeVisible();

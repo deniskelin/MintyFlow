@@ -306,9 +306,6 @@ export function Settings({
     <section className="settings-page">
       <div className="settings-top">
         <h1>{ru.settingsTitle}</h1>
-        <button className="secondary settings-close" onClick={() => navigate('/')}>
-          {settingsRu.settingsRoot.backToWorkspace}
-        </button>
       </div>
       <div className="settings-shell" data-section={section}>
         <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav}>
@@ -327,15 +324,6 @@ export function Settings({
           })}
         </nav>
         <div className="settings-content" ref={contentRef}>
-          {!offline && (
-            <a
-              className="plain settings-back"
-              href="/settings"
-              onClick={(event) => followLink(event, '/settings', navigate)}
-            >
-              {settingsRu.settingsSectionsBack}
-            </a>
-          )}
           {content}
         </div>
       </div>

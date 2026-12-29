@@ -261,7 +261,7 @@ async function submitStep(fields: FormData, state: Intro, step: Step, item: Port
     const scheduled = step === 'loan' && fields.has('sourceId');
     if (scheduled && field('reviewed') !== today()) throw Error(t.checkLoan);
     if (step === 'loan' && amount === '0') throw Error(t.positiveDebt);
-    return client.saveAccount(item.id, undefined, {
+    return client.createAccount(item.id, {
       ...(scheduled
         ? {
             introLoan: {

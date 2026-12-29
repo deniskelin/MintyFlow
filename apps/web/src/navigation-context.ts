@@ -28,6 +28,7 @@ export type SidebarPages = {
 };
 export const NavigationContext = createContext<{
   open: (target: Destination, id: string) => void;
+  navigate: (href: string) => void;
   settingsAvailable: boolean;
   pending: Destination | undefined;
   complete: () => void;

@@ -106,6 +106,8 @@ export const offlineCapabilities = {
   updatePortfolio: onlineOnly,
   saveCategory: onlineOnly,
   saveAccount: onlineOnly,
+  createAccount: onlineOnly,
+  updateAccount: onlineOnly,
   saveAccountType: onlineOnly,
   reconcileAccount: onlineOnly,
   archiveAccount: onlineOnly,

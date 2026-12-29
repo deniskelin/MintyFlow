@@ -299,18 +299,26 @@ function routeLabel(route: ScreenRoute, labels: AppRouterPathLabels): string {
   switch (route.key) {
     case 'home':
       return 'MintyFlow';
+    case 'capabilities':
+      return navRu.all;
     case 'operations':
       return ru.operations;
     case 'calendar':
       return navRu.calendar;
     case 'accounts':
       return ru.portfoliosSection;
+    case 'newPortfolio':
+      return accountsRu.newPortfolioTitle;
     case 'portfolio':
       return (
         labels.portfolios?.[route.portfolioId] ??
         labels.portfolios?.[route.portfolioId.toLowerCase()] ??
         settingsRu.journalUi.metadataLabels.portfolioId
       );
+    case 'portfolioSettings':
+      return accountsRu.settings;
+    case 'newAccount':
+      return accountsRu.newAccountTitle;
     case 'account':
       return (
         labels.accounts?.[route.accountId] ??
@@ -343,6 +351,13 @@ function routeHref(route: ScreenRoute, resolution: ResolveAppUrlInput): string {
   const base = screenRouteHref(route);
   if (resolution.route.key === 'report' && (route.key === 'reports' || route.key === 'report')) {
     return `${base}${portfolioQuery(resolution.query.state.portfolio)}`;
+  }
+  if (
+    route.key === 'newAccount' &&
+    resolution.route.key === 'newAccount' &&
+    resolution.query.state.base === 'LOAN'
+  ) {
+    return `${base}?base=LOAN`;
   }
   return base;
 }

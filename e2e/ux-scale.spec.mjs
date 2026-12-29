@@ -98,6 +98,7 @@ const mobilePrimaryActions = [
   '.summary .line button',
   '.workspace-sidebar > .portfolio-panel .choices button',
   '.workspace-sidebar > .portfolio-panel > .new-portfolio',
+  '.workspace-nav > a',
   '.journal-tools-toggle',
   '.ledger .line .add-op',
   '.ledger-filters .switcher button',
@@ -115,7 +116,6 @@ const mobilePrimaryActions = [
   '.reports .comparison > summary',
   '.reports .credit-row.plain',
   '.settings-root-link',
-  '.settings-root-back',
   '.settings-content button',
   '.dialog[open] .dismiss',
   '.operation-form-actions button',
@@ -292,7 +292,7 @@ async function layoutProblems(page, rootSelector = 'body') {
       '.cal-period > button',
       '.screen-path-actions button, .screen-path-actions .sync-indicator',
       '.portfolio-panel .choices button',
-      '.settings-root-link, .settings-root-back, .settings-content button',
+      '.settings-root-link, .settings-content button',
       '.operation-form-actions button',
     ];
     for (const group of groups) {

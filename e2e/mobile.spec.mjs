@@ -61,7 +61,7 @@ test('mobile navigation resets scroll and keeps 320px layout compact', async ({ 
   expect(familyBox.x).toBeGreaterThanOrEqual(choicesBox.x);
   expect(familyBox.x + familyBox.width).toBeLessThanOrEqual(choicesBox.x + choicesBox.width + 1);
 
-  const create = page.locator('button.new-portfolio').filter({ visible: true }).first();
+  const create = page.locator('a.new-portfolio').filter({ visible: true }).first();
   await expect(create).toHaveAttribute('aria-label', 'Создать портфель');
   await expect(create.locator('svg')).toBeVisible();
   expect((await create.innerText()).replace(/\s+/g, ' ').trim()).not.toMatch(/^[＋+]$/);

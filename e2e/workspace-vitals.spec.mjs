@@ -1,4 +1,4 @@
-import { test, expect, button, standardPortfolio } from './fixtures.mjs';
+import { test, expect, standardPortfolio } from './fixtures.mjs';
 
 test.skip(process.env.MEASURE_WORKSPACE !== '1', 'Ручной замер');
 
@@ -30,7 +30,7 @@ test('mobile workspace vitals', async ({ browser, user, monitorCsp, baseURL }) =
       });
       for (const mode of ['cold', 'warm']) {
         await page.goto('/');
-        const menu = button(page.locator('nav.workspace-nav'), 'Ещё');
+        const menu = page.locator('nav.workspace-nav').getByRole('link', { name: 'Ещё', exact: true });
         await expect(menu).toBeVisible({ timeout: 30000 });
         const ready = await page.evaluate(() => globalThis.performance.now());
         await page.evaluate(async () => {

@@ -68,6 +68,8 @@ model User {
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
   notifications Notification[]
+  notificationSnapshots NotificationSnapshot[]
+  notificationCommands NotificationCommand[]
   notificationSettings NotificationSettings?
   addressedInvitations Invitation[]
   telegramPortfolios TelegramPortfolioSettings[]
@@ -937,6 +939,8 @@ model Notification {
   @@unique([userId, cardKey])
   @@index([userId, placement, updatedAt, id])
   @@index([portfolioId, status])
+  @@index([placement, snoozedUntil])
+  @@index([status, updatedAt])
 }
 
 model NotificationEvent {
@@ -952,4 +956,27 @@ model NotificationEvent {
   expiresAt DateTime? @db.Timestamptz(3)
 
   @@unique([notificationId, version])
+}
+
+model NotificationSnapshot {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filter String
+  items Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
+model NotificationCommand {
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String @db.Uuid
+  digest String
+  result Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, requestId])
+  @@index([createdAt])
 }

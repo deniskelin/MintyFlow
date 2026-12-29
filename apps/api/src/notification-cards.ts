@@ -1,0 +1,215 @@
+import {
+  idSchema,
+  notificationCardSchema,
+  notificationCategories,
+  notificationTypeSchema,
+  type NotificationCard,
+  type NotificationType,
+} from '@mintyflow/contracts';
+import type { Prisma } from './generated/prisma/client.js';
+import { accessible } from './portfolio-access.js';
+
+const titles: Record<NotificationType, string> = {
+  upcoming: 'Приближается платёж',
+  dueToday: 'Платёж сегодня',
+  overdue: 'Платёж просрочен',
+  assigned: 'Вам назначен платёж',
+  cashGap: 'Кассовый разрыв',
+  credit: 'Предупреждение по кредиту',
+  invitation: 'Приглашение в портфель',
+  roleChanged: 'Ваша роль изменилась',
+  accessRevoked: 'Доступ к портфелю отозван',
+  ownership: 'Вы стали владельцем портфеля',
+  portfolioDeleted: 'Портфель удалён',
+};
+const creditReasons: Record<string, string> = {
+  PAYMENT: 'Приближается платёж',
+  GRACE: 'Заканчивается льготный период',
+  SHORT: 'Не хватает средств на платёж',
+  CAP: 'Превышен лимит снятия без комиссии',
+  LIMIT: 'Заканчивается доступный лимит',
+  BLOCK: 'Повторное снятие заблокировано',
+  CHANGE: 'Изменился план погашения',
+  OVERDUE: 'Платёж просрочен',
+};
+
+export const historyDays = 90;
+export const dayMs = 86_400_000;
+
+// Идентификаторы в карточке не дают права на источник. Проверяем его и текущую роль
+// независимо от задержки обработчика, даже для сохранённой записи и старого снимка.
+export async function visibleCards(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+  where: Prisma.NotificationWhereInput = {},
+) {
+  const portfolios = await tx.portfolio.findMany({
+    where: { ...accessible(userId), archived: false },
+    select: {
+      id: true,
+      name: true,
+      ownerId: true,
+      members: { where: { userId }, select: { role: true } },
+      notificationJob: { select: { pending: true } },
+    },
+  });
+  const allowed = new Map(portfolios.map((p) => [p.id, p]));
+  const rows = await tx.notification.findMany({
+    where: {
+      userId,
+      AND: [
+        where,
+        { OR: [{ status: 'active' }, { updatedAt: { gt: new Date(now.getTime() - historyDays * dayMs) } }] },
+        {
+          OR: [
+            { portfolioId: { in: [...allowed.keys()] } },
+            { type: { in: ['invitation', 'accessRevoked', 'portfolioDeleted'] } },
+          ],
+        },
+      ],
+    },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+  });
+  const inviteIds = rows.flatMap((r) =>
+    r.type === 'invitation' && r.reason && idSchema.safeParse(r.reason).success ? [r.reason] : [],
+  );
+  const invitations = inviteIds.length
+    ? await tx.invitation.findMany({
+        where: {
+          id: { in: inviteIds },
+          recipientId: userId,
+          expiresAt: { gt: now },
+          portfolio: { archived: false, purgeAt: null, ownerId: { not: userId }, members: { none: { userId } } },
+        },
+        select: { id: true, portfolioId: true },
+      })
+    : [];
+  const invites = new Map(invitations.map((i) => [i.id, i.portfolioId]));
+  const operationIds = rows.flatMap((r) => (r.operationId ? [r.operationId] : []));
+  const operations = operationIds.length
+    ? await tx.operation.findMany({
+        where: {
+          id: { in: operationIds },
+          portfolioId: { in: [...allowed.keys()] },
+          purgeAt: null,
+          suspended: false,
+        },
+        select: {
+          id: true,
+          portfolioId: true,
+          name: true,
+          payerId: true,
+          closed: true,
+          cancelled: true,
+          kind: true,
+          group: true,
+          creditKey: true,
+          accountId: true,
+          due: true,
+        },
+      })
+    : [];
+  const plans = new Map(operations.map((o) => [o.id, o]));
+  const accountIds = rows.flatMap((r) => (r.accountId ? [r.accountId] : []));
+  const accounts = accountIds.length
+    ? await tx.account.findMany({
+        where: { id: { in: accountIds }, type: { portfolioId: { in: [...allowed.keys()] }, base: 'CREDIT' } },
+        select: { id: true, name: true, archivedOn: true, type: { select: { portfolioId: true } } },
+      })
+    : [];
+  const credits = new Map(accounts.map((a) => [a.id, a]));
+  const cards: NotificationCard[] = [];
+  for (const row of rows) {
+    const type = notificationTypeSchema.parse(row.type);
+    const { id, version, status, importance, portfolioId, operationId, accountId } = row;
+    const active = status === 'active';
+    const actions: NotificationCard['actions'] = [];
+    let message = titles[type];
+    let subscriptionReason = 'Включены уведомления об изменениях доступа';
+    const source: Partial<NotificationCard> = {};
+    if (type === 'invitation') {
+      if (
+        !active ||
+        !row.reason ||
+        !invites.has(row.reason) ||
+        (portfolioId && invites.get(row.reason) !== portfolioId)
+      )
+        continue;
+      source.invitationId = row.reason;
+      actions.push('open', 'accept', 'decline');
+      subscriptionReason = 'Приглашение адресовано вам';
+      message = 'Вы можете принять или отклонить приглашение';
+    } else if (type !== 'accessRevoked' && type !== 'portfolioDeleted') {
+      const p = portfolioId && allowed.get(portfolioId);
+      if (!p) continue;
+      const writer = p.ownerId === userId || p.members[0]?.role === 'MANAGER';
+      source.portfolioId = p.id;
+      message = p.name;
+      const category = notificationCategories[type];
+      if (category !== 'membership') {
+        // До обработки новой версии плана не показываем устаревшие суммы и действия.
+        if (active && p.notificationJob?.pending) continue;
+        if (row.date) source.date = row.date;
+        if (row.remaining !== null) source.remaining = row.remaining.toString();
+        if (category === 'payments') {
+          const plan = operationId && plans.get(operationId);
+          if (
+            !plan ||
+            plan.portfolioId !== p.id ||
+            (active && (plan.closed || plan.cancelled || plan.due !== row.date))
+          )
+            continue;
+          const assigned = writer && plan.payerId === userId;
+          if (active && type === 'assigned' && !assigned) continue;
+          source.operationId = plan.id;
+          message = p.name + ' · ' + plan.name;
+          subscriptionReason =
+            assigned && row.assigned ? 'Вы назначены ответственным за платёж' : 'Включены напоминания о платежах';
+          if (
+            active &&
+            writer &&
+            plan.kind === 'EXPENSE' &&
+            plan.accountId &&
+            !plan.group &&
+            !plan.creditKey &&
+            (row.remaining ?? 0n) > 0n
+          )
+            actions.push('confirm', 'partialPayment');
+        } else if (type === 'credit') {
+          const account = accountId && credits.get(accountId);
+          if (!account || account.type.portfolioId !== p.id || (active && account.archivedOn)) continue;
+          source.accountId = account.id;
+          message = p.name + ' · ' + account.name + ' · ' + (creditReasons[row.reason ?? ''] ?? titles.credit);
+          subscriptionReason = 'Включены предупреждения по кредитам';
+        } else subscriptionReason = 'Включены предупреждения о кассовом разрыве';
+      }
+      actions.unshift('open');
+    }
+    const requiresAction = active && actions.length > 0;
+    if (requiresAction) actions.push('snooze');
+    cards.push(
+      notificationCardSchema.parse({
+        id,
+        version,
+        type,
+        status,
+        importance,
+        actions,
+        requiresAction,
+        title: titles[type],
+        message,
+        subscriptionReason,
+        ...source,
+        updatedAt: row.updatedAt.toISOString(),
+        readAt: row.readAt?.toISOString() ?? null,
+        saved: row.saved,
+        placement:
+          row.placement === 'snoozed'
+            ? { kind: 'snoozed', until: row.snoozedUntil?.toISOString() }
+            : { kind: row.placement },
+      }),
+    );
+  }
+  return cards;
+}

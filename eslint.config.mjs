@@ -12,6 +12,8 @@ export default defineConfig(
         caches: 'readonly',
         indexedDB: 'readonly',
         document: 'readonly',
+        window: 'readonly',
+        Event: 'readonly',
         getComputedStyle: 'readonly',
         innerWidth: 'readonly',
       },

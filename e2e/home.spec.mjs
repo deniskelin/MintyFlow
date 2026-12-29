@@ -245,6 +245,80 @@ test('more metrics are disclosed on demand and open explanations', async ({ page
   await expect(dialog).toHaveCount(0);
 });
 
+test('background workspace refresh keeps the home briefing without loading flicker', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const hero = page.locator('.home-briefing');
+  await expect(hero).toHaveAttribute('data-status', 'calm');
+  const title = hero.locator('.home-briefing-title');
+  const previousTitle = await title.innerText();
+  const previousRoom = await hero.locator('.tile-room strong').innerText();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const routePattern = '**/api/portfolios/forecast*';
+  await page.route(routePattern, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await addOperation(user.api, portfolio.id, {
+      name: 'Фоновое изменение',
+      kind: 'EXPENSE',
+      amount: '100',
+      date: '2026-12-20',
+      accountId: portfolio.account('Зарплатный').id,
+      done: false,
+    });
+    const forecast = page.waitForRequest((request) => request.url().includes('/api/portfolios/forecast'));
+    await page.evaluate(() => window.dispatchEvent(new Event('mintyflow-sync')));
+    await forecast;
+    await expect(hero).toHaveAttribute('data-status', 'calm');
+    await expect(title).toHaveText(previousTitle);
+    await expect(hero.locator('.tile-room strong')).toHaveText(previousRoom);
+    await expect(hero).not.toContainText('Расчёт');
+    const response = page.waitForResponse((item) => item.url().includes('/api/portfolios/forecast'));
+    release();
+    await response;
+  } finally {
+    release();
+  }
+  await page.unroute(routePattern);
+  await expect(hero).toHaveAttribute('data-status', 'calm');
+  await expect(title).toHaveText(previousTitle);
+});
+
+test('background workspace failure keeps the current screen', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  await page.goto('/');
+  const hero = page.locator('.home-briefing');
+  await expect(hero).toHaveAttribute('data-status', 'calm');
+  const routePattern = /\/api\/portfolios\?/;
+  await page.route(routePattern, (route) => route.abort());
+  try {
+    const failed = page.waitForEvent('requestfailed', (request) => routePattern.test(request.url()));
+    await page.evaluate(() => window.dispatchEvent(new Event('mintyflow-sync')));
+    await failed;
+    await page.waitForTimeout(100);
+    await expect(hero).toBeVisible();
+    await expect(hero).toHaveAttribute('data-status', 'calm');
+  } finally {
+    await page.unroute(routePattern);
+  }
+  const restored = page.waitForResponse((response) => routePattern.test(response.url()));
+  await page.evaluate(() => window.dispatchEvent(new Event('mintyflow-sync')));
+  await restored;
+  await expect(hero).toHaveAttribute('data-status', 'calm');
+});
+
 test('forecast failure shows a local retry and recovers', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.clock.setFixedTime(fixedNow);

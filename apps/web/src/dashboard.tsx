@@ -300,25 +300,27 @@ export function Dashboard({
   const end = through('room');
   const neededMonths = Math.max(12, ...keys.filter((k) => k !== 'attention').map(horizon));
   const portfolioIds = scope.map((portfolio) => portfolio.id).join(',');
+  const requestKey = JSON.stringify([month, date, end, neededMonths, attempt, portfolioIds]);
   const request = useMemo(
-    () => ({ data, month, date, end, neededMonths, attempt, portfolioIds }),
-    [data, month, date, end, neededMonths, attempt, portfolioIds],
+    () => ({ data, key: requestKey, month, date, end, neededMonths }),
+    [data, requestKey, month, date, end, neededMonths],
   );
   const [result, setResult] = useState<
-    | { request: typeof request; days: Day[]; room: Awaited<ReturnType<typeof portfolioClient.spending>> }
-    | { request: typeof request; error: true }
+    | { key: string; days: Day[]; room: Awaited<ReturnType<typeof portfolioClient.spending>> }
+    | { key: string; error: true }
   >();
-  const current = result?.request === request ? result : undefined;
+  const current = result?.key === request.key ? result : undefined;
   const loading = !current;
   const error = !!current && 'error' in current;
   const days = current && 'days' in current ? current.days : [];
   const room = current && 'room' in current ? current.room : undefined;
   useEffect(() => {
     let active = true;
+    const key = request.key;
     const selected = workspaceScope(request.data).selected;
     if (!selected.length) {
       setResult({
-        request,
+        key,
         days: [],
         room: { own: '0', low: '0', lowDate: request.date, minimum: '0' },
       });
@@ -354,10 +356,10 @@ export function Dashboard({
         ]);
     load
       .then(([days, room]) => {
-        if (active) setResult({ request, days, room });
+        if (active) setResult({ key, days, room });
       })
       .catch(() => {
-        if (active) setResult({ request, error: true });
+        if (active) setResult((previous) => (previous?.key === key ? previous : { key, error: true }));
       });
     return () => {
       active = false;

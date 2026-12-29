@@ -316,6 +316,7 @@ function WorkspaceContent({
   const [loadedDate, setLoadedDate] = useState(date);
   const [editor, edit] = useState<Editor>();
   const revision = useRef(0);
+  const dataSignature = useRef('');
   const [journalKey, resetJournal] = useState(0);
   const [pending, requestDestination] = useState<Destination>();
   const [jump, setJump] = useState<Jump>();
@@ -352,7 +353,11 @@ function WorkspaceContent({
     try {
       const result = await portfolioClient.workspace(date, today());
       if (next !== revision.current) return false;
-      setData(result);
+      const serialized = JSON.stringify(result);
+      if (serialized !== dataSignature.current) {
+        dataSignature.current = serialized;
+        setData(result);
+      }
       setLoadedDate(date);
       edit((previous) => {
         const itemId = previous?.type === 'category' ? previous.parent.id : previous?.item?.id;
@@ -976,7 +981,7 @@ function WorkspaceContent({
       </NavigationContext>
     );
   }
-  if (error)
+  if (error && !data)
     return (
       <NavigationContext value={navigation}>
         {notices()}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.26.1](https://github.com/deniskelin/MintyFlow/compare/v2.26.0...v2.26.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **checks:** пропускать браузерные проверки для PR только с документацией ([#505](https://github.com/deniskelin/MintyFlow/issues/505)) ([f0c6509](https://github.com/deniskelin/MintyFlow/commit/f0c65094b79a79c892aedade946443ca9915bf28))
+* **checks:** устранить дубль docs и закрепить сокращённый режим тестом ([#509](https://github.com/deniskelin/MintyFlow/issues/509)) ([32c2207](https://github.com/deniskelin/MintyFlow/commit/32c2207a66237d33f24a6971e72a68a7226883e1))
+
 ## [2.26.0](https://github.com/deniskelin/MintyFlow/compare/v2.25.0...v2.26.0) (2026-12-29)
 
 

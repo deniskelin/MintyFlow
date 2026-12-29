@@ -98,3 +98,14 @@ test('unknown or unavailable icons fall back to a wallet in the selected color',
     expect(html).toContain('stroke="#059669"');
   }
 });
+
+test('adaptive, theme and unknown colors resolve through CSS variables', () => {
+  const adaptive = renderToStaticMarkup(<ItemIcon item={{ icon: 'wallet', color: 'palette:popular:red' }} />);
+  expect(adaptive).toContain('stroke="var(--icon-color-popular-red, var(--accent))"');
+  expect(renderToStaticMarkup(<ItemIcon item={{ icon: 'wallet', color: 'theme' }} />)).toContain(
+    'stroke="var(--accent)"',
+  );
+  expect(renderToStaticMarkup(<ItemIcon item={{ icon: 'wallet', color: 'palette:future:red' }} />)).toContain(
+    'stroke="var(--accent)"',
+  );
+});

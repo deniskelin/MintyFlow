@@ -81,6 +81,7 @@ model User {
 }
 
 model NotificationSettings {
+  telegramImported Boolean @default(false)
   userId      String   @id @db.Uuid
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   version     Int      @default(0)
@@ -192,6 +193,7 @@ model TelegramSnooze {
 }
 
 model TelegramDelivery {
+  reservation String? @unique @db.Uuid
   id            String    @id @default(uuid()) @db.Uuid
   userId        String    @db.Uuid
   portfolioId   String?   @db.Uuid

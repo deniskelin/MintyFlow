@@ -1,3 +1,4 @@
+import { telegramBridgeTests } from './telegram-bridge.js';
 import { loanAmendmentTests } from './loan-amendments';
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
@@ -161,6 +162,7 @@ scenarioTests(() => sessionCookie(responses.find((r) => r.ok)!));
 envelopeTests(() => sessionCookie(responses.find((r) => r.ok)!));
 goalTests(() => sessionCookie(responses.find((r) => r.ok)!));
 familyContributionTests(() => sessionCookie(responses.find((r) => r.ok)!));
+telegramBridgeTests();
 telegramTests(() => sessionCookie(responses.find((r) => r.ok)!));
 telegramActionTests(() => sessionCookie(responses.find((r) => r.ok)!));
 notificationSettingsTests(() => sessionCookie(responses.find((r) => r.ok)!));

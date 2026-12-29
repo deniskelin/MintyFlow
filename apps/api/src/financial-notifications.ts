@@ -1,3 +1,4 @@
+import { activeSnoozes, matchesSource } from './telegram-snooze.js';
 import { randomUUID } from 'node:crypto';
 import { notificationCardKey, notificationPreferenceSchema } from '@mintyflow/contracts';
 import { project, toDateOnly } from '@mintyflow/core';
@@ -158,11 +159,15 @@ async function reconcile(
     if (old) await tx.notification.update({ where: { id: old.id, version: old.version }, data: change });
     else await tx.notification.create({ data: { ...change, userId, portfolioId } });
   }
+  const snoozes = current.length ? await activeSnoozes(tx, userId, now) : [];
   for (const signal of current) {
     const old = previous.get(signal.cardKey);
     previous.delete(signal.cardKey);
     const change = old ? cardTransition(old, signal, now) : { ...signal, status: 'active' };
-    if (change) await persist(old, change);
+    const snooze = snoozes.find((s) => matchesSource({ ...signal, portfolioId }, s.dedupeKey));
+    if (snooze && old?.snoozedUntil?.getTime() !== snooze.until.getTime())
+      await persist(old, { ...signal, status: 'active', placement: 'snoozed', snoozedUntil: snooze.until });
+    else if (change) await persist(old, change);
   }
   const operations = new Map(plan?.operations.map((row) => [row.id, row]));
   for (const card of previous.values()) {

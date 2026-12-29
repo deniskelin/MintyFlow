@@ -1,3 +1,4 @@
+import { matchesSource } from './telegram-snooze.js';
 import { Logger } from '@nestjs/common';
 import { project, toDateOnly } from '@mintyflow/core';
 import { coreAccount, coreOperation } from './core-adapters.js';
@@ -6,8 +7,17 @@ import { accessible } from './portfolio-access.js';
 import { operationQuery, typeQuery } from './accounts.js';
 import { envelopeSelect, coreEnvelopes } from './envelopes.js';
 import { CreditReport } from './credit/index.js';
-import { mergeEvents, type NotificationEvents } from './telegram-config.js';
-import { quietNow, todayIn } from './timezone.js';
+import { randomUUID } from 'node:crypto';
+import {
+  notificationTypeSchema,
+  type NotificationSettings,
+  type NotificationType,
+  type TelegramResultInput,
+} from '@mintyflow/contracts';
+import { notificationRules, type NotificationContext } from './notification-rules.js';
+import { preferencesSchema } from './telegram-preferences.js';
+import { botToken } from './telegram-config.js';
+import { todayIn } from './timezone.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
@@ -46,8 +56,15 @@ const creditAlertsText: Record<string, string> = {
   OVERDUE: 'платёж просрочен',
 };
 
-function eventEnabled(events: NotificationEvents, kind: string) {
-  return kind in events && events[kind as keyof NotificationEvents].enabled;
+type Rule = NotificationSettings['effective'][number];
+const minimal = 'В MintyFlow есть важное уведомление';
+function disclose(
+  rule: Rule,
+  title: string,
+  fields: Partial<Record<'amount' | 'account' | 'portfolio' | 'operation' | 'participant', string>>,
+) {
+  if (rule.values.privacy === 'minimal') return minimal;
+  return [title, ...(rule.values.details ?? []).map((key) => fields[key])].filter(Boolean).join('\n');
 }
 
 type DeliveryData = {
@@ -93,7 +110,7 @@ function outstanding(row: OpenOperation) {
 }
 
 function reminderKey(
-  kind: 'upcoming' | 'overdue',
+  kind: 'upcoming' | 'overdue' | 'dueToday' | 'assigned',
   userId: string,
   portfolioId: string,
   row: OpenOperation,
@@ -104,39 +121,18 @@ function reminderKey(
   return payer ? `payer:${base}:${paid}` : base;
 }
 
-function reminderText(
-  kind: 'upcoming' | 'overdue',
-  portfolioName: string,
-  row: OpenOperation,
-  remaining: bigint,
-  payer: boolean,
-) {
-  const title = row.name || kindNames[row.kind] || 'Платёж';
-  const lines =
-    kind === 'upcoming'
-      ? [
-          `${payer ? 'Ваш платёж' : 'Скоро платёж'} · «${portfolioName}»`,
-          `${title} — ${money(remaining)}`,
-          `Срок: ${row.due}`,
-        ]
-      : [
-          `${payer ? 'Просрочен ваш платёж' : 'Просрочен платёж'} · «${portfolioName}»`,
-          `${title} — ${money(remaining)}`,
-          `Срок был: ${row.due}`,
-        ];
-  if (payer) lines.push('Вы указаны ответственным за оплату.');
-  return lines.join('\n');
-}
-
 async function portfolioDeliveries(
   tx: Tx,
   userId: string,
   chatId: string,
   portfolio: { id: string; name: string },
-  events: NotificationEvents,
+  context: NotificationContext,
   day: string,
   canWrite: boolean,
+  only?: string,
 ): Promise<DeliveryData[]> {
+  const { resolve } = notificationRules(context);
+  const rule = (type: NotificationType) => resolve(type, 'telegram');
   const deliveries: DeliveryData[] = [];
   const base = { userId, portfolioId: portfolio.id, chatId };
 
@@ -154,71 +150,97 @@ async function portfolioDeliveries(
     });
   }
 
-  const operations = await tx.operation.findMany({
-    where: {
-      portfolioId: portfolio.id,
-      purgeAt: null,
-      suspended: false,
-      closed: false,
-      cancelled: false,
-      creditKey: null,
-    },
-    select: {
-      id: true,
-      kind: true,
-      name: true,
-      due: true,
-      group: true,
-      creditKey: true,
-      accountId: true,
-      payerId: true,
-      amount: true,
-      closed: true,
-      cancelled: true,
-      payments: { select: { amount: true } },
-    },
-    orderBy: [{ due: 'asc' }, { position: 'asc' }],
-  });
-  const representatives = new Map<string, OpenOperation>();
-  for (const row of operations) {
-    if (outstanding(row) <= 0n) continue;
-    const key = row.group ?? row.id;
-    const current = representatives.get(key);
-    if (!current || (row.kind === 'TRANSFER_OUT' && current.kind !== 'TRANSFER_OUT')) representatives.set(key, row);
-  }
-  const open = [...representatives.values()];
-  const upcomingEnd = addDays(day, events.upcoming.daysBefore);
-  if (events.upcoming.enabled) {
+  const upcoming = rule('upcoming');
+  const overdue = rule('overdue');
+  const today = rule('dueToday');
+  const assigned = rule('assigned');
+  if (
+    only !== 'cashGap' &&
+    only !== 'credit' &&
+    [upcoming, overdue, today, assigned].some((r) => r.mode === 'immediate')
+  ) {
+    const operations = await tx.operation.findMany({
+      where: {
+        portfolioId: portfolio.id,
+        purgeAt: null,
+        suspended: false,
+        closed: false,
+        cancelled: false,
+        creditKey: null,
+      },
+      select: {
+        id: true,
+        kind: true,
+        name: true,
+        due: true,
+        group: true,
+        creditKey: true,
+        accountId: true,
+        payerId: true,
+        amount: true,
+        closed: true,
+        cancelled: true,
+        payments: { select: { amount: true } },
+      },
+      orderBy: [{ due: 'asc' }, { position: 'asc' }],
+    });
+    const representatives = new Map<string, OpenOperation>();
+    for (const row of operations) {
+      if (outstanding(row) <= 0n) continue;
+      const key = row.group ?? row.id;
+      const current = representatives.get(key);
+      if (!current || (row.kind === 'TRANSFER_OUT' && current.kind !== 'TRANSFER_OUT'))
+        representatives.set(key, row);
+    }
+    const open = [...representatives.values()];
+    const time = new Intl.DateTimeFormat('en-GB', {
+      timeZone: context.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(context.now);
+    const titles = {
+      upcoming: 'Скоро платёж',
+      overdue: 'Просрочен платёж',
+      assigned: 'Вы назначены ответственным',
+      dueToday: 'Платёж сегодня',
+    };
     for (const row of open) {
-      if (row.due < day || row.due > upcomingEnd) continue;
-      const remaining = outstanding(row);
       const payer = row.kind === 'EXPENSE' && row.payerId === userId && canWrite;
-      const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
+      const allowed = (r: Rule) => r.mode === 'immediate' && (!r.values.onlyAssigned || payer);
+
+      let kind: keyof typeof titles | undefined;
+      if (row.due < day && allowed(overdue)) kind = 'overdue';
+      else if (row.due === day && allowed(today)) {
+        if (time < (today.values.dueTime ?? '09:00')) continue;
+        kind = 'dueToday';
+      } else if (row.due >= day && row.due <= addDays(day, upcoming.values.daysBefore!) && allowed(upcoming))
+        kind = 'upcoming';
+      else if (payer && allowed(assigned)) kind = 'assigned';
+      if (!kind) continue;
+      const remaining = outstanding(row);
+      const title =
+        payer && kind === 'upcoming'
+          ? 'Ваш платёж'
+          : payer && kind === 'overdue'
+            ? 'Просрочен ваш платёж'
+            : titles[kind];
+      const r = rule(kind);
       push({
-        kind: 'upcoming',
-        dedupeKey: reminderKey('upcoming', userId, portfolio.id, row, paid, payer),
+        kind,
+        dedupeKey: reminderKey(kind, userId, portfolio.id, row, row.amount - remaining, payer),
         operationId: row.id,
-        confirmable: confirmableOperation(row, canWrite),
-        text: reminderText('upcoming', portfolio.name, row, remaining, payer),
+        confirmable: confirmableOperation(row, canWrite) && r.values.details?.includes('operation') === true,
+        text: disclose(r, title + ' · Срок: ' + row.due + (payer ? '\nВы указаны ответственным за оплату.' : ''), {
+          portfolio: portfolio.name,
+          operation: row.name || kindNames[row.kind] || 'Платёж',
+          amount: money(remaining),
+        }),
       });
     }
   }
-  if (events.overdue.enabled) {
-    for (const row of open) {
-      if (row.due >= day) continue;
-      const remaining = outstanding(row);
-      const payer = row.kind === 'EXPENSE' && row.payerId === userId && canWrite;
-      const paid = row.payments.reduce((sum, payment) => sum + payment.amount, 0n);
-      push({
-        kind: 'overdue',
-        dedupeKey: reminderKey('overdue', userId, portfolio.id, row, paid, payer),
-        operationId: row.id,
-        confirmable: confirmableOperation(row, canWrite),
-        text: reminderText('overdue', portfolio.name, row, remaining, payer),
-      });
-    }
-  }
-  if (events.cashGap.enabled) {
+  const gapRule = rule('cashGap');
+  if ((!only || only === 'cashGap') && gapRule.mode === 'immediate') {
     const data = await tx.portfolio.findFirst({
       where: { id: portfolio.id },
       select: {
@@ -239,23 +261,23 @@ async function portfolioDeliveries(
         toDateOnly(day),
         'free',
         coreEnvelopes(data.envelopes),
-      ).slice(0, events.cashGap.daysAhead + 1);
+      ).slice(0, gapRule.values.daysAhead! + 1);
       const gap = days.find((item) => BigInt(item.freeLow) < 0n);
       if (gap) {
         const deficit = -BigInt(gap.freeLow);
         push({
           kind: 'cashGap',
           dedupeKey: `cashGap:${userId}:${portfolio.id}:${gap.date}`,
-          text: [
-            `Кассовый разрыв · «${portfolio.name}»`,
-            `${gap.date}: не хватит ${money(deficit)}`,
-            'План можно поправить в календаре MintyFlow.',
-          ].join('\n'),
+          text: disclose(gapRule, 'Кассовый разрыв · ' + gap.date, {
+            portfolio: portfolio.name,
+            amount: 'не хватит ' + money(deficit),
+          }),
         });
       }
     }
   }
-  if (events.credit.enabled) {
+  const creditRule = rule('credit');
+  if ((!only || only === 'credit') && creditRule.mode === 'immediate') {
     const cards = await tx.account.findMany({
       where: { archivedOn: null, type: { base: 'CREDIT', portfolioId: portfolio.id } },
       orderBy: { id: 'asc' },
@@ -269,12 +291,14 @@ async function portfolioDeliveries(
         const label = creditAlertsText[alert];
         if (!label) continue;
         const remaining = bill ? BigInt(bill.amount) - BigInt(bill.paid) : 0n;
-        const lines = [`Кредитный счёт · «${portfolio.name}»`, `${card.name}: ${label}`];
-        if (bill) lines.push(`К ${bill.due}: ${money(remaining)}`);
         push({
           kind: 'credit',
           dedupeKey: `credit:${userId}:${portfolio.id}:${card.id}:${alert}:${alert === 'CHANGE' ? day : due}`,
-          text: lines.join('\n'),
+          text: disclose(creditRule, 'Кредитный счёт · ' + label + (bill ? ' · ' + bill.due : ''), {
+            portfolio: portfolio.name,
+            account: card.name,
+            ...(bill && { amount: money(remaining) }),
+          }),
         });
       }
     }
@@ -282,58 +306,73 @@ async function portfolioDeliveries(
   return deliveries;
 }
 
-export async function generateDeliveries(db: Database, now = new Date()) {
+function contextFor(
+  user: { timezone: string; notificationSettings: { preferences: Prisma.JsonValue } | null },
+  now: Date,
+): NotificationContext {
+  return {
+    timezone: user.timezone,
+    now,
+    preferences: preferencesSchema.parse(user.notificationSettings?.preferences ?? []),
+    telegram: { available: !!botToken(), connected: true },
+  };
+}
+
+const userSelect = {
+  timezone: true,
+  status: true,
+  notificationSettings: { select: { preferences: true } },
+} as const;
+const portfolioSelect = (userId: string) =>
+  ({ id: true, name: true, ownerId: true, members: { where: { userId }, select: { role: true } } }) as const;
+
+export async function generateDeliveries(db: Database, now = new Date(), recipient?: string) {
+  if (!botToken()) return;
   const accounts = await db.telegramAccount.findMany({
-    where: { user: { status: 'ACTIVE' } },
-    select: { userId: true, chatId: true },
+    where: {
+      ...(recipient && { userId: recipient }),
+      botState: 'OK',
+      user: { status: 'ACTIVE', telegramSettings: { enabled: true } },
+    },
+    select: { userId: true, chatId: true, user: { select: userSelect } },
   });
-  for (const link of accounts) {
-    const settings = await db.telegramSettings.findUnique({
-      where: { userId: link.userId },
-      include: { user: { select: { timezone: true } } },
-    });
-    if (!settings?.enabled) continue;
-    const timezone = settings.user.timezone;
-    if (quietNow(now, timezone, settings.quietStart, settings.quietEnd)) continue;
-    const day = todayIn(timezone, now);
-    const portfolios = await db.portfolio.findMany({
-      where: { ...accessible(link.userId), archived: false },
-      select: {
-        id: true,
-        name: true,
-        ownerId: true,
-        members: { where: { userId: link.userId }, select: { role: true } },
-      },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    if (!portfolios.length) continue;
-    const overrides = await db.telegramPortfolioSettings.findMany({ where: { userId: link.userId } });
+  for (const { userId, chatId, user } of accounts) {
     try {
+      const context = contextFor(user, now);
+      const day = todayIn(user.timezone, now);
       await db.$transaction(
         async (tx) => {
-          await tx.telegramSnooze.deleteMany({
-            where: { userId: link.userId, until: { lte: day } },
+          const portfolios = await tx.portfolio.findMany({
+            where: { ...accessible(userId), archived: false },
+            select: portfolioSelect(userId),
           });
-          const snoozed = new Set(
-            (
-              await tx.telegramSnooze.findMany({
-                where: { userId: link.userId },
-                select: { dedupeKey: true },
-              })
-            ).map((item) => item.dedupeKey),
-          );
-          const deliveries: DeliveryData[] = [];
+          await tx.telegramSnooze.deleteMany({ where: { userId, until: { lte: day } } });
+          const snoozes = await tx.telegramSnooze.findMany({ where: { userId } });
+          const cards = await tx.notification.findMany({
+            where: { userId, status: 'active', placement: 'snoozed', snoozedUntil: { gt: now } },
+          });
           for (const portfolio of portfolios) {
-            const override = overrides.find((item) => item.portfolioId === portfolio.id);
-            if (override && !override.enabled) continue;
-            const events = mergeEvents(settings.events, override?.events);
-            const canWrite = portfolio.ownerId === link.userId || portfolio.members[0]?.role === 'MANAGER';
-            deliveries.push(
-              ...(await portfolioDeliveries(tx, link.userId, link.chatId, portfolio, events, day, canWrite)),
+            const canWrite = portfolio.ownerId === userId || portfolio.members[0]?.role === 'MANAGER';
+            const rows = await portfolioDeliveries(
+              tx,
+              userId,
+              chatId,
+              portfolio,
+              { ...context, portfolioId: portfolio.id },
+              day,
+              canWrite,
             );
+            const fresh = rows.filter(
+              (r) =>
+                !snoozes.some((s) => s.dedupeKey === r.dedupeKey) &&
+                !cards.some((c) => matchesSource(c, r.dedupeKey)),
+            );
+            if (fresh.length)
+              await tx.telegramDelivery.createMany({
+                data: fresh.map((r) => ({ ...r, text: minimal })),
+                skipDuplicates: true,
+              });
           }
-          const fresh = deliveries.filter((item) => !snoozed.has(item.dedupeKey));
-          if (fresh.length) await tx.telegramDelivery.createMany({ data: fresh, skipDuplicates: true });
         },
         { timeout: 20000 },
       );
@@ -347,182 +386,211 @@ export async function generateDeliveries(db: Database, now = new Date()) {
   }
 }
 
-export async function claimDeliveries(db: Database, limit = 50) {
-  const now = new Date();
+const unknown = 'Результат отправки неизвестен';
+const lease = 120000;
+export async function reserveDeliveries(db: Database, limit: number, now = new Date(), recipient?: string) {
+  // Истёкшую бронь можно забрать. После выдачи текста отправитель уже мог обратиться к Telegram.
   await db.telegramDelivery.updateMany({
-    where: { status: 'SENDING', lockedUntil: { lt: now } },
-    data: { status: 'PENDING', lockedUntil: null },
+    where: { ...(recipient && { userId: recipient }), status: 'SENDING', lockedUntil: { lte: now } },
+    data: { status: 'UNKNOWN', error: unknown, lockedUntil: null },
   });
-  const rows = await db.$transaction(async (tx) => {
-    const pending = await tx.telegramDelivery.findMany({
-      where: {
-        status: 'PENDING',
-        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
-      },
-      orderBy: { createdAt: 'asc' },
-      take: limit,
+  const pending = await db.telegramDelivery.findMany({
+    where: {
+      ...(recipient && { userId: recipient }),
+      OR: [
+        { status: 'PENDING', OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] },
+        { status: 'RESERVED', lockedUntil: { lte: now } },
+      ],
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: limit,
+    select: { id: true, status: true, reservation: true },
+  });
+  const reservations: string[] = [];
+  for (const item of pending) {
+    const reservation = randomUUID();
+    const result = await db.telegramDelivery.updateMany({
+      where: item,
+      data: { status: 'RESERVED', reservation, lockedUntil: new Date(now.getTime() + lease) },
     });
-    if (!pending.length) return [];
-    const claimed = [];
-    const lockedUntil = new Date(now.getTime() + 120_000);
-    for (const item of pending) {
-      const link = await tx.telegramAccount.findUnique({
-        where: { userId: item.userId },
-        include: { user: { select: { status: true } } },
+    if (result.count) reservations.push(reservation);
+  }
+  return reservations;
+}
+
+export async function prepareDelivery(db: Database, reservation: string, now = new Date(), legacy = false) {
+  return db.$transaction(
+    async (tx) => {
+      const item = await tx.telegramDelivery.findFirst({
+        where: { reservation, status: 'RESERVED', lockedUntil: { gt: now } },
       });
-      const portfolio = item.portfolioId
-        ? await tx.portfolio.findFirst({
-            where: {
-              id: item.portfolioId,
-              ...accessible(item.userId),
-              ...(item.kind === 'ownership' ? { ownerId: item.userId } : { archived: false }),
-            },
-            select: {
-              id: true,
-              name: true,
-              ownerId: true,
-              members: { where: { userId: item.userId }, select: { role: true } },
-            },
-          })
-        : null;
-      const portfolioAllowed = !item.portfolioId || !!portfolio;
-      if (!link || link.chatId !== item.chatId || link.user.status !== 'ACTIVE' || !portfolioAllowed) {
+      if (!item) return;
+      const { userId, chatId, kind, portfolioId, operationId, id, dedupeKey } = item;
+      const where = { id, reservation, status: 'RESERVED' };
+      async function stop(wait = false) {
         await tx.telegramDelivery.updateMany({
-          where: { id: item.id, status: 'PENDING' },
-          data: { status: 'FAILED', error: 'Доступ или привязка изменились', lockedUntil: null },
+          where,
+          data: {
+            status: wait ? 'PENDING' : 'CANCELLED',
+            lockedUntil: null,
+            reservation: null,
+            nextAttemptAt: wait ? new Date(now.getTime() + 60000) : null,
+            ...(!wait && { text: minimal }),
+          },
         });
-        continue;
       }
-      const canWrite =
-        !!portfolio && (portfolio.ownerId === item.userId || portfolio.members[0]?.role === 'MANAGER');
-      // Настройки могли измениться между созданием доставки и её отправкой.
-      const settings = await tx.telegramSettings.findUnique({
-        where: { userId: item.userId },
-        include: { user: { select: { timezone: true } } },
+      const link = await tx.telegramAccount.findFirst({
+        where: { userId, chatId, user: { status: 'ACTIVE' } },
+        include: { user: { select: userSelect } },
       });
-      const override = item.portfolioId
-        ? await tx.telegramPortfolioSettings.findUnique({
-            where: { userId_portfolioId: { userId: item.userId, portfolioId: item.portfolioId } },
-          })
-        : null;
-      const isTest = item.kind === 'test';
-      const events = mergeEvents(settings?.events, override?.events);
-      if (!isTest && (!settings?.enabled || (override && !override.enabled) || !eventEnabled(events, item.kind))) {
-        await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
-        continue;
-      }
-      if (!isTest && settings && quietNow(now, settings.user.timezone, settings.quietStart, settings.quietEnd))
-        continue;
-      let reminder: { text: string; confirmable: boolean } | undefined;
-      if (
-        item.operationId &&
-        item.portfolioId &&
-        portfolio &&
-        (item.kind === 'upcoming' || item.kind === 'overdue')
-      ) {
-        const operation = await tx.operation.findFirst({
-          where: {
-            id: item.operationId,
-            portfolioId: item.portfolioId,
-            suspended: false,
-            purgeAt: null,
-          },
-          select: {
-            id: true,
-            kind: true,
-            name: true,
-            due: true,
-            group: true,
-            creditKey: true,
-            accountId: true,
-            payerId: true,
-            amount: true,
-            closed: true,
-            cancelled: true,
-            payments: { select: { amount: true } },
-          },
-        });
-        // Напоминание могло устареть после отмены, оплаты, переназначения или смены роли.
-        if (!operation || operation.closed || operation.cancelled) {
-          await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
-          continue;
-        }
-        if (operation.kind === 'EXPENSE' && !operation.group && !operation.creditKey) {
-          const remaining = outstanding(operation);
-          if (remaining <= 0n) {
-            await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
-            continue;
+      if (!link || link.chatId !== link.telegramId) return stop();
+      if (link.botState !== 'OK' || !botToken()) return stop(true);
+      let text = item.text;
+      let confirmable = false;
+      if (kind !== 'test') {
+        const context = { ...contextFor(link.user, now), ...(portfolioId && { portfolioId }) };
+        const type = notificationTypeSchema.safeParse(kind);
+        if (!type.success) return stop();
+        const rule = notificationRules(context).resolve(type.data, 'telegram');
+        if (rule.mode === 'off') return stop(rule.reasons.every((r) => r === 'quietHours' || r === 'paused'));
+        const day = todayIn(link.user.timezone, now);
+        const snooze = await tx.telegramSnooze.findUnique({ where: { userId_dedupeKey: { userId, dedupeKey } } });
+        if (snooze && snooze.until > day) return stop(true);
+        if (kind === 'invitation') {
+          const invitationId = dedupeKey.split(':')[2];
+          if (
+            !invitationId ||
+            !(await tx.invitation.findFirst({
+              where: {
+                id: invitationId,
+                recipientId: userId,
+                expiresAt: { gt: now },
+                portfolio: {
+                  archived: false,
+                  purgeAt: null,
+                  ownerId: { not: userId },
+                  members: { none: { userId } },
+                },
+              },
+            }))
+          )
+            return stop();
+          if (
+            await tx.notification.findFirst({
+              where: { userId, type: kind, reason: invitationId, placement: 'snoozed', snoozedUntil: { gt: now } },
+            })
+          )
+            return stop(true);
+          text = minimal;
+        } else if (kind === 'accessRevoked') text = minimal;
+        else if (kind === 'portfolioDeleted') text = 'Портфель, к которому у вас был доступ, удалён.';
+        else {
+          if (!portfolioId) return stop();
+          const portfolio = await tx.portfolio.findFirst({
+            where: {
+              id: portfolioId,
+              ...accessible(userId),
+              ...(kind === 'ownership' ? { ownerId: userId } : { archived: false }),
+            },
+            select: portfolioSelect(userId),
+          });
+          if (!portfolio) return stop();
+          if (kind === 'roleChanged')
+            text = disclose(rule, 'Изменились права доступа', { portfolio: portfolio.name });
+          else if (kind === 'ownership') {
+            text = disclose(rule, 'Портфель передан вам', {
+              portfolio: portfolio.name,
+              ...(rule.values.details?.includes('portfolio') &&
+                rule.values.details.includes('participant') && {
+                  participant: item.text.slice(item.text.indexOf('\n') + 1),
+                }),
+            });
+          } else {
+            const cards = await tx.notification.findMany({
+              where: { userId, portfolioId, status: 'active', placement: 'snoozed', snoozedUntil: { gt: now } },
+            });
+            if (cards.some((c) => matchesSource(c, dedupeKey))) return stop(true);
+            const canWrite = portfolio.ownerId === userId || portfolio.members[0]?.role === 'MANAGER';
+            const fresh = (
+              await portfolioDeliveries(tx, userId, chatId, portfolio, context, day, canWrite, kind)
+            ).find((r) => r.dedupeKey === dedupeKey && r.operationId === operationId);
+            if (!fresh) return stop();
+            text = fresh.text;
+            confirmable = fresh.confirmable;
           }
-          const paid = operation.payments.reduce((sum, payment) => sum + payment.amount, 0n);
-          const payer = operation.payerId === item.userId && canWrite;
-          const expectedKey = reminderKey(item.kind, item.userId, item.portfolioId, operation, paid, payer);
-          if (expectedKey !== item.dedupeKey) {
-            await tx.telegramDelivery.deleteMany({ where: { id: item.id, status: 'PENDING' } });
-            continue;
-          }
-          reminder = {
-            text: reminderText(item.kind, portfolio.name, operation, remaining, payer),
-            confirmable: confirmableOperation(operation, canWrite),
-          };
         }
       }
       const updated = await tx.telegramDelivery.updateMany({
-        where: { id: item.id, status: 'PENDING' },
-        data: { status: 'SENDING', lockedUntil, ...(reminder ?? {}) },
+        where,
+        data: {
+          status: 'SENDING',
+          ...(legacy && { reservation: null }),
+          lockedUntil: new Date(now.getTime() + lease),
+          confirmable,
+        },
       });
-      if (updated.count) claimed.push(reminder ? { ...item, ...reminder } : item);
-    }
-    return claimed;
-  });
-  return rows.map(({ id, chatId, kind, text, portfolioId, operationId, confirmable }) => ({
-    id,
-    chatId,
-    kind,
-    text,
-    portfolioId,
-    operationId,
-    confirmable,
-  }));
+      if (updated.count)
+        return {
+          id,
+          chatId,
+          kind,
+          text,
+          portfolioId: text === minimal ? null : portfolioId,
+          operationId: text === minimal ? null : operationId,
+          confirmable,
+        };
+    },
+    { timeout: 20000 },
+  );
 }
 
-export async function recordDelivery(db: Database, id: string, ok: boolean, error?: string, permanent = false) {
-  const delivery = await db.telegramDelivery.findUnique({ where: { id } });
-  if (!delivery || delivery.status === 'SENT' || delivery.status === 'FAILED') return { updated: false };
-  const account = { userId: delivery.userId, chatId: delivery.chatId };
-  if (ok) {
-    const now = new Date();
-    await db.$transaction([
-      db.telegramDelivery.update({
-        where: { id },
-        data: { status: 'SENT', sentAt: now, lockedUntil: null, error: null },
-      }),
-      db.telegramDelivery.deleteMany({ where: { userId: delivery.userId, status: 'FAILED' } }),
-      db.telegramAccount.updateMany({
-        where: account,
-        data: { botState: 'OK', lastBotError: null, lastBotCheckAt: now },
-      }),
-    ]);
-    return { updated: true };
+export async function claimDeliveries(db: Database, limit: number) {
+  const messages = [];
+  for (const token of await reserveDeliveries(db, limit)) {
+    const message = await prepareDelivery(db, token, new Date(), true);
+    if (message) messages.push(message);
   }
-  const attempts = delivery.attempts + 1;
-  const failed = permanent || attempts >= 5;
-  const detail = (error || 'Telegram API error').replace(/\s+/g, ' ').slice(0, 300);
-  const blocked = /blocked|deactivated|chat not found|chat_write_forbidden|forbidden/i.test(detail);
-  await db.$transaction([
-    db.telegramDelivery.update({
-      where: { id },
+  return messages;
+}
+
+export async function recordDelivery(db: Database, input: TelegramResultInput, now = new Date()) {
+  const { id, ok, permanent, retryAfter } = input;
+  return db.$transaction(async (tx) => {
+    const delivery = await tx.telegramDelivery.findFirst({
+      where: { id, status: 'SENDING', reservation: input.reservation ?? null },
+    });
+    if (!delivery) return;
+    const { userId, chatId, reservation } = delivery;
+    const delay = [60, 300, 1800][delivery.attempts];
+    const blocked = /blocked|deactivated|chat not found|chat_write_forbidden|forbidden/i.test(input.error ?? '');
+    const uncertain =
+      input.unknown || /timeout|network|ECONNRESET|fetch failed|socket|aborted/i.test(input.error ?? '');
+    const status = ok ? 'SENT' : uncertain ? 'UNKNOWN' : permanent || blocked || !delay ? 'FAILED' : 'PENDING';
+    const error = ok
+      ? null
+      : uncertain
+        ? unknown
+        : blocked
+          ? 'Telegram: bot was blocked'
+          : 'Telegram отклонил сообщение';
+    const result = await tx.telegramDelivery.updateMany({
+      where: { id, status: 'SENDING', reservation },
       data: {
-        status: failed ? 'FAILED' : 'PENDING',
-        attempts,
-        error: detail,
+        status,
+        error,
         lockedUntil: null,
-        nextAttemptAt: failed ? null : new Date(Date.now() + Math.min(3600, 60 * attempts) * 1000),
+        attempts: { increment: 1 },
+        sentAt: ok ? now : null,
+        nextAttemptAt:
+          status === 'PENDING' ? new Date(now.getTime() + Math.max(delay!, retryAfter ?? 0) * 1000) : null,
       },
-    }),
-    db.telegramAccount.updateMany({
-      where: account,
-      data: { botState: blocked ? 'BLOCKED' : 'FAILED', lastBotError: detail, lastBotCheckAt: new Date() },
-    }),
-  ]);
-  return { updated: true };
+    });
+    if (!result.count) return;
+    if (ok) await tx.telegramDelivery.updateMany({ where: { userId, status: 'FAILED' }, data: { error: null } });
+    if (ok || blocked)
+      await tx.telegramAccount.updateMany({
+        where: { userId, chatId },
+        data: { botState: ok ? 'OK' : 'BLOCKED', lastBotError: error, lastBotCheckAt: now },
+      });
+  });
 }

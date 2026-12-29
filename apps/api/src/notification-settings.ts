@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   notificationCategories,
   notificationPreferenceSchema,
@@ -12,6 +13,10 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
+  HttpException,
+  Param,
+  Post,
   NotFoundException,
   Patch,
   Query,
@@ -23,6 +28,7 @@ import type { Prisma } from './generated/prisma/client.js';
 import { mergePreferences, notificationRules } from './notification-rules.js';
 import { accessible } from './portfolio-access.js';
 import { botToken } from './telegram-config.js';
+import { migrateTelegram, mirrorTelegram } from './telegram-preferences.js';
 
 const catalog = Object.keys(notificationCategories) as NotificationType[];
 
@@ -75,8 +81,21 @@ export async function notificationSettings(
   if (patch) {
     validateChanges(patch, now);
     if (version !== patch.version) throw new ConflictException();
-    preferences = mergePreferences(preferences, changes);
-    const data = { preferences, version: version + 1 };
+    // Редактор #471 изменяет порог для всех каналов. Снимаем старый порог Telegram на том же уровне.
+    const inherited: NotificationSettings['preferences'] = changes.flatMap(({ scope, values }) => {
+      if (scope.channel || !scope.type || (!('daysBefore' in values) && !('daysAhead' in values))) return [];
+      return [
+        {
+          scope: { ...scope, channel: 'telegram' },
+          values: {
+            ...('daysBefore' in values && { daysBefore: null }),
+            ...('daysAhead' in values && { daysAhead: null }),
+          },
+        },
+      ];
+    });
+    preferences = mergePreferences(preferences, [...inherited, ...changes]);
+    const data = { preferences, version: version + 1, telegramImported: true };
     const affected = changes.some(({ scope }) => !scope.portfolioId)
       ? [...allowed]
       : changes.map(({ scope }) => scope.portfolioId!);
@@ -94,6 +113,11 @@ export async function notificationSettings(
       ? await tx.notificationSettings.updateMany({ where: { userId, version }, data })
       : await tx.notificationSettings.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
     if (!result.count) throw new ConflictException();
+    if (
+      changes.some((c) => c.scope.channel === 'telegram') ||
+      preferences.some((c) => c.scope.channel === 'telegram')
+    )
+      await mirrorTelegram(tx, userId, preferences, allowed);
     version = data.version;
   }
   preferences = preferences.filter(({ scope }) => !scope.portfolioId || allowed.has(scope.portfolioId));
@@ -125,6 +149,10 @@ export class NotificationSettingsController {
     private readonly access: Access,
   ) {}
 
+  async onModuleInit() {
+    await migrateTelegram(this.db);
+  }
+
   @Get()
   async get(@Headers('cookie') cookie: string, @Query('portfolioId') portfolioId?: string) {
     const { userId } = await this.access.require(cookie);
@@ -138,5 +166,49 @@ export class NotificationSettingsController {
     const ids = new Set(body.changes.flatMap(({ scope }) => (scope.portfolioId ? [scope.portfolioId] : [])));
     const portfolioId = ids.size === 1 ? [...ids][0] : undefined;
     return this.db.$transaction((tx) => notificationSettings(tx, userId, portfolioId, body));
+  }
+}
+
+@Controller('api/notification-channels')
+@UseGuards(AuthGuard)
+export class NotificationChannelsController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: Access,
+  ) {}
+
+  @Post(':channel/test')
+  @HttpCode(202)
+  async test(
+    @Headers('cookie') cookie: string,
+    @Param('channel') channel: string,
+    @Body() body: { connectionId?: string },
+  ) {
+    const { userId } = await this.access.require(cookie);
+    if (!body) throw new BadRequestException();
+    if (channel !== 'telegram' || !botToken()) throw new NotFoundException();
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId}::uuid FOR NO KEY UPDATE`;
+      const link = await tx.telegramAccount.findFirst({
+        where: { userId, botState: 'OK', user: { status: 'ACTIVE' } },
+      });
+      if (!link || (body.connectionId && body.connectionId !== link.id)) throw new NotFoundException();
+      if (
+        await tx.telegramDelivery.findFirst({
+          where: { userId, kind: 'test', createdAt: { gt: new Date(Date.now() - 60000) } },
+        })
+      )
+        throw new HttpException('Повторите через минуту', 429);
+      const { id } = await tx.telegramDelivery.create({
+        data: {
+          userId,
+          chatId: link.chatId,
+          kind: 'test',
+          dedupeKey: 'test:' + userId + ':' + randomUUID(),
+          text: 'Тестовое сообщение MintyFlow.',
+        },
+      });
+      return { id, status: 'pending' };
+    });
   }
 }

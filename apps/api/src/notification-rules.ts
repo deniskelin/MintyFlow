@@ -95,7 +95,9 @@ export function notificationRules(context: NotificationContext) {
     const quietWindows = new Set<Values['quiet']>();
     let explicitMode = false;
     let portfolioDisabled = false;
-    for (const base of portfolioId && !personal ? [{}, { portfolioId }] : [{}]) {
+    // До удаления применяются и старые исключения Telegram для этого портфеля.
+    const scoped = !personal || (external && type === 'portfolioDeleted');
+    for (const base of portfolioId && scoped ? [{}, { portfolioId }] : [{}]) {
       for (const event of [{}, { category }, { type }]) {
         for (const target of [{}, { channel }]) {
           const scope = { ...base, ...event, ...target };

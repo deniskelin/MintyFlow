@@ -152,7 +152,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
       await tx.operation.updateMany({ where: { group, payments: { some: {} } }, data: { detached: true } });
       await removeInvitations(tx, { portfolioId: id });
       await tx.notification.deleteMany({ where: { portfolioId: id } });
-      await tx.telegramDelivery.deleteMany({ where: { portfolioId: id, status: { not: 'SENT' } } });
+      await tx.telegramDelivery.deleteMany({ where: { portfolioId: id, status: { in: ['PENDING', 'RESERVED'] } } });
       await tx.portfolio.update({ where: { id }, data: { purgeAt: new Date(now + 30 * 86400000) } });
       return;
     }

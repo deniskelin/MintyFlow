@@ -71,9 +71,12 @@ export const telegramIdentityInputSchema = z.object({
 });
 
 export const telegramPollInputSchema = z.object({
+  reserve: z.boolean().optional(),
+  reservation: idSchema.optional(),
   limit: z.number().int().min(1).max(100).optional(),
 });
 export const telegramPollResponseSchema = z.object({
+  reservations: z.array(idSchema).optional(),
   messages: z.array(
     z.object({
       id: idSchema,
@@ -98,6 +101,9 @@ export const telegramActionResponseSchema = z.object({
 });
 
 export const telegramResultInputSchema = z.object({
+  reservation: idSchema.optional(),
+  unknown: z.boolean().optional(),
+  retryAfter: z.int().positive().optional(),
   id: z.string().regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i),
   ok: z.boolean(),
   error: z.string().optional(),

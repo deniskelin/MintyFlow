@@ -1,3 +1,4 @@
+import { syncTelegram } from '../telegram-preferences.js';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import type {
   DataArchiveDecisions,
@@ -756,6 +757,7 @@ export async function applyProfileTx(
       })),
     });
   }
+  await syncTelegram(tx, userId, 'restore');
   return { applied: true };
 }
 

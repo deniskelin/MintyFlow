@@ -1,3 +1,4 @@
+import { allowTelegramDetails } from './telegram-details.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   invitationResponse,
@@ -82,6 +83,7 @@ async function linkTelegram(cookie: string, base: number) {
       })
     ).status,
   ).toBe(204);
+  await allowTelegramDetails(cookie);
   return { chatId, telegramId };
 }
 

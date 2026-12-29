@@ -1,3 +1,4 @@
+import { allowTelegramDetails } from './telegram-details.js';
 import { test, expect } from 'vitest';
 import { createHmac, randomUUID } from 'node:crypto';
 import {
@@ -7,6 +8,7 @@ import {
   portfolioPresentSchema,
   sessionSchema,
   telegramConfigSchema,
+  notificationTestResultSchema,
   telegramInternalLinkResponseSchema,
   telegramInternalStatusResponseSchema,
   telegramLinkTokenSchema,
@@ -19,7 +21,7 @@ import {
   telegramWebAppResponseSchema,
   workspaceDataSchema,
 } from '@mintyflow/contracts';
-import { api, internalOrigin, json, origin } from './http';
+import { api, internalOrigin, json, origin, post } from './http';
 
 const botToken = '123456:TEST-bot-token';
 const internalSecret = 'test-telegram-internal-secret';
@@ -148,6 +150,31 @@ export function telegramTests(adminCookie: () => string) {
       label: 'telegram-user@example.test',
     });
 
+    const endpoint = '/api/notification-channels/telegram/test';
+    expect((await post(endpoint, { connectionId: randomUUID() }, userCookie)).status).toBe(404);
+    const results = await Promise.all([post(endpoint, {}, userCookie), post(endpoint, {}, userCookie)]);
+    expect(results.map((r) => r.status).sort()).toEqual([202, 429]);
+    const queued = await json(
+      results.find((r) => r.ok)!,
+      notificationTestResultSchema,
+    );
+    expect(queued.status).toBe('pending');
+    const { reservations } = await json(await internal('poll', { reserve: true }), telegramPollResponseSchema);
+    expect(reservations).toHaveLength(1);
+    const reservation = reservations![0]!;
+    const test = await json(await internal('poll', { reservation }), telegramPollResponseSchema);
+    expect(test.messages).toMatchObject([
+      {
+        id: queued.id,
+        chatId,
+        kind: 'test',
+        text: 'Тестовое сообщение MintyFlow.',
+        operationId: null,
+        portfolioId: null,
+      },
+    ]);
+    expect((await internal('result', { id: queued.id, reservation, ok: true })).status).toBe(204);
+
     // Второй аккаунт не может привязать тот же Telegram.
     const otherInvite = await json(
       await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' }),
@@ -206,6 +233,7 @@ export function telegramTests(adminCookie: () => string) {
       },
     });
     expect(saved.status).toBe(204);
+    await allowTelegramDetails(userCookie);
     const savedProfile = async () =>
       (await json(await fetch(origin + '/api/auth/session', { headers: { cookie: userCookie } }), sessionSchema))
         .user;
@@ -591,6 +619,8 @@ export function telegramTests(adminCookie: () => string) {
         })
       ).status,
     ).toBe(204);
+    await internal('status', { telegramId });
+    await allowTelegramDetails(cookie);
     const initial = await poll(false);
     expect(initial.mine.map((message) => message.kind)).toEqual(
       expect.arrayContaining(['upcoming', 'overdue', 'cashGap']),
@@ -647,7 +677,7 @@ export function telegramTests(adminCookie: () => string) {
       overdue.mine.some((message) => message.kind === 'overdue' && message.text.includes('Ещё просрочка')),
     ).toBe(true);
 
-    // Ошибка доставки уходит в повтор с задержкой, а сохранение настроек не оставляет устаревшую очередь.
+    // Таймаут оставляет результат неизвестным даже после повторного сохранения настроек.
     expect(
       (await call(root + '/operations', { name: 'Повтор', kind: 'EXPENSE', amount: '7000', date: '2026-12-13' }))
         .status,
@@ -680,7 +710,10 @@ export function telegramTests(adminCookie: () => string) {
       ).status,
     ).toBe(204);
     const afterSettings = await poll();
-    expect(afterSettings.mine.some((message) => message.text.includes('Повтор'))).toBe(true);
+    expect(afterSettings.mine.some((message) => message.text.includes('Повтор'))).toBe(false);
+    expect((await json(await telegramCall(cookie), telegramSettingsViewSchema)).delivery.lastError).toContain(
+      'неизвестен',
+    );
 
     // Постоянная ошибка Telegram (бот заблокирован) не повторяется, а предупреждение снимается после успешной отправки.
     expect(
@@ -721,10 +754,12 @@ export function telegramTests(adminCookie: () => string) {
         })
       ).status,
     ).toBe(201);
+    expect((await poll()).mine).toHaveLength(0);
+    await internal('status', { telegramId });
     const recovered = await poll();
     expect(recovered.mine.some((message) => message.text.includes('После блокировки'))).toBe(true);
     const recoveredView = await json(await telegramCall(cookie), telegramSettingsViewSchema);
-    expect(recoveredView.delivery).toMatchObject({ failed: 0, lastError: null });
+    expect(recoveredView.delivery).toMatchObject({ failed: 1, lastError: 'Результат отправки неизвестен' });
 
     // Уведомление по кредитному счёту.
     expect(

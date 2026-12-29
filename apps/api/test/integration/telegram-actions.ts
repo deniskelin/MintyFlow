@@ -1,3 +1,4 @@
+import { allowTelegramDetails } from './telegram-details.js';
 import { createHmac } from 'node:crypto';
 import {
   historyRowListSchema,
@@ -116,6 +117,7 @@ export function telegramActionTests(adminCookie: () => string) {
       ).status,
     ).toBe(204);
 
+    await allowTelegramDetails(cookie);
     const poll = async () => {
       const data = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
       for (const message of data.messages) {

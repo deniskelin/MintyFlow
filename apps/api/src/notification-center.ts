@@ -1,3 +1,4 @@
+import { reschedule } from './telegram-snooze.js';
 import { createHash } from 'node:crypto';
 import {
   idSchema,
@@ -171,13 +172,21 @@ export async function command(tx: Tx, userId: string, timezone: string, body: No
     );
   });
   // Личные действия не меняют порядок событий и не продлевают срок хранения.
-  const changed = updates.length
-    ? await tx.$executeRaw`
+  const changedRows = updates.length
+    ? await tx.$queryRaw<{ id: string }[]>`
  UPDATE "Notification" n SET ${set}, version=n.version+1
  FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) AS t(id uuid,version int)
- WHERE n.id=t.id AND n."userId"=${userId}::uuid AND n.version=t.version
+ WHERE n.id=t.id AND n."userId"=${userId}::uuid AND n.version=t.version RETURNING n.id
  `
-    : 0;
+    : [];
+  const changed = changedRows.length;
+  if (changed && (body.command === 'snooze' || body.command === 'restore' || body.command === 'archive'))
+    await reschedule(
+      tx,
+      userId,
+      changedRows.map((r) => r.id),
+      body.command === 'snooze',
+    );
   if (single && changed !== updates.length) throw new ConflictException();
   const result = {
     changed,

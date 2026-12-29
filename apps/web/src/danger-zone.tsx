@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { formValues } from './api';
 import { dangerOverviewSchema, type DangerOverview } from './contracts';
 import { AccountRequestError, accountRequest } from './account-request';
 import { ru } from './ru';
 import { settingsRu } from './settings-ru';
+import { useAppRouter } from './routing/app-router';
 
 type Action = 'reset' | 'delete-account';
 
@@ -29,9 +31,8 @@ function Summary({ overview }: { overview: DangerOverview }) {
       <h3 className="settings-subtitle">{settingsRu.dangerSummaryTitle}</h3>
       <ul>
         <li>
-          {settingsRu.dangerCountPortfolios}: {summary.portfolios} ({settingsRu.dangerCountActive} —{' '}
-          {summary.active}, {settingsRu.dangerCountArchived} — {summary.archived}, {settingsRu.dangerCountTrashed} —{' '}
-          {summary.trashed})
+          {settingsRu.dangerCountPortfolios}: {summary.portfolios} ({settingsRu.dangerCountActive} — {summary.active},{' '}
+          {settingsRu.dangerCountArchived} — {summary.archived}, {settingsRu.dangerCountTrashed} — {summary.trashed})
         </li>
         <li>
           {settingsRu.dangerCountAccounts}: {summary.accounts}
@@ -44,30 +45,85 @@ function Summary({ overview }: { overview: DangerOverview }) {
   );
 }
 
-export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDeleted: () => Promise<void> | void }) {
+export function DangerZone({
+  onClose,
+  onDeleted,
+  openToken = 0,
+  onBlockingChange,
+}: {
+  onClose: () => void;
+  onDeleted: () => Promise<void> | void;
+  openToken?: number | undefined;
+  onBlockingChange?: ((blocking: boolean) => void) | undefined;
+}) {
+  const { setDirty } = useAppRouter();
+  const contentId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [overview, setOverview] = useState<DangerOverview>();
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<Action>();
   const [done, setDone] = useState<Action>();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const phraseRef = useRef<HTMLInputElement>(null);
   const triggerAction = useRef<Action>('reset');
   const resetButtonRef = useRef<HTMLButtonElement>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+  const pendingFocus = useRef(false);
+  const requestSequence = useRef(0);
 
-  async function load() {
-    setError('');
-    try {
-      setOverview(await accountRequest('danger', dangerOverviewSchema));
-    } catch (e) {
-      setError(requestError(e, settingsRu.dangerLoadFailed));
-    }
-  }
+  const blocking = Boolean(action || done || busy);
+  const dirty = Boolean(action || done);
 
   useEffect(() => {
-    void load();
-  }, []);
+    if (openToken <= 0) return;
+    setExpanded(true);
+    setReloadKey((value) => value + 1);
+    pendingFocus.current = true;
+  }, [openToken]);
+
+  useEffect(() => {
+    if (!expanded || !pendingFocus.current) return;
+    pendingFocus.current = false;
+    const toggle = toggleRef.current;
+    toggle?.scrollIntoView({ block: 'center' });
+    toggle?.focus({ preventScroll: true });
+  }, [expanded]);
+
+  useEffect(() => {
+    onBlockingChange?.(blocking);
+  }, [blocking, onBlockingChange]);
+
+  useEffect(() => {
+    setDirty(dirty);
+    return () => {
+      setDirty(false);
+    };
+  }, [dirty, setDirty]);
+
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const sequence = ++requestSequence.current;
+    setOverview(undefined);
+    setLoadError('');
+    setFormError('');
+    void accountRequest('danger', dangerOverviewSchema).then(
+      (next) => {
+        if (sequence === requestSequence.current) setOverview(next);
+      },
+      (error: unknown) => {
+        if (sequence === requestSequence.current) setLoadError(requestError(error, settingsRu.dangerLoadFailed));
+      },
+    );
+    return () => {
+      requestSequence.current += 1;
+    };
+  }, [expanded, reloadKey]);
 
   useEffect(() => {
     if (action || done) headingRef.current?.focus({ preventScroll: true });
@@ -78,13 +134,22 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
     }
   }, [action, done]);
 
+  useEffect(() => {
+    if (formError) errorRef.current?.focus({ preventScroll: true });
+  }, [formError]);
+
   function select(next?: Action) {
-    setError('');
+    setFormError('');
     if (next) {
       restoreFocus.current = true;
       triggerAction.current = next;
     }
     setAction(next);
+  }
+
+  function toggle() {
+    if (blocking) return;
+    setExpanded((value) => !value);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -93,7 +158,11 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
     const values = formValues(new FormData(event.currentTarget));
     const expected = action === 'reset' ? overview.phrases.reset : overview.phrases.deleteAccount;
     const phrase = values.phrase ?? '';
-    if (normalizePhrase(phrase) !== normalizePhrase(expected)) return setError(settingsRu.dangerPhraseMismatch);
+    if (normalizePhrase(phrase) !== normalizePhrase(expected)) {
+      setFormError(settingsRu.dangerPhraseMismatch);
+      phraseRef.current?.focus();
+      return;
+    }
     const transfers = overview.shared.flatMap((item) => {
       const recipientId = values['transfer-' + item.id];
       return recipientId ? [{ portfolioId: item.id, recipientId }] : [];
@@ -105,7 +174,7 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
       ...(overview.totp ? { code: values.code ?? '' } : {}),
     };
     setBusy(true);
-    setError('');
+    setFormError('');
     try {
       if (action === 'reset') {
         await accountRequest('danger/reset', null, body);
@@ -116,26 +185,33 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
         await onDeleted();
       }
     } catch (e) {
-      setError(requestError(e, ru.connectionError));
+      setFormError(requestError(e, ru.connectionError));
     } finally {
       setBusy(false);
     }
   }
 
-  if (done === 'reset')
-    return (
-      <section className="security danger-zone">
+  function finishReset() {
+    setDirty(false);
+    onClose();
+  }
+
+  let body;
+  if (done === 'reset') {
+    body = (
+      <section className="danger-result">
         <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
           {settingsRu.dangerResetDoneTitle}
         </h2>
         <p role="status">{settingsRu.dangerResetDoneHint}</p>
-        <button onClick={onClose}>{settingsRu.dangerResetDoneButton}</button>
+        <button type="button" onClick={finishReset}>
+          {settingsRu.dangerResetDoneButton}
+        </button>
       </section>
     );
-
-  if (action && overview) {
+  } else if (action && overview) {
     const phrase = action === 'reset' ? overview.phrases.reset : overview.phrases.deleteAccount;
-    return (
+    body = (
       <form
         className="danger-confirm"
         key={action}
@@ -195,11 +271,11 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
         )}
         <label>
           {settingsRu.dangerPhrase}: <code>{phrase}</code>
-          <input name="phrase" required autoComplete="off" spellCheck={false} />
+          <input ref={phraseRef} name="phrase" required autoComplete="off" spellCheck={false} />
         </label>
-        {error && (
-          <p className="error" role="alert">
-            {error}
+        {formError && (
+          <p className="error" role="alert" tabIndex={-1} ref={errorRef}>
+            {formError}
           </p>
         )}
         <div className="danger-confirm-actions">
@@ -212,62 +288,86 @@ export function DangerZone({ onClose, onDeleted }: { onClose: () => void; onDele
         </div>
       </form>
     );
+  } else {
+    body = (
+      <>
+        {loadError && (
+          <p className="error" role="alert">
+            {loadError}
+          </p>
+        )}
+        {!overview && !loadError && <p role="status">{ru.checking}</p>}
+        {!overview && loadError && (
+          <button className="secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>
+            {ru.retry}
+          </button>
+        )}
+        {overview && (
+          <>
+            <div className="danger-card">
+              <h3 className="settings-subtitle">{settingsRu.dangerReset}</h3>
+              <p>{settingsRu.dangerResetHint}</p>
+              <button
+                className="danger-button"
+                type="button"
+                ref={resetButtonRef}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  select('reset');
+                }}
+              >
+                {settingsRu.dangerReset}
+              </button>
+            </div>
+            <div className="danger-card">
+              <h3 className="settings-subtitle">{settingsRu.dangerDelete}</h3>
+              <p>{settingsRu.dangerDeleteHint}</p>
+              {overview.isLastAdmin && (
+                <p id="danger-last-admin-reason" className="danger-note error" role="note">
+                  {settingsRu.dangerLastAdmin}
+                </p>
+              )}
+              <button
+                className="danger-button"
+                type="button"
+                ref={deleteButtonRef}
+                disabled={overview.isLastAdmin}
+                aria-describedby={overview.isLastAdmin ? 'danger-last-admin-reason' : undefined}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  select('delete-account');
+                }}
+              >
+                {settingsRu.dangerDelete}
+              </button>
+            </div>
+          </>
+        )}
+      </>
+    );
   }
 
   return (
-    <section className="danger-zone">
-      <h2 className="settings-section-title">{settingsRu.dangerZone}</h2>
-      <p>{settingsRu.dangerIntro}</p>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {!overview && !error && <p role="status">{ru.checking}</p>}
-      {!overview && error && (
-        <button className="secondary" onClick={() => void load()}>
-          {ru.retry}
+    <section className="danger-zone settings-danger-zone" aria-labelledby={contentId + '-title'}>
+      <h2 className="settings-section-title danger-heading">
+        <button
+          ref={toggleRef}
+          type="button"
+          className="danger-toggle"
+          id={contentId + '-title'}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          aria-disabled={blocking || undefined}
+          onClick={toggle}
+        >
+          <span>{settingsRu.dangerZone}</span>
+          <ChevronDown aria-hidden="true" size={20} className="danger-toggle-icon" />
         </button>
-      )}
-      {overview && (
-        <>
-          <div className="danger-card">
-            <h3 className="settings-subtitle">{settingsRu.dangerReset}</h3>
-            <p>{settingsRu.dangerResetHint}</p>
-            <button
-              className="danger-button"
-              ref={resetButtonRef}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                select('reset');
-              }}
-            >
-              {settingsRu.dangerReset}
-            </button>
-          </div>
-          <div className="danger-card">
-            <h3 className="settings-subtitle">{settingsRu.dangerDelete}</h3>
-            <p>{settingsRu.dangerDeleteHint}</p>
-            {overview.isLastAdmin && (
-              <p id="danger-last-admin-reason" className="danger-note error" role="note">
-                {settingsRu.dangerLastAdmin}
-              </p>
-            )}
-            <button
-              className="danger-button"
-              ref={deleteButtonRef}
-              disabled={overview.isLastAdmin}
-              aria-describedby={overview.isLastAdmin ? 'danger-last-admin-reason' : undefined}
-              onClick={(event) => {
-                event.currentTarget.blur();
-                select('delete-account');
-              }}
-            >
-              {settingsRu.dangerDelete}
-            </button>
-          </div>
-        </>
-      )}
+      </h2>
+      <p className="danger-intro">{settingsRu.dangerIntro}</p>
+      <div id={contentId} hidden={!expanded} className="danger-content">
+        {expanded && body}
+      </div>
     </section>
   );
 }

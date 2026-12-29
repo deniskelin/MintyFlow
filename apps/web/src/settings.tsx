@@ -18,8 +18,18 @@ import { TimezoneSelect } from './timezone-select';
 import { useAppRouter } from './routing/app-router';
 import './settings.css';
 import { NotificationPanel } from './notification-settings';
+import {
+  settingsRootGroups,
+  type SettingsGroupId,
+  type SettingsSectionId,
+} from './settings-navigation';
+import {
+  settingsGroupDescription,
+  settingsGroupLabel,
+  settingsSectionLabel,
+} from './settings-navigation-labels';
 
-export type Section = 'account' | 'security' | 'devices' | 'notifications' | 'telegram' | 'app' | 'data' | 'danger';
+export type Section = SettingsSectionId;
 
 type SettingsUser = {
   id: string;
@@ -91,6 +101,7 @@ function AccountSection({
   trust,
   busy,
   error,
+  sessionBlocked,
   onCredentials,
   onLock,
   onLogout,
@@ -100,6 +111,7 @@ function AccountSection({
   trust: boolean;
   busy: boolean;
   error: string;
+  sessionBlocked: boolean;
   onCredentials: () => void;
   onLock: () => void;
   onLogout: () => void;
@@ -121,27 +133,56 @@ function AccountSection({
         </button>
       )}
       {trust && (
-        <button data-end-session disabled={busy} onClick={onLock}>
+        <button data-end-session disabled={busy || sessionBlocked} onClick={onLock}>
           {settingsRu.lock}
         </button>
       )}
-      <button data-end-session className="plain" disabled={busy} onClick={onLogout}>
+      <button data-end-session className="plain" disabled={busy || sessionBlocked} onClick={onLogout}>
         {ru.logout}
       </button>
     </section>
   );
 }
 
-const sectionLabels: Record<Section, string> = {
-  account: settingsRu.account,
-  security: ru.security,
-  devices: settingsRu.devices,
-  notifications: settingsRu.notifications.title,
-  telegram: settingsRu.telegram,
-  app: settingsRu.settingsApp,
-  data: settingsRu.dataArchive.title,
-  danger: settingsRu.dangerZone,
-};
+function SettingsSidebar({ section, offline }: { section: SettingsSectionId; offline: boolean }) {
+  const router = useAppRouter();
+  const navigate = (href: string) => router.navigate(href);
+  const groups = settingsRootGroups(offline);
+  return (
+    <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav}>
+      {groups.map((group) =>
+        group.kind === 'group' ? (
+          <div className="settings-nav-group" key={group.id}>
+            <strong className="settings-nav-heading">{settingsGroupLabel(group.id)}</strong>
+            {(group.children ?? []).map((child) => {
+              const href = `/settings/${child}`;
+              return (
+                <a
+                  key={child}
+                  href={href}
+                  aria-current={section === child ? 'page' : undefined}
+                  onClick={(event) => followLink(event, href, navigate)}
+                >
+                  {settingsSectionLabel(child)}
+                </a>
+              );
+            })}
+          </div>
+        ) : (
+          <a
+            key={group.id}
+            className="settings-nav-top"
+            href={`/settings/${group.section}`}
+            aria-current={section === group.section ? 'page' : undefined}
+            onClick={(event) => followLink(event, `/settings/${group.section}`, navigate)}
+          >
+            {settingsGroupLabel(group.id as SettingsGroupId)}
+          </a>
+        ),
+      )}
+    </nav>
+  );
+}
 
 export function Settings({
   portfolios,
@@ -177,19 +218,31 @@ export function Settings({
   const router = useAppRouter();
   const [credentials, setCredentials] = useState(false);
   const [devicesRevision, bumpDevicesRevision] = useState(0);
+  const [dangerOpenToken, setDangerOpenToken] = useState(0);
+  const [dangerBlocking, setDangerBlocking] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const navigate = (href: string) => router.navigate(href);
+  const pendingDanger = section === 'account' && router.effects.includes('open-danger');
 
   useEffect(() => {
     setCredentials(false);
   }, [section]);
 
   useEffect(() => {
+    if (section === 'account' && router.effects.includes('open-danger')) {
+      if (router.consumeEffect('open-danger')) {
+        setDangerOpenToken((value) => value + 1);
+      }
+    }
+  }, [section, router.effects, router.consumeEffect]);
+
+  useEffect(() => {
+    if (pendingDanger) return;
     const target = contentRef.current?.querySelector<HTMLElement>('h2, h1');
     if (!target) return;
     if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
     target.focus({ preventScroll: true });
-  }, [section]);
+  }, [section, pendingDanger]);
 
   useEffect(() => {
     if (!credentials) return;
@@ -198,18 +251,6 @@ export function Settings({
     if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
     target.focus({ preventScroll: true });
   }, [credentials]);
-
-  const allSections: { key: Section; label: string }[] = [
-    { key: 'account', label: sectionLabels.account },
-    { key: 'security', label: sectionLabels.security },
-    { key: 'devices', label: sectionLabels.devices },
-    { key: 'notifications', label: settingsRu.notifications.title },
-    { key: 'telegram', label: sectionLabels.telegram },
-    { key: 'app', label: sectionLabels.app },
-    { key: 'data', label: sectionLabels.data },
-    { key: 'danger', label: sectionLabels.danger },
-  ];
-  const sections = offline ? allSections.filter((item) => item.key === 'data') : allSections;
 
   function back() {
     setCredentials(false);
@@ -237,16 +278,25 @@ export function Settings({
     );
   } else if (section === 'account') {
     content = (
-      <AccountSection
-        user={user}
-        trust={trust}
-        busy={busy}
-        error={error}
-        onCredentials={() => setCredentials(true)}
-        onLock={() => void lock()}
-        onLogout={() => logout()}
-        refresh={refresh}
-      />
+      <>
+        <AccountSection
+          user={user}
+          trust={trust}
+          busy={busy}
+          error={error}
+          sessionBlocked={dangerBlocking}
+          onCredentials={() => setCredentials(true)}
+          onLock={() => void lock()}
+          onLogout={() => logout()}
+          refresh={refresh}
+        />
+        <DangerZone
+          onClose={closeSettings}
+          onDeleted={onDeleted}
+          openToken={dangerOpenToken}
+          onBlockingChange={setDangerBlocking}
+        />
+      </>
     );
   } else if (section === 'security') {
     content = <Security back={back} />;
@@ -282,19 +332,42 @@ export function Settings({
         <TelegramSettingsPanel user={{ id: user.id, email: user.email }} back={back} refreshSession={refresh} />
       </>
     );
-  } else if (section === 'app') {
+  } else if (section === 'data') {
+    content = <DataArchive userId={user.id} offline={offline} hasPassword={Boolean(user.email)} />;
+  } else if (section === 'appearance') {
     content = (
-      <section className="security settings-app">
-        <h2 className="settings-section-title">{settingsRu.settingsApp}</h2>
+      <section className="security settings-visualization">
+        <h2 className="settings-section-title">{settingsRu.settingsSectionAppearance}</h2>
+        <p className="tg-hint settings-section-hint">{settingsGroupDescription('appearance')}</p>
+        <div className="settings-pair">
+          <section className="settings-subsection" aria-labelledby="settings-appearance-title">
+            <h3 className="settings-subtitle" id="settings-appearance-title">
+              {settingsRu.settingsAppearanceBlock}
+            </h3>
+            <Appearance />
+          </section>
+          <VisualizationIconsBlock />
+        </div>
+      </section>
+    );
+  } else if (section === 'help') {
+    content = (
+      <section className="security settings-help">
+        <h2 className="settings-section-title">{settingsRu.settingsSectionHelp}</h2>
+        <p className="tg-hint settings-section-hint">{settingsGroupDescription('help')}</p>
         <OnboardingSettings onWizard={onIntro} onTour={onTour} />
-        <Appearance />
+      </section>
+    );
+  } else if (section === 'about') {
+    content = (
+      <section className="security settings-about">
+        <h2 className="settings-section-title">{settingsRu.settingsSectionAbout}</h2>
+        <p className="tg-hint settings-section-hint">{settingsGroupDescription('about')}</p>
         <AppInfo timezone={user.timezone} />
       </section>
     );
-  } else if (section === 'data') {
-    content = <DataArchive userId={user.id} offline={offline} hasPassword={Boolean(user.email)} />;
   } else {
-    content = <DangerZone onClose={closeSettings} onDeleted={onDeleted} />;
+    content = null;
   }
 
   return (
@@ -303,25 +376,22 @@ export function Settings({
         <h1>{ru.settingsTitle}</h1>
       </div>
       <div className="settings-shell" data-section={section}>
-        <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav}>
-          {sections.map((item) => {
-            const href = `/settings/${item.key}`;
-            return (
-              <a
-                key={item.key}
-                href={href}
-                aria-current={section === item.key ? 'true' : undefined}
-                onClick={(event) => followLink(event, href, navigate)}
-              >
-                {item.label}
-              </a>
-            );
-          })}
-        </nav>
+        <SettingsSidebar section={section} offline={offline} />
         <div className="settings-content" ref={contentRef}>
           {content}
         </div>
       </div>
+    </section>
+  );
+}
+
+function VisualizationIconsBlock() {
+  return (
+    <section className="settings-subsection" aria-labelledby="settings-icons-title">
+      <h3 className="settings-subtitle" id="settings-icons-title">
+        {settingsRu.settingsIconsBlock}
+      </h3>
+      <p className="tg-hint">{settingsRu.settingsIconsHint}</p>
     </section>
   );
 }

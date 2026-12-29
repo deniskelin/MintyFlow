@@ -7,6 +7,7 @@ import {
   normalizeUuid,
   resolveScreenPath,
   screenRoutePath,
+  type NavigationEffect,
 } from './screen-route';
 import { hasInviteHash } from './hash-state';
 
@@ -456,6 +457,7 @@ export interface ResolvedScreenUrl {
   readonly replace: boolean;
   readonly changed: boolean;
   readonly changes: readonly UrlChange[];
+  readonly effects: readonly NavigationEffect[];
 }
 
 export function resolveScreenUrl(
@@ -484,6 +486,7 @@ export function resolveScreenUrl(
     replace,
     changed: replace,
     changes,
+    effects: pathResolution.effects,
   };
 }
 

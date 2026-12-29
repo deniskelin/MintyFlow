@@ -41,7 +41,7 @@ import { ConfirmProvider } from './confirm';
 import { NavigationContext, type Destination, type SidebarPages } from './navigation-context';
 import { useWorkingPeriod } from './working-period';
 import { AccountsRoot, type AccountsRootFocus, type AccountsRootPortfolio } from './accounts-root';
-import { SettingsRoot, type SettingsRootFocus, type SettingsRootSection } from './settings-root';
+import { SettingsRoot, type SettingsRootFocus } from './settings-root';
 import { isHistoryTraversalCause, useAppRouter, type AppRouterAvailability } from './routing/app-router';
 import { pathWithHash } from './routing/screen-url';
 import { initialDocumentFocusSuppressed } from './workspace-focus';
@@ -389,10 +389,11 @@ function WorkspaceContent({
   const routeSettingsSection = route.key === 'settingsSection' ? route.section : null;
   useEffect(() => {
     if (!offline) return;
+    const offlineRoot = route.key === 'settings';
     const offlineSection = route.key === 'settingsSection' && route.section === 'data';
-    if ((settingsRoute || adminRoute) && !offlineSection) {
+    if ((settingsRoute || adminRoute) && !offlineRoot && !offlineSection) {
       setOfflineNotice(ru.offlineUnavailable);
-      router.replace(pathWithHash('/', router.hash), { guard: false });
+      router.replace(pathWithHash('/settings', router.hash), { guard: false });
     }
   }, [offline, route.key, routeSettingsSection, router.replace, router.hash]);
   useEffect(() => {
@@ -929,8 +930,10 @@ function WorkspaceContent({
   );
 
   const offlineDataSettings = offline && route.key === 'settingsSection' && route.section === 'data';
-  const offlineSettingsSession: WorkspaceSettingsSession | undefined = offlineDataSettings
-    ? {
+  const offlineRootSettings = offline && route.key === 'settings';
+  const offlineSettingsSession: WorkspaceSettingsSession | undefined =
+    offlineDataSettings || offlineRootSettings
+      ? {
         user: { id: viewerId, email: null, isAdmin: false, timezone: timezone ?? 'UTC' },
         trust: false,
         busy: false,
@@ -947,22 +950,9 @@ function WorkspaceContent({
   const effectiveSettingsSession = settingsSession ?? offlineSettingsSession;
   if (
     effectiveSettingsSession &&
-    ((settingsRoute && (!offline || offlineDataSettings)) ||
+    ((settingsRoute && (!offline || offlineRootSettings || offlineDataSettings)) ||
       (adminRoute && !offline && effectiveSettingsSession.user.isAdmin))
   ) {
-    const allSettingsSections: SettingsRootSection[] = [
-      { key: 'account', label: settingsRu.account },
-      { key: 'security', label: ru.security },
-      { key: 'devices', label: settingsRu.devices },
-      { key: 'notifications', label: settingsRu.notifications.title },
-      { key: 'telegram', label: settingsRu.telegram },
-      { key: 'app', label: settingsRu.settingsApp },
-      { key: 'data', label: settingsRu.dataArchive.title },
-      { key: 'danger', label: settingsRu.dangerZone },
-    ];
-    const settingsSections = offline
-      ? allSettingsSections.filter((item) => item.key === 'data')
-      : allSettingsSections;
     const sidebar =
       data && viewData ? (
         <PortfolioNavigation
@@ -1019,7 +1009,7 @@ function WorkspaceContent({
             />
           ) : route.key === 'settings' ? (
             <SettingsRoot
-              sections={settingsSections}
+              offline={offline === true}
               onNavigate={(href) => router.navigate(href)}
               focus={entryFocus.settings}
               focusKey={entryFocus.key}

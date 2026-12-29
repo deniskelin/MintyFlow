@@ -130,7 +130,7 @@ describe('Архив данных: период и вспомогательны�
     expect(settingsSectionAvailable('data', true)).toBe(true);
     expect(settingsSectionAvailable('security', true)).toBe(false);
     expect(settingsSectionAvailable('data', false)).toBe(true);
-    expect(settingsSectionAvailable('danger', false)).toBe(true);
+    expect(settingsSectionAvailable('account', false)).toBe(true);
   });
 
   test('размер файла и счётчики записей извлекаются безопасно', () => {

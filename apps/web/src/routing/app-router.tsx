@@ -33,6 +33,7 @@ import {
   screenRouteHref,
   type AccountSettingsPathSection,
   type AppSettingsSection,
+  type NavigationEffect,
   type ReportPathKey,
   type RouteAvailability,
   type RouteMessage,
@@ -73,6 +74,7 @@ export interface AppUrlResolution {
   readonly replace: boolean;
   readonly changed: boolean;
   readonly changes: readonly UrlChange[];
+  readonly effects: readonly NavigationEffect[];
   readonly launched: boolean;
   readonly pendingLaunch: boolean;
 }
@@ -186,6 +188,7 @@ export function resolveAppUrl(input: string, options: ResolveAppUrlOptions = {})
     replace,
     changed: replace,
     changes: resolved.changes,
+    effects: resolved.effects,
     launched,
     pendingLaunch,
   };
@@ -245,12 +248,14 @@ function appSettingsSectionLabel(section: AppSettingsSection): string {
       return settingsRu.notifications.title;
     case 'telegram':
       return settingsRu.telegram;
-    case 'app':
-      return settingsRu.settingsApp;
     case 'data':
       return settingsRu.dataArchive.title;
-    case 'danger':
-      return settingsRu.dangerZone;
+    case 'appearance':
+      return settingsRu.settingsSectionAppearance;
+    case 'help':
+      return settingsRu.settingsSectionHelp;
+    case 'about':
+      return settingsRu.settingsSectionAbout;
   }
 }
 
@@ -461,6 +466,8 @@ export interface AppRouterContextValue {
   readonly pathModel: AppPathModel;
   readonly pendingLaunch: boolean;
   readonly returnTarget: string | null;
+  readonly effects: readonly NavigationEffect[];
+  readonly consumeEffect: (effect: NavigationEffect) => boolean;
   readonly navigate: (href: string, options?: AppNavigateOptions) => void;
   readonly replace: (href: string, options?: AppReplaceOptions) => void;
   readonly setDirty: (dirty: boolean | ((previous: boolean) => boolean)) => void;
@@ -499,6 +506,28 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
 
   const [resolution, setResolution] = useState<AppUrlResolution>(initialResolution);
   const resolutionRef = useRef(resolution);
+  const [effects, setEffectsState] = useState<readonly NavigationEffect[]>([]);
+  const effectsRef = useRef<readonly NavigationEffect[]>([]);
+  const enqueueEffects = useCallback((incoming: readonly NavigationEffect[]) => {
+    if (incoming.length === 0) return;
+    const current = effectsRef.current;
+    let next = current;
+    for (const effect of incoming) {
+      if (!next.includes(effect)) next = [...next, effect];
+    }
+    if (next !== current) {
+      effectsRef.current = next;
+      setEffectsState(next);
+    }
+  }, []);
+  const consumeEffect = useCallback((effect: NavigationEffect) => {
+    const current = effectsRef.current;
+    if (!current.includes(effect)) return false;
+    const next = current.filter((item) => item !== effect);
+    effectsRef.current = next;
+    setEffectsState(next);
+    return true;
+  }, []);
   const [availability, setAvailabilityState] = useState<AppRouterAvailability>(initialProviderAvailability);
   const availabilityRef = useRef(availability);
   const [pathLabels, setPathLabelsState] = useState<AppRouterPathLabels>({});
@@ -561,6 +590,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
   const handleTransition = useCallback(
     (transition: HistoryTransition) => {
       const next = resolveAppUrl(transition.url, resolveOptions());
+      enqueueEffects(next.effects);
       const pending = arrival.current;
       arrival.current = null;
       if (pending?.url === next.url && !next.messages.length) pending.run();
@@ -589,7 +619,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
         }
       }
     },
-    [resolveOptions, updatePendingLaunch, withNormalizing],
+    [enqueueEffects, resolveOptions, updatePendingLaunch, withNormalizing],
   );
 
   useEffect(() => {
@@ -622,6 +652,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     resolutionRef.current = initial;
     setResolution(initial);
     setMessages(initial.messages);
+    enqueueEffects(initial.effects);
     updatePendingLaunch(initial.pendingLaunch);
     return () => {
       startedRef.current = false;
@@ -630,13 +661,14 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       setConfirmation(null);
       engine.dispose();
     };
-  }, [handleTransition, updatePendingLaunch]);
+  }, [enqueueEffects, handleTransition, updatePendingLaunch]);
 
   const syncCurrent = useCallback(() => {
     const engine = engineRef.current;
     if (!engine || !startedRef.current) return;
     const currentUrl = readBrowserUrl();
     const next = resolveAppUrl(currentUrl, resolveOptions());
+    enqueueEffects(next.effects);
     resolutionRef.current = next;
     setResolution(next);
     if (next.messages.length > 0) setMessages(next.messages);
@@ -645,7 +677,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     if (replacement) {
       withNormalizing(() => engine.replace(replacement, { guard: false }));
     }
-  }, [resolveOptions, updatePendingLaunch, withNormalizing]);
+  }, [enqueueEffects, resolveOptions, updatePendingLaunch, withNormalizing]);
 
   useEffect(() => {
     availabilityRef.current = availability;
@@ -663,6 +695,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       if (!engine || !startedRef.current) return;
       const currentUrl = readBrowserUrl();
       const next = resolveAppUrl(currentUrl, resolveOptions());
+      enqueueEffects(next.effects);
       resolutionRef.current = next;
       setResolution(next);
       if (next.messages.length > 0) setMessages(next.messages);
@@ -674,7 +707,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [resolveOptions, updatePendingLaunch, withNormalizing]);
+  }, [enqueueEffects, resolveOptions, updatePendingLaunch, withNormalizing]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -732,6 +765,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       const target = normalizeReturnTarget(href);
       if (!target) return;
       const next = resolveAppUrl(target.url, resolveOptions());
+      enqueueEffects(next.effects);
       if (next.url === resolutionRef.current.url || next.url === readBrowserUrl()) return;
       if (next.messages.length > 0) setMessages(next.messages);
       arrival.current =
@@ -743,7 +777,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       }
       if (next.messages.length > 0) setMessages(next.messages);
     },
-    [resolveOptions],
+    [enqueueEffects, resolveOptions],
   );
 
   const replace = useCallback(
@@ -753,6 +787,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       const target = normalizeReturnTarget(href);
       if (!target) return;
       const next = resolveAppUrl(target.url, resolveOptions());
+      enqueueEffects(next.effects);
       const guard = options.guard !== false;
       const newEpoch = options.newEpoch === true;
       if (!newEpoch && next.url === readBrowserUrl()) return;
@@ -763,7 +798,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       });
       if (next.messages.length > 0) setMessages(next.messages);
     },
-    [resolveOptions],
+    [enqueueEffects, resolveOptions],
   );
 
   const clearMessages = useCallback(() => setMessages([]), []);
@@ -795,6 +830,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       updatePendingLaunch(false);
       const currentUrl = readBrowserUrl();
       const next = resolveAppUrl(target.url, resolveOptions());
+      enqueueEffects(next.effects);
       setMessages(next.messages);
       if (!engine) return;
       if (next.url !== currentUrl) {
@@ -805,6 +841,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     if (!wasAuthPending) return;
     const currentUrl = readBrowserUrl();
     const current = resolveAppUrl(currentUrl, resolveOptions());
+    enqueueEffects(current.effects);
     if (current.url !== currentUrl && engine) {
       setMessages(current.messages);
       withNormalizing(() => engine.replace(current.url, { guard: false }));
@@ -814,7 +851,7 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     if (shouldEnableLaunchAfterAuthentication({ authRequired, pendingLaunch: current.pendingLaunch, rootEntry })) {
       updatePendingLaunch(true);
     }
-  }, [clearReturnTarget, resolveOptions, updatePendingLaunch, withNormalizing]);
+  }, [clearReturnTarget, enqueueEffects, resolveOptions, updatePendingLaunch, withNormalizing]);
 
   const applyLaunchStart = useCallback(
     (start: string | null | undefined, startAvailability?: StartSectionAvailability): boolean => {
@@ -852,6 +889,8 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
     authPendingRef.current = false;
     authRequiredRef.current = false;
     clearReturnTarget();
+    effectsRef.current = [];
+    setEffectsState([]);
     updatePendingLaunch(false);
     const engine = engineRef.current;
     if (confirmationRef.current !== null) {
@@ -953,6 +992,8 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       pathModel,
       pendingLaunch,
       returnTarget,
+      effects,
+      consumeEffect,
       navigate,
       replace,
       setDirty,
@@ -976,6 +1017,8 @@ export function AppRouterProvider({ children }: { children?: ReactNode }) {
       pathModel,
       pendingLaunch,
       returnTarget,
+      effects,
+      consumeEffect,
       navigate,
       replace,
       setDirty,

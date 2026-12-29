@@ -1,4 +1,11 @@
 import type { ru } from '../ru';
+import {
+  SETTINGS_SECTION_ALIASES,
+  SETTINGS_SECTION_IDS,
+  isSettingsSectionAlias,
+  isSettingsSectionId,
+  type SettingsSectionId,
+} from '../settings-navigation';
 
 export const ACCOUNT_SETTINGS_SECTIONS = [
   'main',
@@ -23,18 +30,9 @@ export const ACCOUNT_SETTINGS_SECTIONS = [
 export type AccountSettingsSection = (typeof ACCOUNT_SETTINGS_SECTIONS)[number];
 export type AccountSettingsPathSection = Exclude<AccountSettingsSection, 'main'>;
 
-export const APP_SETTINGS_SECTIONS = [
-  'account',
-  'security',
-  'devices',
-  'notifications',
-  'telegram',
-  'app',
-  'data',
-  'danger',
-] as const;
+export const APP_SETTINGS_SECTIONS = SETTINGS_SECTION_IDS;
 
-export type AppSettingsSection = (typeof APP_SETTINGS_SECTIONS)[number];
+export type AppSettingsSection = SettingsSectionId;
 
 export const REPORT_KEYS = ['summary', 'monthly', 'categories', 'plan', 'capital', 'credit', 'forecast'] as const;
 
@@ -188,17 +186,20 @@ export interface PathChange {
   readonly reason: PathChangeReason;
 }
 
+export type NavigationEffect = 'open-danger';
+
 export interface RouteResolution {
   readonly route: ScreenRoute;
   readonly path: string;
   readonly message: RouteMessage | null;
   readonly replace: boolean;
   readonly changes: readonly PathChange[];
+  readonly effects: readonly NavigationEffect[];
+  readonly effect: NavigationEffect | null;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const accountSettingsSet: ReadonlySet<string> = new Set(ACCOUNT_SETTINGS_SECTIONS);
-const appSettingsSet: ReadonlySet<string> = new Set(APP_SETTINGS_SECTIONS);
 const reportSet: ReadonlySet<string> = new Set(REPORT_KEYS);
 const reservedPortfolioSegments: ReadonlySet<string> = new Set([
   'categories',
@@ -221,7 +222,7 @@ export function isAccountSettingsSection(value: string): value is AccountSetting
 }
 
 export function isAppSettingsSection(value: string): value is AppSettingsSection {
-  return appSettingsSet.has(value);
+  return isSettingsSectionId(value);
 }
 
 export function isReportKey(value: string): value is ReportKey {
@@ -390,6 +391,7 @@ interface ParseResult {
   readonly route: ScreenRoute;
   readonly message: RouteMessage | null;
   readonly reasons: readonly PathChangeReason[];
+  readonly effects?: readonly NavigationEffect[];
 }
 
 function splitPath(pathname: string): { path: string; segments: readonly string[] } | null {
@@ -606,6 +608,25 @@ function parseSegments(
     const rawSection = segments[1] ?? '';
     const sectionKey = rawSection.toLowerCase();
     if (sectionKey !== rawSection) reasons.push('case');
+    const hasExtraSegments = segments.length > 2;
+    if (isSettingsSectionAlias(sectionKey)) {
+      reasons.push('special-redirect');
+      const targetSection: AppSettingsSection = SETTINGS_SECTION_ALIASES[sectionKey];
+      if (availability.isSettingsSectionAvailable?.(targetSection) === false) {
+        return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionUnavailable, reasons };
+      }
+      if (hasExtraSegments) {
+        reasons.push('no-match');
+        return {
+          route: { key: 'settingsSection', section: targetSection },
+          message: ROUTE_MESSAGES.screenNotFound,
+          reasons,
+        };
+      }
+      const effects: readonly NavigationEffect[] =
+        sectionKey === 'danger' ? (['open-danger'] as const) : ([] as const);
+      return { route: { key: 'settingsSection', section: targetSection }, message: null, reasons, effects };
+    }
     if (!isAppSettingsSection(sectionKey)) {
       reasons.push('special-redirect');
       return { route: { key: 'settings' }, message: ROUTE_MESSAGES.sectionNotFound, reasons };
@@ -639,11 +660,14 @@ export function resolveScreenPath(pathname: string, availability: RouteAvailabil
       message: ROUTE_MESSAGES.screenNotFound,
       replace: true,
       changes: [{ kind: 'path', reason: 'special-redirect' }],
+      effects: [],
+      effect: null,
     };
   }
   const parsed = parseSegments(split.segments, availability, reasons);
   const path = screenRoutePath(parsed.route);
   const uniqueReasons = [...new Set(parsed.reasons)];
+  const effects = [...new Set(parsed.effects ?? [])];
   const replace = path !== rawPath || parsed.message !== null || uniqueReasons.length > 0;
   return {
     route: parsed.route,
@@ -651,6 +675,8 @@ export function resolveScreenPath(pathname: string, availability: RouteAvailabil
     message: parsed.message,
     replace,
     changes: uniqueReasons.map((reason) => ({ kind: 'path', reason })),
+    effects,
+    effect: effects[0] ?? null,
   };
 }
 

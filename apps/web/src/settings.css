@@ -58,9 +58,32 @@
   color: var(--accent);
 }
 .settings-nav button[aria-current='true'],
-.settings-nav a[aria-current='true'] {
+.settings-nav button[aria-current='page'],
+.settings-nav a[aria-current='true'],
+.settings-nav a[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.settings-nav-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.settings-nav-heading {
+  padding: 6px 12px 2px;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+  line-height: 1.25;
+  text-transform: none;
+}
+.settings-nav-top {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.settings-content {
+  container-type: inline-size;
 }
 .settings-content {
   min-width: 0;
@@ -462,4 +485,66 @@
   .device-actions .device-action {
     min-height: var(--control-height-touch);
   }
+}
+.settings-visualization,
+.settings-help,
+.settings-about {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.settings-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+@container (min-width: 960px) {
+  .settings-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.danger-zone.settings-danger-zone {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.danger-heading {
+  margin: 0;
+}
+.danger-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.danger-toggle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.danger-toggle[aria-disabled='true'] {
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+.danger-toggle-icon {
+  flex: none;
+  transition: transform 120ms ease;
+}
+.danger-toggle[aria-expanded='true'] .danger-toggle-icon {
+  transform: rotate(180deg);
+}
+.danger-content {
+  margin-top: var(--space-3);
 }

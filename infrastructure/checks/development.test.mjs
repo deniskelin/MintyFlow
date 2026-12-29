@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkMigrations, migrationName } from './migrations.mjs';
-import { measure, exceeded, limits } from '../../apps/web/scripts/check-bundle-size.mjs';
+import { budgetSummary, measure, exceeded, limits } from '../../apps/web/scripts/check-bundle-size.mjs';
 
 test('initial imports include shared CSS once, lazy chunks stay separate', () => {
   const manifest = {
@@ -32,6 +32,11 @@ test('documented bundle limits match check-bundle-size.mjs', () => {
   const row = doc.match(/^\|\s*Лимиты[^|\n]*\|\s*—\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|/m);
   assert.ok(row, 'В docs/guides/development.md нет строки лимитов бюджета веб-сборки');
   assert.deepEqual({ initial: Number(row[1]), deferred: Number(row[2]), total: Number(row[3]) }, limits);
+});
+
+test('bundle summary prints exact byte overage and remaining balance', () => {
+  assert.match(budgetSummary('Вся сборка', 630 * 1024 + 10, 630), /645130 \/ 645120 Б gzip.*перерасход 10 Б/);
+  assert.match(budgetSummary('Вся сборка', 630 * 1024 - 10, 630), /645110 \/ 645120 Б gzip.*запас 10 Б/);
 });
 
 test('migration generator uses UTC, rejects traversal and detects concurrent timestamps', (t) => {

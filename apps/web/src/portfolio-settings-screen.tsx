@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { formValues } from './api';
 import { accountsRu } from './accounts-ru';
-import { kopecks, rubles } from './finance';
+import { isAppearancePickerTarget, isFormDirty, kopecks, rubles } from './finance';
 import { IconPicker, useAppearance } from './icon-picker';
 import { MoneyInput } from './money-input';
 import { offlineRuntimeSnapshot } from './offline';
@@ -14,7 +14,7 @@ import type { Portfolio } from './workspace';
 
 export function PortfolioSettingsScreen({ item, reload }: { item: Portfolio; reload: (id?: string) => void }) {
   const router = useAppRouter();
-  const appearance = useAppearance(item, true);
+  const appearance = useAppearance(item, true, 'portfolio');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -26,8 +26,8 @@ export function PortfolioSettingsScreen({ item, reload }: { item: Portfolio; rel
     heading.current?.focus({ preventScroll: true });
   }, []);
   useLayoutEffect(() => {
-    router.setDirty(dirty && !busy);
-  }, [dirty, busy, router.setDirty]);
+    router.setDirty(isFormDirty(dirty, appearance.changed) && !busy);
+  }, [dirty, appearance.changed, busy, router.setDirty]);
   useEffect(
     () => () => {
       router.setDirty(false);
@@ -63,7 +63,8 @@ export function PortfolioSettingsScreen({ item, reload }: { item: Portfolio; rel
       </h1>
       <form
         className="modal-form"
-        onChange={() => {
+        onChange={(event) => {
+          if (isAppearancePickerTarget(event.target)) return;
           setDirty(true);
           setError('');
         }}

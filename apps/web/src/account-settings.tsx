@@ -2,7 +2,7 @@ import { IconPicker, useAppearance } from './icon-picker';
 import { AccountGroup } from './account-group';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { kopecks, rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { DatePicker } from './date-picker';
@@ -17,6 +17,7 @@ import { Bank } from './bank';
 import { ManualLoans } from './manual-loans';
 import { ArchiveAccount, Reconcile } from './reconcile';
 import { accountsRu as text } from './accounts-ru';
+import { sameColorReference } from '@mintyflow/contracts';
 import { ru } from './ru';
 import { useAppRouter } from './routing/app-router';
 import './account-settings.css';
@@ -124,6 +125,15 @@ function SettingsPage(props: Props) {
   const [dirty, mark] = useState<Set<string>>(new Set());
   const [versions, reset] = useState<Record<string, number>>({});
   const [savedSection, showSaved] = useState<AccountSettingsSection>();
+  const reportMainDirty = useCallback((value: boolean) => {
+    mark((previous) => {
+      if (previous.has('main') === value) return previous;
+      const next = new Set(previous);
+      if (value) next.add('main');
+      else next.delete('main');
+      return next;
+    });
+  }, []);
   const internalSection = useRef<AccountSettingsSection | null>(null);
   const lastSection = useRef(active.key);
   const card: Section = active.key in sections ? (active.key as Section) : 'grace';
@@ -222,7 +232,17 @@ function SettingsPage(props: Props) {
           />
         );
       if (key === 'card') return <Settings card={account} {...common} report={report} section={card} select={go} />;
-      return <AccountFields {...props} date={date} section={key} saved={saved} touch={touch} cancel={cancel} />;
+      return (
+        <AccountFields
+          {...props}
+          date={date}
+          section={key}
+          saved={saved}
+          touch={touch}
+          cancel={cancel}
+          reportDirty={reportMainDirty}
+        />
+      );
     }
     return (
       <div
@@ -327,14 +347,30 @@ function AccountFields({
   touch,
   cancel,
   saved,
-}: Props & { section: string; touch: () => void; cancel: () => void; saved: () => void }) {
+  reportDirty,
+}: Props & {
+  section: string;
+  touch: () => void;
+  cancel: () => void;
+  saved: () => void;
+  reportDirty: (dirty: boolean) => void;
+}) {
   const [name, rename] = useState(account.name);
   const [busy, wait] = useAccountBusy();
   const [error, fail] = useState('');
   const [limit, preview] = useState<string>();
   const saveBlocked = offlineBlocked('saveAccount', !!offlineRuntimeSnapshot());
-  const appearance = useAppearance(account);
+  const appearance = useAppearance(account, false, 'account');
   const changed = name !== account.name || appearance.changed;
+  useLayoutEffect(() => {
+    if (section === 'main') reportDirty(changed);
+  }, [changed, section, reportDirty]);
+  useEffect(
+    () => () => {
+      if (section === 'main') reportDirty(false);
+    },
+    [section, reportDirty],
+  );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -424,12 +460,14 @@ function AccountFields({
             value={{
               ...appearance,
               choose: (id) => {
+                const previous = appearance.icon;
                 appearance.choose(id);
-                touch();
+                if (id !== previous) touch();
               },
               paint: (color) => {
+                const previous = appearance.storedColor;
                 appearance.paint(color);
-                touch();
+                if (!sameColorReference(color, previous)) touch();
               },
             }}
             label={text.accountIcon}

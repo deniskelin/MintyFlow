@@ -23,7 +23,7 @@ import { Introduction, ContextHint, InvitedWelcome, Tour } from './onboarding';
 import type { TourStepId } from './onboarding/tour-steps';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { Dialog, kopecks, rubles } from './finance';
+import { Dialog, isAppearancePickerTarget, isFormDirty, kopecks, requestDialogClose, rubles } from './finance';
 import { explicitSelectionIds, workspaceScope } from './workspace-scope';
 import { MoneyInput } from './money-input';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
@@ -65,7 +65,11 @@ export type Editor =
 function Edit({ editor, close, saved }: { editor: Editor; close: () => void; saved: (id?: string) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const appearance = useAppearance(editor.item, editor.type === 'portfolio');
+  const [fieldsDirty, setFieldsDirty] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const appearance = useAppearance(editor.item, editor.type === 'portfolio', editor.type);
+  const dirty = isFormDirty(fieldsDirty, appearance.changed);
   const title =
     editor.type === 'portfolio'
       ? editor.item
@@ -104,59 +108,93 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (leaving) close();
+  }, [leaving, close]);
+
+  function requestClose() {
+    if (busy) return;
+    requestDialogClose(dirty, () => setConfirmLeave(true), close);
+  }
+
   return (
-    <Dialog
-      close={() => {
-        if (!busy) close();
-      }}
-    >
-      <form
-        onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          void save(event.currentTarget);
-        }}
-      >
-        <h2>{title}</h2>
-        <label>
-          {editor.type === 'portfolio' ? accountsRu.portfolioName : accountsRu.categoryName}
-          <input
-            autoFocus
-            required
-            maxLength={80}
-            name="name"
-            defaultValue={editor.item?.name}
-            placeholder={editor.type === 'portfolio' ? ru.family : undefined}
-          />
-        </label>
-        {editor.type === 'portfolio' && (
-          <>
-            <label>
-              {ru.minimum}
-              <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
-            </label>
-            <small>{accountsRu.minimumHint}</small>
-            <IconPicker value={appearance} label={accountsRu.portfolioIcon} />
-          </>
-        )}
-        {editor.type === 'category' && <IconPicker value={appearance} label={accountsRu.categoryIcon} />}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button disabled={busy}>{ru.save}</button>
-        {editor.type === 'category' && editor.item && (
-          <button
-            type="button"
-            className="plain"
-            disabled={busy}
-            onClick={(e) => save(e.currentTarget.form!, true)}
-          >
-            {editor.item.archived ? ru.restore : accountsRu.archive}
-          </button>
-        )}
-      </form>
-    </Dialog>
+    <>
+      <Dialog close={close} onRequestClose={requestClose}>
+        <form
+          onChange={(event) => {
+            if (isAppearancePickerTarget(event.target)) return;
+            setFieldsDirty(true);
+          }}
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            void save(event.currentTarget);
+          }}
+        >
+          <h2>{title}</h2>
+          <label>
+            {editor.type === 'portfolio' ? accountsRu.portfolioName : accountsRu.categoryName}
+            <input
+              autoFocus
+              required
+              maxLength={80}
+              name="name"
+              defaultValue={editor.item?.name}
+              placeholder={editor.type === 'portfolio' ? ru.family : undefined}
+            />
+          </label>
+          {editor.type === 'portfolio' && (
+            <>
+              <label>
+                {ru.minimum}
+                <MoneyInput name="minimum" required defaultValue={rubles(editor.item?.minimum ?? '0', false)} />
+              </label>
+              <small>{accountsRu.minimumHint}</small>
+              <IconPicker value={appearance} label={accountsRu.portfolioIcon} />
+            </>
+          )}
+          {editor.type === 'category' && <IconPicker value={appearance} label={accountsRu.categoryIcon} />}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button disabled={busy}>{ru.save}</button>
+          {editor.type === 'category' && editor.item && (
+            <button
+              type="button"
+              className="plain"
+              disabled={busy}
+              onClick={(e) => save(e.currentTarget.form!, true)}
+            >
+              {editor.item.archived ? ru.restore : accountsRu.archive}
+            </button>
+          )}
+        </form>
+      </Dialog>
+      {confirmLeave && (
+        <Dialog
+          close={() => setConfirmLeave(false)}
+          title={accountsRu.settingsPage.unsavedTitle}
+          description={accountsRu.settingsPage.confirmLoss}
+          initialFocus=".settings-dialog-actions .secondary"
+        >
+          <div className="settings-dialog-actions">
+            <button type="button" className="secondary" autoFocus onClick={() => setConfirmLeave(false)}>
+              {accountsRu.settingsPage.stay}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmLeave(false);
+                setLeaving(true);
+              }}
+            >
+              {accountsRu.settingsPage.leave}
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 

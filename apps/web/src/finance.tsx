@@ -5,9 +5,31 @@ import { Icon } from './ui';
 export type DialogSize = 'sm' | 'md' | 'lg' | 'drawer';
 export type DialogMobile = 'center' | 'sheet' | 'full';
 
+export const appearancePickerSelector =
+  '.icon-swatches, .icon-palette-control, .icon-color-panel, .portfolio-picker';
+
+export function isAppearancePickerTarget(target: EventTarget | null): boolean {
+  if (!target || !('closest' in target)) return false;
+  const closest = (target as { closest?: unknown }).closest;
+  if (typeof closest !== 'function') return false;
+  return (
+    (closest as (this: EventTarget, selector: string) => unknown).call(target, appearancePickerSelector) !== null
+  );
+}
+
+export function isFormDirty(fieldsChanged: boolean, appearanceChanged: boolean): boolean {
+  return fieldsChanged || appearanceChanged;
+}
+
+export function requestDialogClose(dirty: boolean, onConfirm: () => void, onClose: () => void): void {
+  if (dirty) onConfirm();
+  else onClose();
+}
+
 export function Dialog({
   children,
   close,
+  onRequestClose,
   size = 'sm',
   mobile = 'center',
   title,
@@ -19,6 +41,7 @@ export function Dialog({
 }: {
   children: ReactNode;
   close: () => void;
+  onRequestClose?: (() => void) | undefined;
   size?: DialogSize;
   mobile?: DialogMobile;
   title?: ReactNode;
@@ -83,6 +106,7 @@ export function Dialog({
       if (opener?.isConnected) opener.focus();
     };
   }, []);
+  const requestClose = onRequestClose ?? close;
   const classes = ['dialog', `dialog-${size}`, mobile === 'center' ? '' : `dialog-mobile-${mobile}`, className]
     .filter(Boolean)
     .join(' ');
@@ -94,7 +118,7 @@ export function Dialog({
       aria-describedby={description !== undefined ? descriptionId : undefined}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        requestClose();
       }}
     >
       {title !== undefined ? (
@@ -104,14 +128,19 @@ export function Dialog({
             {description !== undefined && <p id={descriptionId}>{description}</p>}
           </div>
           {!hideClose && (
-            <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={close}>
+            <button
+              type="button"
+              className="plain dismiss dialog-close"
+              aria-label={ru.close}
+              onClick={requestClose}
+            >
               <Icon name="close" />
             </button>
           )}
         </div>
       ) : (
         !hideClose && (
-          <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={close}>
+          <button type="button" className="plain dismiss dialog-close" aria-label={ru.close} onClick={requestClose}>
             <Icon name="close" />
           </button>
         )

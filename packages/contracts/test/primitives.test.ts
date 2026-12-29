@@ -443,7 +443,9 @@ describe('route contracts', () => {
   });
 
   test('routes use supported methods', () => {
-    expect(apiContracts.every((contract) => ['GET', 'POST', 'DELETE', 'PATCH'].includes(contract.method))).toBe(true);
+    expect(apiContracts.every((contract) => ['GET', 'POST', 'DELETE', 'PATCH'].includes(contract.method))).toBe(
+      true,
+    );
   });
 
   test('public routes are explicitly marked', () => {

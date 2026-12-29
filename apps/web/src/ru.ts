@@ -64,6 +64,9 @@ export const ru = {
       all: 'Все',
     },
     field: {
+      payerId: 'Ответственный',
+      accountId: 'Счёт',
+      search: 'Поиск по уведомлениям',
       portfolioId: 'Портфель',
       category: 'Категория',
       type: 'Тип',

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { NotificationDraftContext } from './notification-draft';
+import { soundGroup } from './notification-sound';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { notificationSummarySchema } from './contracts';
 import { getPreferences, read, request } from './notification-preferences';
@@ -59,6 +61,7 @@ function Toast({
   );
 }
 export function Bell(props: FeedProps) {
+  const userId = useContext(NotificationDraftContext)?.userId;
   const { navigate, url } = useAppRouter();
   const [panel, setPanel] = useState(false);
   const [count, setCount] = useState<number>();
@@ -111,7 +114,9 @@ export function Bell(props: FeedProps) {
         const visible = new Set(items.map(stage));
         // При пересчёте сервер временно скрывает карточки. Их возврат не создаёт новое всплытие.
         seen = new Set([...visible, ...seen].slice(0, 500));
-        setToasts((old) => [...allowed.filter((c): c is Card => !!c), ...old.filter((c) => visible.has(stage(c)))]);
+        const incoming = allowed.filter((c): c is Card => !!c);
+        if (userId && incoming.length) void soundGroup(userId, incoming).catch(() => undefined);
+        setToasts((old) => [...incoming, ...old.filter((c) => visible.has(stage(c)))]);
       } catch {
         if (generation === current) setError(t.failed);
       }
@@ -131,7 +136,7 @@ export function Bell(props: FeedProps) {
       bus?.close();
       controller.abort();
     };
-  }, []);
+  }, [userId]);
   const host = document.getElementById('notification-bell');
   const label =
     t.title +

@@ -15,6 +15,7 @@ export const routeBaseline: string[] = [
   'GET /api/auth/security',
   'GET /api/auth/session',
   'GET /api/health',
+  'GET /api/notification-deliveries',
   'GET /api/notification-settings',
   'GET /api/notifications',
   'GET /api/notifications/:id',

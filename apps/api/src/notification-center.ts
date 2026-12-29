@@ -20,9 +20,17 @@ type Filter = z.infer<typeof notificationFilterSchema>;
 const targetsSchema = z.array(z.object({ id: idSchema, version: z.int() }));
 const inbox = (card: NotificationCard) => card.placement.kind === 'inbox';
 
+const clearable = (card: NotificationCard) => !!card.readAt && card.status !== 'active';
 function matches(card: NotificationCard, filter: Filter, timezone: string) {
   const { section = 'inbox', portfolioId, type, category, importance, read, requiresAction, from, to } = filter;
   if (
+    (filter.accountId && card.accountId !== filter.accountId) ||
+    (filter.payerId && card.payerId !== filter.payerId) ||
+    (filter.clearable && !clearable(card)) ||
+    (filter.search &&
+      ![card.title, card.message, card.subscriptionReason, card.date].some((value) =>
+        value?.toLowerCase().includes(filter.search!.toLowerCase()),
+      )) ||
     (portfolioId && portfolioId !== card.portfolioId) ||
     (type && type !== card.type) ||
     (category && category !== notificationCategories[card.type]) ||
@@ -65,13 +73,16 @@ export function summary(cards: NotificationCard[]) {
   };
 }
 
+function filterKey(filter: Filter) {
+  return filter.search ? createHash('sha256').update(JSON.stringify(filter)).digest('hex') : JSON.stringify(filter);
+}
 async function loadSnapshot(tx: Tx, userId: string, id: string, filter: Filter, now: Date) {
   if (!idSchema.safeParse(id).success) throw new BadRequestException();
   const snapshot = await tx.notificationSnapshot.findFirst({
     where: { id, userId, createdAt: { gt: new Date(now.getTime() - dayMs) } },
   });
   if (!snapshot) throw new NotFoundException();
-  if (snapshot.filter !== JSON.stringify(filter)) throw new BadRequestException();
+  if (snapshot.filter !== filterKey(filter)) throw new BadRequestException();
   return targetsSchema.parse(snapshot.items);
 }
 
@@ -93,7 +104,7 @@ export async function page(tx: Tx, userId: string, timezone: string, query: unkn
     items = cards.map(({ id, version }) => ({ id, version }));
     snapshot = (
       await tx.notificationSnapshot.create({
-        data: { userId, filter: JSON.stringify(filter), items },
+        data: { userId, filter: filterKey(filter), items },
         select: { id: true },
       })
     ).id;
@@ -115,6 +126,8 @@ export async function page(tx: Tx, userId: string, timezone: string, query: unkn
 
 function changeFor(body: NotificationCommand, now: Date) {
   switch (body.command) {
+    case 'clear':
+      return { eligible: clearable, set: Prisma.empty };
     case 'read':
       return { eligible: (c: NotificationCard) => !c.readAt, set: Prisma.sql`"readAt"=${now}` };
     case 'unread':
@@ -173,7 +186,11 @@ export async function command(tx: Tx, userId: string, timezone: string, body: No
   });
   // Личные действия не меняют порядок событий и не продлевают срок хранения.
   const changedRows = updates.length
-    ? await tx.$queryRaw<{ id: string }[]>`
+    ? body.command === 'clear'
+      ? await tx.$queryRaw<{ id: string }[]>`
+ DELETE FROM "Notification" n USING jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) AS t(id uuid,version int)
+ WHERE n.id=t.id AND n."userId"=${userId}::uuid AND n.version=t.version AND n.status<>'active' AND n."readAt" IS NOT NULL RETURNING n.id`
+      : await tx.$queryRaw<{ id: string }[]>`
  UPDATE "Notification" n SET ${set}, version=n.version+1
  FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) AS t(id uuid,version int)
  WHERE n.id=t.id AND n."userId"=${userId}::uuid AND n.version=t.version RETURNING n.id

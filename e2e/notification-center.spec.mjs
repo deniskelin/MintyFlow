@@ -257,3 +257,16 @@ test('Всплытия объединяются, не забирают фоку�
   await button(toasts.first(), 'Закрыть').click();
   expect((await cards()).items.filter((item) => !item.readAt)).toHaveLength(5);
 });
+
+test('Фильтр счёта и поиск ограничивают набор доступных карточек', async ({ page, user }) => {
+  const { first } = await setup(user, 2);
+  await page.goto('/notifications');
+  const root = page.locator('.workspace-main .inbox');
+  await root.locator('.inbox-filters summary').click();
+  await root.getByRole('combobox', { name: 'Счёт', exact: true }).selectOption(first.accountId);
+  const input = root.getByRole('searchbox');
+  await input.fill('ПЛАТЁЖ 1');
+  await expect(root.locator('article')).toHaveCount(1);
+  await expect(root.locator('article')).toContainText('Платёж 1');
+  await expect(input).toBeFocused();
+});

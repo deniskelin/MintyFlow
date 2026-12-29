@@ -1,3 +1,4 @@
+import { History, Weekly, Sound } from './notification-options';
 import { NotificationDraftContext } from './notification-draft';
 import { useContext, useEffect, useState } from 'react';
 import type { NotificationSettings } from './contracts';
@@ -204,7 +205,11 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
   const base = portfolioId ? { portfolioId } : {};
   const reset = data && portfolioId ? resetPortfolio(data.preferences, draft, portfolioId) : [];
   const missing = portfolioId && !portfolios.some((p) => p.id === portfolioId);
-  const invalid = [general.quiet, get({ channel: 'telegram' }).quiet].some((q) => q && q.start === q.end);
+  const invalid = [
+    general.quiet,
+    get({ channel: 'telegram' }).quiet,
+    ...[general, get({ channel: 'telegram' }), get({ channel: 'toast' })].flatMap((v) => v.weekly ?? []),
+  ].some((q) => q && q.start === q.end);
   return (
     <section className="notify">
       <h2 className="settings-section-title">{t.title}</h2>
@@ -220,26 +225,28 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
             <legend>{t.general}</legend>
             <p>{t.intro}</p>
             <div className="notify-row">
-              {data.channels.map(({ channel, available, connected, enabled }) => {
-                const scope = { channel };
-                const values = get(scope);
-                return (
-                  <label key={channel}>
-                    <input
-                      type="checkbox"
-                      checked={values.mode !== 'off' && (values.enabled ?? enabled)}
-                      onChange={(e) =>
-                        editor.change(scope, {
-                          enabled: e.target.checked,
-                          ...(values.mode === 'off' && e.target.checked && { mode: null }),
-                        })
-                      }
-                    />
-                    {t.channels[channel]}
-                    {!available ? ' · ' + t.reasons.unavailable : !connected ? ' · ' + t.reasons.unverified : ''}
-                  </label>
-                );
-              })}
+              {data.channels
+                .filter((c) => c.channel !== 'email' && c.channel !== 'push')
+                .map(({ channel, available, connected, enabled }) => {
+                  const scope = { channel };
+                  const values = get(scope);
+                  return (
+                    <label key={channel}>
+                      <input
+                        type="checkbox"
+                        checked={values.mode !== 'off' && (values.enabled ?? enabled)}
+                        onChange={(e) =>
+                          editor.change(scope, {
+                            enabled: e.target.checked,
+                            ...(values.mode === 'off' && e.target.checked && { mode: null }),
+                          })
+                        }
+                      />
+                      {t.channels[channel]}
+                      {!available ? ' · ' + t.reasons.unavailable : !connected ? ' · ' + t.reasons.unverified : ''}
+                    </label>
+                  );
+                })}
               <label>
                 {t.counter}
                 <select
@@ -266,7 +273,25 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
               <TestButton disabled={!telegram?.available || !telegram.connected} />
             </div>
             <Schedule key={revision} editor={editor} timezone={data.timezone} />
+            <Weekly editor={editor} />
             <Privacy editor={editor} />
+            <label>
+              {t.historyDays}
+              <select
+                value={general.historyDays ?? 90}
+                onChange={(e) =>
+                  editor.change(
+                    {},
+                    { historyDays: e.target.value === '30' ? 30 : e.target.value === '365' ? 365 : 90 },
+                  )
+                }
+              >
+                {[30, 90, 365].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <small>{t.keep}</small>
             <div className="notify-row">
               <label>
                 {t.scope}
@@ -361,6 +386,12 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
             )}
           </div>
         </form>
+      )}
+      {data && (
+        <>
+          <History disabled={offline || busy} timezone={data.timezone} />
+          {context && <Sound userId={context.userId} />}
+        </>
       )}
       {!data &&
         (busy ? (

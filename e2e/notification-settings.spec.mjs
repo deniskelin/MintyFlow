@@ -25,6 +25,14 @@ for (const width of [390, 1440]) {
     await expect(panel.getByText(/Бот недоступен|Подключите Telegram/).first()).toBeVisible();
     await expect(panel.getByText('Почта и Push пока недоступны.')).toBeVisible();
     await expect(panel.locator('article')).toHaveCount(11);
+    await panel.locator('summary').filter({ hasText: 'Тихие часы по дням недели' }).click();
+    await button(panel, 'Добавить интервал').click();
+    await panel.getByLabel('День начала').selectOption('7');
+    await panel.getByLabel('Хранить историю, дней').selectOption('365');
+    await panel.locator('summary').filter({ hasText: 'Звук на этом устройстве' }).click();
+    await expect(panel.getByLabel('Минимальная важность')).toHaveValue('');
+    await panel.locator('summary').filter({ hasText: 'История доставки' }).click();
+    await expect(panel.getByText('Нет попыток за выбранный период')).toBeVisible();
     expect((await page.evaluate(measure)).overflowX).toBe(0);
     await page.evaluate(readFileSync(axe, 'utf8'));
     expect(
@@ -36,6 +44,7 @@ for (const width of [390, 1440]) {
         ).violations.map((v) => v.id),
       ),
     ).toEqual([]);
+    await button(panel, 'Отмена').click();
     const bulk = panel.getByLabel('Платежи · Центр', { exact: true });
     await bulk.focus();
     await bulk.press('End');

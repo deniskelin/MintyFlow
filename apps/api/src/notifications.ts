@@ -35,9 +35,11 @@ export async function maintainNotifications(db: Database, now: Date) {
   const cutoff = new Date(now.getTime() - historyDays * dayMs);
   await db.notificationSnapshot.deleteMany({ where: { createdAt: { lte: new Date(now.getTime() - dayMs) } } });
   await db.notificationCommand.deleteMany({ where: { createdAt: { lte: cutoff } } });
-  await db.notification.deleteMany({
-    where: { status: { in: ['informational', 'completed', 'cancelled', 'stale'] }, updatedAt: { lte: cutoff } },
-  });
+  await db.deliveryAttempt.deleteMany({ where: { at: { lte: new Date(now.getTime() - 30 * dayMs) } } });
+  await db.$executeRaw`DELETE FROM "Notification" n
+    WHERE status IN ('informational','completed','cancelled','stale')
+    AND "updatedAt" <= ${now}::timestamptz - INTERVAL '24 hours' * COALESCE(
+      (SELECT "historyDays" FROM "NotificationSettings" s WHERE s."userId"=n."userId"),90)`;
   const users = await db.notification.findMany({
     where: { placement: 'snoozed', status: 'active', snoozedUntil: { lte: now }, user: { status: 'ACTIVE' } },
     distinct: ['userId'],

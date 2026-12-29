@@ -1,3 +1,4 @@
+import { recordAttempt } from './notification-deliveries.js';
 import { randomUUID } from 'node:crypto';
 import {
   notificationCategories,
@@ -40,7 +41,10 @@ function validateChanges({ changes }: NotificationSettingsPatch, now: Date) {
       (specific || scope.channel || (values.pause !== 'indefinite' && Date.parse(values.pause) <= now.getTime()))
     )
       throw new BadRequestException();
-    if (values.quiet && (specific || (scope.channel && scope.channel !== 'telegram')))
+    if (values.historyDays !== undefined && (specific || scope.channel)) throw new BadRequestException();
+    if ((scope.channel === 'email' || scope.channel === 'push') && (values.enabled || values.mode === 'immediate'))
+      throw new BadRequestException();
+    if ((values.quiet || values.weekly) && (specific || scope.channel === 'center'))
       throw new BadRequestException();
   }
 }
@@ -95,7 +99,12 @@ export async function notificationSettings(
       ];
     });
     preferences = mergePreferences(preferences, [...inherited, ...changes]);
-    const data = { preferences, version: version + 1, telegramImported: true };
+    const data = {
+      historyDays: preferences.find((p) => !Object.keys(p.scope).length)?.values.historyDays ?? 90,
+      preferences,
+      version: version + 1,
+      telegramImported: true,
+    };
     const affected = changes.some(({ scope }) => !scope.portfolioId)
       ? [...allowed]
       : changes.map(({ scope }) => scope.portfolioId!);
@@ -207,6 +216,15 @@ export class NotificationChannelsController {
           dedupeKey: 'test:' + userId + ':' + randomUUID(),
           text: 'Тестовое сообщение MintyFlow.',
         },
+      });
+      await recordAttempt(tx, {
+        deliveryId: id,
+        userId,
+        channel: 'telegram',
+        attempt: 1,
+        status: 'pending',
+        reason: null,
+        at: new Date(),
       });
       return { id, status: 'pending' };
     });

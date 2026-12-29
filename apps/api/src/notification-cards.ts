@@ -44,13 +44,20 @@ export async function visibleCards(
   now: Date,
   where: Prisma.NotificationWhereInput = {},
 ) {
+  const days =
+    (await tx.notificationSettings.findUnique({ where: { userId }, select: { historyDays: true } }))?.historyDays ??
+    historyDays;
   const portfolios = await tx.portfolio.findMany({
     where: { ...accessible(userId), archived: false },
     select: {
       id: true,
       name: true,
       ownerId: true,
-      members: { where: { userId }, select: { role: true } },
+      owner: { select: { status: true } },
+      members: {
+        where: { OR: [{ userId }, { role: 'MANAGER', user: { status: 'ACTIVE' } }] },
+        select: { userId: true, role: true },
+      },
       notificationJob: { select: { pending: true } },
     },
   });
@@ -60,7 +67,7 @@ export async function visibleCards(
       userId,
       AND: [
         where,
-        { OR: [{ status: 'active' }, { updatedAt: { gt: new Date(now.getTime() - historyDays * dayMs) } }] },
+        { OR: [{ status: 'active' }, { updatedAt: { gt: new Date(now.getTime() - days * dayMs) } }] },
         {
           OR: [
             { portfolioId: { in: [...allowed.keys()] } },
@@ -143,7 +150,7 @@ export async function visibleCards(
     } else if (type !== 'accessRevoked' && type !== 'portfolioDeleted') {
       const p = portfolioId && allowed.get(portfolioId);
       if (!p) continue;
-      const writer = p.ownerId === userId || p.members[0]?.role === 'MANAGER';
+      const writer = p.ownerId === userId || p.members.some((m) => m.userId === userId && m.role === 'MANAGER');
       source.portfolioId = p.id;
       message = p.name;
       const category = notificationCategories[type];
@@ -163,6 +170,15 @@ export async function visibleCards(
           const assigned = writer && plan.payerId === userId;
           if (active && type === 'assigned' && !assigned) continue;
           source.operationId = plan.id;
+          if (plan.accountId) source.accountId = plan.accountId;
+          if (
+            plan.payerId &&
+            plan.kind === 'EXPENSE' &&
+            !plan.group &&
+            ((plan.payerId === p.ownerId && p.owner.status === 'ACTIVE') ||
+              p.members.some((m) => m.userId === plan.payerId && m.role === 'MANAGER'))
+          )
+            source.payerId = plan.payerId;
           message = p.name + ' · ' + plan.name;
           subscriptionReason =
             assigned && row.assigned ? 'Вы назначены ответственным за платёж' : 'Включены напоминания о платежах';

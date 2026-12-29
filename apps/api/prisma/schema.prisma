@@ -67,6 +67,7 @@ model User {
   selection    String[] @default([]) @db.Uuid
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
+  deliveryAttempts DeliveryAttempt[]
   notifications Notification[]
   notificationSnapshots NotificationSnapshot[]
   notificationCommands NotificationCommand[]
@@ -80,7 +81,24 @@ model User {
   dataArchiveJobs DataArchiveJob[]
 }
 
+model DeliveryAttempt {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  deliveryId String @db.Uuid
+  attempt Int
+  at DateTime @db.Timestamptz(3)
+  status String
+  reason String?
+
+  @@unique([userId, channel, deliveryId, attempt])
+  @@index([userId, at, id])
+  @@index([at])
+}
+
 model NotificationSettings {
+  historyDays Int @default(90)
   telegramImported Boolean @default(false)
   userId      String   @id @db.Uuid
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -193,6 +211,7 @@ model TelegramSnooze {
 }
 
 model TelegramDelivery {
+  sequence Int @default(0)
   reservation String? @unique @db.Uuid
   id            String    @id @default(uuid()) @db.Uuid
   userId        String    @db.Uuid

@@ -131,7 +131,12 @@ export function telegramBridgeTests() {
       expect(await prepareDelivery(db, concurrent[0]!, at('08:03'))).toBeUndefined();
       const send = (token: string, time: Date) => prepareDelivery(db, token, time);
       const message = await send(replacement!, at('08:03'));
-      expect(message).toMatchObject({ text: 'В MintyFlow есть важное уведомление', confirmable: false });
+      expect(message).toMatchObject({
+        portfolioId: null,
+        operationId: null,
+        text: 'В MintyFlow есть важное уведомление',
+        confirmable: false,
+      });
       await recordDelivery(db, { id: row!.id, reservation: replacement!, ok: false, retryAfter: 90 }, at('08:03'));
       expect(await reserve(at('08:04'))).toHaveLength(0);
       const [retry] = await reserve(at('08:05'));
@@ -139,6 +144,16 @@ export function telegramBridgeTests() {
       await recordDelivery(db, { id: row!.id, reservation: replacement!, ok: true });
       expect((await rows())[0]?.status).toBe('SENDING');
       await recordDelivery(db, { id: row!.id, reservation: retry!, ok: true }, at('08:05'));
+      expect(
+        await db.deliveryAttempt.findMany({
+          where: { userId, deliveryId: row!.id },
+          orderBy: { attempt: 'asc' },
+          select: { status: true, reason: true },
+        }),
+      ).toEqual([
+        { status: 'failed', reason: 'retry' },
+        { status: 'accepted', reason: null },
+      ]);
       await generate(at('21:59'));
       expect(await reserve(at('21:59'))).toHaveLength(0);
       await act('snooze', card.version + 1);

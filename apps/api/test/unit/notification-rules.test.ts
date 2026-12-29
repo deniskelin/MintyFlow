@@ -144,3 +144,37 @@ test('a type cannot expand the channel privacy limit', () => {
   ]);
   expect(resolve('overdue', 'telegram').values).toMatchObject({ privacy: 'standard', details: [] });
 });
+
+test('detail overrides cannot disclose fields without an explicit channel allowance', () => {
+  const resolve = rules({}, [
+    {
+      scope: { channel: 'telegram', type: 'overdue' },
+      values: { privacy: 'detailed', details: ['amount', 'account'] },
+    },
+  ]);
+  expect(resolve('overdue', 'telegram').values).toMatchObject({ privacy: 'minimal', details: [] });
+});
+test('overnight window belongs to its starting weekday and combines with channel restrictions', () => {
+  const resolve = (time: string) =>
+    rules({ now: new Date('2026-12-' + time + ':00+03:00') }, [
+      { scope: {}, values: { weekly: [{ day: 2, start: '22:00', end: '08:00' }] } },
+      { scope: { channel: 'telegram' }, values: { weekly: [{ day: 3, start: '07:00', end: '09:00' }] } },
+    ]);
+  for (const [time, quiet] of [
+    ['29T21:59', false],
+    ['29T22:00', true],
+    ['30T07:59', true],
+    ['30T08:00', false],
+    ['31T07:59', false],
+  ] as const) {
+    expect(resolve(time)('overdue', 'toast').reasons.includes('quietHours')).toBe(quiet);
+    expect(resolve(time)('overdue', 'center').mode).toBe('immediate');
+  }
+  expect(resolve('30T08:00')('overdue', 'telegram').reasons).toContain('quietHours');
+  expect(resolve('30T09:00')('overdue', 'telegram').mode).toBe('immediate');
+  for (const channel of ['email', 'push'] as const)
+    expect(resolve('30T09:00')('overdue', channel)).toMatchObject({
+      mode: 'off',
+      values: { privacy: 'minimal', details: [] },
+    });
+});

@@ -1,5 +1,5 @@
 import { notificationCategories, type NotificationSettings, type NotificationType } from '@mintyflow/contracts';
-import { quietNow } from './timezone.js';
+import { localDate, quietNow } from './timezone.js';
 
 type Preference = NotificationSettings['preferences'][number];
 type Values = Preference['values'];
@@ -13,6 +13,8 @@ export interface NotificationContext {
   timezone: string;
   now: Date;
   portfolioId?: string;
+  email?: { available: boolean; connected: boolean };
+  push?: { available: boolean; connected: boolean };
   telegram?: { available: boolean; connected: boolean };
   importance?: 'info' | 'normal' | 'important' | 'critical';
   daysUntil?: number;
@@ -59,17 +61,19 @@ function disabled(values: Values) {
 
 // Один снимок настроек для всех типов одного получателя и портфеля.
 export function notificationRules(context: NotificationContext) {
-  const { now, timezone, preferences, portfolioId, telegram, importance } = context;
+  const { now, timezone, preferences, portfolioId, importance } = context;
   const index = new Map(preferences.map((p) => [key(p.scope), p.values]));
   const read = (scope: Preference['scope']) => index.get(key(scope)) ?? {};
   const general = read({});
-  const channels: NotificationSettings['channels'] = (['center', 'toast', 'telegram'] as const).map((channel) => {
+  const channels: NotificationSettings['channels'] = (
+    ['center', 'toast', 'telegram', 'email', 'push'] as const
+  ).map((channel) => {
     const values = read({ channel });
-    const external = channel === 'telegram';
+    const external = channel !== 'center' && channel !== 'toast';
     return {
       channel,
-      available: !external || !!telegram?.available,
-      connected: !external || !!telegram?.connected,
+      available: !external || !!context[channel]?.available,
+      connected: !external || !!context[channel]?.connected,
       enabled:
         !disabled(general) &&
         !disabled(values) &&
@@ -77,10 +81,17 @@ export function notificationRules(context: NotificationContext) {
     };
   });
 
+  const weeklyQuiet = (window: NonNullable<Values['weekly']>[number]) => {
+    const { start, end, day } = window;
+    if (!quietNow(now, timezone, start, end)) return false;
+    const weekday = new Date(localDate(now, timezone)).getUTCDay() || 7;
+    const morning = start > end && quietNow(now, timezone, '00:00', end);
+    return day === (morning ? (weekday === 1 ? 7 : weekday - 1) : weekday);
+  };
   function resolve(type: NotificationType, channel: Channel): Rule {
     const category = notificationCategories[type];
     const personal = ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
-    const external = channel === 'telegram';
+    const external = channel !== 'center' && channel !== 'toast';
     const values: Values = {
       enabled: true,
       mode: external ? 'off' : 'immediate',
@@ -93,6 +104,7 @@ export function notificationRules(context: NotificationContext) {
     const reasons: Rule['reasons'] = [];
     const capability = channels.find((item) => item.channel === channel)!;
     const quietWindows = new Set<Values['quiet']>();
+    let weeklyBlocked = false;
     let explicitMode = false;
     let portfolioDisabled = false;
     // До удаления применяются и старые исключения Telegram для этого портфеля.
@@ -103,6 +115,7 @@ export function notificationRules(context: NotificationContext) {
           const scope = { ...base, ...event, ...target };
           const layer = read(scope);
           if (scope.portfolioId && !scope.type && !scope.category && disabled(layer)) portfolioDisabled = true;
+          if (layer.weekly?.some(weeklyQuiet)) weeklyBlocked = true;
           if (layer.quiet) quietWindows.add(layer.quiet);
           if (scope.channel && layer.mode) explicitMode = true;
           Object.assign(values, layer);
@@ -132,15 +145,16 @@ export function notificationRules(context: NotificationContext) {
     if (channel !== 'center') {
       if (general.pause === 'indefinite' || (general.pause && Date.parse(general.pause) > now.getTime()))
         reasons.push('paused');
-      if ([...quietWindows].some((q) => q && quietNow(now, timezone, q.start, q.end))) reasons.push('quietHours');
+      if (weeklyBlocked || [...quietWindows].some((q) => q && quietNow(now, timezone, q.start, q.end)))
+        reasons.push('quietHours');
     }
     if (external) {
       const limit = read({ channel });
       restrictDetails(values, [
         ...(context.privacyLimits ?? []),
         {
-          privacy: personal ? 'minimal' : (limit.privacy ?? 'detailed'),
-          ...(limit.details && { details: limit.details }),
+          privacy: personal ? 'minimal' : (limit.privacy ?? 'minimal'),
+          details: limit.details ?? [],
         },
       ]);
     }

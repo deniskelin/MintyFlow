@@ -25,7 +25,7 @@ const token = z.string().trim().min(1).max(512);
 const version = z.int().nonnegative();
 const instant = z.iso.datetime();
 const importance = z.enum(['info', 'normal', 'important', 'critical']);
-const channel = z.enum(['center', 'toast', 'telegram']);
+const channel = z.enum(['center', 'toast', 'telegram', 'email', 'push']);
 const reason = z.enum([
   'disabled',
   'portfolioDisabled',
@@ -91,6 +91,7 @@ export const notificationCardSchema = notificationStateSchema
     requiresAction: z.boolean(),
     portfolioId: idSchema.optional(),
     operationId: idSchema.optional(),
+    payerId: idSchema.optional(),
     accountId: idSchema.optional(),
     invitationId: idSchema.optional(),
     date: dateSchema.optional(),
@@ -102,6 +103,7 @@ export const notificationCardSchema = notificationStateSchema
       (!c.portfolioId &&
         !c.operationId &&
         !c.accountId &&
+        !c.payerId &&
         !c.invitationId &&
         c.remaining === undefined &&
         !c.actions.length),
@@ -111,6 +113,10 @@ export const notificationFilterSchema = z
   .strictObject({
     section: z.enum(['inbox', 'unread', 'attention', 'snoozed', 'saved', 'archive', 'all']).optional(),
     portfolioId: idSchema.optional(),
+    accountId: idSchema.optional(),
+    payerId: idSchema.optional(),
+    search: z.string().trim().max(120).optional(),
+    clearable: z.literal('true').optional(),
     category: notificationCategorySchema.optional(),
     type: notificationTypeSchema.optional(),
     importance: importance.optional(),
@@ -154,7 +160,7 @@ const targets = z.union([
 const base = { requestId: idSchema, targets };
 export const notificationCommandSchema = z.discriminatedUnion('command', [
   z.strictObject({ ...base, command: z.literal('snooze'), until: instant }),
-  z.strictObject({ ...base, command: z.enum(['read', 'unread', 'save', 'unsave', 'restore', 'archive']) }),
+  z.strictObject({ ...base, command: z.enum(['read', 'unread', 'save', 'unsave', 'restore', 'archive', 'clear']) }),
 ]);
 export type NotificationCommand = z.infer<typeof notificationCommandSchema>;
 export const notificationResultSchema = z.strictObject({
@@ -183,6 +189,11 @@ const values = z.strictObject({
   dueTime: clockSchema.nullish(),
   onlyAssigned: z.boolean().nullish(),
   quiet: quiet.nullish(),
+  weekly: z
+    .array(quiet.safeExtend({ day: z.int().min(1).max(7) }))
+    .max(28)
+    .nullish(),
+  historyDays: z.union([z.literal(30), z.literal(90), z.literal(365)]).nullish(),
   pause: pause.nullish(),
   counter: z.enum(['all', 'important', 'off']).nullish(),
   privacy: privacy.nullish(),
@@ -214,4 +225,24 @@ export const notificationTestInputSchema = z.strictObject({ connectionId: idSche
 export const notificationTestResultSchema = z.strictObject({
   id: idSchema,
   status: z.enum(['pending', 'processing', 'accepted', 'cancelled', 'failed', 'unknown']),
+});
+
+const externalChannel = z.enum(['telegram', 'email', 'push']);
+export const deliveryQuerySchema = z
+  .strictObject({
+    channel: externalChannel.optional(),
+    from: instant.optional(),
+    to: instant.optional(),
+    cursor: idSchema.optional(),
+  })
+  .refine((q) => !q.from || !q.to || Date.parse(q.from) < Date.parse(q.to));
+export const deliveryAttemptSchema = notificationTestResultSchema.extend({
+  channel: externalChannel,
+  at: instant,
+  reason: z.enum(['blocked', 'rejected', 'retry', 'uncertain', 'inactive', 'unavailable']).nullable(),
+});
+export type DeliveryAttempt = z.infer<typeof deliveryAttemptSchema>;
+export const deliveryPageSchema = z.strictObject({
+  items: z.array(deliveryAttemptSchema).max(30),
+  nextCursor: idSchema.nullable(),
 });

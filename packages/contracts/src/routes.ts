@@ -391,6 +391,13 @@ const archiveLifecycleInput = lifecycleInputSchema.extend({
 
 const declaredContracts = [
   {
+    id: 'notifications.deliveries',
+    method: 'GET',
+    path: '/api/notification-deliveries',
+    query: notifications.deliveryQuerySchema,
+    response: notifications.deliveryPageSchema,
+  },
+  {
     id: 'notifications.list',
     method: 'GET',
     path: '/api/notifications',

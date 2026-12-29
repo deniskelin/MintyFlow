@@ -46,6 +46,7 @@ import { GapRepairController } from './gap-repair.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
 import { NotificationsController } from './notifications.js';
+import { NotificationDeliveriesController } from './notification-deliveries.js';
 import { NotificationSettingsController, NotificationChannelsController } from './notification-settings.js';
 import { TelegramController } from './telegram.js';
 import { TelegramInternalController } from './telegram-internal.js';
@@ -109,6 +110,7 @@ class HealthController {
     ImportProfilesController,
     ImportRulesController,
     NotificationsController,
+    NotificationDeliveriesController,
     NotificationSettingsController,
     NotificationChannelsController,
     TelegramController,

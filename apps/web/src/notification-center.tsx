@@ -58,6 +58,12 @@ function Filters({
 }) {
   const choices = {
     portfolioId: Object.fromEntries(portfolios.map((p) => [p.id, p.name])),
+    accountId: Object.fromEntries(
+      portfolios.flatMap((p) => p.accounts.map((a) => [a.id, p.name + ' · ' + a.name])),
+    ),
+    payerId: Object.fromEntries(
+      portfolios.flatMap((p) => (p.payers ?? []).map((person) => [person.id, person.name])),
+    ),
     category: prefs.categories,
     type: prefs.types,
     importance: t.importance,
@@ -73,6 +79,15 @@ function Filters({
     <details className="inbox-filters" open={Object.keys(filter).some((key) => key !== 'section') || undefined}>
       <summary>{t.filters}</summary>
       <div>
+        <label>
+          {t.field.search}
+          <input
+            type="search"
+            maxLength={120}
+            value={filter.search ?? ''}
+            onChange={(e) => update('search', e.target.value)}
+          />
+        </label>
         {(Object.keys(choices) as (keyof typeof choices)[]).map((key) => (
           <label key={key}>
             {t.field[key]}
@@ -142,20 +157,26 @@ export function Inbox(props: Props) {
     if (invalid) return;
     let active = true;
     setLoading(true);
-    void load(filter, panel, priority, count)
-      .then((result) => {
-        if (!active) return;
-        setPage(result);
-        setUpdated(localMinute(new Date(), timezone).replace('T', ' '));
-        setFailure('');
-      })
-      .catch(() => {
-        if (active) setFailure(t.failed);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const timer = setTimeout(
+      () => {
+        void load(filter, panel, priority, count)
+          .then((result) => {
+            if (!active) return;
+            setPage(result);
+            setUpdated(localMinute(new Date(), timezone).replace('T', ' '));
+            setFailure('');
+          })
+          .catch(() => {
+            if (active) setFailure(t.failed);
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
+      },
+      filter.search ? 250 : 0,
+    );
     return () => {
+      clearTimeout(timer);
       active = false;
     };
   }, [filter, panel, priority, revision, count, timezone, invalid]);
@@ -239,11 +260,11 @@ export function Inbox(props: Props) {
     setIntent(undefined);
     reload();
   }
-  async function mark(command: Exclude<NotificationCommand['command'], 'snooze'>, items: Selection) {
+  async function mark(command: Exclude<NotificationCommand['command'], 'snooze' | 'clear'>, items: Selection) {
     const result = await execute({ command, targets: items, requestId: crypto.randomUUID() });
     finish(t.changed + ' ' + result.changed + ' · ' + t.skipped + ' ' + result.skipped);
   }
-  function command(key: Exclude<NotificationCommand['command'], 'snooze'>, c?: Card) {
+  function command(key: Exclude<NotificationCommand['command'], 'snooze' | 'clear'>, c?: Card) {
     return (
       <button
         className="secondary"

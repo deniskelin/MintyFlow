@@ -1,3 +1,4 @@
+import { recordAttempt } from './notification-deliveries.js';
 import { matchesSource } from './telegram-snooze.js';
 import { Logger } from '@nestjs/common';
 import { project, toDateOnly } from '@mintyflow/core';
@@ -390,9 +391,22 @@ const unknown = 'Результат отправки неизвестен';
 const lease = 120000;
 export async function reserveDeliveries(db: Database, limit: number, now = new Date(), recipient?: string) {
   // Истёкшую бронь можно забрать. После выдачи текста отправитель уже мог обратиться к Telegram.
-  await db.telegramDelivery.updateMany({
-    where: { ...(recipient && { userId: recipient }), status: 'SENDING', lockedUntil: { lte: now } },
-    data: { status: 'UNKNOWN', error: unknown, lockedUntil: null },
+  await db.$transaction(async (tx) => {
+    const expired = await tx.telegramDelivery.updateManyAndReturn({
+      where: { ...(recipient && { userId: recipient }), status: 'SENDING', lockedUntil: { lte: now } },
+      data: { status: 'UNKNOWN', error: unknown, lockedUntil: null },
+      select: { id: true, userId: true, sequence: true },
+    });
+    for (const row of expired)
+      await recordAttempt(tx, {
+        userId: row.userId,
+        deliveryId: row.id,
+        channel: 'telegram',
+        attempt: row.sequence,
+        status: 'unknown',
+        reason: 'uncertain',
+        at: now,
+      });
   });
   const pending = await db.telegramDelivery.findMany({
     where: {
@@ -427,8 +441,9 @@ export async function prepareDelivery(db: Database, reservation: string, now = n
       if (!item) return;
       const { userId, chatId, kind, portfolioId, operationId, id, dedupeKey } = item;
       const where = { id, reservation, status: 'RESERVED' };
+      const attempt = { userId, deliveryId: id, attempt: item.sequence + 1, channel: 'telegram' as const, at: now };
       async function stop(wait = false) {
-        await tx.telegramDelivery.updateMany({
+        const stopped = await tx.telegramDelivery.updateMany({
           where,
           data: {
             status: wait ? 'PENDING' : 'CANCELLED',
@@ -438,6 +453,8 @@ export async function prepareDelivery(db: Database, reservation: string, now = n
             ...(!wait && { text: minimal }),
           },
         });
+        if (stopped.count && !wait)
+          await recordAttempt(tx, { ...attempt, status: 'cancelled', reason: 'inactive' });
       }
       const link = await tx.telegramAccount.findFirst({
         where: { userId, chatId, user: { status: 'ACTIVE' } },
@@ -447,11 +464,15 @@ export async function prepareDelivery(db: Database, reservation: string, now = n
       if (link.botState !== 'OK' || !botToken()) return stop(true);
       let text = item.text;
       let confirmable = false;
+      let disclosePortfolio = false;
+      let discloseOperation = false;
       if (kind !== 'test') {
         const context = { ...contextFor(link.user, now), ...(portfolioId && { portfolioId }) };
         const type = notificationTypeSchema.safeParse(kind);
         if (!type.success) return stop();
         const rule = notificationRules(context).resolve(type.data, 'telegram');
+        disclosePortfolio = rule.values.details?.includes('portfolio') === true;
+        discloseOperation = rule.values.details?.includes('operation') === true;
         if (rule.mode === 'off') return stop(rule.reasons.every((r) => r === 'quietHours' || r === 'paused'));
         const day = todayIn(link.user.timezone, now);
         const snooze = await tx.telegramSnooze.findUnique({ where: { userId_dedupeKey: { userId, dedupeKey } } });
@@ -524,19 +545,21 @@ export async function prepareDelivery(db: Database, reservation: string, now = n
         where,
         data: {
           status: 'SENDING',
+          sequence: { increment: 1 },
           ...(legacy && { reservation: null }),
           lockedUntil: new Date(now.getTime() + lease),
           confirmable,
         },
       });
+      if (updated.count) await recordAttempt(tx, { ...attempt, status: 'processing', reason: null });
       if (updated.count)
         return {
           id,
           chatId,
           kind,
           text,
-          portfolioId: text === minimal ? null : portfolioId,
-          operationId: text === minimal ? null : operationId,
+          portfolioId: disclosePortfolio ? portfolioId : null,
+          operationId: discloseOperation ? operationId : null,
           confirmable,
         };
     },
@@ -586,6 +609,23 @@ export async function recordDelivery(db: Database, input: TelegramResultInput, n
       },
     });
     if (!result.count) return;
+    await recordAttempt(tx, {
+      userId,
+      deliveryId: id,
+      attempt: delivery.sequence,
+      channel: 'telegram',
+      at: now,
+      status: ok ? 'accepted' : uncertain ? 'unknown' : 'failed',
+      reason: ok
+        ? null
+        : uncertain
+          ? 'uncertain'
+          : blocked
+            ? 'blocked'
+            : status === 'PENDING'
+              ? 'retry'
+              : 'rejected',
+    });
     if (ok) await tx.telegramDelivery.updateMany({ where: { userId, status: 'FAILED' }, data: { error: null } });
     if (ok || blocked)
       await tx.telegramAccount.updateMany({

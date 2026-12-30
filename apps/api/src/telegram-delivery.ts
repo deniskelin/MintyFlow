@@ -1,6 +1,6 @@
 import { reserveExternal, prepareExternal, recordExternal } from './telegram-external.js';
 import { channelHealth } from './channel-health.js';
-import { recordAttempt } from './notification-deliveries.js';
+import { recordAttempt } from './delivery-attempt.js';
 import { matchesSource } from './telegram-snooze.js';
 import { Logger } from '@nestjs/common';
 import { project, toDateOnly } from '@mintyflow/core';

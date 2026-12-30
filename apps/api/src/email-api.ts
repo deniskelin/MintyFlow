@@ -18,7 +18,7 @@ import { Database } from './database.js';
 import { transports } from './email-queue.js';
 import { connectPush, liveSession, vapid } from './web-push-store.js';
 import { channelHealth } from './channel-health.js';
-import { recordAttempt } from './notification-deliveries.js';
+import { recordAttempt } from './delivery-attempt.js';
 
 function response(result: string): ChannelResult {
   if (result === 'rateLimited') throw new HttpException('Повторите через минуту', 429);

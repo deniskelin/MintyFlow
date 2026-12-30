@@ -1,6 +1,6 @@
 import { liveSession, vapid } from './web-push-store.js';
 import { smtp, validAddress } from './email-transport.js';
-import { recordAttempt } from './notification-deliveries.js';
+import { recordAttempt } from './delivery-attempt.js';
 import { randomUUID } from 'node:crypto';
 import {
   notificationCategories,

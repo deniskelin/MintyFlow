@@ -8,7 +8,7 @@ import { emailStore } from './email-store.js';
 import { authorize } from './email-policy.js';
 import { createWebPush } from './web-push.js';
 import { pushStore, vapid } from './web-push-store.js';
-import { recordAttempt } from './notification-deliveries.js';
+import { recordAttempt } from './delivery-attempt.js';
 import { dayMs } from './notification-cards.js';
 import type { ChannelDelivery, Prisma } from './generated/prisma/client.js';
 

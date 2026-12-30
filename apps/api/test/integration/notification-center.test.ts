@@ -1,5 +1,5 @@
 import { deliveryPageSchema } from '@mintyflow/contracts';
-import { recordAttempt } from '../../src/notification-deliveries.js';
+import { recordAttempt } from '../../src/delivery-attempt.js';
 import { randomUUID } from 'node:crypto';
 import {
   notificationCardSchema,

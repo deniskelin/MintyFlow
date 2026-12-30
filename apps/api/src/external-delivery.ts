@@ -7,7 +7,7 @@ import { smtp, validAddress } from './email-transport.js';
 import { botToken } from './telegram-config.js';
 import { vapid, liveSession } from './web-push-store.js';
 import { accessible } from './portfolio-access.js';
-import { recordAttempt } from './notification-deliveries.js';
+import { recordAttempt } from './delivery-attempt.js';
 
 type Tx = Prisma.TransactionClient;
 export function eventUuid(...parts: string[]) {

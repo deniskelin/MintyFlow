@@ -27,6 +27,24 @@ test('preflight requires full Linux E2E for navigation and shell changes', () =>
   }
 });
 
+test('preflight adds UI checks for web changes', () => {
+  for (const file of [
+    'apps/web/src/workspace.css',
+    'apps/web/src/icon-picker.tsx',
+    'apps/web/src/accounts-ru.ts',
+  ]) {
+    const checks = preflightPlan([file]).checks;
+    assert.ok(checks.includes('pnpm check:fast --quiet'));
+    assert.ok(
+      checks.some((check) => check.startsWith('mise run check-ui')),
+      file,
+    );
+  }
+  assert.ok(
+    !preflightPlan(['apps/api/src/access.ts']).checks.some((check) => check.startsWith('mise run check-ui')),
+  );
+});
+
 test('preflight adds API and Docker checks for matching changes', () => {
   const mixedDocs = preflightPlan(['docs/guides/development.md', 'apps/web/src/ru.ts']).checks;
   assert.ok(mixedDocs.includes('pnpm check:docs'));

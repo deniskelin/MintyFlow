@@ -12,7 +12,7 @@
 
 | Задача | Материалы |
 | --- | --- |
-| Начать работу | [Интерфейс](features/interface.md), [главная и аналитика](features/dashboard-and-analytics.md), [выбор периода](features/date-period-picker.md) |
+| Начать работу | [Интерфейс](features/interface.md), [демо-кабинет](features/demo-cabinet.md), [главная и аналитика](features/dashboard-and-analytics.md), [выбор периода](features/date-period-picker.md) |
 | Настроить совместный доступ | [Портфели](features/portfolios.md), [счета](features/accounts.md), [кредитные счета](features/credit-accounts.md) |
 | Записать движение денег | [Операции](features/operations.md), [регулярные операции](features/recurring-operations.md), [календарь](features/calendar.md) |
 | Составить бюджет | [Планирование](features/financial-planning.md), [конверты](features/envelopes.md), [цели](features/goals.md) |

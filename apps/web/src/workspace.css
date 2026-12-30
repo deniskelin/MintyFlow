@@ -931,7 +931,7 @@ aside button[aria-pressed='true'] {
     gap: 4px;
   }
   .workspace-sidebar.collapsed .portfolio-panel .choices button {
-    justify-content: center;
+    place-items: center;
     grid-template-columns: 1fr;
     width: 40px;
     height: 40px;
@@ -1005,7 +1005,7 @@ aside button[aria-pressed='true'] {
     gap: 4px;
   }
   .portfolio-panel .choices button {
-    justify-content: center;
+    place-items: center;
     grid-template-columns: 1fr;
     width: 40px;
     height: 40px;

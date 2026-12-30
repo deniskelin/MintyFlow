@@ -271,7 +271,13 @@ test('Compose resolves shared build args for application, tests and Linux browse
     }
     for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY']) {
       assert.equal(build.args[key], build.args[key.toLowerCase()]);
-      assert.equal(environment?.[key], undefined);
+      if (name === 'telegram' && key === 'HTTPS_PROXY') {
+        assert.equal(environment?.[key], '');
+      } else if (name === 'telegram' && key === 'NO_PROXY') {
+        assert.equal(environment?.[key], 'api,127.0.0.1,localhost');
+      } else {
+        assert.equal(environment?.[key], undefined);
+      }
     }
     assert.equal(build.args.HTTP_PROXY, env.HTTP_PROXY);
     assert.equal(build.args.HTTPS_PROXY, 'http://lower.invalid');

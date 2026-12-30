@@ -84,7 +84,7 @@ mise run reset-password -- user@example.org
 
 ## Telegram-бот и уведомления
 
-Необязательный Telegram-бот привязывается к аккаунту, присылает уведомления о платежах, кассовых разрывах и кредитных счетах и открывает MintyFlow как Web App внутри Telegram. Настройки задаются в профиле → «Telegram-уведомления» отдельно для пользователя и каждого портфеля. Для запуска укажите токен в `.env` (`MINTYFLOW_TELEGRAM_BOT_TOKEN`) и профиль `COMPOSE_PROFILES=telegram`; для Web App нужен HTTPS-адрес. Без токена Telegram выключен и установка работает как раньше. Полная инструкция — в [описании Telegram-бота](../features/telegram.md).
+Необязательный Telegram-бот привязывается к аккаунту, присылает уведомления о платежах, кассовых разрывах и кредитных счетах и открывает MintyFlow как Web App внутри Telegram. Настройки задаются в профиле → «Telegram-уведомления» отдельно для пользователя и каждого портфеля. Для запуска укажите токен в `.env` (`MINTYFLOW_TELEGRAM_BOT_TOKEN`) и профиль `COMPOSE_PROFILES=telegram`; для Web App нужен HTTPS-адрес. Если сервер не может подключаться к `api.telegram.org`, используйте профиль `telegram-proxy` и SSH-туннель через VPS (см. [доступ к Telegram через прокси](../features/telegram.md#доступ-к-telegram-через-прокси)). Без токена Telegram выключен и установка работает как раньше. Полная инструкция — в [описании Telegram-бота](../features/telegram.md).
 
 ## HTTPS и установка на телефон
 

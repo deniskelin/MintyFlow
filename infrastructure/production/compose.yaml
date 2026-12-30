@@ -47,11 +47,33 @@ services:
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token
       PIN_KEY_FILE: /run/secrets/pin
       TELEGRAM_STATE_FILE: /state/offset
+      HTTPS_PROXY: http://telegram-proxy:3128
+      NO_PROXY: api,127.0.0.1,localhost
+      NODE_USE_ENV_PROXY: "1"
     secrets: [pin]
     volumes:
       - ./secrets/telegram:/host-secrets:ro
       - telegram-state:/state
-    networks: [app]
+    networks: [app, telegram-egress]
+  telegram-proxy:
+    image: ${TG_PROXY_IMAGE:-mintyflow-tg-proxy:1}
+    profiles: [telegram]
+    restart: unless-stopped
+    read_only: true
+    user: "0:0"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - ./secrets/tg-proxy:/run/tg-proxy:ro
+    networks: [telegram-egress]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3128"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
   web:
     image: ${WEB_IMAGE:?}
     restart: unless-stopped
@@ -73,6 +95,7 @@ networks:
     external: true
     name: mintyflow-postgres_default
   app: {}
+  telegram-egress: {}
 volumes:
   certificates: {}
   telegram-state: {}

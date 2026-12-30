@@ -120,11 +120,30 @@ COMPOSE_PROFILES=telegram
 5. Войдите в MintyFlow, откройте «Настройки» → «Telegram-уведомления» → «Привязать Telegram». Ссылка действует 15 минут: видны таймер, кнопка копирования и переход в бота; после истечения можно создать новую. Отправьте боту `/start` — после привязки включите уведомления и выберите события и портфели.
 6. Чтобы пригласить участника через Telegram, откройте портфель → «Участники» → «Создать приглашение» и нажмите «Поделиться в Telegram».
 
+### Доступ к Telegram через прокси
+
+Если серверу недоступен `api.telegram.org`, бот выходит в Telegram через HTTP-прокси на зарубежном VPS. Прокси слушает только `127.0.0.1:3128` на VPS и пропускает только `CONNECT api.telegram.org:443`; TLS не терминируется, поэтому токен бота прокси не видит. Контейнер `telegram-proxy` держит SSH-туннель `-L 0.0.0.0:3128:127.0.0.1:3128` и доступен боту по отдельной сети `telegram-egress`. Бот ходит через него по `HTTPS_PROXY` и `NODE_USE_ENV_PROXY=1`, а запросы к `api:3000` идут напрямую по `NO_PROXY=api`.
+
+Файлы стека VPS и образа сайдкара лежат в [infrastructure/tg-proxy](../../infrastructure/tg-proxy):
+
+- `vps/` — `compose.yaml`, `Dockerfile`, `tinyproxy.conf` и `filter` для каталога `~/docker/tg-proxy` на VPS; запуск `docker compose up -d --build`.
+- `sidecar/` — образ `mintyflow-tg-proxy:1` с `entrypoint.sh`, который переподключает SSH и ждёт конфигурацию в `/run/tg-proxy`; пример `ssh_config.example`.
+
+Для локального запуска создайте `secrets/tg-proxy/ssh_config`, `id_ed25519` и `known_hosts` (права только у владельца), соберите сайдкар `docker compose --profile telegram-proxy build telegram-proxy` и добавьте в `.env`:
+
+```dotenv
+COMPOSE_PROFILES=telegram,telegram-proxy
+MINTYFLOW_TELEGRAM_PROXY_URL=http://telegram-proxy:3128
+MINTYFLOW_TELEGRAM_USE_ENV_PROXY=1
+```
+
+Без этих переменных профиль `telegram` работает напрямую, как раньше. На VPS ключ туннеля ограничьте отдельным пользователем без shell и опциями `authorized_keys`: `no-pty,no-agent-forwarding,no-X11-forwarding,no-user-rc,permitopen="127.0.0.1:3128"`. Контейнер `telegram-proxy` перезапускается сам и переподключает туннель при обрыве; при недоступном прокси бот не сможет отправить сообщение, а неуспешная попытка после начала отправки остаётся `UNKNOWN` без автоповтора — следите за состоянием туннеля.
+
 Для входа через Web App откройте бота и нажмите кнопку «Открыть MintyFlow» (или отправьте `/start`). Если Telegram ещё не привязан, приложение предложит создать аккаунт через Telegram; при закрытой регистрации нужна ссылка-приглашение. Для входа из браузера нажмите «Войти через Telegram» на экране входа и подтвердите вход в боте.
 
 ## Продакшен
 
-В production-конфигурации сервис `telegram` включён в профиль `telegram` и использует тот же образ API (`API_IMAGE`), что и API, поэтому публикация отдельного образа не требуется.
+В production-конфигурации сервис `telegram` включён в профиль `telegram` и использует тот же образ API (`API_IMAGE`), что и API, поэтому публикация отдельного образа не требуется. Рядом в профиле `telegram` работает сайдкар `telegram-proxy` с образом `mintyflow-tg-proxy:1`, который поднимает SSH-туннель к прокси на VPS; бот получает `HTTPS_PROXY=http://telegram-proxy:3128` и `NODE_USE_ENV_PROXY=1`. Образ сайдкара собирается на сервере из `infrastructure/tg-proxy/sidecar` и не входит в релизный комплект; секреты туннеля лежат в `/opt/mintyflow-production/secrets/tg-proxy` (см. [production](../production.md#telegram-прокси)).
 
 1. Создайте каталог `secrets/telegram` и файл `secrets/telegram/token` в каталоге установки с токеном бота:
    ```bash

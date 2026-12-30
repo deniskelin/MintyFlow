@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_INTERVAL_SECONDS = 30;
 export const DEFAULT_TIMEOUT_SECONDS = 1800;
 export const DEFAULT_PROGRESS_SECONDS = 300;
+export const EXPECTED_HEAD_WAIT_SECONDS = 90;
 export const DEFAULT_LOG_PATH = '.local/ci-watch.log';
 export const OK_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 /** Обязательные проверки PR: без них остальные завершившиеся проверки не дают права завершить ожидание. */
@@ -345,6 +346,7 @@ async function watchPr(context) {
   let lastData = null;
   let lastError = null;
   let matchedExpectedSha = false;
+  let expectedHeadSince = null;
   while (true) {
     if (context.now() >= context.deadline) break;
     try {
@@ -356,12 +358,20 @@ async function watchPr(context) {
           const summary = `PR #${id}: head PR изменился: ожидался ${context.expectedSha}, сейчас ${data.headRefOid || '—'}; перезапустите watch-ci с новым SHA`;
           return finish(context, 1, summary);
         }
+        if (context.expectedSha) {
+          expectedHeadSince ??= context.now();
+          if (context.now() - expectedHeadSince >= EXPECTED_HEAD_WAIT_SECONDS * 1000) {
+            const summary = `PR #${id}: head PR не совпал с --sha ${context.expectedSha} за ${EXPECTED_HEAD_WAIT_SECONDS} с: сейчас ${data.headRefOid || '—'}; перезапустите watch-ci с новым SHA`;
+            return finish(context, 1, summary);
+          }
+        }
         maybeProgress(
           context,
           `ожидание head ${context.expectedSha} (сейчас ${data.headRefOid || '—'})`,
           data.headRefOid,
         );
       } else {
+        expectedHeadSince = null;
         matchedExpectedSha = true;
         const checks = normalizeChecks(data.statusCheckRollup);
         const jobs = await checkJobs(context, checks);

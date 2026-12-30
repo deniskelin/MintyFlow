@@ -554,6 +554,37 @@ describe('watch-ci', () => {
     assert.match(readFileSync(logPath, 'utf8'), /ожидание head abc1234/);
   });
 
+  test('--sha завершается ошибкой, если ожидаемый head не появился за 90 секунд', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const gh = async () => {
+      calls += 1;
+      return {
+        state: 'OPEN',
+        headRefOid: 'deadbeef',
+        mergeStateStatus: 'BLOCKED',
+        statusCheckRollup: [{ name: 'checks', status: 'IN_PROGRESS', conclusion: null }],
+      };
+    };
+    const result = await runWatch({
+      target: 'pr',
+      id: '527',
+      expectedSha: 'abc1234',
+      logPath,
+      gh,
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 1);
+    assert.equal(calls, 4);
+    assert.deepEqual(clock.sleeps, [30_000, 30_000, 30_000]);
+    assert.match(lines.at(-1), /head PR не совпал с --sha abc1234 за 90 с: сейчас deadbeef/);
+    assert.match(lines.at(-1), /перезапустите watch-ci с новым SHA/);
+  });
+
   test('--sha завершается ошибкой, если head PR сменился после совпадения', async () => {
     const logPath = tempLog();
     const clock = fakeClock();

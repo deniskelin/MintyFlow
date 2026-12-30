@@ -211,7 +211,7 @@ run = "docker compose -p mintyflow-restored -f compose.yaml -f infrastructure/co
 [tasks.test-backup]
 description = "Проверить ротацию, шифрование и восстановление в изолированном контейнере"
 run = [
-  "docker build -t mintyflow-backup-test:local infrastructure/backup",
+  "docker build -f infrastructure/backup/test.Dockerfile -t mintyflow-backup-test:local .",
   "docker run --rm --network none --entrypoint bash mintyflow-backup-test:local rotation.test.sh",
   "docker run --rm --network none --tmpfs /work:mode=0711 --tmpfs /target:mode=0755 --tmpfs /run:mode=0755 --entrypoint bash mintyflow-backup-test:local roundtrip.test.sh",
 ]

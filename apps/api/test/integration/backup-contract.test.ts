@@ -8,6 +8,20 @@ const excludedTables = readFileSync(resolve(__dirname, '../../../../infrastructu
   .map((line) => line.trim())
   .filter((line) => line && !line.startsWith('#'));
 
+test('every excluded backup table exists in the Prisma schema', async () => {
+  const missing = await withTestDatabase(async (pool) => {
+    const result = await pool.query<{ table: string }>(
+      `SELECT t.table_name AS "table"
+       FROM unnest($1::text[]) AS t(table_name)
+       WHERE to_regclass(format('public.%I', t.table_name)) IS NULL
+       ORDER BY t.table_name`,
+      [excludedTables],
+    );
+    return result.rows.map((row) => row.table);
+  });
+  expect(missing).toEqual([]);
+});
+
 test('backup restore handles every foreign key from included tables to excluded tables', async () => {
   const rows = await withTestDatabase(async (pool) => {
     const result = await pool.query<{ table: string; column: string; target: string; constraint: string }>(

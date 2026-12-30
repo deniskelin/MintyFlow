@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -18,7 +18,9 @@ function fixture(t, managed = false) {
   run('config', 'commit.gpgsign', 'false');
   run('remote', 'add', 'origin', 'git@github.com:example/demo.git');
   writeFileSync(join(root, '.gitignore'), '.worktrees/\n');
-  run('add', '.gitignore');
+  mkdirSync(join(root, 'infrastructure/production'), { recursive: true });
+  writeFileSync(join(root, 'infrastructure/production/bundle.sh'), 'files=(compose.yaml deploy.sh)\n');
+  run('add', '.gitignore', 'infrastructure/production/bundle.sh');
   run('commit', '-m', 'base');
   const branch = 'codex/demo';
   const target = worktreePlan(branch, root);
@@ -42,10 +44,13 @@ function fixture(t, managed = false) {
   return { root, path: target.path, branch, head, run, pr };
 }
 
-function mockGh(pr, calls = [], checks = [{ name: 'checks', state: 'SUCCESS' }]) {
+function mockGh(pr, calls = [], checks = [{ name: 'checks', state: 'SUCCESS' }], files = []) {
   return (...args) => {
     calls.push(args);
-    if (args[0] === 'api') return JSON.stringify(pr);
+    if (args[0] === 'api') {
+      if (String(args[3]).includes('/files')) return files.join('\n');
+      return JSON.stringify(pr);
+    }
     if (args[1] === 'checks') return JSON.stringify(checks);
     if (args[0] === 'pr' && args[1] === 'merge') {
       pr.state = 'closed';
@@ -87,6 +92,15 @@ test('merges squash from main without --delete-branch and prints managed cleanup
   assert.deepEqual(calls, [
     ['api', '--hostname', 'github.com', 'repos/example/demo/pulls/7'],
     ['pr', 'checks', '7', '--repo', 'github.com/example/demo', '--required', '--json', 'name,state'],
+    [
+      'api',
+      '--hostname',
+      'github.com',
+      'repos/example/demo/pulls/7/files?per_page=100',
+      '--paginate',
+      '--jq',
+      '.[] | .filename, .previous_filename // empty',
+    ],
     ['pr', 'merge', '7', '--repo', 'github.com/example/demo', '--squash', '--match-head-commit', head],
     ['api', '--hostname', 'github.com', 'repos/example/demo/pulls/7'],
   ]);
@@ -134,6 +148,47 @@ test('prints branch-only cleanup steps when no worktree holds the PR branch', (t
   assert.doesNotMatch(steps, /orca worktree rm/);
 });
 
+test('requires explicit acknowledgement for production bundle changes', (t) => {
+  const blocked = fixture(t);
+  const blockedCalls = [];
+  assert.throws(
+    () =>
+      mergePr(
+        blocked.root,
+        ['7'],
+        mockGh(
+          blocked.pr,
+          blockedCalls,
+          [{ name: 'checks', state: 'SUCCESS' }],
+          ['infrastructure/production/compose.yaml', 'docs/production.md'],
+        ),
+      ),
+    (error) =>
+      error.message.includes('infrastructure/production/compose.yaml') &&
+      error.message.includes('docs/production.md#синхронизация-конфигурации') &&
+      error.message.includes('--accept-production-sync'),
+  );
+  assert.ok(!blockedCalls.some((call) => call[1] === 'merge'));
+
+  const accepted = fixture(t);
+  const result = mergePr(
+    accepted.root,
+    ['7', '--accept-production-sync'],
+    mockGh(accepted.pr, [], [{ name: 'checks', state: 'SUCCESS' }], ['infrastructure/production/compose.yaml']),
+  );
+  assert.deepEqual(result.productionChanges, ['infrastructure/production/compose.yaml']);
+});
+
+test('ignores production files outside the server bundle list', (t) => {
+  const { root, pr } = fixture(t);
+  const result = mergePr(
+    root,
+    ['7'],
+    mockGh(pr, [], [{ name: 'checks', state: 'SUCCESS' }], ['infrastructure/production/monitor.sh']),
+  );
+  assert.deepEqual(result.productionChanges, []);
+});
+
 test('rejects fork, wrong base, closed PR, mismatched SHA and bad arguments', (t) => {
   const { root, pr } = fixture(t);
   const calls = [];
@@ -151,6 +206,10 @@ test('rejects fork, wrong base, closed PR, mismatched SHA and bad arguments', (t
   }
   assert.throws(() => mergePr(root, ['abc'], mockGh(pr)), /merge-pr/);
   assert.throws(() => mergePr(root, ['7', '--delete-branch'], mockGh(pr)), /merge-pr/);
+  assert.throws(
+    () => mergePr(root, ['7', '--accept-production-sync', '--accept-production-sync'], mockGh(pr)),
+    /merge-pr/,
+  );
   assert.ok(calls.every((call) => call[0] === 'api'));
 });
 

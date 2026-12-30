@@ -40,6 +40,8 @@ apps/api/src/generated/
 !docs/adr/
 !docs/adr/**
 !infrastructure/
+!infrastructure/backup/
+!infrastructure/backup/**
 !infrastructure/checks/
 !infrastructure/checks/**
 !infrastructure/release/

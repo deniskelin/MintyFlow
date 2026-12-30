@@ -90,6 +90,7 @@ jobs:
             echo '::error::Проверьте доступность сервера и комплект файлов по docs/production.md'
             exit 1
           fi
+          echo "Server bundle: expected=$expected installed=$installed"
           bash infrastructure/production/bundle.sh "$installed"
           if [[ "$TAG" == preflight ]]; then exit 0; fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p images.txt -D "$dir"

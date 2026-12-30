@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git, repository, verifyManaged } from './managed-worktree.mjs';
@@ -82,11 +82,42 @@ function cleanupSteps({ number, branch, mainPath, worktreePath, managed, sha }) 
   ];
 }
 
+const acceptProductionSyncFlag = '--accept-production-sync';
+
+export function productionBundlePaths(root) {
+  const source = readFileSync(resolve(root, 'infrastructure/production/bundle.sh'), 'utf8');
+  const match = /(?:^|\n)\s*files=\(([^)]*)\)/.exec(source);
+  const files = match?.[1].trim().split(/\s+/).filter(Boolean) ?? [];
+  if (!files.length) throw new Error('Не удалось определить перечень серверного комплекта из bundle.sh');
+  return files.map((file) => `infrastructure/production/${file}`);
+}
+
+function pullRequestFiles(gh, repo, number) {
+  const output = gh(
+    'api',
+    '--hostname',
+    'github.com',
+    `repos/${repo}/pulls/${number}/files?per_page=100`,
+    '--paginate',
+    '--jq',
+    '.[] | .filename, .previous_filename // empty',
+  );
+  return String(output ?? '')
+    .split(/\r?\n/)
+    .map((file) => file.trim())
+    .filter(Boolean);
+}
+
 export function mergePr(root, args, gh = github, run = git) {
   const [number, ...extra] = args;
-  if (!/^[1-9]\d*$/.test(number ?? '') || extra.length) {
-    throw new Error('merge-pr <номер PR>');
+  if (
+    !/^[1-9]\d*$/.test(number ?? '') ||
+    extra.some((arg) => arg !== acceptProductionSyncFlag) ||
+    extra.filter((arg) => arg === acceptProductionSyncFlag).length > 1
+  ) {
+    throw new Error(`merge-pr <номер PR> [${acceptProductionSyncFlag}]`);
   }
+  const acceptProductionSync = extra.includes(acceptProductionSyncFlag);
   const repo = repository(root, run);
   function read() {
     return validatePr(
@@ -113,6 +144,18 @@ export function mergePr(root, args, gh = github, run = git) {
     /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: \S.*$/;
   if (!pattern.test(pr.title ?? '')) throw new Error('Заголовок PR должен соответствовать Conventional Commits');
   requireChecks(gh, number, repo, branch);
+  let productionChanges = [];
+  if (branch !== releaseBranch) {
+    const changed = new Set(pullRequestFiles(gh, repo, number));
+    productionChanges = productionBundlePaths(root).filter((file) => changed.has(file));
+    if (productionChanges.length && !acceptProductionSync) {
+      throw new Error(
+        `PR #${number} меняет серверный комплект (${productionChanges.join(', ')}). ` +
+          'До релиза синхронизируйте комплект на сервере по docs/production.md#синхронизация-конфигурации. ' +
+          `После согласования с владельцем сервера повторите: mise run merge-pr -- ${number} ${acceptProductionSyncFlag}`,
+      );
+    }
+  }
   if (branch === releaseBranch) {
     const verifyMain = releasePreflight(repo, pr, gh);
     requireChecks(gh, number, repo, branch);
@@ -145,6 +188,11 @@ export function mergePr(root, args, gh = github, run = git) {
   console.log(`PR #${number} слит squash-коммитом ${pr.merge_commit_sha} (ветка ${branch}, HEAD ${sha}).`);
   console.log('Следующие шаги безопасной очистки:');
   for (const step of steps) console.log(`- ${step}`);
+  if (productionChanges.length) {
+    console.log(
+      `Серверный комплект изменён (${productionChanges.join(', ')}): синхронизируйте его по docs/production.md до релиза.`,
+    );
+  }
   return {
     number,
     sha,
@@ -154,6 +202,7 @@ export function mergePr(root, args, gh = github, run = git) {
     managed,
     mainPath,
     steps,
+    productionChanges,
   };
 }
 

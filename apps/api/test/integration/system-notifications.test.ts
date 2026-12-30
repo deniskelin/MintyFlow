@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, expect, test, vi } from 'vitest';
 import { Access, cookieName, newSession } from '../../src/access.js';
 import { DataArchiveService } from '../../src/data-archive/service.js';
+import { archiveRoot, ensureArchiveDir, removeArchiveDir } from '../../src/data-archive/store.js';
 import { Database } from '../../src/database.js';
 import { notifySystem, notifyChannel, systemDeliveryAllowed } from '../../src/system-notifications.js';
 import { SystemNotificationsController } from '../../src/system-notifications-controller.js';
@@ -106,3 +109,47 @@ test('Готовый архив создаёт ровно одну карточ�
     await service.cancelExport(userId, job.id);
   }
 });
+
+test('Удаление задания во время экспорта и очистка не оставляют файлов', async () => {
+  const { userId } = await participant();
+  const service = new DataArchiveService(db, new Access(db));
+  let jobId = '';
+  try {
+    // Большой набор портфелей удерживает экспорт в RUNNING, пока задание удаляется.
+    await db.portfolio.createMany({
+      data: Array.from({ length: 120 }, (_, index) => ({
+        id: randomUUID(),
+        ownerId: userId,
+        name: `Портфель ${index}`,
+        color: 'blue',
+      })),
+    });
+    const job = await service.createExport(userId, { from: null, to: null });
+    jobId = job.id;
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await db.dataArchiveJob.findUnique({ where: { id: jobId }, select: { status: true } }))?.status,
+        ).toBe('RUNNING'),
+      { timeout: 4000, interval: 5 },
+    );
+    await db.dataArchiveJob.deleteMany({ where: { id: jobId } });
+    const jobDirectory = join(archiveRoot(), 'exports', jobId);
+    await removeArchiveDir(`exports/${jobId}`);
+    await vi.waitFor(() => expect(existsSync(jobDirectory)).toBe(false), {
+      timeout: 10000,
+      interval: 50,
+    });
+  } finally {
+    await db.portfolio.deleteMany({ where: { ownerId: userId } });
+  }
+
+  await ensureArchiveDir();
+  const orphan = join(archiveRoot(), 'exports', randomUUID());
+  mkdirSync(orphan, { recursive: true });
+  writeFileSync(join(orphan, 'archive.zip'), 'stale');
+  const old = new Date(Date.now() - 10 * 60_000);
+  utimesSync(orphan, old, old);
+  await service.cleanup();
+  expect(existsSync(orphan)).toBe(false);
+}, 20000);

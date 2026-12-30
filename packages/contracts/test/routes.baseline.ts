@@ -174,6 +174,7 @@ export const routeBaseline: string[] = [
   'POST /api/portfolios/skip',
   'POST /api/portfolios/transfers',
   'POST /api/portfolios/transfers/:group/confirm',
+  'POST /api/system-notifications',
   'POST /api/telegram/link-token',
   'POST /api/telegram/portfolios/:id',
   'POST /api/telegram/settings',

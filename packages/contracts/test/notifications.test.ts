@@ -1,3 +1,4 @@
+import { activityCategories } from '../src/activity-notifications.js';
 import { expect, test } from 'vitest';
 import {
   apiContracts,
@@ -21,7 +22,17 @@ test('catalogue retains the six Telegram codes without subscribing new types', (
     'portfolioDeleted',
     'upcoming',
   ]);
-  expect(Object.keys(notificationCategories)).toHaveLength(41);
+  expect(Object.keys(notificationCategories)).toHaveLength(41 + Object.keys(activityCategories).length);
+  expect(notificationCategories).toMatchObject({
+    newLogin: 'security',
+    syncConflict: 'system',
+    operationCreated: 'activity',
+    invitationAccepted: 'membership',
+  });
+  expect(apiContracts.find((c) => c.path === '/api/system-notifications')).toMatchObject({
+    method: 'POST',
+    public: false,
+  });
   const routes = apiContracts.filter((c) => c.id.startsWith('notifications.'));
   expect(routes).toHaveLength(10);
   expect(routes.every((c) => !c.public && c.response)).toBe(true);

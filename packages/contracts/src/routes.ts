@@ -1,4 +1,5 @@
 import * as channels from './channels.js';
+import { systemReportSchema } from './activity-notifications.js';
 import * as notifications from './notifications.js';
 import { debtInputSchema, debtReviewSchema, debtApplySchema } from './debt-strategies.js';
 import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
@@ -1454,6 +1455,7 @@ const declaredContracts = [
     method: 'DELETE',
     path: '/api/account/data-archive/imports/:jobId',
   },
+  { id: 'systemNotifications.report', method: 'POST', path: '/api/system-notifications', body: systemReportSchema },
 ] as const satisfies readonly Omit<ApiContract, 'public'>[];
 
 export type DeclaredApiContract = (typeof declaredContracts)[number];

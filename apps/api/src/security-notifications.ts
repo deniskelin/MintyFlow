@@ -1,6 +1,6 @@
 import { audit, type AuditInput } from './audit.js';
 import type { Prisma } from './generated/prisma/client.js';
-import { centerEnabled, recordInformation } from './participant-records.js';
+import { recordInformation } from './participant-records.js';
 
 const securityActions = {
   'auth.login': 'newLogin',
@@ -28,17 +28,7 @@ const securityActions = {
   'admin.user.test_telegram': 'adminAction',
   'account.reset': 'dataReset',
 } as const;
-export type SecurityType = (typeof securityActions)[keyof typeof securityActions] | 'emailChanged';
-export const mandatorySecurityTypes: ReadonlySet<SecurityType> = new Set<SecurityType>([
-  'newLogin',
-  'passwordChanged',
-  'credentialsChanged',
-  'emailChanged',
-  'telegramChanged',
-  'passkeyChanged',
-  'protectionChanged',
-]);
-
+export type SecurityType = (typeof securityActions)[keyof typeof securityActions] | 'emailChanged' | 'trustExpired';
 export async function notifySecurity(
   tx: Prisma.TransactionClient,
   userId: string,
@@ -46,8 +36,8 @@ export async function notifySecurity(
   type: SecurityType,
 ) {
   const context = { userId, type, portfolioId: null, importance: 'important' } as const;
-  if (mandatorySecurityTypes.has(type) || (await centerEnabled(tx, context)))
-    await recordInformation(tx, auditId, [context]);
+
+  await recordInformation(tx, auditId, [context]);
 }
 
 const actions = new Map<string, SecurityType>(Object.entries(securityActions));

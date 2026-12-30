@@ -1,32 +1,8 @@
 import { BadRequestException, Body, Controller, Headers, HttpCode, Post, UseGuards } from '@nestjs/common';
-import { z } from 'zod';
+import { systemReportSchema } from '@mintyflow/contracts';
 import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { notifySystem } from './system-notifications.js';
-
-const episode = { userId: z.uuid(), id: z.uuid() };
-export const systemReportSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    ...episode,
-    type: z.enum(['syncConflict', 'syncError', 'syncRestored', 'copyFailed', 'copyRestored', 'connectionRestored']),
-  }),
-  z.strictObject({
-    ...episode,
-    type: z.enum(['connectionLost', 'syncPending']),
-    elapsedMs: z
-      .int()
-      .min(900000)
-      .max(60 * 86400000),
-  }),
-  z.strictObject({
-    userId: z.uuid(),
-    type: z.literal('updateAvailable'),
-    id: z
-      .string()
-      .max(32)
-      .regex(/^\d+\.\d+\.\d+$/),
-  }),
-]);
 
 @Controller('api/system-notifications')
 @UseGuards(AuthGuard)

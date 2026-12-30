@@ -1,0 +1,135 @@
+import { z } from 'zod';
+const episode = { userId: z.uuid(), id: z.uuid() };
+export const systemReportSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...episode,
+    type: z.enum(['syncConflict', 'syncError', 'syncRestored', 'copyFailed', 'copyRestored', 'connectionRestored']),
+  }),
+  z.strictObject({
+    ...episode,
+    type: z.enum(['connectionLost', 'syncPending']),
+    elapsedMs: z
+      .int()
+      .min(900000)
+      .max(60 * 86400000),
+  }),
+  z.strictObject({
+    userId: z.uuid(),
+    type: z.literal('updateAvailable'),
+    id: z
+      .string()
+      .max(32)
+      .regex(/^\d+\.\d+\.\d+$/),
+  }),
+]);
+
+export const activityCategories = {
+  memberJoined: 'membership',
+  memberLeft: 'membership',
+  invitationAccepted: 'membership',
+  portfolioArchived: 'membership',
+  portfolioRestored: 'membership',
+  operationCreated: 'activity',
+  operationChanged: 'activity',
+  operationDeleted: 'activity',
+  operationConfirmed: 'activity',
+  assignmentChanged: 'activity',
+  budgetChanged: 'activity',
+  newLogin: 'security',
+  sessionEnded: 'security',
+  deviceRevoked: 'security',
+  deviceTrusted: 'security',
+  deviceUpdated: 'security',
+  trustExpired: 'security',
+  protectionChanged: 'security',
+  passkeyChanged: 'security',
+  passwordChanged: 'security',
+  credentialsChanged: 'security',
+  emailChanged: 'security',
+  telegramChanged: 'security',
+  passwordResetRequested: 'security',
+  adminAction: 'security',
+  dataReset: 'security',
+  updateAvailable: 'system',
+  connectionLost: 'system',
+  connectionRestored: 'system',
+  syncPending: 'system',
+  syncConflict: 'system',
+  syncError: 'system',
+  syncRestored: 'system',
+  copyFailed: 'system',
+  copyRestored: 'system',
+  importFinished: 'system',
+  exportReady: 'system',
+  archiveImported: 'system',
+  archiveImportFailed: 'system',
+  archiveExportReady: 'system',
+  archiveExportFailed: 'system',
+  deliveryFailed: 'system',
+  reconnectRequired: 'system',
+  channelRestored: 'system',
+} as const;
+export const activityTypes = z.enum(Object.keys(activityCategories) as (keyof typeof activityCategories)[]);
+export const personalActivityTypes = activityTypes.options.filter((type) =>
+  ['system', 'security'].includes(activityCategories[type]),
+);
+export const mandatorySecurityTypes: ReadonlySet<string> = new Set<string>([
+  'newLogin',
+  'passwordChanged',
+  'credentialsChanged',
+  'emailChanged',
+  'telegramChanged',
+  'passkeyChanged',
+  'protectionChanged',
+]);
+
+export const activityPreferences = {
+  includeOwn: z.boolean().nullish(),
+  activityScope: z.enum(['all', 'affected', 'important']).nullish(),
+};
+export const activityTitles = {
+  memberJoined: 'Участник присоединился',
+  memberLeft: 'Участник покинул портфель',
+  invitationAccepted: 'Приглашение принято',
+  portfolioArchived: 'Портфель в архиве',
+  portfolioRestored: 'Портфель восстановлен',
+  operationCreated: 'Операция создана',
+  operationChanged: 'Операция изменена',
+  operationDeleted: 'Операция удалена',
+  operationConfirmed: 'Операция подтверждена',
+  assignmentChanged: 'Изменён ответственный за платёж',
+  budgetChanged: 'Бюджет изменён',
+  newLogin: 'Новый вход в аккаунт',
+  sessionEnded: 'Сеанс завершён',
+  deviceRevoked: 'Доверие к устройству отозвано',
+  deviceTrusted: 'Устройство стало доверенным',
+  deviceUpdated: 'Настройки устройства изменены',
+  trustExpired: 'Срок доверия к устройству истёк',
+  protectionChanged: 'Защита аккаунта изменена',
+  passkeyChanged: 'Ключи доступа изменены',
+  passwordChanged: 'Пароль изменён',
+  credentialsChanged: 'Данные для входа изменены',
+  emailChanged: 'Адрес почты изменён',
+  telegramChanged: 'Привязка Telegram изменена',
+  passwordResetRequested: 'Запрошен сброс пароля',
+  adminAction: 'Администратор изменил настройки аккаунта',
+  dataReset: 'Данные аккаунта сброшены',
+  updateAvailable: 'Доступна новая версия',
+  connectionLost: 'Нет связи более 15 минут',
+  connectionRestored: 'Связь восстановлена',
+  syncPending: 'Изменения ожидают отправки более 15 минут',
+  syncConflict: 'Конфликт синхронизации',
+  syncError: 'Не удалось отправить изменения',
+  syncRestored: 'Очередь отправки обработана',
+  copyFailed: 'Не удалось сохранить локальную копию',
+  copyRestored: 'Локальная копия сохранена',
+  importFinished: 'Импорт завершён',
+  exportReady: 'Экспорт готов',
+  archiveImported: 'Архив загружен',
+  archiveImportFailed: 'Не удалось загрузить архив',
+  archiveExportReady: 'Архив готов',
+  archiveExportFailed: 'Не удалось создать архив',
+  deliveryFailed: 'Не удалось доставить уведомление',
+  reconnectRequired: 'Подключите канал заново',
+  channelRestored: 'Канал снова работает',
+} as const;

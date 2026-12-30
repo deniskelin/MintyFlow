@@ -5,12 +5,14 @@ import {
   financialEventSchema,
   financialSignalSchema,
 } from './financial-notifications.js';
+import { activityTypes, activityCategories, activityPreferences } from './activity-notifications.js';
 import { z } from 'zod';
 import { clockSchema, dateSchema, idSchema, notificationEventsSchema, unsignedMoneySchema } from './primitives.js';
 
 export const telegramNotificationTypes = notificationEventsSchema.keyof();
 export const notificationTypeSchema = telegramNotificationTypes
   .or(financialEventSchema)
+  .or(activityTypes)
   .or(z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked']));
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 export const notificationCategorySchema = z.enum([
@@ -21,6 +23,9 @@ export const notificationCategorySchema = z.enum([
   'plan',
   'budget',
   'goals',
+  'activity',
+  'security',
+  'system',
 ]);
 export const notificationCategories = {
   ...financialCategories,
@@ -35,6 +40,7 @@ export const notificationCategories = {
   accessRevoked: 'membership',
   ownership: 'membership',
   portfolioDeleted: 'membership',
+  ...activityCategories,
 } as const satisfies Record<NotificationType, z.infer<typeof notificationCategorySchema>>;
 
 const token = z.string().trim().min(1).max(512);
@@ -201,6 +207,7 @@ const scope = z
   .refine((s) => !(s.type && s.category));
 const values = z.strictObject({
   ...financialFields,
+  ...activityPreferences,
   enabled: z.boolean().nullish(),
   mode: mode.nullish(),
   daysBefore: z.int().min(0).max(14).nullish(),

@@ -4,6 +4,7 @@ import {
   type NotificationSettings,
   type NotificationType,
 } from '@mintyflow/contracts';
+import { activityAllowed, personalActivity, mandatoryCenter } from './activity-rules.js';
 import { localDate, quietNow } from './timezone.js';
 
 type Preference = NotificationSettings['preferences'][number];
@@ -23,6 +24,7 @@ export interface NotificationContext {
   telegram?: { available: boolean; connected: boolean };
   importance?: 'info' | 'normal' | 'important' | 'critical';
   daysUntil?: number;
+  activity?: { own: boolean; affected: boolean };
   assignedToRecipient?: boolean;
   active?: boolean;
   hasAccess?: boolean;
@@ -95,7 +97,7 @@ export function notificationRules(context: NotificationContext) {
   };
   function resolve(type: NotificationType, channel: Channel): Rule {
     const category = notificationCategories[type];
-    const personal = ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
+    const personal = personalActivity(type) || ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
     const external = channel !== 'center' && channel !== 'toast';
     const values: Values = {
       enabled: true,
@@ -143,7 +145,8 @@ export function notificationRules(context: NotificationContext) {
       }
     }
     if (type in financialCategories && !optedIn) values.mode = 'off';
-    if (!capability.enabled || disabled(values)) reasons.push('disabled');
+    if (channel === 'center' && mandatoryCenter(type))
+      if (!capability.enabled || disabled(values)) reasons.push('disabled');
     if (portfolioDisabled) reasons.push('portfolioDisabled');
     if (!capability.available) reasons.push('unavailable');
     if (!capability.connected) reasons.push('unverified');

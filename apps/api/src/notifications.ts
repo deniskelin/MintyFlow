@@ -1,3 +1,4 @@
+import { expireTrust } from './activity-trust.js';
 import { idSchema, notificationCommandSchema } from '@mintyflow/contracts';
 import {
   BadRequestException,
@@ -32,6 +33,7 @@ export async function wakeNotifications(tx: Prisma.TransactionClient, userId: st
 }
 
 export async function maintainNotifications(db: Database, now: Date) {
+  await expireTrust(db, now);
   const cutoff = new Date(now.getTime() - historyDays * dayMs);
   await db.notificationSnapshot.deleteMany({ where: { createdAt: { lte: new Date(now.getTime() - dayMs) } } });
   await db.notificationCommand.deleteMany({ where: { createdAt: { lte: cutoff } } });

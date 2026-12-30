@@ -1,3 +1,5 @@
+import { activityTitles, personalActivityTypes, activityTypes } from '@mintyflow/contracts';
+import { activityContent } from './activity-cards.js';
 import {
   financialTitles,
   financialSignalSchema,
@@ -14,6 +16,7 @@ import { accessible } from './portfolio-access.js';
 
 const titles: Record<NotificationType, string> = {
   ...financialTitles,
+  ...activityTitles,
   upcoming: 'Приближается платёж',
   dueToday: 'Платёж сегодня',
   overdue: 'Платёж просрочен',
@@ -52,10 +55,11 @@ export async function visibleCards(
     (await tx.notificationSettings.findUnique({ where: { userId }, select: { historyDays: true } }))?.historyDays ??
     historyDays;
   const portfolios = await tx.portfolio.findMany({
-    where: { ...accessible(userId), archived: false },
+    where: { ...accessible(userId) },
     select: {
       id: true,
       name: true,
+      archived: true,
       ownerId: true,
       owner: { select: { status: true } },
       members: {
@@ -67,7 +71,7 @@ export async function visibleCards(
       notificationJob: { select: { pending: true } },
     },
   });
-  const allowed = new Map(portfolios.map((p) => [p.id, p]));
+  const allowed = new Map(portfolios.filter((p) => !p.archived).map((p) => [p.id, p]));
   const rows = await tx.notification.findMany({
     where: {
       userId,
@@ -77,6 +81,11 @@ export async function visibleCards(
         {
           OR: [
             { portfolioId: { in: [...allowed.keys()] } },
+            { portfolioId: null, type: { in: personalActivityTypes } },
+            {
+              portfolioId: { in: portfolios.filter((p) => p.archived).map((p) => p.id) },
+              type: 'portfolioArchived',
+            },
             { type: { in: ['invitation', 'accessRevoked', 'portfolioDeleted'] } },
           ],
         },
@@ -141,7 +150,15 @@ export async function visibleCards(
     let message = titles[type];
     let subscriptionReason = 'Включены уведомления об изменениях доступа';
     const source: Partial<NotificationCard> = {};
-    if (type === 'invitation') {
+    const activity = activityTypes.safeParse(type);
+    if (activity.success) {
+      const content = activityContent(activity.data, portfolioId, portfolios);
+      if (!content) continue;
+      message = content.message;
+      subscriptionReason = content.subscriptionReason;
+      if (content.portfolioId) source.portfolioId = content.portfolioId;
+      if (content.open) actions.push('open');
+    } else if (type === 'invitation') {
       if (
         !active ||
         !row.reason ||

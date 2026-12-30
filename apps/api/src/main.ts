@@ -47,6 +47,7 @@ import { MovesController } from './moves.js';
 import { GapRepairController } from './gap-repair.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
+import { SystemNotificationsController } from './system-notifications-controller.js';
 import { NotificationsController } from './notifications.js';
 import { NotificationDeliveriesController } from './notification-deliveries.js';
 import { NotificationSettingsController, NotificationChannelsController } from './notification-settings.js';
@@ -112,6 +113,7 @@ class HealthController {
     ImportProfilesController,
     ImportRulesController,
     NotificationsController,
+    SystemNotificationsController,
     NotificationDeliveriesController,
     NotificationSettingsController,
     ConnectionsController,

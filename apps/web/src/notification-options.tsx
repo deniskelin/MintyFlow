@@ -1,3 +1,4 @@
+import { ActivityOptions } from './activity-options';
 import { useState } from 'react';
 import { deliveryPageSchema, type DeliveryAttempt } from './contracts';
 import { Dialog } from './finance';
@@ -10,6 +11,14 @@ import { settingsRu } from './settings-ru';
 
 const t = settingsRu.notifications;
 export function Weekly({ editor }: { editor: Editor }) {
+  return (
+    <>
+      <ActivityOptions editor={editor} />
+      <WeeklyWindows editor={editor} />
+    </>
+  );
+}
+function WeeklyWindows({ editor }: { editor: Editor }) {
   const [scope, setScope] = useState<Scope>({});
   const rows = editor.get(scope).weekly ?? [];
   function update(weekly: Values['weekly']) {

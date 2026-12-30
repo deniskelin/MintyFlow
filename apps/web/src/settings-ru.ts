@@ -1,5 +1,5 @@
 import { financialTitles } from '@mintyflow/contracts';
-import { auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
+import { activityTitles, auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
 
 export const settingsRu = {
   adminSections: { users: 'Пользователи', settings: 'Глобальные настройки', journal: 'Общий журнал действий' },
@@ -85,12 +85,16 @@ export const settingsRu = {
       plan: 'План',
       budget: 'Бюджеты',
       goals: 'Цели',
+      activity: 'Действия участников',
+      security: 'Безопасность',
+      system: 'Система',
       payments: 'Платежи',
       forecast: 'Прогноз',
       credit: 'Кредиты',
       membership: 'Участники и доступ',
     },
     types: {
+      ...activityTitles,
       upcoming: 'Скорые платежи',
       ...financialTitles,
       dueToday: 'Платёж сегодня',
@@ -105,6 +109,7 @@ export const settingsRu = {
       portfolioDeleted: 'Удаление портфеля',
     },
     examples: {
+      ...activityTitles,
       upcoming: 'Через два дня запланирован платёж.',
       ...financialTitles,
       dueToday: 'Сегодня срок платежа.',
@@ -228,6 +233,8 @@ export const settingsRu = {
       daysAhead: 'Дней прогноза',
       dueTime: 'Время',
       onlyAssigned: 'Только назначения',
+      includeOwn: 'Свои изменения',
+      activityScope: 'Изменения участников',
       privacy: 'Приватность',
       details: 'Подробности',
       counter: 'Счётчик',

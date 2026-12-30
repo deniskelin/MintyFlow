@@ -189,3 +189,15 @@ test('прежняя подписка credit не включает новые п
   expect(resolve('creditPaid', 'center').mode).toBe('immediate');
   expect(resolve('creditUsage', 'center').mode).toBe('off');
 });
+
+test('Обязательная безопасность действует только в центре и не включает внешние каналы', () => {
+  const resolve = rules({ portfolioId: 'work', hasAccess: false }, [
+    { scope: { category: 'security' }, values: { enabled: false } },
+  ]);
+  expect(resolve('newLogin', 'center').mode).toBe('immediate');
+  expect(resolve('passkeyChanged', 'center').mode).toBe('immediate');
+  expect(resolve('deviceUpdated', 'center').mode).toBe('off');
+  expect(resolve('newLogin', 'telegram').mode).toBe('off');
+  expect(resolve('newLogin', 'toast').mode).toBe('off');
+  expect(resolve('syncError', 'center').mode).toBe('immediate');
+});

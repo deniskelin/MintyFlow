@@ -262,6 +262,17 @@ type WorkspaceProps = {
   offline?: boolean;
 };
 export function Workspace(props: WorkspaceProps) {
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void import('./system-notifications').then(({ startSystemNotifications }) => {
+      if (!disposed) stop = startSystemNotifications(props.viewerId);
+    });
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [props.viewerId]);
   const home = useHome(props.viewerId, props.offline);
   if (!home.ready) return null;
   return (
@@ -920,7 +931,7 @@ function WorkspaceContent({
       setFinancialTarget(target);
       requestDestination(target.kind === 'goal' ? 'goals' : 'envelopes');
     },
-    showMembers: () => requestDestination('members'),
+    showActivity: requestDestination,
   };
   const inboxMemory = useRef<InboxMemory>({});
   const overlays = (

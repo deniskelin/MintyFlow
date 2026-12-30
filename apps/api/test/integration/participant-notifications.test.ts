@@ -1,8 +1,9 @@
-import { afterAll, afterEach, expect, test, vi } from 'vitest';
+import { expireTrust } from '../../src/activity-trust.js';
+import { afterAll, expect, test } from 'vitest';
 import { Database } from '../../src/database.js';
 import { forgetPortfolio } from '../../src/membership-notifications.js';
 import { notifyParticipants } from '../../src/participant-notifications.js';
-import * as records from '../../src/participant-records.js';
+import { visibleCards } from '../../src/notification-cards.js';
 import { join, lock } from '../../src/portfolio-access.js';
 import { writePortfolio } from '../../src/portfolio-write.js';
 import { auditSecurity, notifySecurity } from '../../src/security-notifications.js';
@@ -15,9 +16,6 @@ async function user(isAdmin = false) {
   users.push(id);
   return id;
 }
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 afterAll(async () => {
   await db.portfolio.deleteMany({ where: { id: { in: portfolios } } });
   await db.user.deleteMany({ where: { id: { in: users } } });
@@ -27,7 +25,9 @@ afterAll(async () => {
 test('Обязательный вход и смена защиты адресованы владельцу, повтор и откат безопасны', async () => {
   const userId = await user(),
     admin = await user(true);
-  vi.spyOn(records, 'centerEnabled').mockResolvedValue(false);
+  await db.notificationSettings.create({
+    data: { userId, preferences: [{ scope: { channel: 'center' }, values: { enabled: false } }] },
+  });
   const where = { userId: { in: [userId, admin] } };
   await db.$transaction(async (tx) => {
     const input = {
@@ -63,7 +63,7 @@ test('Обязательный вход и смена защиты адресо�
     expect(card.events).toHaveLength(1);
     expect(JSON.stringify(card)).not.toContain('private-marker');
   }
-  await db.notificationSettings.create({ data: { userId } });
+
   await db.user.delete({ where: { id: userId } });
   expect(await db.notification.count({ where })).toBe(0);
   expect(await db.notificationEvent.count({ where: { notificationId: { in: cards.map((c) => c.id) } } })).toBe(0);
@@ -91,8 +91,6 @@ test('Действия участников учитывают членство,
     },
   });
   portfolios.push(portfolioId);
-  // Имитируем подключённый каталог P1, оставляя реальную запись и выбор получателей.
-  vi.spyOn(records, 'participantSupported').mockReturnValue(true);
   const { id: invitationId } = await db.invitation.create({
     data: {
       tokenHash: actorId,
@@ -115,6 +113,8 @@ test('Действия участников учитывают членство,
   const where = { portfolioId };
   const cards = await db.notification.findMany({ where, include: { events: true } });
   expect(cards).toHaveLength(2);
+  expect(await visibleCards(db, viewer, new Date())).toMatchObject([{ type: 'memberJoined', portfolioId }]);
+  expect(await visibleCards(db, admin, new Date())).toEqual([]);
   expect(cards).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ userId: ownerId, type: 'invitationAccepted' }),
@@ -189,7 +189,6 @@ test('Архив, восстановление и бюджет относятс�
     },
   });
   portfolios.push(portfolioId);
-  vi.spyOn(records, 'participantSupported').mockReturnValue(true);
   for (const action of ['portfolio.archive', 'portfolio.restore', 'envelope.update']) {
     await writePortfolio({
       db,
@@ -208,4 +207,57 @@ test('Архив, восстановление и бюджет относятс�
   const cards = await db.notification.findMany({ where: { portfolioId } });
   expect(cards.map((c) => c.type).sort()).toEqual(['budgetChanged', 'portfolioArchived', 'portfolioRestored']);
   expect(cards.every((c) => c.userId === viewer)).toBe(true);
+});
+test('Истечение доверия не повторяется при гонке и очистке истории', async () => {
+  const userId = await user();
+  const now = new Date();
+  await db.device.create({ data: { userId, clientHash: userId, trustedUntil: now } });
+  await Promise.all([expireTrust(db, now), expireTrust(db, now)]);
+  expect(await visibleCards(db, userId, now)).toMatchObject([{ type: 'trustExpired' }]);
+  await db.notification.deleteMany({ where: { userId } });
+  await expireTrust(db, now);
+  expect(await visibleCards(db, userId, now)).toEqual([]);
+});
+
+test('Собственные, важные и адресные изменения выбираются раздельно для каждого участника', async () => {
+  const ownerId = await user(),
+    addressed = await user(),
+    important = await user();
+  const { id: portfolioId } = await db.portfolio.create({
+    data: {
+      ownerId,
+      name: 'Дом',
+      color: '#123456',
+      members: { create: [addressed, important].map((userId) => ({ userId, role: 'MANAGER' })) },
+    },
+  });
+  portfolios.push(portfolioId);
+  for (const [userId, values] of [
+    [ownerId, { includeOwn: true }],
+    [addressed, { activityScope: 'affected' }],
+    [important, { activityScope: 'important' }],
+  ] as const) {
+    await db.notificationSettings.create({
+      data: { userId, preferences: [{ scope: { category: 'activity' }, values }] },
+    });
+  }
+  for (const event of [
+    { action: 'envelope.update' },
+    { action: 'operation.payer', metadata: { payerId: addressed } },
+    { action: 'operation.payer', metadata: { payerId: ownerId } },
+  ]) {
+    await writePortfolio({
+      db,
+      actorId: ownerId,
+      mutate: async (tx, write) => {
+        await lock(tx, portfolioId);
+        write.declareAudit({ ...event, category: 'operations' });
+      },
+    });
+  }
+  expect(await visibleCards(db, ownerId, new Date())).toHaveLength(3);
+  expect(await visibleCards(db, addressed, new Date())).toMatchObject([{ type: 'assignmentChanged' }]);
+  expect(await visibleCards(db, important, new Date())).toHaveLength(2);
+  await db.membership.delete({ where: { portfolioId_userId: { portfolioId, userId: addressed } } });
+  expect(await visibleCards(db, addressed, new Date())).toEqual([]);
 });

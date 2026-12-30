@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { notificationPreferenceSchema, notificationTypeSchema } from '@mintyflow/contracts';
+import { notificationPreferenceSchema } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
 import { notificationRules } from './notification-rules.js';
 
@@ -74,10 +74,7 @@ async function record(tx: Tx, userId: string, event: Event) {
     timezone: user.timezone,
     preferences: notificationPreferenceSchema.array().parse(user.notificationSettings?.preferences ?? []),
   });
-  const known = notificationTypeSchema.safeParse(type);
-  const enabled = known.success
-    ? rules.resolve(known.data, 'center').mode !== 'off'
-    : rules.channels.some((c) => c.channel === 'center' && c.enabled);
+  const enabled = rules.resolve(type, 'center').mode !== 'off';
   const recovered = type.endsWith('Restored');
   const info = [
     'archiveImported',

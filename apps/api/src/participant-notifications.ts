@@ -1,11 +1,7 @@
+import { idSchema } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
 import type { PortfolioAuditEvent } from './portfolio-audit.js';
-import {
-  centerEnabled,
-  participantSupported,
-  recordInformation,
-  type ActivityContext,
-} from './participant-records.js';
+import { recordInformation, type ActivityContext } from './participant-records.js';
 
 const actions = {
   'invitation.accept': 'memberJoined',
@@ -54,8 +50,6 @@ export async function notifyParticipants(
 ) {
   const kind = eventType(event);
   if (!kind || !portfolioIds.length) return;
-  if (!participantSupported(kind) && !(kind === 'memberJoined' && participantSupported('invitationAccepted')))
-    return;
   const lifecycle = kind === 'portfolioArchived' || kind === 'portfolioRestored';
   if (lifecycle && !event.entityId) return;
   const portfolios = await tx.portfolio.findMany({
@@ -71,13 +65,22 @@ export async function notifyParticipants(
       owner: { select: { status: true } },
     },
   });
+  const operation =
+    kind.startsWith('operation') && event.entityId && idSchema.safeParse(event.entityId).success
+      ? await tx.operation.findFirst({
+          where: { id: event.entityId, portfolioId: { in: portfolioIds } },
+          select: { payerId: true, portfolioId: true },
+        })
+      : null;
   const recipients: ActivityContext[] = [];
   for (const { id: portfolioId, ownerId, owner, members } of portfolios) {
     const ids = members.map((m) => m.userId);
     if (owner.status === 'ACTIVE') ids.push(ownerId);
     for (const userId of ids) {
+      // Итог собственного импорта уже поступает от обмена.
+      if (event.action === 'operations.import' && userId === actorId) continue;
       const type = kind === 'memberJoined' && userId === ownerId ? 'invitationAccepted' : kind;
-      if (!participantSupported(type)) continue;
+
       const important =
         lifecycle || type === 'invitationAccepted' || type === 'memberLeft' || type === 'assignmentChanged';
       const context: ActivityContext = {
@@ -85,10 +88,15 @@ export async function notifyParticipants(
         portfolioId,
         type,
         own: userId === actorId,
-        affected: lifecycle || type === 'invitationAccepted' || event.metadata?.payerId === userId,
+        affected:
+          lifecycle ||
+          type === 'invitationAccepted' ||
+          (operation?.portfolioId === portfolioId && operation.payerId === userId) ||
+          event.targetUserId === userId ||
+          event.metadata?.payerId === userId,
         importance: important ? 'important' : 'normal',
       };
-      if (await centerEnabled(tx, context)) recipients.push(context);
+      recipients.push(context);
     }
   }
   await recordInformation(tx, auditId, recipients);

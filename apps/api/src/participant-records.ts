@@ -1,4 +1,5 @@
-import { notificationTypeSchema } from '@mintyflow/contracts';
+import { notificationRules } from './notification-rules.js';
+import { notificationPreferenceSchema } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
 import type { ParticipantType } from './participant-notifications.js';
 import type { SecurityType } from './security-notifications.js';
@@ -9,21 +10,31 @@ export type ActivityContext = { userId: string; importance: 'normal' | 'importan
   | { type: SecurityType; portfolioId: null }
 );
 
-// Строгий парсер P0 не может читать новые типы в доступных портфелях.
-export function participantSupported(type: ParticipantType) {
-  return notificationTypeSchema.safeParse(type).success;
-}
-
-// Точка подключения матрицы. Обязательная безопасность проверяется до вызова.
-export function centerEnabled(_tx: Tx, context: ActivityContext): Promise<boolean> {
-  return Promise.resolve(context.portfolioId === null || !context.own);
-}
-
-export async function recordInformation(tx: Tx, auditId: bigint, recipients: ActivityContext[]) {
+export async function recordInformation(tx: Tx, auditId: bigint | string, recipients: ActivityContext[]) {
   if (!recipients.length) return;
+  const settings = await tx.notificationSettings.findMany({
+    where: { userId: { in: recipients.map((c) => c.userId) } },
+    select: { userId: true, preferences: true },
+  });
+  const index = new Map(settings.map((s) => [s.userId, notificationPreferenceSchema.array().parse(s.preferences)]));
+  const now = new Date();
+  const enabled = recipients.filter(
+    (context) =>
+      notificationRules({
+        preferences: index.get(context.userId) ?? [],
+        now,
+        timezone: 'UTC',
+        importance: context.importance,
+        ...(context.portfolioId !== null && {
+          portfolioId: context.portfolioId,
+          activity: { own: context.own, affected: context.affected },
+        }),
+      }).resolve(context.type, 'center').mode === 'immediate',
+  );
+  if (!enabled.length) return;
   const status = 'informational';
   const cards = await tx.notification.createManyAndReturn({
-    data: recipients.map(({ userId, portfolioId, type, importance }) => ({
+    data: enabled.map(({ userId, portfolioId, type, importance }) => ({
       userId,
       portfolioId,
       type,

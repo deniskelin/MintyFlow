@@ -1,4 +1,6 @@
 import { useChannelCard } from './channel-connections-card';
+import { activityDestination } from './activity-targets';
+import { mandatorySecurityTypes } from './contracts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type NotificationCommand, notificationFilterSchema } from './contracts';
 import { FinancialAmount } from './financial-amount';
@@ -204,9 +206,11 @@ export function Inbox(props: Props) {
       memory.focus = document.activeElement?.id || 'inbox-' + (c?.id ?? '');
     }
     const arrived = () => {
-      if (c?.type === 'roleChanged') props.showMembers();
       if (c?.signal?.target) props.showFinancial(c.signal.target);
       if (c?.date && ['cashGap', 'cashGapRecovered', 'lowFree'].includes(c.type)) props.setJump({ date: c.date });
+      const destination = c && activityDestination(c.type);
+      if (destination === 'queue') window.dispatchEvent(new Event('open-sync-queue'));
+      else if (destination) props.showActivity(destination);
       if (c && !c.readAt)
         void execute({ command: 'read', targets: targets([c]), requestId: crypto.randomUUID() }).catch(() =>
           window.dispatchEvent(new Event('notification-read-error')),
@@ -476,13 +480,15 @@ export function Inbox(props: Props) {
                       <button className="secondary" onClick={() => go(settings)}>
                         {t.channels}
                       </button>
-                      <button
-                        className="secondary"
-                        disabled={locked}
-                        onClick={() => setIntent({ kind: 'muteType', card: c })}
-                      >
-                        {t.muteType}
-                      </button>
+                      {!mandatorySecurityTypes.has(c.type) && (
+                        <button
+                          className="secondary"
+                          disabled={locked}
+                          onClick={() => setIntent({ kind: 'muteType', card: c })}
+                        >
+                          {t.muteType}
+                        </button>
+                      )}
                       {c.portfolioId && (
                         <button
                           className="secondary"

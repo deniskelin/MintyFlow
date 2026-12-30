@@ -7,6 +7,8 @@ import {
   expect,
   apiGet,
   apiPost,
+  addCategory,
+  getPortfolio,
   createPortfolio,
   addAccount,
   addOperation,
@@ -100,7 +102,10 @@ for (const theme of ['light', 'dark']) {
 test('Переход из черновика к операции и возврат с фильтром', async ({ page, user }) => {
   const { first, p, cards } = await setup(user);
   await page.goto('/settings/notifications');
-  const days = page.getByRole('spinbutton', { name: /Дней до платежа/ });
+  const days = page
+    .locator('article')
+    .filter({ has: page.getByRole('heading', { name: 'Скорые платежи', exact: true }) })
+    .getByRole('spinbutton', { name: /Дней до платежа/ });
   await days.fill('6');
   await bell(page).click();
   const panel = page.getByRole('dialog', { name: 'Уведомления' });
@@ -256,4 +261,72 @@ test('Всплытия объединяются, не забирают фоку�
   await expect(toasts.last()).toContainText('Ещё уведомлений 2');
   await button(toasts.first(), 'Закрыть').click();
   expect((await cards()).items.filter((item) => !item.readAt)).toHaveLength(5);
+});
+
+test('Фильтр счёта и поиск ограничивают набор доступных карточек', async ({ page, user }) => {
+  const { first } = await setup(user, 2);
+  await page.goto('/notifications');
+  const root = page.locator('.workspace-main .inbox');
+  await root.locator('.inbox-filters summary').click();
+  await root.getByRole('combobox', { name: 'Счёт', exact: true }).selectOption(first.accountId);
+  const input = root.getByRole('searchbox');
+  await input.fill('ПЛАТЁЖ 1');
+  await expect(root.locator('article')).toHaveCount(1);
+  await expect(root.locator('article')).toContainText('Платёж 1');
+  await expect(input).toBeFocused();
+});
+
+test('17. Из карточки в конверт месяца и к нужной цели', async ({ page, user, portfolio }) => {
+  const api = user.api;
+  const { id } = portfolio;
+  const account = await addAccount(api, id, { name: 'Резерв', base: 'SAVINGS', savings: true, balance: '3000' });
+  const debit = await addAccount(api, id, { name: 'Карта', balance: '4000' });
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
+  await addCategory(api, id, 'Покупки 17');
+  const categoryId = (await getPortfolio(api, id)).categories.find((c) => c.name === 'Покупки 17').id;
+  await apiPost(api, '/api/portfolios/' + id + '/goals', {
+    name: 'Отпуск 17',
+    targetAmount: '200000',
+    targetDate: day,
+    accountIds: [account.id],
+    contributions: [],
+  });
+  await apiPost(api, '/api/portfolios/' + id + '/envelopes', {
+    categoryId,
+    month: day.slice(0, 7),
+    amount: '100000',
+  });
+  const spend = (amount) =>
+    addOperation(api, id, {
+      name: 'Покупка',
+      amount,
+      accountId: debit.id,
+      kind: 'EXPENSE',
+      categoryId,
+      date: day,
+      done: true,
+    });
+  await spend('700');
+  await page.goto('/settings/notifications');
+  const panel = page.locator('.notify');
+  for (const title of ['Цель достигнута', 'Достигнут порог бюджета', 'Бюджет превышен']) {
+    await panel.getByLabel(title + ' · Центр', { exact: true }).selectOption('immediate');
+  }
+  await button(panel, 'Сохранить').click();
+  await expect(panel.getByText('Настройки сохранены')).toBeVisible();
+  const count = async (type) => (await apiGet(api, '/api/notifications?type=' + type)).total;
+  await expect.poll(() => count('goalReached'), { timeout: 30000 }).toBe(1);
+  expect(await count('budgetThreshold')).toBe(0);
+  await spend('350');
+  await expect.poll(() => count('budgetExceeded'), { timeout: 30000 }).toBe(1);
+  expect(await count('budgetThreshold')).toBe(0);
+  await page.goto('/notifications');
+  const budget = page.locator('.inbox article').filter({ hasText: 'Покупки 17' });
+  await expect(budget).toContainText('100%');
+  await expect(budget).toContainText('Перерасход');
+  await button(budget, 'Открыть источник').click();
+  await expect(page.locator('.envelopes-list li').filter({ hasText: 'Покупки 17' })).toBeFocused();
+  await page.goto('/notifications');
+  await button(page.locator('.inbox article').filter({ hasText: 'Отпуск 17' }), 'Открыть источник').click();
+  await expect(page.locator('.goal-card').filter({ hasText: 'Отпуск 17' })).toBeFocused();
 });

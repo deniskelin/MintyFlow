@@ -8,7 +8,8 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { notifySystem } from './system-notifications.js';
+import { createHash, randomUUID } from 'node:crypto';
 import { allocate, signed, kopeks, toDateOnly } from '@mintyflow/core';
 import { fxSchema } from '@mintyflow/contracts';
 import type { ConfirmOperationInput, ExportInput, ImportInput, ImportPreviewRow } from '@mintyflow/contracts';
@@ -390,6 +391,7 @@ export class ExchangeController {
       action: 'operations.import',
       metadata: { count: selected.length, confirmed },
     });
+    await notifySystem(tx, userId, { type: 'importFinished', id: token });
     return { created, confirmed };
   }
 
@@ -499,6 +501,7 @@ export class ExchangeController {
         }
       }
     }
+    await this.db.$transaction((tx) => notifySystem(tx, userId, { type: 'exportReady', id: randomUUID() }));
     return rows.sort((a, b) => a.date.localeCompare(b.date));
   }
 }

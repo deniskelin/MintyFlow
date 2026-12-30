@@ -1,3 +1,5 @@
+import { ChannelWorker } from './email-queue.js';
+import { ConnectionsController } from './email-api.js';
 import { FinancialNotificationScheduler } from './financial-notification-scheduler.js';
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
@@ -45,7 +47,9 @@ import { MovesController } from './moves.js';
 import { GapRepairController } from './gap-repair.js';
 import { HistoryController } from './history.js';
 import { SnapshotsController } from './snapshots.js';
+import { SystemNotificationsController } from './system-notifications-controller.js';
 import { NotificationsController } from './notifications.js';
+import { NotificationDeliveriesController } from './notification-deliveries.js';
 import { NotificationSettingsController, NotificationChannelsController } from './notification-settings.js';
 import { TelegramController } from './telegram.js';
 import { TelegramInternalController } from './telegram-internal.js';
@@ -109,7 +113,10 @@ class HealthController {
     ImportProfilesController,
     ImportRulesController,
     NotificationsController,
+    SystemNotificationsController,
+    NotificationDeliveriesController,
     NotificationSettingsController,
+    ConnectionsController,
     NotificationChannelsController,
     TelegramController,
     TelegramInternalController,
@@ -121,6 +128,7 @@ class HealthController {
     DataArchiveController,
   ],
   providers: [
+    ChannelWorker,
     FinancialNotificationScheduler,
     Database,
     Access,

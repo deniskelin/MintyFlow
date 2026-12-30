@@ -12,6 +12,7 @@ export const fastChecks = [
   ['Тесты контрактов', ['--filter', '@mintyflow/contracts', 'test']],
   ['Тесты веб-клиента', ['--filter', '@mintyflow/web', 'test']],
   ['Сборка веб-клиента и бюджет', ['--filter', '@mintyflow/web', 'build']],
+  ['Подготовка Prisma для тестов API', ['run', 'prepare:api']],
   ['Тесты модулей API', ['--filter', '@mintyflow/api', 'test:unit']],
   ['Тесты скриптов без Docker', ['run', 'test:scripts:fast']],
   ['Форматирование и ESLint', ['lint']],

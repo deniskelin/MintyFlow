@@ -1,18 +1,21 @@
+import { cancelJobs } from './external-delivery.js';
 import { activeSnoozes, matchesSource } from './telegram-snooze.js';
 import { randomUUID } from 'node:crypto';
-import { notificationCardKey, notificationPreferenceSchema } from '@mintyflow/contracts';
+import { financialCategories, notificationCardKey, notificationPreferenceSchema } from '@mintyflow/contracts';
 import { project, toDateOnly } from '@mintyflow/core';
-import { operationQuery, typeQuery } from './accounts.js';
+import { financialSelect, financialSignals, type FinancialTransport } from './financial-signals.js';
+
+import { isDeepStrictEqual } from 'node:util';
 import { coreAccount, coreOperation, progressOf } from './core-adapters.js';
 import { CreditReport } from './credit/report.js';
-import { coreEnvelopes, envelopeSelect } from './envelopes.js';
+import { coreEnvelopes } from './envelopes.js';
 import { cardTransition, paymentSignal, type FinancialRules, type Signal } from './financial-notification-rules.js';
 import type { Notification, Prisma } from './generated/prisma/client.js';
 import { lock } from './portfolio-access.js';
 import { localDate } from './timezone.js';
 
 type Tx = Prisma.TransactionClient;
-const planSelect = { types: typeQuery, operations: operationQuery, envelopes: { select: envelopeSelect } };
+const planSelect = financialSelect;
 type Plan = Prisma.PortfolioGetPayload<{ select: typeof planSelect }>;
 
 type Recalculation = {
@@ -21,6 +24,7 @@ type Recalculation = {
   // Без версии выполняется календарная проверка даже для уже обработанного задания.
   sourceVersion?: number;
   calendarCutoff?: Date;
+  transport?: FinancialTransport;
   rulesFor: (
     userId: string,
     timezone: string,
@@ -92,6 +96,7 @@ async function signals(
         const bill = report.bills.find((item) => BigInt(item.paid) < BigInt(item.amount));
         const accountId = account.id;
         for (const reason of new Set(report.alerts)) {
+          if (rules.creditReasons?.[reason] === false) continue;
           result.push({
             type: 'credit',
             cardKey:
@@ -124,7 +129,9 @@ async function reconcile(
   plan: Plan | null,
 ) {
   const previous = new Map(active.map((c) => [c.cardKey, c]));
-  const missing = current.filter((s) => s.operationId && !previous.has(s.cardKey)).map((s) => s.cardKey);
+  const missing = current
+    .filter((s) => (s.operationId || s.informational) && !previous.has(s.cardKey))
+    .map((s) => s.cardKey);
   if (missing.length) {
     const archived = await tx.notification.findMany({ where: { userId, portfolioId, cardKey: { in: missing } } });
     for (const card of archived) previous.set(card.cardKey, card);
@@ -149,6 +156,7 @@ async function reconcile(
         create: {
           type: data.type,
           status: data.status,
+          externalManaged: true,
           source: data.cardKey,
           sourceVersion,
           version,
@@ -163,10 +171,34 @@ async function reconcile(
   for (const signal of current) {
     const old = previous.get(signal.cardKey);
     previous.delete(signal.cardKey);
-    const change = old ? cardTransition(old, signal, now) : { ...signal, status: 'active' };
+    const { notify, informational, ...fields } = signal;
+    if (informational) {
+      if (!old) await persist(undefined, { ...fields, status: 'informational' });
+      continue;
+    }
+    if (fields.signal) {
+      const expired = old?.snoozedUntil && old.snoozedUntil <= now;
+      const wake = expired || (notify && old?.placement !== 'snoozed');
+      if (
+        !old ||
+        wake ||
+        old.date !== fields.date ||
+        old.type !== fields.type ||
+        old.remaining !== fields.remaining ||
+        !isDeepStrictEqual(fields.signal, old.signal)
+      ) {
+        await persist(old, {
+          ...fields,
+          status: 'active',
+          ...(wake ? { placement: 'inbox', readAt: null, snoozedUntil: null } : {}),
+        });
+      }
+      continue;
+    }
+    const change = old ? cardTransition(old, fields, now) : { ...fields, status: 'active' };
     const snooze = snoozes.find((s) => matchesSource({ ...signal, portfolioId }, s.dedupeKey));
     if (snooze && old?.snoozedUntil?.getTime() !== snooze.until.getTime())
-      await persist(old, { ...signal, status: 'active', placement: 'snoozed', snoozedUntil: snooze.until });
+      await persist(old, { ...fields, status: 'active', placement: 'snoozed', snoozedUntil: snooze.until });
     else if (change) await persist(old, change);
   }
   const operations = new Map(plan?.operations.map((row) => [row.id, row]));
@@ -184,7 +216,7 @@ async function reconcile(
       status,
       placement: 'archive',
       snoozedUntil: null,
-      ...(status === 'completed' ? { remaining: 0n } : {}),
+      ...(status === 'completed' && !card.signal ? { remaining: 0n } : {}),
     });
   }
 }
@@ -209,9 +241,20 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
   });
   const financial = {
     portfolioId,
-    type: { in: ['upcoming', 'dueToday', 'overdue', 'assigned', 'credit', 'cashGap'] },
+    type: {
+      in: ['upcoming', 'dueToday', 'overdue', 'assigned', 'credit', 'cashGap', ...Object.keys(financialCategories)],
+    },
   };
-  await tx.notification.deleteMany({ where: { ...financial, userId: { notIn: [...roles.keys()] } } });
+  const recipients = users.map((u) => u.id);
+  if (input.transport)
+    await cancelJobs(tx, {
+      ...financial,
+      ...(!portfolio.archived && !portfolio.purgeAt && { userId: { notIn: recipients } }),
+    });
+  await tx.notificationSignalState.deleteMany({
+    where: { portfolioId, ...(!portfolio.archived && !portfolio.purgeAt && { userId: { notIn: recipients } }) },
+  });
+  await tx.notification.deleteMany({ where: { ...financial, userId: { notIn: recipients } } });
   const active = await tx.notification.findMany({ where: { ...financial, status: 'active' } });
   const plan =
     portfolio.archived || portfolio.purgeAt
@@ -219,6 +262,7 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
       : await tx.portfolio.findUniqueOrThrow({ where: { id: portfolioId }, select: planSelect });
   for (const user of users) {
     const cards = active.filter((c) => c.userId === user.id);
+    const preferences = preferencesSchema.parse(user.notificationSettings?.preferences ?? []);
     const current = plan
       ? await signals(
           tx,
@@ -229,13 +273,23 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
           roles.get(user.id) !== 'VIEWER',
           user.timezone,
           now,
-          await rulesFor(
-            user.id,
-            user.timezone,
-            preferencesSchema.parse(user.notificationSettings?.preferences ?? []),
-          ),
+          await rulesFor(user.id, user.timezone, preferences),
         )
       : [];
+    if (plan) {
+      const events = await financialSignals(
+        tx,
+        plan,
+        user.id,
+        version,
+        roles.get(user.id) !== 'VIEWER',
+        { portfolioId, now, timezone: user.timezone, preferences },
+        input.transport,
+        (rules) =>
+          signals(tx, portfolioId, plan, [], user.id, roles.get(user.id) !== 'VIEWER', user.timezone, now, rules),
+      );
+      for (const event of events) current.push({ ...event, reason: null, assigned: false });
+    }
     await reconcile(tx, portfolioId, user.id, version, now, cards, current, plan);
   }
   const done = { pending: false, calculatedAt: now };

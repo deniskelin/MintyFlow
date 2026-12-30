@@ -258,3 +258,30 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+function pushCardId(value) {
+  return typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value) ? value : null;
+}
+
+self.addEventListener('push', (event) => {
+  let payload;
+  try {
+    payload = event.data?.json();
+  } catch {
+    // Для неизвестной версии сообщения доступен только центр.
+  }
+  const test = payload?.test === true;
+  event.waitUntil(
+    self.registration.showNotification('MintyFlow', {
+      body: test ? 'Проверка уведомлений MintyFlow' : 'В MintyFlow есть важное уведомление',
+      data: { notificationId: test ? null : pushCardId(payload?.notificationId) },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const id = pushCardId(event.notification.data?.notificationId);
+  // Центр проверит текущий сеанс и доступ. Открытые формы не перенаправляем.
+  event.waitUntil(self.clients.openWindow(id ? '/notifications#card=' + id : '/notifications'));
+});

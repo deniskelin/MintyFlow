@@ -1,3 +1,5 @@
+import { deliveryPageSchema } from '@mintyflow/contracts';
+import { recordAttempt } from '../../src/delivery-attempt.js';
 import { randomUUID } from 'node:crypto';
 import {
   notificationCardSchema,
@@ -215,4 +217,55 @@ test('приглашение доступно только адресату до
   await maintainNotifications(db, new Date());
   expect(await db.notification.findUnique({ where: { id: safe.id } })).toBeNull();
   expect(await db.notification.count({ where: { id } })).toBe(1);
+});
+
+test('история ограничена получателем и 30 днями, результат не возвращается в очередь', async () => {
+  const { first, other, db, userId } = await fixture();
+  const row = {
+    deliveryId: randomUUID(),
+    attempt: 1,
+    userId,
+    channel: 'telegram' as const,
+    at: new Date(),
+    status: 'processing' as const,
+    reason: null,
+  };
+  await recordAttempt(db, { ...row, status: 'pending' });
+  await recordAttempt(db, row);
+  await recordAttempt(db, { ...row, status: 'failed', reason: 'blocked' });
+  await recordAttempt(db, row);
+  await recordAttempt(db, { ...row, attempt: 2, at: new Date(Date.now() - 31 * 86400000) });
+  const history = async (cookie: string) =>
+    json(
+      await fetch(origin + '/api/notification-deliveries?channel=telegram', { headers: { cookie } }),
+      deliveryPageSchema,
+    );
+  expect((await history(other)).items).toEqual([]);
+  const id = row.deliveryId;
+  expect((await history(first)).items).toEqual([
+    { id, channel: 'telegram', at: row.at.toISOString(), status: 'failed', reason: 'blocked' },
+  ]);
+  await maintainNotifications(db, new Date());
+  expect(await db.deliveryAttempt.count({ where: { userId } })).toBe(1);
+});
+test('очистка по снимку сохраняет активные и непрочитанные, срок индивидуален', async () => {
+  const { first, db, base, userId, add } = await fixture();
+  await add();
+  const old = new Date(Date.now() - 40 * 86400000);
+  await db.notificationSettings.create({ data: { userId, historyDays: 30 } });
+  await db.notification.createMany({
+    data: [
+      { ...base, cardKey: randomUUID(), updatedAt: old },
+      { ...base, cardKey: randomUUID(), readAt: old },
+      { ...base, cardKey: randomUUID(), updatedAt: old, readAt: old, status: 'active' },
+    ],
+  });
+  const filter = { section: 'all', clearable: 'true', search: 'ДОСТУП' };
+  const { snapshot, total } = await readPage(first, '?' + new URLSearchParams(filter).toString());
+  expect(total).toBe(1);
+  const body = { command: 'clear', requestId: randomUUID(), targets: { filter, snapshot } };
+  expect(await json(await act(first, body), notificationResultSchema)).toMatchObject({ changed: 1 });
+  expect(await json(await act(first, body), notificationResultSchema)).toMatchObject({ changed: 1 });
+  await maintainNotifications(db, new Date());
+  expect(await db.notification.count({ where: { userId } })).toBe(2);
 });

@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import { syncTelegram } from './telegram-preferences.js';
 import {
   BadRequestException,
@@ -11,7 +12,6 @@ import {
   Post,
 } from '@nestjs/common';
 import { tokenHash } from './access.js';
-import { audit } from './audit.js';
 import { Database } from './database.js';
 import { progressOf } from './core-adapters.js';
 import { accountFor } from './operations.js';
@@ -159,7 +159,7 @@ export class TelegramInternalController {
       await tx.telegramDelivery.deleteMany({
         where: { userId: record.userId, status: { in: ['PENDING', 'RESERVED'] } },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: record.userId,
         targetUserId: record.userId,
         category: 'telegram',

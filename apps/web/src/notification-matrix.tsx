@@ -1,5 +1,13 @@
+import { FinancialOptions } from './financial-options';
 import { useState } from 'react';
-import { notificationCategories, type NotificationSettings, type NotificationType } from './contracts';
+import {
+  mandatorySecurityTypes,
+  personalActivityTypes,
+  type Portfolio,
+  notificationCategories,
+  type NotificationSettings,
+  type NotificationType,
+} from './contracts';
 import { settingsRu } from './settings-ru';
 import type { Channel, Preference, Scope, Values } from './notification-preferences';
 
@@ -9,13 +17,20 @@ export type Editor = {
   change: (scope: Scope, values: Values) => void;
 };
 type Mode = NonNullable<Values['mode']>;
-const personal = new Set<NotificationType>(['invitation', 'accessRevoked', 'portfolioDeleted']);
+const personal = new Set<NotificationType>([
+  ...personalActivityTypes,
+  'invitation',
+  'accessRevoked',
+  'portfolioDeleted',
+]);
 function ModeSelect({
+  disabled,
   label,
   description,
   mode,
   onChange,
 }: {
+  disabled?: boolean;
   label: string;
   description?: string | undefined;
   mode: Mode | 'mixed' | null | undefined;
@@ -23,6 +38,7 @@ function ModeSelect({
 }) {
   return (
     <select
+      disabled={disabled}
       aria-label={label}
       aria-describedby={description}
       value={mode ?? ''}
@@ -87,11 +103,13 @@ function Threshold({
   );
 }
 export function NotificationMatrix({
+  portfolio,
   data,
   portfolioId,
   editor,
   preview,
 }: {
+  portfolio: Portfolio | undefined;
   data: NotificationSettings;
   portfolioId: string;
   editor: Editor;
@@ -111,15 +129,17 @@ export function NotificationMatrix({
       <div className="notify-grid notify-bulk">
         <strong>{label}</strong>
         {data.channels.map(({ channel }) => {
-          const modes = new Set(types.map((type) => editor.get({ ...base, type, channel }).mode ?? null));
+          const editable = channel === 'center' ? types.filter((type) => !mandatorySecurityTypes.has(type)) : types;
+          const modes = new Set(editable.map((type) => editor.get({ ...base, type, channel }).mode ?? null));
           return (
             <div key={channel}>
               <span>{t.channels[channel]}</span>
               <ModeSelect
+                disabled={!editable.length}
                 label={label + ' · ' + t.channels[channel]}
                 mode={modes.size > 1 ? 'mixed' : [...modes][0]}
                 onChange={(mode) => {
-                  const edits = types
+                  const edits = editable
                     .filter((type) => (editor.get({ ...base, type, channel }).mode ?? null) !== mode)
                     .map((type) => ({ scope: { ...base, type, channel }, values: { mode } }));
                   if (edits.length) preview(edits);
@@ -132,6 +152,7 @@ export function NotificationMatrix({
     );
   }
   function cell(type: NotificationType, channel: Channel) {
+    const required = channel === 'center' && mandatorySecurityTypes.has(type);
     const rule = data.effective.find((r) => r.type === type && r.channel === channel);
     const scope = { ...base, type, channel };
     return (
@@ -140,13 +161,14 @@ export function NotificationMatrix({
         <ModeSelect
           description={rule ? type + '-' + channel : undefined}
           label={t.types[type] + ' · ' + t.channels[channel]}
-          mode={editor.get(scope).mode}
+          disabled={required}
+          mode={required ? 'immediate' : editor.get(scope).mode}
           onChange={(mode) => editor.change(scope, { mode })}
         />
         {rule && (
           <small id={type + '-' + channel}>
             <span className="notify-sr">{t.savedRule} </span>
-            {t[rule.mode]}
+            {required ? t.required : t[rule.mode]}
             {rule.reasons.map((reason) => ' · ' + t.reasons[reason])}
           </small>
         )}
@@ -197,6 +219,7 @@ export function NotificationMatrix({
                 <article key={type} className="notify-grid">
                   <div>
                     <h4>{t.types[type]}</h4>
+                    <FinancialOptions type={type} editor={editor} scope={{ ...base, type }} portfolio={portfolio} />
                     <Threshold
                       type={type}
                       scope={{ ...base, type }}

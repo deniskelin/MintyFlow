@@ -428,7 +428,7 @@ async function findOperation(api, portfolioId, name) {
   return row;
 }
 
-async function createInvitedUser(prefix) {
+export async function createInvitedUser(prefix) {
   if (!ADMIN_STATE) throw new Error('Admin state is not configured');
   const admin = await apiContext({ storageState: ADMIN_STATE });
   const user = await apiContext();

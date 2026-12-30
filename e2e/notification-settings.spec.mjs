@@ -20,11 +20,36 @@ for (const width of [390, 1440]) {
     const panel = page.locator('.notify');
     const save = button(panel, 'Сохранить');
     const scope = panel.getByLabel('Область изменений');
-    const days = panel.getByRole('spinbutton', { name: /Дней до платежа/ });
+    const days = panel
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: 'Скорые платежи', exact: true }) })
+      .getByRole('spinbutton', { name: /Дней до платежа/ });
     await expect(button(panel, 'Отправить тест в Telegram')).toBeDisabled();
-    await expect(panel.getByText(/Бот недоступен|Подключите Telegram/).first()).toBeVisible();
+    await expect(
+      panel.getByRole('checkbox', { name: /Telegram · (Канал недоступен|Требуется подключение)/ }),
+    ).toBeVisible();
     await expect(panel.getByText('Почта и Push пока недоступны.')).toBeVisible();
-    await expect(panel.locator('article')).toHaveCount(11);
+    await expect(panel.locator('article')).toHaveCount(85);
+    const login = panel.getByLabel('Новый вход в аккаунт · Центр', { exact: true });
+    await expect(login).toBeDisabled();
+    await expect(login).toHaveValue('immediate');
+    await expect(panel.getByLabel('Новый вход в аккаунт · Push', { exact: true })).toBeEnabled();
+    await panel.getByLabel('Безопасность · Центр', { exact: true }).selectOption('off');
+    const security = page.getByRole('dialog');
+    await expect(security.getByRole('listitem')).toHaveCount(8);
+    await expect(security.getByText(/Новый вход в аккаунт/)).toHaveCount(0);
+    await button(security, 'Применить').click();
+    await expect(login).toHaveValue('immediate');
+    await expect(panel.getByLabel('Сеанс завершён · Центр', { exact: true })).toHaveValue('off');
+    await button(panel, 'Отмена').click();
+    await panel.locator('summary').filter({ hasText: 'Тихие часы по дням недели' }).click();
+    await button(panel, 'Добавить интервал').click();
+    await panel.getByLabel('День начала').selectOption('7');
+    await panel.getByLabel('Хранить историю, дней').selectOption('365');
+    await panel.locator('summary').filter({ hasText: 'Звук на этом устройстве' }).click();
+    await expect(panel.getByLabel('Минимальная важность')).toHaveValue('');
+    await panel.locator('summary').filter({ hasText: 'История доставки' }).click();
+    await expect(panel.getByText('Нет попыток за выбранный период')).toBeVisible();
     expect((await page.evaluate(measure)).overflowX).toBe(0);
     await page.evaluate(readFileSync(axe, 'utf8'));
     expect(
@@ -36,6 +61,7 @@ for (const width of [390, 1440]) {
         ).violations.map((v) => v.id),
       ),
     ).toEqual([]);
+    await button(panel, 'Отмена').click();
     const bulk = panel.getByLabel('Платежи · Центр', { exact: true });
     await bulk.focus();
     await bulk.press('End');
@@ -50,6 +76,9 @@ for (const width of [390, 1440]) {
     await button(panel, 'Отмена').click();
     await scope.selectOption(portfolio.id);
     await expect(panel.getByText('Уведомления портфеля', { exact: true })).toBeVisible();
+    await expect(panel.locator('article')).toHaveCount(49);
+    await expect(login).toHaveCount(0);
+    await expect(panel.getByLabel('Доступна новая версия · Центр', { exact: true })).toHaveCount(0);
     await days.fill('5');
     await panel.getByLabel('Скорые платежи · Telegram', { exact: true }).selectOption('immediate');
     await panel.locator('summary').filter({ hasText: 'Расписание и пауза' }).click();

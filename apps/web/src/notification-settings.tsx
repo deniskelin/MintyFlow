@@ -1,6 +1,9 @@
+import { ChannelRules } from './channel-connections-rules';
+import Connections from './channel-connections';
+import { History, Weekly, Sound } from './notification-options';
 import { NotificationDraftContext } from './notification-draft';
 import { useContext, useEffect, useState } from 'react';
-import type { NotificationSettings } from './contracts';
+import type { Portfolio, NotificationSettings } from './contracts';
 import { Dialog } from './finance';
 import { useAppRouter } from './routing/app-router';
 import { ru } from './ru';
@@ -79,7 +82,7 @@ function ChangeList({ rows }: { rows: Preference[] }) {
           {fields(values)
             .map(
               (field) =>
-                t.fields[field] +
+                ({ ...t.fields, ...t.financial, reminders: t.financial.time })[field] +
                 ' → ' +
                 (values[field] == null
                   ? t.inherit
@@ -93,7 +96,7 @@ function ChangeList({ rows }: { rows: Preference[] }) {
     </ul>
   );
 }
-export function NotificationPanel({ portfolios }: { portfolios: { id: string; name: string }[] }) {
+export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   const { setDirty, navigate } = useAppRouter();
   const context = useContext(NotificationDraftContext);
   const [resume] = useState(() =>
@@ -204,11 +207,13 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
   const base = portfolioId ? { portfolioId } : {};
   const reset = data && portfolioId ? resetPortfolio(data.preferences, draft, portfolioId) : [];
   const missing = portfolioId && !portfolios.some((p) => p.id === portfolioId);
-  const invalid = [general.quiet, get({ channel: 'telegram' }).quiet].some((q) => q && q.start === q.end);
+  const invalid = [general, ...(data?.channels.map(({ channel }) => get({ channel })) ?? [])].some(
+    ({ quiet, weekly }) => [quiet, ...(weekly ?? [])].some((q) => q && q.start === q.end),
+  );
   return (
-    <section className="notify">
-      <h2 className="settings-section-title">{t.title}</h2>
+    <>
       {offline && <p role="alert">{ru.offlineUnavailable}</p>}
+      {data && <Connections offline={offline} changed={() => void load(portfolioId)} />}
       {data && (
         <form
           onSubmit={(e) => {
@@ -258,7 +263,9 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
                 </select>
               </label>
             </div>
-            <p>{t.future}</p>
+            {!data.channels.some((c) => (c.channel === 'email' || c.channel === 'push') && c.available) && (
+              <p>{t.future}</p>
+            )}
             <div className="notify-row">
               <button type="button" className="secondary" onClick={() => navigate('/settings/telegram')}>
                 {t.connect}
@@ -266,7 +273,26 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
               <TestButton disabled={!telegram?.available || !telegram.connected} />
             </div>
             <Schedule key={revision} editor={editor} timezone={data.timezone} />
+            <Weekly editor={editor} />
             <Privacy editor={editor} />
+            <ChannelRules editor={editor} />
+            <label>
+              {t.historyDays}
+              <select
+                value={general.historyDays ?? 90}
+                onChange={(e) =>
+                  editor.change(
+                    {},
+                    { historyDays: e.target.value === '30' ? 30 : e.target.value === '365' ? 365 : 90 },
+                  )
+                }
+              >
+                {[30, 90, 365].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <small>{t.keep}</small>
             <div className="notify-row">
               <label>
                 {t.scope}
@@ -322,7 +348,13 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
             {missing ? (
               <p role="alert">{t.denied}</p>
             ) : (
-              <NotificationMatrix data={data} portfolioId={portfolioId} editor={editor} preview={setPreview} />
+              <NotificationMatrix
+                portfolio={portfolios.find((p) => p.id === portfolioId)}
+                data={data}
+                portfolioId={portfolioId}
+                editor={editor}
+                preview={setPreview}
+              />
             )}
           </fieldset>
           <div className="notify-actions notify-row">
@@ -362,6 +394,12 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
           </div>
         </form>
       )}
+      {data && (
+        <>
+          <History disabled={offline || busy} timezone={data.timezone} />
+          {context && <Sound userId={context.userId} />}
+        </>
+      )}
       {!data &&
         (busy ? (
           <p role="status">{ru.wait}</p>
@@ -391,6 +429,6 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
           </div>
         </Dialog>
       )}
-    </section>
+    </>
   );
 }

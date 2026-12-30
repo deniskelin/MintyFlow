@@ -257,7 +257,7 @@ export async function setOperationPayer(
     await tx.operation.update({ where: { id }, data: { payerId } });
   }
   await clearOperationDeliveries(tx, [id]);
-  return payerId;
+  return { payerId, changed: operation.payerId !== payerId };
 }
 @Controller('api/portfolios/:portfolioId/operations')
 @UseGuards(AuthGuard)
@@ -354,12 +354,12 @@ export class OperationsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: OperationPayerInput,
   ) {
-    const payerId = await setOperationPayer(ctx.tx, ctx.portfolioId, id, body);
+    const { payerId, changed } = await setOperationPayer(ctx.tx, ctx.portfolioId, id, body);
     ctx.declareAudit({
       category: 'operations',
       action: 'operation.payer',
       entityId: id,
-      metadata: { payerId },
+      metadata: { payerId, changed },
     });
   }
 

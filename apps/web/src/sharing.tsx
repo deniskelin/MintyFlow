@@ -1,5 +1,5 @@
 import { Users } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { Dialog } from './finance';
@@ -65,10 +65,12 @@ export function Accept({ token, joined }: { token: string; joined: (id: string) 
 type Member = PortfolioMember;
 type Change = { member: Member; action: 'REVOKE' | 'TRANSFER' };
 export function Sharing({
+  requested,
   item,
   reload,
   onOpen,
 }: {
+  requested: boolean;
   item: Portfolio;
   reload: () => void;
   onOpen?: (() => void) | undefined;
@@ -86,6 +88,9 @@ export function Sharing({
     setOpen(false);
   };
   const owner = item.role === 'OWNER';
+  useEffect(() => {
+    if (requested && owner) setOpen(true);
+  }, [requested, owner]);
   const transfer = change?.action === 'TRANSFER';
   const title = owner ? accountsRu.sharing : accountsRu.leave;
   function update(action: () => Promise<void>) {

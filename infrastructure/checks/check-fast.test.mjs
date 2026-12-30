@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
+import { fastChecks } from './check-fast.mjs';
 
 function run(t, fail = false) {
   const cwd = mkdtempSync(join(tmpdir(), 'fast-'));
@@ -37,9 +38,14 @@ test('quiet mode keeps successful output only in the log', (t) => {
   const r = run(t);
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /verbose-output/);
-  assert.match(r.stdout, /10\/10/);
-  assert.equal(r.log().match(/verbose-output/g).length, 10);
+  assert.match(r.stdout, new RegExp(`${fastChecks.length}/${fastChecks.length} пройдено`));
+  assert.equal(r.log().match(/verbose-output/g).length, fastChecks.length);
   assert.match(r.log(), /diagnostic/);
+});
+test('prepare Prisma before running API unit tests on a clean checkout', () => {
+  const prepare = fastChecks.findIndex(([, args]) => args.includes('prepare:api'));
+  const unit = fastChecks.findIndex(([, args]) => args.includes('@mintyflow/api') && args.includes('test:unit'));
+  assert.ok(prepare >= 0 && unit > prepare);
 });
 test('quiet mode stops at the failed step and prints diagnostics', (t) => {
   const r = run(t, true);

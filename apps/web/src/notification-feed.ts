@@ -1,3 +1,4 @@
+import { activityPath, activityDestination } from './activity-targets';
 import {
   notificationPageSchema,
   notificationCardSchema,
@@ -10,12 +11,14 @@ import {
 import type { Jump } from './dashboard';
 import { request, localMinute, morning, pauseInstant } from './notification-preferences';
 
+export type FinancialTarget = NonNullable<NonNullable<NotificationCard['signal']>['target']>;
 export type FeedProps = {
   portfolios: Portfolio[];
   timezone: string;
   reload: () => Promise<boolean>;
   setJump: (jump: Jump) => void;
-  showMembers: () => void;
+  showFinancial: (target: FinancialTarget) => void;
+  showActivity: (destination: 'members' | 'history' | 'exchange') => void;
 };
 export type Filter = ReturnType<typeof notificationFilterSchema.parse>;
 export type Page = ReturnType<typeof notificationPageSchema.parse>;
@@ -64,9 +67,14 @@ export function snoozeOptions(now: Date, zone: string, due?: string) {
   );
 }
 export function sourcePath(card: Card, portfolios: Portfolio[]) {
+  if (!card.actions.includes('open')) return;
+  const path = activityPath(card.type);
+  if (path) return path;
   const portfolio = portfolios.find((p) => p.id === card.portfolioId && !p.archived);
-  if (!portfolio || !card.actions.includes('open')) return;
+  if (!portfolio) return;
   const id = portfolio.id;
+  if (card.signal?.target) return '/accounts/' + id;
+  if (activityDestination(card.type) === 'history') return '/operations?portfolio=' + id;
   if (card.operationId)
     return portfolio.rows.some((r) => r.id === card.operationId && r.kind !== 'TRANSFER_IN')
       ? '/operations?operation=' + card.operationId + '&portfolio=' + id
@@ -75,5 +83,7 @@ export function sourcePath(card: Card, portfolios: Portfolio[]) {
     return portfolio.accounts.some((a) => a.id === card.accountId)
       ? '/accounts/' + id + '/' + card.accountId
       : undefined;
-  return card.type === 'cashGap' ? '/calendar?portfolio=' + id : '/accounts/' + id;
+  return ['cashGap', 'cashGapRecovered', 'lowFree'].includes(card.type)
+    ? '/calendar?portfolio=' + id
+    : '/accounts/' + id;
 }

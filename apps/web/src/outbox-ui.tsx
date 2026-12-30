@@ -234,6 +234,11 @@ export function SyncIndicator() {
     void readOfflineStatus().then((status) => setLockedPending(status.pendingOutbox ?? 0));
   }, [queue.commands.length, open]);
 
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener('open-sync-queue', show);
+    return () => window.removeEventListener('open-sync-queue', show);
+  }, []);
   const pending = queue.commands.length || lockedPending;
   if (!pending && !queue.syncing)
     return queue.notice ? (

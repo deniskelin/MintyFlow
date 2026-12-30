@@ -1,4 +1,9 @@
+import { activityTitles, personalActivityTypes, activityTypes } from '@mintyflow/contracts';
+import { activityContent } from './activity-cards.js';
 import {
+  financialTitles,
+  financialSignalSchema,
+  financialEventSchema,
   idSchema,
   notificationCardSchema,
   notificationCategories,
@@ -10,6 +15,8 @@ import type { Prisma } from './generated/prisma/client.js';
 import { accessible } from './portfolio-access.js';
 
 const titles: Record<NotificationType, string> = {
+  ...financialTitles,
+  ...activityTitles,
   upcoming: 'Приближается платёж',
   dueToday: 'Платёж сегодня',
   overdue: 'Платёж просрочен',
@@ -44,26 +51,41 @@ export async function visibleCards(
   now: Date,
   where: Prisma.NotificationWhereInput = {},
 ) {
+  const days =
+    (await tx.notificationSettings.findUnique({ where: { userId }, select: { historyDays: true } }))?.historyDays ??
+    historyDays;
   const portfolios = await tx.portfolio.findMany({
-    where: { ...accessible(userId), archived: false },
+    where: { ...accessible(userId) },
     select: {
       id: true,
       name: true,
+      archived: true,
       ownerId: true,
-      members: { where: { userId }, select: { role: true } },
+      owner: { select: { status: true } },
+      members: {
+        where: { OR: [{ userId }, { role: 'MANAGER', user: { status: 'ACTIVE' } }] },
+        select: { userId: true, role: true },
+      },
+      goals: { select: { id: true, name: true } },
+      categories: { select: { id: true, name: true } },
       notificationJob: { select: { pending: true } },
     },
   });
-  const allowed = new Map(portfolios.map((p) => [p.id, p]));
+  const allowed = new Map(portfolios.filter((p) => !p.archived).map((p) => [p.id, p]));
   const rows = await tx.notification.findMany({
     where: {
       userId,
       AND: [
         where,
-        { OR: [{ status: 'active' }, { updatedAt: { gt: new Date(now.getTime() - historyDays * dayMs) } }] },
+        { OR: [{ status: 'active' }, { updatedAt: { gt: new Date(now.getTime() - days * dayMs) } }] },
         {
           OR: [
             { portfolioId: { in: [...allowed.keys()] } },
+            { portfolioId: null, type: { in: personalActivityTypes } },
+            {
+              portfolioId: { in: portfolios.filter((p) => p.archived).map((p) => p.id) },
+              type: 'portfolioArchived',
+            },
             { type: { in: ['invitation', 'accessRevoked', 'portfolioDeleted'] } },
           ],
         },
@@ -114,8 +136,8 @@ export async function visibleCards(
   const accountIds = rows.flatMap((r) => (r.accountId ? [r.accountId] : []));
   const accounts = accountIds.length
     ? await tx.account.findMany({
-        where: { id: { in: accountIds }, type: { portfolioId: { in: [...allowed.keys()] }, base: 'CREDIT' } },
-        select: { id: true, name: true, archivedOn: true, type: { select: { portfolioId: true } } },
+        where: { id: { in: accountIds }, type: { portfolioId: { in: [...allowed.keys()] } } },
+        select: { id: true, name: true, archivedOn: true, type: { select: { portfolioId: true, base: true } } },
       })
     : [];
   const credits = new Map(accounts.map((a) => [a.id, a]));
@@ -128,7 +150,15 @@ export async function visibleCards(
     let message = titles[type];
     let subscriptionReason = 'Включены уведомления об изменениях доступа';
     const source: Partial<NotificationCard> = {};
-    if (type === 'invitation') {
+    const activity = activityTypes.safeParse(type);
+    if (activity.success) {
+      const content = activityContent(activity.data, portfolioId, portfolios);
+      if (!content) continue;
+      message = content.message;
+      subscriptionReason = content.subscriptionReason;
+      if (content.portfolioId) source.portfolioId = content.portfolioId;
+      if (content.open) actions.push('open');
+    } else if (type === 'invitation') {
       if (
         !active ||
         !row.reason ||
@@ -143,7 +173,7 @@ export async function visibleCards(
     } else if (type !== 'accessRevoked' && type !== 'portfolioDeleted') {
       const p = portfolioId && allowed.get(portfolioId);
       if (!p) continue;
-      const writer = p.ownerId === userId || p.members[0]?.role === 'MANAGER';
+      const writer = p.ownerId === userId || p.members.some((m) => m.userId === userId && m.role === 'MANAGER');
       source.portfolioId = p.id;
       message = p.name;
       const category = notificationCategories[type];
@@ -152,7 +182,35 @@ export async function visibleCards(
         if (active && p.notificationJob?.pending) continue;
         if (row.date) source.date = row.date;
         if (row.remaining !== null) source.remaining = row.remaining.toString();
-        if (category === 'payments') {
+        if (financialEventSchema.safeParse(type).success) {
+          const parsed = financialSignalSchema.safeParse(row.signal);
+          if (!parsed.success) continue;
+          const signal = parsed.data;
+          const target = signal.target;
+          if (target) {
+            const entity =
+              target.kind === 'goal'
+                ? p.goals.find((g) => g.id === target.goalId)
+                : p.categories.find((c) => c.id === target.categoryId);
+            if (!entity) continue;
+            message += ' · ' + entity.name;
+            if (target.kind === 'goal' && !writer) target.action = 'open';
+          }
+          if (operationId) {
+            const operation = plans.get(operationId);
+            if (!operation || operation.portfolioId !== p.id) continue;
+            source.operationId = operationId;
+            message += ' · ' + operation.name;
+          }
+          if (accountId) {
+            const account = credits.get(accountId);
+            if (!account || account.type.portfolioId !== p.id) continue;
+            source.accountId = accountId;
+            if (!operationId) message += ' · ' + account.name;
+          }
+          source.signal = signal;
+          subscriptionReason = 'Включено правило «' + titles[type] + '»';
+        } else if (category === 'payments') {
           const plan = operationId && plans.get(operationId);
           if (
             !plan ||
@@ -163,6 +221,15 @@ export async function visibleCards(
           const assigned = writer && plan.payerId === userId;
           if (active && type === 'assigned' && !assigned) continue;
           source.operationId = plan.id;
+          if (plan.accountId) source.accountId = plan.accountId;
+          if (
+            plan.payerId &&
+            plan.kind === 'EXPENSE' &&
+            !plan.group &&
+            ((plan.payerId === p.ownerId && p.owner.status === 'ACTIVE') ||
+              p.members.some((m) => m.userId === plan.payerId && m.role === 'MANAGER'))
+          )
+            source.payerId = plan.payerId;
           message = p.name + ' · ' + plan.name;
           subscriptionReason =
             assigned && row.assigned ? 'Вы назначены ответственным за платёж' : 'Включены напоминания о платежах';
@@ -178,7 +245,13 @@ export async function visibleCards(
             actions.push('confirm', 'partialPayment');
         } else if (type === 'credit') {
           const account = accountId && credits.get(accountId);
-          if (!account || account.type.portfolioId !== p.id || (active && account.archivedOn)) continue;
+          if (
+            !account ||
+            account.type.base !== 'CREDIT' ||
+            account.type.portfolioId !== p.id ||
+            (active && account.archivedOn)
+          )
+            continue;
           source.accountId = account.id;
           message = p.name + ' · ' + account.name + ' · ' + (creditReasons[row.reason ?? ''] ?? titles.credit);
           subscriptionReason = 'Включены предупреждения по кредитам';

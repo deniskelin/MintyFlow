@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import { syncTelegram } from './telegram-preferences.js';
 import {
   BadRequestException,
@@ -148,17 +149,21 @@ export class TelegramController {
       throw new ConflictException('Сначала задайте email и пароль, чтобы не потерять доступ к аккаунту.');
     await this.db.$transaction(async (tx) => {
       await syncTelegram(tx, session.userId, 'reset');
-      await tx.telegramAccount.deleteMany({ where: { userId: session.userId } });
+      const removed = await tx.telegramAccount.deleteMany({ where: { userId: session.userId } });
       await tx.telegramDelivery.deleteMany({ where: { userId: session.userId } });
       await tx.telegramSnooze.deleteMany({ where: { userId: session.userId } });
       await tx.telegramLinkToken.deleteMany({ where: { userId: session.userId } });
       await tx.telegramSettings.deleteMany({ where: { userId: session.userId } });
-      await audit(tx, {
-        actorId: session.userId,
-        targetUserId: session.userId,
-        category: 'telegram',
-        action: 'telegram.unlink',
-      });
+      await auditSecurity(
+        tx,
+        {
+          actorId: session.userId,
+          targetUserId: session.userId,
+          category: 'telegram',
+          action: 'telegram.unlink',
+        },
+        removed.count > 0,
+      );
     });
   }
 

@@ -34,6 +34,8 @@ enum AuditResult {
 }
 
 model User {
+  channelIssues ChannelIssue[]
+  externalEpisodes ExternalEpisode[]
   series RecurringSeries[]
   changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid
@@ -67,10 +69,17 @@ model User {
   selection    String[] @default([]) @db.Uuid
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
+  deliveryAttempts DeliveryAttempt[]
+  externalDeliveries ChannelDelivery[]
+  pushTestedAt DateTime? @db.Timestamptz(3)
+  emailBinding EmailBinding?
+  pushSubscriptions PushSubscription[]
+  emailReservations EmailReservation[]
   notifications Notification[]
   notificationSnapshots NotificationSnapshot[]
   notificationCommands NotificationCommand[]
   notificationSettings NotificationSettings?
+  signalStates NotificationSignalState[]
   addressedInvitations Invitation[]
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
@@ -80,7 +89,24 @@ model User {
   dataArchiveJobs DataArchiveJob[]
 }
 
+model DeliveryAttempt {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  deliveryId String @db.Uuid
+  attempt Int
+  at DateTime @db.Timestamptz(3)
+  status String
+  reason String?
+
+  @@unique([userId, channel, deliveryId, attempt])
+  @@index([userId, at, id])
+  @@index([at])
+}
+
 model NotificationSettings {
+  historyDays Int @default(90)
   telegramImported Boolean @default(false)
   userId      String   @id @db.Uuid
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -193,6 +219,7 @@ model TelegramSnooze {
 }
 
 model TelegramDelivery {
+  sequence Int @default(0)
   reservation String? @unique @db.Uuid
   id            String    @id @default(uuid()) @db.Uuid
   userId        String    @db.Uuid
@@ -228,6 +255,7 @@ model CurrencyRate {
 model Portfolio {
   notifications Notification[]
   notificationJob NotificationJob?
+  signalStates NotificationSignalState[]
   currencyRates CurrencyRate[]
   lastMove Json?
   calendarVersion Int @default(0)
@@ -760,6 +788,7 @@ model Device {
 }
 
 model Session {
+  pushSubscriptions PushSubscription[]
   id        String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   tokenHash String   @id
@@ -913,7 +942,21 @@ model NotificationJob {
   @@index([pending, queuedAt])
 }
 
+model NotificationSignalState {
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  state Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([portfolioId, userId, channel])
+  @@index([userId])
+}
+
 model Notification {
+  deliveries ChannelDelivery[]
   id String @id @default(uuid()) @db.Uuid
   userId String @db.Uuid
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -927,6 +970,7 @@ model Notification {
   reason String?
   date String? @db.Char(10)
   remaining BigInt?
+  signal Json?
   assigned Boolean @default(false)
   status String @default("active")
   readAt DateTime? @db.Timestamptz(3)
@@ -946,6 +990,7 @@ model Notification {
 }
 
 model NotificationEvent {
+  externalManaged Boolean @default(false)
   id String @id @default(uuid()) @db.Uuid
   notificationId String @db.Uuid
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
@@ -981,4 +1026,89 @@ model NotificationCommand {
 
   @@id([userId, requestId])
   @@index([createdAt])
+}
+
+model EmailBinding {
+  userId String @id @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifiedId String? @db.Uuid
+  pendingId String? @db.Uuid
+  hash String?
+  expires DateTime? @db.Timestamptz(3)
+  attempts Int @default(0)
+  requestedAt DateTime? @db.Timestamptz(3)
+  testedAt DateTime? @db.Timestamptz(3)
+  verifiedAt DateTime? @db.Timestamptz(3)
+}
+
+model EmailReservation {
+  deliveryId String @id @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope String
+  type String
+  day String
+  @@unique([userId,scope,type,day])
+  @@index([day])
+}
+
+model PushSubscription {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String @db.Uuid
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  fingerprint String? @unique
+  material String?
+  name String
+  version Int @default(1)
+  state String @default("active")
+  connectedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model ExternalEpisode {
+  id String @id @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type String
+  occurredAt DateTime @db.Timestamptz(3)
+  @@index([occurredAt])
+  @@index([userId])
+}
+
+model ChannelIssue {
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  episode String @db.Uuid
+  @@id([userId, channel])
+}
+
+model ChannelDelivery {
+  reservation String? @unique @db.Uuid
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notificationId String @db.Uuid
+  cardId String? @db.Uuid
+  notification Notification? @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolioId String? @db.Uuid
+  type String
+  signal Json?
+  channel String
+  bindingId String @db.Uuid
+  bindingVersion Int
+  sourceVersion Int
+  eventVersion Int
+  occurredAt DateTime @db.Timestamptz(3)
+  runAt DateTime @db.Timestamptz(3)
+  state String @default("pending")
+  attempt Int @default(1)
+  claimed Boolean @default(false)
+  @@unique([notificationId,eventVersion,channel,bindingId])
+  @@index([state,runAt])
+  @@index([userId])
+  @@index([cardId])
 }

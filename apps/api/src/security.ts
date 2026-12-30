@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import {
   Body,
   ConflictException,
@@ -14,7 +15,7 @@ import {
 import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { ConfirmBody, ResetPasswordInput, TotpEnableInput } from '@mintyflow/contracts';
-import { audit, clientOf } from './audit.js';
+import { clientOf } from './audit.js';
 import { Access, AuthGuard, clearedDeviceTrust, tokenHash, validatePassword } from './access.js';
 import { Database } from './database.js';
 import { hashPassword } from './password.js';
@@ -81,7 +82,7 @@ export class SecurityController {
         where: { userId: session.userId, id: { not: session.deviceId } },
         data: clearedDeviceTrust(),
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: session.userId,
         targetUserId: session.userId,
         category: 'security',
@@ -102,7 +103,7 @@ export class SecurityController {
         where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
         data: { backups: { deleteMany: {}, create: codes.map((code) => ({ tokenHash: tokenHash(code) })) } },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: user.id,
         targetUserId: user.id,
         category: 'security',
@@ -123,7 +124,7 @@ export class SecurityController {
         where: { id: user.id, totpSecret: user.totpSecret, passwordHash: user.passwordHash },
         data: { totpSecret: null, lastTotpStep: null, backups: { deleteMany: {} } },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: user.id,
         targetUserId: user.id,
         category: 'security',
@@ -162,7 +163,7 @@ export class SecurityController {
       await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
       await tx.session.deleteMany({ where: { userId: record.userId } });
       await tx.device.updateMany({ where: { userId: record.userId }, data: clearedDeviceTrust() });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: record.userId,
         targetUserId: record.userId,
         category: 'auth',

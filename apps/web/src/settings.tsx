@@ -1,3 +1,4 @@
+import type { Portfolio } from './contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
@@ -16,10 +17,12 @@ import { TelegramSettingsPanel } from './telegram';
 import { TimezoneSelect } from './timezone-select';
 import { useAppRouter } from './routing/app-router';
 import './settings.css';
-import { NotificationPanel } from './notification-settings';
+import { lazySection } from './lazy-section';
 import { VisualizationSettings } from './visualization-settings';
 import { settingsRootGroups, type SettingsSectionId } from './settings-navigation';
 import { settingsGroupDescription, settingsGroupLabel, settingsSectionLabel } from './settings-navigation-labels';
+
+const NotificationPanel = lazySection(async () => (await import('./notification-settings')).NotificationPanel);
 
 export type Section = SettingsSectionId;
 
@@ -193,7 +196,7 @@ export function Settings({
   offline = false,
 }: {
   user: SettingsUser;
-  portfolios: { id: string; name: string }[];
+  portfolios: Portfolio[];
   section: Section;
   trust: boolean;
   busy: boolean;
@@ -316,7 +319,12 @@ export function Settings({
       </section>
     );
   } else if (section === 'notifications') {
-    content = <NotificationPanel key={user.id} portfolios={portfolios} />;
+    content = (
+      <section className="notify">
+        <h2 className="settings-section-title">{settingsRu.notifications.title}</h2>
+        <NotificationPanel key={user.id} portfolios={portfolios} />
+      </section>
+    );
   } else if (section === 'telegram') {
     content = (
       <>

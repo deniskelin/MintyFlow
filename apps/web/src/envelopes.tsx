@@ -356,7 +356,7 @@ export function Envelopes({
             {envelopes.map((envelope) => {
               const category = item.categories.find((entry) => entry.id === envelope.categoryId);
               return (
-                <li key={envelope.id}>
+                <li tabIndex={-1} id={'envelope-' + envelope.id} key={envelope.id}>
                   <span>
                     <strong>
                       {category?.icon && <ItemIcon item={category} />} {category?.name ?? '—'}

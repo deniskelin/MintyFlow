@@ -66,6 +66,11 @@ done
 "${compose[@]}" up -d --wait api web telegram
 echo test > secrets/telegram/token
 bash release.sh seed
+# Архивный Compose берёт конфигурацию каналов из каталога установки, отдельно от данных версии.
+printf '%s\n' 'SMTP_HOST=example.invalid' 'MINTYFLOW_WEB_PUSH_VAPID_SUBJECT=https://example.invalid' > secrets/.env.notifications
+docker compose --project-directory . -f releases/v1.0.0/compose.yaml -f slot.yaml --env-file current.env \
+  run --rm --no-deps -T api node -e 'process.exit(process.env.SMTP_HOST === "example.invalid" && process.env.MINTYFLOW_WEB_PUSH_VAPID_SUBJECT === "https://example.invalid" ? 0 : 1)'
+rm secrets/.env.notifications
 port=$("${compose[@]}" port web 443)
 port=${port##*:}
 "${compose[@]}" cp web:/data/caddy/pki/authorities/local/root.crt root.crt

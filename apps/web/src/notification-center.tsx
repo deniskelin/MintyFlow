@@ -1,6 +1,9 @@
+import { useChannelCard } from './channel-connections-card';
+import { activityDestination } from './activity-targets';
+import { mandatorySecurityTypes } from './contracts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type NotificationCommand, notificationFilterSchema } from './contracts';
-import { rubles } from './finance';
+import { FinancialAmount } from './financial-amount';
 import { useAppRouter } from './routing/app-router';
 import { pathWithHash } from './routing/screen-url';
 import { ru } from './ru';
@@ -58,6 +61,12 @@ function Filters({
 }) {
   const choices = {
     portfolioId: Object.fromEntries(portfolios.map((p) => [p.id, p.name])),
+    accountId: Object.fromEntries(
+      portfolios.flatMap((p) => p.accounts.map((a) => [a.id, p.name + ' · ' + a.name])),
+    ),
+    payerId: Object.fromEntries(
+      portfolios.flatMap((p) => (p.payers ?? []).map((person) => [person.id, person.name])),
+    ),
     category: prefs.categories,
     type: prefs.types,
     importance: t.importance,
@@ -73,6 +82,15 @@ function Filters({
     <details className="inbox-filters" open={Object.keys(filter).some((key) => key !== 'section') || undefined}>
       <summary>{t.filters}</summary>
       <div>
+        <label>
+          {t.field.search}
+          <input
+            type="search"
+            maxLength={120}
+            value={filter.search ?? ''}
+            onChange={(e) => update('search', e.target.value)}
+          />
+        </label>
         {(Object.keys(choices) as (keyof typeof choices)[]).map((key) => (
           <label key={key}>
             {t.field[key]}
@@ -142,20 +160,26 @@ export function Inbox(props: Props) {
     if (invalid) return;
     let active = true;
     setLoading(true);
-    void load(filter, panel, priority, count)
-      .then((result) => {
-        if (!active) return;
-        setPage(result);
-        setUpdated(localMinute(new Date(), timezone).replace('T', ' '));
-        setFailure('');
-      })
-      .catch(() => {
-        if (active) setFailure(t.failed);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const timer = setTimeout(
+      () => {
+        void load(filter, panel, priority, count)
+          .then((result) => {
+            if (!active) return;
+            setPage(result);
+            setUpdated(localMinute(new Date(), timezone).replace('T', ' '));
+            setFailure('');
+          })
+          .catch(() => {
+            if (active) setFailure(t.failed);
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
+      },
+      filter.search ? 250 : 0,
+    );
     return () => {
+      clearTimeout(timer);
       active = false;
     };
   }, [filter, panel, priority, revision, count, timezone, invalid]);
@@ -176,21 +200,24 @@ export function Inbox(props: Props) {
     (document.getElementById(memory.focus ?? '') ?? heading.current)?.focus({ preventScroll: true });
     if (memory.scroll !== undefined) window.scrollTo(0, memory.scroll);
   }, [memory, filter, page, count]);
-  function go(path: string, c?: Card) {
+  function go(path: string, c?: Card, hash = router.hash) {
     if (memory) {
       memory.scroll = window.scrollY;
       memory.focus = document.activeElement?.id || 'inbox-' + (c?.id ?? '');
     }
     const arrived = () => {
-      if (c?.type === 'roleChanged') props.showMembers();
-      if (c?.type === 'cashGap' && c.date) props.setJump({ date: c.date });
+      if (c?.signal?.target) props.showFinancial(c.signal.target);
+      if (c?.date && ['cashGap', 'cashGapRecovered', 'lowFree'].includes(c.type)) props.setJump({ date: c.date });
+      const destination = c && activityDestination(c.type);
+      if (destination === 'queue') window.dispatchEvent(new Event('open-sync-queue'));
+      else if (destination) props.showActivity(destination);
       if (c && !c.readAt)
         void execute({ command: 'read', targets: targets([c]), requestId: crypto.randomUUID() }).catch(() =>
           window.dispatchEvent(new Event('notification-read-error')),
         );
       close?.();
     };
-    const href = pathWithHash(path, router.hash);
+    const href = pathWithHash(path, hash);
     if (router.url === href) arrived();
     else router.navigate(href, { onArrival: arrived });
   }
@@ -233,17 +260,26 @@ export function Inbox(props: Props) {
       go(path, current);
     });
   }
+  useChannelCard(
+    panel,
+    (card) => {
+      const path = sourcePath(card, portfolios);
+      if (path && !card.invitationId) go(path, card, '');
+      else setIntent({ kind: 'details', card });
+    },
+    () => setStatus(t.unavailable),
+  );
   function finish(message: string) {
     setStatus(message);
     clear();
     setIntent(undefined);
     reload();
   }
-  async function mark(command: Exclude<NotificationCommand['command'], 'snooze'>, items: Selection) {
+  async function mark(command: Exclude<NotificationCommand['command'], 'snooze' | 'clear'>, items: Selection) {
     const result = await execute({ command, targets: items, requestId: crypto.randomUUID() });
     finish(t.changed + ' ' + result.changed + ' · ' + t.skipped + ' ' + result.skipped);
   }
-  function command(key: Exclude<NotificationCommand['command'], 'snooze'>, c?: Card) {
+  function command(key: Exclude<NotificationCommand['command'], 'snooze' | 'clear'>, c?: Card) {
     return (
       <button
         className="secondary"
@@ -393,7 +429,7 @@ export function Inbox(props: Props) {
                     <time dateTime={c.updatedAt}>{stamp.slice(11)}</time>
                   </div>
                   <p>{c.message}</p>
-                  {c.remaining !== undefined && <strong>{rubles(c.remaining)}</strong>}
+                  <FinancialAmount card={c} />
                   {c.date && (
                     <p>
                       {t.due} {c.date}
@@ -444,13 +480,15 @@ export function Inbox(props: Props) {
                       <button className="secondary" onClick={() => go(settings)}>
                         {t.channels}
                       </button>
-                      <button
-                        className="secondary"
-                        disabled={locked}
-                        onClick={() => setIntent({ kind: 'muteType', card: c })}
-                      >
-                        {t.muteType}
-                      </button>
+                      {!mandatorySecurityTypes.has(c.type) && (
+                        <button
+                          className="secondary"
+                          disabled={locked}
+                          onClick={() => setIntent({ kind: 'muteType', card: c })}
+                        >
+                          {t.muteType}
+                        </button>
+                      )}
                       {c.portfolioId && (
                         <button
                           className="secondary"

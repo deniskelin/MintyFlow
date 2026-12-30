@@ -1,3 +1,6 @@
+import { liveSession, vapid } from './web-push-store.js';
+import { smtp, validAddress } from './email-transport.js';
+import { recordAttempt } from './delivery-attempt.js';
 import { randomUUID } from 'node:crypto';
 import {
   notificationCategories,
@@ -40,7 +43,8 @@ function validateChanges({ changes }: NotificationSettingsPatch, now: Date) {
       (specific || scope.channel || (values.pause !== 'indefinite' && Date.parse(values.pause) <= now.getTime()))
     )
       throw new BadRequestException();
-    if (values.quiet && (specific || (scope.channel && scope.channel !== 'telegram')))
+    if (values.historyDays !== undefined && (specific || scope.channel)) throw new BadRequestException();
+    if ((values.quiet || values.weekly) && (specific || scope.channel === 'center'))
       throw new BadRequestException();
   }
 }
@@ -54,11 +58,21 @@ export async function notificationSettings(
   const now = new Date();
   const {
     timezone,
+    email,
+    emailBinding,
+    pushSubscriptions,
     telegramAccount,
     notificationSettings: stored,
   } = await tx.user.findUniqueOrThrow({
     where: { id: userId },
     select: {
+      email: true,
+      emailBinding: { select: { verifiedId: true } },
+      pushSubscriptions: {
+        where: { state: 'active', session: liveSession(userId, now) },
+        select: { id: true },
+        take: 1,
+      },
       timezone: true,
       telegramAccount: { select: { botState: true } },
       notificationSettings: { select: { version: true, preferences: true } },
@@ -95,7 +109,12 @@ export async function notificationSettings(
       ];
     });
     preferences = mergePreferences(preferences, [...inherited, ...changes]);
-    const data = { preferences, version: version + 1, telegramImported: true };
+    const data = {
+      historyDays: preferences.find((p) => !Object.keys(p.scope).length)?.values.historyDays ?? 90,
+      preferences,
+      version: version + 1,
+      telegramImported: true,
+    };
     const affected = changes.some(({ scope }) => !scope.portfolioId)
       ? [...allowed]
       : changes.map(({ scope }) => scope.portfolioId!);
@@ -126,6 +145,8 @@ export async function notificationSettings(
     now,
     preferences,
     ...(portfolioId && { portfolioId }),
+    email: { available: !!smtp(process.env) && validAddress(email), connected: !!emailBinding?.verifiedId },
+    push: { available: !!vapid(), connected: pushSubscriptions.length > 0 },
     telegram: {
       available: !!botToken() && telegramAccount?.botState !== 'BLOCKED' && telegramAccount?.botState !== 'FAILED',
       connected: telegramAccount?.botState === 'OK',
@@ -207,6 +228,15 @@ export class NotificationChannelsController {
           dedupeKey: 'test:' + userId + ':' + randomUUID(),
           text: 'Тестовое сообщение MintyFlow.',
         },
+      });
+      await recordAttempt(tx, {
+        deliveryId: id,
+        userId,
+        channel: 'telegram',
+        attempt: 1,
+        status: 'pending',
+        reason: null,
+        at: new Date(),
       });
       return { id, status: 'pending' };
     });

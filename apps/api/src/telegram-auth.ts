@@ -1,3 +1,5 @@
+import { notifyParticipants } from './participant-notifications.js';
+import { auditSecurity } from './security-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -228,8 +230,8 @@ export class TelegramAuthController {
         },
       });
       await tx.telegramSettings.create({ data: { userId: created.id, enabled: false } });
-      if (invite) await join(tx, created.id, invite);
-      await audit(tx, {
+      const joined = invite ? await join(tx, created.id, invite) : null;
+      const registrationId = await audit(tx, {
         actorId: created.id,
         targetUserId: created.id,
         category: 'auth',
@@ -238,6 +240,11 @@ export class TelegramAuthController {
         client,
         deviceId: null,
       });
+      if (joined)
+        await notifyParticipants(tx, registrationId, created.id, [joined.portfolioId], {
+          category: 'sharing',
+          action: 'invitation.accept',
+        });
       return created;
     });
     return this.access.grant(user, response, cookie, {
@@ -266,7 +273,7 @@ export class TelegramAuthController {
           data: { email, passwordHash },
         });
         if (!updated.count) throw new ConflictException('У аккаунта уже есть email и пароль.');
-        await audit(tx, {
+        await auditSecurity(tx, {
           actorId: session.userId,
           targetUserId: session.userId,
           category: 'security',

@@ -1,3 +1,4 @@
+import type { FinancialTarget } from './notification-feed';
 import { FormSection } from './form-section';
 import { GoalSchedulePanel } from './goal-schedule';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -35,11 +36,13 @@ function percent(saved: string, target: string) {
 }
 
 export function Goals({
+  target,
   item,
   open = true,
   onToggle,
   reload,
 }: {
+  target?: Extract<FinancialTarget, { kind: 'goal' }> | undefined;
   item: Portfolio;
   open?: boolean | undefined;
   onToggle?: (() => void) | undefined;
@@ -68,6 +71,14 @@ export function Goals({
     (account) => !account.archivedOn && (account.flags.savings || selectedAccounts.includes(account.id)),
   );
 
+  const focused = useRef<typeof target>(undefined);
+  useEffect(() => {
+    if (!target || target === focused.current || !goals?.some((g) => g.id === target.goalId)) return;
+    focused.current = target;
+    if (writable && target.action === 'contribute') setScheduleId(target.goalId);
+    const frame = requestAnimationFrame(() => document.getElementById('goal-' + target.goalId)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [target, goals, writable]);
   async function loadGoals() {
     try {
       const list = await portfolioClient.listGoals(item.id, today());
@@ -268,7 +279,7 @@ export function Goals({
                 .filter(Boolean)
                 .join(' · ');
               return (
-                <article className="goal-card" key={goal.id}>
+                <article id={'goal-' + goal.id} tabIndex={-1} className="goal-card" key={goal.id}>
                   <header>
                     <div>
                       <strong>{goal.name}</strong>

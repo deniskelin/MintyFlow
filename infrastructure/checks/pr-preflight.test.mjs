@@ -28,6 +28,17 @@ test('preflight adds API and Docker checks for matching changes', () => {
   assert.ok(api.some((check) => check.startsWith('mise run api-test-local')));
   const contracts = preflightPlan(['packages/contracts/src/settings.ts']).checks;
   assert.ok(contracts.some((check) => check.startsWith('mise run api-test-local')));
+  for (const file of [
+    'apps/api/prisma/schema.prisma',
+    'apps/api/prisma/migrations/20261230_add_demo/migration.sql',
+    'infrastructure/backup/restore.sh',
+  ]) {
+    const backup = preflightPlan([file]).checks;
+    assert.ok(
+      backup.some((check) => check.startsWith('mise run test-backup')),
+      file,
+    );
+  }
   const lock = preflightPlan(['pnpm-lock.yaml']).checks;
   assert.ok(lock.some((check) => check.startsWith('mise run lint и mise run test')));
   const docker = preflightPlan(['Dockerfile']).checks;

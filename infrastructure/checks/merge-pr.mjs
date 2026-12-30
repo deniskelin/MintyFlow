@@ -31,6 +31,7 @@ function validatePr(pr, number, repo) {
   if (
     String(pr.number) !== number ||
     pr.base?.ref !== 'main' ||
+    !/^[a-f0-9]{40}$/.test(pr.base?.sha ?? '') ||
     typeof baseRepo !== 'string' ||
     baseRepo.toLowerCase() !== repo.toLowerCase() ||
     pr.head?.repo?.full_name !== baseRepo ||
@@ -108,6 +109,13 @@ function pullRequestFiles(gh, repo, number) {
     .filter(Boolean);
 }
 
+function remoteMainSha(gh, repo) {
+  const response = JSON.parse(gh('api', '--hostname', 'github.com', `repos/${repo}/git/ref/heads/main`));
+  const sha = response?.object?.sha;
+  if (!/^[a-f0-9]{40}$/.test(sha ?? '')) throw new Error('Не удалось получить SHA main из GitHub');
+  return sha;
+}
+
 export function mergePr(root, args, gh = github, run = git) {
   const [number, ...extra] = args;
   if (
@@ -153,6 +161,13 @@ export function mergePr(root, args, gh = github, run = git) {
         `PR #${number} меняет серверный комплект (${productionChanges.join(', ')}). ` +
           'До релиза синхронизируйте комплект на сервере по docs/production.md#синхронизация-конфигурации. ' +
           `После согласования с владельцем сервера повторите: mise run merge-pr -- ${number} ${acceptProductionSyncFlag}`,
+      );
+    }
+    const main = remoteMainSha(gh, repo);
+    if (main !== pr.base.sha) {
+      throw new Error(
+        `PR #${number} отстаёт от main: база ${pr.base.sha}, а origin/main ${main}. ` +
+          'Выполните git fetch origin main && git rebase origin/main, дождитесь новых проверок и повторите merge-pr.',
       );
     }
   }

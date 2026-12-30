@@ -6,6 +6,7 @@ import { isDocsOnly } from './docs-only.mjs';
 export const FULL_E2E_FILES =
   /^apps\/web\/src\/(?:navigation|shortcut-list|capabilities-screen|workspace|screen-path|access|main)[^/]*$/;
 export const API_OR_CONTRACTS = /^(?:apps\/api\/|packages\/contracts\/)/;
+export const BACKUP_CHANGES = /^(?:apps\/api\/prisma\/|infrastructure\/backup\/)/;
 export const DOCKER_OR_DEPS =
   /^(?:Dockerfile|\.dockerignore|compose[^/]*\.ya?ml|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json|apps\/[^/]+\/package\.json|packages\/[^/]+\/package\.json)$/;
 
@@ -19,6 +20,8 @@ export function preflightPlan(files) {
     checks.push('mise run e2e-linux — полный E2E для маршрутов, навигации или общей оболочки');
   if (paths.some((file) => API_OR_CONTRACTS.test(file)))
     checks.push('mise run api-test-local (или api-test-docker) — API и контракты');
+  if (paths.some((file) => BACKUP_CHANGES.test(file)))
+    checks.push('mise run test-backup — резервная копия и восстановление');
   if (paths.some((file) => DOCKER_OR_DEPS.test(file)))
     checks.push('mise run lint и mise run test — Dockerfile, зависимости или lockfile');
   return { files: paths, checks };

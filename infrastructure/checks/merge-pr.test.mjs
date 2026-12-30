@@ -22,6 +22,7 @@ function fixture(t, managed = false) {
   writeFileSync(join(root, 'infrastructure/production/bundle.sh'), 'files=(compose.yaml deploy.sh)\n');
   run('add', '.gitignore', 'infrastructure/production/bundle.sh');
   run('commit', '-m', 'base');
+  const base = run('rev-parse', 'main');
   const branch = 'codex/demo';
   const target = worktreePlan(branch, root);
   run('worktree', 'add', '-b', branch, target.path);
@@ -38,17 +39,24 @@ function fixture(t, managed = false) {
     merged: false,
     merged_at: null,
     merge_commit_sha: null,
-    base: { ref: 'main', repo },
+    base: { ref: 'main', repo, sha: base },
     head: { ref: branch, repo, sha: head },
   };
   return { root, path: target.path, branch, head, run, pr };
 }
 
-function mockGh(pr, calls = [], checks = [{ name: 'checks', state: 'SUCCESS' }], files = []) {
+function mockGh(
+  pr,
+  calls = [],
+  checks = [{ name: 'checks', state: 'SUCCESS' }],
+  files = [],
+  remoteMain = pr.base?.sha,
+) {
   return (...args) => {
     calls.push(args);
     if (args[0] === 'api') {
       if (String(args[3]).includes('/files')) return files.join('\n');
+      if (String(args[3]).endsWith('/git/ref/heads/main')) return JSON.stringify({ object: { sha: remoteMain } });
       return JSON.stringify(pr);
     }
     if (args[1] === 'checks') return JSON.stringify(checks);
@@ -101,6 +109,7 @@ test('merges squash from main without --delete-branch and prints managed cleanup
       '--jq',
       '.[] | .filename, .previous_filename // empty',
     ],
+    ['api', '--hostname', 'github.com', 'repos/example/demo/git/ref/heads/main'],
     ['pr', 'merge', '7', '--repo', 'github.com/example/demo', '--squash', '--match-head-commit', head],
     ['api', '--hostname', 'github.com', 'repos/example/demo/pulls/7'],
   ]);
@@ -195,6 +204,7 @@ test('rejects fork, wrong base, closed PR, mismatched SHA and bad arguments', (t
   for (const [object, key, value] of [
     [pr.head, 'repo', null],
     [pr.base, 'ref', 'release'],
+    [pr.base, 'sha', 'bad'],
     [pr, 'merged', true],
     [pr, 'state', 'closed'],
     [pr.head, 'sha', 'bad'],
@@ -216,11 +226,28 @@ test('rejects fork, wrong base, closed PR, mismatched SHA and bad arguments', (t
 test('fails without confirmation and does not claim success', (t) => {
   const { root, pr } = fixture(t);
   const gh = (...args) => {
-    if (args[0] === 'api') return JSON.stringify(pr);
+    if (args[0] === 'api') {
+      if (String(args[3]).endsWith('/git/ref/heads/main')) return JSON.stringify({ object: { sha: pr.base.sha } });
+      return JSON.stringify(pr);
+    }
     if (args[1] === 'checks') return JSON.stringify([{ name: 'checks', state: 'SUCCESS' }]);
     return '';
   };
   assert.throws(() => mergePr(root, ['7'], gh), /Нет подтверждения merge/);
+  assert.equal(pr.state, 'open');
+});
+
+test('refuses merge when main advanced past the PR base', (t) => {
+  const { root, pr } = fixture(t);
+  const calls = [];
+  assert.throws(
+    () => mergePr(root, ['7'], mockGh(pr, calls, undefined, undefined, 'b'.repeat(40))),
+    (error) =>
+      error.message.includes('отстаёт от main') &&
+      error.message.includes('git fetch origin main && git rebase origin/main') &&
+      error.message.includes('повторите merge-pr'),
+  );
+  assert.ok(!calls.some((call) => call[1] === 'merge'));
   assert.equal(pr.state, 'open');
 });
 

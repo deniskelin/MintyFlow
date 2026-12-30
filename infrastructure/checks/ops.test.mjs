@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
@@ -7,7 +7,8 @@ import { atLeastVersion, localPostgresStatus, parseVersion } from './doctor.mjs'
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
 import { productionBundleChanges, renderReleaseStatus, summarizeReleaseChecks } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
-import { workspaceRoot, worktreePlan } from './worktree.mjs';
+import { git } from './managed-worktree.mjs';
+import { createWorktree, workspaceRoot, worktreePlan } from './worktree.mjs';
 import { installDependencies } from './pnpm.mjs';
 
 import { adrNumberingIssues } from './adr.mjs';
@@ -119,6 +120,38 @@ describe('ops helpers', () => {
       () => installDependencies('C:/worktree', () => ({ status: 1 })),
       /Не удалось установить зависимости.*pnpm install --frozen-lockfile --ignore-scripts/,
     );
+  });
+
+  test('creates a worktree and installs dependencies after adding it', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'mintyflow-worktree-'));
+    directories.push(repo);
+    git(repo, 'init', '-b', 'main');
+    git(repo, 'config', 'user.name', 'Local test');
+    git(repo, 'config', 'user.email', 'test@example.invalid');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'README.md'), 'test\n');
+    git(repo, 'add', 'README.md');
+    git(repo, 'commit', '-m', 'base');
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const run = (args, options = {}) => {
+      if (args[0] === 'fetch') return { ok: true, stdout: '', stderr: '' };
+      try {
+        return { ok: true, stdout: git(options.cwd ?? repo, ...args), stderr: '' };
+      } catch (error) {
+        return { ok: false, stdout: '', stderr: String(error.message) };
+      }
+    };
+    const installed = [];
+    const target = createWorktree('opencode/demo', {
+      repoRoot: repo,
+      run,
+      install: (path) => installed.push(path),
+      log: () => {},
+    });
+    assert.deepEqual(installed, [target.path]);
+    assert.equal(existsSync(target.path), true);
+    assert.equal(git(repo, 'branch', '--show-current'), 'main');
+    assert.equal(git(target.path, 'branch', '--show-current'), 'opencode/demo');
   });
 
   test('derives a unique compose project and allows an explicit override', () => {

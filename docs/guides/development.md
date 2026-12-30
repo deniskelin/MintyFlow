@@ -59,7 +59,7 @@ Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) з
 Перед PR с изменениями интерфейса выполните `mise run check-ui` с запущенным Docker. В Linux проверяются CSS, контраст пользовательских цветов, визуальные сценарии без перезаписи эталонов, пикер цветов и состояние форм (сохранение, `dirty`, подтверждение ухода, навигация). Для проверки контраста сравниваются цвет значка и фон предпросмотра в обеих темах. При отношении ниже 3 к 1 форма показывает подсказку и позволяет сохранить выбранный цвет.
 
 
-Применяйте все подходящие строки. В новой worktree для локальных проверок кода сначала выполните `pnpm install --frozen-lockfile --ignore-scripts`. Для проверки документации достаточно Node.js 24.
+Применяйте все подходящие строки. В новой worktree для локальных проверок кода сначала выполните `pnpm install --frozen-lockfile --ignore-scripts`; после rebase с изменением `pnpm-lock.yaml` повторите установку. В `pnpm-workspace.yaml` включён `verifyDepsBeforeRun: error`, поэтому команды запуска и выполнения скриптов pnpm с устаревшим `node_modules` останавливаются с подсказкой вместо неявной установки. Для проверки документации достаточно Node.js 24. Перед PR выполните `mise run pr-preflight`: команда сравнит ветку с `origin/main` и покажет обязательные проверки по изменённым файлам.
 
 | Изменение | Проверка |
 | --- | --- |
@@ -94,6 +94,7 @@ Workflow [«Проверки MintyFlow»](../../.github/workflows/checks.yml) з
 | `mise run lint`                                                                              | Prettier, ESLint и типы TypeScript в отдельном контейнере с клиентом Prisma, включая скрипты `infrastructure/checks` и `infrastructure/release`                                 |
 | `mise run worktree -- opencode/<задача>`                                                     | Fetch `origin/main`, создание worktree `.worktrees/<задача>` с веткой `<харнесс>/<задача>` от актуальной базы и установка зависимостей `pnpm install --frozen-lockfile --ignore-scripts` |
 | `mise run agent-doctor` | [Проверка инструкций и окружения](../agents/diagnostics.md#проверка-окружения-агента) |
+| `mise run pr-preflight [-- --base <ref>]` | Подсказывает обязательные проверки по изменённым файлам ветки, включая полный `mise run e2e-linux` для навигации и оболочки |
 | `mise run retained-cleanup` | [Предпросмотр сохранённых каталогов](../ops/p0-worktrees.md#сохранённые-каталоги) |
 | `mise run worktree-cleanup -- <PR> --merge` | Squash merge с [автоматической очисткой](../ops/p0-worktrees.md) для копий, созданных с `--managed`. Для уже слитого PR доступны `--dry-run` и `--apply`. |
 | `mise run merge-pr -- <PR>` | Безопасный squash merge любого PR из основной копии или другой worktree (не из worktree PR): проверка PR, `--match-head-commit`, подтверждение merge и шаги compare-and-delete очистки ([правила](../ops/p0-worktrees.md#безопасный-merge-любого-pr)) |

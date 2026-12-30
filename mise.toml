@@ -75,6 +75,11 @@ description = "Диагностика инструментов, скиллов �
 tools = { node = "24" }
 run = "node infrastructure/checks/agent-doctor.mjs"
 
+[tasks.pr-preflight]
+description = "Подсказать обязательные проверки по изменённым файлам ветки"
+tools = { node = "24" }
+run = "node infrastructure/checks/pr-preflight.mjs"
+
 [tasks.retained-cleanup]
 description = "Размер сохранённых каталогов и адресная очистка после проверки"
 tools = { node = "24" }

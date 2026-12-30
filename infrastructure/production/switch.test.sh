@@ -4,6 +4,7 @@ set -euo pipefail
 export COMPOSE_PROJECT_NAME="p0-switch-$(openssl rand -hex 4)"
 export EDGE_PROJECT=$COMPOSE_PROJECT_NAME
 project=$COMPOSE_PROJECT_NAME
+images=${MINTYFLOW_TEST_PROJECT:-mintyflow-test}
 smoke=$PWD/infrastructure/checks/smoke.mjs
 work=$(mktemp -d)
 cp infrastructure/production/* "$work/"
@@ -16,7 +17,7 @@ for name in "$project" "$project-blue" "$project-green"; do
   [[ -z $(docker volume ls -q --filter "name=^$name") ]]
 done
 printf 'VERSION=v1.0.0\nAPI_IMAGE=%s\nMIGRATE_IMAGE=%s\nWEB_IMAGE=%s\n' \
-  "${API_IMAGE:-mintyflow-test-api}" "${MIGRATE_IMAGE:-mintyflow-test-migrate}" "${WEB_IMAGE:-mintyflow-test-web}" > current.env
+  "${API_IMAGE:-${images}-api}" "${MIGRATE_IMAGE:-${images}-migrate}" "${WEB_IMAGE:-${images}-web}" > current.env
 unset API_IMAGE MIGRATE_IMAGE WEB_IMAGE
 sed 's/v1.0.0/v1.0.1/' current.env > candidate.env
 mkdir -p secrets/telegram

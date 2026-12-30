@@ -17,6 +17,7 @@ const securityActions = {
   'security.passkey.remove': 'passkeyChanged',
   'auth.password_reset': 'passwordChanged',
   'account.credentials': 'credentialsChanged',
+  'account.email': 'emailChanged',
   'telegram.link': 'telegramChanged',
   'telegram.unlink': 'telegramChanged',
   'admin.user.unlink_telegram': 'telegramChanged',

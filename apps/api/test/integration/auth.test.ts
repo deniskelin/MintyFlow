@@ -229,6 +229,17 @@ test('invalid input and foreign origins are rejected', async () => {
   }
 });
 
+test('email change routes require a session, validate input and confirm the current password', async () => {
+  const first = sessionCookie(responses.find((r) => r.ok)!);
+  expect((await post('email/request', { email: 'new@example.test' })).status).toBe(401);
+  expect((await post('email/request', { email: 'bad', password }, first)).status).toBe(400);
+  expect(
+    (await post('email/request', { email: 'new@example.test', password: 'wrong password' }, first)).status,
+  ).toBe(401);
+  expect((await post('email/confirm', { code: '123' }, first)).status).toBe(400);
+  expect((await post('email/confirm', { code: '12345678' }, first)).status).toBe(400);
+});
+
 test('attempts for the same normalized email are limited before password verification', async () => {
   const credentials = { email: 'limit@example.test', password };
   for (let i = 0; i < 10; i++) {

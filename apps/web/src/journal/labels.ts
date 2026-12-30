@@ -240,7 +240,12 @@ const targetPrefixMap: Record<string, TargetTypeKey> = {
 };
 
 function targetTypeKey(action: string): TargetTypeKey {
-  if (action === 'account.credentials' || action === 'account.reset' || action === 'account.delete') {
+  if (
+    action === 'account.credentials' ||
+    action === 'account.email' ||
+    action === 'account.reset' ||
+    action === 'account.delete'
+  ) {
     return 'userAccount';
   }
   if (action.startsWith('admin.user.')) return 'user';

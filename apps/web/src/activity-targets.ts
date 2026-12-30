@@ -8,10 +8,12 @@ export function activityDestination(type: NotificationType) {
   return undefined;
 }
 export function activityPath(type: NotificationType) {
-  if (notificationCategories[type] === 'security')
+  if (notificationCategories[type] === 'security') {
+    if (type === 'emailChanged') return '/settings/account';
     return ['newLogin', 'trustExpired', 'sessionEnded'].includes(type) || type.startsWith('device')
       ? '/settings/devices'
       : '/settings/security';
+  }
   if (notificationCategories[type] !== 'system') return;
   if (type === 'updateAvailable') return '/settings/about';
   if (activityDestination(type) === 'exchange') return '/operations';

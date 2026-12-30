@@ -77,6 +77,7 @@ model User {
   externalDeliveries ChannelDelivery[]
   pushTestedAt DateTime? @db.Timestamptz(3)
   emailBinding EmailBinding?
+  emailChange EmailChange?
   pushSubscriptions PushSubscription[]
   emailReservations EmailReservation[]
   notifications Notification[]
@@ -1077,6 +1078,17 @@ model EmailBinding {
   requestedAt DateTime? @db.Timestamptz(3)
   testedAt DateTime? @db.Timestamptz(3)
   verifiedAt DateTime? @db.Timestamptz(3)
+}
+
+model EmailChange {
+  userId String @id @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email String
+  requestId String @db.Uuid
+  hash String
+  expires DateTime @db.Timestamptz(3)
+  attempts Int @default(0)
+  requestedAt DateTime @db.Timestamptz(3)
 }
 
 model EmailReservation {

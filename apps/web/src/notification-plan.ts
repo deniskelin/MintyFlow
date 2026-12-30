@@ -15,7 +15,7 @@ export function editSchedule(
   hasRows: boolean,
 ) {
   const next = scheduleDiff(saved, { ...draft, ...edits });
-  if (!edits.profile) {
+  if (!edits.profile && !('vacation' in edits && Object.keys(edits).length === 1)) {
     if (hasRows || Object.keys(next).some((key) => key !== 'profile')) next.profile = 'custom';
     else delete next.profile;
   }

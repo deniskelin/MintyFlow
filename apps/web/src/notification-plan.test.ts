@@ -28,3 +28,10 @@ test('При сверке после конфликта сохраняется �
   expect(scheduleDiff(latest, { vacation: null, profile: 'custom' })).toEqual({ vacation: null });
   expect(scheduleDiff({}, { vacation: null })).toEqual({});
 });
+
+test('Отпуск и его отмена не меняют выбранный профиль', () => {
+  const saved = { profile: 'minimal' } as const;
+  const vacation = { until: '2030-01-01T00:00:00Z', allowedTypes: [] };
+  expect(editSchedule(saved, {}, { vacation }, false)).toEqual({ vacation });
+  expect(editSchedule({ ...saved, vacation }, {}, { vacation: null }, false)).toEqual({ vacation: null });
+});

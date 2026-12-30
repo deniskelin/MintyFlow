@@ -1,3 +1,4 @@
+import { centerStageVisible, importanceSchema } from './notification-stages.js';
 import { activityTitles, personalActivityTypes, activityTypes } from '@mintyflow/contracts';
 import { activityContent } from './activity-cards.js';
 import {
@@ -25,6 +26,7 @@ const titles: Record<NotificationType, string> = {
   credit: 'Предупреждение по кредиту',
   invitation: 'Приглашение в портфель',
   roleChanged: 'Ваша роль изменилась',
+  digest: 'Сводка по расписанию',
   accessRevoked: 'Доступ к портфелю отозван',
   ownership: 'Вы стали владельцем портфеля',
   portfolioDeleted: 'Портфель удалён',
@@ -51,9 +53,11 @@ export async function visibleCards(
   now: Date,
   where: Prisma.NotificationWhereInput = {},
 ) {
-  const days =
-    (await tx.notificationSettings.findUnique({ where: { userId }, select: { historyDays: true } }))?.historyDays ??
-    historyDays;
+  const settings = await tx.notificationSettings.findUnique({
+    where: { userId },
+    select: { historyDays: true, schedule: true },
+  });
+  const days = settings?.historyDays ?? historyDays;
   const portfolios = await tx.portfolio.findMany({
     where: { ...accessible(userId) },
     select: {
@@ -145,6 +149,17 @@ export async function visibleCards(
   for (const row of rows) {
     const type = notificationTypeSchema.parse(row.type);
     const { id, version, status, importance, portfolioId, operationId, accountId } = row;
+    if (
+      row.stageStartedAt &&
+      !row.readAt &&
+      row.placement === 'inbox' &&
+      !centerStageVisible(
+        settings?.schedule,
+        { occurredAt: row.stageStartedAt, importance: importanceSchema.parse(row.initialImportance ?? importance) },
+        { now, importance: importanceSchema.parse(importance), type },
+      )
+    )
+      continue;
     const active = status === 'active';
     const actions: NotificationCard['actions'] = [];
     let message = titles[type];

@@ -93,6 +93,7 @@ for (const width of [390, 1440]) {
         await user.api.patch(path, { data: { version, changes: [{ scope: {}, values: { historyDays: 365 } }] } })
       ).ok(),
     ).toBeTruthy();
+    expect((await apiGet(user.api, path)).schedule.profile).toBe('custom');
     await save.click();
     await button(panel, 'Обновить с сохранением ввода').click();
     await expect(panel.getByLabel('Хранить историю, дней')).toHaveValue('365');
@@ -103,7 +104,6 @@ for (const width of [390, 1440]) {
       changes: [],
       version: version + 1,
       schedule: {
-        profile: 'custom',
         quietExit: 'digest',
         allowCriticalDuringQuiet: true,
         grouping: { enabled: true, windowMinutes: 15 },
@@ -143,6 +143,7 @@ for (const width of [390, 1440]) {
     await expect(panel.getByText('Настройки сохранены')).toBeVisible();
     expect(sent[2].schedule).toEqual({ vacation: null });
     const saved = await apiGet(user.api, path);
+    expect(saved.schedule.profile).toBe('custom');
     expect(saved.schedule.vacation).toBeUndefined();
     expect(saved.schedule.digests).toEqual(sent[1].schedule.digests);
   });

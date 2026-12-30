@@ -12,6 +12,7 @@ import {
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { Prisma } from './generated/prisma/client.js';
+import { cancelNotificationStages } from './notification-stage-queue.js';
 import { dayMs, visibleCards } from './notification-cards.js';
 import { localDate } from './timezone.js';
 
@@ -197,6 +198,12 @@ export async function command(tx: Tx, userId: string, timezone: string, body: No
  `
     : [];
   const changed = changedRows.length;
+  if (changed && (body.command === 'read' || body.command === 'archive'))
+    await cancelNotificationStages(
+      tx,
+      userId,
+      changedRows.map((r) => r.id),
+    );
   if (changed && (body.command === 'snooze' || body.command === 'restore' || body.command === 'archive'))
     await reschedule(
       tx,

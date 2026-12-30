@@ -1059,6 +1059,8 @@ model Notification {
   version Int @default(1)
   sourceVersion Int
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  initialImportance String?
+  stageStartedAt DateTime? @db.Timestamptz(3)
   events NotificationEvent[]
 
   @@unique([userId, cardKey])

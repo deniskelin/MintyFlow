@@ -34,7 +34,7 @@ import { accessible } from './portfolio-access.js';
 import { botToken } from './telegram-config.js';
 import { migrateTelegram, mirrorTelegram } from './telegram-preferences.js';
 
-const catalog = Object.keys(notificationCategories) as NotificationType[];
+const catalog = Object.keys(notificationCategories).filter((type) => type !== 'digest') as NotificationType[];
 
 function validateChanges({ changes }: NotificationSettingsPatch, now: Date) {
   for (const { scope, values } of changes) {

@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
-export API_IMAGE=${API_IMAGE:-mintyflow-test-api}
-export WEB_IMAGE=${WEB_IMAGE:-mintyflow-test-web}
-export MIGRATE_IMAGE=${MIGRATE_IMAGE:-mintyflow-test-migrate}
+project=${MINTYFLOW_TEST_PROJECT:-mintyflow-test}
+export API_IMAGE=${API_IMAGE:-${project}-api}
+export WEB_IMAGE=${WEB_IMAGE:-${project}-web}
+export MIGRATE_IMAGE=${MIGRATE_IMAGE:-${project}-migrate}
 work=$(mktemp -d)
 cp infrastructure/production/{compose.yaml,bootstrap.cjs,rehearse.sh,activate.sh,release.sh} "$work/"
 cd "$work"

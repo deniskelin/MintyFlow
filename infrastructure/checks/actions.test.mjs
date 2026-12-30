@@ -86,6 +86,41 @@ describe('workflow invariants', () => {
     const wrongAggregation = source.replace('docs_check=success', 'docs=success');
     assert.notEqual(wrongAggregation, source);
     assert.match(validateDocsOnlyChecks(wrongAggregation).join('\n'), /агрегирует/);
+
+    const unsafeRunner = source.replaceAll(
+      'github.event.pull_request.head.repo.full_name != github.repository',
+      'false',
+    );
+    assert.notEqual(unsafeRunner, source);
+    assert.match(validateDocsOnlyChecks(unsafeRunner).join('\n'), /fork PR/);
+
+    const narrowedUx = source.replace(
+      'node --test docs/ux-audit/*.test.mjs',
+      'node --test docs/ux-audit/measure.test.mjs',
+    );
+    assert.notEqual(narrowedUx, source);
+    assert.match(validateDocsOnlyChecks(narrowedUx).join('\n'), /UX-тесты/);
+
+    const staleWeights = source.replace(
+      'checks.yml -e pull_request -s success -L 10',
+      'checks.yml -e pull_request -s success -L 1',
+    );
+    assert.notEqual(staleWeights, source);
+    assert.match(validateDocsOnlyChecks(staleWeights).join('\n'), /weights/);
+
+    const sharedProject = source.replace(
+      'MINTYFLOW_TEST_PROJECT: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-backend',
+      'MINTYFLOW_TEST_PROJECT: mintyflow-test',
+    );
+    assert.notEqual(sharedProject, source);
+    assert.match(validateDocsOnlyChecks(sharedProject).join('\n'), /backend.*Compose-проект/);
+
+    const commitClassification = source.replace(
+      '\n          kind=full\n',
+      '\n          kind=full\n          kind=$(printf "" | COMMIT_SUBJECT=x node infrastructure/checks/pr-scope.mjs --commit)\n',
+    );
+    assert.notEqual(commitClassification, source);
+    assert.match(validateDocsOnlyChecks(commitClassification).join('\n'), /коммита релиза/);
   });
 
   test('rejects visibility guards and accidental triggers', () => {

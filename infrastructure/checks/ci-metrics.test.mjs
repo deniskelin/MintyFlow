@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pullNumber, statistics, usage } from './ci-metrics.mjs';
+import { pullNumber, runMode, statistics, statisticsByMode, usage } from './ci-metrics.mjs';
 
 const time = (seconds) => new Date(seconds * 1000).toISOString();
 const run = (seconds) => ({
@@ -19,6 +19,41 @@ test('Медиана и P95 учитывают только 20 последни�
   assert.equal(statistics([]), null);
   assert.deepEqual(statistics([run(7)]), { n: 1, median: 7, p95: 7 });
 });
+test('Метрики считаются отдельно для режимов full, docs и release', () => {
+  assert.equal(
+    runMode([
+      { name: 'docs_check', conclusion: 'success' },
+      { name: 'release_check', conclusion: 'skipped' },
+    ]),
+    'docs',
+  );
+  assert.equal(
+    runMode([
+      { name: 'docs_check', conclusion: 'skipped' },
+      { name: 'release_check', conclusion: 'success' },
+    ]),
+    'release',
+  );
+  assert.equal(
+    runMode([
+      { name: 'docs_check', conclusion: 'skipped' },
+      { name: 'release_check', conclusion: 'skipped' },
+      { name: 'backend', conclusion: 'success' },
+    ]),
+    'full',
+  );
+  const stats = statisticsByMode([
+    { mode: 'docs', run: run(1) },
+    { mode: 'docs', run: run(2) },
+    { mode: 'full', run: run(10) },
+    { mode: 'full', run: run(11) },
+    { mode: 'full', run: run(12) },
+  ]);
+  assert.deepEqual(stats.docs, { n: 2, median: 1.5, p95: 2 });
+  assert.deepEqual(stats.full, { n: 3, median: 11, p95: 12 });
+  assert.equal(stats.release, null);
+});
+
 test('Параллельные задания, отмены и повторы расходуют время, пропуски не учитываются', () => {
   const job = { started_at: time(0), completed_at: time(31) };
   assert.equal(

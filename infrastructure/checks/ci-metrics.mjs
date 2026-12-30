@@ -4,6 +4,14 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const seconds = (start, end) => Math.max(0, (Date.parse(end) - Date.parse(start)) / 1000);
+export const CHECK_MODES = ['full', 'docs', 'release'];
+
+export function runMode(jobs) {
+  const conclusions = new Map(jobs.map((job) => [job.name, job.conclusion]));
+  if (conclusions.get('docs_check') === 'success') return 'docs';
+  if (conclusions.get('release_check') === 'success') return 'release';
+  return 'full';
+}
 
 export function statistics(runs) {
   const values = runs
@@ -18,6 +26,14 @@ export function statistics(runs) {
     median: (values[Math.floor((n - 1) / 2)] + values[Math.floor(n / 2)]) / 2,
     p95: values[Math.ceil(n * 0.95) - 1],
   };
+}
+
+export function statisticsByMode(entries) {
+  const buckets = Object.fromEntries(CHECK_MODES.map((mode) => [mode, []]));
+  for (const { mode, run } of entries) {
+    if (buckets[mode]) buckets[mode].push(run);
+  }
+  return Object.fromEntries(CHECK_MODES.map((mode) => [mode, statistics(buckets[mode])]));
 }
 
 export function usage(jobs) {
@@ -51,7 +67,13 @@ function main() {
     throw new Error('Нужен запуск проверок PR');
   const pr = pullNumber(run);
   const sample = api('workflows/checks.yml/runs?event=pull_request&status=success&per_page=50', false);
-  const stats = statistics(sample.workflow_runs);
+  const entries = [];
+  for (const item of sample.workflow_runs) {
+    if (item.conclusion !== 'success' || item.run_attempt !== 1) continue;
+    const jobs = api('runs/' + item.id + '/jobs?filter=all&per_page=100').flatMap((page) => page.jobs);
+    entries.push({ mode: runMode(jobs), run: item });
+  }
+  const statsByMode = statisticsByMode(entries);
   const lines = [
     '## Время проверок MintyFlow',
     '',
@@ -65,16 +87,17 @@ function main() {
       seconds(run.created_at, run.updated_at) +
       ' с от создания до завершения',
   ];
-  if (stats)
-    lines.push(
-      'Последние успешные проверки PR без перезапусков (' +
-        stats.n +
-        ') · медиана ' +
-        stats.median +
-        ' с · P95 ' +
-        stats.p95 +
-        ' с',
-    );
+  if (entries.length) {
+    lines.push('', 'Последние успешные проверки PR без перезапусков (по режимам):');
+    for (const mode of CHECK_MODES) {
+      const stats = statsByMode[mode];
+      lines.push(
+        stats
+          ? '- ' + mode + ': ' + stats.n + ' запусков · медиана ' + stats.median + ' с · P95 ' + stats.p95 + ' с'
+          : '- ' + mode + ': нет успешных запусков',
+      );
+    }
+  }
   const runs = pr
     ? api('runs?event=pull_request&branch=' + encodeURIComponent(run.head_branch) + '&per_page=100')
         .flatMap((page) => page.workflow_runs)

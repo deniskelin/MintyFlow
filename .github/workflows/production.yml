@@ -100,13 +100,48 @@ jobs:
               cut -d@ -f2 >> "$dir/digests"
           done
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
-          { echo "$TAG"; echo "$expected"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
+          request_nonce=$(openssl rand -hex 32)
+          echo "request_nonce=$request_nonce" >> "$GITHUB_OUTPUT"
+          echo "bundle=$expected" >> "$GITHUB_OUTPUT"
+          { echo "$TAG"; echo "$expected"; echo "$request_nonce"; cat "$dir/digests"; echo "$GH_TOKEN"; } |
             "${remote[@]}" | tee "$dir/log" | sed '/^Deployed /d'
           receipt=$(tail -1 "$dir/log")
           nonce=${receipt##* }
           [[ "$receipt" == "Deployed $TAG $nonce" && "$nonce" =~ ^(none|[0-9a-f]{64})$ ]]
+          [[ "$nonce" == none || "$nonce" == "$request_nonce" ]]
           echo "nonce=$nonce" >> "$GITHUB_OUTPUT"
-          echo "bundle=$expected" >> "$GITHUB_OUTPUT"
+      - name: Восстановить состояние после обрыва установки
+        id: recover
+        timeout-minutes: 5
+        if: >-
+          failure() && steps.install.outcome == 'failure' &&
+          steps.install.outputs.request_nonce != ''
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.install.outputs.bundle }}
+          NONCE: ${{ steps.install.outputs.request_nonce }}
+          DEPLOY_KEY: ${{ secrets.MINTYFLOW_DEPLOY_KEY }}
+          HOST_KEY: ${{ secrets.MINTYFLOW_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          trap 'echo "::error::Требуется ручная проверка по docs/ops/p0-rollback.md"' ERR
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$HOST_KEY" > "$dir/hosts"
+          unset DEPLOY_KEY HOST_KEY
+          printf '%s\n' recover "$TAG" "$BUNDLE" "$NONCE" |
+            ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
+              -p 8341 mintyflow-deploy@roymax.twilightparadox.com deploy | tee "$dir/log" | sed '/^Restored /d'
+          result=$(tail -1 "$dir/log")
+          if [[ "$result" =~ ^Restored\ (v[1-9][0-9]*\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          elif [[ "$result" != 'Nothing to recover' ]]; then
+            echo "::error::Неожиданный ответ восстановления: $result"
+            exit 1
+          fi
       - name: Проверить установку после развёртывания
         id: smoke
         timeout-minutes: 3
@@ -157,11 +192,13 @@ jobs:
           fi
       - name: Проверить восстановление после отката
         id: verify
-        if: failure() && steps.settle.outputs.version != ''
+        if: >-
+          failure() &&
+          (steps.settle.outputs.version != '' || steps.recover.outputs.version != '')
         env:
           MINTYFLOW_SMOKE_EMAIL: ${{ secrets.MINTYFLOW_SMOKE_EMAIL }}
           MINTYFLOW_SMOKE_PASSWORD: ${{ secrets.MINTYFLOW_SMOKE_PASSWORD }}
-          EXPECTED_VERSION: ${{ steps.settle.outputs.version }}
+          EXPECTED_VERSION: ${{ steps.settle.outputs.version || steps.recover.outputs.version }}
         run: |
           node infrastructure/checks/smoke.mjs --profile production --require-auth --expected-version "$EXPECTED_VERSION" || {
             echo "::error::Восстановление не подтверждено. См. docs/ops/p0-rollback.md"

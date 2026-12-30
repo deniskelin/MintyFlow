@@ -108,7 +108,14 @@ export class AccountsController {
     const created = await this.persist(ctx, undefined, body);
     if (!created) throw new Error('Счёт не создан.');
     ctx.setFinalize((tx) =>
-      PortfolioProjection.account(tx, ctx.portfolioId, created.id, ctx.userId, created.opening),
+      PortfolioProjection.account(
+        tx,
+        ctx.portfolioId,
+        created.id,
+        ctx.userId,
+        created.opening,
+        ctx.user.calendarVersion,
+      ),
     );
     return created.id;
   }

@@ -517,6 +517,7 @@ export const dataArchiveProfileSchema = z.object({
   intro: z.unknown(),
   seenHints: z.array(z.string()),
   onboarded: z.boolean(),
+  calendarVersion: z.number().int().nonnegative().optional(),
   selection: z.array(idSchema),
   telegramSettings: z
     .object({

@@ -57,7 +57,7 @@ describe('PortfolioClient', () => {
               color: '#059669',
               minimum: '0',
               archived: false,
-              calendar: { loaded: true, offer: false, changes: [] },
+              calendar: { loaded: true, available: true, offer: false, changes: [] },
               series: [],
               templates: [],
               categories: [],

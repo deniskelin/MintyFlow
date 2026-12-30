@@ -118,7 +118,7 @@ function loanSnapshot(): OfflineSnapshot {
         minimum: '0',
         archived: false,
         role: 'OWNER',
-        calendar: { loaded: true, offer: false, changes: [] },
+        calendar: { loaded: true, available: true, offer: false, changes: [] },
         series: [],
         templates: [],
         categories: [],

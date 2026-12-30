@@ -451,7 +451,7 @@ export function Dashboard({
     if (p.calendar.offer)
       offers.push({
         id: 'calendar' + p.id,
-        text: p.name + ' · ' + ru.calendarOffer,
+        text: p.name + ' · ' + (p.calendar.available ? ru.calendarApplyOffer : ru.calendarOffer),
         action: () => navigation.open('calendarNotice', p.id),
       });
   }

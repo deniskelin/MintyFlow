@@ -60,6 +60,7 @@ model User {
   seenHints    String[]  @default([])
   intro        Json      @default("{}")
   onboarded    Boolean   @default(false)
+  calendarVersion Int @default(0)
   owned        Portfolio[]
   operations   Operation[]
   payableOperations Operation[] @relation("OperationPayer")

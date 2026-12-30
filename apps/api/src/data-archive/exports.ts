@@ -100,6 +100,7 @@ async function profileFile(
     intro: user.intro ?? {},
     seenHints: [...user.seenHints].sort(),
     onboarded: user.onboarded,
+    calendarVersion: user.calendarVersion,
     selection: [...user.selection],
     telegramSettings: telegram
       ? {

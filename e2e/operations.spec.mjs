@@ -3,6 +3,7 @@ import {
   addOperation,
   apiPost,
   confirmOperation,
+  createPortfolio,
   goToSection,
   button,
   expect,
@@ -10,6 +11,7 @@ import {
   fillDate,
   openJournalTools,
   openPortfolioAccounts,
+  openPortfolioById,
   pickAsOf,
   seedSalaryHistory,
   test,
@@ -191,8 +193,10 @@ test('reuses a split purchase, filters by tag and confirms two plans', async ({ 
 test('describes recurring schedules, edits and pauses a series, and loads the calendar', async ({
   page,
   portfolio,
+  user,
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
+  const pending = await createPortfolio(user.api, { name: 'Ожидает применения' });
   await page.goto('/');
   await openPortfolioAccounts(page);
   const notice = page.locator('.calendar-notice');
@@ -281,7 +285,7 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   const loadCalendar = compactNotice.getByRole('button', { name: 'Загрузить', exact: true });
   await expect(loadCalendar).toBeVisible();
   await loadCalendar.click();
-  await expect(compactNotice).toContainText('Календарь России на 2027 год загружен');
+  await expect(compactNotice).toContainText('Календарь России на 2027 год применён');
   await expect(regularForm.locator('.calendar-notice')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
@@ -300,6 +304,14 @@ test('describes recurring schedules, edits and pauses a series, and loads the ca
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
   await page.reload();
   await openPortfolioAccounts(page);
+  await expect(page.locator('.calendar-notice')).toHaveCount(0);
+  await openPortfolioById(page, pending.id, 'Ожидает применения');
+  const applyNotice = page.locator('.calendar-notice');
+  await expect(applyNotice).toContainText('Применить производственный календарь');
+  await applyNotice.getByRole('button', { name: 'Применить', exact: true }).click();
+  await expect(applyNotice).toHaveCount(0);
+  const fresh = await createPortfolio(user.api, { name: 'Новый' });
+  await openPortfolioById(page, fresh.id, 'Новый');
   await expect(page.locator('.calendar-notice')).toHaveCount(0);
 });
 
@@ -340,7 +352,7 @@ for (const width of [320, 390, 1440]) {
       await load.focus();
       await expect(load).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(compact).toContainText('Календарь России на 2027 год загружен');
+      await expect(compact).toContainText('Календарь России на 2027 год применён');
       await expect(form.locator('.calendar-notice')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(form).toHaveCount(0);

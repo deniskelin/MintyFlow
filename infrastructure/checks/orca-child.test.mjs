@@ -33,7 +33,12 @@ function fixture(overrides = {}) {
     return { worktree: args[1] === 'show' && args.at(-1) === 'active' ? parent : child };
   };
   const start = (...args) =>
-    startChild(['--branch', 'feature/demo', '--spec-file', 'orca-child.test.mjs', ...args], { root, call, run });
+    startChild(['--branch', 'feature/demo', '--spec-file', 'orca-child.test.mjs', ...args], {
+      root,
+      call,
+      run,
+      install: overrides.install ?? (() => {}),
+    });
   return { calls, start, parent };
 }
 
@@ -56,6 +61,24 @@ for (const options of [
     assert.equal(worker.includes('--model'), options.includes('--model'));
   });
 }
+test('installs dependencies in the created child before dispatch', () => {
+  const installed = [];
+  const { start, calls } = fixture({ install: (path) => installed.push(path) });
+  start('--agent', 'custom');
+  assert.deepEqual(installed, ['mock-child']);
+  assert.equal(calls.at(-1)[0], 'orchestration');
+});
+
+test('does not dispatch when dependency installation fails', () => {
+  const { start, calls } = fixture({
+    install: () => {
+      throw new Error('install failed');
+    },
+  });
+  assert.throws(() => start('--agent', 'custom'), /install failed/);
+  assert.ok(!calls.some((args) => args[0] === 'orchestration'));
+});
+
 test('dry run and invalid requests never dispatch', () => {
   const { start, calls } = fixture();
   start('--agent', 'custom', '--dry-run');

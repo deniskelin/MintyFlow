@@ -4,6 +4,7 @@ import { relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { git } from './managed-worktree.mjs';
+import { installDependencies } from './pnpm.mjs';
 
 function cli(args) {
   const binary =
@@ -20,7 +21,10 @@ function cli(args) {
   return response.result;
 }
 
-export function startChild(args, { root = process.cwd(), call = cli, run = git } = {}) {
+export function startChild(
+  args,
+  { root = process.cwd(), call = cli, run = git, install = installDependencies } = {},
+) {
   const strings = ['branch', 'agent', 'model', 'effort', 'spec-file', 'parent'];
   const { values: v } = parseArgs({
     args,
@@ -89,6 +93,7 @@ export function startChild(args, { root = process.cwd(), call = cli, run = git }
     show('active').id !== parent.id
   )
     throw new Error('Связь или HEAD изменились. Воркер не запущен. Проверьте ' + selector);
+  install(created.path);
   const dispatch = call([...worker, '--worktree', selector]);
   return { parent: parent.id, sha, branch: v.branch, child: created.id, dispatch };
 }

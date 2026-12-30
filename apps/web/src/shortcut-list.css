@@ -36,6 +36,53 @@
 .shortcut-settings {
   margin-top: 12px;
 }
+.shortcut-add {
+  margin-top: 12px;
+}
+.shortcut-add > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.shortcut-picker {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 14px;
+  background: var(--surface-2);
+  border-radius: 16px;
+}
+.shortcut-picker h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+.shortcut-picker-list {
+  display: grid;
+  gap: 4px;
+}
+.shortcut-picker-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 8px;
+  color: var(--text);
+}
+.shortcut-picker-list button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.shortcut-picker-list button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.shortcut-picker-list small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
 .capabilities .shortcuts .navigation-link > :first-child {
   display: flex;
   align-items: center;
@@ -61,10 +108,18 @@
   display: flex;
 }
 .shortcut-steps button,
-.shortcut-row .shortcut-grip {
+.shortcut-row .shortcut-grip,
+.shortcut-row .shortcut-remove {
   width: 44px;
   text-align: center;
   padding: 0;
+}
+.shortcut-row .shortcut-remove {
+  color: var(--muted);
+}
+.shortcut-row .shortcut-remove:hover {
+  color: var(--text);
+  background: var(--accent-soft);
 }
 .shortcut-row .shortcut-grip {
   touch-action: none;

@@ -8,6 +8,7 @@ import { formatAge, selectLatestBackup } from './backup-verify.mjs';
 import { productionBundleChanges, renderReleaseStatus, summarizeReleaseChecks } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { workspaceRoot, worktreePlan } from './worktree.mjs';
+import { installDependencies } from './pnpm.mjs';
 
 import { adrNumberingIssues } from './adr.mjs';
 import { markPrismaGenerated, prismaClientState } from './prepare-api.mjs';
@@ -105,6 +106,19 @@ describe('ops helpers', () => {
     assert.equal(workspaceRoot(workspace), workspace);
     assert.equal(workspaceRoot(join(workspace, '.worktrees', 'task-a')), workspace);
     assert.equal(workspaceRoot(join(workspace, '.worktrees', 'task-a', '.worktrees', 'task-b')), workspace);
+  });
+
+  test('installs worktree dependencies with the frozen lockfile and reports failures', () => {
+    const seen = [];
+    installDependencies('C:/worktree', (args, options) => {
+      seen.push([args, options.cwd]);
+      return { status: 0 };
+    });
+    assert.deepEqual(seen, [[['install', '--frozen-lockfile', '--ignore-scripts'], 'C:/worktree']]);
+    assert.throws(
+      () => installDependencies('C:/worktree', () => ({ status: 1 })),
+      /Не удалось установить зависимости.*pnpm install --frozen-lockfile --ignore-scripts/,
+    );
   });
 
   test('derives a unique compose project and allows an explicit override', () => {

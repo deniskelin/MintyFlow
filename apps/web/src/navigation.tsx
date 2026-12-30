@@ -26,32 +26,8 @@ export type Section = Exclude<keyof typeof icons, 'calendar' | 'more' | 'setting
 export type NavigationPage = Section | 'settings' | 'capabilities' | 'admin';
 type Link = Section | Exclude<Destination, 'calendarNotice'> | 'newPortfolio';
 const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
-export type Shortcut = Section | 'create';
+export type Shortcut = Link | 'create';
 export const defaultOrder: Shortcut[] = ['overview', 'operations', 'create', 'forecast', 'analytics', 'accounts'];
-export function shortcutOrder(saved?: readonly string[]): Shortcut[] {
-  const valid = saved?.filter((key): key is Shortcut => key === 'create' || isSection(key)) ?? [];
-  if (new Set(valid).size !== valid.length) return defaultOrder;
-  if (valid.length === defaultOrder.length) return valid;
-  if (valid.length !== 3 || valid.includes('create')) return defaultOrder;
-  valid.splice(2, 0, 'create');
-  return [...valid, ...defaultOrder.filter((key) => !valid.includes(key))];
-}
-export function desktopShortcutConfig(
-  preferences: Pick<Preferences, 'desktopShortcuts' | 'desktopShortcutCount' | 'visibility' | 'favorites'>,
-): { order: Shortcut[]; visible: number } {
-  const saved = preferences.desktopShortcuts;
-  const order = shortcutOrder(saved);
-  if (saved?.length === defaultOrder.length && saved.every((key) => order.includes(key as Shortcut))) {
-    return { order, visible: preferences.desktopShortcutCount ?? 5 };
-  }
-  const hidden = (key: Shortcut) =>
-    !(preferences.favorites ?? []).includes(key) && preferences.visibility?.[key] === 'hide';
-  const visible = defaultOrder.slice(0, 5).filter((key) => !hidden(key));
-  return { order: [...visible, ...defaultOrder.filter((key) => !visible.includes(key))], visible: visible.length };
-}
-export function shortcutIcon(key: Shortcut) {
-  return key === 'create' ? 'M5 12h14M12 5v14' : icons[key === 'forecast' ? 'calendar' : key];
-}
 const groups: [string, Link[]][] = [
   [ru.mainGroup, sections],
   [ru.accountGroup, ['newPortfolio', 'loans', 'newAccount', 'newLoan']],
@@ -100,6 +76,74 @@ const portfolioLinks: ReadonlySet<Link> = new Set([
 ]);
 function isSection(key: string): key is Section {
   return sections.some((page) => key === page);
+}
+function isShortcut(key: string): key is Shortcut {
+  return key === 'create' || groups.some(([, items]) => items.some((item) => item === key));
+}
+export function shortcutOrder(saved?: readonly string[]): Shortcut[] {
+  if (!saved) return [...defaultOrder];
+  if (!saved.every(isShortcut) || new Set(saved).size !== saved.length) return [...defaultOrder];
+  if (saved.length === 3) {
+    if (saved.includes('create') || !saved.every(isSection)) return [...defaultOrder];
+    const base = saved as Section[];
+    const legacy = new Set<string>(saved);
+    return [
+      base[0]!,
+      base[1]!,
+      'create',
+      base[2]!,
+      ...defaultOrder.filter((key) => key !== 'create' && !legacy.has(key)),
+    ];
+  }
+  if (saved.length < defaultOrder.length) return [...defaultOrder];
+  const order = [...saved] as Shortcut[];
+  for (const key of defaultOrder) if (!order.includes(key)) order.push(key);
+  return order;
+}
+export function desktopShortcutConfig(
+  preferences: Pick<Preferences, 'desktopShortcuts' | 'desktopShortcutCount' | 'visibility'>,
+): { order: Shortcut[]; visible: number } {
+  const saved = preferences.desktopShortcuts;
+  if (
+    saved &&
+    saved.length >= defaultOrder.length &&
+    saved.every(isShortcut) &&
+    new Set(saved).size === saved.length
+  ) {
+    const order = shortcutOrder(saved);
+    return {
+      order,
+      visible: Math.min(Math.max(preferences.desktopShortcutCount ?? 5, 0), order.length),
+    };
+  }
+  const visible = defaultOrder.slice(0, 5).filter((key) => preferences.visibility?.[key] !== 'hide');
+  return { order: [...visible, ...defaultOrder.filter((key) => !visible.includes(key))], visible: visible.length };
+}
+const capabilityIcons: Partial<Record<Link, string>> = {
+  newPortfolio: icons.accounts,
+  loans: icons.accounts,
+  newAccount: icons.accounts,
+  newLoan: icons.accounts,
+  calendar: icons.calendar,
+  scenarios: icons.forecast,
+  envelopes: icons.forecast,
+  goals: icons.forecast,
+  series: icons.operations,
+  exchange: icons.operations,
+  history: icons.operations,
+  plan: icons.analytics,
+  capital: icons.analytics,
+  credit: icons.analytics,
+  members: icons.settings,
+  categories: icons.accounts,
+  settings: icons.settings,
+  telegram: icons.more,
+  security: icons.settings,
+};
+export function shortcutIcon(key: Shortcut) {
+  if (key === 'create') return 'M5 12h14M12 5v14';
+  if (isSection(key)) return icons[key === 'forecast' ? 'calendar' : key];
+  return capabilityIcons[key] ?? icons.more;
 }
 function isPlainLinkClick(event: ReactMouseEvent<HTMLAnchorElement>): boolean {
   return (
@@ -194,13 +238,13 @@ export function Navigation({
     close();
     nav.navigate(href);
   }
-  const favorites = preferences.favorites ?? [];
-  const pinned = groups.flatMap(([, items]) => items).filter((k) => available(k) && favorites.includes(k));
   const shortcuts = shortcutOrder(preferences.mobileShortcuts)
-    .filter((key) => key !== 'create' || add)
+    .filter((key) => (key === 'create' ? add : available(key)))
     .slice(0, 4);
   const desktop = desktopShortcutConfig(preferences);
-  const desktopItems = desktop.order.filter((key) => key !== 'create' || add).slice(0, desktop.visible);
+  const desktopItems = desktop.order
+    .filter((key) => (key === 'create' ? add : available(key)))
+    .slice(0, desktop.visible);
   const close = () => show(undefined);
   const selectionDestinations: ReadonlySet<Link> = new Set(['plan', 'capital', 'credit', 'calendar']);
   function follow(key: Link) {
@@ -212,7 +256,7 @@ export function Navigation({
       nav.navigate(`/accounts/${portfolio.id}/new${key === 'newLoan' ? '?base=LOAN' : ''}`);
     } else nav.open(key, selectionDestinations.has(key) ? '' : (portfolio?.id ?? ''));
   }
-  function route(key: Section) {
+  function route(key: Link) {
     const title = labels[key];
     return (
       <button
@@ -266,28 +310,9 @@ export function Navigation({
             <Icon path={collapsed ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} />
           </button>
         )}
-        {compact ? (
-          shortcuts.map((key) => (key === 'create' ? addButton : route(key)))
-        ) : (
-          <>
-            {desktopItems.map((key) => (key === 'create' ? addButton : route(key)))}
-            {pinned
-              .filter((k) => !isSection(k))
-              .map((key) => (
-                <button
-                  type="button"
-                  key={key}
-                  className="plain"
-                  title={labels[key]}
-                  aria-label={labels[key]}
-                  onClick={() => follow(key)}
-                >
-                  <Icon path="M6 3h12v18l-6-4-6 4Z" />
-                  <span>{labels[key]}</span>
-                </button>
-              ))}
-          </>
-        )}
+        {compact
+          ? shortcuts.map((key) => (key === 'create' ? addButton : route(key)))
+          : desktopItems.map((key) => (key === 'create' ? addButton : route(key)))}
         <a
           className="plain"
           href={capabilitiesHref}

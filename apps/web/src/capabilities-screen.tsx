@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { useHomeContext } from './home-context';
 import { navRu } from './navigation.ru';
 import { useNavigation, type SidebarPages } from './navigation-context';
 import { ru } from './ru';
@@ -47,7 +46,6 @@ export function CapabilitiesScreen({
   onLogout?: (() => void) | undefined;
   offline?: boolean | undefined;
 }) {
-  const { preferences, patchPreferences } = useHomeContext();
   const nav = useNavigation();
   const [message, setMessage] = useState('');
   const selector = useRef<HTMLSelectElement>(null);
@@ -57,17 +55,8 @@ export function CapabilitiesScreen({
   }, []);
   const selected = selectedId ? portfolios.find((item) => item.id === selectedId) : undefined;
   const writable = !!selected && !selected.archived && selected.role !== 'VIEWER';
-  const favorites = preferences.favorites ?? [];
   const compact = useCompactNavigation();
   const [quick, setQuick] = useState(false);
-  const shortcuts = (
-    <ShortcutList
-      compact={compact}
-      open={openKey}
-      create={addOperation && (() => setQuick(true))}
-      settings={nav.settingsAvailable}
-    />
-  );
   const available = (key: CapabilityLink) =>
     compact && (isCapabilitySection(key) || key === 'settings')
       ? false
@@ -78,8 +67,15 @@ export function CapabilitiesScreen({
           : key === 'newLoan' || key === 'newAccount'
             ? writable
             : true;
-  const items = capabilityGroups.flatMap(([, list]) => list).filter(available);
-  const pinned = items.filter((key) => favorites.includes(key));
+  const shortcuts = (
+    <ShortcutList
+      compact={compact}
+      open={openKey}
+      create={addOperation && (() => setQuick(true))}
+      settings={nav.settingsAvailable}
+      available={available}
+    />
+  );
   function requirePortfolio() {
     setMessage(ru.capabilities.needPortfolio);
     selector.current?.focus();
@@ -116,9 +112,8 @@ export function CapabilitiesScreen({
     setMessage('');
     nav.navigate(href);
   }
-  function item(key: CapabilityLink, pin = true) {
+  function item(key: CapabilityLink) {
     const label = capabilityLabels[key];
-    const isPinned = favorites.includes(key);
     const href = migrateLink(key);
     const control = href ? (
       <a className="plain" href={href} onClick={(event) => followLink(event, href)}>
@@ -132,21 +127,6 @@ export function CapabilitiesScreen({
     return (
       <div className="navigation-link" key={key}>
         {control}
-        {pin && (
-          <button
-            type="button"
-            className="plain"
-            aria-label={(isPinned ? navRu.unpin : navRu.pin) + label}
-            aria-pressed={isPinned}
-            onClick={() =>
-              patchPreferences({
-                favorites: isPinned ? favorites.filter((item) => item !== key) : [...favorites, key],
-              })
-            }
-          >
-            {isPinned ? '★' : '☆'}
-          </button>
-        )}
       </div>
     );
   }
@@ -181,12 +161,6 @@ export function CapabilitiesScreen({
           <p role="status" className="error">
             {message}
           </p>
-        )}
-        {pinned.length > 0 && (
-          <section aria-labelledby="capabilities-pinned">
-            <h2 id="capabilities-pinned">{navRu.pinned}</h2>
-            <div className="pinned-links">{pinned.map((key) => item(key, false))}</div>
-          </section>
         )}
         <div className="navigation-groups">
           {capabilityGroups.map(([group, list]) => {

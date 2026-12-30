@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.34.0](https://github.com/deniskelin/MintyFlow/compare/v2.33.0...v2.34.0) (2026-12-30)
+
+
+### Features
+
+* **web:** расширить палитры оформления до 15 ([#550](https://github.com/deniskelin/MintyFlow/issues/550)) ([ecb08e7](https://github.com/deniskelin/MintyFlow/commit/ecb08e7a1a3cc6b33f0ee35c03c0a5e23f9b53e2))
+
+
+### Bug Fixes
+
+* **db:** укрепить БД, миграции и резервное копирование ([#549](https://github.com/deniskelin/MintyFlow/issues/549)) ([f7b7722](https://github.com/deniskelin/MintyFlow/commit/f7b77229fdd2aaf6952fa98797404387c162073d))
+* **production:** вернуть согласованный комплект перед выпуском 2.33.1 ([#553](https://github.com/deniskelin/MintyFlow/issues/553)) ([c3aa44d](https://github.com/deniskelin/MintyFlow/commit/c3aa44d59b29bcca9ef3bd3274255d2de5de68d1))
+
 ## [2.33.0](https://github.com/deniskelin/MintyFlow/compare/v2.32.0...v2.33.0) (2026-12-30)
 
 

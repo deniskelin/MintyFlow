@@ -169,7 +169,23 @@ export const cardTemplateSchema = creditPolicySchema
       .optional(),
   });
 export type CardTemplate = z.infer<typeof cardTemplateSchema>;
-export const paletteIdSchema = z.enum(['standard', 'ocean', 'iris', 'terracotta', 'lagoon', 'berry', 'graphite']);
+export const paletteIdSchema = z.enum([
+  'ruby',
+  'terracotta',
+  'amber',
+  'olive',
+  'pine',
+  'standard',
+  'lagoon',
+  'ocean',
+  'indigo',
+  'iris',
+  'plum',
+  'berry',
+  'rose',
+  'sand',
+  'graphite',
+]);
 export type PaletteId = z.infer<typeof paletteIdSchema>;
 export const preferencesSchema = z.strictObject({
   cardTemplates: z.array(cardTemplateSchema).max(64).optional(),

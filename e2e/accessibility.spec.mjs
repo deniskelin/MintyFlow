@@ -499,7 +499,23 @@ test('palette picker in appearance settings remains accessible in all palettes',
   await injectAxe(page);
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-    for (const id of ['standard', 'ocean', 'iris', 'terracotta', 'lagoon', 'berry', 'graphite']) {
+    for (const id of [
+      'ruby',
+      'terracotta',
+      'amber',
+      'olive',
+      'pine',
+      'standard',
+      'lagoon',
+      'ocean',
+      'indigo',
+      'iris',
+      'plum',
+      'berry',
+      'rose',
+      'sand',
+      'graphite',
+    ]) {
       await page.locator('.palette-picker input[value="' + id + '"]').check();
       if (id === 'standard') await audit(page, 'picker ' + theme);
       await expect(page.locator('html')).toHaveAttribute('data-palette', id);

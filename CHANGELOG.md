@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.36.0](https://github.com/deniskelin/MintyFlow/compare/v2.35.0...v2.36.0) (2026-12-30)
+
+
+### Features
+
+* **demo:** добавить демо-кабинет и администрирование ([#570](https://github.com/deniskelin/MintyFlow/issues/570)) ([073ac96](https://github.com/deniskelin/MintyFlow/commit/073ac965df5ddb27155b753d8c7e4645b97232cc))
+* **settings:** расширить управление устройствами и журнал действий ([#562](https://github.com/deniskelin/MintyFlow/issues/562)) ([46e679f](https://github.com/deniskelin/MintyFlow/commit/46e679fb06c9ae1eb5c0069fbd87702ed40d7e4a))
+* **web:** добавить выбор темы и палитры на входе и обновить визуализацию ([#565](https://github.com/deniskelin/MintyFlow/issues/565)) ([30578e5](https://github.com/deniskelin/MintyFlow/commit/30578e59f570beadfb3ec71657d2e67aeaa19ce4))
+
+
+### Bug Fixes
+
+* **checks:** усилить проверку эталонов и подсказки тестов ([#564](https://github.com/deniskelin/MintyFlow/issues/564)) ([3be3904](https://github.com/deniskelin/MintyFlow/commit/3be390488452e02db74a866a1c1baeb6951b5ea4))
+* **db:** закрыть находки ретро по БД, архивным заданиям и релизу ([#568](https://github.com/deniskelin/MintyFlow/issues/568)) ([118defa](https://github.com/deniskelin/MintyFlow/commit/118defa6b12e84b06b2e15e5c7572bd92ba5f65c))
+* **tooling:** закрыть находки ретро в e2e, эталонах и сборке ([#503](https://github.com/deniskelin/MintyFlow/issues/503)) ([da3e195](https://github.com/deniskelin/MintyFlow/commit/da3e1957e42d73d9f253a0ccc77eb821d1f5b329))
+* **tooling:** закрыть находки ретро по merge, E2E и backup ([#572](https://github.com/deniskelin/MintyFlow/issues/572)) ([423eec4](https://github.com/deniskelin/MintyFlow/commit/423eec426a4ae77ef119c51150709be13c12bec1))
+
 ## [2.35.0](https://github.com/deniskelin/MintyFlow/compare/v2.34.0...v2.35.0) (2026-12-30)
 
 

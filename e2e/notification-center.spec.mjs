@@ -102,7 +102,10 @@ for (const theme of ['light', 'dark']) {
 test('Переход из черновика к операции и возврат с фильтром', async ({ page, user }) => {
   const { first, p, cards } = await setup(user);
   await page.goto('/settings/notifications');
-  const days = page.getByRole('spinbutton', { name: /Дней до платежа/ });
+  const days = page
+    .locator('article')
+    .filter({ has: page.getByRole('heading', { name: 'Скорые платежи', exact: true }) })
+    .getByRole('spinbutton', { name: /Дней до платежа/ });
   await days.fill('6');
   await bell(page).click();
   const panel = page.getByRole('dialog', { name: 'Уведомления' });

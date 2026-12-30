@@ -1,9 +1,9 @@
 import { ChannelRules } from './channel-connections-rules';
-import type { Portfolio } from './contracts';
+import Connections from './channel-connections';
 import { History, Weekly, Sound } from './notification-options';
 import { NotificationDraftContext } from './notification-draft';
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
-import type { NotificationSettings } from './contracts';
+import { useContext, useEffect, useState } from 'react';
+import type { Portfolio, NotificationSettings } from './contracts';
 import { Dialog } from './finance';
 import { useAppRouter } from './routing/app-router';
 import { ru } from './ru';
@@ -25,7 +25,6 @@ import { NotificationMatrix } from './notification-matrix';
 import { Privacy, Schedule } from './notification-schedule';
 import './notification-settings.css';
 
-const Connections = lazy(() => import('./channel-connections'));
 const t = settingsRu.notifications;
 function failure(error: unknown) {
   if (error instanceof NotificationError) {
@@ -208,22 +207,13 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   const base = portfolioId ? { portfolioId } : {};
   const reset = data && portfolioId ? resetPortfolio(data.preferences, draft, portfolioId) : [];
   const missing = portfolioId && !portfolios.some((p) => p.id === portfolioId);
-  const invalid = [
-    general.quiet,
-    get({ channel: 'email' }).quiet,
-    get({ channel: 'push' }).quiet,
-    get({ channel: 'telegram' }).quiet,
-    ...[general, get({ channel: 'telegram' }), get({ channel: 'toast' })].flatMap((v) => v.weekly ?? []),
-  ].some((q) => q && q.start === q.end);
+  const invalid = [general, ...(data?.channels.map(({ channel }) => get({ channel })) ?? [])].some(
+    ({ quiet, weekly }) => [quiet, ...(weekly ?? [])].some((q) => q && q.start === q.end),
+  );
   return (
-    <section className="notify">
-      <h2 className="settings-section-title">{t.title}</h2>
+    <>
       {offline && <p role="alert">{ru.offlineUnavailable}</p>}
-      {data && (
-        <Suspense fallback={<p role="status">{ru.wait}</p>}>
-          <Connections offline={offline} changed={() => void load(portfolioId)} />
-        </Suspense>
-      )}
+      {data && <Connections offline={offline} changed={() => void load(portfolioId)} />}
       {data && (
         <form
           onSubmit={(e) => {
@@ -439,6 +429,6 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
           </div>
         </Dialog>
       )}
-    </section>
+    </>
   );
 }

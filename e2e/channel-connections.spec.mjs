@@ -139,26 +139,50 @@ test('Матрица, тихие часы и формат почты сохра�
   portfolio,
 }) => {
   expect(portfolio.id).toBeTruthy();
-  await page.route('**/api/notification-channels', (route) =>
-    route.fulfill({ json: { email: { available: false, verified: false }, devices: [], publicKey: null } }),
-  );
+  const connections = page.waitForResponse('**/api/notification-channels');
   await page.goto('/settings/notifications');
   const panel = page.locator('.notify');
+  expect(await (await connections).json()).toEqual({
+    email: { available: false, verified: false },
+    devices: [],
+    publicKey: null,
+  });
   await expect(panel.getByText(/Почта недоступна/)).toBeVisible();
   await expect(button(panel, 'Подключить это устройство')).toBeDisabled();
   await panel.locator('summary').filter({ hasText: 'Почта · Тихие часы' }).click();
   await panel.getByLabel('Тихие часы · Почта').check();
   await panel.getByLabel('Текст письма').selectOption('standard');
   await expect(panel.getByText(/MintyFlow · Возможен кассовый разрыв/)).toBeVisible();
+  const weekly = panel
+    .locator('details')
+    .filter({ has: page.locator('summary').filter({ hasText: 'Тихие часы по дням недели' }) });
+  await weekly.locator('summary').click();
+  await weekly.getByRole('combobox', { name: 'Канал', exact: true }).selectOption('push');
+  await button(weekly, 'Добавить интервал').click();
+  await weekly.getByLabel('День начала').selectOption('6');
   const mode = (name) => panel.getByLabel('Скорые платежи · ' + name, { exact: true });
   await mode('Push').selectOption('off');
   await button(panel, 'Сохранить').click();
   await expect(panel.getByText('Настройки сохранены')).toBeVisible();
   await page.reload();
   await expect(mode('Push')).toHaveValue('off');
+  await weekly.locator('summary').click();
+  await weekly.getByRole('combobox', { name: 'Канал', exact: true }).selectOption('push');
+  await expect(weekly.getByLabel('День начала')).toHaveValue('6');
+  await weekly.getByRole('combobox', { name: 'Канал', exact: true }).selectOption('email');
+  await expect(weekly.getByLabel('День начала')).toHaveCount(0);
   await expect(mode('Почта')).toHaveValue('');
   await expect(mode('Telegram')).toHaveValue('');
   await panel.locator('summary').filter({ hasText: 'Почта · Тихие часы' }).click();
   await expect(panel.getByLabel('Тихие часы · Почта')).toBeChecked();
   await expect(panel.getByLabel('Текст письма')).toHaveValue('standard');
+  await panel.locator('summary').filter({ hasText: 'История доставки' }).click();
+  const history = panel.getByRole('group', { name: 'История доставки за 30 дней', exact: true });
+  for (const channel of ['email', 'push']) {
+    await history.getByRole('combobox', { name: 'Канал', exact: true }).selectOption(channel);
+    const response = page.waitForResponse('**/api/notification-deliveries?*channel=' + channel);
+    await button(history, 'Обновить историю').click();
+    expect((await response).ok()).toBe(true);
+    await expect(panel.getByText('Нет попыток за выбранный период')).toBeVisible();
+  }
 });

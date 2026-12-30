@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, apiGet, apiPost, createPortfolio, addAccount, addOperation, button } from './fixtures.mjs';
+import {
+  createInvitedUser,
+  test,
+  expect,
+  apiGet,
+  apiPost,
+  createPortfolio,
+  addAccount,
+  addOperation,
+  button,
+} from './fixtures.mjs';
 
 test('Системный отчёт виден в личном центре один раз и открывает настройки данных', async ({ page, user }) => {
   const event = { id: randomUUID(), type: 'syncConflict', userId: user.id };
@@ -45,4 +55,26 @@ test('Собственные операции появляются после с
   expect((await feed()).total).toBe(1);
   await page.goto('/notifications');
   await expect(page.getByRole('article', { name: 'Операция создана' })).toBeVisible();
+});
+
+test('Владелец открывает участников из карточки принятого приглашения', async ({ page, user, portfolio }) => {
+  const { token } = await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/invitations', { role: 'VIEWER' });
+  const guest = await createInvitedUser('joined');
+  try {
+    await apiPost(guest.api, '/api/portfolios/accept', { token });
+  } finally {
+    await guest.api.dispose();
+  }
+  await page.goto('/notifications');
+  const card = page.getByRole('article', { name: 'Приглашение принято' });
+  await expect(card).toBeVisible();
+  await card.locator('button[id^="inbox-"]').click();
+  await expect(page).toHaveURL(new RegExp('/accounts/' + portfolio.id + '$'));
+  const member = page.getByRole('dialog').getByText(guest.email, { exact: true });
+  await expect(member).toBeVisible();
+  const feed = await apiGet(user.api, '/api/notifications?type=invitationAccepted');
+  expect(feed.items).toHaveLength(1);
+  await page.goto('/notifications#card=' + feed.items[0].id);
+  await expect(page).toHaveURL(new RegExp('/accounts/' + portfolio.id + '$'));
+  await expect(member).toBeVisible();
 });

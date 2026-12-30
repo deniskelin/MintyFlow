@@ -81,13 +81,13 @@ export function Details({
     target?.focus({ preventScroll: true });
   }, [item.id, focus]);
   useEffect(() => {
-    const selector =
-      navigation.pending === 'members'
-        ? '.detail .summary'
-        : navigation.pending === 'calendarNotice'
-          ? '.detail .calendar-notice'
-          : undefined;
-    if (!selector) return;
+    if (navigation.pending === 'members') {
+      navigation.complete();
+      if (item.role !== 'OWNER' || item.archived) heading.current?.focus();
+      return;
+    }
+    if (navigation.pending !== 'calendarNotice') return;
+    const selector = '.detail .calendar-notice';
     const element = document.querySelector<HTMLElement>(selector);
     if (element) {
       navigation.complete();
@@ -164,7 +164,8 @@ export function Details({
       done?.();
     });
   }
-  useEffect(() => {
+  // До отрисовки кадра с фокусом открываем вкладку и монтируем конверты выбранного месяца.
+  useLayoutEffect(() => {
     const pending = navigation.pending;
     if (!pending) return;
     const key: PortfolioSectionKey | undefined =
@@ -279,7 +280,14 @@ export function Details({
           </label>
         </div>
         <div className="line portfolio-heading-actions">
-          {!item.archived && <Sharing item={item} reload={reload} onOpen={() => onTopic?.('family')} />}
+          {!item.archived && (
+            <Sharing
+              requested={navigation.pending === 'members'}
+              item={item}
+              reload={reload}
+              onOpen={() => onTopic?.('family')}
+            />
+          )}
           {canEdit && (
             <a
               className="secondary portfolio-short"

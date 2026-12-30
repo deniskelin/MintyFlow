@@ -18,6 +18,7 @@ export function Weekly({ editor }: { editor: Editor }) {
     </>
   );
 }
+const scheduledChannels = ['telegram', 'email', 'push', 'toast'] as const;
 function WeeklyWindows({ editor }: { editor: Editor }) {
   const [scope, setScope] = useState<Scope>({});
   const rows = editor.get(scope).weekly ?? [];
@@ -33,13 +34,16 @@ function WeeklyWindows({ editor }: { editor: Editor }) {
         <select
           value={scope.channel ?? ''}
           onChange={(e) => {
-            const channel = e.target.value;
-            setScope(channel === 'telegram' || channel === 'toast' ? { channel } : {});
+            const channel = scheduledChannels.find((key) => key === e.target.value);
+            setScope(channel ? { channel } : {});
           }}
         >
           <option value="">{t.allChannels}</option>
-          <option value="telegram">{t.channels.telegram}</option>
-          <option value="toast">{t.channels.toast}</option>
+          {scheduledChannels.map((channel) => (
+            <option key={channel} value={channel}>
+              {t.channels[channel]}
+            </option>
+          ))}
         </select>
       </label>
       {rows.map((row, index) => {

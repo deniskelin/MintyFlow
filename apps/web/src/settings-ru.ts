@@ -126,8 +126,8 @@ export const settingsRu = {
     reasons: {
       disabled: 'Отключено в настройках',
       portfolioDisabled: 'Включите портфель',
-      unavailable: 'Бот недоступен',
-      unverified: 'Подключите Telegram',
+      unavailable: 'Канал недоступен',
+      unverified: 'Требуется подключение',
       centerDisabled: 'Включите событие в центре',
       paused: 'Действует пауза',
       quietHours: 'Тихие часы',
@@ -144,6 +144,7 @@ export const settingsRu = {
     off: 'Выкл.',
     inherit: 'Наследовать',
     mixed: 'Смешанный выбор',
+    required: 'Всегда в центре',
     accountOnly: 'Личные события настраиваются для всего аккаунта.',
     intro: 'Выбор событий сохраняется при отключении канала. Подписка не влияет на привязку и вход через бота.',
     future: 'Почта и Push пока недоступны.',

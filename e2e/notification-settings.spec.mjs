@@ -25,9 +25,23 @@ for (const width of [390, 1440]) {
       .filter({ has: page.getByRole('heading', { name: 'Скорые платежи', exact: true }) })
       .getByRole('spinbutton', { name: /Дней до платежа/ });
     await expect(button(panel, 'Отправить тест в Telegram')).toBeDisabled();
-    await expect(panel.getByText(/Бот недоступен|Подключите Telegram/).first()).toBeVisible();
+    await expect(
+      panel.getByRole('checkbox', { name: /Telegram · (Канал недоступен|Требуется подключение)/ }),
+    ).toBeVisible();
     await expect(panel.getByText('Почта и Push пока недоступны.')).toBeVisible();
-    await expect(panel.locator('article')).toHaveCount(41);
+    await expect(panel.locator('article')).toHaveCount(85);
+    const login = panel.getByLabel('Новый вход в аккаунт · Центр', { exact: true });
+    await expect(login).toBeDisabled();
+    await expect(login).toHaveValue('immediate');
+    await expect(panel.getByLabel('Новый вход в аккаунт · Push', { exact: true })).toBeEnabled();
+    await panel.getByLabel('Безопасность · Центр', { exact: true }).selectOption('off');
+    const security = page.getByRole('dialog');
+    await expect(security.getByRole('listitem')).toHaveCount(8);
+    await expect(security.getByText(/Новый вход в аккаунт/)).toHaveCount(0);
+    await button(security, 'Применить').click();
+    await expect(login).toHaveValue('immediate');
+    await expect(panel.getByLabel('Сеанс завершён · Центр', { exact: true })).toHaveValue('off');
+    await button(panel, 'Отмена').click();
     await panel.locator('summary').filter({ hasText: 'Тихие часы по дням недели' }).click();
     await button(panel, 'Добавить интервал').click();
     await panel.getByLabel('День начала').selectOption('7');
@@ -62,6 +76,9 @@ for (const width of [390, 1440]) {
     await button(panel, 'Отмена').click();
     await scope.selectOption(portfolio.id);
     await expect(panel.getByText('Уведомления портфеля', { exact: true })).toBeVisible();
+    await expect(panel.locator('article')).toHaveCount(49);
+    await expect(login).toHaveCount(0);
+    await expect(panel.getByLabel('Доступна новая версия · Центр', { exact: true })).toHaveCount(0);
     await days.fill('5');
     await panel.getByLabel('Скорые платежи · Telegram', { exact: true }).selectOption('immediate');
     await panel.locator('summary').filter({ hasText: 'Расписание и пауза' }).click();

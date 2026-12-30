@@ -985,6 +985,36 @@
   margin-bottom: 10px;
 }
 
+.home-search {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.home-search h2,
+.home-search p {
+  margin: 0;
+}
+.home-search input {
+  margin: 0;
+}
+.home-search > .plain,
+.home-search > .account-row {
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--control-radius);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+@media (max-width: 720px) {
+  .home-search > .plain,
+  .home-search > .account-row {
+    min-height: 44px;
+  }
+}
+
 /* Настройка главной */
 .home-settings-grid {
   display: grid;

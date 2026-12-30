@@ -357,6 +357,10 @@ label:not(.as-of) > .date-field .period-trigger {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.picker-popover .picker-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 .picker-popover .picker-nav-title {
   flex: 1;
   min-width: 0;

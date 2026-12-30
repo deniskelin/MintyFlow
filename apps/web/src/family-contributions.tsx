@@ -3,6 +3,7 @@ import type { FamilyContributionMonth, FamilyContributionRow, FamilyLink, Portfo
 import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import { MonthPicker } from './date-picker';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import { SectionHeader, portfolioSections } from './account-shared';
@@ -289,13 +290,12 @@ export function FamilyContributions({
         <div className="family-toolbar">
           <label>
             {text.month}
-            <input
-              type="month"
+            <MonthPicker
               value={month}
-              onChange={(event) => {
-                const next = event.target.value;
+              onChange={(next) => {
                 if (/^\d{4}-\d{2}$/.test(next)) setMonth(next);
               }}
+              ariaLabel={text.month}
             />
           </label>
           {writable && (

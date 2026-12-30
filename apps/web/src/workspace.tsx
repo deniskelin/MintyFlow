@@ -617,7 +617,9 @@ function WorkspaceContent({
       current.key === 'accountSection' ||
       current.key === 'admin' ||
       current.key === 'adminSection' ||
-      current.key === 'settingsSection'
+      current.key === 'settingsSection' ||
+      current.key === 'newPortfolio' ||
+      current.key === 'newAccount'
     ) {
       return;
     }

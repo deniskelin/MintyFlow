@@ -43,7 +43,7 @@ test('family contributions show monthly agreement, planned transfer and confirma
   await toc.getByRole('link', { name: 'Семейные взносы', exact: true }).click();
   await expect(page.locator('#portfolio-family-heading')).toBeFocused();
   const family = page.locator('.family');
-  await expect(family.getByLabel('Месяц договорённости')).toHaveValue('2026-12');
+  await expect(family.locator('.family-toolbar .month-field .period-trigger')).toContainText('Декабрь 2026');
   await family.getByRole('button', { name: 'Добавить договорённость', exact: true }).click();
   const pledgeForm = family.locator('.family-pledge-form');
   await expect(pledgeForm).toBeVisible();

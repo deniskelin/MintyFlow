@@ -5,6 +5,7 @@ import type { Envelope, Portfolio } from './contracts';
 import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
+import { MonthPicker } from './date-picker';
 import { addMonths, formatMonthTitle } from './period';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
@@ -184,6 +185,10 @@ export function Envelopes({
   }, [formOpen, editingId]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (fund && (!deadline || (month && deadline < month))) {
+      setError(text.deadlineInvalid);
+      return;
+    }
     if (
       item.envelopes.some(
         (row) =>
@@ -281,11 +286,11 @@ export function Envelopes({
           <div className="envelopes-batch">
             <label>
               {text.targetMonth}
-              <input
-                type="month"
-                disabled={busy || !!draft}
+              <MonthPicker
                 value={target}
-                onChange={(event) => setTarget(event.target.value)}
+                onChange={setTarget}
+                disabled={busy || !!draft}
+                ariaLabel={text.targetMonth}
               />
             </label>
             {draft ? (
@@ -440,11 +445,11 @@ export function Envelopes({
               </label>
               <label>
                 {text.month}
-                <input
-                  type="month"
+                <MonthPicker
                   value={month}
+                  onChange={setMonth}
                   disabled={Boolean(editingId)}
-                  onChange={(event) => setMonth(event.target.value)}
+                  ariaLabel={text.month}
                 />
               </label>
               <label>
@@ -464,13 +469,13 @@ export function Envelopes({
                 <>
                   <label>
                     {text.deadline}
-                    <input
-                      type="month"
-                      required
+                    <MonthPicker
+                      value={deadline}
+                      onChange={setDeadline}
                       min={month}
                       max={month ? addMonths(month, MAX_WORKING_MONTHS - 1).slice(0, 7) : undefined}
-                      value={deadline}
-                      onChange={(event) => setDeadline(event.target.value)}
+                      required
+                      ariaLabel={text.deadline}
                     />
                   </label>
                   <p className="envelopes-recommendation">
@@ -501,7 +506,10 @@ export function Envelopes({
                 </>
               )}
               <div className="envelopes-form-actions">
-                <button type="submit" disabled={busy || !categoryId || !month}>
+                <button
+                  type="submit"
+                  disabled={busy || !categoryId || !month || (fund && (!deadline || deadline < month))}
+                >
                   {text.save}
                 </button>
               </div>

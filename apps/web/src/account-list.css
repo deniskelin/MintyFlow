@@ -591,6 +591,10 @@
   justify-content: center;
   gap: 6px;
 }
+.detail .portfolio-heading-actions .portfolio-short {
+  min-height: var(--control-height);
+  margin: 0;
+}
 .detail .portfolio-short svg {
   display: inline-block;
 }

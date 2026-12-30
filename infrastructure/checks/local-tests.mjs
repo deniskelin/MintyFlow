@@ -44,7 +44,7 @@ function freePort() {
 }
 
 export function postgresBinaryMessage(name) {
-  return `Не найдена программа PostgreSQL «${name}». Установите PostgreSQL 17 и добавьте его bin в PATH или задайте PG_BIN. Без локальной PostgreSQL запускайте браузерные сценарии через Docker: mise run e2e -- <аргументы> (или mise run e2e-linux -- <аргументы>).`;
+  return `Не найдена программа PostgreSQL «${name}». Установите PostgreSQL 17 и добавьте его bin в PATH или задайте PG_BIN. Без локальной PostgreSQL запускайте проверки через Docker: интеграционные API-тесты — mise run api-test-docker -- <аргументы vitest>, браузерные сценарии — mise run e2e -- <аргументы> (или mise run e2e-linux -- <аргументы>).`;
 }
 
 function pgBinary(name) {

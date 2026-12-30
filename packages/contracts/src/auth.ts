@@ -7,6 +7,10 @@ export const DEFAULT_TRUST_DAYS = 3650;
 export const MAX_TRUST_DAYS = 3650;
 export const DEFAULT_DEVICE_IDLE_MINUTES = 240;
 export const MAX_DEVICE_IDLE_MINUTES = 7 * 24 * 60;
+// Присутствие устройства — отдельный от сеанса heartbeat: «в сети» только пока
+// приложение открыто и связь подтверждается свежим сигналом.
+export const DEVICE_PRESENCE_HEARTBEAT_MS = 20_000;
+export const DEVICE_PRESENCE_TTL_MS = 90_000;
 
 export const devicePlatforms = [
   'PC',
@@ -20,7 +24,7 @@ export const devicePlatforms = [
   'Other',
 ] as const;
 export const deviceBrowsers = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Yandex', 'Telegram', 'Other'] as const;
-export const deviceStatuses = ['online', 'offline', 'locked'] as const;
+export const deviceStatuses = ['online', 'authorized', 'locked', 'offline'] as const;
 export type DevicePlatform = (typeof devicePlatforms)[number];
 export type DeviceBrowser = (typeof deviceBrowsers)[number];
 export type DeviceStatus = (typeof deviceStatuses)[number];
@@ -166,6 +170,7 @@ export const deviceSchema = z.object({
   isCurrent: z.boolean(),
   status: z.enum(deviceStatuses),
   online: z.boolean(),
+  authorized: z.boolean(),
   hasPin: z.boolean(),
   trusted: z.boolean(),
   expiresAt: isoDateTimeSchema.nullable(),
@@ -205,6 +210,8 @@ export const trustedSessionSchema = z.object({
 export const unlockInputSchema = z.object({ pin: z.string().regex(/^\d{6}$/) });
 export const unlockErrorSchema = z.object({ remaining: z.number() });
 export const renewResponseSchema = z.object({ expiresAt: isoDateTimeSchema });
+export const devicePresenceInputSchema = z.object({ online: z.boolean() });
+export type DevicePresenceInput = z.infer<typeof devicePresenceInputSchema>;
 export const revokeDeviceInputSchema = z.object({ id: lowerIdSchema });
 export const revokeDeviceSessionsInputSchema = z.union([
   z.object({ id: lowerIdSchema }).strict(),

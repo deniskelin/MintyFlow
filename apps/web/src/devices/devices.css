@@ -90,6 +90,36 @@
   align-items: center;
   gap: 8px;
 }
+.device-head .device-status {
+  --device-status-tone: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--device-status-tone) 28%, var(--border));
+  background: color-mix(in srgb, var(--device-status-tone) 8%, var(--surface));
+  color: var(--device-status-tone);
+  font-weight: 600;
+}
+.device-head .device-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.device-head .device-status--online {
+  --device-status-tone: var(--success);
+}
+.device-head .device-status--authorized {
+  --device-status-tone: var(--info);
+}
+.device-head .device-status--locked {
+  --device-status-tone: var(--warning-text);
+}
+.device-head .device-status--offline {
+  --device-status-tone: var(--text-muted);
+}
 .device-icon {
   display: inline-grid;
   place-items: center;

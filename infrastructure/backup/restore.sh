@@ -78,6 +78,12 @@ BEGIN
           "clientHash" = md5(random()::text || id::text),
           "forgottenAt" = COALESCE("forgottenAt", now())
     $sql$;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'Device' AND column_name = 'presentAt'
+    ) THEN
+      EXECUTE 'UPDATE "Device" SET "presentAt" = NULL';
+    END IF;
   END IF;
   IF to_regclass('public."EmailBinding"') IS NOT NULL THEN
     UPDATE "EmailBinding"
@@ -125,7 +131,7 @@ for table in "${excluded_tables[@]}"; do
   fi
 done
 if [[ $(psql -Atc "SELECT to_regclass('public.\"Device\"') IS NOT NULL") == t ]]; then
-  test "$(psql -Atc 'SELECT count(*) FROM "Device" WHERE "pinHash" IS NOT NULL OR "trustedHash" IS NOT NULL OR "trustedUntil" IS NOT NULL OR "trustedIssuedAt" IS NOT NULL OR name IS NOT NULL OR "lastIp" IS NOT NULL OR "forgottenAt" IS NULL')" = 0
+  test "$(psql -Atc 'SELECT count(*) FROM "Device" WHERE "pinHash" IS NOT NULL OR "trustedHash" IS NOT NULL OR "trustedUntil" IS NOT NULL OR "trustedIssuedAt" IS NOT NULL OR "presentAt" IS NOT NULL OR name IS NOT NULL OR "lastIp" IS NOT NULL OR "forgottenAt" IS NULL')" = 0
 fi
 if [[ $(psql -Atc "SELECT to_regclass('public.\"AuditEvent\"') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'AuditEvent' AND column_name = 'deviceId')") == t ]]; then
   if [[ $(psql -Atc "SELECT to_regclass('public.\"Device\"') IS NOT NULL") == t ]]; then

@@ -87,8 +87,17 @@ export function publicUser(user: Pick<User, 'id' | 'email' | 'isAdmin' | 'timezo
   return { id: user.id, email: user.email, isAdmin: user.isAdmin, timezone: user.timezone };
 }
 
+// Очистка доверия всегда совпадает с завершением доступа, поэтому активное
+// присутствие устройства тоже сбрасывается.
 export function clearedDeviceTrust() {
-  return { pinHash: null, pinFailures: 0, trustedUntil: null, trustedHash: null, trustedIssuedAt: null };
+  return {
+    pinHash: null,
+    pinFailures: 0,
+    trustedUntil: null,
+    trustedHash: null,
+    trustedIssuedAt: null,
+    presentAt: null,
+  };
 }
 
 export function clientCookieOptions() {

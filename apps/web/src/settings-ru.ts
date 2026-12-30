@@ -260,6 +260,7 @@ export const settingsRu = {
   thisDevice: 'Это устройство',
   unnamed: 'Устройство без названия',
   deviceOnline: 'В сети',
+  deviceAuthorized: 'Авторизован',
   deviceOffline: 'Не в сети',
   deviceLocked: 'Ожидает PIN',
   deviceIp: 'IP-адрес',

@@ -103,7 +103,7 @@ mkdir -p /target/{database,credentials,security}
 KEEP_RESTORED=yes bash restore.sh "$old"
 gosu postgres pg_ctl -D /target/database -o "-c listen_addresses='' -k /target/database" -w start >/dev/null
 test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "Device"')" = 1
-test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "Device" WHERE name IS NULL AND "pinHash" IS NULL AND "trustedHash" IS NULL AND "trustedUntil" IS NULL AND "lastIp" IS NULL AND "forgottenAt" IS NOT NULL AND "clientHash" <> '\''client-hash'\''')" = 1
+test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "Device" WHERE name IS NULL AND "pinHash" IS NULL AND "trustedHash" IS NULL AND "trustedUntil" IS NULL AND "presentAt" IS NULL AND "lastIp" IS NULL AND "forgottenAt" IS NOT NULL AND "clientHash" <> '\''client-hash'\''')" = 1
 test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "AuditEvent" WHERE "deviceId" IS NOT NULL')" = 1
 test "$(psql -h /target/database -Atc "SELECT count(*) FROM pg_constraint WHERE conname = 'AuditEvent_deviceId_fkey'")" = 1
 gosu postgres pg_ctl -D /target/database -m fast -w stop >/dev/null

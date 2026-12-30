@@ -274,6 +274,51 @@ test('editing device info keeps trust deadline unless the term is changed explic
   expect(Math.round((Date.parse(afterTerm.trustedUntil) - Date.now()) / 86400000)).toBe(6);
 });
 
+test('device roles show active connection separately from active session and color status badges', async ({
+  page,
+  browser,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await openSettingsSection(page, 'Устройства и действия');
+  const current = page.locator('.device').filter({ hasText: 'Это устройство' });
+  await expect(current.locator('.device-status')).toHaveText('В сети');
+  await expect(current.locator('.device-status')).toHaveClass(/device-status--online/);
+  await expect(page.locator('.devices-panel')).toContainText('В сети — приложение открыто и есть связь');
+
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  try {
+    await other.goto(BASE_URL + '/');
+    await other.locator('input[name=email]').fill(user.email);
+    await other.locator('input[name=password]').fill(user.password);
+    await other.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(other.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+
+    // Сеанс на другом устройстве остаётся активным, но соединение пропадает.
+    await other.evaluate(() =>
+      fetch('/api/auth/devices/presence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ online: false }),
+      }),
+    );
+    await other.close();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Устройства и действия', exact: true })).toBeVisible();
+    const authorized = page.locator('.device').filter({ hasNotText: 'Это устройство' });
+    await expect(authorized).toHaveCount(1);
+    await expect(authorized.locator('.device-status')).toHaveText('Авторизован');
+    await expect(authorized.locator('.device-status')).toHaveClass(/device-status--authorized/);
+    await expect(authorized.getByRole('button', { name: /^Завершить сеанс/ })).toBeVisible();
+  } finally {
+    await otherContext.close();
+  }
+});
+
 test('device card opens journal filtered by that device', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');

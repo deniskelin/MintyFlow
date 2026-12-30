@@ -15,6 +15,7 @@ import { parseHashComponents } from './routing/hash-state';
 import { parseResponse } from './api';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
+  DEVICE_PRESENCE_HEARTBEAT_MS,
   grantSchema,
   registerResponseSchema,
   renewResponseSchema,
@@ -46,6 +47,7 @@ import {
   wipeOffline,
   type OfflineSnapshot,
 } from './offline';
+import { reportDevicePresence } from './device-presence';
 import { notifyOfflineQueue, syncOfflineOutbox } from './offline-queue';
 import { OfflineLock, OfflineWorkspace } from './offline-ui';
 import { SyncIndicator } from './outbox-ui';
@@ -642,6 +644,35 @@ export function Access() {
       events.forEach((event) => window.removeEventListener(event, activity));
     };
   }, [signedIn, trust, demo]);
+
+  // Присутствие устройства подтверждает только открытое приложение, но не
+  // продлевает сеанс: без heartbeat сеанс остаётся активным как «Авторизован».
+  useEffect(() => {
+    if (!signedIn || demo) return;
+    let stopped = false;
+    const report = (online: boolean) => {
+      if (stopped && online) return;
+      void reportDevicePresence(online);
+    };
+    report(true);
+    const timer = window.setInterval(() => report(true), DEVICE_PRESENCE_HEARTBEAT_MS);
+    const onVisibility = () => {
+      if (!document.hidden) report(true);
+    };
+    const onOnline = () => report(true);
+    const onPageHide = () => report(false);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pagehide', onPageHide);
+      report(false);
+    };
+  }, [signedIn, demo]);
 
   async function lock() {
     setBusy(true);

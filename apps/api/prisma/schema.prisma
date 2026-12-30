@@ -831,6 +831,7 @@ model Device {
   browser         String    @default("Other")
   lastIp          String?
   lastSeenAt      DateTime  @default(now()) @db.Timestamptz(3)
+  presentAt       DateTime? @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   forgottenAt     DateTime? @db.Timestamptz(3)
   pinHash         String?

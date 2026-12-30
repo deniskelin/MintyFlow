@@ -66,6 +66,7 @@ export const routeBaseline: string[] = [
   'POST /api/auth/danger/delete-account',
   'POST /api/auth/danger/reset',
   'POST /api/auth/devices/lock',
+  'POST /api/auth/devices/presence',
   'POST /api/auth/devices/renew',
   'POST /api/auth/devices/revoke',
   'POST /api/auth/devices/sessions/revoke',

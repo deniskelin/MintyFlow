@@ -61,6 +61,7 @@ async function openDevicesSettings(page, viewport, theme) {
         isCurrent: true,
         status: 'online',
         online: true,
+        authorized: true,
         hasPin: true,
         trusted: true,
         expiresAt: '2026-12-13T12:00:00.000Z',

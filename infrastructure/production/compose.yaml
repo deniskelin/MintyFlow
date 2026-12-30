@@ -15,19 +15,14 @@ services:
     image: ${API_IMAGE:?}
     restart: unless-stopped
     networks: [database, app]
+    env_file:
+      - path: ./secrets/.env.notifications
+        required: false
     environment:
       <<: *db
       APP_ORIGIN: https://fiiiiig.mooo.com
       TOTP_KEY_FILE: /run/secrets/totp
       PIN_KEY_FILE: /run/secrets/pin
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_FROM: ${SMTP_FROM:-}
-      SMTP_PORT: ${SMTP_PORT:-}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      MINTYFLOW_WEB_PUSH_VAPID_SUBJECT: ${MINTYFLOW_WEB_PUSH_VAPID_SUBJECT:-}
-      MINTYFLOW_WEB_PUSH_VAPID_PUBLIC_KEY: ${MINTYFLOW_WEB_PUSH_VAPID_PUBLIC_KEY:-}
-      MINTYFLOW_WEB_PUSH_VAPID_PRIVATE_KEY: ${MINTYFLOW_WEB_PUSH_VAPID_PRIVATE_KEY:-}
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token
     secrets: [db, totp, pin]
     volumes:

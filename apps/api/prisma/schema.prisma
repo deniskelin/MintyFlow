@@ -72,6 +72,7 @@ model User {
   notificationSnapshots NotificationSnapshot[]
   notificationCommands NotificationCommand[]
   notificationSettings NotificationSettings?
+  signalStates NotificationSignalState[]
   addressedInvitations Invitation[]
   telegramPortfolios TelegramPortfolioSettings[]
   telegramSnoozes TelegramSnooze[]
@@ -247,6 +248,7 @@ model CurrencyRate {
 model Portfolio {
   notifications Notification[]
   notificationJob NotificationJob?
+  signalStates NotificationSignalState[]
   currencyRates CurrencyRate[]
   lastMove Json?
   calendarVersion Int @default(0)
@@ -932,6 +934,19 @@ model NotificationJob {
   @@index([pending, queuedAt])
 }
 
+model NotificationSignalState {
+  portfolioId String @db.Uuid
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  state Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([portfolioId, userId, channel])
+  @@index([userId])
+}
+
 model Notification {
   id String @id @default(uuid()) @db.Uuid
   userId String @db.Uuid
@@ -946,6 +961,7 @@ model Notification {
   reason String?
   date String? @db.Char(10)
   remaining BigInt?
+  signal Json?
   assigned Boolean @default(false)
   status String @default("active")
   readAt DateTime? @db.Timestamptz(3)

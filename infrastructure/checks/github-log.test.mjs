@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { failedJobs, fetchFailureLogs, ghEnvironment, parseArgs, withRetry } from './github-log.mjs';
+import { sanitizeLog, failedJobs, fetchFailureLogs, ghEnvironment, parseArgs, withRetry } from './github-log.mjs';
 
 test('parses run id, output directory and tail options', () => {
   assert.deepEqual(parseArgs(['123']), { runId: '123', out: '.local/github-logs', tail: 80 });
@@ -63,7 +63,9 @@ test('filters failed jobs and downloads logs with retries', () => {
       [2, 4],
     );
     let failures = 0;
+    const calls = [];
     const gh = (args) => {
+      calls.push(args);
       if (args[1].endsWith('/jobs')) {
         return JSON.stringify({
           jobs: [
@@ -74,16 +76,26 @@ test('filters failed jobs and downloads logs with retries', () => {
       }
       failures += 1;
       if (failures === 1) throw new Error('TLS handshake timeout');
-      return 'line 1\nline 2\nline 3\n';
+      return '\u001b[31mline 1\u001b[0m\r\n\u001b]0;title\u0007line 2\n\u0000line 3\n';
     };
     const result = fetchFailureLogs('77', { out: directory, tail: 2, gh, sleep: () => {}, attempts: 2 });
     assert.equal(result.files.length, 1);
     assert.equal(result.files[0].jobId, 2);
     assert.equal(result.files[0].job, 'checks');
     assert.deepEqual(result.files[0].tail, ['line 2', 'line 3']);
-    assert.equal(readFileSync(join(directory, 'run-77-job-2.log'), 'utf8'), 'line 1\nline 2\nline 3\n');
+    assert.equal(readFileSync(join(directory, 'run-77-job-2.log'), 'utf8'), 'line 1\r\nline 2\nline 3\n');
     assert.equal(failures, 2);
+    for (const args of calls.filter((item) => item[1].includes('/logs'))) {
+      assert.ok(args.includes('--allow-escape-sequences'), 'gh api должен разрешить ANSI в логах API');
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('strips terminal control sequences before saving and printing logs', () => {
+  assert.equal(
+    sanitizeLog('\u001b[1;32mok\u001b[0m\u001b[2K\n\u001b]8;;url\u0007link\u001b]8;;\u0007\u0007\r\n'),
+    'ok\nlink\r\n',
+  );
 });

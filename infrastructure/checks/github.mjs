@@ -100,5 +100,7 @@ export function workflowRuns(workflow, limit = 3) {
 
 export function runSummary(run) {
   if (!run) return 'нет запусков';
-  return `${run.conclusion || run.status} ${run.head_sha?.slice(0, 7) || ''} ${run.created_at || ''}`.trim();
+  const id = run.id ?? run.database_id;
+  const prefix = id ? '#' + id + ' ' : '';
+  return `${prefix}${run.conclusion || run.status} ${run.head_sha?.slice(0, 7) || ''} ${run.created_at || ''}`.trim();
 }

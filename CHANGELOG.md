@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.32.0](https://github.com/deniskelin/MintyFlow/compare/v2.31.0...v2.32.0) (2026-12-30)
+
+
+### Features
+
+* расширить уведомления и подключить Web Push и почту ([#528](https://github.com/deniskelin/MintyFlow/issues/528)) ([205a5ae](https://github.com/deniskelin/MintyFlow/commit/205a5aeb27ecd845031e42fa4465fb392cf4194b))
+
+
+### Bug Fixes
+
+* **tooling:** закрыть находки ретро релиза 2.31.0 ([#529](https://github.com/deniskelin/MintyFlow/issues/529)) ([e12c3e1](https://github.com/deniskelin/MintyFlow/commit/e12c3e12ce5725fa6e06b0ee5c01034c149d2899))
+
 ## [2.31.0](https://github.com/deniskelin/MintyFlow/compare/v2.30.2...v2.31.0) (2026-12-30)
 
 

@@ -162,7 +162,9 @@ export function CalendarNotice({
   reload: () => void;
   compact?: boolean;
 }) {
-  const { changes, offer, loaded } = item.calendar;
+  const { changes, offer, loaded, available } = item.calendar;
+  const offerText = available ? ru.calendarApplyOffer : ru.calendarOffer;
+  const actionText = available ? operationsRu.calendarApply : operationsRu.calendarLoad;
   const [error, fail] = useState(''),
     [busy, wait] = useState(false);
   async function apply(action: string) {
@@ -181,15 +183,15 @@ export function CalendarNotice({
     if (loaded) {
       return (
         <p className="calendar-compact calendar-compact-status" role="status">
-          {operationsRu.calendarInstalled}
+          {operationsRu.calendarApplied}
         </p>
       );
     }
     return (
       <div className="calendar-compact" role="status">
-        <span>{ru.calendarOffer}</span>
+        <span>{offerText}</span>
         <button type="button" disabled={busy} onClick={() => apply('LOAD')}>
-          {operationsRu.calendarLoad}
+          {actionText}
         </button>
         {error && <p role="alert">{error}</p>}
       </div>
@@ -214,13 +216,13 @@ export function CalendarNotice({
         </>
       ) : (
         <>
-          <span>{ru.calendarOffer}</span>
+          <span>{offerText}</span>
           <div>
             <button type="button" disabled={busy} className="plain" onClick={() => apply('DISMISS')}>
               {operationsRu.calendarDismiss}
             </button>
             <button type="button" disabled={busy} onClick={() => apply('LOAD')}>
-              {operationsRu.calendarLoad}
+              {actionText}
             </button>
           </div>
         </>

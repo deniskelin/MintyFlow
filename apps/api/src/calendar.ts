@@ -35,6 +35,10 @@ export class CalendarController {
       return { ok: true };
     }
     if (action !== 'LOAD') throw new BadRequestException();
+    await tx.user.updateMany({
+      where: { id: userId, calendarVersion: { lt: calendarVersion } },
+      data: { calendarVersion },
+    });
     if (p.calendarVersion >= calendarVersion) return { ok: true };
     const changes: { name: string; before: string; after: string }[] = [];
     const calendar = russianCalendar(calendarVersion);

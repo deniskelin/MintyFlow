@@ -124,10 +124,11 @@ function updateSettings(body: PortfolioSettingsInput) {
   return body.color === undefined ? fields : { ...fields, color: parsePortfolioColor(body.color) };
 }
 
-function seed(userId: string, data: ReturnType<typeof creationSettings>) {
+function seed(userId: string, data: ReturnType<typeof creationSettings>, calendarVersion: number) {
   return {
     ...data,
     ownerId: userId,
+    calendarVersion,
     types: { create: Object.values(AccountBase).map((base) => ({ base })) },
     categories: { create: defaults.map((name) => ({ name, normalized: name.toLowerCase() })) },
   };
@@ -314,25 +315,32 @@ export class PortfoliosController {
   }
 
   private changeIntro(userId: string, input: IntroInput | undefined) {
-    return this.db.$transaction((tx) =>
-      updateIntro(tx, userId, input, (name) =>
-        tx.portfolio.create({ data: seed(userId, creationSettings({ name })), select: { id: true } }),
-      ),
-    );
+    return this.db.$transaction(async (tx) => {
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { calendarVersion: true },
+      });
+      return updateIntro(tx, userId, input, (name) =>
+        tx.portfolio.create({
+          data: seed(userId, creationSettings({ name }), user.calendarVersion),
+          select: { id: true },
+        }),
+      );
+    });
   }
 
   @Post()
   async create(@Headers('cookie') cookie: string, @Body() body: PortfolioSettingsInput) {
-    const { userId } = await this.access.require(cookie);
+    const { userId, user } = await this.access.require(cookie);
     const data = creationSettings(body);
     const [, portfolio] = await this.db.$transaction([
       this.db.user.update({ where: { id: userId }, data: { onboarded: true } }),
       this.db.portfolio.create({
-        data: seed(userId, data),
+        data: seed(userId, data, user.calendarVersion),
         select: portfolioSelection(),
       }),
     ]);
-    return PortfolioProjection.created(portfolio, userId);
+    return PortfolioProjection.created(portfolio, userId, user.calendarVersion);
   }
 
   @Post(':id/settings')

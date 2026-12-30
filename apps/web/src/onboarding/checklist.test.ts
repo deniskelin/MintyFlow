@@ -9,7 +9,7 @@ function item(overrides: Partial<Portfolio> = {}): Portfolio {
     color: '#059669',
     minimum: '0',
     archived: false,
-    calendar: { loaded: false, offer: false, changes: [] },
+    calendar: { loaded: false, available: false, offer: false, changes: [] },
     series: [],
     templates: [],
     categories: [],

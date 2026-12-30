@@ -721,6 +721,7 @@ export async function applyProfileTx(
       intro: json(profile.intro),
       seenHints: profile.seenHints,
       onboarded: profile.onboarded,
+      ...(profile.calendarVersion === undefined ? {} : { calendarVersion: profile.calendarVersion }),
       selection,
       preferencesRevision: { increment: 1 },
     },
@@ -780,6 +781,7 @@ export async function currentProfileHashFor(db: PrismaClient | Tx, userId: strin
     intro: user.intro ?? {},
     seenHints: [...user.seenHints].sort(),
     onboarded: user.onboarded,
+    calendarVersion: user.calendarVersion,
     selection: [...user.selection],
     telegramSettings: telegram
       ? {

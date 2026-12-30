@@ -13,10 +13,16 @@ export function seriesTests(cookie: () => string) {
   test('calendar decline is inert, import adjusts only automatic dates and reports changes once', async () => {
     const call = (path: string, data?: object) => api(cookie(), path, data);
     const p = await json(await call('', { name: 'Праздники' }), portfolioPresentSchema);
+    expect(p.calendar).toEqual({ loaded: false, available: false, offer: true, changes: [] });
+    const pending = await json(await call('', { name: 'Ожидает применения' }), portfolioPresentSchema);
     const root = '/' + p.id;
     const state = async () =>
       (await json(await call('?date=2027-03-01&today=2026-12-01'), workspaceDataSchema)).portfolios.find(
         (x) => x.id === p.id,
+      )!;
+    const pendingState = async () =>
+      (await json(await call('?date=2027-03-01&today=2026-12-01'), workspaceDataSchema)).portfolios.find(
+        (x) => x.id === pending.id,
       )!;
     const schedule = {
       unit: 'DATES',
@@ -32,7 +38,8 @@ export function seriesTests(cookie: () => string) {
     const action = (action: string) => call(root + '/calendar', { action });
     const dates = async () => (await state()).rows.map((r) => r.date + (r.provisional ? '?' : '')).sort();
     expect(await dates()).toEqual(['2027-01-01?', '2027-01-04?', '2027-02-22?', '2027-02-22?', '2028-01-03?']);
-    expect((await state()).calendar.offer).toBe(true);
+    expect((await state()).calendar).toEqual({ loaded: false, available: false, offer: true, changes: [] });
+    expect((await pendingState()).calendar).toEqual({ loaded: false, available: false, offer: true, changes: [] });
     expect((await action('DISMISS')).status).toBe(201);
     expect((await state()).calendar.offer).toBe(false);
     expect((await dates())[0]).toBe('2027-01-01?');
@@ -78,6 +85,28 @@ export function seriesTests(cookie: () => string) {
     const { changes } = (await state()).calendar;
     expect(changes).toHaveLength(3);
     expect(changes).toContainEqual({ name: 'Зарплата', before: '2027-01-01', after: '2027-01-11' });
+    expect((await state()).calendar).toMatchObject({ loaded: true, available: true, offer: false });
+    expect((await pendingState()).calendar).toEqual({ loaded: false, available: true, offer: true, changes: [] });
+    expect((await call('/' + pending.id + '/calendar', { action: 'LOAD' })).status).toBe(201);
+    expect((await pendingState()).calendar).toMatchObject({ loaded: true, available: true, offer: false });
+    const fresh = await json(await call('', { name: 'Новый' }), portfolioPresentSchema);
+    expect(fresh.calendar).toEqual({ loaded: true, available: true, offer: false, changes: [] });
+    await call('/' + fresh.id + '/series', {
+      name: 'Праздничный доход',
+      kind: 'INCOME',
+      amount: '10000',
+      schedule: {
+        unit: 'DATES',
+        start: '2027-01-01',
+        dates: ['2027-01-01'],
+        weekend: 'NEXT',
+        calendar: 'RU',
+      },
+    });
+    const freshState = (
+      await json(await call('?date=2027-03-01&today=2026-12-01'), workspaceDataSchema)
+    ).portfolios.find((x) => x.id === fresh.id)!;
+    expect(freshState.rows.map((r) => r.date + (r.provisional ? '?' : ''))).toEqual(['2027-01-11']);
     await action('SEEN');
     expect((await state()).calendar.changes).toEqual([]);
   });

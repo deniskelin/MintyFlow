@@ -93,7 +93,7 @@ function makeSnapshot(): OfflineSnapshot {
   };
   const portfolioMeta = {
     color: '#059669',
-    calendar: { loaded: true, offer: false, changes: [] },
+    calendar: { loaded: true, available: true, offer: false, changes: [] },
     series: [],
     templates: [],
     categories: [{ id: '70000000-0000-4000-8000-000000000001', name: 'Еда', archived: false }],

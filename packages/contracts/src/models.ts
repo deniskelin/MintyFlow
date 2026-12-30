@@ -603,6 +603,7 @@ export type AnyProjectionDay = z.infer<typeof projectionDaySchema>;
 
 export const portfolioCalendarSchema = z.object({
   loaded: z.boolean(),
+  available: z.boolean(),
   offer: z.boolean(),
   changes: z.array(z.object({ name: z.string(), before: z.string(), after: z.string() })),
 });

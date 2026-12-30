@@ -146,7 +146,7 @@ function payableOperations(row: PortfolioRow) {
   );
 }
 
-function portfolioMeta(row: PortfolioRow, userId: string) {
+function portfolioMeta(row: PortfolioRow, userId: string, userCalendarVersion = 0) {
   const {
     calendarVersion,
     calendarDismissed,
@@ -176,6 +176,7 @@ function portfolioMeta(row: PortfolioRow, userId: string) {
       role,
       calendar: {
         loaded: calendarVersion >= currentCalendar,
+        available: userCalendarVersion >= currentCalendar,
         offer:
           calendarVersion < currentCalendar &&
           planningDay().startsWith('2026-12') &&
@@ -228,8 +229,9 @@ export function presentPortfolio(
   today: DateOnly = date,
   reports: readonly CreditReports[number][] = [],
   loanRules?: PortfolioLoanRules,
+  userCalendarVersion = 0,
 ) {
-  const { meta } = portfolioMeta(row, userId);
+  const { meta } = portfolioMeta(row, userId, userCalendarVersion);
   return {
     ...meta,
     ...balances(row.types, date, payableOperations(row), today, coreEnvelopes(row.envelopes)),
@@ -391,25 +393,49 @@ export const PortfolioProjection = {
       rows: combined.rows,
       allSelected: scope.allSelected,
       selection: scope.ids,
-      portfolios: portfolios.map((row) => presentPortfolio(row, user.id, day, today, reports, rules(row.id))),
+      portfolios: portfolios.map((row) =>
+        presentPortfolio(row, user.id, day, today, reports, rules(row.id), user.calendarVersion),
+      ),
     };
   },
 
-  async portfolio(tx: Tx, portfolioId: string, userId: string, date: string, today: string) {
+  async portfolio(
+    tx: Tx,
+    portfolioId: string,
+    userId: string,
+    date: string,
+    today: string,
+    userCalendarVersion = 0,
+  ) {
     const row = await tx.portfolio.findUnique({ where: { id: portfolioId }, select: portfolioSelection() });
     if (!row) throw new NotFoundException();
     const rules = await loadLoanRules(tx, [portfolioId]);
     const reports = await CreditReport.reports(tx, userId, portfolioId);
-    return presentPortfolio(row, userId, toDateOnly(date), toDateOnly(today), reports, rules(portfolioId));
+    return presentPortfolio(
+      row,
+      userId,
+      toDateOnly(date),
+      toDateOnly(today),
+      reports,
+      rules(portfolioId),
+      userCalendarVersion,
+    );
   },
 
-  async account(tx: Tx, portfolioId: string, accountId: string, userId: string, opening: string) {
+  async account(
+    tx: Tx,
+    portfolioId: string,
+    accountId: string,
+    userId: string,
+    opening: string,
+    userCalendarVersion = 0,
+  ) {
     const row = await tx.portfolio.findUnique({ where: { id: portfolioId }, select: portfolioSelection() });
     if (!row) throw new NotFoundException();
     const rules = await loadLoanRules(tx, [portfolioId]);
     const reports = await CreditReport.reports(tx, userId, portfolioId);
     const day = toDateOnly(opening);
-    const presented = presentPortfolio(row, userId, day, day, reports, rules(portfolioId));
+    const presented = presentPortfolio(row, userId, day, day, reports, rules(portfolioId), userCalendarVersion);
     const account = presented.accounts.find((item) => item.id === accountId);
     if (!account) throw new NotFoundException();
     return account;
@@ -448,7 +474,7 @@ export const PortfolioProjection = {
       selection: scope.ids,
       trash: trash.map((item) => ({ ...item, purgeAt: item.purgeAt!.toISOString() })),
       portfolios: portfolios.map((row) => {
-        const { meta } = portfolioMeta(row, user.id);
+        const { meta } = portfolioMeta(row, user.id, user.calendarVersion);
         const loanPlans = row.types.flatMap((type) =>
           type.accounts.filter(({ id }) => byAccount.has(id)).map(({ id }) => [id, byAccount.get(id)] as const),
         );
@@ -463,8 +489,8 @@ export const PortfolioProjection = {
     };
   },
 
-  created(row: PortfolioRow, userId: string) {
-    return presentPortfolio(row, userId);
+  created(row: PortfolioRow, userId: string, userCalendarVersion = 0) {
+    return presentPortfolio(row, userId, undefined, undefined, undefined, undefined, userCalendarVersion);
   },
 
   async accountBalance(tx: Tx, portfolioId: string, accountId: string, date: string) {
@@ -493,7 +519,7 @@ export class PortfolioProjectionController {
     const today = rawToday === undefined ? new Date().toISOString().slice(0, 10) : dateOnly(rawToday);
     const day = date === undefined ? today : dateOnly(date);
     return this.db.$transaction(
-      (tx) => PortfolioProjection.portfolio(tx, ctx.portfolioId, ctx.userId, day, today),
+      (tx) => PortfolioProjection.portfolio(tx, ctx.portfolioId, ctx.userId, day, today, ctx.user.calendarVersion),
       {
         isolationLevel: 'RepeatableRead',
         timeout: 20000,

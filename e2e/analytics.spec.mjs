@@ -370,20 +370,21 @@ test('chart palette follows manual theme over system theme and keeps contrast', 
   };
 
   const dark = await checkTheme('dark');
-  await page.locator('.shell-theme').click();
+  const theme = page.locator('.workspace-sidebar .shell-appearance');
+  await theme.getByRole('radio', { name: 'Светлая', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const light = await checkTheme('light');
   expect(light.charts).not.toEqual(dark.charts);
 
-  await page.locator('.shell-theme').click();
+  await theme.getByRole('radio', { name: 'Тёмная', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   const manualDark = await checkTheme('dark');
   expect(manualDark.charts).toEqual(dark.charts);
 
-  await page.locator('.shell-theme').click();
+  await theme.getByRole('radio', { name: 'Системная', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'system');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await checkTheme('light');
@@ -402,9 +403,9 @@ test('selected portfolio survives period change and manual theme works on phone'
   await goToSection(page, 'Аналитика');
   await page.locator('nav.workspace-nav').getByRole('link', { name: 'Ещё', exact: true }).click();
   const menu = page.locator('.capabilities .navigation-menu');
-  const theme = menu.locator('.shell-theme');
+  const theme = menu.locator('.appearance-switcher');
   await expect(theme).toBeVisible();
-  await theme.click();
+  await theme.getByRole('radio', { name: 'Светлая', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await goToSection(page, 'Аналитика');

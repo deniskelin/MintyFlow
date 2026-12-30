@@ -830,7 +830,7 @@ aside button[aria-pressed='true'] {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.shell-actions button {
+.shell-actions > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -843,16 +843,42 @@ aside button[aria-pressed='true'] {
   color: var(--text);
   background: transparent;
 }
-.shell-actions button:hover {
+.shell-actions > button:hover {
   background: var(--accent-soft);
 }
-.shell-actions button[aria-current='page'] {
+.shell-actions > button[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.shell-actions button span {
+.shell-actions > button span {
   min-width: 0;
   overflow-wrap: break-word;
+}
+.shell-appearance {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 4px 0;
+}
+.shell-appearance .theme-slider {
+  width: 100%;
+}
+.shell-appearance .theme-slider.is-compact .theme-slider-track {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  min-height: 40px;
+}
+.shell-appearance .theme-slider.is-compact label {
+  min-height: 34px;
+}
+.shell-appearance .palette-menu {
+  width: 100%;
+}
+.shell-appearance .palette-menu-button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
 }
 .navigation-actions {
   display: flex;
@@ -862,7 +888,7 @@ aside button[aria-pressed='true'] {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.navigation-actions button {
+.navigation-actions > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -905,7 +931,7 @@ aside button[aria-pressed='true'] {
   .workspace-sidebar.collapsed .portfolio-panel .choices button span,
   .workspace-sidebar.collapsed .portfolio-panel .choices button small,
   .workspace-sidebar.collapsed .portfolio-panel > .new-portfolio span,
-  .workspace-sidebar.collapsed .shell-actions button span {
+  .workspace-sidebar.collapsed .shell-actions > button span {
     display: none;
   }
   .workspace-sidebar.collapsed .sidebar-toggle {
@@ -943,13 +969,53 @@ aside button[aria-pressed='true'] {
   }
   .workspace-sidebar.collapsed .portfolio-panel > .new-portfolio,
   .workspace-sidebar.collapsed .portfolio-panel > button.plain,
-  .workspace-sidebar.collapsed .shell-actions button {
+  .workspace-sidebar.collapsed .shell-actions > button {
     justify-content: center;
     width: 44px;
     min-width: 44px;
     min-height: 44px;
     height: 44px;
     padding: 0;
+  }
+  .workspace-sidebar.collapsed .shell-appearance {
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+  }
+  .workspace-sidebar.collapsed .shell-appearance .theme-slider {
+    width: auto;
+  }
+  .workspace-sidebar.collapsed .shell-appearance .theme-slider.is-compact .theme-slider-track {
+    grid-template-columns: 36px;
+    grid-template-rows: repeat(3, 36px);
+    width: auto;
+    min-height: 0;
+  }
+  .workspace-sidebar.collapsed .shell-appearance .theme-slider.is-compact .theme-slider-thumb {
+    top: 2px;
+    bottom: auto;
+    left: 2px;
+    width: calc(100% - 4px);
+    height: calc((100% - 4px) / 3);
+    transform: translateY(calc(var(--theme-index) * 100%));
+  }
+  .workspace-sidebar.collapsed .shell-appearance .theme-slider.is-compact label {
+    min-height: 30px;
+    padding: 3px;
+  }
+  .workspace-sidebar.collapsed .shell-appearance .palette-menu {
+    width: auto;
+  }
+  .workspace-sidebar.collapsed .shell-appearance .palette-menu-button {
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .workspace-sidebar.collapsed .shell-appearance .palette-menu-label {
+    display: none;
   }
   .workspace-sidebar.collapsed .portfolio-panel > button.plain {
     font-size: 0;
@@ -978,7 +1044,7 @@ aside button[aria-pressed='true'] {
   .portfolio-panel .choices button span,
   .portfolio-panel .choices button small,
   .portfolio-panel > .new-portfolio span,
-  .shell-actions button span {
+  .shell-actions > button span {
     display: none;
   }
   .portfolio-panel {
@@ -1017,13 +1083,53 @@ aside button[aria-pressed='true'] {
   }
   .portfolio-panel > .new-portfolio,
   .portfolio-panel > button.plain,
-  .shell-actions button {
+  .shell-actions > button {
     justify-content: center;
     width: 44px;
     min-width: 44px;
     min-height: 44px;
     height: 44px;
     padding: 0;
+  }
+  .workspace-sidebar .shell-appearance {
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+  }
+  .workspace-sidebar .shell-appearance .theme-slider {
+    width: auto;
+  }
+  .workspace-sidebar .shell-appearance .theme-slider.is-compact .theme-slider-track {
+    grid-template-columns: 36px;
+    grid-template-rows: repeat(3, 36px);
+    width: auto;
+    min-height: 0;
+  }
+  .workspace-sidebar .shell-appearance .theme-slider.is-compact .theme-slider-thumb {
+    top: 2px;
+    bottom: auto;
+    left: 2px;
+    width: calc(100% - 4px);
+    height: calc((100% - 4px) / 3);
+    transform: translateY(calc(var(--theme-index) * 100%));
+  }
+  .workspace-sidebar .shell-appearance .theme-slider.is-compact label {
+    min-height: 30px;
+    padding: 3px;
+  }
+  .workspace-sidebar .shell-appearance .palette-menu {
+    width: auto;
+  }
+  .workspace-sidebar .shell-appearance .palette-menu-button {
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .workspace-sidebar .shell-appearance .palette-menu-label {
+    display: none;
   }
   .portfolio-panel > button.plain {
     font-size: 0;

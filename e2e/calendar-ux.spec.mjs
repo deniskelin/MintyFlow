@@ -351,12 +351,12 @@ test('календарь: переносы событий, стрелка пер
   // Ручной выбор светлой темы при тёмной системной теме должен менять палитру.
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  const themeToggle = page.locator('.shell-theme');
-  await themeToggle.click();
+  const theme = page.locator('.workspace-sidebar .shell-appearance');
+  await theme.getByRole('radio', { name: 'Светлая', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(await contrastOf(rows.first().locator('.cal-gap-warning'))).toBeGreaterThanOrEqual(4.5);
   expect(await contrastOf(rows.first().locator('.cal-gap-amount'))).toBeGreaterThanOrEqual(4.5);
-  await themeToggle.click();
+  await theme.getByRole('radio', { name: 'Тёмная', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   await page.setViewportSize({ width: 320, height: 568 });
@@ -410,7 +410,10 @@ test('вид «Список»: траты, предупреждения и ру�
         await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
         expect(await contrastOf(spending.locator('summary'))).toBeGreaterThanOrEqual(4.5);
-        await page.locator('.shell-theme').click();
+        await page
+          .locator('.workspace-sidebar .shell-appearance')
+          .getByRole('radio', { name: 'Светлая', exact: true })
+          .check();
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
         expect(await contrastOf(spending.locator('summary'))).toBeGreaterThanOrEqual(4.5);
         expect(await contrastOf(spending.locator('.room-values strong').first())).toBeGreaterThanOrEqual(4.5);

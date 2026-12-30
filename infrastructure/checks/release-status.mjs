@@ -37,6 +37,13 @@ export function localVersion() {
   }
 }
 
+export function productionBundleChanges(base, target, read = git) {
+  if (!base || !target || base === target) return [];
+  return read('diff', '--name-only', `${base}..${target}`, '--', 'infrastructure/production')
+    .split(/\r?\n/)
+    .filter(Boolean);
+}
+
 function primaryWorktree() {
   const line = git('worktree', 'list', '--porcelain')
     .split(/\r?\n/)
@@ -103,6 +110,10 @@ export function collectReleaseStatus() {
     openPullRequests().find((pull) => pull.head?.ref === releaseBranch),
   );
   const secrets = repositorySecrets();
+  const lastSuccessfulProduction = productionRuns.find(
+    (run) => String(run.conclusion ?? '').toLowerCase() === 'success',
+  );
+  const releaseTarget = releaseRuns.find((run) => run.head_sha)?.head_sha;
   return {
     repository,
     release,
@@ -111,6 +122,7 @@ export function collectReleaseStatus() {
     releaseSecret: secrets === null ? 'unknown' : secrets.includes('RELEASE_PLEASE_TOKEN') ? 'present' : 'missing',
     releaseRuns,
     productionRuns,
+    productionBundleChanges: productionBundleChanges(lastSuccessfulProduction?.head_sha, releaseTarget),
     local: {
       head: git('rev-parse', '--short', 'HEAD'),
       describe: git('describe', '--tags', '--always', '--dirty'),
@@ -183,6 +195,13 @@ export function renderReleaseStatus(status) {
   const production = status.productionRuns[0];
   if (production && production.conclusion && production.conclusion !== 'success') {
     lines.push(`Внимание: последний запуск продакшена завершился со статусом ${production.conclusion}`);
+  }
+  if (Array.isArray(status.productionBundleChanges) && status.productionBundleChanges.length) {
+    lines.push(
+      `Внимание: после последнего успешного деплоя изменился серверный комплект (${status.productionBundleChanges.join(
+        ', ',
+      )}); синхронизируйте его на сервере по docs/production.md до деплоя.`,
+    );
   }
   return lines;
 }

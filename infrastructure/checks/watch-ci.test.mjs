@@ -554,6 +554,45 @@ describe('watch-ci', () => {
     assert.match(readFileSync(logPath, 'utf8'), /ожидание head abc1234/);
   });
 
+  test('--sha завершается ошибкой, если head PR сменился после совпадения', async () => {
+    const logPath = tempLog();
+    const clock = fakeClock();
+    const { lines, print } = createPrinter();
+    let calls = 0;
+    const gh = async () => {
+      calls += 1;
+      if (calls === 1)
+        return {
+          state: 'OPEN',
+          headRefOid: 'abc1234567',
+          mergeStateStatus: 'BLOCKED',
+          statusCheckRollup: [{ name: 'checks', status: 'IN_PROGRESS', conclusion: null }],
+        };
+      return {
+        state: 'OPEN',
+        headRefOid: 'deadbeef',
+        mergeStateStatus: 'BLOCKED',
+        statusCheckRollup: [{ name: 'checks', status: 'IN_PROGRESS', conclusion: null }],
+      };
+    };
+    const result = await runWatch({
+      target: 'pr',
+      id: '526',
+      expectedSha: 'abc1234',
+      logPath,
+      gh,
+      sleep: clock.sleep,
+      now: clock.now,
+      print,
+    });
+    assert.equal(result.exitCode, 1);
+    assert.equal(calls, 2);
+    assert.deepEqual(clock.sleeps, [30_000]);
+    assert.match(lines[0], /head PR изменился: ожидался abc1234, сейчас deadbeef/);
+    assert.match(lines[0], /перезапустите watch-ci с новым SHA/);
+    assert.match(readFileSync(logPath, 'utf8'), /финал: PR #526: head PR изменился/);
+  });
+
   test('run с несовпадающим --sha завершается ошибкой без ожидания', async () => {
     const logPath = tempLog();
     const clock = fakeClock();

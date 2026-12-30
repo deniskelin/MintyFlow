@@ -5,7 +5,7 @@ import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { atLeastVersion, localPostgresStatus, parseVersion } from './doctor.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
-import { renderReleaseStatus, summarizeReleaseChecks } from './release-status.mjs';
+import { productionBundleChanges, renderReleaseStatus, summarizeReleaseChecks } from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { workspaceRoot, worktreePlan } from './worktree.mjs';
 
@@ -253,5 +253,29 @@ describe('ops helpers', () => {
     }).join('\n');
     assert.match(text, /Секрет RELEASE_PLEASE_TOKEN: отсутствует/);
     assert.match(text, /Проверки релизного PR: ожидают подтверждения \(action_required\)/);
+  });
+
+  test('warns when production bundle changed since last successful deploy', () => {
+    assert.deepEqual(
+      productionBundleChanges('base', 'target', () => 'infrastructure/production/compose.yaml\n'),
+      ['infrastructure/production/compose.yaml'],
+    );
+    assert.deepEqual(
+      productionBundleChanges('same', 'same', () => assert.fail('git diff must not run for equal SHAs')),
+      [],
+    );
+    const text = renderReleaseStatus({
+      repository: 'deniskelin/MintyFlow',
+      release: null,
+      drafts: [],
+      releaseSecret: 'present',
+      releasePullRequest: null,
+      releaseRuns: [],
+      productionRuns: [],
+      productionBundleChanges: ['infrastructure/production/compose.yaml'],
+      local: { head: '1111111', describe: 'v1.5.0', version: '1.5.0' },
+    }).join('\n');
+    assert.match(text, /изменился серверный комплект \(infrastructure\/production\/compose\.yaml\)/);
+    assert.match(text, /синхронизируйте его на сервере по docs\/production\.md до деплоя/);
   });
 });

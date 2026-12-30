@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 export COMPOSE_PROJECT_NAME="p0-restore-$(openssl rand -hex 4)"
-project=$COMPOSE_PROJECT_NAME
+export project=$COMPOSE_PROJECT_NAME
 script=$(realpath "$(dirname "$0")/restore-check.sh")
 work=$(mktemp -d)
 export MINTYFLOW_PRODUCTION_DIR=$work

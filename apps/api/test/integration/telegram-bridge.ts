@@ -1,3 +1,4 @@
+import { notificationCategories } from '@mintyflow/contracts';
 import { notifyMember } from '../../src/membership-notifications.js';
 import { randomUUID } from 'node:crypto';
 import { test, expect, vi } from 'vitest';
@@ -86,7 +87,9 @@ export function telegramBridgeTests() {
         for (const type of Object.keys(old) as (keyof typeof old)[])
           expect(resolve(type, 'telegram').mode === 'immediate').toBe(old[type].enabled);
         expect(resolve('upcoming', 'telegram').values.daysBefore).toBe(old.upcoming.daysBefore);
-        expect(resolve('dueToday', 'telegram').mode).toBe('off');
+        for (const type of Object.keys(notificationCategories) as (keyof typeof notificationCategories)[]) {
+          if (!(type in old)) expect(resolve(type, 'telegram').mode, type).toBe('off');
+        }
       }
       const generate = (time = now) => generateDeliveries(db, time, userId);
       const reserve = (time = now) => reserveDeliveries(db, 10, time, userId);

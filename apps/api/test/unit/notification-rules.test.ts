@@ -19,6 +19,27 @@ function rules(options: Partial<NotificationContext> = {}, changes: Notification
     .resolve;
 }
 
+const external = ['telegram', 'email', 'push'] as const;
+test.each(external)('Отключение %s сохраняет выбор типов и не затрагивает другие каналы', (disabled) => {
+  const connected = { available: true, connected: true };
+  const types = ['upcoming', 'newLogin', 'budgetExceeded'] as const;
+  const preferences: NotificationContext['preferences'] = external.flatMap((channel) => [
+    { scope: { channel }, values: { enabled: channel !== disabled } },
+    ...types.map((type) => ({ scope: { channel, type }, values: { mode: 'immediate' as const } })),
+  ]);
+  const resolve = rules({ telegram: connected, email: connected, push: connected, preferences });
+  for (const type of types) {
+    for (const channel of external) {
+      expect(resolve(type, channel)).toMatchObject({
+        values: { mode: 'immediate' },
+        mode: channel === disabled ? 'off' : 'immediate',
+        reasons: channel === disabled ? ['disabled'] : [],
+      });
+    }
+  }
+  expect(resolve('newLogin', 'center').mode).toBe('immediate');
+});
+
 test('defaults keep external delivery opt-in and toast limited to important cards', () => {
   const resolve = rules({ preferences: [] });
   expect(resolve('cashGap', 'center')).toMatchObject({

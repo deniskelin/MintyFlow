@@ -339,7 +339,8 @@ test('17. Пороги, перерасход, каналы, повтор и от
           },
         }),
       );
-    const cards = () => db.$transaction((tx) => visibleCards(tx, userId, now, { type: { startsWith: 'budget' } }));
+    const cards = (date = now) =>
+      db.$transaction((tx) => visibleCards(tx, userId, date, { type: { startsWith: 'budget' } }));
     await run();
     expect(await cards()).toHaveLength(0);
     await db.payment.update({ where: { id }, data: { amount: 10500n } });
@@ -347,7 +348,8 @@ test('17. Пороги, перерасход, каналы, повтор и от
     await run();
     await run();
     expect(deliveries).toEqual(['budgetExceeded']);
-    expect(await cards()).toMatchObject([
+    const december = await cards();
+    expect(december).toMatchObject([
       {
         type: 'budgetExceeded',
         version: 1,
@@ -362,11 +364,22 @@ test('17. Пороги, перерасход, каналы, повтор и от
     await db.payment.update({ where: { id }, data: { amount: 10500n } });
     await run();
     await db.payment.update({ where: { id }, data: { date: '2027-01-01' } });
-    await run(new Date('2027-01-01T12:00:00Z'));
-    expect(deliveries).toHaveLength(3);
+    const january = new Date('2027-01-01T12:00:00Z');
+    await run(january);
+    await run(january);
+    expect(deliveries).toEqual(['budgetExceeded', 'budgetExceeded', 'budgetExceeded']);
+    const current = (await cards(january)).filter((card) => card.status === 'active');
+    expect(current).toMatchObject([
+      {
+        type: 'budgetExceeded',
+        version: 1,
+        signal: { currency: 'RUB', threshold: 100, overspent: '500', target: { categoryId, month: '2027-01' } },
+      },
+    ]);
+    expect(current[0]!.id).not.toBe(december[0]!.id);
     expect(await db.notificationSignalState.count({ where: recipient })).toBe(2);
     await db.membership.deleteMany({ where: recipient });
-    expect(await cards()).toHaveLength(0);
+    expect(await cards(january)).toHaveLength(0);
     await run(new Date('2027-01-02T12:00:00Z'));
     expect(await db.notificationSignalState.count({ where: recipient })).toBe(0);
   } finally {

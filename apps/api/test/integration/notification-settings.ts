@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
+  channelConnectionsSchema,
   invitationResponse,
   notificationSettingsSchema,
   portfolioPresentSchema,
   registerResponseSchema,
 } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
+import { cookieName, newSession } from '../../src/access.js';
+import { Database } from '../../src/database.js';
 import { api, json, origin, post } from './http';
 
 function request(cookie: string, body?: object, portfolioId?: string, requestOrigin = origin) {
@@ -17,6 +20,51 @@ function request(cookie: string, body?: object, portfolioId?: string, requestOri
 }
 
 export function notificationSettingsTests(ownerCookie: () => string) {
+  test('16. Смена почты отменяет подтверждение, выход отключает Push только на текущем устройстве', async () => {
+    const db = new Database();
+    const email = randomUUID() + '@example.test';
+    const { id: userId } = await db.user.create({
+      data: { email, emailBinding: { create: { verifiedId: randomUUID(), verifiedAt: new Date() } } },
+    });
+    const path = '/api/notification-channels';
+    const list = (cookie: string) => fetch(origin + path, { headers: { cookie } });
+    const connections = async (cookie: string) => json(await list(cookie), channelConnectionsSchema);
+    const device = async (name: string) => {
+      const login = newSession();
+      const { id: deviceId } = await db.device.create({ data: { userId, clientHash: randomUUID() } });
+      const { id: sessionId } = await db.session.create({ data: { userId, deviceId, ...login.data } });
+      const { id, version } = await db.pushSubscription.create({ data: { userId, sessionId, name } });
+      return { cookie: cookieName + '=' + login.token, id, version };
+    };
+    try {
+      const phone = await device('Телефон');
+      const desktop = await device('Компьютер');
+      const initial = await connections(phone.cookie);
+      expect(initial.email.verified).toBe(true);
+      expect(initial.devices).toHaveLength(2);
+      expect(initial.devices.find((d) => d.current)?.id).toBe(phone.id);
+      const command = { action: 'disablePush', id: desktop.id, version: desktop.version };
+      expect((await post(path, command, ownerCookie())).status).toBe(404);
+      expect((await connections(ownerCookie())).devices.some((d) => d.id === desktop.id)).toBe(false);
+
+      await db.user.update({ where: { id: userId }, data: { email: randomUUID() + '@example.test' } });
+      expect((await connections(desktop.cookie)).email.verified).toBe(false);
+      await db.user.update({ where: { id: userId }, data: { email } });
+      expect((await connections(phone.cookie)).email.verified).toBe(false);
+      for (let i = 0; i < 2; i++) expect((await post('/api/auth/logout', {}, phone.cookie)).status).toBe(204);
+      expect((await list(phone.cookie)).status).toBe(401);
+      expect((await connections(desktop.cookie)).devices).toEqual([
+        { id: desktop.id, version: desktop.version, name: 'Компьютер', current: true, state: 'active' },
+      ]);
+      expect(await db.pushSubscription.count({ where: { userId } })).toBe(1);
+      await db.user.delete({ where: { id: userId } });
+      expect(await db.pushSubscription.count({ where: { userId } })).toBe(0);
+    } finally {
+      await db.user.deleteMany({ where: { id: userId } });
+      await db.$disconnect();
+    }
+  });
+
   test('notification settings protect concurrent edits and revoked portfolio exceptions', async () => {
     const owner = ownerCookie();
     const { id: portfolioId } = await json(

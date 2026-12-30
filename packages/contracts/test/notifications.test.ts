@@ -2,6 +2,8 @@ import { activityCategories } from '../src/activity-notifications.js';
 import { expect, test } from 'vitest';
 import {
   apiContracts,
+  channelConnectionsSchema,
+  financialSignalSchema,
   notificationCardKey,
   notificationCommandSchema,
   notificationQuerySchema,
@@ -13,6 +15,34 @@ import {
 } from '../src/index.js';
 const id = '11111111-1111-4111-8111-111111111111';
 const instant = '2026-12-29T21:00:00Z';
+test('Список подключений не раскрывает адрес, сеанс или данные подписки', () => {
+  const device = { id, version: 1, name: 'Телефон', state: 'active', current: true };
+  const email = { available: false, verified: true };
+  const view = { email, publicKey: null, devices: [device] };
+  expect(channelConnectionsSchema.parse(view)).toEqual(view);
+  for (const key of ['userId', 'sessionId', 'endpoint', 'fingerprint', 'material']) {
+    expect(channelConnectionsSchema.safeParse({ ...view, devices: [{ ...device, [key]: id }] }).success).toBe(
+      false,
+    );
+  }
+  expect(
+    channelConnectionsSchema.safeParse({ ...view, email: { ...email, address: 'a@example.test' } }).success,
+  ).toBe(false);
+});
+
+test('17. Перерасход отделён от процентного порога и адресован конкретному периоду', () => {
+  const target = { kind: 'budget', categoryId: id, month: '2027-01' };
+  const signal = { target, currency: 'RUB', threshold: 100, overspent: '500' };
+  expect(financialSignalSchema.parse(signal)).toEqual(signal);
+  for (const invalid of [
+    { threshold: 105 },
+    { overspent: '-500' },
+    { target: { ...target, month: '2027-13' } },
+    { target: { ...target, action: 'contribute' } },
+  ])
+    expect(financialSignalSchema.safeParse({ ...signal, ...invalid }).success).toBe(false);
+});
+
 test('catalogue retains the six Telegram codes without subscribing new types', () => {
   expect(telegramNotificationTypes.options.sort()).toEqual([
     'cashGap',

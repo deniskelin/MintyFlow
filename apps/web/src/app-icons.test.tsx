@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 test('reference palette table covers every palette and theme with approved colors', () => {
-  expect(Object.keys(APP_ICON_REFERENCE).sort()).toEqual([...paletteIdSchema.options].sort());
+  expect(Object.keys(APP_ICON_REFERENCE)).toEqual(paletteIdSchema.options);
   for (const palette of paletteIdSchema.options) {
     for (const theme of ['light', 'dark'] as const) {
       const colors = APP_ICON_REFERENCE[palette][theme];

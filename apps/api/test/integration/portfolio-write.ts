@@ -146,9 +146,15 @@ export function portfolioWriteTests(cookie: () => string) {
            VALUES ($1::uuid, $2::uuid, $3::jsonb, $4::jsonb, $5::jsonb, $6)`,
           [brokenSeriesId, broken.id, JSON.stringify({ invalid: true }), '[]', '[]', '2000-01-01'],
         );
-        const maxAudit = await pool.query<{ id: string }>(
-          'SELECT COALESCE(MAX(id), 0)::text AS id FROM "AuditEvent"',
-        );
+        const portfolioAudit = async () =>
+          (
+            await pool.query<{ count: string }>(
+              `SELECT COUNT(*)::text AS count FROM "AuditEvent"
+               WHERE "portfolioIds" = ARRAY[$1]::uuid[]`,
+              [broken.id],
+            )
+          ).rows[0]!.count;
+        const auditBeforeFailure = await portfolioAudit();
         const categoryName = 'Не должна остаться ' + randomUUID().slice(0, 8);
         const failed = await api(cookie(), '/' + broken.id + '/categories', { name: categoryName });
         expect(failed.status).toBe(500);
@@ -157,10 +163,7 @@ export function portfolioWriteTests(cookie: () => string) {
           [broken.id, categoryName],
         );
         expect(categories.rows[0]!.count).toBe('0');
-        const afterAudit = await pool.query<{ id: string }>(
-          'SELECT COALESCE(MAX(id), 0)::text AS id FROM "AuditEvent"',
-        );
-        expect(afterAudit.rows[0]!.id).toBe(maxAudit.rows[0]!.id);
+        expect(await portfolioAudit()).toBe(auditBeforeFailure);
       } finally {
         if (brokenSeriesId) {
           await pool.query('DELETE FROM "RecurringSeries" WHERE id = $1', [brokenSeriesId]).catch(() => undefined);

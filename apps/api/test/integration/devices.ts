@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
+  DEVICE_PRESENCE_TTL_MS,
   adminUserDetailResponseSchema,
   auditOwnResponseSchema,
   auditPageSchema,
@@ -16,6 +17,7 @@ import {
   trustedSessionSchema,
   updateDeviceResponseSchema,
 } from '@mintyflow/contracts';
+import { withTestDatabase } from './database';
 import { api, internalOrigin, json, jsonObject, origin } from './http';
 
 const password = 'MintyFlow device fixture 2026';
@@ -178,8 +180,9 @@ export function deviceTests(adminCookie: () => string) {
       browser: 'Safari',
       ip: '203.0.113.10',
       isCurrent: true,
-      status: 'online',
-      online: true,
+      status: 'authorized',
+      online: false,
+      authorized: true,
       hasPin: false,
       trusted: false,
       trustedUntil: null,
@@ -216,7 +219,9 @@ export function deviceTests(adminCookie: () => string) {
       deviceName: 'Личный iPhone',
       hasPin: true,
       trusted: true,
-      status: 'online',
+      status: 'authorized',
+      online: false,
+      authorized: true,
       idleMinutes: 5,
       isCurrent: true,
       trustedUntil: trusted.trustedUntil,
@@ -252,8 +257,9 @@ export function deviceTests(adminCookie: () => string) {
     expect(secondList.devices.find((device) => device.isCurrent)).toMatchObject({
       platform: 'Windows',
       browser: 'Chrome',
-      status: 'online',
-      online: true,
+      status: 'authorized',
+      online: false,
+      authorized: true,
     });
     expect(secondList.devices.find((device) => device.id === first.id)).toMatchObject({
       id: first.id,
@@ -264,6 +270,7 @@ export function deviceTests(adminCookie: () => string) {
       trusted: false,
       trustedUntil: null,
       online: false,
+      authorized: false,
       status: 'offline',
       isCurrent: false,
     });
@@ -282,8 +289,9 @@ export function deviceTests(adminCookie: () => string) {
     expect(reloginList.current).toBe(first.id);
     expect(reloginList.devices).toHaveLength(2);
     expect(reloginList.devices.find((device) => device.id === first.id)).toMatchObject({
-      status: 'online',
-      online: true,
+      status: 'authorized',
+      online: false,
+      authorized: true,
       isCurrent: true,
       hasPin: false,
       trusted: false,
@@ -306,13 +314,134 @@ export function deviceTests(adminCookie: () => string) {
     expect(multi.devices.filter((device) => device.id === first.id)).toHaveLength(1);
   });
 
+  test('device presence heartbeat separates online, authorized and expired states', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.80');
+    let cookies = cookieMap(registered);
+    const initial = await devices(cookieHeader(cookies), windowsChrome);
+    const device = initial.devices[0]!;
+    expect(device).toMatchObject({ status: 'authorized', online: false, authorized: true });
+    const expiresAt = device.expiresAt;
+
+    expect((await call('/api/auth/devices/presence', { method: 'POST', body: { online: true } })).status).toBe(401);
+    expect(
+      (
+        await call('/api/auth/devices/presence', {
+          method: 'POST',
+          body: { online: true },
+          cookie: cookieHeader(cookies),
+          headers: { origin: 'https://other.example' },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call('/api/auth/devices/presence', {
+          method: 'POST',
+          body: { online: 'yes' },
+          cookie: cookieHeader(cookies),
+        })
+      ).status,
+    ).toBe(400);
+
+    const online = await call('/api/auth/devices/presence', {
+      method: 'POST',
+      body: { online: true },
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(online.status).toBe(204);
+    let current = await devices(cookieHeader(cookies), windowsChrome);
+    expect(current.devices[0]).toMatchObject({
+      id: device.id,
+      status: 'online',
+      online: true,
+      authorized: true,
+      expiresAt,
+    });
+
+    // Потеря соединения не завершает сеанс: устройство остаётся авторизованным.
+    expect(
+      (
+        await call('/api/auth/devices/presence', {
+          method: 'POST',
+          body: { online: false },
+          cookie: cookieHeader(cookies),
+        })
+      ).status,
+    ).toBe(204);
+    current = await devices(cookieHeader(cookies), windowsChrome);
+    expect(current.devices[0]).toMatchObject({
+      id: device.id,
+      status: 'authorized',
+      online: false,
+      authorized: true,
+    });
+
+    // Без свежего heartbeat присутствие истекает само.
+    await call('/api/auth/devices/presence', {
+      method: 'POST',
+      body: { online: true },
+      cookie: cookieHeader(cookies),
+    });
+    await withTestDatabase(async (pool) => {
+      await pool.query(
+        'UPDATE "Device" SET "presentAt" = now() - ($1::int * interval \'1 second\') WHERE id = $2',
+        [Math.ceil(DEVICE_PRESENCE_TTL_MS / 1000) + 1, device.id],
+      );
+    });
+    current = await devices(cookieHeader(cookies), windowsChrome);
+    expect(current.devices[0]).toMatchObject({
+      id: device.id,
+      status: 'authorized',
+      online: false,
+      authorized: true,
+    });
+
+    // Выход сбрасывает присутствие, поэтому повторный вход начинается как авторизованный.
+    await call('/api/auth/devices/presence', {
+      method: 'POST',
+      body: { online: true },
+      cookie: cookieHeader(cookies),
+    });
+    const logout = await call('/api/auth/logout', {
+      method: 'POST',
+      body: {},
+      cookie: cookieHeader(cookies),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(logout.status).toBe(204);
+    const afterLogout = cookieMap(logout, cookies);
+    const relogin = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      cookie: `mintyflow_client=${afterLogout.mintyflow_client}`,
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(relogin.status).toBe(200);
+    cookies = cookieMap(relogin, afterLogout);
+    current = await devices(cookieHeader(cookies), windowsChrome);
+    expect(current.devices[0]).toMatchObject({
+      id: device.id,
+      status: 'authorized',
+      online: false,
+      authorized: true,
+    });
+  });
+
   test('unknown device cookie creates a new device, statuses change and revoke forgets the device', async () => {
     const admin = adminCookie();
     const { email, response: registered } = await invitedUser(admin, windowsChrome);
     let cookiesA = cookieMap(registered);
     const initial = await devices(cookieHeader(cookiesA), windowsChrome);
     const deviceA = initial.devices[0]!;
-    expect(deviceA).toMatchObject({ platform: 'Windows', browser: 'Chrome', status: 'online' });
+    expect(deviceA).toMatchObject({
+      platform: 'Windows',
+      browser: 'Chrome',
+      status: 'authorized',
+      online: false,
+      authorized: true,
+    });
 
     const unknownClient = 'A'.repeat(43);
     const loginB = await call('/api/auth/login', {
@@ -328,7 +457,14 @@ export function deviceTests(adminCookie: () => string) {
     expect(listB.devices).toHaveLength(2);
     expect(listB.current).not.toBe(deviceA.id);
     const deviceB = listB.devices.find((device) => device.id === listB.current)!;
-    expect(deviceB).toMatchObject({ platform: 'Android', browser: 'Chrome', isCurrent: true, status: 'online' });
+    expect(deviceB).toMatchObject({
+      platform: 'Android',
+      browser: 'Chrome',
+      isCurrent: true,
+      status: 'authorized',
+      online: false,
+      authorized: true,
+    });
 
     const unknownUnlock = await call('/api/auth/devices/unlock', {
       method: 'POST',
@@ -376,6 +512,7 @@ export function deviceTests(adminCookie: () => string) {
     expect(lockedList.devices.find((device) => device.id === deviceB.id)).toMatchObject({
       status: 'locked',
       online: false,
+      authorized: false,
       hasPin: true,
       trusted: true,
       isCurrent: false,
@@ -412,6 +549,7 @@ export function deviceTests(adminCookie: () => string) {
     expect(afterLogoutC.devices.find((device) => device.id === deviceC.id)).toMatchObject({
       status: 'offline',
       online: false,
+      authorized: false,
       hasPin: false,
       trusted: false,
       isCurrent: false,
@@ -875,7 +1013,9 @@ export function deviceTests(adminCookie: () => string) {
       name: 'Рабочий компьютер',
       hasPin: false,
       trusted: false,
-      status: 'online',
+      status: 'authorized',
+      online: false,
+      authorized: true,
     });
 
     const trustAgain = await call('/api/auth/devices/trust', {
@@ -1270,6 +1410,24 @@ export function deviceTests(adminCookie: () => string) {
     expect(deviceC).not.toBe(deviceA);
     expect(deviceC).not.toBe(deviceB);
 
+    // Устройство B реально подключено, поэтому до отзыва оно «В сети».
+    expect(
+      (
+        await call('/api/auth/devices/presence', {
+          method: 'POST',
+          body: { online: true },
+          cookie: cookieHeader(cookiesB),
+          headers: { 'user-agent': androidChrome },
+        })
+      ).status,
+    ).toBe(204);
+    const beforeSingle = await devices(cookieHeader(cookiesA), windowsChrome);
+    expect(beforeSingle.devices.find((device) => device.id === deviceB)).toMatchObject({
+      status: 'online',
+      online: true,
+      authorized: true,
+    });
+
     const currentRevoke = await call('/api/auth/devices/sessions/revoke', {
       method: 'POST',
       body: { id: deviceA },
@@ -1302,6 +1460,7 @@ export function deviceTests(adminCookie: () => string) {
       trusted: true,
       status: 'locked',
       online: false,
+      authorized: false,
     });
     expect(afterSingle.devices.find((device) => device.id === deviceB)?.ip).toBeTruthy();
     expect(afterSingle.devices.find((device) => device.id === deviceB)?.trustedUntil).toBeTruthy();
@@ -1345,7 +1504,11 @@ export function deviceTests(adminCookie: () => string) {
       trusted: true,
       status: 'locked',
     });
-    expect(afterBulk.devices.find((device) => device.id === deviceC)?.online).toBe(false);
+    expect(afterBulk.devices.find((device) => device.id === deviceC)).toMatchObject({
+      status: 'offline',
+      online: false,
+      authorized: false,
+    });
 
     const bulkAudit = await ownAudit(cookieHeader(cookiesA), '?category=security&limit=100');
     const bulkEvent = bulkAudit.events.find(

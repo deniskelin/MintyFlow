@@ -16,7 +16,9 @@ import type { Request, Response } from 'express';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
   DEFAULT_TRUST_DAYS,
+  DEVICE_PRESENCE_TTL_MS,
   type ConfirmBody,
+  type DevicePresenceInput,
   type RevokeDeviceInput,
   type RevokeDeviceSessionsInput,
   type TrustDeviceInput,
@@ -47,6 +49,7 @@ import {
   tokenHash,
 } from './access.js';
 import { Database } from './database.js';
+import { deviceRole, hasDevicePresence } from './device-status.js';
 import { hashPassword, verifyPassword } from './password.js';
 
 const key = readFileSync(process.env.PIN_KEY_FILE!);
@@ -91,6 +94,7 @@ export class DevicesController {
         browser: true,
         lastIp: true,
         lastSeenAt: true,
+        presentAt: true,
         createdAt: true,
         trustedUntil: true,
         idleMinutes: true,
@@ -106,10 +110,11 @@ export class DevicesController {
     });
     const devices = rows.map((device) => {
       const active = device.sessions[0];
-      const online = !!active;
+      const authorized = !!active;
       const hasPin = !!device.pinHash;
       const trusted = !!device.trustedUntil && device.trustedUntil > now;
-      const status = online ? ('online' as const) : trusted && hasPin ? ('locked' as const) : ('offline' as const);
+      const online = hasDevicePresence(device.presentAt, now, DEVICE_PRESENCE_TTL_MS) && authorized;
+      const status = deviceRole({ connected: online, authorized, trusted, hasPin });
       return {
         id: device.id,
         name: device.name,
@@ -124,6 +129,7 @@ export class DevicesController {
         isCurrent: device.id === current.deviceId,
         status,
         online,
+        authorized,
         hasPin,
         trusted,
         expiresAt: active?.expiresAt ?? null,
@@ -272,6 +278,10 @@ export class DevicesController {
           select: { id: true },
         });
         await tx.session.deleteMany({ where: { userId: current.userId, deviceId: body.id } });
+        await tx.device.updateMany({
+          where: { id: body.id, userId: current.userId },
+          data: { presentAt: null },
+        });
         if (active.length) {
           await auditSecurity(tx, {
             actorId: current.userId,
@@ -296,6 +306,10 @@ export class DevicesController {
       await tx.session.deleteMany({
         where: { userId: current.userId, deviceId: { not: current.deviceId } },
       });
+      await tx.device.updateMany({
+        where: { userId: current.userId, id: { not: current.deviceId } },
+        data: { presentAt: null },
+      });
       await auditSecurity(tx, {
         actorId: current.userId,
         targetUserId: current.userId,
@@ -305,6 +319,17 @@ export class DevicesController {
         client: clientInfo,
         deviceId: current.deviceId,
       });
+    });
+  }
+
+  @Post('presence')
+  @HttpCode(204)
+  async presence(@Headers('cookie') cookie: string, @Body() body: DevicePresenceInput, @Req() req: Request) {
+    const current = await this.access.require(cookie, clientOf(req));
+    if (current.demo) return;
+    await this.db.device.updateMany({
+      where: { id: current.deviceId, userId: current.userId, forgottenAt: null },
+      data: { presentAt: body.online ? new Date() : null },
     });
   }
 
@@ -334,6 +359,7 @@ export class DevicesController {
     if (!current.device.trustedUntil) throw new BadRequestException();
     await this.db.$transaction(async (tx) => {
       const removed = await tx.session.deleteMany({ where: { deviceId: current.deviceId } });
+      await tx.device.update({ where: { id: current.deviceId }, data: { presentAt: null } });
       await auditSecurity(
         tx,
         {

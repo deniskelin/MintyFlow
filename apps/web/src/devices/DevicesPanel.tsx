@@ -29,6 +29,19 @@ function deviceName(device: Device) {
   return device.name ?? settingsRu.unnamed;
 }
 
+function deviceStatusLabel(status: Device['status']) {
+  switch (status) {
+    case 'online':
+      return settingsRu.deviceOnline;
+    case 'authorized':
+      return settingsRu.deviceAuthorized;
+    case 'locked':
+      return settingsRu.deviceLocked;
+    case 'offline':
+      return settingsRu.deviceOffline;
+  }
+}
+
 function deviceTrustDaysLeft(trustedUntil?: string | null) {
   if (!trustedUntil) return DEFAULT_TRUST_DAYS;
   const remaining = Date.parse(trustedUntil) - Date.now();
@@ -248,7 +261,7 @@ export function DevicesPanel({
   const current = list?.devices.find((device) => device.isCurrent);
   const forgetTarget = list?.devices.find((device) => device.id === forgetId);
   const forgetIsCurrent = !!forgetTarget && forgetTarget.isCurrent;
-  const activeOthers = list?.devices.filter((device) => !device.isCurrent && device.online) ?? [];
+  const activeOthers = list?.devices.filter((device) => !device.isCurrent && device.authorized) ?? [];
   const orderedDevices = list
     ? [...list.devices].sort((left, right) => Number(right.isCurrent) - Number(left.isCurrent))
     : [];
@@ -425,6 +438,7 @@ export function DevicesPanel({
         )}
       </div>
       <p>{settingsRu.sessionHint}</p>
+      <p className="tg-hint">{devicesRu.statusHint}</p>
       {message && (
         <p className="success" role="status">
           {message}
@@ -442,12 +456,7 @@ export function DevicesPanel({
           {orderedDevices.map((device) => {
             const name = deviceName(device);
             const label = (action: string) => action + ': ' + name;
-            const status =
-              device.status === 'online'
-                ? settingsRu.deviceOnline
-                : device.status === 'locked'
-                  ? settingsRu.deviceLocked
-                  : settingsRu.deviceOffline;
+            const status = deviceStatusLabel(device.status);
             const lastSeenExact = formatDateTime(device.lastSeenAt);
             return (
               <li key={device.id} className="device">
@@ -455,7 +464,7 @@ export function DevicesPanel({
                   <DeviceIcon platform={device.platform} />
                   <strong>{name}</strong>
                   {device.isCurrent && <span className="badge">{settingsRu.thisDevice}</span>}
-                  <span className="badge">{status}</span>
+                  <span className={'badge device-status device-status--' + device.status}>{status}</span>
                 </div>
                 <dl className="device-meta">
                   <div>
@@ -526,7 +535,7 @@ export function DevicesPanel({
                     </>
                   ) : (
                     <>
-                      {device.online && (
+                      {device.authorized && (
                         <button
                           type="button"
                           className="secondary device-action"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { deviceListSchema, type DeviceList } from '../contracts';
+import { DEVICE_PRESENCE_HEARTBEAT_MS, deviceListSchema, type DeviceList } from '../contracts';
+import { reportDevicePresence } from '../device-presence';
 import { request } from '../security';
 import { ru } from '../ru';
 import { settingsRu } from '../settings-ru';
@@ -42,6 +43,9 @@ export function DevicesPage({
     setLoading(true);
     setLoadError('');
     try {
+      // Сначала подтверждаем соединение текущего устройства, затем читаем роли,
+      // чтобы текущая карточка не мигала «Авторизован» из-за гонки запросов.
+      await reportDevicePresence(true);
       setList(await request('devices', deviceListSchema));
     } catch {
       setLoadError(ru.connectionError);
@@ -53,6 +57,25 @@ export function DevicesPage({
   useEffect(() => {
     void loadDevices();
   }, [loadDevices]);
+
+  useEffect(() => {
+    if (active !== 'devices') return;
+    const refresh = () => {
+      if (!document.hidden && navigator.onLine) void loadDevices();
+    };
+    const timer = window.setInterval(refresh, DEVICE_PRESENCE_HEARTBEAT_MS);
+    const onVisible = () => {
+      if (!document.hidden) refresh();
+    };
+    const onOnline = () => refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [active, loadDevices]);
 
   function tabHref(tab: DevicesTab) {
     const params = new URLSearchParams(router.search.startsWith('?') ? router.search.slice(1) : router.search);

@@ -103,6 +103,7 @@ import {
   credentialsInputSchema,
   credentialsResponseSchema,
   deviceListSchema,
+  devicePresenceInputSchema,
   emailChangeConfirmInputSchema,
   emailChangeConfirmResponseSchema,
   emailChangeRequestInputSchema,
@@ -599,6 +600,12 @@ const declaredContracts = [
     response: updateDeviceResponseSchema,
   },
   { id: 'auth.devices.lock', method: 'POST', path: '/api/auth/devices/lock', body: emptyBodySchema },
+  {
+    id: 'auth.devices.presence',
+    method: 'POST',
+    path: '/api/auth/devices/presence',
+    body: devicePresenceInputSchema,
+  },
   {
     id: 'auth.devices.unlock',
     method: 'POST',

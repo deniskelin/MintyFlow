@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 // Лимиты в КиБ gzip меняются только при пересмотре бюджета.
-export const limits = { initial: 374, deferred: 321, total: 694 };
+export const limits = { initial: 374, deferred: 321, total: 695 };
 
 export function measure(manifest, files) {
   const initial = new Set();

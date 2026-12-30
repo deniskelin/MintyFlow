@@ -207,7 +207,7 @@ describe('icon color references', () => {
     expect(actualIconRgb(null, () => null)).toEqual(hexToRgb('#059669'));
   });
 
-  test('falls back to the standard light accent from theme.css when computed style is unavailable', () => {
+  test('falls back to the base light accent from theme.css when computed style is unavailable', () => {
     expect(actualIconRgb('theme', () => null)).toEqual(hexToRgb(DEFAULT_THEME_ACCENT));
     expect(DEFAULT_THEME_ACCENT).toBe('#057c59');
   });
@@ -242,7 +242,7 @@ describe('palette contrast across built-in themes', () => {
   const themeSchemes = ['light', 'dark'] as const;
 
   function accentFor(paletteId: PaletteId, scheme: 'light' | 'dark') {
-    if (paletteId === 'standard') return scheme === 'light' ? '#057c59' : '#56dfb4';
+    if (paletteId === 'mint') return scheme === 'light' ? '#057c59' : '#56dfb4';
     return themes[paletteId][scheme].action;
   }
 

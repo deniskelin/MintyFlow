@@ -10,7 +10,7 @@ for (const width of [390, 1440]) {
     const picker = page.locator('.palette-picker');
     const radios = picker.getByRole('radio');
     const logo = page.locator('.screen-path-logo');
-    await expect(radios).toHaveCount(7);
+    await expect(radios).toHaveCount(15);
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
       await expect(root).toHaveAttribute('data-theme', colorScheme);
@@ -32,17 +32,17 @@ for (const width of [390, 1440]) {
         await expect.poll(() => logo.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
         expect(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
-      expect(backgrounds.size).toBe(7);
+      expect(backgrounds.size).toBe(15);
     }
     await radios.first().focus();
     await page.keyboard.press('ArrowRight');
-    await expect(root).toHaveAttribute('data-palette', 'ocean');
+    await expect(root).toHaveAttribute('data-palette', 'terracotta');
     await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('light');
     await expect(root).toHaveAttribute('data-theme', 'light');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(root).toHaveAttribute('data-theme', 'light');
-    await expect(root).toHaveAttribute('data-palette', 'ocean');
+    await expect(root).toHaveAttribute('data-palette', 'terracotta');
   });
 }
 

@@ -105,15 +105,15 @@ test('unknown cached palettes keep the mode and explicit reset syncs to other de
   const cache = storage();
   cache.setItem('minty-preferences-2-alice', JSON.stringify({ theme: 'dark', paletteId: 'removed' }));
   const first = accountPreferences('alice', cache, {});
-  expect(first.get()).toEqual({ theme: 'dark', paletteId: 'standard' });
+  expect(first.get()).toEqual({ theme: 'dark', paletteId: 'mint' });
   const api = account();
   first.patch({ paletteId: 'iris', theme: 'system' });
   await first.sync(api);
   const second = accountPreferences('alice', storage(), {});
   await second.sync(api);
   expect(second.get()).toEqual({ paletteId: 'iris', theme: 'system' });
-  second.patch({ paletteId: 'standard' });
+  second.patch({ paletteId: 'mint' });
   await second.sync(api);
   await first.sync(api);
-  expect(first.get().paletteId).toBe('standard');
+  expect(first.get().paletteId).toBe('mint');
 });

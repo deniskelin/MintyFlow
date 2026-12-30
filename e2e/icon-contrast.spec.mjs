@@ -55,12 +55,20 @@ for (const theme of ['light', 'dark']) {
 }
 
 const palettes = {
-  standard: 'Стандартная',
-  ocean: 'Океан',
-  iris: 'Ирис',
+  ruby: 'Рубин',
   terracotta: 'Терракота',
+  amber: 'Янтарь',
+  olive: 'Олива',
+  pine: 'Хвоя',
+  mint: 'Мята',
   lagoon: 'Лагуна',
+  ocean: 'Океан',
+  indigo: 'Индиго',
+  iris: 'Ирис',
+  plum: 'Слива',
   berry: 'Смородина',
+  rose: 'Роза',
+  sand: 'Песок',
   graphite: 'Графит',
 };
 

@@ -111,7 +111,7 @@
 }
 
 /* Производные роли используют основные цвета выбранной палитры. */
-:root[data-palette]:not([data-palette="standard"]) {
+:root[data-palette]:not([data-palette="mint"]) {
   --surface-2: color-mix(in srgb, var(--action) 7%, var(--surface));
   --border: color-mix(in srgb, var(--text) 16%, var(--surface));
   --border-strong: color-mix(in srgb, var(--text) 58%, var(--surface));
@@ -127,7 +127,7 @@
   --balance-background: linear-gradient(120deg, var(--balance-control), color-mix(in srgb, var(--action) 90%, black));
   --on-balance-muted: white;
 }
-:root[data-palette]:not([data-palette="standard"])[data-theme="dark"] {
+:root[data-palette]:not([data-palette="mint"])[data-theme="dark"] {
   --action-text: var(--background);
   --action-hover: color-mix(in srgb, var(--action) 80%, white);
   --balance-control: color-mix(in srgb, var(--action) 26%, black);

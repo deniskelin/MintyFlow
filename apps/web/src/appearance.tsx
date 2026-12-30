@@ -26,7 +26,7 @@ export function Appearance() {
         <legend>{text.palette}</legend>
         <div>
           {paletteIdSchema.options.map((id) => {
-            const selected = (preferences.paletteId ?? 'standard') === id;
+            const selected = (preferences.paletteId ?? 'mint') === id;
             return (
               <label key={id}>
                 <input

@@ -5,15 +5,17 @@ import { runPnpm } from './pnpm.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
+const prepareApi = 'Подготовка Prisma для тестов API';
+
 export const fastChecks = [
-  ['Сборка ядра', ['--filter', '@mintyflow/core', 'build']],
+  ['Сборка ядра', ['--filter', '@mintyflow/core', 'build'], { required: true }],
   ['Тесты ядра', ['--filter', '@mintyflow/core', 'test']],
-  ['Сборка контрактов', ['--filter', '@mintyflow/contracts', 'build']],
+  ['Сборка контрактов', ['--filter', '@mintyflow/contracts', 'build'], { required: true }],
   ['Тесты контрактов', ['--filter', '@mintyflow/contracts', 'test']],
   ['Тесты веб-клиента', ['--filter', '@mintyflow/web', 'test']],
   ['Сборка веб-клиента и бюджет', ['--filter', '@mintyflow/web', 'build']],
-  ['Подготовка Prisma для тестов API', ['run', 'prepare:api']],
-  ['Тесты модулей API', ['--filter', '@mintyflow/api', 'test:unit']],
+  [prepareApi, ['run', 'prepare:api']],
+  ['Тесты модулей API', ['--filter', '@mintyflow/api', 'test:unit'], { dependsOn: prepareApi }],
   ['Тесты скриптов без Docker', ['run', 'test:scripts:fast']],
   ['Форматирование и ESLint', ['lint']],
   ['Типы TypeScript', ['typecheck']],
@@ -30,7 +32,14 @@ function main() {
     console.log('Полный лог — ' + path);
   }
   try {
-    for (const [label, args] of fastChecks) {
+    const failures = new Set();
+    for (const [label, args, { required, dependsOn } = {}] of fastChecks) {
+      if (failures.has(dependsOn)) {
+        const message = `Пропуск «${label}» из-за ошибки шага «${dependsOn}»`;
+        if (quiet) writeSync(fd, message + '\n');
+        console.error(message);
+        continue;
+      }
       const header = '\n== ' + label;
       if (quiet) writeSync(fd, header + '\n');
       else console.log(header);
@@ -45,10 +54,16 @@ function main() {
           readSync(fd, tail, 0, tail.length, end - tail.length);
           console.error(tail.toString().trimEnd().split('\n').slice(-40).join('\n'));
         }
-        throw new Error('Шаг «' + label + '» завершился с кодом ' + (result.signal ?? result.status));
+        const message = `Шаг «${label}» завершился с кодом ${result.signal ?? result.status}`;
+        if (quiet) writeSync(fd, '\n' + message + '\n');
+        console.error(message);
+        failures.add(label);
+        if (required || result.signal) break;
+        continue;
       }
       if (quiet) console.log('✓ ' + label + ' ' + ((Date.now() - start) / 1000).toFixed(1) + ' с');
     }
+    if (failures.size) throw new Error([...failures].join(', '));
     console.log(
       quiet
         ? fastChecks.length + '/' + fastChecks.length + ' пройдено'

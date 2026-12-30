@@ -2,7 +2,6 @@
 set -euo pipefail
 umask 077
 export COMPOSE_PROJECT_NAME="p0-restore-$(openssl rand -hex 4)"
-export project=$COMPOSE_PROJECT_NAME
 script=$(realpath "$(dirname "$0")/restore-check.sh")
 work=$(mktemp -d)
 export MINTYFLOW_PRODUCTION_DIR=$work
@@ -21,7 +20,7 @@ head -c 32 /dev/urandom >secrets/totp
 head -c 32 /dev/urandom >secrets/pin
 archive=backups/daily-$(date -u +%Y%m%dT%H%M%SZ).age
 tar -cf - secrets | age -R recipient >"$archive.keys"
-source_db=$(docker run --rm --pull never --network none -d --label "com.docker.compose.project=${project}" \
+source_db=$(docker run --rm --pull never --network none -d --label "com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
   -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17)
 for i in {1..60}; do
   if docker exec "$source_db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
@@ -39,7 +38,7 @@ SQL
 docker() {
   if [[ $1 == run ]]; then
     [[ " $* " == *' --network none '* && " $* " == *' --tmpfs '* ]] || return 1
-    command docker run --label "com.docker.compose.project=${project}" "${@:2}" | tee "$MINTYFLOW_PRODUCTION_DIR/cid"
+    command docker run --label "com.docker.compose.project=${COMPOSE_PROJECT_NAME}" "${@:2}" | tee "$MINTYFLOW_PRODUCTION_DIR/cid"
   else
     command docker "$@"
   fi

@@ -9,6 +9,9 @@ export const API_OR_CONTRACTS = /^(?:apps\/api\/|packages\/contracts\/)/;
 export const BACKUP_CHANGES = /^(?:apps\/api\/prisma\/|infrastructure\/backup\/)/;
 export const DOCKER_OR_DEPS =
   /^(?:Dockerfile|\.dockerignore|compose[^/]*\.ya?ml|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json|apps\/[^/]+\/package\.json|packages\/[^/]+\/package\.json)$/;
+export const OPERATIONS_FILES = /^(?:infrastructure\/production\/|\.github\/workflows\/production\.yml$)/;
+export const CI_WORKFLOW_FILES =
+  /^(?:\.github\/workflows\/|\.github\/actions\/|infrastructure\/checks\/actions\.mjs$)/;
 
 export function preflightPlan(files) {
   const paths = files.map((file) => String(file).trim()).filter(Boolean);
@@ -24,6 +27,10 @@ export function preflightPlan(files) {
     checks.push('mise run test-backup — резервная копия и восстановление');
   if (paths.some((file) => DOCKER_OR_DEPS.test(file)))
     checks.push('mise run lint и mise run test — Dockerfile, зависимости или lockfile');
+  if (paths.some((file) => OPERATIONS_FILES.test(file)))
+    checks.push('mise run check-operations — production shell-тесты и Compose-образы');
+  if (paths.some((file) => CI_WORKFLOW_FILES.test(file)))
+    checks.push('mise run actionlint и node infrastructure/checks/actions.mjs — workflow GitHub Actions');
   return { files: paths, checks };
 }
 

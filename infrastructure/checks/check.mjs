@@ -1,13 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const bash =
-  process.platform === 'win32' && existsSync('C:\\Program Files\\Git\\bin\\bash.exe')
-    ? 'C:\\Program Files\\Git\\bin\\bash.exe'
-    : 'bash';
 
 function run(label, command, args, env = {}) {
   console.log(`\n== ${label}`);
@@ -65,9 +60,7 @@ function main() {
   run('Политика документации', process.execPath, ['infrastructure/checks/docs-policy.mjs']);
   run('Синтаксис workflow GitHub Actions', 'actionlint', ['-color']);
   run('Ядро, API, миграции PostgreSQL и PWA', 'mise', ['run', 'test']);
-  run('Обнаружение расхождений серверных файлов', bash, ['infrastructure/production/test-bundle.sh']);
-  run('Изолированный продакшен и миграции', bash, ['infrastructure/production/test.sh']);
-  run('Мониторинг и оповещения', bash, ['infrastructure/production/monitor.test.sh']);
+  run('Изолированные production-сценарии', process.execPath, ['infrastructure/checks/check-operations.mjs']);
   run('Ротация и восстановление резервной копии', 'mise', ['run', 'test-backup']);
   run('Сценарий обновления', process.execPath, [
     '--test',
@@ -78,6 +71,7 @@ function main() {
     '--test',
     'infrastructure/checks/actions.test.mjs',
     'infrastructure/checks/ops.test.mjs',
+    'infrastructure/checks/production-contract.test.mjs',
     'infrastructure/checks/smoke.test.mjs',
     'infrastructure/checks/monitor.test.mjs',
   ]);

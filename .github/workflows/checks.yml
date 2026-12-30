@@ -136,6 +136,9 @@ jobs:
     timeout-minutes: 25
     env:
       MINTYFLOW_TEST_PROJECT: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-operations
+      API_IMAGE: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-operations-api
+      WEB_IMAGE: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-operations-web
+      MIGRATE_IMAGE: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-operations-migrate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -35,6 +35,16 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   const created = await createPortfolio(user.api, { name: 'Семья', minimum: '5000.50' });
   await openPortfolioById(page, created.id);
   await expect(page.getByRole('heading', { name: 'Семья' })).toBeVisible();
+  const headerActions = page.locator('.portfolio-heading-actions .portfolio-short');
+  await expect(headerActions).toHaveCount(2);
+  const actionBoxes = await headerActions.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { top, height } = node.getBoundingClientRect();
+      return { top, height };
+    }),
+  );
+  expect(Math.abs(actionBoxes[0].top - actionBoxes[1].top)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(actionBoxes[0].height - actionBoxes[1].height)).toBeLessThanOrEqual(0.5);
 
   await pickAsOf(page, '2026-12-12');
   await expect(page.locator('.as-of .period-trigger-text').filter({ visible: true }).last()).toHaveText(
@@ -43,6 +53,7 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await button(page, 'Добавить счёт').click();
   await expect(page).toHaveURL(new RegExp(`/accounts/${created.id}/new$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Новый счёт', exact: true })).toBeVisible();
+  await expect(page.locator('input[name=name]')).toBeFocused();
   await fill(page, 'name', 'Зарплатный');
   await fillDate(page, 'opening', '2026-01-01');
   await fill(page, 'balance', '300000');

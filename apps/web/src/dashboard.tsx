@@ -1042,7 +1042,7 @@ export function Dashboard({
               </div>
             </>
           ) : modal === 'search' ? (
-            <>
+            <div className="home-search">
               <h2>{dashboardRu.homeSearch}</h2>
               <input
                 autoFocus
@@ -1075,7 +1075,7 @@ export function Dashboard({
               {!matches.length && !found.length && term && !reportsMatch && !calendarMatch && (
                 <p>{dashboardRu.homeNoResults}</p>
               )}
-            </>
+            </div>
           ) : (modal === 'room' && !room) || (modal === 'end' && !closing) ? (
             <p role="status">{error ? dashboardRu.forecastUnavailable : ru.calculating}</p>
           ) : (

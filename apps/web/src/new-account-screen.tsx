@@ -37,13 +37,13 @@ export function NewAccountScreen({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const name = useRef<HTMLInputElement>(null);
   const selected = item.types.find((type) => type.id === typeId);
   const blocked = offlineBlocked('saveAccount', !!offlineRuntimeSnapshot());
   const needsChoice = !selected;
 
   useLayoutEffect(() => {
-    heading.current?.focus({ preventScroll: true });
+    name.current?.focus({ preventScroll: true });
   }, []);
   useLayoutEffect(() => {
     router.setDirty(isFormDirty(dirty, appearance.changed) && !busy);
@@ -99,9 +99,7 @@ export function NewAccountScreen({
 
   return (
     <section className="sheet modal-screen" aria-labelledby="new-account-title">
-      <h1 id="new-account-title" tabIndex={-1} ref={heading}>
-        {accountsRu.newAccountTitle}
-      </h1>
+      <h1 id="new-account-title">{accountsRu.newAccountTitle}</h1>
       <p>{item.name}</p>
       <form
         className="modal-form"
@@ -116,7 +114,7 @@ export function NewAccountScreen({
           <legend>{accountsRu.accountBasic}</legend>
           <label>
             {accountsRu.accountName}
-            <input name="name" required maxLength={80} autoFocus />
+            <input ref={name} name="name" required maxLength={80} />
           </label>
           <label>
             {accountsRu.accountType}

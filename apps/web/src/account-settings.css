@@ -31,10 +31,13 @@
   border-top: 1px solid var(--border);
 }
 .account-settings .account-group h3 {
-  margin: 0 10px 6px;
+  margin: 0 12px 6px;
   color: var(--text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  text-transform: uppercase;
 }
 .account-settings button[data-panel] {
   margin: 0;

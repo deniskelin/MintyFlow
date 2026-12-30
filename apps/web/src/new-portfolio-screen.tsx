@@ -16,10 +16,10 @@ export function NewPortfolioScreen({ onCreated }: { onCreated: (id: string) => P
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const name = useRef<HTMLInputElement>(null);
   const blocked = offlineBlocked('createPortfolio', !!offlineRuntimeSnapshot());
   useLayoutEffect(() => {
-    heading.current?.focus({ preventScroll: true });
+    name.current?.focus({ preventScroll: true });
   }, []);
 
   useLayoutEffect(() => {
@@ -52,9 +52,7 @@ export function NewPortfolioScreen({ onCreated }: { onCreated: (id: string) => P
 
   return (
     <section className="sheet modal-screen" aria-labelledby="new-portfolio-title">
-      <h1 id="new-portfolio-title" tabIndex={-1} ref={heading}>
-        {accountsRu.newPortfolioTitle}
-      </h1>
+      <h1 id="new-portfolio-title">{accountsRu.newPortfolioTitle}</h1>
       <form
         className="modal-form"
         onChange={(event) => {
@@ -66,7 +64,7 @@ export function NewPortfolioScreen({ onCreated }: { onCreated: (id: string) => P
       >
         <label>
           {accountsRu.portfolioName}
-          <input name="name" required maxLength={80} autoFocus placeholder={ru.family} />
+          <input ref={name} name="name" required maxLength={80} placeholder={ru.family} />
         </label>
         <label>
           {ru.minimum}

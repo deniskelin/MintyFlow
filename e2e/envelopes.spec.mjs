@@ -1,4 +1,4 @@
-import { button, expect, test } from './fixtures.mjs';
+import { button, expect, pickMonth, test } from './fixtures.mjs';
 
 test('creates, edits and removes a budget envelope and updates free money', async ({ page, portfolio }) => {
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
@@ -41,11 +41,11 @@ for (const width of [390, 1280]) {
     await section.getByLabel('Сумма, ₽').fill('3000');
     await click('Сохранить конверт');
     await expect(section.locator('li')).toHaveCount(1);
-    const month = section.getByLabel('Месяц бюджета');
-    await month.fill('2027-01');
+    const month = section.getByRole('button', { name: /^Месяц бюджета:/ });
+    await pickMonth(page, month, '2027-01');
     const copy = section.getByRole('button', { name: 'Из прошлого месяца' });
     await copy.press('Enter');
-    await expect(section.locator('.envelopes-batch input:not([type=month])').first()).toBeFocused();
+    await expect(section.locator('.envelopes-batch input').first()).toBeFocused();
     await section.locator('.envelopes-batch').getByRole('button', { name: 'Отмена' }).press('Enter');
     await expect(copy).toBeFocused();
     await copy.press('Enter');
@@ -57,7 +57,7 @@ for (const width of [390, 1280]) {
     await section.getByRole('button', { name: 'Сохранить как шаблон' }).press('Enter');
     await expect(section.getByRole('button', { name: 'Заполнить месяц' })).toBeFocused();
     await expect(section).toContainText('Шаблон сохранён.');
-    await month.fill('2027-02');
+    await pickMonth(page, month, '2027-02');
     await click('Из шаблона');
     await click('Сохранить суммы');
     await expect(section.locator('li')).toHaveCount(4);
@@ -74,12 +74,12 @@ for (const width of [390, 1280]) {
     await section.getByLabel('Предел переноса, ₽').fill('800');
     await click('Сохранить конверт');
     await expect(section).toContainText('Перенести с ограничением · 800 ₽');
-    await month.fill('2027-03');
+    await pickMonth(page, month, '2027-03');
     await click('Добавить конверт');
     await section.getByLabel('Категория').selectOption(portfolio.category('Продукты').id);
     await section.getByLabel('Копилка').check();
     await section.getByLabel('Сумма накопления, ₽').fill('9000');
-    await section.getByLabel('Накопить к месяцу').fill('2027-05');
+    await pickMonth(page, section.getByRole('button', { name: /^Накопить к месяцу:/ }), '2027-05');
     await expect(section.locator('.envelopes-recommendation')).toContainText('3 000 ₽');
     await click('Сохранить конверт');
     await expect(section.locator('li')).toHaveCount(5);

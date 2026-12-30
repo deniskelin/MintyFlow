@@ -585,6 +585,192 @@ function DatePickerBody({
 }
 
 /* ------------------------------------------------------------------ */
+/* Single month picker                                                  */
+/* ------------------------------------------------------------------ */
+
+export function MonthPicker({
+  value,
+  onChange,
+  label,
+  ariaLabel,
+  min,
+  max,
+  disabled,
+  required,
+  align = 'left',
+  className = '',
+}: {
+  value: string;
+  onChange: (month: string) => void;
+  label?: string | undefined;
+  ariaLabel?: string | undefined;
+  min?: string | undefined;
+  max?: string | undefined;
+  disabled?: boolean | undefined;
+  required?: boolean | undefined;
+  align?: Align | undefined;
+  className?: string | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = /^\d{4}-\d{2}$/.test(value) ? value : '';
+  const minMonth = min?.slice(0, 7);
+  const maxMonth = max?.slice(0, 7);
+  const [viewYear, setViewYear] = useState(() => Number((current || appToday()).slice(0, 4)));
+  const labelText = ariaLabel ?? label ?? ru.month;
+  const display = current ? formatMonthTitle(current + '-01') : ru.pickerMonth;
+  const picker = usePickerPopover({
+    children: open ? (
+      <MonthPickerBody
+        value={current}
+        viewYear={viewYear}
+        setViewYear={setViewYear}
+        min={minMonth}
+        max={maxMonth}
+        onPick={(month) => {
+          onChange(month);
+          setOpen(false);
+        }}
+      />
+    ) : null,
+    label: labelText,
+    align,
+    open,
+    setOpen,
+    title: labelText,
+  });
+  return (
+    <div className={'period-field date-field month-field ' + className} ref={picker.wrapRef}>
+      <button
+        type="button"
+        ref={picker.triggerRef}
+        className="period-trigger date-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${labelText}: ${display}${required ? ', ' + ru.dateRequired : ''}`}
+        disabled={disabled}
+        onClick={() => {
+          setViewYear(Number((current || appToday()).slice(0, 4)));
+          setOpen(true);
+        }}
+      >
+        <CalendarIcon />
+        <span className="period-trigger-text">{display}</span>
+      </button>
+      {picker.popover}
+    </div>
+  );
+}
+
+function MonthPickerBody({
+  value,
+  viewYear,
+  setViewYear,
+  min,
+  max,
+  onPick,
+}: {
+  value: string;
+  viewYear: number;
+  setViewYear: (year: number) => void;
+  min?: string | undefined;
+  max?: string | undefined;
+  onPick: (month: string) => void;
+}) {
+  const todayMonth = appToday().slice(0, 7);
+  const previousMonth = addMonths(appToday(), -1).slice(0, 7);
+  const monthRef = useRef<HTMLDivElement>(null);
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const start = `${viewYear}-${String(i + 1).padStart(2, '0')}-01`;
+    const key = start.slice(0, 7);
+    return { key, start, disabled: Boolean((min && key < min) || (max && key > max)) };
+  });
+  const focusKey =
+    months.find((month) => month.key === value && !month.disabled)?.key ??
+    months.find((month) => month.key === todayMonth && !month.disabled)?.key ??
+    months.find((month) => !month.disabled)?.key;
+  const prevDisabled = !!min && `${viewYear - 1}-12` < min;
+  const nextDisabled = !!max && `${viewYear + 1}-01` > max;
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    const current = target.dataset.month;
+    if (!current) return;
+    const index = Number(current.slice(5, 7)) - 1;
+    let next: number;
+    if (event.key === 'ArrowLeft') next = index - 1;
+    else if (event.key === 'ArrowRight') next = index + 1;
+    else if (event.key === 'ArrowUp') next = index - 4;
+    else if (event.key === 'ArrowDown') next = index + 4;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = 11;
+    else return;
+    event.preventDefault();
+    if (next < 0 || next > 11) return;
+    monthRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-month="${viewYear}-${String(next + 1).padStart(2, '0')}-01"]`)
+      ?.focus();
+  };
+  return (
+    <>
+      <div className="picker-presets">
+        {[todayMonth, previousMonth].map((month, index) => (
+          <button
+            key={month}
+            type="button"
+            className="picker-chip"
+            disabled={months.find((item) => item.key === month)?.disabled}
+            onClick={() => onPick(month)}
+          >
+            {index === 0 ? ru.presetCurrentMonth : ru.presetPreviousMonth}
+          </button>
+        ))}
+      </div>
+      <div className="picker-nav">
+        <button
+          type="button"
+          className="plain picker-nav-btn"
+          aria-label={ru.pickerPrevYear}
+          disabled={prevDisabled}
+          onClick={() => setViewYear(viewYear - 1)}
+        >
+          ‹
+        </button>
+        <strong className="picker-nav-title" aria-live="polite">
+          {viewYear}
+        </strong>
+        <button
+          type="button"
+          className="plain picker-nav-btn"
+          aria-label={ru.pickerNextYear}
+          disabled={nextDisabled}
+          onClick={() => setViewYear(viewYear + 1)}
+        >
+          ›
+        </button>
+      </div>
+      <div className="picker-months" data-year={viewYear} ref={monthRef} onKeyDown={onKeyDown}>
+        {months.map(({ key, start, disabled }) => (
+          <button
+            key={key}
+            type="button"
+            className={['picker-month', key === value ? 'selected' : '', disabled ? 'disabled' : '']
+              .filter(Boolean)
+              .join(' ')}
+            data-month={start}
+            disabled={disabled}
+            aria-pressed={key === value || undefined}
+            aria-label={formatMonthTitle(start)}
+            data-autofocus={key === focusKey ? '' : undefined}
+            onClick={() => onPick(key)}
+          >
+            {formatMonth(start, true)}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Range period picker                                                  */
 /* ------------------------------------------------------------------ */
 

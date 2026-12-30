@@ -187,6 +187,13 @@ export const fillDate = (page, name, iso) => pickDate(page, visibleTrigger(page,
 export const pickAsOf = (page, iso) =>
   pickDate(page, page.locator('.as-of .period-trigger').filter({ visible: true }).last(), iso);
 
+export async function pickMonth(page, trigger, isoMonth) {
+  const pop = await openPicker(page, trigger);
+  await goToYear(page, pop, Number(isoMonth.slice(0, 4)));
+  await pop.locator('[data-month="' + isoMonth + '-01"]').click();
+  await expect(pop).toHaveCount(0);
+}
+
 export async function applyPeriod(page, trigger, fromIso, toIso, mode = 'dates') {
   const pop = await openPicker(page, trigger);
   if (mode === 'months') {

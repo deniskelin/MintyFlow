@@ -324,6 +324,7 @@ export const ru = {
   pickerPrevMonth: 'Предыдущий месяц',
   pickerNextMonth: 'Следующий месяц',
   pickerDate: 'Выберите дату',
+  pickerMonth: 'Выберите месяц',
   pickerClearDate: 'Очистить дату',
   pickerToday: 'Сегодня',
   pickerYesterday: 'Вчера',

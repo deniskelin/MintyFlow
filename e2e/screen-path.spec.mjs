@@ -226,6 +226,7 @@ test('accounts root empty state creates a portfolio and keeps the root on cancel
   await create.click();
   await expect(page).toHaveURL('/accounts/new');
   await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
+  await expect(page.locator('input[name=name]')).toBeFocused();
   await expectPath(page, ['MintyFlow', 'Портфели', 'Новый портфель']);
   await button(page, 'Отмена').click();
   await expect(page).toHaveURL('/accounts');

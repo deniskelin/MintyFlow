@@ -521,3 +521,37 @@ for (const width of [390, 1440]) {
     await expect(page.locator('.home-title .as-of .period-trigger')).toBeFocused();
   });
 }
+
+test('home search dialog spaces heading, field and result buttons without overlap', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.setFixedTime(fixedNow);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Поиск', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    const heading = dialog.getByRole('heading', { name: 'Поиск', exact: true });
+    const input = dialog.getByRole('searchbox', { name: 'Поиск', exact: true });
+    await expect(heading).toBeVisible();
+    await expect(input).toBeFocused();
+    const [headingBox, inputBox, firstButtonBox] = await Promise.all([
+      heading.boundingBox(),
+      input.boundingBox(),
+      dialog.getByRole('button', { name: 'Календарь', exact: true }).boundingBox(),
+    ]);
+    expect(headingBox.y + headingBox.height).toBeLessThanOrEqual(inputBox.y);
+    expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(firstButtonBox.y);
+    const buttons = dialog.locator('.home-search > button');
+    const boxes = await buttons.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+      }),
+    );
+    for (let i = 1; i < boxes.length; i += 1) {
+      expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});

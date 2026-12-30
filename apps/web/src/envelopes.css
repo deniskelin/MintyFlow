@@ -135,6 +135,18 @@
   max-width: 100%;
   overflow-wrap: break-word;
 }
+.envelopes-form .month-field,
+.envelopes-batch .month-field {
+  display: flex;
+  width: 100%;
+}
+.envelopes-form .month-field .period-control,
+.envelopes-form .month-field .period-trigger,
+.envelopes-batch .month-field .period-control,
+.envelopes-batch .month-field .period-trigger {
+  width: 100%;
+  min-height: 44px;
+}
 .envelopes-batch button {
   white-space: normal;
   margin: 0;

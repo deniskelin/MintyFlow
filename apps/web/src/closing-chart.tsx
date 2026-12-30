@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { compact, shift, type Day } from './calendar';
+import type { Day } from './calendar';
+import { compact, shift } from './calendar-utils';
+import './calendar.css';
 import { rubles } from './finance';
 import { ru } from './ru';
 import { dashboardRu } from './dashboard-ru';

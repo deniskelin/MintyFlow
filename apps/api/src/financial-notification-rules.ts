@@ -14,14 +14,21 @@ export type FinancialRules = {
   enabled: Record<FinancialType, boolean>;
 };
 
-export function financialRules(context: NotificationContext): FinancialRules {
-  const { resolve } = notificationRules(context);
-  const upcoming = resolve('upcoming', 'center');
-  const dueToday = resolve('dueToday', 'center');
-  const overdue = resolve('overdue', 'center');
-  const cashGap = resolve('cashGap', 'center');
+export function financialRules(
+  context: NotificationContext,
+  channel: 'center' | 'email' | 'push' = 'center',
+): FinancialRules {
+  const rules = notificationRules(context);
+  function resolve(type: FinancialType) {
+    const rule = rules.resolve(type, channel);
+    return { ...rule, mode: rule.reasons.every((r) => r === 'paused' || r === 'quietHours') ? 'immediate' : 'off' };
+  }
+  const upcoming = resolve('upcoming');
+  const dueToday = resolve('dueToday');
+  const overdue = resolve('overdue');
+  const cashGap = resolve('cashGap');
   return {
-    creditReasons: resolve('credit', 'center').values.creditReasons ?? {},
+    creditReasons: resolve('credit').values.creditReasons ?? {},
     daysBefore: upcoming.values.daysBefore!,
     daysAhead: cashGap.values.daysAhead!,
     dueTime: dueToday.values.dueTime!,
@@ -35,8 +42,8 @@ export function financialRules(context: NotificationContext): FinancialRules {
       dueToday: dueToday.mode === 'immediate',
       overdue: overdue.mode === 'immediate',
       cashGap: cashGap.mode === 'immediate',
-      assigned: resolve('assigned', 'center').mode === 'immediate',
-      credit: resolve('credit', 'center').mode === 'immediate',
+      assigned: resolve('assigned').mode === 'immediate',
+      credit: resolve('credit').mode === 'immediate',
     },
   };
 }

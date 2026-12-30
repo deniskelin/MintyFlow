@@ -1,3 +1,4 @@
+import { enqueuePersonal, eventUuid } from './external-delivery.js';
 import { notificationRules } from './notification-rules.js';
 import { notificationPreferenceSchema } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
@@ -12,29 +13,58 @@ export type ActivityContext = { userId: string; importance: 'normal' | 'importan
 
 export async function recordInformation(tx: Tx, auditId: bigint | string, recipients: ActivityContext[]) {
   if (!recipients.length) return;
-  const settings = await tx.notificationSettings.findMany({
-    where: { userId: { in: recipients.map((c) => c.userId) } },
-    select: { userId: true, preferences: true },
+  const users = await tx.user.findMany({
+    where: { id: { in: recipients.map((c) => c.userId) }, status: 'ACTIVE' },
+    select: { id: true, timezone: true, notificationSettings: { select: { preferences: true } } },
   });
-  const index = new Map(settings.map((s) => [s.userId, notificationPreferenceSchema.array().parse(s.preferences)]));
+  const index = new Map(users.map((u) => [u.id, u]));
   const now = new Date();
-  const enabled = recipients.filter(
-    (context) =>
-      notificationRules({
-        preferences: index.get(context.userId) ?? [],
-        now,
-        timezone: 'UTC',
-        importance: context.importance,
-        ...(context.portfolioId !== null && {
-          portfolioId: context.portfolioId,
-          activity: { own: context.own, affected: context.affected },
-        }),
-      }).resolve(context.type, 'center').mode === 'immediate',
-  );
+  const enabled: ActivityContext[] = [];
+  for (const recipient of recipients) {
+    const { userId, portfolioId, type, importance } = recipient;
+    const user = index.get(userId);
+    if (!user) continue;
+    const context = {
+      now,
+      timezone: user.timezone,
+      preferences: notificationPreferenceSchema.array().parse(user.notificationSettings?.preferences ?? []),
+      importance,
+    };
+    const eventId = eventUuid(userId, 'activity', String(auditId), type, portfolioId ?? 'account');
+    const active = true;
+    if (recipient.portfolioId !== null) {
+      const activity = { own: recipient.own, affected: recipient.affected };
+      const event = {
+        type: recipient.type,
+        portfolioId: recipient.portfolioId,
+        activity,
+        importance,
+        active,
+        hasAccess: true,
+      };
+      await enqueuePersonal(
+        tx,
+        context,
+        { userId, portfolioId, type, eventId, source: { activity, importance } },
+        event,
+      );
+      if (notificationRules({ ...context, ...event }).resolve(type, 'center').mode === 'immediate')
+        enabled.push(recipient);
+    } else {
+      await enqueuePersonal(
+        tx,
+        context,
+        { userId, portfolioId, type, eventId, source: { importance } },
+        { type: recipient.type, reason: null, importance, active },
+      );
+      if (notificationRules(context).resolve(type, 'center').mode === 'immediate') enabled.push(recipient);
+    }
+  }
   if (!enabled.length) return;
   const status = 'informational';
   const cards = await tx.notification.createManyAndReturn({
     data: enabled.map(({ userId, portfolioId, type, importance }) => ({
+      id: eventUuid(userId, 'activity', String(auditId), type, portfolioId ?? 'account'),
       userId,
       portfolioId,
       type,
@@ -49,6 +79,7 @@ export async function recordInformation(tx: Tx, auditId: bigint | string, recipi
   if (cards.length)
     await tx.notificationEvent.createMany({
       data: cards.map(({ id, type, cardKey, updatedAt }) => ({
+        externalManaged: true,
         notificationId: id,
         type,
         status,

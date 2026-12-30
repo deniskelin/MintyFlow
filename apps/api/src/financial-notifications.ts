@@ -1,3 +1,4 @@
+import { cancelJobs } from './external-delivery.js';
 import { activeSnoozes, matchesSource } from './telegram-snooze.js';
 import { randomUUID } from 'node:crypto';
 import { financialCategories, notificationCardKey, notificationPreferenceSchema } from '@mintyflow/contracts';
@@ -155,6 +156,7 @@ async function reconcile(
         create: {
           type: data.type,
           status: data.status,
+          externalManaged: true,
           source: data.cardKey,
           sourceVersion,
           version,
@@ -244,6 +246,11 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
     },
   };
   const recipients = users.map((u) => u.id);
+  if (input.transport)
+    await cancelJobs(tx, {
+      ...financial,
+      ...(!portfolio.archived && !portfolio.purgeAt && { userId: { notIn: recipients } }),
+    });
   await tx.notificationSignalState.deleteMany({
     where: { portfolioId, ...(!portfolio.archived && !portfolio.purgeAt && { userId: { notIn: recipients } }) },
   });
@@ -278,6 +285,8 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
         roles.get(user.id) !== 'VIEWER',
         { portfolioId, now, timezone: user.timezone, preferences },
         input.transport,
+        (rules) =>
+          signals(tx, portfolioId, plan, [], user.id, roles.get(user.id) !== 'VIEWER', user.timezone, now, rules),
       );
       for (const event of events) current.push({ ...event, reason: null, assigned: false });
     }

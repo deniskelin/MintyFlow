@@ -17,6 +17,7 @@ import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import { transports } from './email-queue.js';
 import { connectPush, liveSession, vapid } from './web-push-store.js';
+import { channelHealth } from './channel-health.js';
 import { recordAttempt } from './notification-deliveries.js';
 
 function response(result: string): ChannelResult {
@@ -126,6 +127,7 @@ export class ConnectionsController {
       at: new Date(),
       reason: result.status === 'accepted' ? null : result.status === 'unknown' ? 'uncertain' : 'rejected',
     });
+    await this.db.$transaction((tx) => channelHealth(tx, userId, channel, deliveryId, result.status));
     return result;
   }
 }

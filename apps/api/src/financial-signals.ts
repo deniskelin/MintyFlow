@@ -1,3 +1,4 @@
+import { financialRules, type Signal, type FinancialRules } from './financial-notification-rules.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -48,14 +49,16 @@ export type FinancialTransport = {
       userId: string;
       channel: Channel;
       now: Date;
+      version: number;
       // Полный активный набор и новые разовые события. В очередь попадают только notify.
-      events: (FinancialEvent & { deliveryKey: string })[];
+      events: ((FinancialEvent | Signal) & { deliveryKey: string })[];
       context: NotificationContext;
     },
   ) => Promise<void>;
 };
 const str = z.string();
 const stateSchema = z.strictObject({
+  baseline: z.array(z.strictObject({ identity: str, key: str })).optional(),
   plan: z
     .strictObject({
       cursor: str.regex(/^\d+$/),
@@ -101,6 +104,7 @@ export async function financialSignals(
   canWrite: boolean,
   ctx: NotificationContext,
   transport?: FinancialTransport,
+  baseline?: (rules: FinancialRules) => Promise<Signal[]>,
 ) {
   const { now, timezone } = ctx;
   const portfolioId = plan.id;
@@ -147,8 +151,31 @@ export async function financialSignals(
     }
     const hasPlan = Object.keys(rules).length > 0;
     const hasBudget = Object.keys(budget.enabled).length > 0;
-    if (!hasPlan && !hasBudget && !stored) continue;
+    const standard: Signal[] = [];
+    const keys: { identity: string; key: string }[] = [];
+    if (channel !== 'center' && channel !== 'telegram' && baseline) {
+      const config = financialRules(context, channel);
+      if (Object.values(config.enabled).some(Boolean)) {
+        // До заданного времени dueToday не отправляем второе напоминание upcoming.
+        for (const signal of await baseline({ ...config, dueTime: '00:00' })) {
+          const identity = JSON.stringify([
+            signal.type,
+            signal.operationId,
+            signal.accountId,
+            signal.reason,
+            signal.type === 'cashGap' ? null : signal.date,
+            signal.assigned,
+          ]);
+          const prior = previous?.baseline?.find((p) => p.identity === identity);
+          const key = prior?.key ?? randomUUID();
+          keys.push({ identity, key });
+          standard.push({ ...signal, cardKey: key, notify: !prior });
+        }
+      }
+    }
+    if (!hasPlan && !hasBudget && !stored && !keys.length) continue;
     const next: z.infer<typeof stateSchema> = { active: [], budgets: [] };
+    if (keys.length) next.baseline = keys;
     if (hasPlan) {
       const cursor = previous?.plan?.cursor;
       const data =
@@ -248,14 +275,15 @@ export async function financialSignals(
         channel,
         now,
         context,
-        events: events.map((event) => ({
+        version,
+        events: [...events, ...standard].map((event) => ({
           ...event,
           deliveryKey: JSON.stringify([event.cardKey, deliveryDays.get(event.cardKey)]),
         })),
       });
     }
     const where = { portfolioId_userId_channel: key };
-    if (!hasBudget && !hasPlan) await tx.notificationSignalState.delete({ where });
+    if (!hasBudget && !hasPlan && !keys.length) await tx.notificationSignalState.delete({ where });
     else if (!isDeepStrictEqual(previous, next)) {
       const state = stateSchema.parse(next);
       await tx.notificationSignalState.upsert({ where, create: { ...key, state }, update: { state } });

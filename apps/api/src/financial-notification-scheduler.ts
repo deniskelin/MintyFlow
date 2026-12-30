@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { financialTransport } from './financial-transport.js';
 import type { FinancialTransport } from './financial-signals.js';
 import { Database } from './database.js';
 import { financialNotificationSchedulerEnabled } from './financial-notification-scheduler-flag.js';
@@ -41,7 +42,9 @@ export class FinancialNotificationScheduler implements OnModuleInit, OnModuleDes
   private running?: Promise<void>;
   private stopped = false;
 
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database) {
+    this.setFinancialTransport(financialTransport);
+  }
 
   private transport?: FinancialTransport;
   // Адаптер добавляет задания в текущую транзакцию. Сетевые вызовы выполняются после фиксации.

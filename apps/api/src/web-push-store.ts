@@ -126,13 +126,13 @@ export function pushStore(db: Database, config?: WebPushConfig): WebPushStore {
             result.job.bindingId !== id ||
             result.job.bindingVersion !== version ||
             result.job.userId !== userId ||
-            result.job.notificationId !== input.notificationId
+            result.targetId !== input.notificationId
           )
             return 'cancelled' as const;
           const timezone = result.job.user.timezone;
           const earlier = await tx.channelDelivery.findMany({
             where: {
-              notificationId: input.notificationId,
+              notificationId: result.job.notificationId,
               bindingId: id,
               id: { not: attemptId },
               state: { in: ['processing', 'accepted', 'unknown'] },

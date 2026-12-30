@@ -1,3 +1,4 @@
+import { channelHealth } from './channel-health.js';
 import { Injectable, Logger } from '@nestjs/common';
 import type { DeliveryAttempt } from '@mintyflow/contracts';
 import { Database } from './database.js';
@@ -19,7 +20,7 @@ export function transports(db: Database) {
   };
 }
 type Job = ChannelDelivery;
-async function history(
+export async function history(
   tx: Prisma.TransactionClient,
   j: Job,
   status: DeliveryAttempt['status'],
@@ -30,12 +31,12 @@ async function history(
     deliveryId: j.id,
     attempt: j.attempt,
     at: new Date(),
-    channel: j.channel === 'email' ? 'email' : 'push',
+    channel: j.channel === 'telegram' ? 'telegram' : j.channel === 'email' ? 'email' : 'push',
     status,
     reason,
   });
 }
-async function finish(tx: Prisma.TransactionClient, j: Job, result: string) {
+export async function finish(tx: Prisma.TransactionClient, j: Job, result: string, retryAfter = 0) {
   const retry = result === 'temporary' && j.attempt < 4;
   const status =
     result === 'accepted' || result === 'unknown'
@@ -54,25 +55,34 @@ async function finish(tx: Prisma.TransactionClient, j: Job, result: string) {
             ? 'inactive'
             : 'rejected';
   const count = await tx.channelDelivery.updateMany({
-    where: { id: j.id, state: 'processing', attempt: j.attempt },
+    where: { id: j.id, state: 'processing', attempt: j.attempt, reservation: j.reservation },
     data: retry
       ? {
           state: 'pending',
           attempt: { increment: 1 },
-          runAt: new Date(Date.now() + 60000 * (j.attempt === 1 ? 1 : j.attempt === 2 ? 5 : 30)),
+          runAt: new Date(
+            Date.now() + Math.max(retryAfter * 1000, 60000 * (j.attempt === 1 ? 1 : j.attempt === 2 ? 5 : 30)),
+          ),
           claimed: false,
         }
       : { state: status, runAt: new Date() },
   });
   if (!count.count) return;
   await history(tx, j, status, reason);
+  if (!retry && (j.channel === 'telegram' || j.channel === 'email' || j.channel === 'push'))
+    await channelHealth(tx, j.userId, j.channel, j.id, result, j.type);
   if (retry) await history(tx, { ...j, attempt: j.attempt + 1 }, 'pending');
 }
 
 export async function drainChannels(db: Database, channels = transports(db), userId?: string) {
   const now = new Date();
   const jobs = await db.channelDelivery.findMany({
-    where: { ...(userId && { userId }), state: { in: ['pending', 'processing'] }, runAt: { lte: now } },
+    where: {
+      channel: { in: ['email', 'push'] },
+      ...(userId && { userId }),
+      state: { in: ['pending', 'processing'] },
+      runAt: { lte: now },
+    },
 
     orderBy: { runAt: 'asc' },
     take: 50,
@@ -108,7 +118,7 @@ export async function drainChannels(db: Database, channels = transports(db), use
         return;
       }
       await history(tx, j, 'processing');
-      return { type: decision.type, portfolioId: decision.job.portfolioId };
+      return { type: decision.type, portfolioId: decision.job.portfolioId, targetId: decision.targetId };
     });
     if (!ready) continue;
     const recipient = j.userId;
@@ -120,7 +130,7 @@ export async function drainChannels(db: Database, channels = transports(db), use
             userId: recipient,
             subscriptionId: j.bindingId,
             version: j.bindingVersion,
-            notificationId: j.notificationId,
+            notificationId: ready.targetId,
             attemptId: j.id,
           });
     await db.$transaction((tx) => finish(tx, j, result));
@@ -150,6 +160,7 @@ export class ChannelWorker {
     if (Date.now() > this.cleanup) {
       const cutoff = new Date(Date.now() - 30 * dayMs);
       await this.db.channelDelivery.deleteMany({ where: { occurredAt: { lt: cutoff } } });
+      await this.db.externalEpisode.deleteMany({ where: { occurredAt: { lt: cutoff } } });
       await this.db.emailReservation.deleteMany({ where: { day: { lt: cutoff.toISOString().slice(0, 10) } } });
       await this.db.pushSubscription.deleteMany({ where: { session: { expiresAt: { lte: new Date() } } } });
       this.cleanup = Date.now() + 3600000;

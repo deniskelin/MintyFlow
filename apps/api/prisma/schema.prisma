@@ -34,6 +34,8 @@ enum AuditResult {
 }
 
 model User {
+  channelIssues ChannelIssue[]
+  externalEpisodes ExternalEpisode[]
   series RecurringSeries[]
   changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid
@@ -988,6 +990,7 @@ model Notification {
 }
 
 model NotificationEvent {
+  externalManaged Boolean @default(false)
   id String @id @default(uuid()) @db.Uuid
   notificationId String @db.Uuid
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
@@ -1065,7 +1068,26 @@ model PushSubscription {
   @@index([sessionId])
 }
 
+model ExternalEpisode {
+  id String @id @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type String
+  occurredAt DateTime @db.Timestamptz(3)
+  @@index([occurredAt])
+  @@index([userId])
+}
+
+model ChannelIssue {
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  episode String @db.Uuid
+  @@id([userId, channel])
+}
+
 model ChannelDelivery {
+  reservation String? @unique @db.Uuid
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   notificationId String @db.Uuid
   cardId String? @db.Uuid

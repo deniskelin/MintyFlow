@@ -1,3 +1,4 @@
+import { cancelJobs, enqueuePersonal, eventUuid } from './external-delivery.js';
 import { createHash } from 'node:crypto';
 import { notificationPreferenceSchema } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
@@ -33,10 +34,7 @@ type Event = { id: string } & (
   { type: ChannelType; channel: Channel } | { type: Exclude<SystemType, ChannelType>; channel?: never }
 );
 
-export function systemDeliveryAllowed(type: string, reason: string | null, channel: Channel) {
-  if (type !== 'deliveryFailed' && type !== 'reconnectRequired') return true;
-  return (reason === 'telegram' || reason === 'email' || reason === 'push') && reason !== channel;
-}
+export { systemDeliveryAllowed } from './activity-delivery.js';
 
 export function notifyChannel(tx: Tx, userId: string, event: { type: ChannelType; channel: Channel; id: string }) {
   return record(tx, userId, event);
@@ -44,6 +42,17 @@ export function notifyChannel(tx: Tx, userId: string, event: { type: ChannelType
 
 export function notifySystem(tx: Tx, userId: string, event: Extract<Event, { channel?: never }>) {
   return record(tx, userId, event);
+}
+
+function advances(previous: string, type: string, recovered: boolean, info: boolean) {
+  return (
+    !previous.endsWith('Restored') &&
+    (recovered ||
+      info ||
+      previous === 'syncPending' ||
+      (previous === 'syncError' && type === 'syncConflict') ||
+      (previous === 'deliveryFailed' && type === 'reconnectRequired'))
+  );
 }
 
 async function record(tx: Tx, userId: string, event: Event) {
@@ -69,12 +78,12 @@ async function record(tx: Tx, userId: string, event: Event) {
   });
   if (user?.status !== 'ACTIVE') return;
   const now = new Date();
-  const rules = notificationRules({
+  const context = {
     now,
     timezone: user.timezone,
     preferences: notificationPreferenceSchema.array().parse(user.notificationSettings?.preferences ?? []),
-  });
-  const enabled = rules.resolve(type, 'center').mode !== 'off';
+  };
+  const enabled = notificationRules(context).resolve(type, 'center').mode !== 'off';
   const recovered = type.endsWith('Restored');
   const info = [
     'archiveImported',
@@ -86,12 +95,35 @@ async function record(tx: Tx, userId: string, event: Event) {
   const status = recovered ? 'completed' : info ? 'informational' : 'active';
   const importance =
     recovered || info || type === 'syncPending' || type === 'connectionLost' ? 'normal' : 'important';
+  const episode = eventUuid(cardKey);
+  const eventId = eventUuid(cardKey, type);
+  await tx.$queryRaw`SELECT 1 FROM "User" WHERE id=${userId}::uuid FOR NO KEY UPDATE`;
+  const previous = await tx.externalEpisode.findUnique({ where: { id: episode } });
+  const old = await tx.notification.findUnique({
+    where: { userId_cardKey: { userId, cardKey } },
+    select: { type: true },
+  });
+  const prior = previous?.type ?? old?.type;
+  if (prior === type || (prior && !advances(prior, type, recovered, info))) return;
+  await tx.externalEpisode.upsert({
+    where: { id: episode },
+    create: { id: episode, userId, type, occurredAt: now },
+    update: { type, occurredAt: now },
+  });
+  if (prior) await cancelJobs(tx, { userId, signal: { path: ['episode'], equals: episode } });
+  const reason = channel ?? null;
+  await enqueuePersonal(
+    tx,
+    context,
+    { userId, portfolioId: null, type, eventId, source: { episode, reason, importance } },
+    { type, active: true, reason, importance },
+  );
   // Один ключ на эпизод. Конкурентные повторы ждут фиксации первой вставки.
   const inserted =
     enabled &&
     !recovered &&
     (await tx.notification.createMany({
-      data: { userId, cardKey, type, importance, status, reason: channel ?? null, sourceVersion: 1 },
+      data: { id: episode, userId, cardKey, type, importance, status, reason: channel ?? null, sourceVersion: 1 },
       skipDuplicates: true,
     }));
   // При эскалации и восстановлении читаем версию после конкурирующей записи.
@@ -103,16 +135,7 @@ async function record(tx: Tx, userId: string, event: Event) {
   let { version, sourceVersion } = card;
   if (!inserted || !inserted.count) {
     if (card.type === type || card.status !== 'active' || (!enabled && !recovered)) return;
-    if (
-      !recovered &&
-      !info &&
-      !(
-        card.type === 'syncPending' ||
-        (card.type === 'syncError' && type === 'syncConflict') ||
-        (card.type === 'deliveryFailed' && type === 'reconnectRequired')
-      )
-    )
-      return;
+    if (!advances(card.type, type, recovered, info)) return;
     await tx.notification.update({
       where: { id: card.id, version },
       data: {
@@ -128,6 +151,15 @@ async function record(tx: Tx, userId: string, event: Event) {
     sourceVersion++;
   }
   await tx.notificationEvent.create({
-    data: { notificationId: card.id, version, sourceVersion, type, status, source: cardKey, occurredAt: now },
+    data: {
+      externalManaged: true,
+      notificationId: card.id,
+      version,
+      sourceVersion,
+      type,
+      status,
+      source: cardKey,
+      occurredAt: now,
+    },
   });
 }

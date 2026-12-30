@@ -1,3 +1,5 @@
+import { reserveExternal, prepareExternal, recordExternal } from './telegram-external.js';
+import { channelHealth } from './channel-health.js';
 import { recordAttempt } from './notification-deliveries.js';
 import { matchesSource } from './telegram-snooze.js';
 import { Logger } from '@nestjs/common';
@@ -288,7 +290,9 @@ async function portfolioDeliveries(
       const report = await CreditReport.report(tx, portfolio.id, card, toDateOnly(day));
       const bill = report.bills.find((item) => BigInt(item.paid) < BigInt(item.amount));
       const due = bill?.due ?? day.slice(0, 7);
+      const creditReasons: Partial<Record<string, boolean>> = creditRule.values.creditReasons ?? {};
       for (const alert of report.alerts) {
+        if (creditReasons[alert] === false) continue;
         const label = creditAlertsText[alert];
         if (!label) continue;
         const remaining = bill ? BigInt(bill.amount) - BigInt(bill.paid) : 0n;
@@ -429,6 +433,8 @@ export async function reserveDeliveries(db: Database, limit: number, now = new D
     });
     if (result.count) reservations.push(reservation);
   }
+  if (reservations.length < limit)
+    reservations.push(...(await reserveExternal(db, limit - reservations.length, now, recipient)));
   return reservations;
 }
 
@@ -438,7 +444,7 @@ export async function prepareDelivery(db: Database, reservation: string, now = n
       const item = await tx.telegramDelivery.findFirst({
         where: { reservation, status: 'RESERVED', lockedUntil: { gt: now } },
       });
-      if (!item) return;
+      if (!item) return prepareExternal(tx, reservation, now, legacy);
       const { userId, chatId, kind, portfolioId, operationId, id, dedupeKey } = item;
       const where = { id, reservation, status: 'RESERVED' };
       const attempt = { userId, deliveryId: id, attempt: item.sequence + 1, channel: 'telegram' as const, at: now };
@@ -582,7 +588,7 @@ export async function recordDelivery(db: Database, input: TelegramResultInput, n
     const delivery = await tx.telegramDelivery.findFirst({
       where: { id, status: 'SENDING', reservation: input.reservation ?? null },
     });
-    if (!delivery) return;
+    if (!delivery) return recordExternal(tx, input);
     const { userId, chatId, reservation } = delivery;
     const delay = [60, 300, 1800][delivery.attempts];
     const blocked = /blocked|deactivated|chat not found|chat_write_forbidden|forbidden/i.test(input.error ?? '');
@@ -626,6 +632,15 @@ export async function recordDelivery(db: Database, input: TelegramResultInput, n
               ? 'retry'
               : 'rejected',
     });
+    if (status !== 'PENDING')
+      await channelHealth(
+        tx,
+        userId,
+        'telegram',
+        id,
+        ok ? 'accepted' : blocked ? 'blocked' : uncertain ? 'unknown' : 'failed',
+        delivery.kind,
+      );
     if (ok) await tx.telegramDelivery.updateMany({ where: { userId, status: 'FAILED' }, data: { error: null } });
     if (ok || blocked)
       await tx.telegramAccount.updateMany({

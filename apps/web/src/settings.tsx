@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
 import { CredentialsForm } from './credentials-form';
+import { EmailChangeForm } from './email-change-form';
 import { followLink } from './routing/follow-link';
 import { ActivityLog } from './admin';
 import { AppInfo } from './app-info';
@@ -115,7 +116,10 @@ function AccountSection({
   return (
     <section className="security settings-account">
       <h2 className="settings-section-title">{settingsRu.account}</h2>
-      <p className="email">{user.email ?? ru.telegramAccount}</p>
+      <div className="settings-account-email">
+        <p className="email">{user.email ?? ru.telegramAccount}</p>
+        {user.email && <EmailChangeForm onChanged={refresh} />}
+      </div>
       <TimezoneForm timezone={user.timezone} onSaved={refresh} />
       {error && (
         <p role="alert" className="error">

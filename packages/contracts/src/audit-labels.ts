@@ -36,6 +36,7 @@ export const auditActionLabels = {
   'security.device.unlock': 'Разблокировка по PIN',
   'security.device.revoke': 'Забывание устройства',
   'account.credentials': 'Настройка email и пароля',
+  'account.email': 'Смена адреса почты',
   'account.reset': 'Сброс данных аккаунта',
   'account.delete': 'Удаление аккаунта',
   'profile.timezone': 'Смена часового пояса',

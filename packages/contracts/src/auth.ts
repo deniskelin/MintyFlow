@@ -242,6 +242,18 @@ export const credentialsInputSchema = z.object({
 });
 export const credentialsResponseSchema = z.object({ user: publicUserSchema.extend({ email: z.string() }) });
 
+export const emailChangeRequestInputSchema = z.object({
+  email: emailInput,
+  password: z.string().optional(),
+  code: z.string().optional(),
+});
+export const emailChangeRequestResponseSchema = z.object({
+  email: z.string(),
+  status: z.enum(['accepted', 'failed', 'unknown']),
+});
+export const emailChangeConfirmInputSchema = z.object({ code: z.string().regex(/^\d{8}$/) });
+export const emailChangeConfirmResponseSchema = z.object({ user: publicUserSchema.extend({ email: z.string() }) });
+
 export type RegisterInput = z.infer<typeof registerInputSchema>;
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type TimezoneInput = z.infer<typeof timezoneInputSchema>;
@@ -257,3 +269,5 @@ export type RevokeDeviceInput = z.infer<typeof revokeDeviceInputSchema>;
 export type TelegramStatusInput = z.infer<typeof telegramStatusInputSchema>;
 export type TelegramWebAppInput = z.infer<typeof telegramWebAppInputSchema>;
 export type CredentialsInput = z.infer<typeof credentialsInputSchema>;
+export type EmailChangeRequestInput = z.infer<typeof emailChangeRequestInputSchema>;
+export type EmailChangeConfirmInput = z.infer<typeof emailChangeConfirmInputSchema>;

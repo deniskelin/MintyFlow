@@ -1,5 +1,6 @@
 import { ChannelWorker } from './email-queue.js';
 import { ConnectionsController } from './email-api.js';
+import { EmailChangeController } from './email-change-api.js';
 import { FinancialNotificationScheduler } from './financial-notification-scheduler.js';
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
@@ -81,6 +82,7 @@ class HealthController {
   controllers: [
     HealthController,
     AuthController,
+    EmailChangeController,
     SecurityController,
     PasskeysController,
     DevicesController,

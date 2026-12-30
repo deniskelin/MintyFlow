@@ -64,6 +64,8 @@ export const routeBaseline: string[] = [
   'POST /api/auth/devices/trust',
   'POST /api/auth/devices/unlock',
   'POST /api/auth/devices/update',
+  'POST /api/auth/email/confirm',
+  'POST /api/auth/email/request',
   'POST /api/auth/login',
   'POST /api/auth/logout',
   'POST /api/auth/passkeys/enroll',

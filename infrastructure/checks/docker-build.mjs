@@ -48,8 +48,14 @@ export function networkSummary(args) {
     if (!args[key]) continue;
     const url = URL.parse(args[key]);
     const protocols = key.endsWith('_PROXY') ? ['https:', 'http:'] : ['https:'];
-    if (!url || !protocols.includes(url.protocol) || url.username || url.password || url.search || url.hash)
-      throw new Error(key + ' — нужен URL без авторизации, параметров и фрагмента, для зеркал обязателен HTTPS.');
+    if (!url || !protocols.includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+      const hint = key.endsWith('_PROXY')
+        ? ' Задайте документированный прокси, например http://18.11.11.2:7890 (docs/agents/diagnostics.md#сеть-прокси-и-docker).'
+        : '';
+      throw new Error(
+        key + ' — нужен URL без авторизации, параметров и фрагмента, для зеркал обязателен HTTPS.' + hint,
+      );
+    }
   }
   if (!/^[a-zA-Z0-9._-]{1,64}$/.test(args.MINTYFLOW_CACHE_ID ?? ''))
     throw new Error('Проверьте MINTYFLOW_CACHE_ID (1–64 символа A-Z, a-z, 0-9, точка, дефис или подчёркивание).');
@@ -138,21 +144,32 @@ export function recreateBuildxBuilder({ name, image }, run = spawnSync) {
   if (create.status !== 0) throw new Error('Не удалось пересоздать buildx builder: ' + commandFailure(create));
 }
 
+function failureSignal(tail) {
+  // Строки прогресса BuildKit вида `#26 CANCELED` остаются в журнале любого
+  // прерванного билда и не описывают причину ошибки — убираем их из разбора,
+  // чтобы случайный `canceled` не отменял повтор для временных сбоев.
+  return tail
+    .split('\n')
+    .filter((line) => !/^#\d+\s+CANCELED\b/.test(line))
+    .join('\n');
+}
+
 export async function retryBuild(run, wait = sleep, reset = null) {
   for (const delay of [2000, 8000, 16000, 0]) {
     const { status, tail } = await run();
     if (status !== 1 || !delay) return status ?? 1;
-    const leaseLost = /lease\s+"[^"]+"[:\s]+not found/i.test(tail);
+    const signal = failureSignal(tail);
+    const leaseLost = /lease\s+"[^"]+"[:\s]+not found/i.test(signal);
     if (
       !leaseLost &&
       /certificate|x509|unauthorized|forbidden|denied|integrity|checksum|lockfile is (?:outdated|broken)|ERR_PNPM_OUTDATED|ENOSPC|canceled|terminated|\b(?:401|403|407)\b/i.test(
-        tail,
+        signal,
       )
     )
       return status;
     if (
       !/ECONNRESET|ETIMEDOUT|EAI_AGAIN|i\/o timeout|connection reset by peer|temporary failure resolving|TLS handshake timeout|lease\s+"[^"]+"[:\s]+not found|(?:status(?: code)?[: ]+|HTTP(?:\/\S+)? )(?:502|503|504)\b/i.test(
-        tail,
+        signal,
       )
     )
       return status;

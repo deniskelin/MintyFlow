@@ -54,6 +54,24 @@ test('retries transient BuildKit lease loss during Docker build', async () => {
   }
 });
 
+test('BuildKit stage progress with CANCELED lines does not mask transient errors', async () => {
+  const delays = [];
+  let runs = 0;
+  const tail = [
+    '#23 [api migration 2/5] COPY apps/api/prisma.config.ts apps/api/prisma.config.ts',
+    '#23 CANCELED',
+    '#28 CANCELED',
+    'read ECONNRESET',
+  ].join('\n');
+  const status = await retryBuild(
+    () => ({ status: ++runs === 2 ? 0 : 1, tail }),
+    (ms) => delays.push(ms),
+  );
+  assert.equal(status, 0);
+  assert.equal(runs, 2);
+  assert.deepEqual(delays, [2000]);
+});
+
 test('resets the CI Buildx builder before retrying a lost BuildKit lease', async () => {
   const events = [];
   let runs = 0;
@@ -198,7 +216,12 @@ test('diagnostics omit values and reject authenticated proxies and unsafe mirror
   ])
     assert.throws(
       () => networkSummary({ ...args, ...overrides }),
-      (error) => !/example|bad\/path/.test(error.message),
+      (error) =>
+        !/example|bad\/path/.test(error.message) &&
+        (overrides.HTTP_PROXY || overrides.HTTPS_PROXY
+          ? error.message.includes('http://18.11.11.2:7890') &&
+            error.message.includes('docs/agents/diagnostics.md#сеть-прокси-и-docker')
+          : !error.message.includes('docs/agents/diagnostics.md#сеть-прокси-и-docker')),
     );
 });
 

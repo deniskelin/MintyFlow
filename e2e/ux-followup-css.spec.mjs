@@ -13,6 +13,7 @@ import {
   openJournalTools,
   openPortfolioAccounts,
   seedCalendarHistory,
+  setDensity,
   test,
 } from './fixtures.mjs';
 import { measure } from '../docs/ux-audit/measure.mjs';
@@ -108,13 +109,6 @@ async function brokenWords(locator) {
     }
     return broken;
   });
-}
-
-async function setDensity(page, density) {
-  await page.evaluate((next) => {
-    document.documentElement.dataset.density = next;
-  }, density);
-  await expect(page.locator('html')).toHaveAttribute('data-density', density);
 }
 
 test('overflow-wrap anywhere остаётся только у технических значений', () => {

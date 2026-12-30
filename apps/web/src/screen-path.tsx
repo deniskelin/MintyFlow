@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { AppIcon } from './app-icon';
 import './screen-path.css';
 
 /** Узел пути экрана без бренда. Подпись последнего узла по умолчанию считается текущей. */
@@ -128,7 +129,7 @@ export function ScreenPath({
       aria-current={brand.current ? 'page' : undefined}
       onClick={(event) => handleScreenPathClick(event, brand.href, onNavigate)}
     >
-      <img className="screen-path-logo" width={30} height={30} alt="" src="/icons/icon-rounded-64.png" />
+      <AppIcon className="screen-path-logo" width={30} height={30} />
       <span className="screen-path-brand-label">{brand.label}</span>
     </a>
   );

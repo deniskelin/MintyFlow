@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { paletteIdSchema, type PaletteId, type Preferences } from '@mintyflow/contracts';
+import { applyAppIconLinks, appIconPalette } from './app-icons';
 import { ensureIconColorStyles } from './icon-colors';
 
 type Colors = { background: string; surface: string; text: string; action: string };
@@ -54,6 +55,7 @@ function apply() {
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute('content', colors?.background ?? (scheme === 'dark' ? '#0e1b1b' : '#075947'));
+  applyAppIconLinks(document, appIconPalette(id), scheme);
 }
 
 const appearanceKey = 'minty-appearance';

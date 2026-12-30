@@ -1,5 +1,6 @@
 import './csp';
 import { onCLS, onINP, onLCP, type Metric } from 'web-vitals';
+import { AppIcon } from './app-icon';
 import { startTheme } from './theme';
 import { isTelegramWebApp } from './system-info';
 import { createRoot } from 'react-dom/client';
@@ -19,13 +20,7 @@ function App() {
       <TelegramWebAppBoot />
       <header className="auth-header">
         <div className="brand">
-          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="11" fill="var(--brand)" />
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="4">
-              <path d="M7 25V12L17 23 28 10V25" stroke="#90fadb" />
-              <path d="M7 25 17 12 27 24" stroke="white" />
-            </g>
-          </svg>
+          <AppIcon width={36} height={36} />
           MintyFlow
         </div>
         <div className="product">{ru.product}</div>

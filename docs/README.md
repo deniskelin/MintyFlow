@@ -28,6 +28,7 @@
 - [Архитектура](architecture/architecture.md), [типобезопасность](architecture/type-safety.md) и [архитектурные решения](adr/README.md)
 - [Путь экранов и маршруты](features/screen-path.md): [карта путей](features/screen-path-map.md) и [план реализации](features/screen-path-plan.md)
 - [Инструкции агентам](../AGENTS.md) и [справочные материалы](agents/)
+- [Эталонные иконки приложения](design/app-icons.md)
 - [Приёмка](acceptance/README.md), [дизайн](design/) и [план переработки журнала действий](features/audit-journal-plan.md)
 
 ## Проверки интерфейса

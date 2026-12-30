@@ -29,6 +29,12 @@ body:not(:has(.workspace)) {
   font-weight: 700;
   letter-spacing: -1px;
 }
+.auth-header .brand img {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
 .auth-header .product {
   font-size: 36px;
   font-weight: 600;

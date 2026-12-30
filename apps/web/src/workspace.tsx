@@ -1,3 +1,4 @@
+import type { FinancialTarget } from './notification-feed';
 import type { Memory as InboxMemory } from './notification-center';
 import { lazySection } from './lazy-section';
 import type { PortfolioFocus } from './portfolio-details';
@@ -311,6 +312,7 @@ function WorkspaceContent({
   const revision = useRef(0);
   const dataSignature = useRef('');
   const [journalKey, resetJournal] = useState(0);
+  const [financialTarget, setFinancialTarget] = useState<FinancialTarget>();
   const [pending, requestDestination] = useState<Destination>();
   const [jump, setJump] = useState<Jump>();
   const [welcomeId, showWelcome] = useState<string>();
@@ -904,13 +906,20 @@ function WorkspaceContent({
     navigate: (href: string) => router.navigate(withHash(href)),
     pending,
     settingsAvailable: !!settingsSession,
-    complete: () => requestDestination(undefined),
+    complete: () => {
+      requestDestination(undefined);
+      setFinancialTarget(undefined);
+    },
   };
   const inboxProps = {
     portfolios: data?.portfolios ?? [],
     timezone: timezone ?? 'UTC',
     reload,
     setJump,
+    showFinancial: (target: FinancialTarget) => {
+      setFinancialTarget(target);
+      requestDestination(target.kind === 'goal' ? 'goals' : 'envelopes');
+    },
     showMembers: () => requestDestination('members'),
   };
   const inboxMemory = useRef<InboxMemory>({});
@@ -1458,6 +1467,7 @@ function WorkspaceContent({
         />
         <div id="workspace-content" tabIndex={-1} className="workspace-main">
           <Details
+            financialTarget={financialTarget}
             focus={portfolioFocus}
             budgetMonth={(working.period?.from ?? date).slice(0, 7)}
             selectPortfolio={(id) => {

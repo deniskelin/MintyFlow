@@ -1,3 +1,4 @@
+import type { FinancialTarget } from './notification-feed';
 import { portfolioOpenBills } from './card-summary';
 import { CalendarClock, ChevronDown, ChevronRight, Settings } from 'lucide-react';
 import { ru } from './ru';
@@ -24,6 +25,7 @@ import { useAppRouter } from './routing/app-router';
 export type PortfolioFocus = { portfolioId: string; accountId: string | undefined };
 
 export function Details({
+  financialTarget,
   focus,
   budgetMonth,
   openAccount,
@@ -38,6 +40,7 @@ export function Details({
   changeDate,
   onTopic,
 }: {
+  financialTarget?: FinancialTarget | undefined;
   focus: PortfolioFocus | undefined;
   budgetMonth: string;
   openAccount: (account: Account, settings: boolean, section?: string) => void;
@@ -142,6 +145,8 @@ export function Details({
     budget: accountsRu.accountList.budget,
   };
 
+  const [selection, setSelection] = useState<typeof financialTarget>();
+  const selectedMonth = selection?.kind === 'budget' ? selection.month : budgetMonth;
   const isOpen = (key: PortfolioSectionKey) => !collapsed[key];
   const toggle = (key: PortfolioSectionKey) => setCollapsed((current) => ({ ...current, [key]: !current[key] }));
   function reveal(key: PortfolioSectionKey, done?: () => void) {
@@ -172,7 +177,17 @@ export function Details({
           : undefined;
     if (!key) return;
     if (!document.getElementById(portfolioSections[key])) return;
-    reveal(key, navigation.complete);
+    setSelection(financialTarget);
+    reveal(key, () => {
+      navigation.complete();
+      if (financialTarget?.kind === 'budget') {
+        const { categoryId, month } = financialTarget;
+        const envelope = item.envelopes.find(
+          (e) => e.categoryId === categoryId && e.month <= month && (e.deadline ?? e.month) >= month,
+        );
+        if (envelope) document.getElementById('envelope-' + envelope.id)?.focus();
+      }
+    });
   }, [navigation.pending]);
   const jump = (key: PortfolioSectionKey) => (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -440,14 +455,20 @@ export function Details({
           </div>
         </section>
         <Envelopes
-          key={item.id + budgetMonth}
-          initialMonth={budgetMonth}
+          key={item.id + selectedMonth}
+          initialMonth={selectedMonth}
           item={item}
           reload={reload}
           open={isOpen('envelopes')}
           onToggle={() => toggle('envelopes')}
         />
-        <Goals item={item} reload={reload} open={isOpen('goals')} onToggle={() => toggle('goals')} />
+        <Goals
+          target={selection?.kind === 'goal' ? selection : undefined}
+          item={item}
+          reload={reload}
+          open={isOpen('goals')}
+          onToggle={() => toggle('goals')}
+        />
         <FamilyContributions item={item} open={isOpen('family')} onToggle={() => toggle('family')} />
       </div>
       {item.role === 'OWNER' && (

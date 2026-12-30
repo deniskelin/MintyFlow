@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import type { FinancialTransport } from './financial-signals.js';
 import { Database } from './database.js';
 import { financialNotificationSchedulerEnabled } from './financial-notification-scheduler-flag.js';
 import { financialRules } from './financial-notification-rules.js';
@@ -42,6 +43,12 @@ export class FinancialNotificationScheduler implements OnModuleInit, OnModuleDes
 
   constructor(private readonly db: Database) {}
 
+  private transport?: FinancialTransport;
+  // Адаптер добавляет задания в текущую транзакцию. Сетевые вызовы выполняются после фиксации.
+  setFinancialTransport(transport: FinancialTransport) {
+    this.transport = transport;
+  }
+
   onModuleInit() {
     if (!financialNotificationSchedulerEnabled()) return;
     const tick = () => {
@@ -80,6 +87,7 @@ export class FinancialNotificationScheduler implements OnModuleInit, OnModuleDes
                 portfolioId,
                 now,
                 ...(queue === 'pending' ? { sourceVersion: job.sourceVersion! } : { calendarCutoff: cutoff }),
+                ...(this.transport && { transport: this.transport }),
                 rulesFor: (_, timezone, preferences) => financialRules({ portfolioId, now, timezone, preferences }),
               });
               return true;

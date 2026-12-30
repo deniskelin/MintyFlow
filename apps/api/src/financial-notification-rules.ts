@@ -6,6 +6,7 @@ import { notificationRules, type NotificationContext } from './notification-rule
 export type FinancialType = 'upcoming' | 'dueToday' | 'overdue' | 'assigned' | 'cashGap' | 'credit';
 
 export type FinancialRules = {
+  creditReasons?: Partial<Record<string, boolean>>;
   daysBefore: number;
   daysAhead: number;
   dueTime: string;
@@ -20,6 +21,7 @@ export function financialRules(context: NotificationContext): FinancialRules {
   const overdue = resolve('overdue', 'center');
   const cashGap = resolve('cashGap', 'center');
   return {
+    creditReasons: resolve('credit', 'center').values.creditReasons ?? {},
     daysBefore: upcoming.values.daysBefore!,
     daysAhead: cashGap.values.daysAhead!,
     dueTime: dueToday.values.dueTime!,
@@ -41,7 +43,10 @@ export function financialRules(context: NotificationContext): FinancialRules {
 
 export type Signal = {
   cardKey: string;
-  type: FinancialType;
+  type: NotificationCard['type'];
+  signal?: NonNullable<NotificationCard['signal']>;
+  notify?: boolean;
+  informational?: boolean;
   importance: NotificationCard['importance'];
   operationId: string | null;
   accountId: string | null;

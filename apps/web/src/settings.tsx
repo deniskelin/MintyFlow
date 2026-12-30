@@ -1,3 +1,4 @@
+import type { Portfolio } from './contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { parseResponse } from './api';
 import { timezoneResponseSchema } from './contracts';
@@ -193,7 +194,7 @@ export function Settings({
   offline = false,
 }: {
   user: SettingsUser;
-  portfolios: { id: string; name: string }[];
+  portfolios: Portfolio[];
   section: Section;
   trust: boolean;
   busy: boolean;

@@ -1,3 +1,5 @@
+import type { Portfolio } from './contracts';
+import { FinancialOptions } from './financial-options';
 import { useState } from 'react';
 import { notificationCategories, type NotificationSettings, type NotificationType } from './contracts';
 import { settingsRu } from './settings-ru';
@@ -87,11 +89,13 @@ function Threshold({
   );
 }
 export function NotificationMatrix({
+  portfolio,
   data,
   portfolioId,
   editor,
   preview,
 }: {
+  portfolio: Portfolio | undefined;
   data: NotificationSettings;
   portfolioId: string;
   editor: Editor;
@@ -197,6 +201,7 @@ export function NotificationMatrix({
                 <article key={type} className="notify-grid">
                   <div>
                     <h4>{t.types[type]}</h4>
+                    <FinancialOptions type={type} editor={editor} scope={{ ...base, type }} portfolio={portfolio} />
                     <Threshold
                       type={type}
                       scope={{ ...base, type }}

@@ -1,13 +1,29 @@
+export * from './financial-notifications.js';
+import {
+  financialFields,
+  financialCategories,
+  financialEventSchema,
+  financialSignalSchema,
+} from './financial-notifications.js';
 import { z } from 'zod';
 import { clockSchema, dateSchema, idSchema, notificationEventsSchema, unsignedMoneySchema } from './primitives.js';
 
 export const telegramNotificationTypes = notificationEventsSchema.keyof();
-export const notificationTypeSchema = telegramNotificationTypes.or(
-  z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked']),
-);
+export const notificationTypeSchema = telegramNotificationTypes
+  .or(financialEventSchema)
+  .or(z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked']));
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
-export const notificationCategorySchema = z.enum(['payments', 'forecast', 'credit', 'membership']);
+export const notificationCategorySchema = z.enum([
+  'payments',
+  'forecast',
+  'credit',
+  'membership',
+  'plan',
+  'budget',
+  'goals',
+]);
 export const notificationCategories = {
+  ...financialCategories,
   upcoming: 'payments',
   dueToday: 'payments',
   overdue: 'payments',
@@ -95,12 +111,14 @@ export const notificationCardSchema = notificationStateSchema
     accountId: idSchema.optional(),
     invitationId: idSchema.optional(),
     date: dateSchema.optional(),
+    signal: financialSignalSchema.optional(),
     remaining: unsignedMoneySchema.optional(),
   })
   .refine(
     (c) =>
       !['portfolioDeleted', 'accessRevoked'].includes(c.type) ||
-      (!c.portfolioId &&
+      (!c.signal &&
+        !c.portfolioId &&
         !c.operationId &&
         !c.accountId &&
         !c.payerId &&
@@ -182,6 +200,7 @@ const scope = z
   })
   .refine((s) => !(s.type && s.category));
 const values = z.strictObject({
+  ...financialFields,
   enabled: z.boolean().nullish(),
   mode: mode.nullish(),
   daysBefore: z.int().min(0).max(14).nullish(),

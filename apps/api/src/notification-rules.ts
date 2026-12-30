@@ -1,4 +1,9 @@
-import { notificationCategories, type NotificationSettings, type NotificationType } from '@mintyflow/contracts';
+import {
+  financialCategories,
+  notificationCategories,
+  type NotificationSettings,
+  type NotificationType,
+} from '@mintyflow/contracts';
 import { localDate, quietNow } from './timezone.js';
 
 type Preference = NotificationSettings['preferences'][number];
@@ -94,10 +99,22 @@ export function notificationRules(context: NotificationContext) {
     const external = channel !== 'center' && channel !== 'toast';
     const values: Values = {
       enabled: true,
-      mode: external ? 'off' : 'immediate',
+      mode: external || type in financialCategories ? 'off' : 'immediate',
       counter: 'all',
       onlyAssigned: false,
-      ...(type === 'upcoming' && { daysBefore: 2 }),
+      ...(['upcoming', 'incomeExpected', 'seriesEnding', 'weekendShift', 'creditPayoffSoon'].includes(type) && {
+        daysBefore: 2,
+      }),
+      ...(['lowBalance', 'negativeBalance', 'lowFree', 'cashGapRecovered', 'paymentShortfall'].includes(type) && {
+        daysAhead: 7,
+      }),
+      ...(['budgetEnd', 'goalContribution'].includes(type) && { daysBefore: 0 }),
+      ...(['amountChanged', 'dueChanged', 'planCancelled'].includes(type) && { excludeOwn: true }),
+      ...(type === 'goalDue' && { daysBefore: 7 }),
+      ...(type === 'incomeLate' && { delayDays: 0 }),
+      ...(type === 'creditUsage' && { usagePercent: 80 }),
+      ...(type === 'budgetThreshold' && { budgetThresholds: [80, 100] }),
+      ...(type === 'goalMilestone' && { goalMilestones: [25, 50, 75] }),
       ...(type === 'dueToday' && { dueTime: '09:00' }),
       ...(type === 'cashGap' && { daysAhead: 7 }),
     };
@@ -106,6 +123,7 @@ export function notificationRules(context: NotificationContext) {
     const quietWindows = new Set<Values['quiet']>();
     let weeklyBlocked = false;
     let explicitMode = false;
+    let optedIn = false;
     let portfolioDisabled = false;
     // До удаления применяются и старые исключения Telegram для этого портфеля.
     const scoped = !personal || (external && type === 'portfolioDeleted');
@@ -118,10 +136,13 @@ export function notificationRules(context: NotificationContext) {
           if (layer.weekly?.some(weeklyQuiet)) weeklyBlocked = true;
           if (layer.quiet) quietWindows.add(layer.quiet);
           if (scope.channel && layer.mode) explicitMode = true;
+          if (scope.type && (scope.channel === channel || (!scope.channel && !external)) && layer.mode)
+            optedIn = layer.mode === 'immediate';
           Object.assign(values, layer);
         }
       }
     }
+    if (type in financialCategories && !optedIn) values.mode = 'off';
     if (!capability.enabled || disabled(values)) reasons.push('disabled');
     if (portfolioDisabled) reasons.push('portfolioDisabled');
     if (!capability.available) reasons.push('unavailable');

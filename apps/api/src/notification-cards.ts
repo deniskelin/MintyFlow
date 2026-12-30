@@ -1,4 +1,7 @@
 import {
+  financialTitles,
+  financialSignalSchema,
+  financialEventSchema,
   idSchema,
   notificationCardSchema,
   notificationCategories,
@@ -10,6 +13,7 @@ import type { Prisma } from './generated/prisma/client.js';
 import { accessible } from './portfolio-access.js';
 
 const titles: Record<NotificationType, string> = {
+  ...financialTitles,
   upcoming: 'Приближается платёж',
   dueToday: 'Платёж сегодня',
   overdue: 'Платёж просрочен',
@@ -58,6 +62,8 @@ export async function visibleCards(
         where: { OR: [{ userId }, { role: 'MANAGER', user: { status: 'ACTIVE' } }] },
         select: { userId: true, role: true },
       },
+      goals: { select: { id: true, name: true } },
+      categories: { select: { id: true, name: true } },
       notificationJob: { select: { pending: true } },
     },
   });
@@ -121,8 +127,8 @@ export async function visibleCards(
   const accountIds = rows.flatMap((r) => (r.accountId ? [r.accountId] : []));
   const accounts = accountIds.length
     ? await tx.account.findMany({
-        where: { id: { in: accountIds }, type: { portfolioId: { in: [...allowed.keys()] }, base: 'CREDIT' } },
-        select: { id: true, name: true, archivedOn: true, type: { select: { portfolioId: true } } },
+        where: { id: { in: accountIds }, type: { portfolioId: { in: [...allowed.keys()] } } },
+        select: { id: true, name: true, archivedOn: true, type: { select: { portfolioId: true, base: true } } },
       })
     : [];
   const credits = new Map(accounts.map((a) => [a.id, a]));
@@ -159,7 +165,35 @@ export async function visibleCards(
         if (active && p.notificationJob?.pending) continue;
         if (row.date) source.date = row.date;
         if (row.remaining !== null) source.remaining = row.remaining.toString();
-        if (category === 'payments') {
+        if (financialEventSchema.safeParse(type).success) {
+          const parsed = financialSignalSchema.safeParse(row.signal);
+          if (!parsed.success) continue;
+          const signal = parsed.data;
+          const target = signal.target;
+          if (target) {
+            const entity =
+              target.kind === 'goal'
+                ? p.goals.find((g) => g.id === target.goalId)
+                : p.categories.find((c) => c.id === target.categoryId);
+            if (!entity) continue;
+            message += ' · ' + entity.name;
+            if (target.kind === 'goal' && !writer) target.action = 'open';
+          }
+          if (operationId) {
+            const operation = plans.get(operationId);
+            if (!operation || operation.portfolioId !== p.id) continue;
+            source.operationId = operationId;
+            message += ' · ' + operation.name;
+          }
+          if (accountId) {
+            const account = credits.get(accountId);
+            if (!account || account.type.portfolioId !== p.id) continue;
+            source.accountId = accountId;
+            if (!operationId) message += ' · ' + account.name;
+          }
+          source.signal = signal;
+          subscriptionReason = 'Включено правило «' + titles[type] + '»';
+        } else if (category === 'payments') {
           const plan = operationId && plans.get(operationId);
           if (
             !plan ||
@@ -194,7 +228,13 @@ export async function visibleCards(
             actions.push('confirm', 'partialPayment');
         } else if (type === 'credit') {
           const account = accountId && credits.get(accountId);
-          if (!account || account.type.portfolioId !== p.id || (active && account.archivedOn)) continue;
+          if (
+            !account ||
+            account.type.base !== 'CREDIT' ||
+            account.type.portfolioId !== p.id ||
+            (active && account.archivedOn)
+          )
+            continue;
           source.accountId = account.id;
           message = p.name + ' · ' + account.name + ' · ' + (creditReasons[row.reason ?? ''] ?? titles.credit);
           subscriptionReason = 'Включены предупреждения по кредитам';

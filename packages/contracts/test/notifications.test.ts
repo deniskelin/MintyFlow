@@ -21,7 +21,7 @@ test('catalogue retains the six Telegram codes without subscribing new types', (
     'portfolioDeleted',
     'upcoming',
   ]);
-  expect(Object.keys(notificationCategories)).toHaveLength(11);
+  expect(Object.keys(notificationCategories)).toHaveLength(41);
   const routes = apiContracts.filter((c) => c.id.startsWith('notifications.'));
   expect(routes).toHaveLength(10);
   expect(routes.every((c) => !c.public && c.response)).toBe(true);

@@ -1,8 +1,40 @@
+import { financialTitles } from '@mintyflow/contracts';
 import { auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
 
 export const settingsRu = {
   adminSections: { users: 'Пользователи', settings: 'Глобальные настройки', journal: 'Общий журнал действий' },
   notifications: {
+    overspent: 'Перерасход',
+    before: 'Было',
+    financial: {
+      threshold: 'Порог в сотых долях валюты',
+      minAmount: 'Минимум в сотых долях валюты',
+      maxAmount: 'Максимум в сотых долях валюты',
+      minDifference: 'Изменение в сотых долях валюты',
+      currency: 'Валюта (код, по умолчанию для сумм RUB)',
+      excludedAccountIds: 'Исключить счета',
+      categoryIds: 'Учитывать категории',
+      excludeOwn: 'Исключить свои изменения',
+      usagePercent: 'Доля лимита, %',
+      repeatDays: 'Повтор через столько дней (0 — без повтора)',
+      delayDays: 'Допустимая задержка, дней',
+      budgetThresholds: 'Пороги бюджета, %',
+      goalMilestones: 'Этапы цели, %',
+      add: 'Добавить',
+      remove: 'Удалить',
+      time: 'Время напоминания',
+      creditReasons: 'Причины предупреждения',
+      reasons: {
+        PAYMENT: 'Платёж',
+        GRACE: 'Льготный период',
+        SHORT: 'Недостаток средств',
+        CAP: 'Лимит снятия',
+        LIMIT: 'Доступный лимит',
+        BLOCK: 'Блокировка',
+        CHANGE: 'Изменение плана',
+        OVERDUE: 'Просрочка',
+      },
+    },
     title: 'Уведомления',
     general: 'Общие правила',
     scope: 'Область изменений',
@@ -49,9 +81,18 @@ export const settingsRu = {
     soundHint: 'Один сигнал для группы новых всплывающих уведомлений в активной вкладке. Выбор действует сразу.',
     minimum: 'Минимальная важность',
     channels: { email: 'Почта', push: 'Push', center: 'Центр', toast: 'Всплывающие', telegram: 'Telegram' },
-    categories: { payments: 'Платежи', forecast: 'Прогноз', credit: 'Кредиты', membership: 'Участники и доступ' },
+    categories: {
+      plan: 'План',
+      budget: 'Бюджеты',
+      goals: 'Цели',
+      payments: 'Платежи',
+      forecast: 'Прогноз',
+      credit: 'Кредиты',
+      membership: 'Участники и доступ',
+    },
     types: {
       upcoming: 'Скорые платежи',
+      ...financialTitles,
       dueToday: 'Платёж сегодня',
       overdue: 'Просрочка',
       assigned: 'Назначение платежа',
@@ -65,6 +106,7 @@ export const settingsRu = {
     },
     examples: {
       upcoming: 'Через два дня запланирован платёж.',
+      ...financialTitles,
       dueToday: 'Сегодня срок платежа.',
       overdue: 'Срок платежа прошёл. Проверьте остаток.',
       assigned: 'Вас назначили ответственным за платёж.',

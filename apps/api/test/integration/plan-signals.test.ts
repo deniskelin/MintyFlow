@@ -1,4 +1,7 @@
 import { expect, test } from 'vitest';
+import { recalculateFinancialNotifications } from '../../src/financial-notifications.js';
+import { financialRules } from '../../src/financial-notification-rules.js';
+import { visibleCards } from '../../src/notification-cards.js';
 import { Database } from '../../src/database.js';
 import { loadPlanSignals } from '../../src/plan-signals-data.js';
 import { evaluatePlanSignals } from '../../src/plan-signals.js';
@@ -141,6 +144,62 @@ test('права, локальный день, нехватка средств �
       { type: 'incomeExpected', remaining: 200n },
       { type: 'lowBalance', balance: 100n },
     ]);
+    const userId = viewer.id;
+    const preferences = [
+      { scope: { channel: 'telegram' }, values: { enabled: true } },
+      {
+        scope: { type: 'incomeExpected', channel: 'telegram' },
+        values: {
+          mode: 'immediate',
+          currency: 'USD',
+          reminders: [
+            { daysBefore: 1, time: '09:00' },
+            { daysBefore: 1, time: '09:30' },
+            { daysBefore: 0, time: '09:00' },
+          ],
+        },
+      },
+      {
+        scope: { type: 'lowBalance', channel: 'center' },
+        values: { mode: 'immediate', currency: 'USD', threshold: '101' },
+      },
+    ];
+    await db.notificationSettings.create({ data: { userId, preferences } });
+    const sent: string[] = [];
+    const recalc = (instant: string) => {
+      const now = new Date(instant);
+      return db.$transaction((tx) =>
+        recalculateFinancialNotifications(tx, {
+          portfolioId,
+          now,
+          rulesFor: (_, timezone, preferences) => financialRules({ portfolioId, now, timezone, preferences }),
+          transport: {
+            channels: () => Promise.resolve({ telegram: { available: true, connected: true } }),
+            reconcile: (_, input) => {
+              for (const e of input.events)
+                if (e.notify) {
+                  expect(e).toMatchObject({ type: 'incomeExpected', remaining: 200n, signal: { currency: 'USD' } });
+                  sent.push(e.deliveryKey);
+                }
+              return Promise.resolve();
+            },
+          },
+        }),
+      );
+    };
+    await recalc('2026-12-13T05:59:00Z');
+    expect(sent).toHaveLength(0);
+    await recalc('2026-12-13T10:00:00Z');
+    await recalc('2026-12-13T11:00:00Z');
+    expect(sent).toHaveLength(1);
+    await recalc('2026-12-14T10:00:00Z');
+    expect(new Set(sent).size).toBe(2);
+    const cards = await db.$transaction((tx) => visibleCards(tx, userId, new Date('2026-12-14T10:00:00Z')));
+    expect(cards.some((c) => c.type === 'incomeExpected')).toBe(false);
+    expect(cards.find((c) => c.type === 'lowBalance')).toMatchObject({
+      version: 2,
+      signal: { balance: '100', currency: 'USD' },
+    });
     await db.portfolio.update({ where: { id: portfolioId }, data: { archived: true } });
     expect(await run(viewer.id)).toBeNull();
   } finally {

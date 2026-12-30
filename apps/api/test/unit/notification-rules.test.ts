@@ -178,3 +178,14 @@ test('overnight window belongs to its starting weekday and combines with channel
       values: { privacy: 'minimal', details: [] },
     });
 });
+
+test('прежняя подписка credit не включает новые причины или другие каналы', () => {
+  const resolve = rules({}, [
+    { scope: { channel: 'telegram', category: 'credit' }, values: { mode: 'immediate' } },
+    { scope: { type: 'creditPaid', channel: 'center' }, values: { mode: 'immediate' } },
+  ]);
+  expect(resolve('credit', 'telegram').mode).toBe('immediate');
+  expect(resolve('creditPaid', 'telegram').mode).toBe('off');
+  expect(resolve('creditPaid', 'center').mode).toBe('immediate');
+  expect(resolve('creditUsage', 'center').mode).toBe('off');
+});

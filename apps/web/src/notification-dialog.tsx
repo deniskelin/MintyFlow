@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { acceptResponse, okResponse, type NotificationCommand } from './contracts';
-import { Dialog, kopecks, rubles } from './finance';
+import { FinancialAmount } from './financial-amount';
+import { Dialog, kopecks } from './finance';
 import { formValues } from './api';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -128,7 +129,7 @@ export function ActionDialog({
     >
       <form className="inbox" onSubmit={submit}>
         {card && <p>{card.message}</p>}
-        {card?.remaining && <strong>{rubles(card.remaining)}</strong>}
+        {card && <FinancialAmount card={card} />}
         {card && kind === 'details' && <p>{card.subscriptionReason}</p>}
         {mute && card && (
           <p>

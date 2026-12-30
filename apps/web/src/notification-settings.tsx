@@ -1,4 +1,5 @@
 import { ChannelRules } from './channel-connections-rules';
+import type { Portfolio } from './contracts';
 import { History, Weekly, Sound } from './notification-options';
 import { NotificationDraftContext } from './notification-draft';
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
@@ -82,7 +83,7 @@ function ChangeList({ rows }: { rows: Preference[] }) {
           {fields(values)
             .map(
               (field) =>
-                t.fields[field] +
+                ({ ...t.fields, ...t.financial, reminders: t.financial.time })[field] +
                 ' → ' +
                 (values[field] == null
                   ? t.inherit
@@ -96,7 +97,7 @@ function ChangeList({ rows }: { rows: Preference[] }) {
     </ul>
   );
 }
-export function NotificationPanel({ portfolios }: { portfolios: { id: string; name: string }[] }) {
+export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   const { setDirty, navigate } = useAppRouter();
   const context = useContext(NotificationDraftContext);
   const [resume] = useState(() =>
@@ -357,7 +358,13 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
             {missing ? (
               <p role="alert">{t.denied}</p>
             ) : (
-              <NotificationMatrix data={data} portfolioId={portfolioId} editor={editor} preview={setPreview} />
+              <NotificationMatrix
+                portfolio={portfolios.find((p) => p.id === portfolioId)}
+                data={data}
+                portfolioId={portfolioId}
+                editor={editor}
+                preview={setPreview}
+              />
             )}
           </fieldset>
           <div className="notify-actions notify-row">

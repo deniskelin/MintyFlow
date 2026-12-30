@@ -1,3 +1,4 @@
+import { visibleCards } from '../../src/notification-cards.js';
 import { SeriesPlan } from '../../src/series/index.js';
 import { expect, test } from 'vitest';
 import { Database } from '../../src/database.js';
@@ -277,6 +278,97 @@ test('два вхождения серии независимы, сбой пер
       { date: '2026-12-15', type: 'upcoming' },
     ]);
     expect(cards[0]!.cardKey).not.toBe(cards[1]!.cardKey);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('17. Пороги, перерасход, каналы, повтор и отзыв доступа', async () => {
+  const db = new Database();
+  const { where, cleanup, viewer } = await fixture(db);
+  const { portfolioId } = where;
+  const userId = viewer.id;
+  const recipient = { portfolioId, userId };
+  try {
+    const { id: categoryId } = await db.category.create({ data: { portfolioId, name: 'Еда', normalized: 'еда' } });
+    const { id: accountId } = await db.account.create({
+      data: { name: 'Карта', opening, balance: 20000n, type: { create: { portfolioId, base: 'DEBIT' } } },
+    });
+    await db.budgetEnvelope.createMany({
+      data: ['2026-12', '2027-01'].map((month) => ({ portfolioId, categoryId, month, amount: 10000n })),
+    });
+    const { id: operationId } = await db.operation.create({
+      data: {
+        portfolioId,
+        accountId,
+        categoryId,
+        name: 'Покупка',
+        comment: '',
+        due,
+        planned: due,
+        amount: 10500n,
+        kind: 'EXPENSE',
+      },
+    });
+    const { id } = await db.payment.create({ data: { operationId, accountId, amount: 7000n, date: due } });
+    const preferences = [
+      { scope: { channel: 'telegram' }, values: { enabled: true } },
+      ...['center', 'telegram'].flatMap((channel) =>
+        ['budgetThreshold', 'budgetExceeded', 'envelopeEmpty'].map((type) => ({
+          scope: { type, channel },
+          values: { mode: 'immediate' },
+        })),
+      ),
+    ];
+    await db.notificationSettings.create({ data: { userId, preferences } });
+    const deliveries: string[] = [];
+    const now = new Date('2026-12-15T12:00:00Z');
+    const run = (date = now, fail = false) =>
+      db.$transaction((tx) =>
+        recalculateFinancialNotifications(tx, {
+          portfolioId,
+          rulesFor,
+          now: date,
+          transport: {
+            channels: () => Promise.resolve({ telegram: { connected: true, available: true } }),
+            reconcile: (_, input) => {
+              if (fail) throw new Error('rollback');
+              for (const e of input.events) if (e.notify) deliveries.push(e.type);
+              return Promise.resolve();
+            },
+          },
+        }),
+      );
+    const cards = () => db.$transaction((tx) => visibleCards(tx, userId, now, { type: { startsWith: 'budget' } }));
+    await run();
+    expect(await cards()).toHaveLength(0);
+    await db.payment.update({ where: { id }, data: { amount: 10500n } });
+    await expect(run(now, true)).rejects.toThrow('rollback');
+    await run();
+    await run();
+    expect(deliveries).toEqual(['budgetExceeded']);
+    expect(await cards()).toMatchObject([
+      {
+        type: 'budgetExceeded',
+        version: 1,
+        signal: { currency: 'RUB', threshold: 100, overspent: '500', target: { categoryId, month: '2026-12' } },
+      },
+    ]);
+    await db.payment.update({ where: { id }, data: { amount: 10000n } });
+    await run();
+    expect(deliveries).toHaveLength(1);
+    await db.payment.update({ where: { id }, data: { amount: 7000n } });
+    await run();
+    await db.payment.update({ where: { id }, data: { amount: 10500n } });
+    await run();
+    await db.payment.update({ where: { id }, data: { date: '2027-01-01' } });
+    await run(new Date('2027-01-01T12:00:00Z'));
+    expect(deliveries).toHaveLength(3);
+    expect(await db.notificationSignalState.count({ where: recipient })).toBe(2);
+    await db.membership.deleteMany({ where: recipient });
+    expect(await cards()).toHaveLength(0);
+    await run(new Date('2027-01-02T12:00:00Z'));
+    expect(await db.notificationSignalState.count({ where: recipient })).toBe(0);
   } finally {
     await cleanup();
   }

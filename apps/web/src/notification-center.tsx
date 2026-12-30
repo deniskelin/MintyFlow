@@ -1,7 +1,7 @@
 import { useChannelCard } from './channel-connections-card';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type NotificationCommand, notificationFilterSchema } from './contracts';
-import { rubles } from './finance';
+import { FinancialAmount } from './financial-amount';
 import { useAppRouter } from './routing/app-router';
 import { pathWithHash } from './routing/screen-url';
 import { ru } from './ru';
@@ -205,7 +205,8 @@ export function Inbox(props: Props) {
     }
     const arrived = () => {
       if (c?.type === 'roleChanged') props.showMembers();
-      if (c?.type === 'cashGap' && c.date) props.setJump({ date: c.date });
+      if (c?.signal?.target) props.showFinancial(c.signal.target);
+      if (c?.date && ['cashGap', 'cashGapRecovered', 'lowFree'].includes(c.type)) props.setJump({ date: c.date });
       if (c && !c.readAt)
         void execute({ command: 'read', targets: targets([c]), requestId: crypto.randomUUID() }).catch(() =>
           window.dispatchEvent(new Event('notification-read-error')),
@@ -424,7 +425,7 @@ export function Inbox(props: Props) {
                     <time dateTime={c.updatedAt}>{stamp.slice(11)}</time>
                   </div>
                   <p>{c.message}</p>
-                  {c.remaining !== undefined && <strong>{rubles(c.remaining)}</strong>}
+                  <FinancialAmount card={c} />
                   {c.date && (
                     <p>
                       {t.due} {c.date}

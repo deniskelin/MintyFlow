@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -13,7 +13,7 @@ import {
 import { expect, test } from 'vitest';
 import { sha256Hex } from '../../src/data-archive/canonical.js';
 import { readZip, writeZipFromFiles } from '../../src/data-archive/zip.js';
-import { withTestDatabase } from './database';
+import { testDatabase, withTestDatabase } from './database';
 import { api, json, jsonObject, origin, post } from './http';
 
 const password = 'MintyFlow test fixture 2026';
@@ -23,13 +23,6 @@ const archiveLimits = {
   maxTotalBytes: 256 * 1024 * 1024,
   maxCompressionRatio: 200,
 };
-
-async function expectedCreationColor(cookie: string) {
-  const response = await fetch(origin + '/api/auth/session', { headers: { cookie } });
-  expect(response.status).toBe(200);
-  const session = await json(response, sessionSchema);
-  return session.iconColorReferencesEnabled === true ? 'theme' : '#059669';
-}
 
 async function workspace(cookie: string) {
   const response = await api(cookie, '?date=2026-12-12&today=2026-12-12');
@@ -138,9 +131,47 @@ async function rewriteArchive(
 }
 
 export function iconColorTests(cookie: () => string) {
+  test('legacy default color migration converts only #059669 to theme', async () => {
+    const migrations = new URL('../../prisma/migrations/', import.meta.url);
+    const name = (await readdir(migrations)).find((entry) => entry.endsWith('_theme_default_icon_color'));
+    expect(name).toBeDefined();
+    const sql = await readFile(new URL(`${name}/migration.sql`, migrations), 'utf8');
+    const pool = testDatabase();
+    const client = await pool.connect();
+    const schema = `migration_${randomUUID().replaceAll('-', '')}`;
+    try {
+      await client.query('BEGIN');
+      await client.query(`CREATE SCHEMA ${schema}`);
+      await client.query(`CREATE TABLE ${schema}."Portfolio" (id integer PRIMARY KEY, color text NOT NULL)`);
+      await client.query(`CREATE TABLE ${schema}."Account" (id integer PRIMARY KEY, color text)`);
+      await client.query(`CREATE TABLE ${schema}."Category" (id integer PRIMARY KEY, color text)`);
+      await client.query(
+        `INSERT INTO ${schema}."Portfolio" (id, color) VALUES (1, '#059669'), (2, '#A94DC1'), (3, 'theme')`,
+      );
+      await client.query(
+        `INSERT INTO ${schema}."Account" (id, color) VALUES (1, '#059669'), (2, '#A94DC1'), (3, NULL), (4, 'palette:popular:red')`,
+      );
+      await client.query(
+        `INSERT INTO ${schema}."Category" (id, color) VALUES (1, '#059669'), (2, '#A94DC1'), (3, NULL)`,
+      );
+      await client.query(`SET LOCAL search_path TO ${schema}`);
+      await client.query(sql);
+      const portfolios = await client.query<{ color: string }>('SELECT color FROM "Portfolio" ORDER BY id');
+      const accounts = await client.query<{ color: string | null }>('SELECT color FROM "Account" ORDER BY id');
+      const categories = await client.query<{ color: string | null }>('SELECT color FROM "Category" ORDER BY id');
+      expect(portfolios.rows.map((row) => row.color)).toEqual(['theme', '#A94DC1', 'theme']);
+      expect(accounts.rows.map((row) => row.color)).toEqual(['theme', '#A94DC1', null, 'palette:popular:red']);
+      expect(categories.rows.map((row) => row.color)).toEqual(['theme', '#A94DC1', null]);
+    } finally {
+      await client.query('ROLLBACK').catch(() => undefined);
+      client.release();
+      await pool.end();
+    }
+  });
+
   test('portfolio creation defaults and update preserve explicit and unknown color references', async () => {
     const admin = await registerFreshUser(cookie());
-    const defaultColor = await expectedCreationColor(admin);
+    const defaultColor = 'theme';
     const plain = await json(await api(admin, '', { name: 'Цвет без явного значения' }), portfolioPresentSchema);
     expect(plain.color).toBe(defaultColor);
 
@@ -205,7 +236,7 @@ export function iconColorTests(cookie: () => string) {
 
   test('category color follows icon invariant on creation and update', async () => {
     const admin = await registerFreshUser(cookie());
-    const defaultColor = await expectedCreationColor(admin);
+    const defaultColor = 'theme';
     const portfolio = await json(await api(admin, '', { name: 'Категории и цвета' }), portfolioPresentSchema);
     const root = '/' + portfolio.id;
     const tag = randomUUID().slice(0, 6);
@@ -311,7 +342,7 @@ export function iconColorTests(cookie: () => string) {
 
   test('account and account type colors accept references, explicit clearing and only hex for types', async () => {
     const admin = await registerFreshUser(cookie());
-    const defaultColor = await expectedCreationColor(admin);
+    const defaultColor = 'theme';
     const portfolio = await json(await api(admin, '', { name: 'Счета и цвета' }), portfolioPresentSchema);
     const root = '/' + portfolio.id;
     const debitType = portfolio.types.find((item) => item.base === 'DEBIT')!;
@@ -425,7 +456,7 @@ export function iconColorTests(cookie: () => string) {
     expect((await api(user, '/skip', {})).status).toBe(204);
     const personal = (await workspace(user)).portfolios.find((item) => item.name === 'Личный');
     expect(personal).toBeDefined();
-    expect(personal!.color).toBe(await expectedCreationColor(user));
+    expect(personal!.color).toBe('theme');
   });
 
   test('archive keeps references and old hex, imports AccountType null and rejects invalid links before writing', async () => {

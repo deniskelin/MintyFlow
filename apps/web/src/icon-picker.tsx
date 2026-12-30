@@ -142,14 +142,12 @@ import {
 } from './color-panel';
 import { isHexColor, isLowContrast, rgbToHex, type Rgb } from './color-utils';
 import {
-  actualIconHex,
   actualIconRgb,
   classifyColorReference,
   DEFAULT_ICON_COLOR,
   elementBackgroundRgb,
   resolveIconColor,
 } from './icon-colors';
-import { iconColorReferencesEnabled, useIconColorReferencesEnabled } from './icon-colors-feature';
 
 const icons = {
   wallet: Wallet,
@@ -316,8 +314,7 @@ export function appearanceInitialState(config: AppearanceConfig): AppearanceInit
   const isNew = item == null;
   const validIcon = item?.icon && portfolioIconSchema.safeParse(item.icon).success ? item.icon : null;
   const initialIcon = validIcon ?? (kind === 'portfolio' ? 'wallet' : null);
-  const defaultNewColor = iconColorReferencesEnabled() ? 'theme' : DEFAULT_ICON_COLOR;
-  const initialStoredColor = isNew ? defaultNewColor : (item.color ?? null);
+  const initialStoredColor = isNew ? 'theme' : (item.color ?? null);
   return {
     item,
     required,
@@ -334,16 +331,15 @@ export function appearanceState(initial: AppearanceInitial, snapshot: Appearance
   const color = isHexColor(reference) ? reference.toLowerCase() : reference;
   const changed =
     snapshot.icon !== initial.initialIcon || !sameColorReference(snapshot.storedColor, initial.initialStoredColor);
-  const newColor = iconColorReferencesEnabled() ? 'theme' : DEFAULT_ICON_COLOR;
   let fields: AppearanceFields = {};
   if (initial.isNew) {
     if (initial.kind === 'portfolio') {
-      fields = { icon: snapshot.icon, color: snapshot.storedColor ?? newColor };
+      fields = { icon: snapshot.icon, color: snapshot.storedColor ?? 'theme' };
     } else if (initial.kind === 'account') {
-      const storedColor = snapshot.storedColor ?? newColor;
+      const storedColor = snapshot.storedColor ?? 'theme';
       fields = snapshot.icon ? { icon: snapshot.icon, color: storedColor } : { color: storedColor };
     } else if (snapshot.icon !== null) {
-      fields = { icon: snapshot.icon, color: snapshot.storedColor ?? newColor };
+      fields = { icon: snapshot.icon, color: snapshot.storedColor ?? 'theme' };
     }
   } else if (snapshot.removed) {
     fields = { icon: null, color: null };
@@ -784,7 +780,6 @@ function PickerBody({ value, label }: PickerProps) {
   const previewReference = panel ? panel.draft.hex : value.color;
   const { preview, lowContrast } = useLowContrast(previewReference);
   const previewLabel = colorLabel(previewReference);
-  const referencesEnabled = useIconColorReferencesEnabled();
 
   function closePanel(refocus: boolean) {
     setPanel(null);
@@ -861,114 +856,92 @@ function PickerBody({ value, label }: PickerProps) {
 
   return (
     <>
-      {referencesEnabled ? (
-        <>
-          <div className="color icon-color-preview-row">
-            <span ref={preview} className="icon-color-preview" aria-live="polite">
-              {icon && (
-                <>
-                  <ItemIcon item={{ icon, color: previewReference }} /> {iconLabel(icon)}
-                </>
-              )}
-            </span>
-            <span className="icon-color-current">{previewLabel}</span>
-          </div>
-          <div className="icon-swatches" role="group" aria-label={accountsRu.iconColorSwatches}>
-            <button
-              type="button"
-              className="plain icon-color-swatch icon-color-theme"
-              title={accountsRu.iconColorTheme}
-              aria-label={accountsRu.iconColorTheme}
-              aria-pressed={selected.type === 'theme'}
-              onClick={(event) => pickColor('theme', event)}
-            >
-              <span style={{ backgroundColor: resolveIconColor('theme') }} />
-            </button>
-            {palette.colors.map((color) => {
-              const reference = `palette:${palette.id}:${color.id}`;
-              const name = colorDisplayName(palette.id, color.id);
-              return (
-                <button
-                  type="button"
-                  className="plain icon-color-swatch"
-                  key={reference}
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={selectedPaletteReference === reference}
-                  onClick={(event) => pickColor(reference, event)}
-                >
-                  <span style={{ backgroundColor: resolveIconColor(reference) }} />
-                </button>
-              );
-            })}
-            <button
-              ref={customRef}
-              type="button"
-              className="plain icon-color-swatch icon-color-custom"
-              title={accountsRu.iconColorCustom}
-              aria-label={accountsRu.iconColorCustom}
-              aria-pressed={selected.type === 'custom'}
-              aria-expanded={panel !== null}
-              aria-controls={panelId}
-              onClick={toggleCustom}
-            >
-              <span className="icon-color-custom-circle" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-            </button>
-          </div>
-          <label className="icon-palette-control">
-            <span>{accountsRu.iconColorPalette}</span>
-            <select
-              aria-label={accountsRu.iconColorPalette}
-              value={paletteId}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (next !== paletteId) setPaletteId(next);
-              }}
-            >
-              {iconPalettes.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {paletteDisplayName(item.id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {panel && (
-            <ColorPanel
-              panel={panel}
-              panelId={panelId}
-              headingId={headingId}
-              onChange={(updater) => setPanel((previous) => (previous ? updater(previous) : previous))}
-              onCancel={() => closePanel(true)}
-              onSave={(hex) => {
-                value.paint(hex);
-                closePanel(true);
-              }}
-            />
+      <div className="color icon-color-preview-row">
+        <span ref={preview} className="icon-color-preview" aria-live="polite">
+          {icon && (
+            <>
+              <ItemIcon item={{ icon, color: previewReference }} /> {iconLabel(icon)}
+            </>
           )}
-        </>
-      ) : (
-        <div className="color icon-color-preview-row">
-          <label className="color">
-            {accountsRu.color}
-            <input
-              type="color"
-              value={actualIconHex(previewReference)}
-              onChange={(event) => value.paint(event.target.value)}
-            />
-          </label>
-          <span ref={preview} className="icon-color-preview" aria-live="polite">
-            {icon && (
-              <>
-                <ItemIcon item={{ icon, color: actualIconHex(previewReference) }} /> {iconLabel(icon)}
-              </>
-            )}
+        </span>
+        <span className="icon-color-current">{previewLabel}</span>
+      </div>
+      <div className="icon-swatches" role="group" aria-label={accountsRu.iconColorSwatches}>
+        <button
+          type="button"
+          className="plain icon-color-swatch icon-color-theme"
+          title={accountsRu.iconColorTheme}
+          aria-label={accountsRu.iconColorTheme}
+          aria-pressed={selected.type === 'theme'}
+          onClick={(event) => pickColor('theme', event)}
+        >
+          <span style={{ backgroundColor: resolveIconColor('theme') }} />
+        </button>
+        {palette.colors.map((color) => {
+          const reference = `palette:${palette.id}:${color.id}`;
+          const name = colorDisplayName(palette.id, color.id);
+          return (
+            <button
+              type="button"
+              className="plain icon-color-swatch"
+              key={reference}
+              title={name}
+              aria-label={name}
+              aria-pressed={selectedPaletteReference === reference}
+              onClick={(event) => pickColor(reference, event)}
+            >
+              <span style={{ backgroundColor: resolveIconColor(reference) }} />
+            </button>
+          );
+        })}
+        <button
+          ref={customRef}
+          type="button"
+          className="plain icon-color-swatch icon-color-custom"
+          title={accountsRu.iconColorCustom}
+          aria-label={accountsRu.iconColorCustom}
+          aria-pressed={selected.type === 'custom'}
+          aria-expanded={panel !== null}
+          aria-controls={panelId}
+          onClick={toggleCustom}
+        >
+          <span className="icon-color-custom-circle" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
           </span>
-        </div>
+        </button>
+      </div>
+      <label className="icon-palette-control">
+        <span>{accountsRu.iconColorPalette}</span>
+        <select
+          aria-label={accountsRu.iconColorPalette}
+          value={paletteId}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next !== paletteId) setPaletteId(next);
+          }}
+        >
+          {iconPalettes.map((item) => (
+            <option key={item.id} value={item.id}>
+              {paletteDisplayName(item.id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {panel && (
+        <ColorPanel
+          panel={panel}
+          panelId={panelId}
+          headingId={headingId}
+          onChange={(updater) => setPanel((previous) => (previous ? updater(previous) : previous))}
+          onCancel={() => closePanel(true)}
+          onSave={(hex) => {
+            value.paint(hex);
+            closePanel(true);
+          }}
+        />
       )}
       {icon && lowContrast && <small role="status">{accountsRu.lowIconContrast}</small>}
       <div role="group" aria-label={label} className="portfolio-picker">

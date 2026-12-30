@@ -26,7 +26,6 @@ import {
 } from '@mintyflow/contracts';
 import { audit, clientOf } from './audit.js';
 import { Database } from './database.js';
-import { iconColorReferencesEnabled as serverIconColorReferencesEnabled } from './icon-colors.js';
 import { join } from './portfolio-access.js';
 import { hashPassword } from './password.js';
 import { validTimezone } from './timezone.js';
@@ -85,7 +84,6 @@ export class AuthController {
 
   @Get('session')
   async current(@Headers('cookie') cookie: string | undefined, @Req() req: Request) {
-    const iconColorReferencesEnabled = serverIconColorReferencesEnabled();
     const hash = sessionHash(cookie);
     const session =
       hash &&
@@ -103,7 +101,6 @@ export class AuthController {
           user: null,
           blocked: true,
           reason: session.user.blockReason ?? '',
-          iconColorReferencesEnabled,
         };
       await this.access.touchDevice(session.device, clientOf(req));
       const user = {
@@ -117,7 +114,6 @@ export class AuthController {
         expiresAt: session.expiresAt,
         trustedUntil: session.device.trustedUntil,
         idleMinutes: session.device.idleMinutes,
-        iconColorReferencesEnabled,
       };
     }
     const deviceHash = sessionHash(cookie, deviceCookie);
@@ -133,9 +129,9 @@ export class AuthController {
         select: { id: true },
       }))
     )
-      return { user: null, locked: true, registrationOpen: false, iconColorReferencesEnabled };
+      return { user: null, locked: true, registrationOpen: false };
     const { registrationOpen } = await this.db.installation.findUniqueOrThrow({ where: { id: 1 } });
-    return { user: null, registrationOpen, iconColorReferencesEnabled };
+    return { user: null, registrationOpen };
   }
 
   @Post('session/renew')

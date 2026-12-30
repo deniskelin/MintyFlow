@@ -294,7 +294,6 @@ async function main() {
       APP_ORIGIN: webOrigin,
       WEBAUTHN_RP_ID: '',
       CONTRACT_VALIDATION: '1',
-      ICON_COLOR_REFERENCES_ENABLED: '1',
       FINANCIAL_NOTIFICATION_SCHEDULER_DISABLED: mode === 'api' ? '1' : '0',
       TEST_RATE_LIMIT_TOTAL: '1000',
       TEST_CONFIRM_LIMIT: '1000',

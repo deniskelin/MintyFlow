@@ -34,13 +34,6 @@ test('documented bundle limits match check-bundle-size.mjs', () => {
   assert.deepEqual({ initial: Number(row[1]), deferred: Number(row[2]), total: Number(row[3]) }, limits);
 });
 
-test('application and production compose enable icon color references', () => {
-  for (const file of ['../../compose.yaml', '../../infrastructure/production/compose.yaml']) {
-    const compose = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.match(compose, /ICON_COLOR_REFERENCES_ENABLED:\s*["']1["']/, file);
-  }
-});
-
 test('E2E opens settings with current section names', () => {
   const specs = readdirSync(new URL('../../e2e/', import.meta.url)).filter((file) => file.endsWith('.spec.mjs'));
   const legacyCall = /(?:openSettingsSection|showSettingsSection)\([^)]*['"]Приложение и состояние системы['"]/;

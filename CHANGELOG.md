@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.35.0](https://github.com/deniskelin/MintyFlow/compare/v2.34.0...v2.35.0) (2026-12-30)
+
+
+### Features
+
+* **auth:** добавить смену почты с подтверждением кода ([#557](https://github.com/deniskelin/MintyFlow/issues/557)) ([6180934](https://github.com/deniskelin/MintyFlow/commit/61809344f5f183b67a1eeb1a6aa317c8e25eab44))
+
+
+### Bug Fixes
+
+* **web:** сократить сборку и усилить проверки уведомлений и выпуска ([#541](https://github.com/deniskelin/MintyFlow/issues/541)) ([918e071](https://github.com/deniskelin/MintyFlow/commit/918e0716753e2f47e786e26ff68a97d52dcac7cf))
+
 ## [2.34.0](https://github.com/deniskelin/MintyFlow/compare/v2.33.0...v2.34.0) (2026-12-30)
 
 

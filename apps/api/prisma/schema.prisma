@@ -90,6 +90,7 @@ model User {
   notificationSnapshots NotificationSnapshot[]
   notificationCommands NotificationCommand[]
   notificationSettings NotificationSettings?
+  digestIntervals NotificationDigestInterval[]
   signalStates NotificationSignalState[]
   addressedInvitations Invitation[]
   telegramPortfolios TelegramPortfolioSettings[]
@@ -131,6 +132,21 @@ model DeliveryAttempt {
   @@unique([userId, channel, deliveryId, attempt])
   @@index([userId, at, id])
   @@index([at])
+}
+
+model NotificationDigestInterval {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  frequency String
+  date String @db.Char(10)
+  from String @db.Char(10)
+  scheduledAt DateTime @db.Timestamptz(3)
+  nextAt DateTime @db.Timestamptz(3)
+  snapshot Json
+
+  @@unique([userId, frequency, date])
+  @@index([scheduledAt])
 }
 
 model NotificationSettings {

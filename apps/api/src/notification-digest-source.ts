@@ -99,18 +99,22 @@ export type DigestReadInput = {
   interval: DigestInterval;
   timezone: string;
 };
+export function digestAccess(userId: string, portfolioIds: readonly string[]) {
+  return {
+    ...(portfolioIds.length && { id: { in: [...portfolioIds] } }),
+    archived: false,
+    purgeAt: null,
+    OR: [
+      { owner: { id: userId, status: 'ACTIVE' } },
+      { members: { some: { userId, user: { status: 'ACTIVE' } } } },
+    ],
+  } satisfies Prisma.PortfolioWhereInput;
+}
+
 function digestQuery(input: DigestReadInput) {
   const { userId, portfolioIds, interval, timezone } = input;
   return {
-    where: {
-      ...(portfolioIds.length && { id: { in: [...portfolioIds] } }),
-      archived: false,
-      purgeAt: null,
-      OR: [
-        { owner: { id: userId, status: 'ACTIVE' } },
-        { members: { some: { userId, user: { status: 'ACTIVE' } } } },
-      ],
-    },
+    where: digestAccess(userId, portfolioIds),
     orderBy: { id: 'asc' },
     select: {
       id: true,

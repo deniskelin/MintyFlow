@@ -29,6 +29,7 @@ import { Access, AuthGuard } from './access.js';
 import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { mergePreferences, notificationRules } from './notification-rules.js';
+import { filterSchedulePortfolios, patchSchedule, readSchedule } from './notification-schedule.js';
 import { accessible } from './portfolio-access.js';
 import { botToken } from './telegram-config.js';
 import { migrateTelegram, mirrorTelegram } from './telegram-preferences.js';
@@ -75,7 +76,7 @@ export async function notificationSettings(
       },
       timezone: true,
       telegramAccount: { select: { botState: true } },
-      notificationSettings: { select: { version: true, preferences: true } },
+      notificationSettings: { select: { version: true, preferences: true, schedule: true } },
     },
   });
   const portfolios = await tx.portfolio.findMany({
@@ -91,10 +92,12 @@ export async function notificationSettings(
     throw new NotFoundException();
 
   let version = stored?.version ?? 0;
+  let schedule = readSchedule(stored?.schedule);
   let preferences = notificationPreferenceSchema.array().parse(stored?.preferences ?? []);
   if (patch) {
     validateChanges(patch, now);
     if (version !== patch.version) throw new ConflictException();
+    schedule = patchSchedule(schedule, patch, allowed, now);
     // Редактор #471 изменяет порог для всех каналов. Снимаем старый порог Telegram на том же уровне.
     const inherited: NotificationSettings['preferences'] = changes.flatMap(({ scope, values }) => {
       if (scope.channel || !scope.type || (!('daysBefore' in values) && !('daysAhead' in values))) return [];
@@ -112,12 +115,14 @@ export async function notificationSettings(
     const data = {
       historyDays: preferences.find((p) => !Object.keys(p.scope).length)?.values.historyDays ?? 90,
       preferences,
+      schedule,
       version: version + 1,
       telegramImported: true,
     };
-    const affected = changes.some(({ scope }) => !scope.portfolioId)
-      ? [...allowed]
-      : changes.map(({ scope }) => scope.portfolioId!);
+    const affected =
+      patch.schedule || changes.some(({ scope }) => !scope.portfolioId)
+        ? [...allowed]
+        : changes.map(({ scope }) => scope.portfolioId!);
     // Как при отзыве доступа, блокируем портфели до записи настроек. При конфликте версии задания тоже откатятся.
     if (affected.length)
       await tx.$executeRaw`
@@ -133,14 +138,18 @@ export async function notificationSettings(
       : await tx.notificationSettings.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
     if (!result.count) throw new ConflictException();
     if (
-      changes.some((c) => c.scope.channel === 'telegram') ||
-      preferences.some((c) => c.scope.channel === 'telegram')
+      changes.length &&
+      (changes.some((c) => c.scope.channel === 'telegram') ||
+        preferences.some((c) => c.scope.channel === 'telegram'))
     )
       await mirrorTelegram(tx, userId, preferences, allowed);
     version = data.version;
   }
   preferences = preferences.filter(({ scope }) => !scope.portfolioId || allowed.has(scope.portfolioId));
+  schedule = filterSchedulePortfolios(schedule, (id) => allowed.has(id));
+  if (schedule.vacation && Date.parse(schedule.vacation.until) <= now.getTime()) delete schedule.vacation;
   const { channels, resolve } = notificationRules({
+    schedule,
     timezone,
     now,
     preferences,
@@ -154,6 +163,7 @@ export async function notificationSettings(
   });
   return {
     version,
+    ...(Object.keys(schedule).length && { schedule }),
     timezone,
     catalog,
     channels,

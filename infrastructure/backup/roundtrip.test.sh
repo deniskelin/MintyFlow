@@ -48,6 +48,14 @@ INSERT INTO "TelegramLoginRequest" ("tokenHash", "expiresAt")
 VALUES ('login-request', now() + interval '5 minutes');
 INSERT INTO "EmailBinding" ("userId", "pendingId", hash, expires, attempts)
 VALUES ('11111111-1111-1111-1111-111111111111', gen_random_uuid(), 'otp-hash', now() + interval '1 hour', 2);
+INSERT INTO "User" (id, kind) VALUES ('66666666-6666-6666-6666-666666666666', 'DEMO');
+INSERT INTO "Portfolio" (id, "ownerId", name, color)
+VALUES ('77777777-7777-7777-7777-777777777777', '66666666-6666-6666-6666-666666666666', 'Демо', 'blue');
+INSERT INTO "DemoCabinet" (id, "userId", "tokenHash", fixture, "expiresAt")
+VALUES ('88888888-8888-8888-8888-888888888888', '66666666-6666-6666-6666-666666666666',
+        'demo-token-hash', 'family', now() + interval '1 day');
+INSERT INTO "SyncCommand" ("userId", key, endpoint, "bodyHash")
+VALUES ('66666666-6666-6666-6666-666666666666', 'demo-key', 'demo-command', 'demo-body');
 SQL
 name=$(bash backup.sh manual)
 test -s "/backups/$name"
@@ -57,7 +65,7 @@ bash backup.sh auto
 test "$(find /backups -name 'auto-*.age' | wc -l)" = 1
 test "$(find /backups -name '.pending.*' | wc -l)" = 0
 
-psql -c "UPDATE \"User\" SET email = 'changed@example.test'"
+psql -c "UPDATE \"User\" SET email = 'changed@example.test' WHERE id = '11111111-1111-1111-1111-111111111111'"
 rm /run/backup/identity
 bash key.sh
 before=$(bash backup.sh before-update)
@@ -70,6 +78,9 @@ cmp /run/security/pin-key /target/security/pin-key
 if KEEP_RESTORED=yes bash restore.sh "$name"; then exit 1; fi
 gosu postgres pg_ctl -D /target/database -o "-c listen_addresses='' -k /target/database" -w start >/dev/null
 test "$(psql -h /target/database -Atc 'SELECT email FROM "User"')" = fixture@example.test
+test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "User"')" = 1
+test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "Portfolio"')" = 1
+test "$(psql -h /target/database -Atc 'SELECT (SELECT count(*) FROM "DemoCabinet") + (SELECT count(*) FROM "SyncCommand")')" = 0
 test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "Device"')" = 0
 test "$(psql -h /target/database -Atc 'SELECT count(*) FROM "AuditEvent" WHERE "deviceId" IS NOT NULL')" = 0
 test "$(psql -h /target/database -Atc "SELECT count(*) FROM pg_constraint WHERE conname = 'AuditEvent_deviceId_fkey'")" = 1
@@ -77,7 +88,7 @@ test "$(psql -h /target/database -Atc 'SELECT (SELECT count(*) FROM "Session") +
 test "$(psql -h /target/database -Atc 'SELECT (SELECT count(*) FROM "EmailBinding" WHERE hash IS NOT NULL OR "pendingId" IS NOT NULL)')" = 0
 test "$(psql -h /target/database -Atc "SELECT to_regclass('public.\"DataArchiveJob\"') IS NOT NULL")" = t
 gosu postgres pg_ctl -D /target/database -m fast -w stop >/dev/null
-test "$(psql -Atc 'SELECT email FROM "User"')" = changed@example.test
+test "$(psql -Atc 'SELECT email FROM "User" WHERE kind = '\''USER'\''')" = changed@example.test
 test "$(psql -Atc 'SELECT id FROM "Session"')" = 33333333-3333-3333-3333-333333333333
 test "$(psql -Atc 'SELECT id FROM "Device"')" = 22222222-2222-2222-2222-222222222222
 

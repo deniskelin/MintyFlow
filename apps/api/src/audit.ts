@@ -23,16 +23,25 @@ export type AuditInput = {
 
 // Контекст запроса хранит устройство текущей сессии, чтобы каждое действие
 // из веб-сессии/PWA автоматически попадало в журнал с привязкой к устройству.
-type AuditContext = { deviceId: string | null };
+type AuditContext = { deviceId: string | null; demo: boolean };
 const auditContext = new AsyncLocalStorage<AuditContext>();
 
 export function withAuditContext<T>(fn: () => T): T {
-  return auditContext.run({ deviceId: null }, fn);
+  return auditContext.run({ deviceId: null, demo: false }, fn);
 }
 
 export function setAuditDevice(deviceId: string | null | undefined) {
   const store = auditContext.getStore();
   if (store) store.deviceId = deviceId ?? null;
+}
+
+export function setDemoContext(demo: boolean) {
+  const store = auditContext.getStore();
+  if (store) store.demo = demo;
+}
+
+export function isDemoContext() {
+  return auditContext.getStore()?.demo ?? false;
 }
 
 export function currentAuditDevice() {
@@ -108,6 +117,7 @@ export function scrubAuditMetadata(metadata: unknown): Record<string, unknown> {
 }
 
 export async function audit(sink: Sink, input: AuditInput) {
+  if (isDemoContext()) return 0n;
   const { id } = await sink.auditEvent.create({
     select: { id: true },
     data: {

@@ -228,6 +228,16 @@ import {
   auditPageSchema,
   auditQuerySchema,
 } from './admin.js';
+import {
+  adminDemoCleanupResponseSchema,
+  adminDemoPageSchema,
+  adminDemoQuerySchema,
+  demoEndInputSchema,
+  demoResetInputSchema,
+  demoSessionActiveSchema,
+  demoSessionSchema,
+  demoStartInputSchema,
+} from './demo.js';
 
 const offlineRuleSchema = z.object({
   since: dateSchema,
@@ -468,6 +478,23 @@ const declaredContracts = [
   },
   { id: 'health.get', method: 'GET', path: '/api/health', response: healthSchema },
 
+  { id: 'demo.session.get', method: 'GET', path: '/api/demo/session', response: demoSessionSchema },
+  {
+    id: 'demo.start',
+    method: 'POST',
+    path: '/api/demo/start',
+    body: demoStartInputSchema,
+    response: demoSessionActiveSchema,
+  },
+  {
+    id: 'demo.reset',
+    method: 'POST',
+    path: '/api/demo/reset',
+    body: demoResetInputSchema,
+    response: demoSessionActiveSchema,
+  },
+  { id: 'demo.end', method: 'POST', path: '/api/demo/end', body: demoEndInputSchema },
+
   { id: 'auth.preferences.get', method: 'GET', path: '/api/auth/preferences', response: preferencesResponseSchema },
   {
     id: 'auth.preferences.save',
@@ -634,6 +661,26 @@ const declaredContracts = [
     method: 'GET',
     path: '/api/admin/users/:id/audit/export',
     query: auditExportQuerySchema,
+  },
+  {
+    id: 'admin.demo.list',
+    method: 'GET',
+    path: '/api/admin/demo-sessions',
+    query: adminDemoQuerySchema,
+    response: adminDemoPageSchema,
+  },
+  {
+    id: 'admin.demo.terminate',
+    method: 'POST',
+    path: '/api/admin/demo-sessions/:id/terminate',
+    body: confirmBodySchema,
+  },
+  {
+    id: 'admin.demo.cleanup',
+    method: 'POST',
+    path: '/api/admin/demo-sessions/cleanup',
+    body: confirmBodySchema,
+    response: adminDemoCleanupResponseSchema,
   },
   {
     id: 'admin.users.list',
@@ -1509,6 +1556,10 @@ export type ApiRouteId = DeclaredApiContract['id'];
 
 const publicRoutes = new Set([
   'GET /api/health',
+  'GET /api/demo/session',
+  'POST /api/demo/start',
+  'POST /api/demo/reset',
+  'POST /api/demo/end',
   'GET /api/auth/session',
   'POST /api/auth/register',
   'POST /api/auth/login',

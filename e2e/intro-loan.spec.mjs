@@ -1,30 +1,14 @@
 import { apiGet, apiPost, button, expect, openSettingsSection, test } from './fixtures.mjs';
 
-test('anonymous mortgage comparison includes purchases and resets without requests', async ({ page }) => {
-  await Promise.all([page.waitForRequest('/api/telegram/config'), page.goto('/')]);
-  const open = button(page, 'Посмотреть пример');
+test('anonymous demo cabinet opens and closes from the login screen', async ({ page }) => {
+  await page.goto('/');
+  const open = button(page, 'Открыть демо');
   await expect(open).toBeVisible();
-  const requests = [];
-  page.on('request', (request) => requests.push(request.url()));
   await open.click();
-  const dialog = page.getByRole('dialog');
-  await button(dialog, 'Досрочное погашение').click();
-  const comparison = dialog.getByRole('region', { name: 'Досрочное погашение' });
-  await expect(comparison).toContainText('Не хватит 35 000 ₽');
-  await expect(comparison).toContainText('Сократить срок');
-  await expect(comparison).toContainText('Уменьшить платёж');
-  await comparison.getByRole('textbox').fill('10000');
-  await expect(comparison).toContainText('Минимальный остаток 5 000 ₽');
-  await button(dialog, 'Купить за 20 000 ₽').click();
-  await expect(dialog.getByRole('status')).toContainText('Не хватит 5 000 ₽');
-  await expect(comparison).toContainText('Не хватит 15 000 ₽');
-  await button(dialog, 'Сбросить пример').click();
-  await expect(comparison).toBeHidden();
-  await expect(dialog.getByRole('status')).toContainText('Минимальный остаток 15 000 ₽');
-  await button(dialog, 'Досрочное погашение').click();
-  await expect(comparison.getByRole('textbox')).toHaveValue('50 000');
-  await page.keyboard.press('Escape');
-  expect(requests).toEqual([]);
+  await expect(page.locator('.demo-banner')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+  await button(page, 'Выйти из демо').click();
+  await expect(button(page, 'Открыть демо')).toBeVisible();
 });
 
 async function loanStep(page) {

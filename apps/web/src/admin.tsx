@@ -4,10 +4,13 @@ import { useAppRouter } from './routing/app-router';
 import { Dialog } from './finance';
 import { formValues, type ResponseSchema } from './api';
 import {
+  adminDemoCleanupResponseSchema,
+  adminDemoPageSchema,
   adminResetPasswordResponseSchema,
   adminTestTelegramResponseSchema,
   adminUserDetailResponseSchema,
   adminRegistrationSchema,
+  type AdminDemoPage,
   type AdminRegistration,
   adminUsersPageSchema,
   type AdminPortfolioStatus,
@@ -199,7 +202,7 @@ export function AdminPanel({
         {ru.adminPanel.title}
       </h1>
       <nav className="admin-nav" aria-label={ru.adminPanel.title}>
-        {(['users', 'settings', 'journal'] as const).map((key) => {
+        {(['users', 'demo', 'settings', 'journal'] as const).map((key) => {
           const href = key === 'users' ? '/admin' : '/admin/' + key;
           return (
             <a
@@ -215,12 +218,353 @@ export function AdminPanel({
       </nav>
       {section === 'users' ? (
         <AdminDirectory currentUserId={currentUserId} />
+      ) : section === 'demo' ? (
+        <AdminDemo />
       ) : section === 'settings' ? (
         <AdminRegistrationSettings />
       ) : (
         <section className="admin-panel">
           <Journal admin="global" userId={currentUserId} />
         </section>
+      )}
+    </section>
+  );
+}
+
+function formatBytes(value: number) {
+  const units = ru.demoUi.sizeUnits;
+  let amount = value;
+  let index = 0;
+  while (amount >= 1024 && index < units.length - 1) {
+    amount /= 1024;
+    index += 1;
+  }
+  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(amount)} ${units[index]}`;
+}
+
+function AdminDemo() {
+  const [data, setData] = useState<AdminDemoPage>();
+  const [auth, setAuth] = useState<AdminAuth>();
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [filters, setFilters] = useState({ status: 'ACTIVE', fixture: '', source: 'ALL', q: '', page: 1 });
+  const [action, setAction] = useState<
+    { kind: 'terminate'; id: string; label: string } | { kind: 'cleanup' } | undefined
+  >();
+
+  async function load(next = filters) {
+    setError('');
+    const params = new URLSearchParams();
+    params.set('page', String(next.page));
+    params.set('limit', '50');
+    if (next.status) params.set('status', next.status);
+    if (next.fixture) params.set('fixture', next.fixture);
+    if (next.source) params.set('source', next.source);
+    if (next.q.trim()) params.set('q', next.q.trim());
+    try {
+      setData(await adminRequest('/demo-sessions?' + params.toString(), adminDemoPageSchema));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : ru.connectionError);
+    }
+  }
+
+  useEffect(() => {
+    void adminRequest('/registration', adminRegistrationSchema)
+      .then(setAuth)
+      .catch(() => undefined);
+    void load(filters);
+  }, []);
+
+  async function confirm(credentials: Record<string, string>) {
+    if (!action || busy) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      if (action.kind === 'cleanup')
+        await adminRequest('/demo-sessions/cleanup', adminDemoCleanupResponseSchema, credentials);
+      else await adminRequest('/demo-sessions/' + action.id + '/terminate', null, credentials);
+      setAction(undefined);
+      setMessage(ru.demoUi.done);
+      await load(filters);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : ru.connectionError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const apply = (page = 1) => {
+    const next = { ...filters, page };
+    setFilters(next);
+    void load(next);
+  };
+
+  return (
+    <section className="admin-panel admin-demo">
+      <h2 className="settings-section-title">{ru.demoUi.sessions}</h2>
+      {data?.limits.enabled === false && <p className="error">{ru.demoUi.disabled}</p>}
+      <form
+        className="admin-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          apply(1);
+        }}
+      >
+        <label className="admin-search">
+          {ru.adminPanel.search}
+          <input
+            value={filters.q}
+            maxLength={100}
+            placeholder={ru.demoUi.searchPlaceholder}
+            onChange={(event) => setFilters((previous) => ({ ...previous, q: event.target.value }))}
+          />
+        </label>
+        <label>
+          {ru.demoUi.filterStatus}
+          <select
+            value={filters.status}
+            onChange={(event) => setFilters((previous) => ({ ...previous, status: event.target.value }))}
+          >
+            <option value="ACTIVE">{ru.demoUi.active}</option>
+            <option value="EXPIRED">{ru.demoUi.expiredFilter}</option>
+            <option value="ALL">{ru.demoUi.all}</option>
+          </select>
+        </label>
+        <label>
+          {ru.demoUi.filterType}
+          <select
+            value={filters.fixture}
+            onChange={(event) => setFilters((previous) => ({ ...previous, fixture: event.target.value }))}
+          >
+            <option value="">{ru.demoUi.all}</option>
+            {['family', 'deficit', 'credit', 'large', 'empty'].map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {ru.demoUi.filterSource}
+          <select
+            value={filters.source}
+            onChange={(event) => setFilters((previous) => ({ ...previous, source: event.target.value }))}
+          >
+            <option value="ALL">{ru.demoUi.all}</option>
+            <option value="ACCOUNT">{ru.demoUi.accountSource}</option>
+            <option value="ANONYMOUS">{ru.demoUi.anonymousSource}</option>
+          </select>
+        </label>
+        <div className="admin-filter-buttons">
+          <button>{ru.demoUi.apply}</button>
+          <button
+            type="button"
+            className="plain"
+            onClick={() => {
+              const next = { status: 'ACTIVE', fixture: '', source: 'ALL', q: '', page: 1 };
+              setFilters(next);
+              void load(next);
+            }}
+          >
+            {ru.adminPanel.reset}
+          </button>
+          <button
+            type="button"
+            className="plain"
+            onClick={() => {
+              setAction({ kind: 'cleanup' });
+            }}
+            disabled={!data || data.summary.expired === 0}
+          >
+            {ru.demoUi.cleanup}
+          </button>
+        </div>
+      </form>
+      {data && (
+        <>
+          <div className="admin-grid">
+            <div className="tg-card">
+              <dl className="admin-dl">
+                <dt>{ru.demoUi.summaryActive}</dt>
+                <dd>
+                  {data.summary.active} / {data.limits.maxActive}
+                </dd>
+                <dt>{ru.demoUi.summaryExpired}</dt>
+                <dd>{data.summary.expired}</dd>
+              </dl>
+            </div>
+            <div className="tg-card">
+              <dl className="admin-dl">
+                <dt>{ru.demoUi.summaryBytes}</dt>
+                <dd>
+                  {formatBytes(data.summary.totalBytesApprox)} / {formatBytes(data.limits.maxTotalStoredBytes)}
+                </dd>
+                <dt>{ru.demoUi.summaryLimit}</dt>
+                <dd>{formatBytes(data.limits.maxStoredBytes)}</dd>
+              </dl>
+            </div>
+          </div>
+          {message && (
+            <p role="status" className="success">
+              {message}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {!data.items.length ? (
+            <p className="tg-hint">{ru.demoUi.empty}</p>
+          ) : (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>{ru.demoUi.type}</th>
+                    <th>{ru.demoUi.owner}</th>
+                    <th>{ru.demoUi.status}</th>
+                    <th>{ru.demoUi.createdAt}</th>
+                    <th>{ru.demoUi.expiresAt}</th>
+                    <th>{ru.demoUi.size}</th>
+                    <th>{ru.demoUi.entities}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map((item) => {
+                    const owner = item.source?.email ?? item.source?.id ?? ru.demoUi.anonymous;
+                    return (
+                      <tr key={item.id}>
+                        <td>
+                          {item.fixture}
+                          <div className="admin-subline">
+                            <Copy value={item.id} />
+                          </div>
+                        </td>
+                        <td>
+                          {owner}
+                          <div className="admin-subline">
+                            <Copy value={item.demoUserId} />
+                          </div>
+                        </td>
+                        <td>
+                          <span className={'admin-badge admin-status-' + item.status.toLowerCase()}>
+                            {item.status === 'ACTIVE' ? ru.adminPanel.active : ru.demoUi.expiredFilter}
+                          </span>
+                        </td>
+                        <td>{dateTime(item.createdAt)}</td>
+                        <td>{dateTime(item.expiresAt)}</td>
+                        <td>{formatBytes(item.approximateBytes)}</td>
+                        <td>
+                          {item.counts.total}
+                          <div className="admin-subline">
+                            {item.counts.portfolios} портф. · {item.counts.operations} опер. ·{' '}
+                            {item.counts.accounts} счет.
+                          </div>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="plain"
+                            onClick={() => setAction({ kind: 'terminate', id: item.id, label: item.fixture })}
+                          >
+                            {ru.demoUi.terminate}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {data.items.length > 0 && (
+            <div className="admin-cards">
+              {data.items.map((item) => {
+                const owner = item.source?.email ?? item.source?.id ?? ru.demoUi.anonymous;
+                return (
+                  <article key={item.id} className="tg-card admin-user-card">
+                    <div className="admin-card-head">
+                      <strong>{item.fixture}</strong>
+                      <span className={'admin-badge admin-status-' + item.status.toLowerCase()}>
+                        {item.status === 'ACTIVE' ? ru.adminPanel.active : ru.demoUi.expiredFilter}
+                      </span>
+                    </div>
+                    <div className="admin-subline">{owner}</div>
+                    <dl className="admin-dl">
+                      <dt>{ru.demoUi.createdAt}</dt>
+                      <dd>{dateTime(item.createdAt)}</dd>
+                      <dt>{ru.demoUi.expiresAt}</dt>
+                      <dd>{dateTime(item.expiresAt)}</dd>
+                      <dt>{ru.demoUi.size}</dt>
+                      <dd>{formatBytes(item.approximateBytes)}</dd>
+                      <dt>{ru.demoUi.entities}</dt>
+                      <dd>
+                        {item.counts.total} · {item.counts.portfolios} портф. · {item.counts.operations} опер. ·{' '}
+                        {item.counts.accounts} счет.
+                      </dd>
+                    </dl>
+                    <button
+                      type="button"
+                      className="plain"
+                      onClick={() => setAction({ kind: 'terminate', id: item.id, label: item.fixture })}
+                    >
+                      {ru.demoUi.terminate}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          <div className="admin-pager">
+            <button
+              type="button"
+              disabled={data.page <= 1}
+              onClick={() => {
+                const next = { ...filters, page: data.page - 1 };
+                setFilters(next);
+                void load(next);
+              }}
+            >
+              {ru.demoUi.prev}
+            </button>
+            <span>
+              {ru.demoUi.page} {data.page} {ru.demoUi.of} {data.totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={data.page >= data.totalPages}
+              onClick={() => {
+                const next = { ...filters, page: data.page + 1 };
+                setFilters(next);
+                void load(next);
+              }}
+            >
+              {ru.demoUi.next}
+            </button>
+          </div>
+        </>
+      )}
+      {!data && !error && <p role="status">{ru.wait}</p>}
+      {error && !data && (
+        <button type="button" onClick={() => void load(filters)}>
+          {ru.demoUi.retry}
+        </button>
+      )}
+      {action && (
+        <Confirm
+          title={action.kind === 'cleanup' ? ru.demoUi.cleanupTitle : ru.demoUi.terminateTitle}
+          hint={action.kind === 'cleanup' ? ru.demoUi.cleanupHint : ru.demoUi.terminateHint}
+          confirmLabel={ru.demoUi.confirm}
+          danger
+          busy={busy}
+          credentials={auth}
+          onCancel={() => setAction(undefined)}
+          onConfirm={(values) => void confirm(values)}
+        />
       )}
     </section>
   );

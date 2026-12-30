@@ -24,3 +24,4 @@ export * from './subscriptions.js';
 export * from './data-archive.js';
 export * from './icon-colors.js';
 export * from './channels.js';
+export * from './demo.js';

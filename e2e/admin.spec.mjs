@@ -316,3 +316,41 @@ test('regular and viewer roles do not get admin navigation or API access', async
     await viewerContext.close();
   }
 });
+
+test('admin sees and terminates demo sessions from the demo submenu', async ({ browser }) => {
+  const demoApi = await apiRequest.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { origin: BASE_URL } });
+  const context = await browser.newContext({
+    baseURL: BASE_URL,
+    locale: 'ru-RU',
+    timezoneId: 'Europe/Moscow',
+    storageState: ADMIN_STATE,
+  });
+  const page = await context.newPage();
+  try {
+    const started = await apiPost(demoApi, '/api/demo/start', {});
+    expect(started.sessionId).toBeTruthy();
+    await page.goto('/admin/demo');
+    await expect(page.getByRole('heading', { name: 'Демо-сессии', exact: true })).toBeVisible();
+    if (
+      await page
+        .locator('.admin-cards')
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await expect(page.locator('.admin-cards')).toContainText('family');
+    } else {
+      await expect(page.locator('.admin-table')).toContainText('family');
+    }
+    await page.locator('button:visible', { hasText: 'Завершить' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Завершить демо-сессию?' })).toBeVisible();
+    await dialog.locator('input[name=password]').fill(ADMIN.password);
+    await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const pageData = await apiGet(page.request, '/api/admin/demo-sessions?status=ALL');
+    expect(pageData.items.some((item) => item.id === started.sessionId)).toBe(false);
+  } finally {
+    await demoApi.dispose();
+    await context.close();
+  }
+});

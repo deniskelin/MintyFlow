@@ -142,10 +142,20 @@ function AccountSection({
   );
 }
 
-function SettingsSidebar({ section, offline }: { section: SettingsSectionId; offline: boolean }) {
+function SettingsSidebar({
+  section,
+  offline,
+  demo,
+}: {
+  section: SettingsSectionId;
+  offline: boolean;
+  demo: boolean;
+}) {
   const router = useAppRouter();
   const navigate = (href: string) => router.navigate(href);
-  const groups = settingsRootGroups(offline);
+  const groups = demo
+    ? settingsRootGroups(offline).filter((group) => group.kind === 'page')
+    : settingsRootGroups(offline);
   return (
     <nav className="settings-nav" aria-label={settingsRu.settingsSectionsNav}>
       {groups.map((group) =>
@@ -197,6 +207,7 @@ export function Settings({
   onTour,
   onDeleted,
   offline = false,
+  demo = false,
 }: {
   user: SettingsUser;
   portfolios: Portfolio[];
@@ -212,6 +223,7 @@ export function Settings({
   onTour: () => void;
   onDeleted: () => Promise<void> | void;
   offline?: boolean | undefined;
+  demo?: boolean | undefined;
 }) {
   const router = useAppRouter();
   const [credentials, setCredentials] = useState(false);
@@ -348,7 +360,7 @@ export function Settings({
       <section className="security settings-help">
         <h2 className="settings-section-title">{settingsRu.settingsSectionHelp}</h2>
         <p className="tg-hint settings-section-hint">{settingsGroupDescription('help')}</p>
-        <OnboardingSettings onWizard={onIntro} onTour={onTour} />
+        <OnboardingSettings onWizard={onIntro} onTour={onTour} demo={demo} />
       </section>
     );
   } else if (section === 'about') {
@@ -369,7 +381,7 @@ export function Settings({
         <h1>{ru.settingsTitle}</h1>
       </div>
       <div className="settings-shell" data-section={section}>
-        <SettingsSidebar section={section} offline={offline} />
+        <SettingsSidebar section={section} offline={offline} demo={demo} />
         <div className="settings-content" ref={contentRef}>
           {content}
         </div>

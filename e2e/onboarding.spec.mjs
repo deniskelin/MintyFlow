@@ -49,10 +49,9 @@ test('new user sees welcome, can open the isolated demo and skip onboarding with
     await expect(button(page, 'Пропустить знакомство')).toBeVisible();
 
     await button(page, 'Посмотреть на примере').click();
-    const demo = page.getByRole('dialog');
-    await expect(demo.getByRole('heading', { name: 'Семья Орловых', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.demo-banner')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
+    await button(page, 'Выйти из демо').click();
     await expect(page.getByRole('heading', { name: 'Добро пожаловать в MintyFlow', exact: true })).toBeVisible();
     expect((await apiGet(page.request, '/api/portfolios')).portfolios).toEqual([]);
 

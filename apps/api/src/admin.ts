@@ -792,7 +792,7 @@ export class AdminPanelController {
     if (telegram === 'LINKED') filters.push({ telegramAccount: { isNot: null } });
     if (telegram === 'UNLINKED') filters.push({ telegramAccount: null });
     if (botState !== 'ALL') filters.push({ telegramAccount: { is: { botState } } });
-    const where: Prisma.UserWhereInput = filters.length ? { AND: filters } : {};
+    const where: Prisma.UserWhereInput = { kind: 'USER', ...(filters.length ? { AND: filters } : {}) };
     const [total, rows, installation] = await Promise.all([
       this.db.user.count({ where }),
       this.db.user.findMany({

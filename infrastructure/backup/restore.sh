@@ -102,6 +102,19 @@ BEGIN
       EXECUTE 'UPDATE "AuditEvent" SET "deviceId" = NULL WHERE "deviceId" IS NOT NULL';
     END IF;
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'kind'
+  ) THEN
+    EXECUTE $sql$
+      DELETE FROM "Portfolio" WHERE "ownerId" IN (SELECT id FROM "User" WHERE kind = 'DEMO');
+      DELETE FROM "SyncCommand" WHERE "userId" IN (SELECT id FROM "User" WHERE kind = 'DEMO');
+      DELETE FROM "AuditEvent"
+      WHERE "actorId" IN (SELECT id FROM "User" WHERE kind = 'DEMO')
+         OR "targetUserId" IN (SELECT id FROM "User" WHERE kind = 'DEMO');
+      DELETE FROM "User" WHERE kind = 'DEMO';
+    $sql$;
+  END IF;
 END $$;
 SQL
 for table in "${excluded_tables[@]}"; do

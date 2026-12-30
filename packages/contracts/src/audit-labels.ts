@@ -51,6 +51,8 @@ export const auditActionLabels = {
   'admin.user.test_telegram': 'Тестовое сообщение Telegram',
   'admin.user.role': 'Изменение роли администратора',
   'admin.registration': 'Изменение свободной регистрации',
+  'admin.demo.terminate': 'Завершение демо-сессии',
+  'admin.demo.cleanup': 'Очистка просроченных демо-сессий',
   'portfolio.settings': 'Настройки портфеля',
   'portfolio.archive': 'Архивация портфеля',
   'portfolio.restore': 'Восстановление портфеля',

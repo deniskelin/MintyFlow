@@ -1,4 +1,6 @@
 import { auditSecurity } from './security-notifications.js';
+import { isDemoContext } from './audit.js';
+import { assertDemoQuota, lockDemoWrite } from './demo/quota.js';
 import { notifyParticipants } from './participant-notifications.js';
 import type { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -69,6 +71,7 @@ export async function writePortfolio<T>({
   try {
     return await db.$transaction(
       async (tx) => {
+        const demo = await lockDemoWrite(tx, actorId);
         if (pendingCommand) {
           const existing = await beginSyncCommand(tx, pendingCommand);
           if (existing.cached) return existing.value as T;
@@ -105,11 +108,12 @@ export async function writePortfolio<T>({
             `;
           }
           const finalized = (finalize ? await finalize(tx, result) : result) as T;
-          if (declaration.kind === 'audit') {
+          if (declaration.kind === 'audit' && !demo && !isDemoContext()) {
             const auditId = await auditSecurity(tx, auditInput(actorId, portfolioIds, declaration.event));
             await notifyParticipants(tx, auditId, actorId, portfolioIds, declaration.event);
           }
           if (pendingCommand) await completeSyncCommand(tx, pendingCommand, finalized);
+          if (demo) await assertDemoQuota(tx, actorId);
           return finalized;
         } catch (error) {
           if (error instanceof PortfolioRollback) rollback = { result: error.result as T };

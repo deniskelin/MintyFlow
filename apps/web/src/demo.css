@@ -1,39 +1,30 @@
-.demo {
-  overflow-wrap: break-word;
-}
-.demo article {
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.demo-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.demo-banner {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-}
-.demo button {
-  margin-top: 8px;
-}
-.demo-purchase {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.demo-purchase h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-.demo-purchase label {
-  display: grid;
-  gap: 4px;
-}
-.demo select {
-  display: block;
-  width: 100%;
-  min-height: 46px;
-  font: inherit;
-  background: var(--surface);
-  color: var(--text);
+  padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  border-radius: 8px;
+  background: var(--surface-soft, transparent);
+  font-size: 0.85rem;
+}
+
+.demo-banner-left {
+  opacity: 0.85;
+}
+
+.demo-banner .plain {
+  min-height: 32px;
+  padding: 0 8px;
+}
+
+.demo-banner .error {
+  flex-basis: 100%;
+}
+
+@media (max-width: 720px) {
+  .demo-banner .plain {
+    min-height: 44px;
+  }
 }

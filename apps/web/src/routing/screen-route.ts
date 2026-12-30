@@ -82,7 +82,7 @@ export type ScreenRoute =
   | { readonly key: 'reports' }
   | { readonly key: 'report'; readonly report: ReportPathKey }
   | { readonly key: 'admin' }
-  | { readonly key: 'adminSection'; readonly section: 'settings' | 'journal' }
+  | { readonly key: 'adminSection'; readonly section: 'settings' | 'journal' | 'demo' }
   | { readonly key: 'settings' }
   | { readonly key: 'settingsSection'; readonly section: AppSettingsSection };
 
@@ -595,7 +595,9 @@ function parseSegments(
     const section = legacyAdmin ? undefined : segments[1]?.toLowerCase();
     if (section && section !== segments[1]) reasons.push('case');
     const route: ScreenRoute =
-      section === 'journal' || section === 'settings' ? { key: 'adminSection', section } : { key: 'admin' };
+      section === 'journal' || section === 'settings' || section === 'demo'
+        ? { key: 'adminSection', section }
+        : { key: 'admin' };
     if (segments.length > (legacyAdmin || route.key === 'adminSection' ? 2 : 1)) {
       reasons.push('no-match');
       return { route, message: ROUTE_MESSAGES.screenNotFound, reasons };

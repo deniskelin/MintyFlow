@@ -17,7 +17,10 @@ export function touchedPortfolios(tx: Tx) {
   return [...(touched.get(tx) ?? [])].sort();
 }
 export function accessible(userId: string) {
-  return { purgeAt: null, OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
+  return {
+    purgeAt: null,
+    OR: [{ ownerId: userId }, { members: { some: { userId, user: { kind: 'USER' as const } } } }],
+  };
 }
 
 export async function lock(tx: Tx, id: string) {
@@ -33,7 +36,9 @@ export async function permission(tx: Tx, portfolioId: string, userId: string) {
   const item = await lock(tx, portfolioId);
   if (!item || item.purgeAt) throw new NotFoundException();
   if (item.archived) throw new ForbiddenException();
-  if (item?.ownerId === userId) return 'OWNER' as const;
+  if (item.ownerId === userId) return 'OWNER' as const;
+  const actor = await tx.user.findUnique({ where: { id: userId }, select: { kind: true } });
+  if (!actor || actor.kind === 'DEMO') throw new NotFoundException();
   const member = await tx.membership.findUnique({ where: { portfolioId_userId: { portfolioId, userId } } });
   if (!member) throw new NotFoundException();
   return member.role;
@@ -68,6 +73,8 @@ export async function consumeInvitation(tx: Tx, userId: string, key: { token: st
 }
 
 export async function join(tx: Tx, userId: string, token: string | { invitationId: string }) {
+  const actor = await tx.user.findUnique({ where: { id: userId }, select: { kind: true } });
+  if (!actor || actor.kind === 'DEMO') throw new NotFoundException();
   const { portfolioId, role, ownerId } = await consumeInvitation(
     tx,
     userId,

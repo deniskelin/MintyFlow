@@ -31,6 +31,7 @@ export class LegacyAdminController {
     const { user } = await this.access.require(cookie);
     if (!user.isAdmin) throw new ForbiddenException();
     const users = await this.db.user.findMany({
+      where: { kind: 'USER' },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,

@@ -1,6 +1,6 @@
 import { apiGet, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
 
-test('groups collapse, pinned links persist and hidden accounts still allow adding a loan', async ({
+test('groups collapse, extra menu items persist and hidden accounts still allow adding a loan', async ({
   page,
   portfolio,
   user,
@@ -17,8 +17,13 @@ test('groups collapse, pinned links persist and hidden accounts still allow addi
   await expect(button(nav, 'Портфели')).toHaveCount(0);
   const menu = page.locator('.capabilities .navigation-menu');
   await expect(menu.getByRole('heading', { name: 'Счета и кредиты', exact: true })).toBeVisible();
-  await button(menu, 'Закрепить История и корзина').click();
-  await expect(button(menu.locator('.pinned-links'), 'История и корзина')).toBeVisible();
+  await expect(button(menu, 'Закрепить История и корзина')).toHaveCount(0);
+  await expect(menu.locator('.shortcut-row')).toHaveCount(6);
+  await button(menu, 'Добавить ещё пункт').click();
+  const picker = menu.locator('.shortcut-picker');
+  await expect(picker.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
+  await button(picker, 'История и корзина').click();
+  await expect(button(menu.locator('.shortcut-row'), 'История и корзина')).toBeVisible();
   await menu.getByRole('link', { name: 'Добавить кредит', exact: true }).click();
   await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]+\/new\?base=LOAN$/);
   await expect(page.locator('select[name=typeId] option:checked')).toContainText('Кредит / Заём');
@@ -148,6 +153,15 @@ test('desktop menu reorders items and changes their count by dragging across the
     await expect(navButton(name)).toBeVisible();
   }
   await expect(navButton('Портфели')).toHaveCount(0);
+
+  await button(reloaded, 'Добавить ещё пункт').click();
+  await button(reloaded.locator('.shortcut-picker'), 'Импорт и экспорт').click();
+  const added = button(reloaded.locator('.shortcut-row'), 'Импорт и экспорт');
+  await expect(added).toBeVisible();
+  await expect(navButton('Импорт и экспорт')).toBeVisible();
+  await button(reloaded, 'Убрать из меню Импорт и экспорт').click();
+  await expect(added).toHaveCount(0);
+  await expect(navButton('Импорт и экспорт')).toHaveCount(0);
 });
 
 test('settings use the unified menu and portfolio reaches settings from it', async ({ page, portfolio }) => {

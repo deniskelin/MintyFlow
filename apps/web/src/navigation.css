@@ -35,19 +35,8 @@
   padding: 8px 10px;
   overflow-wrap: break-word;
 }
-.navigation-menu .navigation-link button[aria-pressed] {
-  font-size: 21px;
-  padding: 0;
-  text-align: center;
-  color: var(--accent);
-}
 .navigation-menu .navigation-link button:hover {
   background: var(--accent-soft);
-}
-.navigation-menu .pinned-links {
-  display: grid;
-  gap: 6px;
-  margin: 12px 0;
 }
 .navigation-menu summary:focus-visible {
   outline: 2px solid var(--accent);

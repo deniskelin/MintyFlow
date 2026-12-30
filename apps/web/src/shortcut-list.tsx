@@ -1,7 +1,8 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useId, useRef, useState, type PointerEvent } from 'react';
 import { useHomeContext } from './home-context';
 import {
   Icon,
+  capabilityGroups,
   capabilityLabels,
   defaultOrder,
   desktopShortcutConfig,
@@ -36,11 +37,13 @@ export function ShortcutList({
   open,
   create,
   settings,
+  available,
 }: {
   compact: boolean;
   open: (key: CapabilityLink) => void;
   create: (() => void) | undefined;
   settings: boolean;
+  available: (key: CapabilityLink) => boolean;
 }) {
   const { preferences, patchPreferences } = useHomeContext();
   const config = compact
@@ -50,12 +53,40 @@ export function ShortcutList({
   const [expanded, setExpanded] = useState<Shortcut>();
   const [preview, setPreview] = useState<{ order: Shortcut[]; visible: number }>();
   const [announcement, announce] = useState('');
+  const [picking, setPicking] = useState(false);
+  const pickerId = useId();
   const drag = useRef<{ id: number; from: number; to: number; y: number; centers: number[] } | undefined>(
     undefined,
   );
   const moved = useRef(false);
   const list = useRef<HTMLDivElement>(null);
   const shown = preview ?? config;
+  const pickerGroups = capabilityGroups
+    .map(([group, items]) => [group, items.filter(available)] as const)
+    .filter(([, items]) => items.length > 0);
+  function add(key: CapabilityLink) {
+    if (order.includes(key)) return;
+    const next = [...order];
+    const at = Math.min(visible, next.length);
+    next.splice(at, 0, key);
+    if (compact) patchPreferences({ mobileShortcuts: next });
+    else patchPreferences({ desktopShortcuts: next, desktopShortcutCount: visible + 1 });
+    announce(label(key) + '. ' + copy.added);
+  }
+  function remove(key: Shortcut) {
+    if (defaultOrder.includes(key)) return;
+    const index = order.indexOf(key);
+    if (index === -1) return;
+    const next = order.filter((item) => item !== key);
+    if (compact) patchPreferences({ mobileShortcuts: next });
+    else
+      patchPreferences({
+        desktopShortcuts: next,
+        desktopShortcutCount: index < visible ? Math.max(0, visible - 1) : visible,
+      });
+    if (expanded === key) setExpanded(undefined);
+    announce(label(key) + '. ' + copy.removed);
+  }
   function apply(from: number, to: number, baseOrder: Shortcut[], baseVisible: number) {
     if (from === to || to < 0 || to >= baseOrder.length) return;
     const next = reorder(baseOrder, from, to);
@@ -167,6 +198,16 @@ export function ShortcutList({
                   ))}
                 </div>
               )}
+              {!defaultOrder.includes(key) && (
+                <button
+                  type="button"
+                  className="plain shortcut-remove"
+                  aria-label={copy.remove + ' ' + title}
+                  onClick={() => remove(key)}
+                >
+                  <Icon path="M6 6l12 12M18 6 6 18" />
+                </button>
+              )}
               <button
                 type="button"
                 className="plain shortcut-grip"
@@ -194,6 +235,40 @@ export function ShortcutList({
         <div className="shortcut-divider" style={{ order: shown.visible * 2 - 1 }}>
           {compact ? copy.overflow : copy.overflowDesktop}
         </div>
+      </div>
+      <div className="shortcut-add">
+        <button
+          type="button"
+          className="plain"
+          aria-expanded={picking}
+          aria-controls={pickerId}
+          onClick={() => setPicking((value) => !value)}
+        >
+          <Icon path="M5 12h14M12 5v14" />
+          {copy.addItem}
+        </button>
+        {picking && (
+          <div id={pickerId} className="shortcut-picker">
+            {pickerGroups.length === 0 && <p>{copy.emptyPicker}</p>}
+            {pickerGroups.map(([group, items]) => (
+              <section key={group} aria-label={group}>
+                <h3>{group}</h3>
+                <div className="shortcut-picker-list">
+                  {items.map((key) => {
+                    const added = order.includes(key);
+                    return (
+                      <button type="button" className="plain" key={key} disabled={added} onClick={() => add(key)}>
+                        <Icon path={shortcutIcon(key)} />
+                        <span>{capabilityLabels[key]}</span>
+                        {added && <small>{copy.alreadyAdded}</small>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </div>
       {compact && settings && (
         <div className="navigation-link shortcut-settings">

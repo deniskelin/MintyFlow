@@ -1678,6 +1678,9 @@ aside button[aria-pressed='true'] {
   margin: 12px 0 6px;
   font-size: 1rem;
 }
+.capabilities .navigation-groups > section:not(.shortcuts) .navigation-link {
+  display: block;
+}
 .capabilities .navigation-link a:first-child,
 .capabilities .navigation-link button:first-child {
   display: block;

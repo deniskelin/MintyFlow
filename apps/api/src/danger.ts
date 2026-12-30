@@ -42,6 +42,23 @@ type OwnedPortfolio = {
 };
 
 type ArchiveJobPaths = { id: string; archivePath: string | null; stagingPath: string | null };
+type ArchiveJobLock = ArchiveJobPaths & { kind: string; status: string };
+
+// Блокирует строки заданий архива до конца транзакции: confirmImport/resumeImport
+// не смогут перевести задание в APPLYING параллельно с удалением данных.
+async function lockUserArchiveJobs(tx: Prisma.TransactionClient, userId: string) {
+  const jobs = await tx.$queryRaw<ArchiveJobLock[]>`
+    SELECT id, kind::text AS kind, status::text AS status, "archivePath", "stagingPath"
+    FROM "DataArchiveJob"
+    WHERE "userId" = ${userId}::uuid
+    ORDER BY id
+    FOR UPDATE
+  `;
+  if (jobs.some((job) => job.kind === 'IMPORT' && job.status === 'APPLYING')) {
+    throw new ConflictException('Дождитесь завершения импорта архива данных.');
+  }
+  return jobs;
+}
 
 async function removeArchiveJobFiles(jobs: readonly ArchiveJobPaths[]) {
   for (const job of jobs) {
@@ -229,16 +246,8 @@ export class DangerController {
       db: this.db,
       actorId: userId,
       mutate: async (tx, write) => {
-        const activeImport = await tx.dataArchiveJob.findFirst({
-          where: { userId, kind: 'IMPORT', status: 'APPLYING' },
-          select: { id: true },
-        });
-        if (activeImport) throw new ConflictException('Дождитесь завершения импорта архива данных.');
+        const jobs = await lockUserArchiveJobs(tx, userId);
         await disposeOwnedPortfolios(tx, userId, body.transfers);
-        const jobs = await tx.dataArchiveJob.findMany({
-          where: { userId },
-          select: { id: true, archivePath: true, stagingPath: true },
-        });
         archiveJobs.push(...jobs);
         for (const job of jobs) {
           await tx.syncCommand.deleteMany({
@@ -282,6 +291,7 @@ export class DangerController {
         if (!matchesPhrase(body.phrase, current.email ?? DELETE_PHRASE))
           throw new BadRequestException('Контрольная фраза не совпадает.');
         if (current.isAdmin && admins.length <= 1) throw new ConflictException(LAST_ADMIN_MESSAGE);
+        const jobs = await lockUserArchiveJobs(tx, userId);
         await disposeOwnedPortfolios(tx, userId, body.transfers);
         // Удаляем идентификаторы пользователя из чужих портфелей, сохраняя их финансовые данные.
         await tx.$executeRaw`
@@ -312,12 +322,7 @@ export class DangerController {
         await tx.telegramLinkToken.deleteMany({ where: { userId } });
         await tx.telegramLoginRequest.deleteMany({ where: { userId } });
         await tx.syncCommand.deleteMany({ where: { userId } });
-        archiveJobs.push(
-          ...(await tx.dataArchiveJob.findMany({
-            where: { userId },
-            select: { id: true, archivePath: true, stagingPath: true },
-          })),
-        );
+        archiveJobs.push(...jobs);
         await clearPayerEverywhere(tx, userId);
         // После удаления аккаунта триггеры журнала не должны ссылаться на удалённого автора.
         await tx.$queryRaw`SELECT set_config('mintyflow.actor', '', true)`;

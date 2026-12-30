@@ -66,6 +66,9 @@ import { accessible } from '../portfolio-access.js';
 type JobWithItems = Prisma.DataArchiveJobGetPayload<{ include: { items: true } }>;
 
 const instanceId = `${process.pid}-${randomUUID().slice(0, 8)}`;
+// Каталоги заданий создаются до записи строки в БД (previewImport), поэтому
+// осиротевшие каталоги удаляем с небольшим запасом времени.
+const orphanArchiveGraceMs = 60_000;
 
 type StoredStaging = {
   archive: {
@@ -188,13 +191,6 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       if (!this.stopped) void this.runExportJob(job.id);
     }
     await this.cleanup();
-    // Убираем каталоги, оставшиеся после аварийного завершения удаления аккаунта.
-    const knownJobs = new Set(
-      (await this.db.dataArchiveJob.findMany({ select: { id: true } })).map((job) => job.id),
-    );
-    const olderThan = new Date(Date.now() - archiveConfig().retentionMs);
-    await removeOrphanArchiveDirs('imports', knownJobs, olderThan);
-    await removeOrphanArchiveDirs('exports', knownJobs, olderThan);
   }
 
   // Закрывает задание и его незавершённые элементы, удаляет файлы и каталоги.
@@ -312,6 +308,12 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         .catch(() => undefined);
       await this.db.dataArchiveJob.delete({ where: { id: job.id } }).catch(() => undefined);
     }
+    const knownJobs = new Set(
+      (await this.db.dataArchiveJob.findMany({ select: { id: true } })).map((job) => job.id),
+    );
+    const olderThan = new Date(now.getTime() - orphanArchiveGraceMs);
+    await removeOrphanArchiveDirs('imports', knownJobs, olderThan);
+    await removeOrphanArchiveDirs('exports', knownJobs, olderThan);
   }
 
   async createExport(userId: string, input: DataArchiveExportInput): Promise<DataArchiveJob> {
@@ -435,9 +437,15 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
           destinationRelative: job.archivePath!,
           fileName: job.fileName ?? 'mintyflow-data.zip',
         });
-        const latest = await this.db.dataArchiveJob.findUniqueOrThrow({ where: { id: jobId } });
+        const latest = await this.db.dataArchiveJob.findUnique({ where: { id: jobId } });
+        if (!latest) {
+          // Задание удалено параллельно (сброс или удаление аккаунта): не оставляем файлы.
+          await removeArchiveDir(`exports/${jobId}`);
+          return;
+        }
         if (latest.cancelRequested) {
           await removeArchivePath(job.archivePath);
+          await removeArchiveDir(`exports/${jobId}`);
           await this.db.dataArchiveJob.update({
             where: { id: jobId },
             data: {
@@ -497,6 +505,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         select: { archivePath: true },
       });
       if (failedJob) await removeArchivePath(failedJob.archivePath);
+      await removeArchiveDir(`exports/${jobId}`);
       await this.db
         .$transaction(async (tx) => {
           const [failed] = await tx.dataArchiveJob.updateManyAndReturn({

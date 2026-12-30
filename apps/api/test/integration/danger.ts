@@ -599,6 +599,79 @@ export function dangerTests(cookie: () => string) {
     expect(foreignAfter.accounts.find((account) => account.id === credit.id)!.statements).toHaveLength(1);
   });
 
+  test('active archive jobs block reset and deletion while a running export is removed on reset', async () => {
+    const admin = cookie();
+    const inviter = await hub(admin);
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await invite(admin, inviter.id, `archive-reset-${suffix}@family.test`);
+    const exportResponse = await fetch(origin + '/api/account/data-archive/exports', {
+      method: 'POST',
+      headers: { cookie: owner.cookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: null, to: null }),
+    });
+    expect(exportResponse.status).toBe(201);
+    const exportJob = await json(exportResponse, dataArchiveJobSchema);
+    let exportStatus = exportJob.status;
+    for (let attempt = 0; attempt < 100 && !['READY', 'FAILED'].includes(exportStatus); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const jobResponse = await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}`, {
+        headers: { cookie: owner.cookie },
+      });
+      exportStatus = (await json(jobResponse, dataArchiveJobSchema)).status;
+    }
+    expect(exportStatus).toBe('READY');
+    const archive = Buffer.from(
+      await (
+        await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}/download`, {
+          headers: { cookie: owner.cookie },
+        })
+      ).arrayBuffer(),
+    );
+    const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
+      method: 'POST',
+      headers: { cookie: owner.cookie, origin, 'content-type': 'application/zip' },
+      body: archive,
+    });
+    expect(previewResponse.status, await previewResponse.clone().text()).toBe(201);
+    const preview = (await previewResponse.json()) as { jobId: string; token: string };
+    await withTestDatabase(async (pool) => {
+      await pool.query(`UPDATE "DataArchiveJob" SET status = 'APPLYING' WHERE id = $1::uuid`, [preview.jobId]);
+      await pool.query(
+        `UPDATE "DataArchiveJob" SET status = 'RUNNING', "leaseOwner" = 'running-export', "leaseUntil" = now() + interval '1 minute' WHERE id = $1::uuid`,
+        [exportJob.id],
+      );
+    });
+    const resetBody = { phrase: 'СБРОСИТЬ', password, transfers: [] };
+    expect((await danger(owner.cookie, 'reset', resetBody)).status).toBe(409);
+    expect(
+      (
+        await danger(owner.cookie, 'delete-account', {
+          phrase: owner.user.email,
+          password,
+          transfers: [],
+        })
+      ).status,
+    ).toBe(409);
+
+    await withTestDatabase(async (pool) => {
+      await pool.query(`UPDATE "DataArchiveJob" SET status = 'CANCELLED' WHERE id = $1::uuid`, [preview.jobId]);
+    });
+    const reset = await danger(owner.cookie, 'reset', resetBody);
+    expect(reset.status).toBe(204);
+    const remainingJobs = await withTestDatabase(async (pool) => {
+      const result = await pool.query<{ count: string }>(
+        'SELECT count(*) FROM "DataArchiveJob" WHERE "userId" = $1::uuid',
+        [owner.user.id],
+      );
+      return Number(result.rows[0]?.count ?? 0);
+    });
+    expect(remainingJobs).toBe(0);
+    const downloadAfterReset = await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}/download`, {
+      headers: { cookie: owner.cookie },
+    });
+    expect(downloadAfterReset.status).toBe(404);
+  });
+
   test('admins list users, assign or revoke roles with confirmation and guard the last administrator', async () => {
     const adminCookie = cookie();
     const adminUser = (await session(adminCookie)).user!;

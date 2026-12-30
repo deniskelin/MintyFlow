@@ -110,26 +110,24 @@ export function NotificationMatrix({
     return (
       <div className="notify-grid notify-bulk">
         <strong>{label}</strong>
-        {data.channels
-          .filter((c) => c.channel !== 'email' && c.channel !== 'push')
-          .map(({ channel }) => {
-            const modes = new Set(types.map((type) => editor.get({ ...base, type, channel }).mode ?? null));
-            return (
-              <div key={channel}>
-                <span>{t.channels[channel]}</span>
-                <ModeSelect
-                  label={label + ' · ' + t.channels[channel]}
-                  mode={modes.size > 1 ? 'mixed' : [...modes][0]}
-                  onChange={(mode) => {
-                    const edits = types
-                      .filter((type) => (editor.get({ ...base, type, channel }).mode ?? null) !== mode)
-                      .map((type) => ({ scope: { ...base, type, channel }, values: { mode } }));
-                    if (edits.length) preview(edits);
-                  }}
-                />
-              </div>
-            );
-          })}
+        {data.channels.map(({ channel }) => {
+          const modes = new Set(types.map((type) => editor.get({ ...base, type, channel }).mode ?? null));
+          return (
+            <div key={channel}>
+              <span>{t.channels[channel]}</span>
+              <ModeSelect
+                label={label + ' · ' + t.channels[channel]}
+                mode={modes.size > 1 ? 'mixed' : [...modes][0]}
+                onChange={(mode) => {
+                  const edits = types
+                    .filter((type) => (editor.get({ ...base, type, channel }).mode ?? null) !== mode)
+                    .map((type) => ({ scope: { ...base, type, channel }, values: { mode } }));
+                  if (edits.length) preview(edits);
+                }}
+              />
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -222,9 +220,7 @@ export function NotificationMatrix({
                         ))}
                     </details>
                   </div>
-                  {data.channels
-                    .filter((c) => c.channel !== 'email' && c.channel !== 'push')
-                    .map(({ channel }) => cell(type, channel))}
+                  {data.channels.map(({ channel }) => cell(type, channel))}
                 </article>
               );
             })}

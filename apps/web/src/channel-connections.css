@@ -1,0 +1,22 @@
+.channel-connections fieldset {
+  overflow-wrap: anywhere;
+}
+.channel-connections button {
+  margin-block: 0.25rem;
+  margin-inline-end: 0.5rem;
+  max-width: 100%;
+}
+@container (width >= 42rem) {
+  .notify .notify-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .notify .notify-grid > :first-child {
+    grid-column: 1/-1;
+  }
+  .notify .notify-cell > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}

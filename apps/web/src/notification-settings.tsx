@@ -1,6 +1,7 @@
+import { ChannelRules } from './channel-connections-rules';
 import { History, Weekly, Sound } from './notification-options';
 import { NotificationDraftContext } from './notification-draft';
-import { useContext, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import type { NotificationSettings } from './contracts';
 import { Dialog } from './finance';
 import { useAppRouter } from './routing/app-router';
@@ -23,6 +24,7 @@ import { NotificationMatrix } from './notification-matrix';
 import { Privacy, Schedule } from './notification-schedule';
 import './notification-settings.css';
 
+const Connections = lazy(() => import('./channel-connections'));
 const t = settingsRu.notifications;
 function failure(error: unknown) {
   if (error instanceof NotificationError) {
@@ -207,6 +209,8 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
   const missing = portfolioId && !portfolios.some((p) => p.id === portfolioId);
   const invalid = [
     general.quiet,
+    get({ channel: 'email' }).quiet,
+    get({ channel: 'push' }).quiet,
     get({ channel: 'telegram' }).quiet,
     ...[general, get({ channel: 'telegram' }), get({ channel: 'toast' })].flatMap((v) => v.weekly ?? []),
   ].some((q) => q && q.start === q.end);
@@ -214,6 +218,11 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
     <section className="notify">
       <h2 className="settings-section-title">{t.title}</h2>
       {offline && <p role="alert">{ru.offlineUnavailable}</p>}
+      {data && (
+        <Suspense fallback={<p role="status">{ru.wait}</p>}>
+          <Connections offline={offline} changed={() => void load(portfolioId)} />
+        </Suspense>
+      )}
       {data && (
         <form
           onSubmit={(e) => {
@@ -225,28 +234,26 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
             <legend>{t.general}</legend>
             <p>{t.intro}</p>
             <div className="notify-row">
-              {data.channels
-                .filter((c) => c.channel !== 'email' && c.channel !== 'push')
-                .map(({ channel, available, connected, enabled }) => {
-                  const scope = { channel };
-                  const values = get(scope);
-                  return (
-                    <label key={channel}>
-                      <input
-                        type="checkbox"
-                        checked={values.mode !== 'off' && (values.enabled ?? enabled)}
-                        onChange={(e) =>
-                          editor.change(scope, {
-                            enabled: e.target.checked,
-                            ...(values.mode === 'off' && e.target.checked && { mode: null }),
-                          })
-                        }
-                      />
-                      {t.channels[channel]}
-                      {!available ? ' · ' + t.reasons.unavailable : !connected ? ' · ' + t.reasons.unverified : ''}
-                    </label>
-                  );
-                })}
+              {data.channels.map(({ channel, available, connected, enabled }) => {
+                const scope = { channel };
+                const values = get(scope);
+                return (
+                  <label key={channel}>
+                    <input
+                      type="checkbox"
+                      checked={values.mode !== 'off' && (values.enabled ?? enabled)}
+                      onChange={(e) =>
+                        editor.change(scope, {
+                          enabled: e.target.checked,
+                          ...(values.mode === 'off' && e.target.checked && { mode: null }),
+                        })
+                      }
+                    />
+                    {t.channels[channel]}
+                    {!available ? ' · ' + t.reasons.unavailable : !connected ? ' · ' + t.reasons.unverified : ''}
+                  </label>
+                );
+              })}
               <label>
                 {t.counter}
                 <select
@@ -265,7 +272,9 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
                 </select>
               </label>
             </div>
-            <p>{t.future}</p>
+            {!data.channels.some((c) => (c.channel === 'email' || c.channel === 'push') && c.available) && (
+              <p>{t.future}</p>
+            )}
             <div className="notify-row">
               <button type="button" className="secondary" onClick={() => navigate('/settings/telegram')}>
                 {t.connect}
@@ -275,6 +284,7 @@ export function NotificationPanel({ portfolios }: { portfolios: { id: string; na
             <Schedule key={revision} editor={editor} timezone={data.timezone} />
             <Weekly editor={editor} />
             <Privacy editor={editor} />
+            <ChannelRules editor={editor} />
             <label>
               {t.historyDays}
               <select

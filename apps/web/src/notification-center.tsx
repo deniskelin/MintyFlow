@@ -1,3 +1,4 @@
+import { useChannelCard } from './channel-connections-card';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type NotificationCommand, notificationFilterSchema } from './contracts';
 import { rubles } from './finance';
@@ -197,7 +198,7 @@ export function Inbox(props: Props) {
     (document.getElementById(memory.focus ?? '') ?? heading.current)?.focus({ preventScroll: true });
     if (memory.scroll !== undefined) window.scrollTo(0, memory.scroll);
   }, [memory, filter, page, count]);
-  function go(path: string, c?: Card) {
+  function go(path: string, c?: Card, hash = router.hash) {
     if (memory) {
       memory.scroll = window.scrollY;
       memory.focus = document.activeElement?.id || 'inbox-' + (c?.id ?? '');
@@ -211,7 +212,7 @@ export function Inbox(props: Props) {
         );
       close?.();
     };
-    const href = pathWithHash(path, router.hash);
+    const href = pathWithHash(path, hash);
     if (router.url === href) arrived();
     else router.navigate(href, { onArrival: arrived });
   }
@@ -254,6 +255,15 @@ export function Inbox(props: Props) {
       go(path, current);
     });
   }
+  useChannelCard(
+    panel,
+    (card) => {
+      const path = sourcePath(card, portfolios);
+      if (path && !card.invitationId) go(path, card, '');
+      else setIntent({ kind: 'details', card });
+    },
+    () => setStatus(t.unavailable),
+  );
   function finish(message: string) {
     setStatus(message);
     clear();

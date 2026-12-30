@@ -1,18 +1,19 @@
 #!/bin/bash
 # Linux, Docker Compose v2.24.4+, локальные образы. Только отдельный тестовый проект.
 set -euo pipefail
-export COMPOSE_PROJECT_NAME=p0-switch
+export COMPOSE_PROJECT_NAME="p0-switch-$(openssl rand -hex 4)"
 export EDGE_PROJECT=$COMPOSE_PROJECT_NAME
+project=$COMPOSE_PROJECT_NAME
 smoke=$PWD/infrastructure/checks/smoke.mjs
 work=$(mktemp -d)
 cp infrastructure/production/* "$work/"
 cd "$work"
 unset COMPOSE_FILE
-[[ -z $(docker ps -aq --filter 'name=^/p0-switch-db$') ]]
-for project in p0-switch p0-switch-blue p0-switch-green; do
-  [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$project") ]]
-  [[ -z $(docker network ls -q --filter "name=^$project") ]]
-  [[ -z $(docker volume ls -q --filter "name=^$project") ]]
+[[ -z $(docker ps -aq --filter "name=^/${project}-db$") ]]
+for name in "$project" "$project-blue" "$project-green"; do
+  [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$name") ]]
+  [[ -z $(docker network ls -q --filter "name=^$name") ]]
+  [[ -z $(docker volume ls -q --filter "name=^$name") ]]
 done
 printf 'VERSION=v1.0.0\nAPI_IMAGE=%s\nMIGRATE_IMAGE=%s\nWEB_IMAGE=%s\n' \
   "${API_IMAGE:-mintyflow-test-api}" "${MIGRATE_IMAGE:-mintyflow-test-migrate}" "${WEB_IMAGE:-mintyflow-test-web}" > current.env
@@ -26,8 +27,8 @@ openssl rand -hex 20 > admin.password
 chmod 444 secrets/* admin.password
 chmod 755 secrets/telegram
 # Изолированные БД и бот. Метки версий меняются без сборки новых образов.
+sed -i "s/mintyflow-postgres_default/${project}_db/" compose.yaml
 sed -i '
-  s/mintyflow-postgres_default/p0-switch_db/
   s/"80:80"/"127.0.0.1::443"/
   /"443:443"/d
   s/roymax.twilightparadox.com/localhost/g
@@ -46,19 +47,19 @@ compose=(docker compose --env-file current.env --profile telegram)
 cleanup() {
   if [[ -n ${watcher:-} ]]; then kill "$watcher" 2>/dev/null || true; fi
   for slot in blue green; do
-    docker compose -p "p0-switch-$slot" -f compose.yaml -f slot.yaml --env-file current.env --profile telegram down
+    docker compose -p "${project}-$slot" -f compose.yaml -f slot.yaml --env-file current.env --profile telegram down
   done
   "${compose[@]}" down -v
   if [[ -n ${database:-} ]]; then docker rm -fv "$database"; fi
-  docker network rm p0-switch_db
+  docker network rm "${project}_db"
   rm -rf "$work"
 }
-docker network create --internal p0-switch_db
+docker network create --internal "${project}_db"
 trap cleanup EXIT
-database=$(docker run -d --name p0-switch-db --network p0-switch_db --network-alias mintyflow-postgres-db-1 \
+database=$(docker run -d --name "${project}-db" --network "${project}_db" --network-alias mintyflow-postgres-db-1 \
   -e POSTGRES_DB=mintyflow_prod -e POSTGRES_USER=mintyflow_prod -e POSTGRES_PASSWORD="$(cat secrets/db)" postgres:17)
 for i in {1..60}; do
-  if docker exec p0-switch-db pg_isready -h 127.0.0.1 -U mintyflow_prod; then break; fi
+  if docker exec "${project}-db" pg_isready -h 127.0.0.1 -U mintyflow_prod; then break; fi
   sleep 1
 done
 "${compose[@]}" run --rm --no-deps -T migrate
@@ -91,7 +92,7 @@ await checkPwa(base);
 JS
   get api/health | grep -q "\"version\":\"$1\""
   [[ $(get version.txt) == "$1" ]]
-  [[ $(docker ps --filter label=com.docker.compose.service=telegram --format '{{.Names}}' | grep -c '^p0-switch-') == 1 ]]
+  [[ $(docker ps --filter label=com.docker.compose.service=telegram --format '{{.Names}}' | grep -c "^${project}-") == 1 ]]
 }
 for i in {1..20}; do
   if get api/health >/dev/null; then break; fi
@@ -144,9 +145,10 @@ mv saved-slot active-slot
 live 1.0.1
 # Проверяем реальный протокол под deploy.lock. Тестовые образы имеют локальные
 # имена, проверку ссылок GHCR отдельно выполняет rollback.test.sh.
-sed -i 's|^cd /opt/mintyflow-production$|cd .|;s/COMPOSE_PROJECT_NAME=mintyflow-production/COMPOSE_PROJECT_NAME=p0-switch/' deploy.sh
+sed -i 's|^cd /opt/mintyflow-production$|cd .|' deploy.sh
+sed -i "s/COMPOSE_PROJECT_NAME=mintyflow-production/COMPOSE_PROJECT_NAME=${project}/" deploy.sh
 grep -qx 'cd .' deploy.sh
-grep -qx 'export COMPOSE_FILE=compose.yaml COMPOSE_PROJECT_NAME=p0-switch' deploy.sh
+grep -qx "export COMPOSE_FILE=compose.yaml COMPOSE_PROJECT_NAME=${project}" deploy.sh
 sed -i '/^    \[\[ \$ref == "ghcr.io/c\    [[ -n "$ref" ]]' rollback.sh
 grep -Fq '[[ -n "$ref" ]]' rollback.sh
 nonce=$(openssl rand -hex 32)
@@ -180,8 +182,8 @@ https://localhost {
 }
 EOF
 expect_failure activate.sh --maintenance candidate.env
-for project in p0-switch p0-switch-blue p0-switch-green; do
-  docker compose -p "$project" --env-file current.env --profile telegram stop telegram api
+for name in "$project" "$project-blue" "$project-green"; do
+  docker compose -p "$name" --env-file current.env --profile telegram stop telegram api
 done
 bash activate.sh --maintenance candidate.env
 live 1.0.1

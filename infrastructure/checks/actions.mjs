@@ -99,9 +99,52 @@ export function validateDocsOnlyChecks(source) {
     if (!scope.includes('.previous_filename')) {
       failures.push('задание scope не учитывает прежние имена переименованных файлов.');
     }
-    if (!scope.includes('--commit')) {
-      failures.push('задание scope не определяет режим коммита релиза.');
+    if (scope.includes('--commit') || scope.includes('COMMIT_SUBJECT')) {
+      failures.push(
+        'задание scope не должно сокращать проверки коммита релиза: вызов из release.yml всегда полный.',
+      );
     }
+  }
+
+  const forkGuard = 'github.event.pull_request.head.repo.full_name != github.repository';
+  for (const id of [
+    'scope',
+    'quality',
+    'backend',
+    'operations',
+    'scripts',
+    'weights',
+    'browser',
+    'docs_check',
+    'release_check',
+    'checks',
+  ]) {
+    const job = workflowJob(source, id);
+    if (job?.includes('vars.MINTYFLOW_RUNNER') && !job.includes(forkGuard)) {
+      failures.push(`задание ${id} должно запускать fork PR на ubuntu-latest, а не на MINTYFLOW_RUNNER.`);
+    }
+  }
+
+  for (const id of ['backend', 'operations']) {
+    const job = workflowJob(source, id);
+    if (!job) continue;
+    const project = `MINTYFLOW_TEST_PROJECT: mintyflow-test-\${{ github.run_id }}-\${{ github.run_attempt }}-${id}`;
+    if (!job.includes(project)) {
+      failures.push(`задание ${id} должно использовать уникальный Compose-проект запуска и job.`);
+    }
+    if (job.includes('-p mintyflow-test ')) {
+      failures.push(`задание ${id} не должно использовать общий Compose-проект mintyflow-test.`);
+    }
+  }
+
+  const scripts = workflowJob(source, 'scripts');
+  if (scripts && !scripts.includes('node --test docs/ux-audit/*.test.mjs')) {
+    failures.push('задание scripts должно запускать все UX-тесты docs/ux-audit/*.test.mjs.');
+  }
+
+  const weights = workflowJob(source, 'weights');
+  if (weights && (!weights.includes('-L 10') || !weights.includes('browser (1)'))) {
+    failures.push('задание weights должно искать замеры среди последних полных успешных запусков PR.');
   }
 
   const skipped = ['quality', 'backend', 'operations', 'scripts', 'weights', 'browser'];
@@ -134,7 +177,7 @@ export function validateDocsOnlyChecks(source) {
 
   const releaseCheck = workflowJob(source, 'release_check');
   if (!releaseCheck) {
-    failures.push('нет задания release_check для релизного PR и коммита релиза.');
+    failures.push('нет задания release_check для релизного PR.');
   } else {
     if (!/needs:\s*scope\b/.test(releaseCheck)) failures.push('задание release_check не зависит от scope.');
     if (!releaseCheck.includes("if: needs.scope.outputs.kind == 'release'")) {

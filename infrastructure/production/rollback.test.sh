@@ -43,6 +43,9 @@ if [[ $1 == --rollback ]]; then
   mv previous.env current.env
   mv failed.env previous.env
 else
+  if [[ -f current.env ]] && ! cmp -s current.env "$1"; then
+    [[ -f rollback.pending ]] || { echo 'rollback.pending missing before activate' >&2; exit 1; }
+  fi
   save_release "$1"
   if [[ -f current.env ]]; then cp current.env previous.env; fi
   cp "$1" current.env
@@ -50,9 +53,9 @@ fi
 EOF
 bundle=$(bash bundle.sh)
 deploy() {
-  local digest
+  local digest nonce=${2:-$(openssl rand -hex 32)}
   digest=$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)
-  printf '%s\n' "$1" "$bundle" "sha256:$digest" "sha256:$digest" "sha256:$digest" fixture |
+  printf '%s\n' "$1" "$bundle" "$nonce" "sha256:$digest" "sha256:$digest" "sha256:$digest" fixture |
     bash deploy.sh | tail -1
 }
 request() {
@@ -117,6 +120,36 @@ done
 unset fault
 [[ $(deploy v1.1.0) == 'Deployed v1.1.0 none' ]]
 
+# Ошибка после записи намерения, но до activate.sh: recovery убирает ожидание.
+sed 's|^bash activate.sh "\$next"$|false|' deploy.sh > deploy-fail.sh
+fail_nonce=$(openssl rand -hex 32)
+fail_digest=$(printf '%s' v1.3.0 | sha256sum | cut -d' ' -f1)
+if printf '%s\n' v1.3.0 "$bundle" "$fail_nonce" "sha256:$fail_digest" "sha256:$fail_digest" "sha256:$fail_digest" fixture |
+  bash deploy-fail.sh >log 2>&1; then
+  echo 'Activation failure unexpectedly succeeded' >&2
+  exit 1
+fi
+[[ -f rollback.pending ]]
+[[ $(printf '%s\n' recover v1.3.0 "$bundle" "$fail_nonce" | bash deploy.sh | tail -1) == 'Nothing to recover' ]]
+[[ ! -e rollback.pending ]]
+cmp current.env releases/v1.1.0/images.env
+
+# Обрыв SSH сразу после activate.sh: pending уже записан до активации.
+sed 's|^bash activate.sh "\$next"$|bash activate.sh "$next"\nexit 255|' deploy.sh > deploy-drop.sh
+drop_nonce=$(openssl rand -hex 32)
+drop_digest=$(printf '%s' v1.2.0 | sha256sum | cut -d' ' -f1)
+set +e
+printf '%s\n' v1.2.0 "$bundle" "$drop_nonce" "sha256:$drop_digest" "sha256:$drop_digest" "sha256:$drop_digest" fixture |
+  bash deploy-drop.sh >log 2>&1
+drop_status=$?
+set -e
+[[ $drop_status == 255 ]]
+cmp current.env releases/v1.2.0/images.env
+[[ -f rollback.pending ]]
+[[ $(printf '%s\n' recover v1.2.0 "$bundle" "$drop_nonce" | bash deploy.sh | tail -1) == 'Restored v1.1.0' ]]
+cmp current.env releases/v1.1.0/images.env
+[[ $(printf '%s\n' recover v1.2.0 "$bundle" "$drop_nonce" | bash deploy.sh | tail -1) == 'Nothing to recover' ]]
+
 # Run the workflow scripts against the same forced command in the sandbox.
 extract_step() {
   awk -v id="$1" '
@@ -128,9 +161,11 @@ extract_step() {
   [[ -s $1.sh ]]
 }
 extract_step smoke
+extract_step recover
 extract_step settle
 extract_step verify
-grep -q 'if: failure() && steps.settle.outputs.version' production.yml
+grep -q 'steps.recover.outputs.version' production.yml
+grep -q 'steps.settle.outputs.version' production.yml
 if grep -q 'continue-on-error:' production.yml; then exit 1; fi
 cat > ssh <<'EOF'
 #!/bin/bash
@@ -158,6 +193,20 @@ grep -Fx 'version=v1.1.0' output
 EXPECTED_VERSION=$(cut -d= -f2 output) bash verify.sh
 if bash verify.sh >log; then exit 1; fi
 grep -q 'Восстановление не подтверждено' log
+
+# Recovery-шаг workflow идемпотентно откатывает активную версию с pending.
+receipt=$(deploy "$TAG")
+export NONCE=${receipt##* }
+: > output
+bash recover.sh
+grep -Fx 'version=v1.1.0' output
+EXPECTED_VERSION=v1.1.0 bash verify.sh
+: > output
+bash recover.sh
+[[ ! -s output ]]
+[[ ! -e rollback.pending ]]
+cmp current.env releases/v1.1.0/images.env
+
 receipt=$(deploy "$TAG")
 NONCE=${receipt##* } RESULT=success bash settle.sh
 reject "$TAG" "${receipt##* }"

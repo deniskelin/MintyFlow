@@ -28,24 +28,14 @@ export function classifyPullRequest({ files, headRef = '', title = '', sameRepos
   return isDocsOnly(files) ? 'docs' : 'full';
 }
 
-export function classifyReleaseCommit({ files, subject = '' }) {
-  return RELEASE_TITLE.test(subject.trim()) && isReleaseMetadataOnly(files) ? 'release' : 'full';
-}
-
 function main() {
   const files = readFileSync(0, 'utf8').split(/\r?\n/);
-  const commit = process.argv.includes('--commit');
-  const kind = commit
-    ? classifyReleaseCommit({
-        files,
-        subject: process.env.COMMIT_SUBJECT ?? '',
-      })
-    : classifyPullRequest({
-        files,
-        headRef: process.env.PR_HEAD_REF ?? '',
-        title: process.env.PR_TITLE ?? '',
-        sameRepository: process.env.PR_SAME_REPOSITORY === 'true',
-      });
+  const kind = classifyPullRequest({
+    files,
+    headRef: process.env.PR_HEAD_REF ?? '',
+    title: process.env.PR_TITLE ?? '',
+    sameRepository: process.env.PR_SAME_REPOSITORY === 'true',
+  });
   console.log(kind);
 }
 

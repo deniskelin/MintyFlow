@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       kind: ${{ steps.scope.outputs.kind }}
@@ -55,17 +55,15 @@ jobs:
             else
               echo '::warning::Не удалось получить список файлов PR; выполняются все проверки.'
             fi
-          elif [[ -n "$TARGET_REF" ]]; then
-            if files=$(git diff --name-only "$TARGET_REF^1" "$TARGET_REF" 2>/dev/null) && subject=$(git log -1 --format=%s "$TARGET_REF" 2>/dev/null); then
-              kind=$(printf '%s\n' "$files" | COMMIT_SUBJECT="$subject" node infrastructure/checks/pr-scope.mjs --commit)
-            fi
           fi
+          # Вызов из release.yml всегда проверяет точный коммит тега полным набором:
+          # release-please PR мог быть проверен на другой базе main.
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "Режим проверок: $kind"
   quality:
     needs: scope
     if: needs.scope.outputs.kind == 'full'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,10 +109,10 @@ jobs:
   backend:
     needs: scope
     if: needs.scope.outputs.kind == 'full'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     env:
-      MINTYFLOW_TEST_PROJECT: mintyflow-test
+      MINTYFLOW_TEST_PROJECT: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,14 +128,14 @@ jobs:
       - name: Остановить тестовые контейнеры
         if: always()
         run: |
-          docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml down
+          docker compose -p "$MINTYFLOW_TEST_PROJECT" -f compose.yaml -f infrastructure/compose/compose.test.yaml down
   operations:
     needs: scope
     if: needs.scope.outputs.kind == 'full'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     env:
-      MINTYFLOW_TEST_PROJECT: mintyflow-test
+      MINTYFLOW_TEST_PROJECT: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-operations
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,7 +147,7 @@ jobs:
           node-version: 24
       - uses: ./.github/actions/build-cache
       - name: Собрать образы для изолированных проверок
-        run: docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.cache.yaml build api web migrate
+        run: docker compose -p "$MINTYFLOW_TEST_PROJECT" -f compose.yaml -f infrastructure/compose/compose.test.yaml -f infrastructure/compose/compose.cache.yaml build api web migrate
       - name: Проверить обнаружение расхождений серверных файлов
         run: bash infrastructure/production/test-bundle.sh
       - name: Проверить миграции и повторный запуск продакшена в изоляции
@@ -171,7 +169,7 @@ jobs:
   scripts:
     needs: scope
     if: needs.scope.outputs.kind == 'full'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,8 +194,8 @@ jobs:
         run: pnpm audit --prod --audit-level high
       - name: Проверить все зависимости
         run: pnpm audit --audit-level high
-      - name: Проверить измерения UX в Chromium
-        run: node --test docs/ux-audit/measure.test.mjs
+      - name: Проверить измерения и UX-матрицу в Chromium
+        run: node --test docs/ux-audit/*.test.mjs
       - name: Проверить сценарии обновления и публикации
         run: node --test infrastructure/release/update.test.mjs infrastructure/release/publish.test.mjs
       - name: Проверить скрипты проверки установки
@@ -205,8 +203,8 @@ jobs:
   weights:
     needs: scope
     if: needs.scope.outputs.kind == 'full'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 3
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
     outputs:
       times: ${{ steps.history.outputs.times }}
     steps:
@@ -214,16 +212,29 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
-      - name: Получить замеры последней успешной проверки PR
+      - name: Получить замеры последнего полного успешного запуска PR
         id: history
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          if run=$(timeout 20 gh run list -w checks.yml -e pull_request -s success -L 1 --json databaseId -q '.[0].databaseId') &&
-             [[ "$run" =~ ^[0-9]+$ ]] &&
-             timeout 45 gh run view "$run" --log | node infrastructure/checks/update-browser-times.mjs; then
-            echo "Загружены замеры $run"
+          loaded=''
+          if runs=$(timeout 20 gh run list -w checks.yml -e pull_request -s success -L 10 --json databaseId -q '.[].databaseId'); then
+            for run in $runs; do
+              [[ "$run" =~ ^[0-9]+$ ]] || continue
+              if ! timeout 20 gh run view "$run" --json jobs \
+                --jq '[.jobs[] | select(.name == "browser (1)" and .conclusion == "success")] | length == 1' |
+                grep -qx true; then
+                continue
+              fi
+              if timeout 45 gh run view "$run" --log | node infrastructure/checks/update-browser-times.mjs; then
+                loaded=$run
+                break
+              fi
+            done
+          fi
+          if [[ -n "$loaded" ]]; then
+            echo "Загружены замеры $loaded"
           else
             echo "::warning::Используются замеры из Git"
           fi
@@ -235,7 +246,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,7 +277,7 @@ jobs:
   docs_check:
     needs: scope
     if: needs.scope.outputs.kind == 'docs'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -283,7 +294,7 @@ jobs:
   release_check:
     needs: scope
     if: needs.scope.outputs.kind == 'release'
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -301,7 +312,7 @@ jobs:
   checks:
     if: always()
     needs: [scope, docs_check, release_check, quality, backend, operations, scripts, browser, weights]
-    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - name: Проверить результаты всех заданий

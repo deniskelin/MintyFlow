@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyPullRequest, classifyReleaseCommit, isReleaseMetadataOnly, RELEASE_BRANCH } from './pr-scope.mjs';
+import { classifyPullRequest, isReleaseMetadataOnly, RELEASE_BRANCH } from './pr-scope.mjs';
 
 const releaseFiles = ['.github/.release-please-manifest.json', 'CHANGELOG.md', 'version.txt'];
 
@@ -51,30 +51,6 @@ test('classifies a release-please PR with only release metadata as release', () 
       headRef: RELEASE_BRANCH,
       title: 'feat(web): release notes',
       sameRepository: true,
-    }),
-    'full',
-  );
-});
-
-test('classifies a merged release commit by metadata-only diff and subject', () => {
-  assert.equal(
-    classifyReleaseCommit({
-      files: releaseFiles,
-      subject: 'chore(main): release 2.33.0 (#536)',
-    }),
-    'release',
-  );
-  assert.equal(
-    classifyReleaseCommit({
-      files: [...releaseFiles, 'apps/web/src/app.tsx'],
-      subject: 'chore(main): release 2.33.0 (#536)',
-    }),
-    'full',
-  );
-  assert.equal(
-    classifyReleaseCommit({
-      files: releaseFiles,
-      subject: 'feat(web): добавить иконки',
     }),
     'full',
   );

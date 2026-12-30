@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import {
+  centerStageVisible,
   decideNotificationStage,
   planNotificationStages,
   type NotificationStage,
@@ -28,6 +29,19 @@ function current(minutes: number, patch: Partial<StageContext> = {}): StageConte
 const push = plan.find((s) => s.channel === 'push')!;
 const email = plan.find((s) => s.channel === 'email')!;
 const escalation = { ...email, condition: 'importanceIncreased' } as const;
+
+test('Центр виден сразу по умолчанию, обязательные события не ждут повышения важности', () => {
+  const current = { type: 'roleChanged', now: at(0), importance: 'normal' } as const;
+  const delivery = {
+    mode: 'sequential',
+    stages: [{ channel: 'center', delayMinutes: 10, condition: 'importanceIncreased' }],
+  };
+  expect(centerStageVisible({}, event, current)).toBe(true);
+  expect(centerStageVisible({ delivery }, event, { ...current, type: 'newLogin' })).toBe(true);
+  expect(centerStageVisible({ delivery }, event, { ...current, importance: 'critical' })).toBe(false);
+  expect(centerStageVisible({ delivery }, event, { ...current, now: at(10) })).toBe(false);
+  expect(centerStageVisible({ delivery }, event, { ...current, now: at(10), importance: 'critical' })).toBe(true);
+});
 
 test('Сроки считаются от события, включая переход суток и перезапуск', () => {
   expect(plan.map((s) => s.runAt)).toEqual([at(0), at(10), at(30)]);

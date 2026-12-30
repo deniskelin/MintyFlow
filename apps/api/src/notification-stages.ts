@@ -1,13 +1,44 @@
-import type { NotificationCard, NotificationSettings } from '@mintyflow/contracts';
+import {
+  notificationCardSchema,
+  notificationScheduleSchema,
+  type NotificationCard,
+  type NotificationSchedule,
+  type NotificationSettings,
+  type NotificationStage,
+  type NotificationType,
+} from '@mintyflow/contracts';
+import { mandatoryCenter } from './activity-rules.js';
+export type { NotificationStage } from '@mintyflow/contracts';
 
 type Importance = NotificationCard['importance'];
+export const importanceSchema = notificationCardSchema.shape.importance;
 type Reason = NotificationSettings['effective'][number]['reasons'][number];
 const rank = { info: 0, normal: 1, important: 2, critical: 3 };
 
-export interface NotificationStage {
-  channel: 'center' | 'push' | 'email';
-  delayMinutes: number;
-  condition: 'unread' | 'importanceIncreased';
+export function readSchedule(value: unknown): NotificationSchedule {
+  if (!value || (typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).length)) return {};
+  return notificationScheduleSchema.parse(value);
+}
+
+export function centerStageVisible(
+  schedule: unknown,
+  event: { occurredAt: Date; importance: Importance },
+  current: { now: Date; importance: Importance; type: NotificationType },
+) {
+  if (mandatoryCenter(current.type)) return true;
+  const { delivery } = readSchedule(schedule);
+  if (delivery?.mode !== 'sequential') return true;
+  const stage = planNotificationStages(delivery.stages, event).find((s) => s.channel === 'center');
+  if (!stage) return true;
+  return (
+    decideNotificationStage(stage, {
+      ...current,
+      active: true,
+      hasAccess: true,
+      readAt: null,
+      reasons: [],
+    }).action === 'deliver'
+  );
 }
 
 export interface PlannedStage extends NotificationStage {

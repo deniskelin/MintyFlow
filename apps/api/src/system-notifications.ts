@@ -1,3 +1,4 @@
+import { readSchedule } from './notification-schedule.js';
 import { cancelJobs, enqueuePersonal, eventUuid } from './external-delivery.js';
 import { createHash } from 'node:crypto';
 import { notificationPreferenceSchema } from '@mintyflow/contracts';
@@ -74,13 +75,18 @@ async function record(tx: Tx, userId: string, event: Event) {
     'system:' + family + ':' + createHash('sha256').update([userId, channel, event.id].join(':')).digest('hex');
   const user = await tx.user.findUnique({
     where: { id: userId },
-    select: { status: true, timezone: true, notificationSettings: { select: { preferences: true } } },
+    select: {
+      status: true,
+      timezone: true,
+      notificationSettings: { select: { preferences: true, schedule: true } },
+    },
   });
   if (user?.status !== 'ACTIVE') return;
   const now = new Date();
   const context = {
     now,
     timezone: user.timezone,
+    schedule: readSchedule(user.notificationSettings?.schedule),
     preferences: notificationPreferenceSchema.array().parse(user.notificationSettings?.preferences ?? []),
   };
   const enabled = notificationRules(context).resolve(type, 'center').mode !== 'off';

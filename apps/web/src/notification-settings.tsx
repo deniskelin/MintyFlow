@@ -9,7 +9,7 @@ import {
   type NotificationSettings,
   type Portfolio,
 } from './contracts';
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Dialog } from './finance';
 import { useAppRouter } from './routing/app-router';
 import { ru } from './ru';
@@ -31,7 +31,7 @@ import { NotificationMatrix } from './notification-matrix';
 import { Privacy, Schedule } from './notification-schedule';
 import './notification-settings.css';
 
-const Plan = lazy(() => import('./notification-plan-editor'));
+import Plan from './notification-plan-editor';
 const t = settingsRu.notifications;
 function failure(error: unknown) {
   if (error instanceof NotificationError) {
@@ -304,16 +304,16 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
             </div>
             <Schedule key={revision} editor={editor} timezone={data.timezone} />
             <Weekly editor={editor} />
-            <Suspense fallback={<p role="status">{ru.wait}</p>}>
-              <Plan
-                key={revision}
-                data={data}
-                portfolios={portfolios}
-                schedule={{ ...data.schedule, ...schedule }}
-                get={get}
-                apply={apply}
-              />
-            </Suspense>
+
+            <Plan
+              key={revision}
+              data={data}
+              portfolios={portfolios}
+              schedule={{ ...data.schedule, ...schedule }}
+              get={get}
+              apply={apply}
+            />
+
             <Privacy editor={editor} />
             <ChannelRules editor={editor} />
             <label>

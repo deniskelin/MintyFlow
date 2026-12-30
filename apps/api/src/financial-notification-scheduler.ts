@@ -91,7 +91,8 @@ export class FinancialNotificationScheduler implements OnModuleInit, OnModuleDes
                 now,
                 ...(queue === 'pending' ? { sourceVersion: job.sourceVersion! } : { calendarCutoff: cutoff }),
                 ...(this.transport && { transport: this.transport }),
-                rulesFor: (_, timezone, preferences) => financialRules({ portfolioId, now, timezone, preferences }),
+                rulesFor: (_, timezone, preferences, schedule) =>
+                  financialRules({ portfolioId, now, timezone, preferences, schedule }),
               });
               return true;
             },

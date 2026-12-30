@@ -20,7 +20,12 @@ export const financialTransport: FinancialTransport = {
       const event = active.get(source.activeKey);
       if (!event || (event.notify && eventUuid(userId, portfolioId, event.deliveryKey) !== row.notificationId))
         cancelled.push(row.id);
-      else if (row.sourceVersion !== version) refresh.push(row.id);
+      else if (channel !== 'telegram' && source.importance !== event.importance) {
+        await tx.channelDelivery.updateMany({
+          where: { id: row.id, claimed: false, state: { in: ['processing', 'pending'] } },
+          data: { sourceVersion: version, signal: { ...source, importance: event.importance } },
+        });
+      } else if (row.sourceVersion !== version) refresh.push(row.id);
     }
     if (cancelled.length) await cancelJobs(tx, { id: { in: cancelled } });
     if (refresh.length)

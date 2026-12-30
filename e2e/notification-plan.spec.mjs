@@ -8,22 +8,11 @@ for (const width of [390, 1440]) {
   test('Сводки, порядок доставки, профиль и отпуск ' + width, async ({ page, user, portfolio }) => {
     await page.setViewportSize({ width, height: 844 });
     const path = '/api/notification-settings';
-    let schedule = {};
     const sent = [];
-    let emulateSchedule;
-    // В базе этой ветки API ещё не возвращает расписание. Версии, конфликты и правила обрабатывает сервер.
-    await page.route('**/api/notification-settings*', async (route) => {
-      const response = await route.fetch();
-      if (!response.ok()) return route.fulfill({ response });
-      const json = await response.json();
-      if (route.request().method() === 'PATCH') {
-        const body = route.request().postDataJSON();
-        emulateSchedule ??= !json.schedule;
-        sent.push(body);
-        schedule = { ...schedule, ...body.schedule };
-      }
-      if (emulateSchedule && !json.schedule && Object.keys(schedule).length) json.schedule = schedule;
-      await route.fulfill({ response, json });
+    page.on('response', (response) => {
+      const request = response.request();
+      if (response.ok() && request.method() === 'PATCH' && new URL(request.url()).pathname === path)
+        sent.push(request.postDataJSON());
     });
     await page.goto('/settings/notifications');
     const panel = page.locator('.notify');
@@ -153,5 +142,8 @@ for (const width of [390, 1440]) {
     await save.click();
     await expect(panel.getByText('Настройки сохранены')).toBeVisible();
     expect(sent[2].schedule).toEqual({ vacation: null });
+    const saved = await apiGet(user.api, path);
+    expect(saved.schedule.vacation).toBeUndefined();
+    expect(saved.schedule.digests).toEqual(sent[1].schedule.digests);
   });
 }

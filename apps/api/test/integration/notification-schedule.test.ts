@@ -3,6 +3,7 @@ import { notificationSettingsSchema } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
 import { cookieName, newSession } from '../../src/access.js';
 import { Database } from '../../src/database.js';
+import { forgetPortfolio } from '../../src/membership-notifications.js';
 import { json, origin } from './http';
 
 test('расписание и матрица используют общую версию, доступ и очередь пересчёта', async () => {
@@ -65,6 +66,14 @@ test('расписание и матрица используют общую в�
     expect(reset.schedule).toEqual({ profile: 'custom' });
     expect(reset.effective.find((r) => r.channel === 'center' && r.type === 'credit')?.mode).toBe('immediate');
     expect(await settings()).toEqual(reset);
+    await db.portfolio.update({ where: { id: portfolioId }, data: { archived: false } });
+    await settings({ version: reset.version, changes: [], schedule: { digests: [digest] } });
+    await db.$transaction((tx) => forgetPortfolio(tx, portfolioId, userId));
+    // Доступ снова есть, но ранее отозванная подписка не должна восстановиться.
+    const restored = await settings();
+    expect(restored.schedule?.digests).toEqual([]);
+    expect(restored.preferences).toEqual(reset.preferences);
+    expect(restored.version).toBe(reset.version + 2);
   } finally {
     await db.portfolio.deleteMany({ where: { ownerId: userId } });
     await db.user.delete({ where: { id: userId } });

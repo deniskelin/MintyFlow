@@ -1,3 +1,4 @@
+import { readSchedule } from './notification-schedule.js';
 import { enqueuePersonal, eventUuid } from './external-delivery.js';
 import { notificationRules } from './notification-rules.js';
 import { notificationPreferenceSchema } from '@mintyflow/contracts';
@@ -15,7 +16,7 @@ export async function recordInformation(tx: Tx, auditId: bigint | string, recipi
   if (!recipients.length) return;
   const users = await tx.user.findMany({
     where: { id: { in: recipients.map((c) => c.userId) }, status: 'ACTIVE' },
-    select: { id: true, timezone: true, notificationSettings: { select: { preferences: true } } },
+    select: { id: true, timezone: true, notificationSettings: { select: { preferences: true, schedule: true } } },
   });
   const index = new Map(users.map((u) => [u.id, u]));
   const now = new Date();
@@ -27,6 +28,7 @@ export async function recordInformation(tx: Tx, auditId: bigint | string, recipi
     const context = {
       now,
       timezone: user.timezone,
+      schedule: readSchedule(user.notificationSettings?.schedule),
       preferences: notificationPreferenceSchema.array().parse(user.notificationSettings?.preferences ?? []),
       importance,
     };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { preflightPlan } from './pr-preflight.mjs';
+import { divergenceFailure, parseDivergence, preflightPlan } from './pr-preflight.mjs';
 
 test('preflight skips code checks for docs-only changes and reports empty diff', () => {
   assert.deepEqual(preflightPlan([]).checks, ['Изменений относительно origin/main нет.']);
@@ -32,4 +32,11 @@ test('preflight adds API and Docker checks for matching changes', () => {
   assert.ok(lock.some((check) => check.startsWith('mise run lint и mise run test')));
   const docker = preflightPlan(['Dockerfile']).checks;
   assert.ok(docker.some((check) => check.startsWith('mise run lint и mise run test')));
+});
+
+test('preflight blocks a branch that is behind the base', () => {
+  assert.deepEqual(parseDivergence('2\t3\n'), { ahead: 2, behind: 3 });
+  assert.match(divergenceFailure({ ahead: 2, behind: 3 }, 'origin/main'), /отстаёт от origin\/main на 3/);
+  assert.equal(divergenceFailure({ ahead: 2, behind: 0 }, 'origin/main'), null);
+  assert.throws(() => parseDivergence('bad'), /Не удалось определить/);
 });

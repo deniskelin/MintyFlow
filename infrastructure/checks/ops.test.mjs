@@ -150,6 +150,7 @@ describe('ops helpers', () => {
     });
     assert.deepEqual(installed, [target.path]);
     assert.equal(existsSync(target.path), true);
+    assert.equal(existsSync(join(target.path, '.local')), true);
     assert.equal(git(repo, 'branch', '--show-current'), 'main');
     assert.equal(git(target.path, 'branch', '--show-current'), 'opencode/demo');
   });

@@ -24,7 +24,12 @@ export function telegramBridgeTests() {
     const db = new Database();
     const chatId = randomUUID();
     const { id: userId } = await db.user.create({
-      data: { timezone: 'UTC', telegramAccount: { create: { telegramId: chatId, chatId, botState: 'OK' } } },
+      data: {
+        timezone: 'UTC',
+        telegramAccount: {
+          create: { telegramId: chatId, chatId, botState: 'OK', linkedAt: new Date('2026-12-11T12:00:00Z') },
+        },
+      },
     });
     const { id: portfolioId } = await db.portfolio.create({
       data: { ownerId: userId, name: 'Секрет', color: '#123456' },
@@ -232,7 +237,13 @@ export function telegramBridgeTests() {
         const invitation = await tx.invitation.create({
           data: { portfolioId, recipientId: userId, role: 'VIEWER', expiresAt: morning, tokenHash: randomUUID() },
         });
-        await notifyMember(tx, userId, { type: 'invitation', id: invitation.id, expiresAt: morning }, now);
+        // Проверка возраста события и планирование работают в одних тестовых сутках.
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        try {
+          await notifyMember(tx, userId, { type: 'invitation', id: invitation.id, expiresAt: morning }, now);
+        } finally {
+          clock.mockRestore();
+        }
         await tx.invitation.delete({ where: { id: invitation.id } });
       });
       const [revoked] = await reserve();

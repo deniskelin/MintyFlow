@@ -3,7 +3,6 @@ import { paletteIdSchema, type PaletteId, type Preferences } from '@mintyflow/co
 import { accountsRu } from './accounts-ru';
 import { dashboardRu as text } from './dashboard-ru';
 import { useHomeContext } from './home-context';
-import { settingsRu } from './settings-ru';
 import { defaultAppearance, readStoredAppearance, themes, useAppearance, type StoredAppearance } from './theme';
 import './appearance.css';
 
@@ -206,7 +205,7 @@ export function Appearance() {
         <span className="setting-toggle-copy">
           <span className="setting-toggle-title">{accountsRu.accountList.compact}</span>
           <span className="setting-toggle-hint" id={compactHint}>
-            {settingsRu.visualization.compactAccountsHint}
+            {accountsRu.accountList.compactHint}
           </span>
         </span>
         <input

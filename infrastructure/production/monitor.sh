@@ -130,6 +130,10 @@ check_backup() {
   elif [[ ! -s "$keys" ]]; then
     fail backup 'нет файла ключей резервной копии'
   else
+    if [[ -d "$dir/backup-telegram" ]] &&
+      ! grep -q '"sent"\]$' "$dir/backup-telegram/receipts/${latest##*/}" 2>/dev/null; then
+      fail telegram_backup 'доставка последней копии в Telegram не подтверждена'
+    fi
     ok backup "последняя копия ${age_hours} ч. назад"
   fi
 }

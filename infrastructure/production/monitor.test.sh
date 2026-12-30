@@ -127,3 +127,9 @@ grep -qx status=ok "$work/state"
 grep -q restore "$work/telegram.log"
 test "$(grep -c "^.*--config " "$work/telegram.log")" -eq 4
 echo 'Restore failure, stale state and recovery passed'
+mkdir -p "$work/prod/backup-telegram/receipts"
+if bash "$monitor" >"$work/telegram-backup.out" 2>&1; then exit 1; fi
+grep -qx failed=telegram_backup "$work/state"
+echo '[[], "sent"]' >"$work/prod/backup-telegram/receipts/daily-$now.age"
+bash "$monitor" >"$work/telegram-backup.out" 2>&1
+grep -qx status=ok "$work/state"

@@ -96,7 +96,49 @@ function attempt(args, env) {
   });
 }
 
-export async function retryBuild(run, wait = sleep) {
+export function buildxBuilderConfig(env = process.env) {
+  const name = env.MINTYFLOW_BUILDX_BUILDER?.trim();
+  if (!name) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name))
+    throw new Error('Проверьте MINTYFLOW_BUILDX_BUILDER (имя builder Buildx).');
+  const image = env.MINTYFLOW_BUILDX_IMAGE?.trim();
+  if (!image || !/^[^\s@]+@sha256:[0-9a-f]{64}$/i.test(image))
+    throw new Error('Проверьте MINTYFLOW_BUILDX_IMAGE (образ BuildKit по дайджесту sha256).');
+  return { name, image };
+}
+
+function commandFailure(result) {
+  return (result.stderr || result.stdout || String(result.status ?? 'signal')).trim();
+}
+
+export function recreateBuildxBuilder({ name, image }, run = spawnSync) {
+  const remove = run('docker', ['buildx', 'rm', name], { encoding: 'utf8' });
+  if (remove.error) throw remove.error;
+  if (remove.status !== 0 && !/no builder/i.test(commandFailure(remove)))
+    throw new Error('Не удалось удалить buildx builder: ' + commandFailure(remove));
+  const create = run(
+    'docker',
+    [
+      'buildx',
+      'create',
+      '--name',
+      name,
+      '--driver',
+      'docker-container',
+      '--driver-opt',
+      'default-load=true',
+      '--driver-opt',
+      'image=' + image,
+      '--use',
+      '--bootstrap',
+    ],
+    { encoding: 'utf8' },
+  );
+  if (create.error) throw create.error;
+  if (create.status !== 0) throw new Error('Не удалось пересоздать buildx builder: ' + commandFailure(create));
+}
+
+export async function retryBuild(run, wait = sleep, reset = null) {
   for (const delay of [2000, 8000, 16000, 0]) {
     const { status, tail } = await run();
     if (status !== 1 || !delay) return status ?? 1;
@@ -114,6 +156,10 @@ export async function retryBuild(run, wait = sleep) {
       )
     )
       return status;
+    if (leaseLost && reset) {
+      console.error('Потеря lease BuildKit. Пересоздаю builder перед повтором.');
+      await reset();
+    }
     console.error('Временный сбой Docker. Повтор сборки через ' + delay / 1000 + ' с.');
     await wait(delay);
   }
@@ -125,7 +171,9 @@ export async function build(compose, services = [], env = process.env) {
     if (env.MINTYFLOW_EXPORT_CACHE === '1') compose.push('-f', 'infrastructure/compose/compose.export.yaml');
   }
   console.log(inspectBuild(compose, env));
-  const status = await retryBuild(() => attempt([...compose, 'build', ...services], env));
+  const builder = buildxBuilderConfig(env);
+  const reset = builder ? () => recreateBuildxBuilder(builder) : null;
+  const status = await retryBuild(() => attempt([...compose, 'build', ...services], env), sleep, reset);
   console.log(`Docker build ${status === 0 ? 'завершён' : 'не выполнен'}; журнал: ${logLabel(buildLogPath)}`);
   return status;
 }

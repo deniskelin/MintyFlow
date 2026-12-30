@@ -43,6 +43,19 @@ test('E2E opens settings with current section names', () => {
   assert.deepEqual(offenders, []);
 });
 
+test('build cache action pins Buildx and BuildKit and exports reset configuration', () => {
+  const action = readFileSync(new URL('../../.github/actions/build-cache/action.yml', import.meta.url), 'utf8');
+  assert.match(action, /docker\/setup-buildx-action@[0-9a-f]{40}/);
+  const setup = action.slice(action.indexOf('docker/setup-buildx-action'));
+  const name = setup.match(/^\s*name: ([A-Za-z0-9_.-]+)$/m)?.[1];
+  const image = setup.match(/^\s*image=(\S+@sha256:[0-9a-f]{64})$/m)?.[1];
+  assert.ok(name, 'В build-cache не задано имя builder');
+  assert.ok(image, 'В build-cache не закреплён образ BuildKit по дайджесту');
+  assert.match(setup, /^\s*version: v\d+\.\d+\.\d+$/m);
+  assert.ok(action.includes(`MINTYFLOW_BUILDX_BUILDER=${name}`));
+  assert.ok(action.includes(`MINTYFLOW_BUILDX_IMAGE=${image}`));
+});
+
 test('bundle summary prints exact byte overage and remaining balance', () => {
   assert.match(budgetSummary('Вся сборка', 630 * 1024 + 10, 630), /645130 \/ 645120 Б gzip.*перерасход 10 Б/);
   assert.match(budgetSummary('Вся сборка', 630 * 1024 - 10, 630), /645110 \/ 645120 Б gzip.*запас 10 Б/);

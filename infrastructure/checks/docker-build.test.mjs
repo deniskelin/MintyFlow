@@ -4,7 +4,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { captureBuildLog, inspectBuild, networkSummary, retryBuild } from './docker-build.mjs';
+import {
+  buildxBuilderConfig,
+  captureBuildLog,
+  inspectBuild,
+  networkSummary,
+  recreateBuildxBuilder,
+  retryBuild,
+} from './docker-build.mjs';
 import { composeTaskArgs, taskSteps } from './test-compose.mjs';
 
 test('retry waits three times at most and returns the last build status', async () => {
@@ -45,6 +52,70 @@ test('retries transient BuildKit lease loss during Docker build', async () => {
     assert.equal(runs, 2);
     assert.deepEqual(delays, [2000]);
   }
+});
+
+test('resets the CI Buildx builder before retrying a lost BuildKit lease', async () => {
+  const events = [];
+  let runs = 0;
+  const status = await retryBuild(
+    () => {
+      runs++;
+      return {
+        status: runs === 1 ? 1 : 0,
+        tail: '#11 ERROR: lease "4hagbzt8p7v1c2ofkfrtlbj2s": not found',
+      };
+    },
+    (ms) => events.push('wait:' + ms),
+    () => events.push('reset'),
+  );
+  assert.equal(status, 0);
+  assert.equal(runs, 2);
+  assert.deepEqual(events, ['reset', 'wait:2000']);
+
+  let resets = 0;
+  let networkRuns = 0;
+  await retryBuild(
+    () => ({ status: ++networkRuns === 2 ? 0 : 1, tail: 'read ECONNRESET' }),
+    () => {},
+    () => resets++,
+  );
+  assert.equal(resets, 0);
+});
+
+test('validates the pinned Buildx builder reset configuration', () => {
+  assert.equal(buildxBuilderConfig({}), null);
+  const image = 'moby/buildkit:v0.35.2@sha256:' + 'a'.repeat(64);
+  assert.deepEqual(buildxBuilderConfig({ MINTYFLOW_BUILDX_BUILDER: 'mintyflow', MINTYFLOW_BUILDX_IMAGE: image }), {
+    name: 'mintyflow',
+    image,
+  });
+  for (const env of [
+    { MINTYFLOW_BUILDX_BUILDER: '-bad', MINTYFLOW_BUILDX_IMAGE: image },
+    { MINTYFLOW_BUILDX_BUILDER: 'mintyflow', MINTYFLOW_BUILDX_IMAGE: 'moby/buildkit:v0.35.2' },
+    { MINTYFLOW_BUILDX_BUILDER: 'mintyflow', MINTYFLOW_BUILDX_IMAGE: 'moby/buildkit:latest@sha256:abc' },
+  ])
+    assert.throws(() => buildxBuilderConfig(env));
+});
+
+test('recreates the Buildx builder with the pinned image', () => {
+  const config = { name: 'mintyflow', image: 'moby/buildkit:v0.35.2@sha256:' + 'b'.repeat(64) };
+  const calls = [];
+  const ok = (command, args) => {
+    calls.push([command, ...args].join(' '));
+    return args[1] === 'rm'
+      ? { status: 1, stderr: 'no builder "mintyflow" found' }
+      : { status: 0, stdout: 'mintyflow\n' };
+  };
+  recreateBuildxBuilder(config, ok);
+  assert.deepEqual(calls, [
+    'docker buildx rm mintyflow',
+    `docker buildx create --name mintyflow --driver docker-container --driver-opt default-load=true --driver-opt image=${config.image} --use --bootstrap`,
+  ]);
+  assert.throws(() =>
+    recreateBuildxBuilder(config, (command, args) =>
+      args[1] === 'create' ? { status: 1, stderr: 'registry unavailable' } : { status: 0 },
+    ),
+  );
 });
 
 test('build logs stay out of stdout and failures show the tail', (t) => {

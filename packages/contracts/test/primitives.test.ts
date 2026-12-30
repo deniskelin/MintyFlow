@@ -457,7 +457,7 @@ describe('route contracts', () => {
     expect(publicRoutes).toContain('POST /api/auth/login');
     expect(publicRoutes).toContain('POST /api/internal/telegram/poll');
     expect(publicRoutes).not.toContain('POST /api/portfolios');
-    expect(publicRoutes).toHaveLength(20);
+    expect(publicRoutes).toHaveLength(24);
     expect(publicRoutes).not.toContain('GET /api/admin/users');
     expect(publicRoutes).not.toContain('GET /api/audit');
   });

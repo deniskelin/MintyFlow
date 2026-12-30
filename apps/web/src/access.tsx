@@ -3,7 +3,8 @@ import { AuthAppearance } from './appearance';
 import { NotificationDraftContext, type NotificationDraft } from './notification-draft';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
-import { DemoLauncher } from './demo';
+import { DemoBanner, DemoLauncher } from './demo';
+import { endDemoSession, fetchDemoSession } from './demo-session';
 import { blockedMessage, canUseKey, keyLogin, request, ResetPassword } from './security';
 import { Locked } from './devices';
 import { abortPortfolioRequests, subscribeSessionLoss } from './portfolio-client';
@@ -18,6 +19,7 @@ import {
   registerResponseSchema,
   renewResponseSchema,
   sessionSchema,
+  type DemoSessionActive,
   type Session,
 } from './contracts';
 // Сохраняем порядок каскада независимо от первого открытого экрана.
@@ -385,6 +387,7 @@ export function Access() {
   const [introUser, setIntroUser] = useState('');
   const [tourUser, setTourUser] = useState('');
   const [session, setSession] = useState<Session | null>(null);
+  const [demo, setDemo] = useState<DemoSessionActive | null>(null);
   const [offline, setOffline] = useState<OfflineSnapshot | null>(null);
   const [offlineLocked, setOfflineLocked] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -400,20 +403,26 @@ export function Access() {
     )
       draft.current = null;
   }, [session, activeUser, router.route]);
-  const authScreenVisible = !offline && !activeUser && !busy;
+  const authScreenVisible = !offline && !activeUser && !busy && !demo;
 
   useEffect(() => {
-    if (activeUser) router.setAvailability({ isAdmin: activeUser.isAdmin });
+    if (demo)
+      router.setAvailability({
+        isAdmin: false,
+        isSettingsSectionAvailable: (section) =>
+          section === 'appearance' || section === 'help' || section === 'about',
+      });
+    else if (activeUser) router.setAvailability({ isAdmin: activeUser.isAdmin });
     else router.setAvailability(() => ({ isAdmin: true }));
-  }, [router.setAvailability, activeUser]);
+  }, [router.setAvailability, activeUser, demo]);
 
   useEffect(() => {
     if (authScreenVisible) router.captureReturnTarget();
   }, [authScreenVisible, router.captureReturnTarget, router.url]);
 
   useEffect(() => {
-    if (offline !== null || activeUser) router.completeAuthentication();
-  }, [offline, activeUser, router.completeAuthentication]);
+    if (offline !== null || activeUser || demo) router.completeAuthentication();
+  }, [offline, activeUser, demo, router.completeAuthentication]);
 
   useEffect(() => {
     if (activeUser) router.clearTelegramHash();
@@ -452,6 +461,17 @@ export function Access() {
     const request = ++revision.current;
     if (!background) setBusy(true);
     try {
+      const demoSession = await fetchDemoSession();
+      if (request === revision.current && demoSession.active) {
+        setError('');
+        setOffline(null);
+        setOfflineLocked(false);
+        setSession(null);
+        setDemo(demoSession);
+        setBusy(false);
+        return;
+      }
+      if (request === revision.current) setDemo(null);
       if (hasOfflineLogoutPending()) {
         const out = await fetch('/api/auth/logout', {
           method: 'POST',
@@ -558,16 +578,16 @@ export function Access() {
   }, [offline]);
 
   useEffect(() => {
-    if (session || busy) return;
+    if (session || busy || demo) return;
     // После автономного запуска браузер не всегда сообщает о возврате сети.
     const timer = window.setInterval(() => {
       if (!document.hidden && navigator.onLine) void refresh(true);
     }, 8000);
     return () => clearInterval(timer);
-  }, [session, busy]);
+  }, [session, busy, demo]);
 
   useEffect(() => {
-    if (!session?.user) return;
+    if (!session?.user || demo) return;
     const delay = Math.max(1000, Date.parse(session.expiresAt) - Date.now() + 100);
     const timer = window.setTimeout(
       () => {
@@ -583,12 +603,12 @@ export function Access() {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [session]);
+  }, [session, demo]);
 
   const signedIn = !!session?.user;
   const trust = session?.user ? session.trustedUntil : undefined;
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || demo) return;
     let timer: number | undefined;
     let last = 0;
     const throttle = trust ? 10_000 : 60_000;
@@ -621,7 +641,7 @@ export function Access() {
       clearTimeout(timer);
       events.forEach((event) => window.removeEventListener(event, activity));
     };
-  }, [signedIn, trust]);
+  }, [signedIn, trust, demo]);
 
   async function lock() {
     setBusy(true);
@@ -701,6 +721,60 @@ export function Access() {
     void refresh();
   }
 
+  if (demo) {
+    const demoPath = router.pathModel;
+    const demoUser = {
+      id: demo.user.id,
+      email: null,
+      isAdmin: false,
+      timezone: demo.user.timezone,
+    };
+    return (
+      <div className="workspace">
+        <SkipLink />
+        <ScreenPath
+          brand={demoPath.brand}
+          nodes={demoPath.nodes}
+          navLabel={ru.screenPath.nav}
+          homeLabel={ru.screenPath.homeShort.toLowerCase()}
+          onNavigate={(href) => router.navigate(href)}
+          actions={
+            <>
+              <span id="notification-bell" />
+              <DemoBanner sessionId={demo.sessionId} expiresAt={demo.expiresAt} />
+            </>
+          }
+        />
+        <NotificationDraftContext value={{ cache: draft, userId: demo.user.id }}>
+          <Workspace
+            demo
+            settingsSession={{
+              user: demoUser,
+              trust: false,
+              busy: false,
+              error: '',
+              refresh: async () => {},
+              lock: async () => {},
+              logout: () => {
+                void endDemoSession(demo.sessionId);
+              },
+              forgetCurrent: async () => {},
+              onIntro: () => {},
+              onTour: () => {},
+              onDeleted: () => {},
+            }}
+            onLogout={() => {
+              void endDemoSession(demo.sessionId);
+            }}
+            viewerId={demo.user.id}
+            timezone={demo.user.timezone}
+            key={demo.sessionId}
+            invite=""
+          />
+        </NotificationDraftContext>
+      </div>
+    );
+  }
   if (offline)
     return (
       <OfflineWorkspace

@@ -62,6 +62,7 @@ import { portfolioNotificationTests } from './portfolio-notifications';
 import { dangerTests } from './danger';
 import { paymentOwnerTests } from './payment-owner';
 import { adminTests } from './admin';
+import { demoTests } from './demo';
 import { deviceTests } from './devices';
 import { json, jsonObject, origin, post as postJson } from './http';
 
@@ -173,6 +174,7 @@ portfolioNotificationTests(() => sessionCookie(responses.find((r) => r.ok)!));
 paymentOwnerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 dangerTests(() => sessionCookie(responses.find((r) => r.ok)!));
 adminTests(() => sessionCookie(responses.find((r) => r.ok)!));
+demoTests(() => sessionCookie(responses.find((r) => r.ok)!), password);
 deviceTests(() => sessionCookie(responses.find((r) => r.ok)!));
 iconColorTests(() => sessionCookie(responses.find((r) => r.ok)!));
 

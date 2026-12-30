@@ -20,6 +20,11 @@ enum UserStatus {
   BLOCKED
 }
 
+enum UserKind {
+  USER
+  DEMO
+}
+
 enum BotState {
   UNKNOWN
   OK
@@ -39,6 +44,7 @@ model User {
   series RecurringSeries[]
   changes OperationChange[]
   id           String    @id @default(uuid()) @db.Uuid
+  kind         UserKind  @default(USER)
   email        String?   @unique
   passwordHash String?
   timezone     String    @default("Europe/Moscow")
@@ -92,6 +98,23 @@ model User {
   familyPledges FamilyPledge[]
   familyContributionLinks FamilyContributionLink[]
   dataArchiveJobs DataArchiveJob[]
+  demoCabinet DemoCabinet? @relation("DemoOwner")
+  demoSessions DemoCabinet[] @relation("DemoSource")
+}
+
+model DemoCabinet {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid
+  user         User     @relation("DemoOwner", fields: [userId], references: [id], onDelete: Cascade)
+  sourceUserId String?  @db.Uuid
+  source       User?    @relation("DemoSource", fields: [sourceUserId], references: [id], onDelete: SetNull)
+  tokenHash    String   @unique
+  fixture      String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([sourceUserId])
 }
 
 model DeliveryAttempt {

@@ -12,7 +12,8 @@ import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_SESSION_MINUTES } from '@mintyflow/contracts';
 import type { Device, User } from './generated/prisma/client.js';
-import { setAuditDevice, type AuditClient, type AuditInput } from './audit.js';
+import { setAuditDevice, setDemoContext, type AuditClient, type AuditInput } from './audit.js';
+import { demoCookie, type DemoInfo } from './demo/shared.js';
 import { Database } from './database.js';
 import { detectDevice } from './device-info.js';
 import { verifyPassword } from './password.js';
@@ -199,11 +200,34 @@ export class Access {
   }
 
   async require(cookie?: string, client?: AuditClient) {
+    const demoHash = sessionHash(cookie, demoCookie);
+    if (demoHash) {
+      const cabinet = await this.db.demoCabinet.findUnique({
+        where: { tokenHash: demoHash },
+        include: { user: true },
+      });
+      if (!cabinet || cabinet.expiresAt.getTime() <= Date.now())
+        throw new UnauthorizedException({ code: 'demo_expired', message: 'Демо-сессия завершена.' });
+      setAuditDevice(null);
+      setDemoContext(true);
+      return {
+        id: cabinet.id,
+        createdAt: cabinet.createdAt,
+        tokenHash: demoHash,
+        userId: cabinet.userId,
+        user: cabinet.user,
+        deviceId: null as unknown as string,
+        device: null as unknown as Device,
+        expiresAt: cabinet.expiresAt,
+        demo: { cabinetId: cabinet.id, fixture: cabinet.fixture, sourceUserId: cabinet.sourceUserId },
+      };
+    }
+    setDemoContext(false);
     const hash = sessionHash(cookie);
     const session =
       hash &&
       (await this.db.session.findFirst({
-        where: { tokenHash: hash, expiresAt: { gt: new Date() } },
+        where: { tokenHash: hash, expiresAt: { gt: new Date() }, user: { kind: 'USER' } },
         include: { user: true, device: true },
       }));
     if (!session) throw new UnauthorizedException();
@@ -211,7 +235,7 @@ export class Access {
       throw new ForbiddenException({ code: 'blocked', reason: session.user.blockReason ?? '' });
     setAuditDevice(session.deviceId);
     await this.touchDevice(session.device, client);
-    return session;
+    return { ...session, demo: null as DemoInfo | null };
   }
 
   async deviceIdForClient(cookie: string | undefined, userId: string) {
@@ -226,6 +250,7 @@ export class Access {
 
   async requireTrusted(cookie?: string, client?: AuditClient) {
     const session = await this.require(cookie, client);
+    if (session.demo) throw new UnauthorizedException({ code: 'demo_expired', message: 'Демо-сессия завершена.' });
     const device = session.device;
     const trusted = sessionHash(cookie, deviceCookie);
     if (
@@ -243,6 +268,8 @@ export class Access {
 
   async confirm(cookie: string, body: unknown, client?: AuditClient) {
     const session = await this.require(cookie, client);
+    if (session.demo)
+      throw new ForbiddenException({ code: 'demo_forbidden', message: 'Действие недоступно в демо-режиме.' });
     const confirmLimit = Number(process.env.TEST_CONFIRM_LIMIT ?? 10) || 10;
     this.limit('confirm:' + session.user.id, confirmLimit);
     // Аккаунт без пароля подтверждает действие активной сессией Telegram.

@@ -60,13 +60,15 @@ export function CapabilitiesScreen({
   const available = (key: CapabilityLink) =>
     compact && (isCapabilitySection(key) || key === 'settings')
       ? false
-      : key === 'settings' || key === 'security' || key === 'telegram'
-        ? nav.settingsAvailable
-        : key === 'newPortfolio'
-          ? !offline
-          : key === 'newLoan' || key === 'newAccount'
-            ? writable
-            : true;
+      : key === 'members' || key === 'security' || key === 'telegram'
+        ? !nav.demo && nav.settingsAvailable
+        : key === 'settings'
+          ? nav.settingsAvailable
+          : key === 'newPortfolio'
+            ? !offline
+            : key === 'newLoan' || key === 'newAccount'
+              ? writable
+              : true;
   const shortcuts = (
     <ShortcutList
       compact={compact}

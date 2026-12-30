@@ -8,7 +8,15 @@ import { Button } from '../ui';
 
 const t = settingsRu.intro.tour;
 
-export function OnboardingSettings({ onWizard, onTour }: { onWizard: () => void; onTour: () => void }) {
+export function OnboardingSettings({
+  onWizard,
+  onTour,
+  demo = false,
+}: {
+  onWizard: () => void;
+  onTour: () => void;
+  demo?: boolean | undefined;
+}) {
   const [disabled, setDisabled] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,13 +68,17 @@ export function OnboardingSettings({ onWizard, onTour }: { onWizard: () => void;
       <h3 id="settings-onboarding-title">{t.title}</h3>
       <p className="tg-hint">{t.settingsHint}</p>
       <div className="settings-onboarding-actions">
-        <Button type="button" variant="secondary" onClick={onWizard}>
-          {t.launchWizard}
-        </Button>
+        {!demo && (
+          <Button type="button" variant="secondary" onClick={onWizard}>
+            {t.launchWizard}
+          </Button>
+        )}
         <Button type="button" variant="secondary" onClick={onTour}>
           {t.launchTour}
         </Button>
-        <DemoLauncher disabled={false} label={t.launchDemo} className="button button-secondary button-md" />
+        {!demo && (
+          <DemoLauncher disabled={false} label={t.launchDemo} className="button button-secondary button-md" />
+        )}
       </div>
       <label className="toggle settings-onboarding-hints">
         <input

@@ -260,9 +260,11 @@ type WorkspaceProps = {
   viewerId: string;
   timezone?: string | undefined;
   offline?: boolean;
+  demo?: boolean | undefined;
 };
 export function Workspace(props: WorkspaceProps) {
   useEffect(() => {
+    if (props.demo) return;
     let disposed = false;
     let stop: (() => void) | undefined;
     void import('./system-notifications').then(({ startSystemNotifications }) => {
@@ -272,7 +274,7 @@ export function Workspace(props: WorkspaceProps) {
       disposed = true;
       stop?.();
     };
-  }, [props.viewerId]);
+  }, [props.viewerId, props.demo]);
   const home = useHome(props.viewerId, props.offline);
   if (!home.ready) return null;
   return (
@@ -298,11 +300,12 @@ function WorkspaceContent({
   home,
   settingsSession,
   onLogout,
+  demo,
 }: WorkspaceProps & { home: ReturnType<typeof useHome> }) {
   const router = useAppRouter();
   const route = router.route;
   const query = router.query;
-  const adminRoute = route.key === 'admin' || route.key === 'adminSection';
+  const adminRoute = !demo && (route.key === 'admin' || route.key === 'adminSection');
   const settingsRoute = route.key === 'settings' || route.key === 'settingsSection';
   const explicitSelection: readonly string[] =
     route.key === 'home'
@@ -459,7 +462,10 @@ function WorkspaceContent({
         if (offline && section === 'statement') return false;
         return accountSectionAvailable(account, portfolio, section);
       },
-      isSettingsSectionAvailable: (section) => settingsSectionAvailable(section, offline === true),
+      isSettingsSectionAvailable: (section) =>
+        demo
+          ? section === 'appearance' || section === 'help' || section === 'about'
+          : settingsSectionAvailable(section, offline === true),
       isReportAvailable: () => true,
       isOperationAvailable: (operationId, portfolioIds) => {
         const id = operationId.toLowerCase();
@@ -486,7 +492,7 @@ function WorkspaceContent({
     ) {
       pendingAccount.current = null;
     }
-  }, [data, offline, router.setAvailability]);
+  }, [data, offline, demo, router.setAvailability]);
   useEffect(() => {
     if (!data) {
       router.setPathLabels({});
@@ -919,6 +925,7 @@ function WorkspaceContent({
     navigate: (href: string) => router.navigate(withHash(href)),
     pending,
     settingsAvailable: !!settingsSession,
+    demo: !!demo,
     complete: () => {
       requestDestination(undefined);
       setFinancialTarget(undefined);
@@ -1026,7 +1033,7 @@ function WorkspaceContent({
         {notices()}
         {sidebar}
         <div id="workspace-content" tabIndex={-1} className="workspace-main">
-          {adminRoute ? (
+          {!demo && (route.key === 'admin' || route.key === 'adminSection') ? (
             <AdminPanel
               currentUserId={effectiveSettingsSession.user.id}
               section={route.key === 'admin' ? 'users' : route.section}
@@ -1035,11 +1042,12 @@ function WorkspaceContent({
           ) : route.key === 'settings' ? (
             <SettingsRoot
               offline={offline === true}
+              demo={demo === true}
               onNavigate={(href) => router.navigate(href)}
               focus={entryFocus.settings}
               focusKey={entryFocus.key}
             />
-          ) : (
+          ) : route.key === 'settingsSection' ? (
             <SettingsPanel
               portfolios={data?.portfolios.filter((p) => !p.archived) ?? []}
               user={effectiveSettingsSession.user}
@@ -1055,8 +1063,9 @@ function WorkspaceContent({
               onTour={effectiveSettingsSession.onTour}
               onDeleted={effectiveSettingsSession.onDeleted}
               offline={offline === true}
+              demo={demo === true}
             />
-          )}
+          ) : null}
         </div>
         {overlays}
       </NavigationContext>
@@ -1129,7 +1138,7 @@ function WorkspaceContent({
       {invited && portfolioForRoute && (
         <InvitedWelcome key={portfolioForRoute.id} item={portfolioForRoute} close={() => showWelcome(undefined)} />
       )}
-      {!offline && !invite && (
+      {!offline && !invite && !demo && (
         <Introduction
           data={data}
           requested={!!introRequested}

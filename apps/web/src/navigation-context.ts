@@ -30,6 +30,7 @@ export const NavigationContext = createContext<{
   open: (target: Destination, id: string) => void;
   navigate: (href: string) => void;
   settingsAvailable: boolean;
+  demo?: boolean | undefined;
   pending: Destination | undefined;
   complete: () => void;
 } | null>(null);

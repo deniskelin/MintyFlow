@@ -20,6 +20,7 @@ export type SettingsRootFocus = { target: 'heading' } | { target: 'section'; key
 
 export type SettingsRootProps = {
   offline?: boolean | undefined;
+  demo?: boolean | undefined;
   sections?: readonly SettingsRootSection[] | undefined;
   onNavigate?: ((href: string) => void) | undefined;
   focus?: SettingsRootFocus | undefined;
@@ -122,6 +123,7 @@ function GroupIcon({ group }: { group: SettingsGroupId }) {
 
 export function SettingsRoot({
   offline = false,
+  demo = false,
   sections,
   onNavigate,
   focus,
@@ -139,9 +141,12 @@ export function SettingsRoot({
     if (appliedFocus.current === focusSignature) return;
     appliedFocus.current = focusSignature;
     if (focus?.target === 'section') {
+      const availableKeys = demo
+        ? SETTINGS_GROUPS.filter((group) => group.kind === 'page').map((group) => group.section)
+        : settingsRootFocusKeys(offline);
       const key = legacy
         ? resolveSettingsRootFocusTarget(sections, focus)
-        : settingsRootFocusKeys(offline).includes(focus.key)
+        : availableKeys.includes(focus.key as never)
           ? focus
           : { target: 'heading' as const };
       if (key.target === 'section') {
@@ -153,7 +158,7 @@ export function SettingsRoot({
       }
     }
     headingRef.current?.focus({ preventScroll: true });
-  }, [focus, focusKey, focusSignature, legacy, offline, sections]);
+  }, [focus, focusKey, focusSignature, legacy, offline, sections, demo]);
 
   function follow(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
     if (!onNavigate) return;
@@ -207,7 +212,7 @@ export function SettingsRoot({
     );
   }
 
-  const groups = settingsRootGroups(offline);
+  const groups = demo ? SETTINGS_GROUPS.filter((group) => group.kind === 'page') : settingsRootGroups(offline);
   return (
     <section className={['settings-root', className].filter(Boolean).join(' ')} aria-labelledby={headingId}>
       <header className="settings-root-head">

@@ -42,7 +42,7 @@ export class SharingController {
     if (recipientId) {
       if (
         recipientId === ctx.userId ||
-        !(await tx.user.count({ where: { id: recipientId, status: 'ACTIVE' } })) ||
+        !(await tx.user.count({ where: { id: recipientId, status: 'ACTIVE', kind: 'USER' } })) ||
         (await tx.membership.count({ where: { portfolioId, userId: recipientId } }))
       )
         throw new NotFoundException();

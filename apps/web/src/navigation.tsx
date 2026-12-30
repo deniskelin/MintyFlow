@@ -226,11 +226,13 @@ export function Navigation({
   const toggleLabel = collapsed ? navRu.expandMenu : navRu.collapseMenu;
   const writable = !!portfolio && !portfolio.archived && portfolio.role !== 'VIEWER';
   const available = (key: Link) =>
-    key === 'settings' || key === 'security' || key === 'telegram'
-      ? nav.settingsAvailable
-      : key === 'newLoan' || key === 'newAccount'
-        ? writable
-        : true;
+    key === 'members' || key === 'security' || key === 'telegram'
+      ? !nav.demo && nav.settingsAvailable
+      : key === 'settings'
+        ? nav.settingsAvailable
+        : key === 'newLoan' || key === 'newAccount'
+          ? writable
+          : true;
   const capabilitiesHref = portfolio ? `/capabilities?portfolio=${portfolio.id}` : '/capabilities';
   function followHref(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
     if (!isPlainLinkClick(event)) return;

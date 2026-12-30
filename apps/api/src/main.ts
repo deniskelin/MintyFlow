@@ -19,6 +19,9 @@ import { PortfolioRequestInterceptor } from './portfolio-request-interceptor.js'
 import { Database } from './database.js';
 import { AuthController } from './auth.js';
 import { Access } from './access.js';
+import { DemoController, DemoAdminController } from './demo/controller.js';
+import { DemoService } from './demo/service.js';
+import { DemoAccessInterceptor } from './demo/access-interceptor.js';
 import { SecurityController } from './security.js';
 import { PasskeysController } from './passkeys.js';
 import { DevicesController } from './devices.js';
@@ -128,6 +131,8 @@ class HealthController {
     AdminPanelController,
     AuditController,
     DataArchiveController,
+    DemoController,
+    DemoAdminController,
   ],
   providers: [
     ChannelWorker,
@@ -135,7 +140,9 @@ class HealthController {
     Database,
     Access,
     DataArchiveService,
+    DemoService,
     { provide: APP_INTERCEPTOR, useClass: ContractsInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: DemoAccessInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PlanReadInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PortfolioRequestInterceptor },
   ],

@@ -2,7 +2,12 @@ import { financialTitles } from '@mintyflow/contracts';
 import { activityTitles, auditActionLabels, auditCategoryLabels, auditTargetTypes } from '@mintyflow/contracts';
 
 export const settingsRu = {
-  adminSections: { users: 'Пользователи', settings: 'Глобальные настройки', journal: 'Общий журнал действий' },
+  adminSections: {
+    users: 'Пользователи',
+    demo: 'Демо-сессии',
+    settings: 'Глобальные настройки',
+    journal: 'Общий журнал действий',
+  },
   notifications: {
     overspent: 'Перерасход',
     before: 'Было',

@@ -4,6 +4,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
@@ -35,6 +36,7 @@ import {
   type PortfolioSettingsInput,
 } from '@mintyflow/contracts';
 import { defaultIconColor } from './icon-colors.js';
+import { assertDemoQuota, DEMO_LOCK_KEY } from './demo/quota.js';
 import { ReadsPlan } from './plan-read.js';
 import { PortfolioProjection, portfolioSelection } from './portfolio-projection.js';
 import { requestedPortfolios } from './portfolio-query.js';
@@ -303,15 +305,22 @@ export class PortfoliosController {
   @Post('skip')
   @HttpCode(204)
   async skip(@Headers('cookie') cookie: string) {
-    const { userId } = await this.access.require(cookie);
-    await this.changeIntro(userId, undefined);
+    const session = await this.access.require(cookie);
+    if (session.demo)
+      throw new ForbiddenException({ code: 'demo_forbidden', message: 'Действие недоступно в демо-режиме.' });
+    await this.changeIntro(session.userId, undefined);
   }
 
   @Post('intro')
   @HttpCode(204)
   async intro(@Headers('cookie') cookie: string, @Body() input: IntroInput) {
-    const { userId } = await this.access.require(cookie);
-    await this.changeIntro(userId, input);
+    const session = await this.access.require(cookie);
+    if (
+      session.demo &&
+      !['hint', 'hints', 'hints-reset', 'tour'].includes((input as { action?: string } | undefined)?.action ?? '')
+    )
+      throw new ForbiddenException({ code: 'demo_forbidden', message: 'Действие недоступно в демо-режиме.' });
+    await this.changeIntro(session.userId, input);
   }
 
   private changeIntro(userId: string, input: IntroInput | undefined) {
@@ -331,15 +340,22 @@ export class PortfoliosController {
 
   @Post()
   async create(@Headers('cookie') cookie: string, @Body() body: PortfolioSettingsInput) {
-    const { userId, user } = await this.access.require(cookie);
+    const session = await this.access.require(cookie);
+    const { userId, user } = session;
     const data = creationSettings(body);
-    const [, portfolio] = await this.db.$transaction([
-      this.db.user.update({ where: { id: userId }, data: { onboarded: true } }),
-      this.db.portfolio.create({
+    const portfolio = await this.db.$transaction(async (tx) => {
+      if (session.demo) {
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(${DEMO_LOCK_KEY})`;
+        await tx.$queryRaw`SELECT id FROM "DemoCabinet" WHERE "userId" = ${userId}::uuid FOR UPDATE`;
+      }
+      await tx.user.update({ where: { id: userId }, data: { onboarded: true } });
+      const created = await tx.portfolio.create({
         data: seed(userId, data, user.calendarVersion),
         select: portfolioSelection(),
-      }),
-    ]);
+      });
+      if (session.demo) await assertDemoQuota(tx, userId);
+      return created;
+    });
     return PortfolioProjection.created(portfolio, userId, user.calendarVersion);
   }
 

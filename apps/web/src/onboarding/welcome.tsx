@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AppIcon } from '../app-icon';
 import { DemoLauncher } from '../demo';
 import { settingsRu } from '../settings-ru';
 
@@ -17,7 +18,7 @@ export function Welcome({
 }) {
   return (
     <section className="sheet onboarding-welcome" aria-labelledby="onboarding-welcome-title">
-      <img className="onboarding-welcome-mark" src="/icons/icon-rounded-64.png" width="56" height="56" alt="" />
+      <AppIcon className="onboarding-welcome-mark" width={56} height={56} />
       <p className="onboarding-welcome-kicker">MintyFlow</p>
       <h1 id="onboarding-welcome-title">{t.welcomeTitle}</h1>
       <p>{t.welcomeLead}</p>

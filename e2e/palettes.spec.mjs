@@ -9,6 +9,7 @@ for (const width of [390, 1440]) {
     const root = page.locator('html');
     const picker = page.locator('.palette-picker');
     const radios = picker.getByRole('radio');
+    const logo = page.locator('.screen-path-logo');
     await expect(radios).toHaveCount(7);
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
@@ -16,8 +17,19 @@ for (const width of [390, 1440]) {
       const backgrounds = new Set();
       for (const radio of await radios.all()) {
         await radio.check();
-        await expect(root).toHaveAttribute('data-palette', await radio.getAttribute('value'));
+        const palette = await radio.getAttribute('value');
+        await expect(root).toHaveAttribute('data-palette', palette);
         backgrounds.add(await root.evaluate((el) => getComputedStyle(el).getPropertyValue('--background')));
+        await expect(logo).toHaveAttribute('src', `/icons/${palette}/${colorScheme}/icon-rounded-64.png`);
+        await expect(page.locator('link[data-app-icon="rounded-32"]')).toHaveAttribute(
+          'href',
+          `/icons/${palette}/${colorScheme}/icon-rounded-32.png`,
+        );
+        await expect(page.locator('link[data-app-icon="square-180"]')).toHaveAttribute(
+          'href',
+          `/icons/${palette}/${colorScheme}/icon-180.png`,
+        );
+        await expect.poll(() => logo.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
         expect(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
       expect(backgrounds.size).toBe(7);
@@ -49,6 +61,10 @@ test('login screen keeps the last applied theme and palette after logout and rel
   await openSettingsSection(page, 'Аккаунт');
   await button(page, 'Выйти').click();
   await expect(button(page, 'Войти')).toBeVisible();
+  await expect(page.locator('.auth-header .brand img')).toHaveAttribute(
+    'src',
+    '/icons/iris/dark/icon-rounded-64.png',
+  );
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await expect(root).toHaveAttribute('data-palette', 'iris');
@@ -56,4 +72,12 @@ test('login screen keeps the last applied theme and palette after logout and rel
   await expect(button(page, 'Войти')).toBeVisible();
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await expect(root).toHaveAttribute('data-palette', 'iris');
+  await expect(page.locator('.auth-header .brand img')).toHaveAttribute(
+    'src',
+    '/icons/iris/dark/icon-rounded-64.png',
+  );
+  await expect(page.locator('link[data-app-icon="rounded-16"]')).toHaveAttribute(
+    'href',
+    '/icons/iris/dark/icon-rounded-16.png',
+  );
 });

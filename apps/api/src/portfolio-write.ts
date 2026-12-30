@@ -35,6 +35,7 @@ export type PortfolioWriteParams<T> = {
   actorId: string;
   command?: SyncCommandContext;
   preview?: boolean;
+  timeoutMs?: number;
   mutate: (tx: Tx, write: PortfolioWriteScope) => Promise<T>;
 };
 
@@ -59,6 +60,7 @@ export async function writePortfolio<T>({
   actorId,
   command,
   preview,
+  timeoutMs = 20000,
   mutate,
 }: PortfolioWriteParams<T>): Promise<T> {
   const pendingCommand = preview ? undefined : command;
@@ -114,7 +116,7 @@ export async function writePortfolio<T>({
           throw error;
         }
       },
-      { timeout: 20000 },
+      { timeout: timeoutMs },
     );
   } catch (error) {
     if (rollback) return rollback.result;

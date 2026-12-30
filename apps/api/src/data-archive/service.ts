@@ -25,7 +25,7 @@ import { Access, newToken, tokenHash } from '../access.js';
 import { audit } from '../audit.js';
 import { notifySystem } from '../system-notifications.js';
 import { Database } from '../database.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { DataArchiveJobStatus, Prisma } from '../generated/prisma/client.js';
 import {
   beginSyncCommand,
   cachedSyncCommand,
@@ -51,11 +51,13 @@ import {
 } from './imports.js';
 import {
   archiveConfig,
+  archiveFileExists,
   ensureArchiveDir,
   newStorageRelative,
   readArchiveFile,
   removeArchiveDir,
   removeArchivePath,
+  removeOrphanArchiveDirs,
   storagePath,
   writeArchiveFile,
 } from './store.js';
@@ -180,11 +182,85 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         data: { status: 'INTERRUPTED', leaseOwner: null, leaseUntil: null },
       });
     }
+    await this.expireMissingArchiveFiles();
     const queued = await this.db.dataArchiveJob.findMany({ where: { kind: 'EXPORT', status: 'QUEUED' } });
     for (const job of queued) {
       if (!this.stopped) void this.runExportJob(job.id);
     }
     await this.cleanup();
+    // Убираем каталоги, оставшиеся после аварийного завершения удаления аккаунта.
+    const knownJobs = new Set(
+      (await this.db.dataArchiveJob.findMany({ select: { id: true } })).map((job) => job.id),
+    );
+    const olderThan = new Date(Date.now() - archiveConfig().retentionMs);
+    await removeOrphanArchiveDirs('imports', knownJobs, olderThan);
+    await removeOrphanArchiveDirs('exports', knownJobs, olderThan);
+  }
+
+  // Закрывает задание и его незавершённые элементы, удаляет файлы и каталоги.
+  // Возвращает false, если задание уже сменило статус в параллельном запросе.
+  private async expireArchiveJob(
+    job: { id: string; archivePath: string | null; stagingPath: string | null },
+    reason: 'expired' | 'files_missing',
+    expectedStatuses: readonly DataArchiveJobStatus[],
+    now = new Date(),
+  ) {
+    const config = archiveConfig();
+    const expired = await this.db.$transaction(async (tx) => {
+      const changed = await tx.dataArchiveJob.updateMany({
+        where: { id: job.id, status: { in: [...expectedStatuses] } },
+        data: {
+          status: 'EXPIRED',
+          errorCode: 'EXPIRED',
+          archivePath: null,
+          stagingPath: null,
+          leaseOwner: null,
+          leaseUntil: null,
+          expiresAt: new Date(now.getTime() + config.retentionMs),
+        },
+      });
+      if (!changed.count) return false;
+      await tx.dataArchiveItem.updateMany({
+        where: { jobId: job.id, state: { in: ['PENDING', 'RUNNING'] } },
+        data: {
+          state: 'SKIPPED',
+          result: { reason },
+          errorCode: reason === 'files_missing' ? 'FILES_MISSING' : 'EXPIRED',
+        },
+      });
+      return true;
+    });
+    if (!expired) return false;
+    await removeArchivePath(job.archivePath);
+    await removeArchivePath(job.stagingPath);
+    await removeArchiveDir(`imports/${job.id}`);
+    await removeArchiveDir(`exports/${job.id}`);
+    return true;
+  }
+
+  // После пересоздания контейнера или восстановления БД файлы в tmpfs/архиве
+  // могут отсутствовать. Задания с потерянными файлами закрываем, чтобы не
+  // оставлять пользователю заведомо нерабочие экспорт и импорт.
+  private async expireMissingArchiveFiles() {
+    const now = new Date();
+    const jobs = await this.db.dataArchiveJob.findMany({
+      where: { OR: [{ archivePath: { not: null } }, { stagingPath: { not: null } }] },
+      select: { id: true, kind: true, status: true, archivePath: true, stagingPath: true },
+    });
+    for (const job of jobs) {
+      const needsFiles =
+        job.kind === 'EXPORT'
+          ? job.status === 'READY'
+          : ['AWAITING_CONFIRM', 'APPLYING', 'INTERRUPTED', 'PARTIAL', 'FAILED'].includes(job.status);
+      if (!needsFiles) continue;
+      const missing =
+        (job.archivePath !== null && !(await archiveFileExists(job.archivePath))) ||
+        (job.stagingPath !== null && !(await archiveFileExists(job.stagingPath)));
+      if (!missing) continue;
+      const expectedStatuses: DataArchiveJobStatus[] =
+        job.kind === 'EXPORT' ? ['READY'] : ['AWAITING_CONFIRM', 'APPLYING', 'INTERRUPTED', 'PARTIAL', 'FAILED'];
+      await this.expireArchiveJob(job, 'files_missing', expectedStatuses, now);
+    }
   }
 
   async cleanup() {
@@ -194,24 +270,11 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       where: { status: 'AWAITING_CONFIRM', previewExpiresAt: { lte: now } },
       include: { items: true },
     });
-    for (const job of awaiting) {
-      await removeArchivePath(job.archivePath);
-      await removeArchivePath(job.stagingPath);
-      await this.db.dataArchiveJob.update({
-        where: { id: job.id },
-        data: { status: 'EXPIRED', errorCode: 'EXPIRED', expiresAt: new Date(now.getTime() + config.retentionMs) },
-      });
-    }
+    for (const job of awaiting) await this.expireArchiveJob(job, 'expired', ['AWAITING_CONFIRM'], now);
     const ready = await this.db.dataArchiveJob.findMany({
       where: { kind: 'EXPORT', status: 'READY', expiresAt: { lte: now } },
     });
-    for (const job of ready) {
-      await removeArchivePath(job.archivePath);
-      await this.db.dataArchiveJob.update({
-        where: { id: job.id },
-        data: { status: 'EXPIRED', errorCode: 'EXPIRED', expiresAt: new Date(now.getTime() + config.retentionMs) },
-      });
-    }
+    for (const job of ready) await this.expireArchiveJob(job, 'expired', ['READY'], now);
     const staleInterrupted = await this.db.dataArchiveJob.findMany({
       where: {
         kind: 'IMPORT',
@@ -220,20 +283,8 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         OR: [{ archivePath: { not: null } }, { stagingPath: { not: null } }],
       },
     });
-    for (const job of staleInterrupted) {
-      await removeArchivePath(job.archivePath);
-      await removeArchivePath(job.stagingPath);
-      await this.db.dataArchiveJob.update({
-        where: { id: job.id },
-        data: {
-          status: 'EXPIRED',
-          errorCode: 'EXPIRED',
-          archivePath: null,
-          stagingPath: null,
-          expiresAt: new Date(now.getTime() + config.retentionMs),
-        },
-      });
-    }
+    for (const job of staleInterrupted)
+      await this.expireArchiveJob(job, 'expired', ['INTERRUPTED', 'PARTIAL', 'FAILED'], now);
     const terminal: ApplyingStatus[] = [
       'SUCCEEDED',
       'PARTIAL',
@@ -302,14 +353,9 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     });
     if (!job) throw new NotFoundException();
     if (job.status === 'READY' && job.expiresAt && job.expiresAt.getTime() <= Date.now()) {
-      await removeArchivePath(job.archivePath);
-      const updated = await this.db.dataArchiveJob.update({
+      await this.expireArchiveJob(job, 'expired', ['READY']);
+      const updated = await this.db.dataArchiveJob.findUniqueOrThrow({
         where: { id: job.id },
-        data: {
-          status: 'EXPIRED',
-          errorCode: 'EXPIRED',
-          expiresAt: new Date(Date.now() + archiveConfig().retentionMs),
-        },
         include: { items: true },
       });
       return jobView(updated);
@@ -324,12 +370,8 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     if (!job) throw new NotFoundException();
     if (job.status !== 'READY' || !job.archivePath) throw new ConflictException({ code: 'NOT_READY' });
     if (job.expiresAt && job.expiresAt.getTime() <= Date.now()) {
-      await removeArchivePath(job.archivePath);
-      await this.db.dataArchiveJob.update({
-        where: { id: job.id },
-        data: { status: 'EXPIRED', errorCode: 'EXPIRED' },
-      });
-      throw new ConflictException({ code: 'EXPIRED' });
+      const expired = await this.expireArchiveJob(job, 'expired', ['READY']);
+      throw new ConflictException({ code: expired ? 'EXPIRED' : 'NOT_READY' });
     }
     const path = storagePath(job.archivePath);
     const info = await stat(path).catch(() => null);
@@ -344,9 +386,10 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     if (!job) throw new NotFoundException();
     if (job.status === 'QUEUED') {
       await removeArchivePath(job.archivePath);
+      await removeArchiveDir(`exports/${job.id}`);
       await this.db.dataArchiveJob.update({
         where: { id: job.id },
-        data: { status: 'CANCELLED', cancelRequested: true },
+        data: { status: 'CANCELLED', cancelRequested: true, archivePath: null, stagingPath: null },
       });
       return;
     }
@@ -356,9 +399,10 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     }
     if (job.status === 'READY') {
       await removeArchivePath(job.archivePath);
+      await removeArchiveDir(`exports/${job.id}`);
       await this.db.dataArchiveJob.update({
         where: { id: job.id },
-        data: { status: 'CANCELLED', cancelRequested: true },
+        data: { status: 'CANCELLED', cancelRequested: true, archivePath: null, stagingPath: null },
       });
     }
   }
@@ -377,7 +421,10 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       const period = { from: params.from ?? null, to: params.to ?? null };
       const ticker = setInterval(() => {
         void this.db.dataArchiveJob
-          .update({ where: { id: jobId }, data: { leaseUntil: new Date(Date.now() + 60000) } })
+          .updateMany({
+            where: { id: jobId, leaseOwner: instanceId, status: 'RUNNING' },
+            data: { leaseUntil: new Date(Date.now() + 60000) },
+          })
           .catch(() => undefined);
       }, 15000);
       ticker.unref();
@@ -569,15 +616,9 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     });
     if (!job) throw new NotFoundException();
     if (job.status === 'AWAITING_CONFIRM' && job.previewExpiresAt && job.previewExpiresAt.getTime() <= Date.now()) {
-      await removeArchivePath(job.archivePath);
-      await removeArchivePath(job.stagingPath);
-      const updated = await this.db.dataArchiveJob.update({
+      await this.expireArchiveJob(job, 'expired', ['AWAITING_CONFIRM']);
+      const updated = await this.db.dataArchiveJob.findUniqueOrThrow({
         where: { id: job.id },
-        data: {
-          status: 'EXPIRED',
-          errorCode: 'EXPIRED',
-          expiresAt: new Date(Date.now() + archiveConfig().retentionMs),
-        },
         include: { items: true },
       });
       return jobView(updated);
@@ -648,14 +689,13 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     }
     if (job.previewTokenHash !== tokenHash(input.token))
       throw new ConflictException({ code: 'PREVIEW_INVALID_TOKEN' });
-    if (job.previewExpiresAt && job.previewExpiresAt.getTime() <= Date.now()) {
-      await removeArchivePath(job.archivePath);
-      await removeArchivePath(job.stagingPath);
-      await this.db.dataArchiveJob.update({
-        where: { id: job.id },
-        data: { status: 'EXPIRED', errorCode: 'EXPIRED' },
-      });
-      throw new ConflictException({ code: 'PREVIEW_EXPIRED' });
+    if (
+      (job.previewExpiresAt && job.previewExpiresAt.getTime() <= Date.now()) ||
+      !(await archiveFileExists(job.archivePath)) ||
+      (job.stagingPath !== null && !(await archiveFileExists(job.stagingPath)))
+    ) {
+      const expired = await this.expireArchiveJob(job, 'expired', ['AWAITING_CONFIRM']);
+      throw new ConflictException({ code: expired ? 'PREVIEW_EXPIRED' : 'PREVIEW_NOT_AWAITING_CONFIRM' });
     }
     const decisions = this.normalizeDecisions(input.decisions);
     const preview = dataArchiveImportPreviewSchema.parse(job.preview);
@@ -715,7 +755,13 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     if (job.status === 'APPLYING' && resumeKey && params.resumeKey === resumeKey) return jobView(job);
     const resumable = job.status === 'INTERRUPTED' || job.status === 'PARTIAL' || job.status === 'FAILED';
     if (!resumable) throw new ConflictException({ code: 'RESUME_NOT_ALLOWED' });
-    if (!job.archivePath || !job.stagingPath) throw new ConflictException({ code: 'RESUME_EXPIRED' });
+    if (
+      !job.archivePath ||
+      !job.stagingPath ||
+      !(await archiveFileExists(job.archivePath)) ||
+      !(await archiveFileExists(job.stagingPath))
+    )
+      throw new ConflictException({ code: 'RESUME_EXPIRED' });
     if (!job.items.some((item) => item.state === 'PENDING' || item.state === 'RUNNING')) return jobView(job);
     const decisions = dataArchiveDecisionsParsedSchema.parse(job.decisions);
     // Reconcile items interrupted mid-transaction before any new preflight.
@@ -789,6 +835,8 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
           status: 'CANCELLED',
           cancelRequested: true,
           errorCode: 'CANCELLED',
+          archivePath: null,
+          stagingPath: null,
           leaseOwner: null,
           leaseUntil: null,
           expiresAt: new Date(Date.now() + archiveConfig().retentionMs),
@@ -797,6 +845,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
     });
     await removeArchivePath(job.archivePath);
     await removeArchivePath(job.stagingPath);
+    await removeArchiveDir(`imports/${jobId}`);
   }
 
   private async readStaging(relative: string | null): Promise<NormalizedArchive> {
@@ -846,8 +895,8 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       for (;;) {
-        const current = await this.db.dataArchiveJob.update({
-          where: { id: jobId },
+        const [current] = await this.db.dataArchiveJob.updateManyAndReturn({
+          where: { id: jobId, leaseOwner: instanceId, status: 'APPLYING' },
           data: { leaseUntil: new Date(Date.now() + 60000) },
         });
         if (!current) break;
@@ -919,6 +968,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
               db: this.db,
               actorId: job.userId,
               command,
+              timeoutMs: archiveConfig().importLimitMs,
               mutate: async (tx, write) => {
                 const summary = await applyPortfolioTx(tx, {
                   userId: job.userId,
@@ -997,7 +1047,7 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
                 await completeSyncCommand(tx, command, result);
                 return result;
               },
-              { timeout: 20000 },
+              { timeout: archiveConfig().importLimitMs },
             );
             await this.db.dataArchiveItem.update({
               where: { id: next.id },

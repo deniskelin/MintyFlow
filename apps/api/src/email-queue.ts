@@ -9,8 +9,8 @@ import { authorize } from './email-policy.js';
 import { createWebPush } from './web-push.js';
 import { pushStore, vapid } from './web-push-store.js';
 import { recordAttempt } from './delivery-attempt.js';
-import { dayMs } from './notification-cards.js';
 import type { ChannelDelivery, Prisma } from './generated/prisma/client.js';
+import { pruneOldChannelQueue } from './retention.js';
 
 export function transports(db: Database) {
   const config = vapid();
@@ -158,11 +158,7 @@ export class ChannelWorker {
   }
   private async tick(channels: ReturnType<typeof transports>, enabled: boolean) {
     if (Date.now() > this.cleanup) {
-      const cutoff = new Date(Date.now() - 30 * dayMs);
-      await this.db.channelDelivery.deleteMany({ where: { occurredAt: { lt: cutoff } } });
-      await this.db.externalEpisode.deleteMany({ where: { occurredAt: { lt: cutoff } } });
-      await this.db.emailReservation.deleteMany({ where: { day: { lt: cutoff.toISOString().slice(0, 10) } } });
-      await this.db.pushSubscription.deleteMany({ where: { session: { expiresAt: { lte: new Date() } } } });
+      await pruneOldChannelQueue(this.db, new Date());
       this.cleanup = Date.now() + 3600000;
     }
     if (enabled) await drainChannels(this.db, channels);

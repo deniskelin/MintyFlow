@@ -22,6 +22,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
 import type { AdminBlockInput, AdminRoleChangeInput, AdminRegistrationInput } from '@mintyflow/contracts';
 import { Access, AuthGuard, clearedDeviceTrust, field, tokenHash } from './access.js';
+import { lockActiveAdmins } from './admin-lock.js';
 import { audit, auditDeviceSelect, auditDeviceView, auditView, clientOf } from './audit.js';
 import { auditRangeFromBounds, auditTimezone, startOfLocalDay, startOfNextLocalDay } from './audit-time.js';
 import { Database } from './database.js';
@@ -441,15 +442,13 @@ export class AdminPanelController {
             },
           },
           telegramSettings: { select: { enabled: true } },
-          passwordHash: true,
-          totpSecret: true,
           _count: { select: { owned: true, memberships: true, passkeys: true, backups: true } },
         },
       }),
       this.db.installation.findUnique({ where: { id: 1 }, select: { registrationOpen: true } }),
     ]);
     const ids = rows.map((row) => row.id);
-    const [activity, devices] = ids.length
+    const [activity, devices, secrets] = ids.length
       ? await Promise.all([
           this.db.auditEvent.groupBy({
             by: ['actorId'],
@@ -461,10 +460,18 @@ export class AdminPanelController {
             where: { userId: { in: ids }, forgottenAt: null },
             _max: { lastSeenAt: true },
           }),
+          this.db.$queryRaw<{ id: string; hasPassword: boolean; totpEnabled: boolean }[]>`
+            SELECT id,
+              ("passwordHash" IS NOT NULL) AS "hasPassword",
+              ("totpSecret" IS NOT NULL) AS "totpEnabled"
+            FROM "User"
+            WHERE id = ANY(${ids}::uuid[])
+          `,
         ])
-      : [[], []];
+      : [[], [], []];
     const lastAudit = new Map(activity.map((item) => [item.actorId, item._max.createdAt]));
     const lastDeviceSeen = new Map(devices.map((item) => [item.userId, item._max.lastSeenAt]));
+    const secretFlags = new Map(secrets.map((item) => [item.id, item]));
     return {
       registrationOpen: installation?.registrationOpen ?? false,
       requiresPassword: !!session.user.passwordHash,
@@ -484,8 +491,8 @@ export class AdminPanelController {
           createdAt: row.createdAt,
           blockedAt: row.blockedAt,
           blockReason: row.blockReason,
-          hasPassword: !!row.passwordHash,
-          totpEnabled: !!row.totpSecret,
+          hasPassword: secretFlags.get(row.id)?.hasPassword ?? false,
+          totpEnabled: secretFlags.get(row.id)?.totpEnabled ?? false,
           passkeys: row._count.passkeys,
           recoveryCodes: row._count.backups,
           portfolios: row._count.owned + row._count.memberships,
@@ -523,8 +530,6 @@ export class AdminPanelController {
         blockedAt: true,
         blockedBy: true,
         blockReason: true,
-        passwordHash: true,
-        totpSecret: true,
         telegramAccount: true,
         telegramSettings: { select: { enabled: true } },
         reset: { select: { expiresAt: true } },
@@ -533,7 +538,7 @@ export class AdminPanelController {
     });
     if (!user) throw new NotFoundException();
     const now = new Date();
-    const [sessions, trusted, portfolios] = await Promise.all([
+    const [sessions, trusted, portfolios, secret] = await Promise.all([
       this.db.session.count({ where: { userId: id, expiresAt: { gt: now } } }),
       this.db.device.count({ where: { userId: id, forgottenAt: null, trustedUntil: { gt: now } } }),
       this.db.portfolio.findMany({
@@ -551,7 +556,14 @@ export class AdminPanelController {
           _count: { select: { members: true } },
         },
       }),
+      this.db.$queryRaw<{ hasPassword: boolean; totpEnabled: boolean }[]>`
+        SELECT ("passwordHash" IS NOT NULL) AS "hasPassword",
+          ("totpSecret" IS NOT NULL) AS "totpEnabled"
+        FROM "User"
+        WHERE id = ${id}::uuid
+      `,
     ]);
+    const secretFlags = secret[0] ?? { hasPassword: false, totpEnabled: false };
     return {
       user: {
         id: user.id,
@@ -564,8 +576,8 @@ export class AdminPanelController {
         blockedAt: user.blockedAt,
         blockedBy: user.blockedBy,
         blockReason: user.blockReason,
-        hasPassword: !!user.passwordHash,
-        totpEnabled: !!user.totpSecret,
+        hasPassword: secretFlags.hasPassword,
+        totpEnabled: secretFlags.totpEnabled,
         passkeys: user._count.passkeys,
         recoveryCodes: user._count.backups,
         sessions,
@@ -663,18 +675,19 @@ export class AdminPanelController {
     if (!rawReason || rawReason.length > 500 || /\p{Cc}/u.test(rawReason))
       throw new BadRequestException('Укажите причину блокировки (до 500 символов).');
     if (id === admin.userId) throw new ConflictException('Нельзя заблокировать себя.');
-    const target = await this.db.user.findUnique({
-      where: { id },
-      select: { status: true, isAdmin: true },
-    });
-    if (!target) throw new NotFoundException();
-    if (target.status === 'BLOCKED') throw new ConflictException('Пользователь уже заблокирован.');
-    if (target.isAdmin) {
-      const activeAdmins = await this.db.user.count({ where: { isAdmin: true, status: 'ACTIVE' } });
-      if (activeAdmins <= 1) throw new ConflictException('Нельзя заблокировать последнего администратора.');
-    }
     const client = clientOf(req);
     await this.db.$transaction(async (tx) => {
+      // Блокируем активных администраторов до проверки, чтобы параллельные запросы
+      // не могли одновременно снять последних администраторов.
+      const activeAdmins = await lockActiveAdmins(tx);
+      const target = await tx.user.findUnique({
+        where: { id },
+        select: { status: true, isAdmin: true },
+      });
+      if (!target) throw new NotFoundException();
+      if (target.status === 'BLOCKED') throw new ConflictException('Пользователь уже заблокирован.');
+      if (target.isAdmin && activeAdmins.length <= 1)
+        throw new ConflictException('Нельзя заблокировать последнего администратора.');
       const updated = await tx.user.updateMany({
         where: { id, status: 'ACTIVE' },
         data: {
@@ -897,21 +910,20 @@ export class AdminPanelController {
     const admin = await this.confirmAdmin(cookie, body);
     const makeAdmin = body.admin;
     if (id === admin.userId && !makeAdmin) throw new ConflictException('Нельзя снять роль администратора с себя.');
-    const target = await this.db.user.findUnique({
-      where: { id },
-      select: { isAdmin: true, status: true },
-    });
-    if (!target) throw new NotFoundException();
-    if (makeAdmin && target.status === 'BLOCKED')
-      throw new ConflictException('Нельзя назначить администратором заблокированного пользователя.');
-    if (target.isAdmin === makeAdmin) return;
-    if (!makeAdmin && target.isAdmin && target.status === 'ACTIVE') {
-      const activeAdmins = await this.db.user.count({ where: { isAdmin: true, status: 'ACTIVE' } });
-      if (activeAdmins <= 1) throw new ConflictException('Нельзя снять роль последнего администратора.');
-    }
     await this.db.$transaction(async (tx) => {
+      const activeAdmins = await lockActiveAdmins(tx);
+      const target = await tx.user.findUnique({
+        where: { id },
+        select: { isAdmin: true, status: true },
+      });
+      if (!target) throw new NotFoundException();
+      if (makeAdmin && target.status === 'BLOCKED')
+        throw new ConflictException('Нельзя назначить администратором заблокированного пользователя.');
+      if (target.isAdmin === makeAdmin) return;
+      if (!makeAdmin && target.isAdmin && target.status === 'ACTIVE' && activeAdmins.length <= 1)
+        throw new ConflictException('Нельзя снять роль последнего администратора.');
       const updated = await tx.user.updateMany({
-        where: { id, isAdmin: target.isAdmin },
+        where: { id, isAdmin: target.isAdmin, status: target.status },
         data: { isAdmin: makeAdmin },
       });
       if (!updated.count) throw new ConflictException('Роль уже изменилась.');

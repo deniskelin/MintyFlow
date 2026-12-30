@@ -794,6 +794,114 @@ export function dataArchiveTests(cookie: () => string) {
     expect(restored.rows[0]).toMatchObject({ name: 'Операция для возобновления', amount: '4321' });
   });
 
+  test('import preserves initialPlan and operation revisions', async () => {
+    const admin = cookie();
+    const portfolio = await json(await api(admin, '', { name: 'Архив initialPlan' }), portfolioPresentSchema);
+    const path = '/' + portfolio.id;
+    const account = {
+      name: 'Счёт',
+      opening: '2026-12-01',
+      typeId: portfolio.types[0]!.id,
+      balance: '100000',
+    };
+    expect((await api(admin, path + '/accounts', account)).ok).toBe(true);
+    const state = await archiveView(admin, portfolio.id);
+    const accountId = state.accounts[0]!.id;
+    const created = await api(admin, path + '/operations', {
+      kind: 'EXPENSE',
+      name: 'Перенесённый платёж',
+      date: '2026-12-10',
+      amount: '1000',
+      accountId,
+    });
+    expect(created.ok, await created.clone().text()).toBe(true);
+    const { id } = await json(created, idResponse);
+    const paid = await api(admin, path + '/operations', {
+      kind: 'EXPENSE',
+      name: 'Оплаченный платёж',
+      date: '2026-12-11',
+      amount: '2000',
+      accountId,
+      done: true,
+    });
+    expect(paid.ok, await paid.clone().text()).toBe(true);
+    const { id: paidId } = await json(paid, idResponse);
+    await withTestDatabase(async (pool) => {
+      await pool.query(`UPDATE "Operation" SET planned = '2026-12-20', amount = 2500 WHERE id = $1::uuid`, [id]);
+    });
+    const revisionsBefore = await withTestDatabase(async (pool) => {
+      const result = await pool.query<{ id: string; revision: number }>(
+        'SELECT id, revision FROM "Operation" WHERE id = ANY($1::uuid[])',
+        [[id, paidId]],
+      );
+      return Object.fromEntries(result.rows.map((row) => [row.id, row.revision]));
+    });
+    const create = await fetch(origin + '/api/account/data-archive/exports', {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: null, to: null }),
+    });
+    expect(create.status).toBe(201);
+    const queued = await json(create, dataArchiveJobSchema);
+    const ready = await waitForJob('exports', admin, queued.id, ['READY', 'FAILED']);
+    expect(ready.status).toBe('READY');
+    const archiveBuffer = Buffer.from(
+      await (
+        await fetch(origin + `/api/account/data-archive/exports/${queued.id}/download`, {
+          headers: { cookie: admin },
+        })
+      ).arrayBuffer(),
+    );
+    expect((await api(admin, path + '/lifecycle', { action: 'TRASH', name: portfolio.name })).ok).toBe(true);
+    expect(
+      (await api(admin, path + '/lifecycle', { action: 'PURGE', name: portfolio.name, confirm: true, password }))
+        .ok,
+    ).toBe(true);
+    const previewResponse = await fetch(origin + '/api/account/data-archive/imports/preview', {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/zip' },
+      body: archiveBuffer,
+    });
+    expect(previewResponse.status).toBe(201);
+    const preview = await json(previewResponse, dataArchiveImportPreviewResponseSchema);
+    const confirmResponse = await fetch(origin + '/api/account/data-archive/imports/confirm', {
+      method: 'POST',
+      headers: { cookie: admin, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jobId: preview.jobId,
+        token: preview.token,
+        decisions: {
+          defaultPolicy: 'KEEP',
+          portfolios: Object.fromEntries(
+            preview.preview.portfolios.map((item) => [
+              item.portfolioId,
+              item.portfolioId === portfolio.id ? 'KEEP' : 'EXCLUDE',
+            ]),
+          ),
+          profile: 'SKIP',
+        },
+        password,
+      }),
+    });
+    expect(confirmResponse.status).toBe(201);
+    const confirmed = await json(confirmResponse, dataArchiveJobSchema);
+    const done = await waitForJob('imports', admin, confirmed.id, ['SUCCEEDED', 'PARTIAL', 'CONFLICT', 'FAILED']);
+    expect(done.status, JSON.stringify(done)).toBe('SUCCEEDED');
+    const restored = await withTestDatabase(async (pool) => {
+      const result = await pool.query<{
+        id: string;
+        revision: number;
+        initialPlan: unknown;
+      }>('SELECT id, revision, "initialPlan" FROM "Operation" WHERE id = ANY($1::uuid[])', [[id, paidId]]);
+      return result.rows;
+    });
+    expect(restored.find((row) => row.id === id)?.initialPlan).toEqual({
+      date: '2026-12-10',
+      amount: '1000',
+    });
+    expect(Object.fromEntries(restored.map((row) => [row.id, row.revision]))).toEqual(revisionsBefore);
+  });
+
   test('invalid archives and tokens are rejected without writing', async () => {
     const admin = cookie();
     const session = await json(

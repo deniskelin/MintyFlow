@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd /backups
 
 snapshot() (
@@ -17,10 +18,19 @@ snapshot() (
 
   export PGPASSWORD
   PGPASSWORD=$(cat "$PGPASSWORD_FILE")
+  # Устройства, сессии, одноразовые токены и push-подписки не переносим.
+  # Список таблиц один для backup и restore — exclusions.txt.
+  dump_args=()
+  while IFS= read -r table; do
+    [[ -z $table || $table == \#* ]] && continue
+    [[ $table =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || {
+      echo 'Некорректное имя таблицы в exclusions.txt.' >&2
+      exit 1
+    }
+    dump_args+=(--exclude-table-data="public.\"$table\"")
+  done <"$script_dir/exclusions.txt"
   pg_dump --format=custom --no-owner --no-acl \
-    --exclude-table-data='public."Session"' --exclude-table-data='public."Device"' \
-    --exclude-table-data='public."PasswordReset"' \
-    --exclude-table-data='public."Invitation"' \
+    "${dump_args[@]}" \
     --file="$work/database.dump"
   unset PGPASSWORD
   pg_restore --list "$work/database.dump" >/dev/null

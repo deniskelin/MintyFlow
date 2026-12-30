@@ -146,7 +146,9 @@ export function notificationRules(context: NotificationContext) {
     }
     if (type in financialCategories && !optedIn) values.mode = 'off';
     if (channel === 'center' && mandatoryCenter(type))
-      if (!capability.enabled || disabled(values)) reasons.push('disabled');
+      return { type, channel, values: { ...values, enabled: true, mode: 'immediate' }, reasons, mode: 'immediate' };
+    if (!activityAllowed(context, values)) reasons.push('threshold');
+    if (!capability.enabled || disabled(values)) reasons.push('disabled');
     if (portfolioDisabled) reasons.push('portfolioDisabled');
     if (!capability.available) reasons.push('unavailable');
     if (!capability.connected) reasons.push('unverified');

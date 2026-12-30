@@ -20,7 +20,7 @@ permissions:
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main' && github.repository == 'deniskelin/MintyFlow'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -68,7 +68,7 @@ jobs:
     env:
       MINTYFLOW_VERSION: ${{ needs.prepare.outputs.tag }}
       MINTYFLOW_REVISION: ${{ needs.prepare.outputs.sha }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     permissions:
       contents: write
@@ -83,6 +83,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: Проверить метаданные релиза
+        run: node infrastructure/checks/release-metadata.mjs
       - name: Убедиться, что стабильный тег указывает на коммит из main
         run: |
           test "$(git rev-parse "refs/tags/$MINTYFLOW_VERSION^{commit}")" = "$(git rev-parse HEAD)"

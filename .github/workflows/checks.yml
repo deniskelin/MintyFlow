@@ -22,43 +22,50 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
-      docs_only: ${{ steps.scope.outputs.docs_only }}
+      kind: ${{ steps.scope.outputs.kind }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request' && inputs.ref == ''
         with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: github.event_name == 'pull_request' && inputs.ref == ''
         with:
           node-version: 24
-      - name: Определить, что PR меняет только документацию
+      - name: Определить режим проверок
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           TARGET_REF: ${{ inputs.ref }}
           PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_SAME_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -euo pipefail
-          docs_only=false
+          kind=full
           if [[ "$EVENT_NAME" == "pull_request" && -z "$TARGET_REF" ]]; then
             if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
               --jq '.[] | .filename, .previous_filename // empty'); then
-              docs_only=$(printf '%s\n' "$files" | node infrastructure/checks/docs-only.mjs)
+              kind=$(printf '%s\n' "$files" | node infrastructure/checks/pr-scope.mjs)
             else
               echo '::warning::Не удалось получить список файлов PR; выполняются все проверки.'
             fi
+          elif [[ -n "$TARGET_REF" ]]; then
+            if files=$(git diff --name-only "$TARGET_REF^1" "$TARGET_REF" 2>/dev/null) && subject=$(git log -1 --format=%s "$TARGET_REF" 2>/dev/null); then
+              kind=$(printf '%s\n' "$files" | COMMIT_SUBJECT="$subject" node infrastructure/checks/pr-scope.mjs --commit)
+            fi
           fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "PR меняет только документацию: $docs_only"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "Режим проверок: $kind"
   quality:
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.scope.outputs.kind == 'full'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,8 +110,8 @@ jobs:
         run: mise run lint
   backend:
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.scope.outputs.kind == 'full'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     env:
       MINTYFLOW_TEST_PROJECT: mintyflow-test
@@ -126,8 +133,8 @@ jobs:
           docker compose -p mintyflow-test -f compose.yaml -f infrastructure/compose/compose.test.yaml down
   operations:
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.scope.outputs.kind == 'full'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     env:
       MINTYFLOW_TEST_PROJECT: mintyflow-test
@@ -163,8 +170,8 @@ jobs:
         run: mise run test-backup
   scripts:
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.scope.outputs.kind == 'full'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -197,8 +204,8 @@ jobs:
         run: node --test infrastructure/checks/*.test.mjs
   weights:
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    if: needs.scope.outputs.kind == 'full'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 3
     outputs:
       times: ${{ steps.history.outputs.times }}
@@ -223,12 +230,12 @@ jobs:
           echo "times=$(jq -c . infrastructure/checks/browser-times.json)" >> "$GITHUB_OUTPUT"
   browser:
     needs: [scope, weights]
-    if: needs.scope.outputs.docs_only != 'true'
+    if: needs.scope.outputs.kind == 'full'
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    runs-on: ubuntu-latest
+        shard: [1, 2, 3, 4, 5]
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,8 +265,8 @@ jobs:
           include-hidden-files: true
   docs_check:
     needs: scope
-    if: needs.scope.outputs.docs_only == 'true'
-    runs-on: ubuntu-latest
+    if: needs.scope.outputs.kind == 'docs'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -273,17 +280,36 @@ jobs:
         run: |
           node --test infrastructure/checks/docs*.test.mjs
           node infrastructure/checks/docs.mjs
+  release_check:
+    needs: scope
+    if: needs.scope.outputs.kind == 'release'
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Проверить метаданные релиза и документацию
+        run: |
+          node --test infrastructure/checks/docs*.test.mjs infrastructure/checks/release-metadata.test.mjs
+          node infrastructure/checks/release-metadata.mjs
+          node infrastructure/checks/docs.mjs
   checks:
     if: always()
-    needs: [scope, docs_check, quality, backend, operations, scripts, browser, weights]
-    runs-on: ubuntu-latest
+    needs: [scope, docs_check, release_check, quality, backend, operations, scripts, browser, weights]
+    runs-on: ${{ vars.MINTYFLOW_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - name: Проверить результаты всех заданий
         env:
-          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
+          KIND: ${{ needs.scope.outputs.kind }}
           SCOPE: ${{ needs.scope.result }}
           DOCS_CHECK: ${{ needs.docs_check.result }}
+          RELEASE_CHECK: ${{ needs.release_check.result }}
           WEIGHTS: ${{ needs.weights.result }}
           QUALITY: ${{ needs.quality.result }}
           BACKEND: ${{ needs.backend.result }}
@@ -291,11 +317,22 @@ jobs:
           SCRIPTS: ${{ needs.scripts.result }}
           BROWSER: ${{ needs.browser.result }}
         run: |
-          actual="scope=$SCOPE docs_check=$DOCS_CHECK quality=$QUALITY backend=$BACKEND operations=$OPERATIONS scripts=$SCRIPTS browser=$BROWSER weights=$WEIGHTS"
-          echo "docs_only=$DOCS_ONLY $actual"
-          if [[ "$DOCS_ONLY" == "true" ]]; then
-            expected="scope=success docs_check=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"
-          else
-            expected="scope=success docs_check=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"
-          fi
+          set -euo pipefail
+          actual="scope=$SCOPE kind=$KIND docs_check=$DOCS_CHECK release_check=$RELEASE_CHECK quality=$QUALITY backend=$BACKEND operations=$OPERATIONS scripts=$SCRIPTS browser=$BROWSER weights=$WEIGHTS"
+          echo "$actual"
+          case "$KIND" in
+            docs)
+              expected="scope=success kind=docs docs_check=success release_check=skipped quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"
+              ;;
+            release)
+              expected="scope=success kind=release docs_check=skipped release_check=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"
+              ;;
+            full)
+              expected="scope=success kind=full docs_check=skipped release_check=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"
+              ;;
+            *)
+              echo "Неизвестный режим проверок: $KIND"
+              exit 1
+              ;;
+          esac
           [[ "$actual" == "$expected" ]]

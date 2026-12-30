@@ -1,10 +1,13 @@
 import { text } from 'node:stream/consumers';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { BROWSER_SHARD_COUNT } from './browser-groups.mjs';
 
 const file = new URL('./browser-times.json', import.meta.url);
 const history = JSON.parse(readFileSync(file, 'utf8'));
 const records = [...(await text(process.stdin)).matchAll(/E2E_TIMES=(\{[^\r\n]*\})/g)];
-if (records.length !== 3) throw new Error('Нужны результаты трёх групп одного успешного запуска');
+if (records.length !== BROWSER_SHARD_COUNT) {
+  throw new Error('Нужны результаты ' + BROWSER_SHARD_COUNT + ' групп одного успешного запуска');
+}
 const files = new Set(
   readdirSync(new URL('../../e2e/', import.meta.url), { recursive: true }).map((name) =>
     name.replaceAll('\\', '/'),

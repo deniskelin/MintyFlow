@@ -70,11 +70,18 @@ describe('workflow invariants', () => {
     assert.deepEqual(validateDocsOnlyChecks(source), []);
 
     const withoutBrowserGuard = source.replace(
-      "  browser:\n    needs: [scope, weights]\n    if: needs.scope.outputs.docs_only != 'true'",
+      "  browser:\n    needs: [scope, weights]\n    if: needs.scope.outputs.kind == 'full'",
       '  browser:\n    needs: [scope, weights]',
     );
     assert.notEqual(withoutBrowserGuard, source);
     assert.match(validateDocsOnlyChecks(withoutBrowserGuard).join('\n'), /browser/);
+
+    const withoutReleaseGuard = source.replace(
+      "  release_check:\n    needs: scope\n    if: needs.scope.outputs.kind == 'release'",
+      '  release_check:\n    needs: scope',
+    );
+    assert.notEqual(withoutReleaseGuard, source);
+    assert.match(validateDocsOnlyChecks(withoutReleaseGuard).join('\n'), /release_check/);
 
     const wrongAggregation = source.replace('docs_check=success', 'docs=success');
     assert.notEqual(wrongAggregation, source);

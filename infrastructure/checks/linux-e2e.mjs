@@ -12,6 +12,9 @@ const files = [
   'infrastructure/compose/compose.test.yaml',
   'infrastructure/compose/compose.linux-e2e.yaml',
 ];
+if (process.env.MINTYFLOW_LAYER_CACHE === '1' && process.env.MINTYFLOW_BUILDX_BUILDER) {
+  files.push('infrastructure/compose/compose.linux-e2e.cache.yaml');
+}
 const prefix = ['compose', '-p', project, ...files.flatMap((f) => ['-f', f])];
 function compose(...args) {
   execFileSync('docker', [...prefix, ...args], { env, stdio: 'inherit' });

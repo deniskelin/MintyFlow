@@ -17,8 +17,10 @@ runs:
       id: layers
       with:
         path: .local/mintyflow-layers
-        key: layers-v1-${{ hashFiles('Dockerfile', 'pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', 'apps/*/package.json', 'packages/*/package.json', 'apps/api/prisma/**') }}
-        restore-keys: layers-v1-
+        key: layers-v2-${{ github.job }}-${{ hashFiles('Dockerfile', 'pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', 'apps/*/package.json', 'packages/*/package.json', 'apps/api/prisma/**') }}
+        restore-keys: |
+          layers-v2-${{ github.job }}-
+          layers-v2-
     - shell: bash
       run: |
         echo "MINTYFLOW_LAYER_CACHE=1" >> "$GITHUB_ENV"

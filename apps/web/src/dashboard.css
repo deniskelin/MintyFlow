@@ -634,35 +634,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 6px 12px;
   padding: 0;
   border-bottom: 0;
-}
-.closing-chart .cal-line > button.plain {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 12px;
-  width: auto;
-  margin: 0;
-  padding: 5px;
-  min-height: 42px;
-  text-align: left;
-  color: var(--text);
-  background: transparent;
-  font-size: 14px;
-  font-weight: 400;
-}
-.closing-chart .cal-line > button.plain:hover {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.closing-chart .cal-line .closing-arrow {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  cursor: default;
 }
 .closing-chart .cal-line select {
   flex-shrink: 0;
@@ -1251,9 +1226,6 @@
   .home-flow-fact {
     font-size: 12px;
     padding: 9px 10px;
-  }
-  .closing-chart .cal-line > button.plain {
-    min-height: 44px;
   }
   .closing-chart .cal-line .period-trigger {
     min-height: 44px;

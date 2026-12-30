@@ -538,10 +538,53 @@
 .cal-chart {
   margin-top: 14px;
 }
+.cal-chart > .cal-line {
+  justify-content: flex-end;
+}
 .cal-chart svg {
   width: 100%;
   height: 145px;
   cursor: pointer;
+}
+.cal-chart-cursor {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+.chart-tooltip {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 4px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 28px #102e3030;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.chart-tooltip strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+.chart-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+.chart-tooltip-row > span {
+  color: var(--text-muted);
+}
+.chart-tooltip-row b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .cal-scrim {
   display: none;

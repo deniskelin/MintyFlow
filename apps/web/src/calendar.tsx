@@ -14,6 +14,7 @@ import type { MovePreview, ProjectionDay } from './contracts';
 import { payerName } from './payers';
 import { Icon } from './ui';
 import { GapRepairAction } from './gap-repair';
+import { ChartTooltip, chartDayIndex } from './chart-tooltip';
 
 function SvgIcon({ path, className }: { path: string; className?: string }) {
   return (
@@ -160,6 +161,7 @@ export function Chart({
 }) {
   const [length, set] = useState(initialLength),
     [hover, point] = useState('');
+  const plotRef = useRef<SVGSVGElement>(null);
   const last = shift(days[0]!.date, 'month', length);
   const shown = days.filter((d) => d.date < last);
   const values = shown.flatMap((d) => [Number(d.open), Number(d.close), ...d.steps.map((s) => Number(s.balance))]);
@@ -168,14 +170,22 @@ export function Chart({
   const y = (v: string | bigint) => 132 - (120 * (Number(v) - lo)) / (hi - lo || 1);
   const width = 800 / shown.length;
   const index = shown.findIndex((d) => d.date === today());
-  const current = shown.find((d) => d.date === hover) ?? shown.at(-1)!;
+  const hoverIndex = shown.findIndex((d) => d.date === hover);
+  const hovered = hoverIndex >= 0 ? shown[hoverIndex] : undefined;
+  const dayAt = (clientX: number, element: Element) => {
+    const box = element.getBoundingClientRect();
+    const i = chartDayIndex(clientX, box, shown.length);
+    return shown[i];
+  };
+  const follow = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch') return;
+    const day = dayAt(e.clientX, e.currentTarget);
+    if (day) point(day.date);
+  };
   return (
     <details className="cal-box cal-chart" open>
       <summary>{calendarRu.calChart}</summary>
       <div className="cal-line">
-        <span>
-          {label(current.date)} · {rubles(current.close)} · {ru.intradayLow} {rubles(current.low)}
-        </span>
         <HorizonPicker
           value={length}
           date={days[0]?.date ?? today()}
@@ -186,14 +196,25 @@ export function Chart({
           ariaLabel={ru.period}
         />
       </div>
-      <svg viewBox="0 0 800 144" preserveAspectRatio="none" onPointerLeave={() => point('')}>
+      <svg
+        ref={plotRef}
+        viewBox="0 0 800 144"
+        preserveAspectRatio="none"
+        onPointerEnter={follow}
+        onPointerMove={follow}
+        onPointerLeave={() => point('')}
+        onClick={(e) => {
+          const day = dayAt(e.clientX, e.currentTarget);
+          if (day) select(day.date);
+        }}
+      >
         <path d={'M0 ' + y(minimum) + ' H800'} stroke="currentColor" opacity=".45" strokeDasharray="4 6" />
         {index >= 0 && <path d={'M' + index * width + ' 0 V144'} stroke="currentColor" opacity=".5" />}
         {shown.map((day, i) => {
           const x = i * width,
             points = [day.open, ...day.steps.map((s) => s.balance), day.close];
           return (
-            <g key={day.date} onClick={() => select(day.date)} onPointerEnter={() => point(day.date)}>
+            <g key={day.date}>
               <rect
                 x={x}
                 width={width}
@@ -221,7 +242,30 @@ export function Chart({
             </g>
           );
         })}
+        {hoverIndex >= 0 && (
+          <line
+            className="cal-chart-cursor"
+            x1={(hoverIndex + 0.5) * width}
+            x2={(hoverIndex + 0.5) * width}
+            y1="0"
+            y2="144"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
+      {hovered && hoverIndex >= 0 && (
+        <ChartTooltip plot={plotRef} x={((hoverIndex + 0.5) * 100) / shown.length}>
+          <strong>{label(hovered.date)}</strong>
+          <span className="chart-tooltip-row">
+            <span>{calendarRu.closing}</span>
+            <b>{rubles(hovered.close)}</b>
+          </span>
+          <span className="chart-tooltip-row">
+            <span>{ru.intradayLow}</span>
+            <b>{rubles(hovered.low)}</b>
+          </span>
+        </ChartTooltip>
+      )}
       <small>
         {calendarRu.calFact} ━ · {calendarRu.calPlan} ┄ · ⚠ {ru.gap}
       </small>

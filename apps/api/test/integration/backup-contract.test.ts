@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
 import { withTestDatabase } from './database.js';
 
-const excludedTables = readFileSync(
-  new URL('../../../../infrastructure/backup/exclusions.txt', import.meta.url),
-  'utf8',
-)
+const excludedTables = readFileSync(resolve(__dirname, '../../../../infrastructure/backup/exclusions.txt'), 'utf8')
   .split(/\r?\n/)
   .map((line) => line.trim())
   .filter((line) => line && !line.startsWith('#'));

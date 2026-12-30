@@ -110,6 +110,7 @@ test('merges squash from main without --delete-branch and prints managed cleanup
       '.[] | .filename, .previous_filename // empty',
     ],
     ['api', '--hostname', 'github.com', 'repos/example/demo/git/ref/heads/main'],
+    ['api', '--hostname', 'github.com', 'repos/example/demo/git/ref/heads/main'],
     ['pr', 'merge', '7', '--repo', 'github.com/example/demo', '--squash', '--match-head-commit', head],
     ['api', '--hostname', 'github.com', 'repos/example/demo/pulls/7'],
   ]);
@@ -249,6 +250,94 @@ test('refuses merge when main advanced past the PR base', (t) => {
   );
   assert.ok(!calls.some((call) => call[1] === 'merge'));
   assert.equal(pr.state, 'open');
+});
+
+function advancedMainGh(pr, calls, main, comparison) {
+  const fallback = mockGh(pr, calls, undefined, undefined, main);
+  return (...args) => {
+    if (args[0] === 'api' && String(args[3]).includes(`/compare/${pr.base.sha}...${main}`)) {
+      calls.push(args);
+      return JSON.stringify(comparison);
+    }
+    return fallback(...args);
+  };
+}
+
+test('allows merge when main advanced only by release metadata', (t) => {
+  const { root, pr } = fixture(t);
+  const calls = [];
+  const output = [];
+  const log = console.log;
+  const main = 'b'.repeat(40);
+  console.log = (...args) => output.push(args.join(' '));
+  let result;
+  try {
+    result = mergePr(
+      root,
+      ['7'],
+      advancedMainGh(pr, calls, main, {
+        status: 'ahead',
+        merge_base_commit: { sha: pr.base.sha },
+        files: [
+          { filename: 'version.txt' },
+          { filename: 'CHANGELOG.md' },
+          { filename: '.github/.release-please-manifest.json' },
+        ],
+      }),
+    );
+  } finally {
+    console.log = log;
+  }
+  assert.equal(result.mergeCommitSha, 'f'.repeat(40));
+  assert.match(output.join('\n'), /только на метаданные релиза/);
+  assert.ok(calls.some((call) => call[1] === 'merge'));
+});
+
+test('rejects non-release or unconfirmable main advances even with metadata files', (t) => {
+  for (const comparison of [
+    { status: 'diverged', merge_base_commit: { sha: 'a'.repeat(40) }, files: [{ filename: 'version.txt' }] },
+    { status: 'ahead', merge_base_commit: { sha: 'c'.repeat(40) }, files: [{ filename: 'version.txt' }] },
+    {
+      status: 'ahead',
+      merge_base_commit: { sha: 'a'.repeat(40) },
+      files: [{ filename: 'version.txt' }, { filename: 'apps/web/src/main.tsx' }],
+    },
+    {
+      status: 'ahead',
+      merge_base_commit: { sha: 'a'.repeat(40) },
+      files: [{ filename: 'version.txt', previous_filename: 'old.txt' }],
+    },
+    {
+      status: 'ahead',
+      merge_base_commit: { sha: 'a'.repeat(40) },
+      files: Array(300).fill({ filename: 'version.txt' }),
+    },
+  ]) {
+    const { root, pr } = fixture(t);
+    const calls = [];
+    assert.throws(
+      () => mergePr(root, ['7'], advancedMainGh(pr, calls, 'b'.repeat(40), comparison)),
+      /отстаёт от main/,
+    );
+    assert.ok(!calls.some((call) => call[1] === 'merge'));
+  }
+});
+
+test('refuses merge when main changes between base check and squash', (t) => {
+  const { root, pr } = fixture(t);
+  const calls = [];
+  const fallback = mockGh(pr, calls);
+  let reads = 0;
+  const gh = (...args) => {
+    if (args[0] === 'api' && String(args[3]).endsWith('/git/ref/heads/main')) {
+      reads += 1;
+      calls.push(args);
+      return JSON.stringify({ object: { sha: reads === 1 ? pr.base.sha : 'b'.repeat(40) } });
+    }
+    return fallback(...args);
+  };
+  assert.throws(() => mergePr(root, ['7'], gh), /Изменился main во время merge-pr/);
+  assert.ok(!calls.some((call) => call[1] === 'merge'));
 });
 
 test('blocks invalid titles and missing or unsuccessful required checks before merge', (t) => {

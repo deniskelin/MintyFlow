@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDocsOnly } from './docs-only.mjs';
+import { isReleaseMetadataOnly } from './pr-scope.mjs';
 
 export const FULL_E2E_FILES =
   /^apps\/web\/src\/(?:navigation|shortcut-list|capabilities-screen|workspace|screen-path|access|main)[^/]*$/;
@@ -57,6 +58,43 @@ export function divergenceFailure({ behind }, base = 'origin/main') {
   );
 }
 
+export function overlappingFiles(baseFiles, branchFiles) {
+  const branch = new Set(branchFiles.map((file) => String(file).trim()).filter(Boolean));
+  return [...new Set(baseFiles.map((file) => String(file).trim()).filter(Boolean))]
+    .filter((file) => branch.has(file))
+    .sort();
+}
+
+export function formatBehindContext({ commits = [], baseFiles = [], branchFiles = [] } = {}, limit = 10) {
+  const lines = [];
+  const list = commits.map((commit) => String(commit).trim()).filter(Boolean);
+  if (list.length) {
+    lines.push('Коммиты в базе после ответвления:');
+    for (const commit of list.slice(0, limit)) lines.push('  ' + commit);
+    if (list.length > limit) lines.push(`  … ещё ${list.length - limit}`);
+  }
+  const overlap = overlappingFiles(baseFiles, branchFiles);
+  if (overlap.length) {
+    lines.push('Файлы изменены и в базе, и в ветке — после rebase перепроверьте их и производные:');
+    for (const file of overlap) lines.push('  ' + file);
+  } else if (list.length) {
+    lines.push('Пересечения изменённых файлов нет, но ветку всё равно нужно перебазировать.');
+  }
+  if (baseFiles.length && isReleaseMetadataOnly(baseFiles)) {
+    lines.push(
+      'В main только метаданные релиза: merge-pr разрешит слияние без rebase, если проверки PR уже зелёные.',
+    );
+  }
+  return lines.join('\n');
+}
+
+function gitLines(root, args) {
+  return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' })
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 function main() {
   const args = process.argv.slice(2);
   if (args.length && (args[0] !== '--base' || args.length !== 2 || !args[1]?.trim())) {
@@ -83,6 +121,16 @@ function main() {
   const behind = divergenceFailure(divergence, base);
   if (behind) {
     console.error(behind);
+    const commits = gitLines(root, ['log', '--format=%h %s', `HEAD..${base}`]);
+    const baseFiles = gitLines(root, ['diff', '--name-only', `HEAD...${base}`]);
+    const branchFiles = [
+      ...new Set([
+        ...gitLines(root, ['diff', '--name-only', `${base}...HEAD`]),
+        ...gitLines(root, ['ls-files', '--others', '--exclude-standard']),
+      ]),
+    ];
+    const context = formatBehindContext({ commits, baseFiles, branchFiles });
+    if (context) console.error(context);
     process.exitCode = 1;
     return;
   }

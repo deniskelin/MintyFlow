@@ -30,6 +30,7 @@ export function startChild(
     args,
     options: {
       ...Object.fromEntries(strings.map((key) => [key, { type: 'string' }])),
+      'allow-stale-base': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
     },
   });
@@ -40,7 +41,7 @@ export function startChild(
     strings.some((key) => v[key] !== undefined && (!v[key].trim() || v[key].startsWith('-')))
   )
     throw new Error(
-      'orca-child --branch <харнесс>/<задача> --agent <id> --spec-file <путь> [--model <id>] [--effort <уровень>] [--parent <task_id>] [--dry-run]',
+      'orca-child --branch <харнесс>/<задача> --agent <id> --spec-file <путь> [--model <id>] [--effort <уровень>] [--parent <task_id>] [--allow-stale-base] [--dry-run]',
     );
   const spec = resolve(root, v['spec-file']);
   if (!statSync(spec).isFile() || !statSync(spec).size) throw new Error('Нужен непустой файл спецификации');
@@ -59,6 +60,18 @@ export function startChild(
     throw new Error('Запускайте из корня главной сессии Orca. Проверьте путь, родителя и HEAD.');
   if (run(root, 'status', '--porcelain', '--untracked-files=no'))
     throw new Error('Сначала зафиксируйте изменения родителя. Воркеры получают только коммиты.');
+  if (!v['allow-stale-base']) {
+    run(root, 'fetch', 'origin', 'main');
+    const behindText = String(run(root, 'rev-list', '--count', 'HEAD..origin/main')).trim();
+    if (!/^\d+$/.test(behindText)) throw new Error('Не удалось определить отставание координатора от origin/main.');
+    const behind = Number(behindText);
+    if (behind > 0)
+      throw new Error(
+        `Координатор отстаёт от origin/main на ${behind} коммит(ов). ` +
+          'Обновите базу координатора (git fetch origin main и git pull --ff-only или rebase) ' +
+          'или передайте --allow-stale-base для намеренной фиксированной базы.',
+      );
+  }
   const create = [
     'worktree',
     'create',

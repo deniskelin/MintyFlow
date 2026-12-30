@@ -43,4 +43,4 @@
 
 - `ci-metrics.yml` пишет в Summary запуска: длительность, медиану и P95 отдельно для режимов `full`, `docs` и `release` (до 20 последних успешных запусков каждого режима без перезапуска из выборки 50), минуты раннеров по всем завершённым заданиям PR.
 - `browser` при падении загружает артефакт `e2e-failure-<шард>`, `release.yml` — `release-diagnostics`.
-- Локальные помощники не являются CI: `mise run pr-preflight` (обновляет `origin/main`, отклоняет отставшую ветку и подсказывает проверки, включая `check-operations` и `actionlint`), `mise run check-operations`, `mise run actionlint`, `mise run agent-doctor`, `mise run release-status`, `mise run production-status`, `mise run watch-ci`.
+- Локальные помощники не являются CI: `mise run pr-preflight` (обновляет `origin/main`, отклоняет отставшую ветку, показывает коммиты базы и пересечение файлов и подсказывает проверки, включая `check-operations` и `actionlint`), `mise run check-operations`, `mise run actionlint`, `mise run agent-doctor`, `mise run release-status`, `mise run production-status`, `mise run watch-ci`.

@@ -344,6 +344,7 @@ async function watchPr(context) {
   let previousChecks = null;
   let lastData = null;
   let lastError = null;
+  let matchedExpectedSha = false;
   while (true) {
     if (context.now() >= context.deadline) break;
     try {
@@ -351,12 +352,17 @@ async function watchPr(context) {
       lastError = null;
       lastData = data;
       if (!matchesSha(data.headRefOid, context.expectedSha)) {
+        if (context.expectedSha && matchedExpectedSha) {
+          const summary = `PR #${id}: head PR изменился: ожидался ${context.expectedSha}, сейчас ${data.headRefOid || '—'}; перезапустите watch-ci с новым SHA`;
+          return finish(context, 1, summary);
+        }
         maybeProgress(
           context,
           `ожидание head ${context.expectedSha} (сейчас ${data.headRefOid || '—'})`,
           data.headRefOid,
         );
       } else {
+        matchedExpectedSha = true;
         const checks = normalizeChecks(data.statusCheckRollup);
         const jobs = await checkJobs(context, checks);
         const state = String(data.state ?? '').toUpperCase();

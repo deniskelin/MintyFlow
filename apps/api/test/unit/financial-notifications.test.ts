@@ -63,6 +63,8 @@ test('повышение важности возвращает архив, яв�
   const card: Notification = {
     ...signal,
     signal: signal.signal ?? null,
+    initialImportance: signal.importance,
+    stageStartedAt: now,
     id: randomUUID(),
     userId,
     portfolioId: row.portfolioId,

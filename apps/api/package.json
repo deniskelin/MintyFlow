@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "prisma generate && tsc",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p test/tsconfig.json --noEmit",
     "start": "node dist/main.js",
     "test:unit": "vitest run test/unit",
     "test:integration": "vitest run test/integration"

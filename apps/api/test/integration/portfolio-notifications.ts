@@ -38,7 +38,7 @@ function telegramCall(cookie: string, path = '', data?: object) {
   return fetch(origin + '/api/telegram' + path, {
     method: data ? 'POST' : 'GET',
     headers: { origin, cookie, ...(data ? { 'content-type': 'application/json' } : {}) },
-    body: data ? JSON.stringify(data) : undefined,
+    ...(data ? { body: JSON.stringify(data) } : {}),
   });
 }
 

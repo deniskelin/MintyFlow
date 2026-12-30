@@ -23,7 +23,7 @@ export function syncTests(cookie: () => string) {
           ...(data ? { 'content-type': 'application/json' } : {}),
           ...(key ? { 'idempotency-key': key } : {}),
         },
-        body: data ? JSON.stringify(data) : undefined,
+        ...(data ? { body: JSON.stringify(data) } : {}),
       });
     const created = (await (await call('', { name: 'Офлайн-команды', minimum: '0' })).json()) as TestPortfolio;
     const root = '/' + created.id;

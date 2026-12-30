@@ -62,6 +62,7 @@ test('повышение важности возвращает архив, яв�
   const signal = paymentSignal(row, userId, true, '2026-12-12', '09:00', rules)!;
   const card: Notification = {
     ...signal,
+    signal: signal.signal ?? null,
     id: randomUUID(),
     userId,
     portfolioId: row.portfolioId,

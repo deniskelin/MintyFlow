@@ -1,6 +1,6 @@
 import { invitationResponse, portfolioPresentSchema, workspaceDataSchema } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api, json, post } from './http';
+import { api, json, post, sessionCookie } from './http';
 
 export function transferTests(cookie: () => string) {
   test('partial loan confirmation distributes actual cash once, protects viewers and applies bank charges once', async () => {
@@ -46,7 +46,7 @@ export function transferTests(cookie: () => string) {
       password: 'Loan viewer account 2026',
       invite: token,
     });
-    expect((await api(invited.headers.get('set-cookie')!.split(';')[0], path, partial)).status).toBe(403);
+    expect((await api(sessionCookie(invited), path, partial)).status).toBe(403);
     expect((await call(path, partial)).status).toBe(204);
     expect((await call(path, partial)).status).toBe(409);
     const p = await at();
@@ -147,7 +147,7 @@ export function transferTests(cookie: () => string) {
       password: 'Transfer account 2026',
       invite: token,
     });
-    const guest = registration.headers.get('set-cookie')!.split(';')[0];
+    const guest = sessionCookie(registration);
     expect((await api(guest, '/transfers', data)).status).toBe(404);
     expect((await call('/transfers', data)).status).toBe(201);
     const before = await at(a.id);

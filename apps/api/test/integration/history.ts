@@ -54,6 +54,7 @@ export function historyTests(cookie: () => string) {
     expect((await state()).accounts.map((x) => x.balance)).toEqual(['10000000', '0']);
     const history = async () => await json(await call(ops + '/history'), historyRowListSchema);
     const deleted = (await history()).find((o) => o.id === row.id)!;
+    if (!deleted.purgeAt) throw new Error('Нет даты окончательного удаления');
     expect(Math.round((Date.parse(deleted.purgeAt) - Date.now()) / 86400000)).toBe(30);
     expect(deleted.changes[0]!.author).toBe(deleted.author);
     expect(deleted.changes[0]!.previous.purgeAt).toBeNull();

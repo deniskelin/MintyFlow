@@ -1,43 +1,18 @@
+import { join } from 'node:path';
+import { z } from 'zod';
 import { readFileSync } from 'node:fs';
 import { healthSchema } from '@mintyflow/contracts';
 import { expect, test } from 'vitest';
 import { json, origin } from './http';
 
-interface Manifest {
-  name?: string;
-  start_url?: string;
-  scope?: string;
-  display?: string;
-  lang?: string;
-  icons: { sizes: string; src: string }[];
-}
-
-function parseManifest(value: unknown): Manifest {
-  if (!value || typeof value !== 'object') throw new TypeError('manifest');
-  const manifest = value as {
-    name?: string;
-    start_url?: string;
-    scope?: string;
-    display?: string;
-    lang?: string;
-    icons?: unknown;
-  };
-  if (!Array.isArray(manifest.icons)) throw new TypeError('icons');
-  const icons = (manifest.icons as unknown[]).map((item) => {
-    if (!item || typeof item !== 'object') throw new TypeError('icon');
-    const icon = item as { sizes?: unknown; src?: unknown };
-    if (typeof icon.sizes !== 'string' || typeof icon.src !== 'string') throw new TypeError('icon');
-    return { sizes: icon.sizes, src: icon.src };
-  });
-  return {
-    name: manifest.name,
-    start_url: manifest.start_url,
-    scope: manifest.scope,
-    display: manifest.display,
-    lang: manifest.lang,
-    icons,
-  };
-}
+const manifestSchema = z.object({
+  name: z.string(),
+  start_url: z.string(),
+  scope: z.string(),
+  display: z.string(),
+  lang: z.string(),
+  icons: z.array(z.object({ sizes: z.string(), src: z.string() })),
+});
 
 test('health and web report the version from version.txt', async () => {
   const expected = readFileSync('/workspace/version.txt', 'utf8').trim();
@@ -55,10 +30,10 @@ test('the standalone app links a valid manifest and full-size icons', async () =
   expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
   const response = await fetch(origin + '/manifest.webmanifest');
   expect(response.headers.get('content-type')).toContain('application/manifest+json');
-  const manifest = await json(response, { parse: parseManifest });
-  const expected = JSON.parse(
-    readFileSync(new URL('../../../../apps/web/public/manifest.webmanifest', import.meta.url), 'utf8'),
-  ) as Manifest;
+  const manifest = await json(response, manifestSchema);
+  const expected = manifestSchema.parse(
+    JSON.parse(readFileSync(join(__dirname, '../../../web/public/manifest.webmanifest'), 'utf8')),
+  );
   expect(manifest).toMatchObject({
     name: expected.name,
     start_url: expected.start_url,

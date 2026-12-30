@@ -132,10 +132,10 @@ async function rewriteArchive(
 
 export function iconColorTests(cookie: () => string) {
   test('legacy default color migration converts only #059669 to theme', async () => {
-    const migrations = new URL('../../prisma/migrations/', import.meta.url);
+    const migrations = join(__dirname, '../../prisma/migrations');
     const name = (await readdir(migrations)).find((entry) => entry.endsWith('_theme_default_icon_color'));
-    expect(name).toBeDefined();
-    const sql = await readFile(new URL(`${name}/migration.sql`, migrations), 'utf8');
+    if (!name) throw new Error('Миграция цвета не найдена');
+    const sql = await readFile(join(migrations, name, 'migration.sql'), 'utf8');
     const pool = testDatabase();
     const client = await pool.connect();
     const schema = `migration_${randomUUID().replaceAll('-', '')}`;

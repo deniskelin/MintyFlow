@@ -14,7 +14,7 @@ import {
   sessionSchema,
   telegramLinkTokenSchema,
 } from '@mintyflow/contracts';
-import { api, internalOrigin, json, jsonObject, origin, post } from './http.js';
+import { api, internalOrigin, json, jsonObject, origin, post, sessionCookie } from './http.js';
 
 const adminPassword = 'MintyFlow test fixture 2026';
 
@@ -30,13 +30,6 @@ function internal(path: string, body: object = {}) {
   });
 }
 
-function cookieFrom(response: Response) {
-  const raw = response.headers.get('set-cookie') ?? '';
-  const match = /(mintyflow_session=[^;]+)/.exec(raw);
-  expect(match, 'сессионная cookie').toBeTruthy();
-  return match![1];
-}
-
 function adminCall(cookie: string, path: string, data?: object) {
   return fetch(origin + '/api/admin' + path, {
     method: data ? 'POST' : 'GET',
@@ -45,7 +38,7 @@ function adminCall(cookie: string, path: string, data?: object) {
       cookie,
       ...(data ? { 'content-type': 'application/json' } : {}),
     },
-    body: data ? JSON.stringify(data) : undefined,
+    ...(data ? { body: JSON.stringify(data) } : {}),
   });
 }
 
@@ -81,7 +74,7 @@ export function adminTests(adminCookie: () => string) {
     expect(registered.status).toBe(201);
     const registeredUser = await json(registered.clone(), registerResponseSchema);
     expect(registeredUser.user.isAdmin).toBe(false);
-    let targetCookie = cookieFrom(registered);
+    let targetCookie = sessionCookie(registered);
     const targetSelf = await json(await api(targetCookie, '', { name: 'Target Home' }), portfolioPresentSchema);
     expect(
       (
@@ -261,7 +254,7 @@ export function adminTests(adminCookie: () => string) {
     expect((await adminCall(admin, '/users/' + row.id + '/unblock', { password: adminPassword })).status).toBe(204);
     const loggedIn = await post('/api/auth/login', { email: targetEmail, password: targetPassword });
     expect(loggedIn.status).toBe(200);
-    targetCookie = cookieFrom(loggedIn);
+    targetCookie = sessionCookie(loggedIn);
 
     // Одноразовый код сброса пароля и завершение сессий.
     const reset = await json(
@@ -282,7 +275,7 @@ export function adminTests(adminCookie: () => string) {
     expect((await post('/api/auth/login', { email: targetEmail, password: targetPassword })).status).toBe(401);
     const relogin = await post('/api/auth/login', { email: targetEmail, password: newPassword });
     expect(relogin.status).toBe(200);
-    targetCookie = cookieFrom(relogin);
+    targetCookie = sessionCookie(relogin);
 
     // Telegram: привязка, тестовое сообщение, отвязка администратором.
     const link = await json(await post('/api/telegram/link-token', {}, targetCookie), telegramLinkTokenSchema);
@@ -407,7 +400,7 @@ export function adminTests(adminCookie: () => string) {
     expect(registered.status).toBe(201);
     const target = await json(registered.clone(), registerResponseSchema);
     const userId = target.user.id;
-    const cookieA = cookieFrom(registered);
+    const cookieA = sessionCookie(registered);
     const own = await json(
       await api(cookieA, '', { name: 'Audit home ' + randomUUID().slice(0, 8) }),
       portfolioPresentSchema,
@@ -432,7 +425,7 @@ export function adminTests(adminCookie: () => string) {
       body: JSON.stringify({ email, password: userPassword }),
     });
     expect(loginB.status).toBe(200);
-    const cookieB = cookieFrom(loginB);
+    const cookieB = sessionCookie(loginB);
     const trustB = await fetch(origin + '/api/auth/devices/trust', {
       method: 'POST',
       headers: {

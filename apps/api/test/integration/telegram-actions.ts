@@ -81,7 +81,7 @@ export function telegramActionTests(adminCookie: () => string) {
       fetch(origin + '/api/telegram' + path, {
         method: data ? 'POST' : 'GET',
         headers: { origin, cookie, ...(data ? { 'content-type': 'application/json' } : {}) },
-        body: data ? JSON.stringify(data) : undefined,
+        ...(data ? { body: JSON.stringify(data) } : {}),
       });
     const link = await json(await telegramCall('/link-token', {}), telegramLinkTokenSchema);
     const telegramId = String(700000000 + Math.floor(Math.random() * 99999999));

@@ -22,10 +22,16 @@ import {
   telegramWebAppResponseSchema,
   workspaceDataSchema,
 } from '@mintyflow/contracts';
-import { api, internalOrigin, json, origin, post } from './http';
+import { api, internalOrigin, json, origin, post, sessionCookie } from './http';
 
 const botToken = '123456:TEST-bot-token';
 const internalSecret = 'test-telegram-internal-secret';
+
+function debitTypeId(types: { base: string; id: string }[]) {
+  const debit = types.find((type) => type.base === 'DEBIT');
+  if (!debit) throw new Error('В портфеле нет дебетового типа счёта');
+  return debit.id;
+}
 
 function internalToken() {
   return createHmac('sha256', internalSecret).update('mintyflow:telegram-internal').digest('hex');
@@ -72,19 +78,11 @@ function randomTelegramId(prefix = 600000000) {
   return String(prefix + Math.floor(Math.random() * 99999999));
 }
 
-function cookieFrom(response: Response, fallback = '') {
-  const raw = response.headers.get('set-cookie');
-  if (!raw) return fallback;
-  const minty = raw.split(/,(?=\s*mintyflow_session=)/).find((part) => part.includes('mintyflow_session='));
-  expect(minty, 'сессионная cookie').toBeTruthy();
-  return minty!.trim().split(';')[0];
-}
-
 function telegramCall(cookie: string, path = '', data?: object) {
   return fetch(origin + '/api/telegram' + path, {
     method: data ? 'POST' : 'GET',
     headers: { origin, cookie, ...(data ? { 'content-type': 'application/json' } : {}) },
-    body: data ? JSON.stringify(data) : undefined,
+    ...(data ? { body: JSON.stringify(data) } : {}),
   });
 }
 
@@ -118,7 +116,7 @@ export function telegramTests(adminCookie: () => string) {
     });
     expect(registered.status).toBe(201);
     expect(await acceptedInvitations(portfolio.id)).toBe(1);
-    const userCookie = cookieFrom(registered);
+    const userCookie = sessionCookie(registered);
     const userCall = (path: string, data?: object) => api(userCookie, path, data);
     const root = '/' + portfolio.id;
 
@@ -202,7 +200,7 @@ export function telegramTests(adminCookie: () => string) {
         invite: otherInvite.token,
       }),
     });
-    const otherCookie = cookieFrom(otherUser);
+    const otherCookie = sessionCookie(otherUser);
     const otherLink = await json(await telegramCall(otherCookie, '/link-token', {}), telegramLinkTokenSchema);
     const taken = await json(
       await internal('link', { token: otherLink.token, telegramId, chatId }),
@@ -218,7 +216,7 @@ export function telegramTests(adminCookie: () => string) {
       (
         await userCall(root + '/accounts', {
           name: 'Кошелёк',
-          typeId: portfolio.types.find((type: { base: string }) => type.base === 'DEBIT').id,
+          typeId: debitTypeId(portfolio.types),
           opening: '2026-12-01',
           balance: '30000000',
           limit: '0',
@@ -297,7 +295,7 @@ export function telegramTests(adminCookie: () => string) {
     for (const invalid of invalidSettings) {
       expect((await telegramCall(userCookie, '/settings', invalid)).status).toBe(400);
     }
-    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
+    expect((await savedProfile())?.timezone).toBe('Europe/Moscow');
 
     const poll = await json(await internal('poll', { limit: 100 }), telegramPollResponseSchema);
     const mine = poll.messages.filter((message) => message.chatId === chatId);
@@ -370,14 +368,14 @@ export function telegramTests(adminCookie: () => string) {
         credit: { enabled: true },
       },
     });
-    expect((await savedProfile()).timezone).toBe('Europe/Moscow');
+    expect((await savedProfile())?.timezone).toBe('Europe/Moscow');
 
     // Вход через WebApp по подписанному initData.
     const user = { id: Number(telegramId), first_name: 'Minty', username: 'minty_user' };
     const appLogin = await webapp(initData(user));
     expect(appLogin.status).toBe(200);
     expect((await json(appLogin, grantSchema)).user.email).toBe('telegram-user@example.test');
-    expect(cookieFrom(appLogin).length).toBeGreaterThan(10);
+    expect(sessionCookie(appLogin).length).toBeGreaterThan(10);
     const broken = await webapp('auth_date=1&user=%7B%7D&hash=' + '0'.repeat(64));
     expect(broken.status).toBe(401);
     const old = await webapp(initData(user, Math.floor(Date.now() / 1000) - 90000));
@@ -436,7 +434,7 @@ export function telegramTests(adminCookie: () => string) {
     const statusResponse = await loginStatus(start.token);
     const status = await json(statusResponse, telegramStatusResponseSchema);
     expect(status).toMatchObject({ status: 'approved', user: { email: 'telegram-user@example.test' } });
-    expect(cookieFrom(statusResponse).length).toBeGreaterThan(10);
+    expect(sessionCookie(statusResponse).length).toBeGreaterThan(10);
     expect(await json(await loginStatus(start.token), telegramStatusResponseSchema)).toEqual({ status: 'expired' });
 
     // Новый Telegram-пользователь создаёт аккаунт в WebApp по приглашению и позже задаёт email и пароль.
@@ -458,7 +456,7 @@ export function telegramTests(adminCookie: () => string) {
     expect(await acceptedInvitations(portfolio.id)).toBe(beforeRegistration + 1);
     const created = await json(createdResponse, grantSchema);
     expect(created.user).toMatchObject({ email: null });
-    const newCookie = cookieFrom(createdResponse);
+    const newCookie = sessionCookie(createdResponse);
     expect(await json(await api(newCookie), workspaceDataSchema)).toMatchObject({
       welcomeId: portfolio.id,
       onboarded: true,
@@ -571,7 +569,7 @@ export function telegramTests(adminCookie: () => string) {
     expect(creation.status).toBe(200);
     const created = await json(creation, grantSchema);
     expect(created.user).toMatchObject({ email: null });
-    const cookie = cookieFrom(creation);
+    const cookie = sessionCookie(creation);
     expect(await json(await api(cookie), workspaceDataSchema)).toMatchObject({
       welcomeId: adminPortfolio.id,
       onboarded: true,
@@ -821,7 +819,7 @@ export function telegramTests(adminCookie: () => string) {
       (
         await call(secondRoot + '/accounts', {
           name: 'Кошелёк 2',
-          typeId: secondPortfolio.types.find((type: { base: string }) => type.base === 'DEBIT').id,
+          typeId: debitTypeId(secondPortfolio.types),
           opening: '2026-12-01',
           balance: '100000',
           limit: '0',

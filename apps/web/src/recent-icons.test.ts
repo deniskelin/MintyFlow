@@ -216,6 +216,11 @@ describe('VisualizationSettings', () => {
     expect(html).toContain(settingsRu.visualization.iconsHint);
     expect(html).toContain('role="status"');
     expect(html).toContain('Компактный список счетов');
+    expect(html).toContain(settingsRu.visualization.compactAccountsHint);
+    expect(html).toContain(settingsRu.visualization.recentIcons);
+    expect(html).toContain('type="radio"');
+    expect(html).toContain('theme-slider');
+    expect(html).toContain('setting-toggle');
     expect(html).not.toContain('Поиск значков');
     expect(html).not.toContain('Вся библиотека Lucide');
   });

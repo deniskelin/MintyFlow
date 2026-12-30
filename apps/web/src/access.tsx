@@ -1,4 +1,5 @@
 import { SkipLink } from './skip-link';
+import { AuthAppearance } from './appearance';
 import { NotificationDraftContext, type NotificationDraft } from './notification-draft';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -769,12 +770,15 @@ export function Access() {
       );
     if (session.locked) return <Locked refresh={() => refresh()} logout={logout} />;
     return (
-      <Credentials
-        first={session.registrationOpen}
-        invite={invite}
-        onSession={(next) => setSession(remember(next))}
-        onInviteAccepted={() => setInvite('')}
-      />
+      <>
+        <AuthAppearance />
+        <Credentials
+          first={session.registrationOpen}
+          invite={invite}
+          onSession={(next) => setSession(remember(next))}
+          onInviteAccepted={() => setInvite('')}
+        />
+      </>
     );
   }
   const accountLabel = session.user.email ?? ru.telegramAccount;

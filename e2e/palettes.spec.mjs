@@ -1,3 +1,4 @@
+import { BASE_URL } from './config.mjs';
 import { button, expect, openSettingsSection, test } from './fixtures.mjs';
 
 for (const width of [390, 1440]) {
@@ -37,7 +38,7 @@ for (const width of [390, 1440]) {
     await radios.first().focus();
     await page.keyboard.press('ArrowRight');
     await expect(root).toHaveAttribute('data-palette', 'terracotta');
-    await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('light');
+    await page.getByRole('radio', { name: 'Светлая', exact: true }).check();
     await expect(root).toHaveAttribute('data-theme', 'light');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -53,7 +54,7 @@ test('login screen keeps the last applied theme and palette after logout and rel
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
   await openSettingsSection(page, 'Визуализация');
-  await page.getByRole('combobox', { name: 'Тема', exact: true }).selectOption('dark');
+  await page.getByRole('radio', { name: 'Тёмная', exact: true }).check();
   await page.getByRole('radio', { name: 'Ирис' }).check();
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-theme', 'dark');
@@ -80,4 +81,38 @@ test('login screen keeps the last applied theme and palette after logout and rel
     'href',
     '/icons/iris/dark/icon-rounded-16.png',
   );
+});
+
+test('login screen switches theme with a slider and palette from a compact menu', async ({ browser }) => {
+  const guest = await browser.newContext({ baseURL: BASE_URL, locale: 'ru-RU' });
+  const page = await guest.newPage();
+  try {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    await expect(button(page, 'Войти')).toBeVisible();
+    const root = page.locator('html');
+    await page.getByRole('radio', { name: 'Тёмная', exact: true }).check();
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await expect(root).toHaveAttribute('data-palette', 'mint');
+    const paletteButton = page.getByRole('button', { name: 'Палитра: Мята', exact: true });
+    await paletteButton.click();
+    await page.getByRole('radio', { name: 'Океан', exact: true }).check();
+    await expect(root).toHaveAttribute('data-palette', 'ocean');
+    await expect(page.getByRole('button', { name: 'Палитра: Океан', exact: true })).toBeVisible();
+    await expect(page.locator('link[data-app-icon="rounded-32"]')).toHaveAttribute(
+      'href',
+      '/icons/ocean/dark/icon-rounded-32.png',
+    );
+    await page.reload();
+    await expect(button(page, 'Войти')).toBeVisible();
+    await expect(root).toHaveAttribute('data-theme', 'dark');
+    await expect(root).toHaveAttribute('data-palette', 'ocean');
+    await expect(page.getByRole('radio', { name: 'Тёмная', exact: true })).toBeChecked();
+    await page.getByRole('button', { name: 'Палитра: Океан', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('radio', { name: 'Океан', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Палитра: Океан', exact: true })).toBeFocused();
+  } finally {
+    await guest.close();
+  }
 });

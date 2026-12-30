@@ -95,6 +95,7 @@ export type StoredAppearance = {
   mode: NonNullable<Preferences['theme']>;
   palette: PaletteId;
 };
+export const defaultAppearance: StoredAppearance = { mode: 'system', palette: 'mint' };
 
 export function parseAppearance(value: string | null): StoredAppearance | undefined {
   const [mode, palette] = (value ?? '').split('/');
@@ -110,10 +111,18 @@ function readAppearance(storage: Pick<Storage, 'getItem'>): StoredAppearance | u
   }
 }
 
+export function readStoredAppearance(): StoredAppearance | undefined {
+  try {
+    return readAppearance(localStorage) ?? readAppearance(sessionStorage);
+  } catch {
+    return undefined;
+  }
+}
+
 export function startTheme() {
   ensureIconColorStyles();
   // До ответа сессии доступны только цвета последней темы, без данных аккаунта.
-  const saved = readAppearance(localStorage) ?? readAppearance(sessionStorage);
+  const saved = readStoredAppearance();
   if (saved) {
     document.documentElement.dataset.mode = saved.mode;
     document.documentElement.dataset.palette = saved.palette;

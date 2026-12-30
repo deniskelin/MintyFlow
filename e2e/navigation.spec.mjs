@@ -1,5 +1,20 @@
 import { apiGet, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
 
+async function expectPortfolioIconsCentered(page) {
+  const icons = await page.evaluate(() =>
+    [...document.querySelectorAll('.workspace-sidebar .portfolio-panel .choices button')].map((button) => {
+      const box = button.getBoundingClientRect();
+      const icon = button.querySelector('.portfolio-icon')?.getBoundingClientRect();
+      return icon ? Math.abs(icon.x + icon.width / 2 - (box.x + box.width / 2)) : null;
+    }),
+  );
+  expect(icons.length).toBeGreaterThan(0);
+  for (const offset of icons) {
+    expect(offset).not.toBeNull();
+    expect(offset).toBeLessThanOrEqual(1);
+  }
+}
+
 test('groups collapse, extra menu items persist and hidden accounts still allow adding a loan', async ({
   page,
   portfolio,
@@ -292,6 +307,7 @@ test('collapsed sidebar keeps settings available and remembers its state', async
   await expect(page.locator('.tile-free')).toBeVisible();
   await button(page, 'Свернуть меню').click();
   await expect(page.locator('.workspace-sidebar')).toHaveClass(/collapsed/);
+  await expectPortfolioIconsCentered(page);
 
   await button(page, 'Настройки').click();
   await expect(page.getByRole('heading', { name: 'Настройки', exact: true })).toBeVisible();
@@ -323,6 +339,8 @@ test('shell keeps the sidebar outside content and uses the full available width'
     if (width >= 1200) {
       await expect(page.getByRole('button', { name: /^Тема: / })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
+    } else {
+      await expectPortfolioIconsCentered(page);
     }
     const metrics = await page.evaluate(() => {
       const side = document.querySelector('.workspace-sidebar').getBoundingClientRect();

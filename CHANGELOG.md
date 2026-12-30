@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.33.0](https://github.com/deniskelin/MintyFlow/compare/v2.32.0...v2.33.0) (2026-12-30)
+
+
+### Features
+
+* **auth:** показать данные Passkey и уточнить ошибки добавления ([#539](https://github.com/deniskelin/MintyFlow/issues/539)) ([441e949](https://github.com/deniskelin/MintyFlow/commit/441e949c85f7552258afc426454d6e3374948673))
+* **web:** выбирать дополнительные пункты меню без звёздочек ([#534](https://github.com/deniskelin/MintyFlow/issues/534)) ([60650fc](https://github.com/deniskelin/MintyFlow/commit/60650fcb394815da12cf1960223e6e7531ed82d4))
+* **web:** добавить эталонные иконки по теме и палитре ([#540](https://github.com/deniskelin/MintyFlow/issues/540)) ([efe9610](https://github.com/deniskelin/MintyFlow/commit/efe961023af40c33e32ef5f582ecf4d8ab888822))
+
+
+### Bug Fixes
+
+* **calendar:** загружать производственный календарь один раз на аккаунт ([#538](https://github.com/deniskelin/MintyFlow/issues/538)) ([55c21aa](https://github.com/deniskelin/MintyFlow/commit/55c21aa9184b69c72ffaa3911b521dc4cddfe7d3))
+* **web:** выровнять значки портфелей в компактной панели ([#537](https://github.com/deniskelin/MintyFlow/issues/537)) ([b9952ea](https://github.com/deniskelin/MintyFlow/commit/b9952ead824f6122631cbd609739dc8150bdeb0a))
+* **web:** согласовать навигацию, пикер месяца и вёрстку форм ([#535](https://github.com/deniskelin/MintyFlow/issues/535)) ([4a85f67](https://github.com/deniskelin/MintyFlow/commit/4a85f6730903f254e454761e90b0e49e6874e6c3))
+
 ## [2.32.0](https://github.com/deniskelin/MintyFlow/compare/v2.31.0...v2.32.0) (2026-12-30)
 
 

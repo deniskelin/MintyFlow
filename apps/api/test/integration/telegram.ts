@@ -1,3 +1,4 @@
+import { withTestDatabase } from './database.js';
 import { allowTelegramDetails } from './telegram-details.js';
 import { test, expect } from 'vitest';
 import { createHmac, randomUUID } from 'node:crypto';
@@ -87,6 +88,17 @@ function telegramCall(cookie: string, path = '', data?: object) {
   });
 }
 
+function acceptedInvitations(portfolioId: string) {
+  return withTestDatabase(async (db) => {
+    const result = await db.query(
+      `SELECT n.id FROM "Notification" n JOIN "Portfolio" p ON p.id = n."portfolioId"
+       WHERE p.id = $1 AND n."userId" = p."ownerId" AND n.type = 'invitationAccepted'`,
+      [portfolioId],
+    );
+    return result.rows.length;
+  });
+}
+
 export function telegramTests(adminCookie: () => string) {
   test('Telegram links a user, sends configured notifications and authenticates via WebApp', async () => {
     const admin = (path = '', data?: object) => api(adminCookie(), path, data);
@@ -105,6 +117,7 @@ export function telegramTests(adminCookie: () => string) {
       }),
     });
     expect(registered.status).toBe(201);
+    expect(await acceptedInvitations(portfolio.id)).toBe(1);
     const userCookie = cookieFrom(registered);
     const userCall = (path: string, data?: object) => api(userCookie, path, data);
     const root = '/' + portfolio.id;
@@ -428,6 +441,7 @@ export function telegramTests(adminCookie: () => string) {
 
     // Новый Telegram-пользователь создаёт аккаунт в WebApp по приглашению и позже задаёт email и пароль.
     const newTelegramId = String(800000000 + Math.floor(Math.random() * 99999999));
+    const beforeRegistration = await acceptedInvitations(portfolio.id);
     const newInvite = await json(
       await admin('/' + portfolio.id + '/invitations', { role: 'MANAGER' }),
       invitationResponse,
@@ -441,6 +455,7 @@ export function telegramTests(adminCookie: () => string) {
       invite: newInvite.token,
     });
     expect(createdResponse.status).toBe(200);
+    expect(await acceptedInvitations(portfolio.id)).toBe(beforeRegistration + 1);
     const created = await json(createdResponse, grantSchema);
     expect(created.user).toMatchObject({ email: null });
     const newCookie = cookieFrom(createdResponse);

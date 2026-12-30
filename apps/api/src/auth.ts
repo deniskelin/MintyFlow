@@ -1,3 +1,4 @@
+import { notifyParticipants } from './participant-notifications.js';
 import { auditSecurity } from './security-notifications.js';
 import {
   BadRequestException,
@@ -207,8 +208,8 @@ export class AuthController {
           data: { initialized: true, registrationOpen: false },
         });
       }
-      if (invite) await join(tx, user.id, invite);
-      await audit(tx, {
+      const joined = invite ? await join(tx, user.id, invite) : null;
+      const registrationId = await audit(tx, {
         actorId: user.id,
         targetUserId: user.id,
         category: 'auth',
@@ -217,6 +218,11 @@ export class AuthController {
         client,
         deviceId: device.id,
       });
+      if (joined)
+        await notifyParticipants(tx, registrationId, user.id, [joined.portfolioId], {
+          category: 'sharing',
+          action: 'invitation.accept',
+        });
       return user;
     });
     issueSession(response, session, clientToken);

@@ -9,6 +9,7 @@ import {
   openPortfolioAccounts,
   openSettingsSection,
   seedCalendarHistory,
+  setDensity,
   test,
 } from './fixtures.mjs';
 import { measure } from '../docs/ux-audit/measure.mjs';
@@ -358,13 +359,6 @@ async function expectLayout(page, label) {
   expect(problems.outside, `${label}: обрезка по краям`).toEqual([]);
   expect(problems.clipped, `${label}: обрезанные короткие подписи`).toEqual([]);
   expect(problems.overlaps, `${label}: наложения действий`).toEqual([]);
-}
-
-async function setDensity(page, density) {
-  await page.evaluate((next) => {
-    document.documentElement.dataset.density = next;
-  }, density);
-  await expect(page.locator('html')).toHaveAttribute('data-density', density);
 }
 
 async function scaleText(page, selector, factor) {

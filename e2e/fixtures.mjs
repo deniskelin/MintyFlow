@@ -10,6 +10,26 @@ export const pwaManifest = JSON.parse(
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 
+export async function setDensity(page, density) {
+  // Приложение перезаписывает data-density из предпочтений при повторных рендерах
+  // (синхронизация настроек главной), поэтому значение держим наблюдателем:
+  // тест задаёт плотность напрямую в DOM и откатывает переопределение приложения.
+  await page.evaluate((next) => {
+    document.documentElement.dataset.density = next;
+    if (globalThis.__densityGuard) globalThis.__densityGuard.disconnect();
+    globalThis.__densityGuard = new globalThis.MutationObserver(() => {
+      if (document.documentElement.dataset.density !== next) {
+        document.documentElement.dataset.density = next;
+      }
+    });
+    globalThis.__densityGuard.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-density'],
+    });
+  }, density);
+  await expect(page.locator('html')).toHaveAttribute('data-density', density);
+}
+
 export async function selectPortfolio(page, name) {
   const panel = page
     .locator('.workspace-sidebar:not(.compact-mobile) > .portfolio-panel .choices button')

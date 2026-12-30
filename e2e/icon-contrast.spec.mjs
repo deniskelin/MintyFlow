@@ -60,7 +60,7 @@ const palettes = {
   amber: 'Янтарь',
   olive: 'Олива',
   pine: 'Хвоя',
-  standard: 'Мята',
+  mint: 'Мята',
   lagoon: 'Лагуна',
   ocean: 'Океан',
   indigo: 'Индиго',

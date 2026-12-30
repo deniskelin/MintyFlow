@@ -175,7 +175,7 @@ export const paletteIdSchema = z.enum([
   'amber',
   'olive',
   'pine',
-  'standard',
+  'mint',
   'lagoon',
   'ocean',
   'indigo',
@@ -224,7 +224,7 @@ export const preferencesInputSchema = z.strictObject({
   preferences: preferencesSchema,
 });
 export const storedPreferencesSchema = preferencesSchema.extend({
-  paletteId: paletteIdSchema.catch('standard').optional(),
+  paletteId: paletteIdSchema.catch('mint').optional(),
 });
 export const preferencesResponseSchema = preferencesInputSchema.extend({
   preferences: storedPreferencesSchema.nullable(),

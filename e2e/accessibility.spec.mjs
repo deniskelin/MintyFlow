@@ -505,7 +505,7 @@ test('palette picker in appearance settings remains accessible in all palettes',
       'amber',
       'olive',
       'pine',
-      'standard',
+      'mint',
       'lagoon',
       'ocean',
       'indigo',
@@ -517,7 +517,7 @@ test('palette picker in appearance settings remains accessible in all palettes',
       'graphite',
     ]) {
       await page.locator('.palette-picker input[value="' + id + '"]').check();
-      if (id === 'standard') await audit(page, 'picker ' + theme);
+      if (id === 'mint') await audit(page, 'picker ' + theme);
       await expect(page.locator('html')).toHaveAttribute('data-palette', id);
       await audit(page, id + ' ' + theme);
     }

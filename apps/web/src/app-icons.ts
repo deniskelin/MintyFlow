@@ -36,7 +36,7 @@ export const APP_ICON_REFERENCE: Record<PaletteId, AppIconReference> = {
     light: { background: '#2f6a3f', foreground: '#ffffff', accent: '#b5d9b8' },
     dark: { background: '#8fd6a6', foreground: '#0f1a14', accent: '#2f6a3f' },
   },
-  standard: {
+  mint: {
     light: { background: '#059669', foreground: '#ffffff', accent: '#90fadb' },
     dark: { background: '#56dfb4', foreground: '#0e1b1b', accent: '#167a60' },
   },
@@ -83,7 +83,7 @@ export type AppIconAppearance = {
   theme: AppIconTheme;
 };
 
-const paletteSchema = paletteIdSchema.catch('standard');
+const paletteSchema = paletteIdSchema.catch('mint');
 
 export function appIconPalette(value: unknown): PaletteId {
   return paletteSchema.parse(value);
@@ -105,7 +105,7 @@ export function appIconPath(
 }
 
 export function readAppIconAppearance(): AppIconAppearance {
-  if (typeof document === 'undefined') return { palette: 'standard', theme: 'light' };
+  if (typeof document === 'undefined') return { palette: 'mint', theme: 'light' };
   const { palette, theme } = document.documentElement.dataset;
   return {
     palette: appIconPalette(palette),

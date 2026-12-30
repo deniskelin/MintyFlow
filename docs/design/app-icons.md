@@ -49,7 +49,7 @@
 
 Размеры: 16, 32, 48, 64, 96, 128, 144, 152, 180, 192, 256, 384 и 512 px. Например: `apps/web/public/icons/ocean/dark/icon-rounded-64.png`.
 
-Корневые файлы `apps/web/public/icons/icon-*.png`, `icon-rounded-*.png` и `icon-maskable.png` — версия палитры «Мята» (`standard`) для светлой темы для манифеста PWA и старых ссылок.
+Корневые файлы `apps/web/public/icons/icon-*.png`, `icon-rounded-*.png` и `icon-maskable.png` — версия палитры «Мята» (`mint`) для светлой темы для манифеста PWA и старых ссылок.
 
 ## Где применяется
 

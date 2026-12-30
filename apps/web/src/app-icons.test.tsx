@@ -26,12 +26,12 @@ test('reference palette table covers every palette and theme with approved color
       expect(colors.accent).toMatch(/^#[0-9a-f]{6}$/);
     }
   }
-  expect(APP_ICON_REFERENCE.standard.light).toEqual({
+  expect(APP_ICON_REFERENCE.mint.light).toEqual({
     background: '#059669',
     foreground: '#ffffff',
     accent: '#90fadb',
   });
-  expect(APP_ICON_REFERENCE.standard.dark.accent).toBe('#167a60');
+  expect(APP_ICON_REFERENCE.mint.dark.accent).toBe('#167a60');
   expect(APP_ICON_REFERENCE.ocean.dark.accent).toBe('#1c4d82');
   expect(APP_ICON_REFERENCE.lagoon.dark.accent).toBe('#296d75');
 });
@@ -45,14 +45,14 @@ test('builds paths for square, rounded and maskable icons of every size', () => 
   expect(isAppIconSize(65)).toBe(false);
 });
 
-test('falls back to the standard palette for an unknown stored value', () => {
-  expect(appIconPalette('removed')).toBe('standard');
-  expect(appIconPalette(undefined)).toBe('standard');
+test('falls back to the mint palette for an unknown stored value', () => {
+  expect(appIconPalette('removed')).toBe('mint');
+  expect(appIconPalette(undefined)).toBe('mint');
   expect(appIconPalette('lagoon')).toBe('lagoon');
 });
 
 test('reads appearance from the root dataset and defaults outside the browser', () => {
-  expect(readAppIconAppearance()).toEqual({ palette: 'standard', theme: 'light' });
+  expect(readAppIconAppearance()).toEqual({ palette: 'mint', theme: 'light' });
   vi.stubGlobal('document', {
     documentElement: { dataset: { palette: 'ocean', theme: 'dark' } },
   });
@@ -60,14 +60,14 @@ test('reads appearance from the root dataset and defaults outside the browser', 
   vi.stubGlobal('document', {
     documentElement: { dataset: { palette: 'removed', theme: 'light' } },
   });
-  expect(readAppIconAppearance()).toEqual({ palette: 'standard', theme: 'light' });
+  expect(readAppIconAppearance()).toEqual({ palette: 'mint', theme: 'light' });
 });
 
 test('updates favicon and touch icon links for the active palette and theme', () => {
   const links = [
     {
       dataset: { appIcon: 'rounded-16' },
-      href: '/icons/standard/light/icon-rounded-16.png',
+      href: '/icons/mint/light/icon-rounded-16.png',
       getAttribute(name: string) {
         return name === 'href' ? this.href : null;
       },
@@ -77,7 +77,7 @@ test('updates favicon and touch icon links for the active palette and theme', ()
     },
     {
       dataset: { appIcon: 'square-180' },
-      href: '/icons/standard/light/icon-180.png',
+      href: '/icons/mint/light/icon-180.png',
       getAttribute(name: string) {
         return name === 'href' ? this.href : null;
       },
@@ -87,7 +87,7 @@ test('updates favicon and touch icon links for the active palette and theme', ()
     },
     {
       dataset: { appIcon: 'unknown-64' },
-      href: '/icons/standard/light/icon-64.png',
+      href: '/icons/mint/light/icon-64.png',
       getAttribute(name: string) {
         return name === 'href' ? this.href : null;
       },
@@ -99,14 +99,14 @@ test('updates favicon and touch icon links for the active palette and theme', ()
   applyAppIconLinks({ querySelectorAll: () => links } as unknown as Document, 'iris', 'dark');
   expect(links[0]!.href).toBe('/icons/iris/dark/icon-rounded-16.png');
   expect(links[1]!.href).toBe('/icons/iris/dark/icon-180.png');
-  expect(links[2]!.href).toBe('/icons/standard/light/icon-64.png');
+  expect(links[2]!.href).toBe('/icons/mint/light/icon-64.png');
 });
 
-test('AppIcon renders the standard rounded mark by default', () => {
+test('AppIcon renders the mint rounded mark by default', () => {
   const html = renderToStaticMarkup(<AppIcon className="brand-mark" width={30} height={30} />);
   expect(html).toContain('class="brand-mark"');
   expect(html).toContain('width="30"');
   expect(html).toContain('height="30"');
   expect(html).toContain('alt=""');
-  expect(html).toContain('src="/icons/standard/light/icon-rounded-64.png"');
+  expect(html).toContain('src="/icons/mint/light/icon-rounded-64.png"');
 });

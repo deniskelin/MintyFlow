@@ -109,7 +109,7 @@
 .detail .summary > .line:last-child {
   margin-bottom: 0;
 }
-:root[data-theme='dark']:is([data-palette='standard'], :not([data-palette])) .detail .summary {
+:root[data-theme='dark']:is([data-palette='mint'], :not([data-palette])) .detail .summary {
   background: linear-gradient(120deg, var(--balance-control), #1f5041);
 }
 @media (max-width: 600px) {

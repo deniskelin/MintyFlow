@@ -26,7 +26,7 @@ export const themes: Record<PaletteId, Theme> = {
     light: { background: '#f1f7f3', surface: '#ffffff', text: '#132a1d', action: '#2f6a3f' },
     dark: { background: '#0f1a14', surface: '#18291f', text: '#e3f2e8', action: '#8fd6a6' },
   },
-  standard: {
+  mint: {
     light: { background: '#f6f8f8', surface: '#ffffff', text: '#172b2a', action: '#058560' },
     dark: { background: '#0e1b1b', surface: '#162726', text: '#e4f2ee', action: '#56dfb4' },
   },
@@ -79,7 +79,7 @@ function apply() {
         : 'light';
   root.dataset.theme = scheme;
   const id = palette as PaletteId | undefined;
-  const colors = id && id !== 'standard' ? themes[id][scheme] : undefined;
+  const colors = id && id !== 'mint' ? themes[id][scheme] : undefined;
   for (const role of ['background', 'surface', 'text', 'action'] as const) {
     if (colors) root.style.setProperty('--' + role, colors[role]);
     else root.style.removeProperty('--' + role);
@@ -99,7 +99,7 @@ export type StoredAppearance = {
 export function parseAppearance(value: string | null): StoredAppearance | undefined {
   const [mode, palette] = (value ?? '').split('/');
   if (mode !== 'dark' && mode !== 'light' && mode !== 'system') return undefined;
-  return { mode, palette: paletteIdSchema.catch('standard').parse(palette) };
+  return { mode, palette: paletteIdSchema.catch('mint').parse(palette) };
 }
 
 function readAppearance(storage: Pick<Storage, 'getItem'>): StoredAppearance | undefined {
@@ -124,7 +124,7 @@ export function startTheme() {
 
 export function useAppearance(
   mode: Preferences['theme'],
-  palette: Preferences['paletteId'] = 'standard',
+  palette: Preferences['paletteId'] = 'mint',
   density: Preferences['density'] = 'normal',
 ) {
   useLayoutEffect(() => {

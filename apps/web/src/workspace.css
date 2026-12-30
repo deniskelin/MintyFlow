@@ -1588,7 +1588,7 @@ aside button[aria-pressed='true'] {
 }
 @media (prefers-contrast: more) {
   :root[data-theme],
-  :root[data-palette]:not([data-palette='standard']) {
+  :root[data-palette]:not([data-palette='mint']) {
     --border: var(--text);
     --border-strong: var(--text);
     --text-muted: var(--text);
@@ -1604,7 +1604,7 @@ aside button[aria-pressed='true'] {
 }
 @media (forced-colors: active) {
   :root[data-theme],
-  :root[data-palette]:not([data-palette='standard']) {
+  :root[data-palette]:not([data-palette='mint']) {
     --text: CanvasText;
     --text-muted: CanvasText;
     --border: CanvasText;

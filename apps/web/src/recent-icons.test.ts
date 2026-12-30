@@ -199,7 +199,7 @@ describe('Недавние значки: запись, добавление и �
 describe('VisualizationSettings', () => {
   function renderVisualization() {
     const home = {
-      preferences: { theme: 'system', paletteId: 'standard', compactAccounts: false },
+      preferences: { theme: 'system', paletteId: 'mint', compactAccounts: false },
       patchPreferences: () => undefined,
     } as never;
     return renderToStaticMarkup(

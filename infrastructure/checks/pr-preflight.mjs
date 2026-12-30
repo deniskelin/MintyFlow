@@ -33,13 +33,50 @@ export function changedFiles(root, base = 'origin/main') {
   ];
 }
 
+export function parseDivergence(output) {
+  const match = /^(\d+)\s+(\d+)\s*$/.exec(String(output).trim());
+  if (!match) throw new Error('Не удалось определить отставание ветки от базы.');
+  return { ahead: Number(match[1]), behind: Number(match[2]) };
+}
+
+export function divergenceFailure({ behind }, base = 'origin/main') {
+  if (!behind) return null;
+  return (
+    `Ветка отстаёт от ${base} на ${behind} коммит(ов). ` +
+    'Выполните git fetch origin main && git rebase origin/main до создания PR.'
+  );
+}
+
 function main() {
   const args = process.argv.slice(2);
   if (args.length && (args[0] !== '--base' || args.length !== 2 || !args[1]?.trim())) {
     throw new Error('Использование: mise run pr-preflight [-- --base <ref>]');
   }
   const root = resolve(import.meta.dirname, '../..');
-  const plan = preflightPlan(changedFiles(root, args[1] ?? 'origin/main'));
+  const base = args[1] ?? 'origin/main';
+  if (base === 'origin/main') {
+    try {
+      execFileSync('git', ['-C', root, 'fetch', 'origin', 'main'], {
+        encoding: 'utf8',
+        stdio: 'ignore',
+        timeout: 30_000,
+      });
+    } catch {
+      console.warn('Не удалось обновить origin/main; проверяю отставание по локальному ref.');
+    }
+  }
+  const divergence = parseDivergence(
+    execFileSync('git', ['-C', root, 'rev-list', '--left-right', '--count', `HEAD...${base}`], {
+      encoding: 'utf8',
+    }),
+  );
+  const behind = divergenceFailure(divergence, base);
+  if (behind) {
+    console.error(behind);
+    process.exitCode = 1;
+    return;
+  }
+  const plan = preflightPlan(changedFiles(root, base));
   if (plan.files.length) {
     console.log('Изменённые файлы относительно базы:');
     for (const file of plan.files) console.log('  ' + file);

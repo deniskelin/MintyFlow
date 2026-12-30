@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { managedRoot, registerManaged, repository } from './managed-worktree.mjs';
@@ -68,6 +68,7 @@ export function createWorktree(
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   if (!added.ok) throw new Error('Не удалось создать worktree.');
+  mkdirSync(resolve(target.path, '.local'), { recursive: true });
   if (managed) registerManaged(root, target);
   install(target.path);
   log(`Worktree создан: ${target.path} (ветка ${target.branch} от актуального origin/main).`);

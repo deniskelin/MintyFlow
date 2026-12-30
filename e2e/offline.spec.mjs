@@ -4,9 +4,11 @@ import {
   goToSection,
   openPortfolioAccounts,
   button,
+  deviceButton,
   expect,
   fill,
   fillDate,
+  openOfflineTab,
   openSettingsSection,
   setDevicePin,
   test,
@@ -19,7 +21,7 @@ async function enableOffline(page, user, pin) {
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
 
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -82,7 +84,7 @@ test('Telegram Web App SDK cannot open an existing trusted browser snapshot', as
     globalThis.Telegram = { WebApp: { initData: 'query_id=test' } };
   });
   await page.reload();
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await expect(page.getByText('В Telegram Web App офлайн-режим недоступен.')).toBeVisible();
   await expect(button(page, 'Включить офлайн-режим')).toHaveCount(0);
   await expect(button(page, 'Отключить и удалить офлайн-данные')).toHaveCount(0);
@@ -147,7 +149,7 @@ test('five wrong offline PIN attempts lock local access and exit wipes the encry
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -205,7 +207,7 @@ test('offline operation chains sync through the outbox after connection returns'
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -294,7 +296,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -339,7 +341,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
   await expect(page).toHaveURL('/operations');
   await expect(page.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
-  await button(page, 'Изменить PIN').click();
+  await deviceButton(page, 'Изменить PIN').click();
   const newPin = '654321';
   await fill(page, 'pin', newPin);
   await fill(page, 'repeat', newPin);
@@ -355,7 +357,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
     );
   });
   await button(page, 'Сохранить PIN').click();
-  await expect(page.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'PIN сохранён.' })).toBeVisible();
   await expect
     .poll(
       async () => {
@@ -438,7 +440,7 @@ test('offline Face ID can be enabled when the account already has a Passkey', as
   ).toBeVisible();
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
@@ -485,7 +487,7 @@ test('passkey without WebAuthn PRF does not enable offline biometric unlock', as
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await openSettingsSection(page, 'Устройства и действия');
   await setDevicePin(page, user, pin);
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);

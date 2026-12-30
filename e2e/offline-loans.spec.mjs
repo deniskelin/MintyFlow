@@ -10,6 +10,7 @@ import {
   openPortfolioAccounts,
   fill,
   openJournalTools,
+  openOfflineTab,
   openSettingsSection,
   setDeviceInfo,
   setDevicePin,
@@ -69,7 +70,7 @@ async function setup({ user, portfolio, page, context, invited = false }, paymen
   await setDeviceInfo(page, user, { name: 'Офлайн-тест' });
   await setDevicePin(page, user, pin);
 
-  await openSettingsSection(page, 'Устройства и действия');
+  await openOfflineTab(page);
   await button(page, 'Включить офлайн-режим').click();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);

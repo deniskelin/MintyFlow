@@ -39,7 +39,7 @@ test('about section shows server version and support details', async ({ page, po
   await expect(content.getByRole('link', { name: 'GitHub-репозиторий MintyFlow' })).toBeVisible();
 });
 
-test('devices and actions section merges devices, offline mode and journal with mobile back and subform layout', async ({
+test('devices and actions section splits devices, offline mode and journal into addressable tabs with subforms', async ({
   page,
   portfolio,
 }) => {
@@ -48,30 +48,30 @@ test('devices and actions section merges devices, offline mode and journal with 
   await page.goto('/');
   await openSettingsSection(page, 'Устройства и действия');
   await expect(page.getByRole('heading', { name: 'Устройства и действия', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Устройства', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Офлайн-режим', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Офлайн-режим', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toHaveCount(0);
   await expect(page.locator('.device').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
   await expect(
     page.getByRole('navigation', { name: 'Путь экрана' }).getByRole('link', { name: 'Настройки', exact: true }),
   ).toBeVisible();
 
-  // Быстрый переход к журналу не требует прокрутки списка устройств.
-  const jump = page.locator('.settings-subnav');
-  await expect(jump).toBeVisible();
-  await expect(jump.getByRole('button', { name: 'Устройства', exact: true })).toBeVisible();
-  await expect(jump.getByRole('button', { name: 'Офлайн-режим', exact: true })).toBeVisible();
-  await jump.getByRole('button', { name: 'Журнал действий', exact: true }).click();
-  const journalHeading = page.getByRole('heading', { name: 'Журнал действий', exact: true });
-  await expect(journalHeading).toBeFocused();
-  const journalBox = await journalHeading.boundingBox();
-  expect(journalBox).not.toBeNull();
-  expect(journalBox.y).toBeGreaterThanOrEqual(0);
-  expect(journalBox.y).toBeLessThan(844);
+  await page.getByRole('tab', { name: 'Журнал действий', exact: true }).click();
+  await expect(page).toHaveURL('/settings/devices?tab=journal');
+  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
   await expect(page.locator('.admin-journal table[data-testid="journal-table"]')).toBeVisible();
-  await jump.getByRole('button', { name: 'Устройства', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeFocused();
+  expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.getByRole('tab', { name: 'Офлайн-режим', exact: true }).click();
+  await expect(page).toHaveURL('/settings/devices?tab=offline');
+  await expect(page.getByRole('heading', { name: 'Офлайн-режим', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Устройства', exact: true }).click();
+  await expect(page).toHaveURL('/settings/devices');
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
 
   await page
     .getByRole('navigation', { name: 'Путь экрана' })
@@ -85,27 +85,30 @@ test('devices and actions section merges devices, offline mode and journal with 
   await expect(page).toHaveURL('/settings/devices');
   await expect(page.getByRole('heading', { name: 'Устройства и действия', exact: true })).toBeVisible();
 
-  await button(page, 'Установить PIN').click();
+  await page.getByRole('button', { name: /^Установить PIN/ }).click();
   await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
-  await expect(page.locator('.admin-journal')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toHaveCount(0);
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
   await page.locator('.device-form').getByRole('button', { name: 'Назад', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
 
-  await button(page, 'Забыть устройство').first().click();
+  await page
+    .getByRole('button', { name: /^Забыть устройство:/ })
+    .first()
+    .click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
+  await expect(dialog).toContainText('Устройство:');
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(390);
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('tab', { name: 'Журнал действий', exact: true }).click();
+  await expect(page).toHaveURL('/settings/devices?tab=journal');
   await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
-  await expect(page).toHaveURL('/settings/devices');
   expect(await page.locator('html').evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(1440);
 });
-
 test('danger zone resets own portfolios after confirmation and returns to onboarding', async ({
   page,
   user,

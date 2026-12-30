@@ -58,11 +58,29 @@ export async function openPortfolioMenu(page) {
 }
 export const fill = (page, name, value) => page.locator('input[name="' + name + '"]').fill(value);
 
+export const deviceButton = (page, name) =>
+  page.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:$|:)') });
+
+export async function openOfflineTab(page) {
+  await openSettingsSection(page, 'Устройства и действия');
+  await page.getByRole('tab', { name: 'Офлайн-режим', exact: true }).click();
+  await expect(page.locator('#devices-panel-offline')).toBeVisible();
+}
+
+export async function openJournalTab(page) {
+  await openSettingsSection(page, 'Устройства и действия');
+  await page.getByRole('tab', { name: 'Журнал действий', exact: true }).click();
+  await expect(page.locator('.admin-journal')).toBeVisible();
+}
+
 export async function setDeviceInfo(page, user, { name, days, idleMinutes } = {}) {
-  await button(page, 'Изменить устройство').click();
+  await deviceButton(page, 'Изменить устройство').first().click();
   await expect(page.getByRole('heading', { name: 'Изменить устройство', exact: true })).toBeVisible();
   if (name !== undefined) await fill(page, 'name', name);
-  if (days !== undefined) await fill(page, 'days', String(days));
+  if (days !== undefined) {
+    await page.locator('input[name="changeTrust"]').check();
+    await fill(page, 'days', String(days));
+  }
   if (idleMinutes !== undefined) await fill(page, 'idleMinutes', String(idleMinutes));
   await fill(page, 'password', user.password);
   await button(page, 'Сохранить').click();
@@ -70,13 +88,13 @@ export async function setDeviceInfo(page, user, { name, days, idleMinutes } = {}
 }
 
 export async function setDevicePin(page, user, pin) {
-  await button(page, 'Установить PIN').click();
+  await deviceButton(page, 'Установить PIN').first().click();
   await expect(page.getByRole('heading', { name: 'Установить PIN', exact: true })).toBeVisible();
   await fill(page, 'pin', pin);
   await fill(page, 'repeat', pin);
   await fill(page, 'password', user.password);
   await button(page, 'Запомнить устройство').click();
-  await expect(page.getByRole('heading', { name: /^(Аккаунт|Мой аккаунт)$/ }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
 }
 
 // Русские названия разделов настроек и их канонические ключи. Старые названия

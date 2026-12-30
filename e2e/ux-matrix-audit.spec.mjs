@@ -686,6 +686,7 @@ test.describe('UX matrix audit re-run', () => {
         await openSettingsSection(p, 'Устройства и действия');
         await expect(p.getByRole('heading', { name: 'Устройства', exact: true })).toBeVisible();
         await expect(p.locator('.settings-content .device').first()).toBeVisible();
+        await p.getByRole('tab', { name: 'Журнал действий', exact: true }).click();
         await expect(p.locator('.admin-journal .admin-pager')).toBeVisible();
       },
       'settings-telegram': async (p) => {
@@ -757,6 +758,7 @@ test.describe('UX matrix audit re-run', () => {
           await card.getByRole('button', { name: 'Открыть', exact: true }).click();
           await expect(p.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
           await expect(p.locator('.admin-journal .admin-pager')).toBeVisible();
+          await expect(p).toHaveURL(/\/admin\?.*user=/);
         },
       };
       for (const point of [...pointsFor('settings-admin'), ...pointsFor('admin-detail')]) {

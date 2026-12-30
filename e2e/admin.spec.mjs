@@ -21,6 +21,7 @@ test('admin manages users, journal, role, reset code and registration in the bro
   await page.goto('/');
   await openSettingsSection(page, 'Устройства и действия');
   await expect(page.getByRole('button', { name: 'Мои действия', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Журнал действий', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
   await expect(page.locator('.admin-event').filter({ hasText: 'Регистрация аккаунта' }).first()).toBeVisible();
 
@@ -60,6 +61,9 @@ test('admin manages users, journal, role, reset code and registration in the bro
     await expect(adminPage.locator('.admin-cards')).toBeVisible();
 
     await card.getByRole('button', { name: 'Открыть', exact: true }).click();
+    await expect(adminPage).toHaveURL(/\/admin\?user=/);
+    await expect(adminPage.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
+    await adminPage.reload();
     await expect(adminPage.getByRole('heading', { name: user.email, exact: true })).toBeVisible();
     await expect(adminPage.locator('.admin-header:visible')).toContainText('Активен');
     await expect(adminPage.locator('.admin-grid')).toContainText('Пароль задан');

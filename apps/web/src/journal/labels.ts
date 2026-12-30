@@ -1,5 +1,6 @@
+import { auditTargetTypeKey } from '@mintyflow/contracts';
 import { auditDeviceLabel } from '../audit-journal';
-import type { AuditDevice, AuditEvent } from '../contracts';
+import type { AuditDevice, AuditEvent, AuditFilterOption } from '../contracts';
 import { ru } from '../ru';
 import { settingsRu } from '../settings-ru';
 import { formatDateTime } from '../timezone';
@@ -118,6 +119,19 @@ export function deviceFilterLabel(devices: readonly AuditDevice[], value: string
   return device ? auditDeviceLabel(device, journalDeviceLabels) : shortId(value);
 }
 
+export function actorFilterLabel(actors: readonly AuditFilterOption[], value: string) {
+  if (value === 'self') return 'Я';
+  if (value === 'admins') return 'Администраторы';
+  if (value === 'system') return 'Система';
+  const actor = actors.find((item) => item.value === value);
+  return actor ? actor.label : shortId(value);
+}
+
+export function targetTypeFilterLabel(targetTypes: readonly AuditFilterOption[], value: string) {
+  const targetType = targetTypes.find((item) => item.value === value);
+  return targetType ? targetType.label : value;
+}
+
 export function metadataLabel(key: string) {
   return metadataLabels[key] ?? humanizeKey(key);
 }
@@ -211,60 +225,24 @@ export function formatMetadata(
   return result;
 }
 
-function actor(event: AuditEvent, userId: string): { type: JournalActorType; label: string } {
-  if (!event.actorId) return { type: 'system', label: ru.adminPanel.actorSystem };
-  if (event.actorId === userId) return { type: 'self', label: ru.adminPanel.actorSelf };
-  return { type: 'admin', label: ru.adminPanel.actorAdmin };
-}
-
-type TargetTypeKey = keyof typeof settingsRu.journalUi.targetTypes;
-
-const targetPrefixMap: Record<string, TargetTypeKey> = {
-  operation: 'operation',
-  account: 'account',
-  goal: 'goal',
-  envelope: 'envelope',
-  scenario: 'scenario',
-  snapshot: 'snapshot',
-  template: 'template',
-  series: 'series',
-  credit: 'credit',
-  loan: 'loan',
-  transfer: 'transfer',
-  invitation: 'invitation',
-  member: 'member',
-  type: 'type',
-  category: 'category',
-  portfolio: 'portfolio',
-  calendar: 'calendar',
-};
-
-function targetTypeKey(action: string): TargetTypeKey {
-  if (
-    action === 'account.credentials' ||
-    action === 'account.email' ||
-    action === 'account.reset' ||
-    action === 'account.delete'
-  ) {
-    return 'userAccount';
+function actor(
+  event: AuditEvent,
+  userId: string,
+  global: boolean,
+): { type: JournalActorType; label: string; id?: string } {
+  if (!event.actorId) {
+    return { type: 'system', label: event.actorLabel || ru.adminPanel.actorSystem };
   }
-  if (action.startsWith('admin.user.')) return 'user';
-  if (action === 'admin.registration') return 'registration';
-  if (action.startsWith('auth.')) return 'userAccount';
-  if (action.startsWith('security.device.')) return 'device';
-  if (action.startsWith('security.passkey.')) return 'passkey';
-  if (action.startsWith('security.totp.')) return 'twoFactor';
-  if (action === 'security.recovery_codes') return 'recoveryCodes';
-  if (action === 'operations.import') return 'import';
-  if (action.startsWith('profile.')) return 'profile';
-  if (action.startsWith('telegram.')) return 'telegram';
-  const separator = action.indexOf('.');
-  const prefix = separator > 0 ? action.slice(0, separator) : action;
-  return targetPrefixMap[prefix] ?? 'entity';
+  const type: JournalActorType = event.actorId === userId && !global ? 'self' : global ? 'user' : 'admin';
+  return {
+    type,
+    label: event.actorLabel || (type === 'admin' ? ru.adminPanel.actorAdmin : ru.adminPanel.actorSelf),
+    id: event.actorId,
+  };
 }
 
 export function targetTypeLabel(action: string) {
-  return settingsRu.journalUi.targetTypes[targetTypeKey(action)];
+  return settingsRu.journalUi.targetTypes[auditTargetTypeKey(action)];
 }
 
 function targetLabel(
@@ -272,7 +250,7 @@ function targetLabel(
   event: AuditEvent,
   context: JournalLabelContext,
   typeLabel: string,
-  key: TargetTypeKey,
+  key: keyof typeof settingsRu.journalUi.targetTypes,
 ) {
   if (key === 'device') {
     const metadataName = typeof event.metadata?.deviceName === 'string' ? event.metadata.deviceName.trim() : '';
@@ -290,7 +268,7 @@ function targetLabel(
 }
 
 export function toJournalEventView(event: AuditEvent, context: JournalLabelContext): JournalEventView {
-  const targetKey = targetTypeKey(event.action);
+  const targetKey = auditTargetTypeKey(event.action);
   const targetType = settingsRu.journalUi.targetTypes[targetKey];
   const target: JournalEventTarget | null = event.entityId
     ? {
@@ -302,10 +280,7 @@ export function toJournalEventView(event: AuditEvent, context: JournalLabelConte
   return {
     id: event.id,
     occurredAt: event.createdAt,
-    actor:
-      context.global && event.actorId
-        ? { type: 'user', label: shortId(event.actorId), id: event.actorId }
-        : actor(event, context.userId),
+    actor: actor(event, context.userId, context.global === true),
     action: { code: event.action, label: actionLabel(event.action) },
     category: { code: event.category, label: categoryLabel(event.category) },
     target,

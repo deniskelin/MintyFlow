@@ -3,6 +3,7 @@ import {
   activeAuditFilterCount,
   allTimeRange,
   auditDeviceLabel,
+  auditFiltersFromQuery,
   auditPageLimit,
   auditQuery,
   clampedAuditPage,
@@ -40,9 +41,13 @@ test('journal filters serialize multi-select values, match modes, search and exp
     deviceMatch: 'all',
     results: ['FAILED', 'DENIED'],
     resultMatch: 'any',
+    actors: ['self', '00000000-0000-0000-0000-000000000003'],
+    targetTypes: ['device', 'operation'],
     period: { mode: 'dates', from: '2026-12-01', to: '2026-12-21' },
   };
   const params = auditQuery(filters, 3);
+  expect(params.get('actor')).toBe(filters.actors.join(','));
+  expect(params.get('targetType')).toBe(filters.targetTypes.join(','));
   expect(params.get('page')).toBe('3');
   expect(params.get('q')).toBe('операция');
   expect(params.get('category')).toBe('operations,security');
@@ -81,6 +86,8 @@ test('journal filter normalization keeps match mode only for portfolios and trim
     deviceMatch: 'all',
     results: ['FAILED'],
     resultMatch: 'all',
+    actors: ['self'],
+    targetTypes: ['device'],
   });
   expect(normalized.q).toBe('операция');
   expect(normalized.categoryMatch).toBe('any');
@@ -104,9 +111,11 @@ test('journal active filter count and clearing keep search and period', () => {
     categories: ['operations'],
     portfolios: ['00000000-0000-0000-0000-000000000001'],
     devices: ['none'],
+    actors: ['system'],
+    targetTypes: ['device'],
     period: { mode: 'dates', from: '2026-12-01', to: '2026-12-21' },
   };
-  expect(activeAuditFilterCount(filters)).toBe(3);
+  expect(activeAuditFilterCount(filters)).toBe(5);
   expect(hasAuditFilters(filters)).toBe(true);
   const cleared = clearAuditSelection(filters);
   expect(activeAuditFilterCount(cleared)).toBe(0);
@@ -202,6 +211,46 @@ test('applying the available all-time range clears the explicit period', () => {
   expect(periodFromPicker({ mode: 'months', from: '2026-01-01', to: '2026-12-31' }, available)).not.toBeNull();
   expect(periodFromPicker({ mode: 'dates', from: '2026-12-01', to: '2026-12-21' }, available)).not.toBeNull();
   expect(periodFromPicker({ mode: 'dates', from: '2026-12-01', to: '2026-12-21' }, null)).not.toBeNull();
+});
+
+test('audit filters restore actor, target type, portfolio match and period from URL query', () => {
+  const filters = auditFiltersFromQuery({
+    q: '  операция ',
+    categories: ['operations'],
+    portfolios: ['00000000-0000-0000-0000-000000000001'],
+    portfolioMatch: 'all',
+    devices: ['forgotten'],
+    results: ['FAILED'],
+    actors: ['self', 'system'],
+    targetTypes: ['device'],
+    from: '2026-12-01',
+    to: '2026-12-21',
+  });
+  expect(filters).toMatchObject({
+    q: 'операция',
+    categories: ['operations'],
+    portfolios: ['00000000-0000-0000-0000-000000000001'],
+    portfolioMatch: 'all',
+    devices: ['forgotten'],
+    results: ['FAILED'],
+    actors: ['self', 'system'],
+    targetTypes: ['device'],
+    period: { mode: 'dates', from: '2026-12-01', to: '2026-12-21' },
+  });
+  expect(
+    auditFiltersFromQuery({
+      q: '',
+      categories: [],
+      portfolios: [],
+      portfolioMatch: 'any',
+      devices: [],
+      results: [],
+      actors: [],
+      targetTypes: [],
+      from: '2026-12-01',
+      to: null,
+    }).period,
+  ).toBeNull();
 });
 
 test('page clamp moves to the last available page', () => {

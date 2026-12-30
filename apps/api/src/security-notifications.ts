@@ -8,6 +8,7 @@ const securityActions = {
   'auth.logout': 'sessionEnded',
   'security.device.lock': 'sessionEnded',
   'security.device.revoke': 'deviceRevoked',
+  'security.session.revoke': 'sessionEnded',
   'security.device.trust': 'deviceTrusted',
   'security.device.update': 'deviceUpdated',
   'security.totp.enable': 'protectionChanged',

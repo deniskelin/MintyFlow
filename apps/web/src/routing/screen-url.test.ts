@@ -42,6 +42,57 @@ describe('query-модель', () => {
     expect(queryParametersForRoute({ key: 'portfolioSettings', portfolioId: P })).toEqual([]);
   });
 
+  test('маршруты устройств и журнала пропускают параметры расследования и фильтры', () => {
+    const devices = queryParametersForRoute({ key: 'settingsSection', section: 'devices' });
+    expect(devices).toEqual(expect.arrayContaining(['tab', 'actor', 'category', 'device', 'event', 'portfolio']));
+    const journal = queryParametersForRoute({ key: 'adminSection', section: 'journal' });
+    expect(journal).toEqual(expect.arrayContaining(['actor', 'targetType', 'event', 'page']));
+    expect(journal).not.toContain('tab');
+    const admin = queryParametersForRoute({ key: 'admin' });
+    expect(admin).toEqual(expect.arrayContaining(['user', 'actor', 'targetType']));
+    expect(queryParametersForRoute({ key: 'settingsSection', section: 'account' })).not.toContain('category');
+
+    const normalized = normalizeScreenQuery(
+      { key: 'settingsSection', section: 'devices' },
+      `?tab=journal&tab=journal&page=1&portfolio=${P.toUpperCase()}&category=operations&category=security&category=operations&actor=self&targetType=device&unknown=1`,
+    );
+    expect(normalized.state).toMatchObject({
+      tab: 'journal',
+      page: 1,
+      portfolio: [P],
+      categories: ['operations', 'security'],
+      actors: ['self'],
+      targetTypes: ['device'],
+    });
+    expect(normalized.search).toBe(
+      `?actor=self&category=operations&category=security&portfolio=${P}&tab=journal&targetType=device`,
+    );
+    expect(normalized.changes).toContainEqual({ kind: 'query', parameter: 'unknown', reason: 'unknown' });
+    const withEvent = normalizeScreenQuery(
+      { key: 'settingsSection', section: 'devices' },
+      '?tab=journal&event=12345678901234567890',
+    );
+    expect(withEvent.state.event).toBe('12345678901234567890');
+    expect(withEvent.search).toBe('?event=12345678901234567890&tab=journal');
+
+    const canonicalDevices = normalizeScreenQuery(
+      { key: 'settingsSection', section: 'devices' },
+      '?tab=devices&page=2&q=%20операция%20',
+    );
+    expect(canonicalDevices.state.tab).toBeNull();
+    expect(canonicalDevices.state.q).toBe('операция');
+    expect(canonicalDevices.search).toBe('?page=2&q=%D0%BE%D0%BF%D0%B5%D1%80%D0%B0%D1%86%D0%B8%D1%8F');
+
+    const invalid = normalizeScreenQuery(
+      { key: 'admin' },
+      '?actor=bad&targetType=unknown&from=2026-12-02&to=2026-12-01',
+    );
+    expect(invalid.state.actors).toEqual([]);
+    expect(invalid.state.targetTypes).toEqual([]);
+    expect(invalid.state.from).toBeNull();
+    expect(invalid.state.to).toBeNull();
+  });
+
   test('capabilities принимает одиночный portfolio, а newAccount — base=LOAN', () => {
     const single = normalizeScreenQuery({ key: 'capabilities' }, `?portfolio=${P}`);
     expect(single.state.portfolio).toEqual([P]);

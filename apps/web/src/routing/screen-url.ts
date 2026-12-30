@@ -11,7 +11,27 @@ import {
 } from './screen-route';
 import { hasInviteHash } from './hash-state';
 
-export type QueryParameterName = 'scope' | 'portfolio' | 'operation' | 'launch' | 'base';
+export type QueryParameterName =
+  | 'scope'
+  | 'portfolio'
+  | 'operation'
+  | 'launch'
+  | 'base'
+  | 'tab'
+  | 'q'
+  | 'category'
+  | 'device'
+  | 'result'
+  | 'actor'
+  | 'targetType'
+  | 'portfolioMatch'
+  | 'from'
+  | 'to'
+  | 'page'
+  | 'event'
+  | 'user';
+
+export type DevicesTab = 'offline' | 'journal';
 
 export type QueryChangeReason =
   | 'invalid-uuid'
@@ -27,7 +47,8 @@ export type QueryChangeReason =
   | 'invalid-base'
   | 'conflicting'
   | 'disallowed'
-  | 'unknown';
+  | 'unknown'
+  | 'invalid-value';
 
 export interface QueryChange {
   readonly kind: 'query';
@@ -49,6 +70,19 @@ export interface ScreenQueryState {
   readonly operation: string | null;
   readonly launch: boolean;
   readonly base: string | null;
+  readonly tab: DevicesTab | null;
+  readonly event: string | null;
+  readonly user: string | null;
+  readonly q: string;
+  readonly categories: readonly string[];
+  readonly devices: readonly string[];
+  readonly results: readonly string[];
+  readonly actors: readonly string[];
+  readonly targetTypes: readonly string[];
+  readonly portfolioMatch: 'any' | 'all';
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly page: number;
 }
 
 export interface NormalizedQuery {
@@ -65,7 +99,80 @@ export interface ScreenUrlParts {
   readonly hash: string;
 }
 
-const modelParameters: ReadonlySet<string> = new Set(['scope', 'portfolio', 'operation', 'launch', 'base']);
+const journalQueryParameters = [
+  'actor',
+  'category',
+  'device',
+  'event',
+  'from',
+  'page',
+  'portfolio',
+  'portfolioMatch',
+  'q',
+  'result',
+  'targetType',
+  'to',
+] as const satisfies readonly QueryParameterName[];
+
+const modelParameters: ReadonlySet<string> = new Set([
+  'scope',
+  'portfolio',
+  'operation',
+  'launch',
+  'base',
+  'tab',
+  'q',
+  'category',
+  'device',
+  'result',
+  'actor',
+  'targetType',
+  'portfolioMatch',
+  'from',
+  'to',
+  'page',
+  'event',
+  'user',
+]);
+
+const targetTypeKeys: ReadonlySet<string> = new Set([
+  'operation',
+  'account',
+  'userAccount',
+  'goal',
+  'envelope',
+  'scenario',
+  'snapshot',
+  'template',
+  'series',
+  'credit',
+  'loan',
+  'transfer',
+  'device',
+  'passkey',
+  'twoFactor',
+  'recoveryCodes',
+  'invitation',
+  'member',
+  'type',
+  'category',
+  'portfolio',
+  'calendar',
+  'user',
+  'registration',
+  'telegram',
+  'profile',
+  'import',
+  'entity',
+]);
+
+function isJournalRoute(route: ScreenRoute): boolean {
+  return (
+    (route.key === 'settingsSection' && route.section === 'devices') ||
+    (route.key === 'adminSection' && route.section === 'journal') ||
+    route.key === 'admin'
+  );
+}
 
 export function queryParametersForRoute(route: ScreenRoute): readonly QueryParameterName[] {
   switch (route.key) {
@@ -81,6 +188,12 @@ export function queryParametersForRoute(route: ScreenRoute): readonly QueryParam
       return ['portfolio'];
     case 'newAccount':
       return ['base'];
+    case 'admin':
+      return ['user', ...journalQueryParameters];
+    case 'adminSection':
+      return route.section === 'journal' ? [...journalQueryParameters] : [];
+    case 'settingsSection':
+      return route.section === 'devices' ? ['tab', ...journalQueryParameters] : [];
     case 'notifications':
     case 'accounts':
     case 'newPortfolio':
@@ -89,12 +202,144 @@ export function queryParametersForRoute(route: ScreenRoute): readonly QueryParam
     case 'account':
     case 'accountSettings':
     case 'accountSection':
-    case 'admin':
-    case 'adminSection':
     case 'settings':
-    case 'settingsSection':
       return [];
   }
+}
+
+function normalizeUuidList(
+  rawValues: readonly string[],
+  parameter: string,
+): {
+  readonly values: readonly string[];
+  readonly changes: readonly QueryChange[];
+} {
+  const changes: QueryChange[] = [];
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const raw of rawValues) {
+    const normalized = normalizeUuid(raw);
+    if (!normalized) {
+      changes.push({ kind: 'query', parameter, reason: 'invalid-uuid' });
+      continue;
+    }
+    if (normalized !== raw) changes.push({ kind: 'query', parameter, reason: 'lowercase' });
+    if (seen.has(normalized)) {
+      changes.push({ kind: 'query', parameter, reason: 'duplicate' });
+      continue;
+    }
+    seen.add(normalized);
+    valid.push(normalized);
+  }
+  const sorted = [...valid].sort();
+  if (valid.some((value, index) => value !== sorted[index])) {
+    changes.push({ kind: 'query', parameter, reason: 'sorted' });
+  }
+  return { values: sorted, changes };
+}
+
+function normalizeQueryList(
+  rawValues: readonly string[],
+  parameter: string,
+  normalizeItem: (value: string) => string | undefined,
+): { readonly values: readonly string[]; readonly changes: readonly QueryChange[] } {
+  const changes: QueryChange[] = [];
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const raw of rawValues) {
+    const normalized = normalizeItem(raw);
+    if (normalized === undefined) {
+      changes.push({ kind: 'query', parameter, reason: 'invalid-value' });
+      continue;
+    }
+    if (normalized !== raw) changes.push({ kind: 'query', parameter, reason: 'invalid-value' });
+    if (seen.has(normalized)) {
+      changes.push({ kind: 'query', parameter, reason: 'duplicate' });
+      continue;
+    }
+    seen.add(normalized);
+    valid.push(normalized);
+  }
+  const sorted = [...valid].sort();
+  if (valid.some((value, index) => value !== sorted[index])) {
+    changes.push({ kind: 'query', parameter, reason: 'sorted' });
+  }
+  return { values: sorted, changes };
+}
+
+function normalizeSingleString(
+  rawValues: readonly string[],
+  parameter: string,
+  normalizeItem: (value: string) => string | null,
+): { readonly value: string | null; readonly changes: readonly QueryChange[] } {
+  if (!rawValues.length) return { value: null, changes: [] };
+  const changes: QueryChange[] = [];
+  if (rawValues.length > 1) changes.push({ kind: 'query', parameter, reason: 'duplicate' });
+  const raw = rawValues[0]!;
+  const normalized = normalizeItem(raw);
+  if (normalized === null) {
+    changes.push({ kind: 'query', parameter, reason: 'invalid-value' });
+    return { value: null, changes };
+  }
+  if (normalized !== raw) changes.push({ kind: 'query', parameter, reason: 'invalid-value' });
+  return { value: normalized, changes };
+}
+
+function validDateOnly(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function normalizedJournalTab(value: string): string | null {
+  return value === 'offline' || value === 'journal' ? value : null;
+}
+
+function normalizedJournalCategory(value: string): string | undefined {
+  const normalized = value.trim();
+  return /^[a-z][a-z0-9_-]*$/.test(normalized) ? normalized : undefined;
+}
+
+function normalizedJournalDevice(value: string): string | undefined {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'none' || normalized === 'forgotten') return normalized;
+  return normalizeUuid(normalized);
+}
+
+function normalizedJournalResult(value: string): string | undefined {
+  const normalized = value.trim().toUpperCase();
+  return normalized === 'SUCCESS' || normalized === 'FAILED' || normalized === 'DENIED' ? normalized : undefined;
+}
+
+function normalizedJournalActor(value: string): string | undefined {
+  const normalized = value.trim();
+  if (normalized === 'self' || normalized === 'admins' || normalized === 'system') return normalized;
+  return normalizeUuid(normalized);
+}
+
+function normalizedJournalTargetType(value: string): string | undefined {
+  const normalized = value.trim();
+  return targetTypeKeys.has(normalized) ? normalized : undefined;
+}
+
+function normalizedPortfolioMatch(value: string): string | null {
+  return value === 'all' || value === 'any' ? value : null;
+}
+
+function normalizedDate(value: string): string | null {
+  const normalized = value.trim();
+  return validDateOnly(normalized) ? normalized : null;
+}
+
+function normalizedPage(value: string): string | null {
+  if (!/^\d+$/.test(value)) return null;
+  const page = Number(value);
+  return Number.isInteger(page) && page >= 1 && page <= 100000 ? String(page) : null;
+}
+
+function normalizedQuery(value: string): string | null {
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= 200 ? normalized : null;
 }
 
 function activePortfolioSet(availability?: QueryAvailability): ReadonlySet<string> | undefined {
@@ -317,11 +562,20 @@ export function normalizeScreenQuery(
   }
 
   const activeSet = activePortfolioSet(availability);
+  const journalRoute = isJournalRoute(route);
   const scopeValues = grouped.get('scope') ?? [];
   const portfolioValues = grouped.get('portfolio') ?? [];
   const operationValues = grouped.get('operation') ?? [];
   const launchValues = grouped.get('launch') ?? [];
   const baseValues = grouped.get('base') ?? [];
+  const tabValues = grouped.get('tab') ?? [];
+  const eventValues = grouped.get('event') ?? [];
+  const userValues = grouped.get('user') ?? [];
+  const qValues = grouped.get('q') ?? [];
+  const fromValues = grouped.get('from') ?? [];
+  const toValues = grouped.get('to') ?? [];
+  const pageValues = grouped.get('page') ?? [];
+  const portfolioMatchValues = grouped.get('portfolioMatch') ?? [];
 
   const scope = scopeValues.length
     ? normalizeSelection(scopeValues, 'scope', activeSet, availability)
@@ -329,15 +583,61 @@ export function normalizeScreenQuery(
   const portfolio = portfolioValues.length
     ? route.key === 'capabilities'
       ? normalizeCapabilityPortfolio(portfolioValues, activeSet, availability)
-      : normalizeSelection(portfolioValues, 'portfolio', activeSet, availability)
+      : journalRoute
+        ? { ...normalizeUuidList(portfolioValues, 'portfolio'), messages: [] }
+        : normalizeSelection(portfolioValues, 'portfolio', activeSet, availability)
     : { values: [], changes: [], messages: [] };
   const operation = operationValues.length
     ? normalizeSingleOperation(operationValues, portfolio.values, availability)
     : { operation: null, changes: [], messages: [] };
   const launch = launchValues.length ? normalizeSingleLaunch(launchValues) : { launch: false, changes: [] };
   const base = normalizeBaseQuery(baseValues);
+  const tab = normalizeSingleString(tabValues, 'tab', normalizedJournalTab);
+  const event = normalizeSingleString(eventValues, 'event', (value) => {
+    const normalized = value.trim();
+    return /^[A-Za-z0-9_-]{1,64}$/.test(normalized) ? normalized : null;
+  });
+  const user = normalizeSingleString(userValues, 'user', (value) => normalizeUuid(value.trim()) ?? null);
+  const q = normalizeSingleString(qValues, 'q', normalizedQuery);
+  const from = normalizeSingleString(fromValues, 'from', normalizedDate);
+  const to = normalizeSingleString(toValues, 'to', normalizedDate);
+  const page = normalizeSingleString(pageValues, 'page', normalizedPage);
+  const portfolioMatch = normalizeSingleString(portfolioMatchValues, 'portfolioMatch', normalizedPortfolioMatch);
+  const categories = normalizeQueryList(grouped.get('category') ?? [], 'category', normalizedJournalCategory);
+  const devices = normalizeQueryList(grouped.get('device') ?? [], 'device', normalizedJournalDevice);
+  const results = normalizeQueryList(grouped.get('result') ?? [], 'result', normalizedJournalResult);
+  const actors = normalizeQueryList(grouped.get('actor') ?? [], 'actor', normalizedJournalActor);
+  const targetTypes = normalizeQueryList(
+    grouped.get('targetType') ?? [],
+    'targetType',
+    normalizedJournalTargetType,
+  );
 
-  changes.push(...scope.changes, ...portfolio.changes, ...operation.changes, ...launch.changes, ...base.changes);
+  const rangeReversed = !!from.value && !!to.value && from.value > to.value;
+  const effectiveFrom = rangeReversed ? null : from.value;
+  const effectiveTo = rangeReversed ? null : to.value;
+
+  changes.push(
+    ...scope.changes,
+    ...portfolio.changes,
+    ...operation.changes,
+    ...launch.changes,
+    ...base.changes,
+    ...tab.changes,
+    ...event.changes,
+    ...user.changes,
+    ...q.changes,
+    ...from.changes,
+    ...to.changes,
+    ...page.changes,
+    ...portfolioMatch.changes,
+    ...categories.changes,
+    ...devices.changes,
+    ...results.changes,
+    ...actors.changes,
+    ...targetTypes.changes,
+  );
+  if (rangeReversed) changes.push({ kind: 'query', parameter: 'from', reason: 'invalid-value' });
   messages.push(...scope.messages, ...portfolio.messages, ...operation.messages, ...base.messages);
 
   const output: { readonly name: QueryParameterName; readonly values: readonly string[] }[] = [];
@@ -346,6 +646,19 @@ export function normalizeScreenQuery(
   if (operation.operation !== null) output.push({ name: 'operation', values: [operation.operation] });
   if (portfolio.values.length > 0) output.push({ name: 'portfolio', values: portfolio.values });
   if (scope.values.length > 0) output.push({ name: 'scope', values: scope.values });
+  if (tab.value !== null) output.push({ name: 'tab', values: [tab.value] });
+  if (event.value !== null) output.push({ name: 'event', values: [event.value] });
+  if (user.value !== null) output.push({ name: 'user', values: [user.value] });
+  if (q.value !== null) output.push({ name: 'q', values: [q.value] });
+  if (effectiveFrom !== null) output.push({ name: 'from', values: [effectiveFrom] });
+  if (effectiveTo !== null) output.push({ name: 'to', values: [effectiveTo] });
+  if (page.value !== null && Number(page.value) > 1) output.push({ name: 'page', values: [page.value] });
+  if (portfolioMatch.value === 'all') output.push({ name: 'portfolioMatch', values: ['all'] });
+  if (categories.values.length > 0) output.push({ name: 'category', values: categories.values });
+  if (devices.values.length > 0) output.push({ name: 'device', values: devices.values });
+  if (results.values.length > 0) output.push({ name: 'result', values: results.values });
+  if (actors.values.length > 0) output.push({ name: 'actor', values: actors.values });
+  if (targetTypes.values.length > 0) output.push({ name: 'targetType', values: targetTypes.values });
   output.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
 
   const parts: string[] = [];
@@ -368,6 +681,19 @@ export function normalizeScreenQuery(
       operation: operation.operation,
       launch: launch.launch,
       base: base.base,
+      tab: tab.value as DevicesTab | null,
+      event: event.value,
+      user: user.value,
+      q: q.value ?? '',
+      categories: categories.values,
+      devices: devices.values,
+      results: results.values,
+      actors: actors.values,
+      targetTypes: targetTypes.values,
+      portfolioMatch: portfolioMatch.value === 'all' ? 'all' : 'any',
+      from: effectiveFrom,
+      to: effectiveTo,
+      page: page.value !== null ? Number(page.value) : 1,
     },
     changed,
     changes,
@@ -573,6 +899,19 @@ function queryWithoutLaunch(
   for (const id of state.scope) params.append('scope', id);
   for (const id of state.portfolio) params.append('portfolio', id);
   if (state.operation !== null) params.append('operation', state.operation);
+  if (state.tab !== null) params.append('tab', state.tab);
+  if (state.event !== null) params.append('event', state.event);
+  if (state.user !== null) params.append('user', state.user);
+  if (state.q) params.append('q', state.q);
+  for (const value of state.categories) params.append('category', value);
+  for (const value of state.devices) params.append('device', value);
+  for (const value of state.results) params.append('result', value);
+  for (const value of state.actors) params.append('actor', value);
+  for (const value of state.targetTypes) params.append('targetType', value);
+  if (state.portfolioMatch === 'all') params.append('portfolioMatch', 'all');
+  if (state.from !== null) params.append('from', state.from);
+  if (state.to !== null) params.append('to', state.to);
+  if (state.page > 1) params.append('page', String(state.page));
   const serialized = params.toString();
   return normalizeScreenQuery(route, serialized === '' ? '' : `?${serialized}`, availability);
 }

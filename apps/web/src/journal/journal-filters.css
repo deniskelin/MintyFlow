@@ -567,3 +567,122 @@
     min-height: 44px;
   }
 }
+
+.journal-export {
+  position: relative;
+  flex: none;
+}
+.journal-export-toggle {
+  list-style: none;
+  user-select: none;
+}
+.journal-export-toggle::-webkit-details-marker {
+  display: none;
+}
+.journal-export-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.journal-export[open] .journal-export-toggle {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.journal-export-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+}
+.journal-export-panel p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.journal-export-meta {
+  color: var(--text-muted);
+}
+.journal-export-warning {
+  color: var(--danger);
+  font-weight: 600;
+}
+.journal-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.journal-export-actions .journal-button {
+  flex: 1 1 auto;
+}
+.journal-export-error {
+  margin: 0;
+}
+.journal-results-ref {
+  scroll-margin-top: 16px;
+}
+.journal-results-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.journal-results-context .journal-new-events {
+  margin-left: auto;
+  min-height: 32px;
+  height: auto;
+  padding: 5px 10px;
+  font-size: 12px;
+  white-space: normal;
+  text-align: left;
+}
+.journal-event-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.journal-event-unavailable p {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .journal-export {
+    flex: 1 1 100%;
+  }
+  .journal-export-toggle {
+    width: 100%;
+  }
+  .journal-export-panel {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+    box-sizing: border-box;
+  }
+  .journal-results-context .journal-new-events {
+    margin-left: 0;
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    text-align: center;
+  }
+}

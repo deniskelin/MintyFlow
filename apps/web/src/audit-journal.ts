@@ -13,6 +13,8 @@ export type AuditFilterState = {
   deviceMatch: AuditMatchMode;
   results: string[];
   resultMatch: AuditMatchMode;
+  actors: string[];
+  targetTypes: string[];
   period: PeriodRange | null;
 };
 
@@ -26,6 +28,8 @@ export const defaultAuditFilters: AuditFilterState = {
   deviceMatch: 'any',
   results: [],
   resultMatch: 'any',
+  actors: [],
+  targetTypes: [],
   period: null,
 };
 export const auditPageLimit = 50;
@@ -54,6 +58,8 @@ export function auditQuery(filters: AuditFilterState, page: number, limit = audi
   addList(params, 'portfolio', normalized.portfolios, normalized.portfolioMatch);
   addList(params, 'device', normalized.devices, 'any');
   addList(params, 'result', normalized.results, 'any');
+  addList(params, 'actor', normalized.actors, 'any');
+  addList(params, 'targetType', normalized.targetTypes, 'any');
   if (normalized.period) {
     params.set('from', normalized.period.from);
     params.set('to', normalized.period.to);
@@ -62,7 +68,14 @@ export function auditQuery(filters: AuditFilterState, page: number, limit = audi
 }
 
 export function activeAuditFilterCount(filters: AuditFilterState) {
-  return filters.categories.length + filters.portfolios.length + filters.devices.length + filters.results.length;
+  return (
+    filters.categories.length +
+    filters.portfolios.length +
+    filters.devices.length +
+    filters.results.length +
+    filters.actors.length +
+    filters.targetTypes.length
+  );
 }
 
 export function hasAuditFilters(filters: AuditFilterState) {
@@ -80,6 +93,36 @@ export function clearAuditSelection(filters: AuditFilterState): AuditFilterState
     deviceMatch: 'any',
     results: [],
     resultMatch: 'any',
+    actors: [],
+    targetTypes: [],
+  });
+}
+
+export function auditFiltersFromQuery(query: {
+  q: string;
+  categories: readonly string[];
+  portfolios: readonly string[];
+  portfolioMatch: 'any' | 'all';
+  devices: readonly string[];
+  results: readonly string[];
+  actors: readonly string[];
+  targetTypes: readonly string[];
+  from: string | null;
+  to: string | null;
+}): AuditFilterState {
+  return normalizeAuditFilters({
+    q: query.q,
+    categories: [...query.categories],
+    categoryMatch: 'any',
+    portfolios: [...query.portfolios],
+    portfolioMatch: query.portfolioMatch,
+    devices: [...query.devices],
+    deviceMatch: 'any',
+    results: [...query.results],
+    resultMatch: 'any',
+    actors: [...query.actors],
+    targetTypes: [...query.targetTypes],
+    period: query.from && query.to ? { mode: 'dates', from: query.from, to: query.to } : null,
   });
 }
 

@@ -136,27 +136,31 @@ function forgottenMetadata(metadata: Prisma.JsonValue) {
   return result;
 }
 
-export function auditView(event: {
-  id: bigint;
-  createdAt: Date;
-  actorId: string | null;
-  category: string;
-  action: string;
-  targetUserId: string | null;
-  portfolioIds: string[];
-  entityId: string | null;
-  result: AuditResult;
-  metadata: Prisma.JsonValue;
-  ip: string | null;
-  userAgent: string | null;
-  deviceId: string | null;
-  device?: AuditDeviceRecord | null;
-}) {
+export function auditView(
+  event: {
+    id: bigint;
+    createdAt: Date;
+    actorId: string | null;
+    category: string;
+    action: string;
+    targetUserId: string | null;
+    portfolioIds: string[];
+    entityId: string | null;
+    result: AuditResult;
+    metadata: Prisma.JsonValue;
+    ip: string | null;
+    userAgent: string | null;
+    deviceId: string | null;
+    device?: AuditDeviceRecord | null;
+  },
+  actorLabel: string,
+) {
   const forgotten = !!event.device?.forgottenAt;
   return {
     id: String(event.id),
     createdAt: event.createdAt,
     actorId: event.actorId,
+    actorLabel,
     category: event.category,
     action: event.action,
     targetUserId: event.targetUserId,

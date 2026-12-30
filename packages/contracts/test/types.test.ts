@@ -68,6 +68,7 @@ describe('audit device contract', () => {
       id: '1',
       createdAt: '2026-12-21T10:00:00.000Z',
       actorId: '00000000-0000-0000-0000-000000000001',
+      actorLabel: 'user@example.test',
       category: 'operations',
       action: 'operation.create',
       targetUserId: null,
@@ -91,9 +92,17 @@ describe('audit device contract', () => {
     expect(auditEventSchema.safeParse({ ...event, device: { ...event.device, platform: 'Unknown' } }).success).toBe(
       false,
     );
+    expect(
+      auditQuerySchema.safeParse({ actor: 'self,admins,system', targetType: 'device,operation' }).success,
+    ).toBe(true);
+    expect(auditQuerySchema.safeParse({ actor: 'someone' }).success).toBe(false);
+    expect(auditQuerySchema.safeParse({ targetType: 'unknown' }).success).toBe(false);
     const page = {
       events: [{ ...event, deviceId: null, device: null }],
       devices: [event.device],
+      actors: [{ value: '00000000-0000-0000-0000-000000000001', label: 'user@example.test' }],
+      targetTypes: [{ value: 'device', label: 'Устройство' }],
+      retentionDays: null,
       page: 1,
       limit: 50,
       total: 1,

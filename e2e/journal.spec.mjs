@@ -8,6 +8,7 @@ import {
   createPortfolio,
   expect,
   fill,
+  openJournalTab,
   openPicker,
   openSettingsSection,
   setDeviceInfo,
@@ -91,9 +92,13 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
 
   await page.goto('/');
   await openSettingsSection(page, 'Устройства и действия');
+  const forgetTab = page.getByRole('tab', { name: 'Устройства', exact: true });
+  const journalTab = page.getByRole('tab', { name: 'Журнал действий', exact: true });
   const journal = page.locator('.admin-journal');
   const forgottenCard = page.locator('.device').filter({ hasText: 'Забытый телефон' });
   await expect(forgottenCard).toBeVisible();
+  await journalTab.click();
+  await expect(journal).toBeVisible();
   await expect(journal.getByRole('heading', { name: 'Журнал действий', exact: true })).toBeVisible();
 
   let panel = await openFilterPanel(journal);
@@ -103,13 +108,15 @@ test('forgotten devices keep anonymous snapshot and filter in personal and admin
   await expect(panel).toHaveCount(0);
   await expect(journal.locator('.journal-filters-button')).toBeFocused();
 
-  await forgottenCard.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+  await forgetTab.click();
+  await forgottenCard.getByRole('button', { name: /^Забыть устройство:/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
   await waitForAudit(page, '/api/audit', () =>
     dialog.getByRole('button', { name: 'Забыть устройство', exact: true }).click(),
   );
   await expect(forgottenCard).toHaveCount(0);
+  await journalTab.click();
   await expect(journal.locator('.admin-event').filter({ hasText: 'Забывание устройства' }).first()).toBeVisible();
 
   panel = await openFilterPanel(journal);
@@ -211,7 +218,7 @@ test('personal journal supports period field, multi-select filters, search, refr
   await page.clock.setFixedTime(new Date());
 
   await page.goto('/');
-  await openSettingsSection(page, 'Устройства и действия');
+  await openJournalTab(page);
   const journal = page.locator('.admin-journal');
   const trigger = journal.locator('.journal-toolbar .period-trigger');
   const periodInput = journal.locator('.journal-toolbar .period-input');
@@ -574,6 +581,128 @@ test('administrator journal for a selected user shares the same toolbar and filt
   }
 });
 
+test('journal filters, page and selected event are restored from the URL and reset on filter change', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  await seedOperation(user, portfolio);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await openJournalTab(page);
+  const journal = page.locator('.admin-journal');
+  await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
+
+  let panel = await openFilterPanel(journal);
+  const categorySection = panel.locator('.journal-filter-section').filter({ hasText: 'Категория' });
+  await categorySection.locator('input[value="operations"]').check();
+  await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
+  await expect(page).toHaveURL(/tab=journal/);
+  await expect(page).toHaveURL(/category=operations/);
+  await expect(journal.locator('.journal-chip')).toHaveCount(1);
+
+  await page.reload();
+  await expect(journal).toBeVisible();
+  await expect(journal.locator('.journal-chip')).toContainText('Категория');
+  await expect(journal.locator('.journal-chip')).toContainText('Операции');
+
+  const detailsButton = journal.locator('[data-testid="journal-details-button"]').first();
+  await detailsButton.click();
+  await expect(page.locator('[data-testid="journal-details"]')).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get('event')).toBeTruthy();
+  const eventId = new URL(page.url()).searchParams.get('event');
+  await page.reload();
+  await expect(page.locator('[data-testid="journal-details"]')).toBeVisible();
+
+  // Смена условий закрывает детали и убирает event из адреса.
+  const search = journal.locator('.journal-search input');
+  await search.fill('Создание');
+  await waitForAudit(page, '/api/audit', () => search.press('Enter'));
+  await expect(page.locator('[data-testid="journal-details"]')).toBeHidden();
+  await expect.poll(() => new URL(page.url()).searchParams.has('event')).toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Создание');
+  expect(eventId).toBeTruthy();
+
+  // Неизвестный event показывает уведомление, не сбрасывая фильтры.
+  await page.goto('/settings/devices?tab=journal&event=00000000-0000-4000-8000-000000000000');
+  await expect(page.locator('.journal-event-unavailable')).toContainText('Событие недоступно в текущей выборке.');
+});
+
+test('journal filters by actor and target type', async ({ page, user, portfolio }) => {
+  await seedOperation(user, portfolio);
+  await page.goto('/');
+  await openJournalTab(page);
+  const journal = page.locator('.admin-journal');
+
+  let panel = await openFilterPanel(journal);
+  const actorSection = await expandSection(panel, 'Актор');
+  await expect(actorSection.locator('input[value="self"]')).toBeAttached();
+  await actorSection.locator('input[value="self"]').check();
+  const actorUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
+  expect(actorUrl.searchParams.get('actor')).toBe('self');
+  await expect(journal.locator('.journal-chip')).toContainText('Актор');
+
+  panel = await openFilterPanel(journal);
+  const targetSection = await expandSection(panel, 'Тип объекта');
+  await targetSection.locator('input[value="operation"]').check();
+  const targetUrl = await waitForAudit(page, '/api/audit', () => panel.locator('.journal-filter-apply').click());
+  expect(targetUrl.searchParams.get('actor')).toBe('self');
+  expect(targetUrl.searchParams.get('targetType')).toBe('operation');
+  await expect(journal.locator('.admin-event').filter({ hasText: 'Создание операции' }).first()).toBeVisible();
+});
+
+test('journal export downloads CSV and JSON with the current fields', async ({ page, user, portfolio }) => {
+  await seedOperation(user, portfolio);
+  await page.goto('/');
+  await openJournalTab(page);
+  const journal = page.locator('.admin-journal');
+  await expect(journal.locator('.admin-event').first()).toBeVisible();
+  await journal.locator('.journal-export-toggle').click();
+  await expect(journal.locator('.journal-export-panel')).toContainText('Журнал хранится бессрочно');
+
+  const [csv] = await Promise.all([
+    page.waitForEvent('download'),
+    journal.getByRole('button', { name: 'Скачать CSV', exact: true }).click(),
+  ]);
+  expect(csv.suggestedFilename()).toBe('mintyflow-audit.csv');
+  const fs = await import('node:fs');
+  const csvText = fs.readFileSync(await csv.path(), 'utf8');
+  expect(csvText.charCodeAt(0)).toBe(0xfeff);
+  expect(csvText).toContain('id;occurredAt;occurredAtLocal;timezone;');
+  expect(csvText).toContain('operation.create');
+
+  const [jsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    journal.getByRole('button', { name: 'Скачать JSON', exact: true }).click(),
+  ]);
+  expect(jsonDownload.suggestedFilename()).toBe('mintyflow-audit.json');
+  const rows = JSON.parse(fs.readFileSync(await jsonDownload.path(), 'utf8'));
+  expect(Array.isArray(rows)).toBe(true);
+  expect(rows.some((row) => row.actionCode === 'operation.create' && row.categoryCode === 'operations')).toBe(true);
+});
+
+test('journal checks for new events without shifting the current rows', async ({ page, user, portfolio }) => {
+  await seedOperation(user, portfolio);
+  await page.clock.install();
+  await page.goto('/');
+  await openJournalTab(page);
+  const journal = page.locator('.admin-journal');
+  await expect(journal.locator('.admin-event').first()).toBeVisible();
+  const totalText = await journal.locator('.journal-results-context').innerText();
+  const total = Number(/Событий:\s*(\d+)/.exec(totalText)?.[1]);
+  expect(total).toBeGreaterThan(0);
+
+  await seedOperation(user, portfolio);
+  await page.clock.fastForward(60_000);
+  const newEvents = journal.locator('.journal-new-events');
+  await expect(newEvents).toContainText('Есть новые события');
+  expect(await journal.locator('.journal-results-context').innerText()).toContain('Событий: ' + total);
+
+  await waitForAudit(page, '/api/audit', () => newEvents.click());
+  await expect(journal.locator('.journal-results-context')).toContainText('Событий: ' + (total + 1));
+  await expect(newEvents).toHaveCount(0);
+});
+
 test('journal pagination keeps the page on refresh and clamps to the last available page', async ({
   page,
   user,
@@ -583,7 +712,7 @@ test('journal pagination keeps the page on refresh and clamps to the last availa
     await seedOperation(user, portfolio, 'Массовая операция ' + index);
   }
   await page.goto('/');
-  await openSettingsSection(page, 'Устройства и действия');
+  await openJournalTab(page);
   const journal = page.locator('.admin-journal');
   const pager = journal.locator('.admin-pager');
   await expect(pager).toContainText(/Страница 1 из [2-9]\d*/);

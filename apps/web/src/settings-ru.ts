@@ -1,5 +1,5 @@
 import { financialTitles } from '@mintyflow/contracts';
-import { activityTitles, auditActionLabels, auditCategoryLabels } from '@mintyflow/contracts';
+import { activityTitles, auditActionLabels, auditCategoryLabels, auditTargetTypes } from '@mintyflow/contracts';
 
 export const settingsRu = {
   adminSections: { users: 'Пользователи', settings: 'Глобальные настройки', journal: 'Общий журнал действий' },
@@ -251,7 +251,6 @@ export const settingsRu = {
   resetExpired: 'Код недействителен. Запросите новый у администратора.',
   devices: 'Устройства и действия',
   devicesSectionHint: 'Управляйте устройствами аккаунта и офлайн-режимом, смотрите журнал действий.',
-  devicesJumpLabel: 'Разделы экрана «Устройства и действия»',
   devicesList: 'Устройства',
   thisDevice: 'Это устройство',
   unnamed: 'Устройство без названия',
@@ -917,36 +916,7 @@ export const settingsRu = {
       before: 'Было',
       after: 'Стало',
     },
-    targetTypes: {
-      operation: 'Операция',
-      account: 'Счёт',
-      userAccount: 'Аккаунт',
-      goal: 'Цель',
-      envelope: 'Бюджет',
-      scenario: 'Сценарий',
-      snapshot: 'Снимок',
-      template: 'Шаблон',
-      series: 'Регулярная операция',
-      credit: 'Кредитный счёт',
-      loan: 'Заём',
-      transfer: 'Перевод',
-      device: 'Устройство',
-      passkey: 'Ключ доступа',
-      twoFactor: 'Двухфакторная защита',
-      recoveryCodes: 'Резервные коды',
-      invitation: 'Приглашение',
-      member: 'Участник',
-      type: 'Тип счёта',
-      category: 'Категория',
-      portfolio: 'Портфель',
-      calendar: 'Платёж календаря',
-      user: 'Пользователь',
-      registration: 'Регистрация',
-      telegram: 'Telegram',
-      profile: 'Профиль',
-      import: 'Импорт операций',
-      entity: 'Объект',
-    },
+    targetTypes: auditTargetTypes,
   },
   auditUi: {
     categories: auditCategoryLabels,

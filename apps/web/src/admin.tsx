@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { followLink } from './routing/follow-link';
+import { useAppRouter } from './routing/app-router';
 import { Dialog } from './finance';
 import { formValues, type ResponseSchema } from './api';
 import {
@@ -302,18 +303,20 @@ function AdminRegistrationSettings() {
 }
 
 function AdminDirectory({ currentUserId }: { currentUserId?: string | undefined }) {
-  const [selected, setSelected] = useState<{ id: string; auth: AdminAuth }>();
+  const router = useAppRouter();
+  const selected = router.query.user ?? undefined;
+  const previousSelected = useRef<string | undefined>(undefined);
   const openerRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef(0);
-  const restoreRef = useRef(false);
 
   useEffect(() => {
+    const previous = previousSelected.current;
+    previousSelected.current = selected;
     if (selected) {
-      window.scrollTo(0, 0);
-      return;
+      if (!previous) window.scrollTo(0, 0);
+      return undefined;
     }
-    if (!restoreRef.current) return;
-    restoreRef.current = false;
+    if (!previous) return undefined;
     const frame = requestAnimationFrame(() => {
       window.scrollTo(0, scrollRef.current);
       const opener = openerRef.current;
@@ -322,15 +325,14 @@ function AdminDirectory({ currentUserId }: { currentUserId?: string | undefined 
     return () => cancelAnimationFrame(frame);
   }, [selected]);
 
-  function open(id: string, auth: AdminAuth) {
+  function open(id: string) {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     scrollRef.current = window.scrollY;
-    setSelected({ id, auth });
+    router.navigate('/admin?user=' + encodeURIComponent(id));
   }
 
   function back() {
-    restoreRef.current = true;
-    setSelected(undefined);
+    router.navigate('/admin');
   }
 
   return (
@@ -338,12 +340,12 @@ function AdminDirectory({ currentUserId }: { currentUserId?: string | undefined 
       <div hidden={!!selected}>
         <AdminUsers select={open} />
       </div>
-      {selected && <AdminUser id={selected.id} auth={selected.auth} currentUserId={currentUserId} back={back} />}
+      {selected && <AdminUser id={selected} currentUserId={currentUserId} back={back} />}
     </>
   );
 }
 
-function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void }) {
+function AdminUsers({ select }: { select: (id: string) => void }) {
   const [filters, setFilters] = useState<FilterState>({
     query: '',
     status: 'ALL',
@@ -398,7 +400,7 @@ function AdminUsers({ select }: { select: (id: string, auth: AdminAuth) => void 
 
   function selectUser(userId: string) {
     if (!data) return;
-    select(userId, { requiresPassword: data.requiresPassword, totp: data.totp });
+    select(userId);
   }
 
   const userLabel = (user: AdminUserRow) =>
@@ -610,12 +612,10 @@ type Action = 'block' | 'unblock' | 'revoke' | 'reset' | 'unlink' | 'test' | 'ma
 
 function AdminUser({
   id,
-  auth,
   currentUserId,
   back,
 }: {
   id: string;
-  auth: AdminAuth;
   currentUserId?: string | undefined;
   back: () => void;
 }) {
@@ -712,6 +712,7 @@ function AdminUser({
     );
 
   const { user, telegram, portfolios } = detail;
+  const auth: AdminAuth = { requiresPassword: user.hasPassword, totp: user.totpEnabled };
   const label =
     user.email ??
     (telegram?.username

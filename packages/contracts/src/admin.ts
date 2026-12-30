@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { auditTargetTypes } from './audit-labels.js';
 import { confirmBodySchema, deviceBrowsers, devicePlatforms } from './auth.js';
 import { dateSchema, idSchema, isoDateTimeSchema, roleSchema } from './primitives.js';
 
@@ -59,6 +60,14 @@ function csvField<T extends z.ZodType<string>>(item: T, max: number) {
     );
 }
 
+export const auditActorTokenSchema = z
+  .string()
+  .regex(/^(?:self|admins|system|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/);
+export type AuditActorToken = z.infer<typeof auditActorTokenSchema>;
+export const auditTargetTypeSchema = z.enum(
+  Object.keys(auditTargetTypes) as [keyof typeof auditTargetTypes, ...(keyof typeof auditTargetTypes)[]],
+);
+
 export const auditQuerySchema = z.object({
   page: z.string().regex(/^\d+$/).optional(),
   limit: z.string().regex(/^\d+$/).optional(),
@@ -66,6 +75,8 @@ export const auditQuerySchema = z.object({
   portfolio: csvField(idSchema, 4000).optional(),
   device: csvField(auditDeviceFilterSchema, 4000).optional(),
   result: csvField(auditResultSchema, 200).optional(),
+  actor: csvField(auditActorTokenSchema, 4000).optional(),
+  targetType: csvField(auditTargetTypeSchema, 4000).optional(),
   q: z.string().max(200).optional(),
   categoryMatch: auditMatchModeSchema.optional(),
   portfolioMatch: auditMatchModeSchema.optional(),
@@ -75,6 +86,12 @@ export const auditQuerySchema = z.object({
   to: z.union([dateSchema, z.literal('')]).optional(),
 });
 export type AuditQuery = z.infer<typeof auditQuerySchema>;
+
+export const auditExportFormatSchema = z.enum(['csv', 'json']);
+export const auditExportQuerySchema = auditQuerySchema.omit({ page: true, limit: true }).extend({
+  format: auditExportFormatSchema,
+});
+export type AuditExportQuery = z.infer<typeof auditExportQuerySchema>;
 
 export const adminUsersQuerySchema = z.object({
   query: z.string().max(100).optional(),
@@ -192,6 +209,7 @@ export const auditEventSchema = z.object({
   id: z.string(),
   createdAt: isoDateTimeSchema,
   actorId: idSchema.nullable(),
+  actorLabel: z.string(),
   category: z.string(),
   action: z.string(),
   targetUserId: idSchema.nullable(),
@@ -212,9 +230,18 @@ export const auditRangeSchema = z.object({
 });
 export type AuditRange = z.infer<typeof auditRangeSchema>;
 
+export const auditFilterOptionSchema = z.object({
+  value: z.string(),
+  label: z.string(),
+});
+export type AuditFilterOption = z.infer<typeof auditFilterOptionSchema>;
+
 export const auditPageSchema = z.object({
   events: z.array(auditEventSchema),
   devices: z.array(auditDeviceSchema),
+  actors: z.array(auditFilterOptionSchema),
+  targetTypes: z.array(auditFilterOptionSchema),
+  retentionDays: z.number().int().positive().nullable(),
   page: z.number().int().min(1),
   limit: z.number().int().min(1),
   total: z.number().int().min(0),

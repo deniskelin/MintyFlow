@@ -1,13 +1,4 @@
-import {
-  addOperation,
-  apiGet,
-  button,
-  createPortfolio,
-  expect,
-  fill,
-  openSettingsSection,
-  test,
-} from './fixtures.mjs';
+import { addOperation, apiGet, button, createPortfolio, expect, fill, openJournalTab, test } from './fixtures.mjs';
 
 const auditPath = (url) => new URL(url).pathname;
 
@@ -37,7 +28,7 @@ async function seedOperation(user, portfolio, name = 'Операция для ж
 async function openJournal(page, viewport = { width: 1440, height: 900 }) {
   await page.setViewportSize(viewport);
   await page.goto('/');
-  await openSettingsSection(page, 'Устройства и действия');
+  await openJournalTab(page);
   const journal = page.locator('.admin-journal');
   await expect(journal).toBeVisible();
   const table = journal.locator('table[data-testid="journal-table"]');

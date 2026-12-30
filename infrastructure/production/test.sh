@@ -1,9 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-project=${MINTYFLOW_TEST_PROJECT:-mintyflow-test}
-export API_IMAGE=${API_IMAGE:-${project}-api}
-export WEB_IMAGE=${WEB_IMAGE:-${project}-web}
-export MIGRATE_IMAGE=${MIGRATE_IMAGE:-${project}-migrate}
+source "$(dirname "$0")/test-env.sh"
 work=$(mktemp -d)
 cp infrastructure/production/{compose.yaml,bootstrap.cjs,rehearse.sh,activate.sh,release.sh} "$work/"
 cd "$work"
@@ -45,7 +42,7 @@ trap '"${compose[@]}" down -v; rm -rf "$work"' EXIT
 "${compose[@]}" up -d --wait database
 "${compose[@]}" run --rm --no-deps -T migrate
 for i in 1 2; do
-  "${compose[@]}" run --rm --no-deps -T -v "$PWD/admin.password:/run/first-password:ro" api node < bootstrap.cjs
+  "${compose[@]}" run --rm --no-deps -T -v "./admin.password:/run/first-password:ro" api node < bootstrap.cjs
 done
 "${compose[@]}" up -d --wait api web
 database=$("${compose[@]}" ps -q database)

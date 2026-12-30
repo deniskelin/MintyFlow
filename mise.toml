@@ -53,13 +53,23 @@ run = "node infrastructure/checks/doctor.mjs"
 
 [tasks.check]
 description = "Выполнить локальные проверки без браузерных сценариев"
-tools = { node = "24" }
+tools = { node = "24", age = "1.2.1" }
 run = "node infrastructure/checks/check.mjs"
+
+[tasks.check-operations]
+description = "Собрать образы и выполнить изолированные production-сценарии"
+tools = { node = "24", age = "1.2.1" }
+run = "node infrastructure/checks/check-operations.mjs"
 
 [tasks.check-local]
 description = "Выполнить быстрые локальные проверки без Docker и сети"
 tools = { node = "24" }
 run = "node infrastructure/checks/check-fast.mjs"
+
+[tasks.actionlint]
+description = "Проверить синтаксис и выражения workflow GitHub Actions"
+tools = { actionlint = "1.7.10" }
+run = "actionlint -color"
 
 [tasks.worktree]
 description = "Создать worktree и ветку от актуального origin/main и установить зависимости"

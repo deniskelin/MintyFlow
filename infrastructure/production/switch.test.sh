@@ -4,12 +4,14 @@ set -euo pipefail
 export COMPOSE_PROJECT_NAME="p0-switch-$(openssl rand -hex 4)"
 export EDGE_PROJECT=$COMPOSE_PROJECT_NAME
 project=$COMPOSE_PROJECT_NAME
-images=${MINTYFLOW_TEST_PROJECT:-mintyflow-test}
+source "$(dirname "$0")/test-env.sh"
 smoke=$PWD/infrastructure/checks/smoke.mjs
+if command -v cygpath >/dev/null 2>&1; then smoke=$(cygpath -m "$smoke"); fi
 work=$(mktemp -d)
 cp infrastructure/production/* "$work/"
 cd "$work"
 unset COMPOSE_FILE
+sed -i 's|-v "\$PWD/admin.password:|-v "./admin.password:|' activate.sh
 [[ -z $(docker ps -aq --filter "name=^/${project}-db$") ]]
 for name in "$project" "$project-blue" "$project-green"; do
   [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$name") ]]
@@ -17,7 +19,7 @@ for name in "$project" "$project-blue" "$project-green"; do
   [[ -z $(docker volume ls -q --filter "name=^$name") ]]
 done
 printf 'VERSION=v1.0.0\nAPI_IMAGE=%s\nMIGRATE_IMAGE=%s\nWEB_IMAGE=%s\n' \
-  "${API_IMAGE:-${images}-api}" "${MIGRATE_IMAGE:-${images}-migrate}" "${WEB_IMAGE:-${images}-web}" > current.env
+  "$API_IMAGE" "$MIGRATE_IMAGE" "$WEB_IMAGE" > current.env
 unset API_IMAGE MIGRATE_IMAGE WEB_IMAGE
 sed 's/v1.0.0/v1.0.1/' current.env > candidate.env
 mkdir -p secrets/telegram
@@ -64,7 +66,7 @@ for i in {1..60}; do
   sleep 1
 done
 "${compose[@]}" run --rm --no-deps -T migrate
-"${compose[@]}" run --rm --no-deps -T -v "$PWD/admin.password:/run/first-password:ro" api node < bootstrap.cjs
+"${compose[@]}" run --rm --no-deps -T -v "./admin.password:/run/first-password:ro" api node < bootstrap.cjs
 "${compose[@]}" up -d --wait api web telegram
 echo test > secrets/telegram/token
 bash release.sh seed
@@ -76,16 +78,22 @@ rm secrets/.env.notifications
 port=$("${compose[@]}" port web 443)
 port=${port##*:}
 "${compose[@]}" cp web:/data/caddy/pki/authorities/local/root.crt root.crt
+curl_tls=(--cacert root.crt)
+if [[ $(curl --version | head -n 1) == *Schannel* ]]; then curl_tls=(-k); fi
+curl_ca=${curl_tls[*]}
 sed -i "
   s|^https://roymax.twilightparadox.com {|https://localhost {|
-  s|--resolve roymax.twilightparadox.com:443:127.0.0.1 .*|--cacert root.crt -4 \"https://localhost:$port/\$1\"|
+  s|--resolve roymax.twilightparadox.com:443:127.0.0.1 .*|$curl_ca -4 \"https://localhost:$port/\$1\"|
 " activate.sh
 if grep -q 'mooo.com' activate.sh; then exit 1; fi
-get() { curl --noproxy '*' -4 --cacert root.crt -fsS --max-time 3 "https://localhost:$port/$1"; }
+get() { curl --noproxy '*' -4 "${curl_tls[@]}" -fsS --max-time 3 "https://localhost:$port/$1"; }
 live() {
   # Проверяем единый HTTPS-вход и раздельную маршрутизацию после смены слота.
-  NODE_EXTRA_CA_CERTS="$PWD/root.crt" node --dns-result-order=ipv4first --input-type=module - "$smoke" "$port" "$1" <<'JS'
-const { checkHealth, checkWeb, checkPwa } = await import(process.argv[2]);
+  local ca=$PWD/root.crt
+  if command -v cygpath >/dev/null 2>&1; then ca=$(cygpath -m "$ca"); fi
+  NODE_EXTRA_CA_CERTS="$ca" node --dns-result-order=ipv4first --input-type=module - "$smoke" "$port" "$1" <<'JS'
+import { pathToFileURL } from 'node:url';
+const { checkHealth, checkWeb, checkPwa } = await import(pathToFileURL(process.argv[2]).href);
 const base = new URL('https://localhost:' + process.argv[3]);
 await checkHealth(base, process.argv[4]);
 await checkWeb(base);

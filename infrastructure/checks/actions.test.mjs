@@ -115,6 +115,13 @@ describe('workflow invariants', () => {
     assert.notEqual(sharedProject, source);
     assert.match(validateDocsOnlyChecks(sharedProject).join('\n'), /backend.*Compose-проект/);
 
+    const missingImage = source.replace(
+      'MIGRATE_IMAGE: mintyflow-test-${{ github.run_id }}-${{ github.run_attempt }}-operations-migrate',
+      'MIGRATE_IMAGE: mintyflow-test-migrate',
+    );
+    assert.notEqual(missingImage, source);
+    assert.match(validateDocsOnlyChecks(missingImage).join('\n'), /operations.*MIGRATE_IMAGE/);
+
     const commitClassification = source.replace(
       '\n          kind=full\n',
       '\n          kind=full\n          kind=$(printf "" | COMMIT_SUBJECT=x node infrastructure/checks/pr-scope.mjs --commit)\n',

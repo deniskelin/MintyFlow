@@ -128,12 +128,23 @@ export function validateDocsOnlyChecks(source) {
   for (const id of ['backend', 'operations']) {
     const job = workflowJob(source, id);
     if (!job) continue;
-    const project = `MINTYFLOW_TEST_PROJECT: mintyflow-test-\${{ github.run_id }}-\${{ github.run_attempt }}-${id}`;
-    if (!job.includes(project)) {
+    const project = `mintyflow-test-\${{ github.run_id }}-\${{ github.run_attempt }}-${id}`;
+    if (!job.includes(`MINTYFLOW_TEST_PROJECT: ${project}`)) {
       failures.push(`задание ${id} должно использовать уникальный Compose-проект запуска и job.`);
     }
     if (job.includes('-p mintyflow-test ')) {
       failures.push(`задание ${id} не должно использовать общий Compose-проект mintyflow-test.`);
+    }
+    if (id === 'operations') {
+      for (const [name, suffix] of [
+        ['API_IMAGE', 'api'],
+        ['WEB_IMAGE', 'web'],
+        ['MIGRATE_IMAGE', 'migrate'],
+      ]) {
+        if (!job.includes(`${name}: ${project}-${suffix}`)) {
+          failures.push(`задание operations должно экспортировать ${name}=${project}-${suffix}.`);
+        }
+      }
     }
   }
 

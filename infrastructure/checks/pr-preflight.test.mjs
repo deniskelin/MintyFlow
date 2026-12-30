@@ -45,6 +45,21 @@ test('preflight adds API and Docker checks for matching changes', () => {
   assert.ok(docker.some((check) => check.startsWith('mise run lint и mise run test')));
 });
 
+test('preflight requires operations and workflow checks for production and CI changes', () => {
+  const deploy = preflightPlan(['infrastructure/production/deploy.sh']).checks;
+  assert.ok(deploy.some((check) => check.startsWith('mise run check-operations')));
+  assert.ok(!deploy.some((check) => check.includes('actionlint')));
+
+  const workflow = preflightPlan(['.github/workflows/checks.yml']).checks;
+  assert.ok(workflow.some((check) => check.includes('mise run actionlint')));
+  assert.ok(workflow.some((check) => check.includes('node infrastructure/checks/actions.mjs')));
+  assert.ok(!workflow.some((check) => check.startsWith('mise run check-operations')));
+
+  const production = preflightPlan(['.github/workflows/production.yml']).checks;
+  assert.ok(production.some((check) => check.startsWith('mise run check-operations')));
+  assert.ok(production.some((check) => check.includes('mise run actionlint')));
+});
+
 test('preflight blocks a branch that is behind the base', () => {
   assert.deepEqual(parseDivergence('2\t3\n'), { ahead: 2, behind: 3 });
   assert.match(divergenceFailure({ ahead: 2, behind: 3 }, 'origin/main'), /отстаёт от origin\/main на 3/);

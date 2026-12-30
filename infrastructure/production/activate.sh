@@ -82,7 +82,7 @@ if [[ -f current.env ]]; then
         caddy reload --config /etc/caddy/maintenance --adapter caddyfile
         mv /etc/caddy/maintenance /etc/caddy/https.Caddyfile
       ' <<'CADDY'
-https://fiiiiig.mooo.com {
+https://roymax.twilightparadox.com {
   respond "mintyflow-maintenance" 503
 }
 CADDY
@@ -143,7 +143,7 @@ reload() {
 }
 public() {
   curl --noproxy '*' --retry 5 --retry-delay 2 --retry-all-errors --max-time 10 -fsS \
-    --resolve fiiiiig.mooo.com:443:127.0.0.1 "https://fiiiiig.mooo.com/$1"
+    --resolve roymax.twilightparadox.com:443:127.0.0.1 "https://roymax.twilightparadox.com/$1"
 }
 # Журнал остаётся при SIGKILL или ошибке восстановления.
 mkdir switch.pending
@@ -174,7 +174,7 @@ for file in current.env previous.env active-slot gateway.Caddyfile; do
 done
 docker exec "$gateway" cat "$config" > "$journal/before"
 cat > "$journal/after" <<EOF
-https://fiiiiig.mooo.com {
+https://roymax.twilightparadox.com {
   @internal path /api/internal /api/internal/*
   handle @internal {
     respond 404

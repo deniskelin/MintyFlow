@@ -30,7 +30,7 @@ sed -i '
   s/mintyflow-postgres_default/p0-switch_db/
   s/"80:80"/"127.0.0.1::443"/
   /"443:443"/d
-  s/fiiiiig.mooo.com/localhost/g
+  s/roymax.twilightparadox.com/localhost/g
   s|command: \["node", "apps/api/dist/bot/main.js"\]|init: true\n    command: ["sleep", "3600"]|
   /- certificates:\/data/a\      - ./legacy:/srv/version.txt:ro
   /- .\/secrets\/telegram:\/host-secrets:ro/a\      - ./legacy:/app/version.txt:ro
@@ -75,8 +75,8 @@ port=$("${compose[@]}" port web 443)
 port=${port##*:}
 "${compose[@]}" cp web:/data/caddy/pki/authorities/local/root.crt root.crt
 sed -i "
-  s|^https://fiiiiig.mooo.com {|https://localhost {|
-  s|--resolve fiiiiig.mooo.com:443:127.0.0.1 .*|--cacert root.crt -4 \"https://localhost:$port/\$1\"|
+  s|^https://roymax.twilightparadox.com {|https://localhost {|
+  s|--resolve roymax.twilightparadox.com:443:127.0.0.1 .*|--cacert root.crt -4 \"https://localhost:$port/\$1\"|
 " activate.sh
 if grep -q 'mooo.com' activate.sh; then exit 1; fi
 get() { curl --noproxy '*' -4 --cacert root.crt -fsS --max-time 3 "https://localhost:$port/$1"; }

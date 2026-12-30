@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 30
     environment:
       name: production
-      url: https://fiiiiig.mooo.com
+      url: https://roymax.twilightparadox.com
     permissions:
       contents: read
       packages: read
@@ -84,7 +84,7 @@ jobs:
           unset DEPLOY_KEY HOST_KEY
           remote=(ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts"
-            -p 7422 mintyflow-deploy@fiiiiig.mooo.com deploy)
+            -p 8341 mintyflow-deploy@roymax.twilightparadox.com deploy)
           expected=$(bash infrastructure/production/bundle.sh)
           if ! installed=$(echo preflight | "${remote[@]}" | tail -1); then
             echo '::error::Проверьте доступность сервера и комплект файлов по docs/production.md'
@@ -116,7 +116,7 @@ jobs:
           EXPECTED_VERSION: ${{ needs.release.outputs.tag }}
         run: |
           set -euo pipefail
-          curl -fsS --retry 5 --max-time 15 https://fiiiiig.mooo.com/api/health | grep -q '"database":"ok"'
+          curl -fsS --retry 5 --max-time 15 https://roymax.twilightparadox.com/api/health | grep -q '"database":"ok"'
           node infrastructure/checks/smoke.mjs --profile production --require-auth --expected-version "$EXPECTED_VERSION"
       - name: Подтвердить установку или вернуть предыдущий релиз
         id: settle
@@ -148,7 +148,7 @@ jobs:
           printf '%s\n' "$action" "$TAG" "$BUNDLE" "$NONCE" |
             ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
               -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts" \
-              -p 7422 mintyflow-deploy@fiiiiig.mooo.com deploy | tee "$dir/log"
+              -p 8341 mintyflow-deploy@roymax.twilightparadox.com deploy | tee "$dir/log"
           if [[ $action == rollback ]]; then
             restored=$(tail -1 "$dir/log")
             [[ $restored =~ ^Restored\ (v[1-9][0-9]*\.[0-9]+\.[0-9]+)$ ]]

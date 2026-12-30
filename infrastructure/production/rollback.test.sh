@@ -134,7 +134,7 @@ grep -q 'if: failure() && steps.settle.outputs.version' production.yml
 if grep -q 'continue-on-error:' production.yml; then exit 1; fi
 cat > ssh <<'EOF'
 #!/bin/bash
-[[ $* == *'StrictHostKeyChecking=yes'*'mintyflow-deploy@fiiiiig.mooo.com deploy' ]] || exit 1
+[[ $* == *'StrictHostKeyChecking=yes'*'mintyflow-deploy@roymax.twilightparadox.com deploy' ]] || exit 1
 exec bash deploy.sh
 EOF
 cat > curl <<'EOF'

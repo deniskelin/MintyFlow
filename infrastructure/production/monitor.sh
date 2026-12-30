@@ -3,7 +3,7 @@ set -uo pipefail
 umask 077
 
 dir=${MINTYFLOW_PRODUCTION_DIR:-/opt/mintyflow-production}
-public_url=${MINTYFLOW_PUBLIC_URL:-https://fiiiiig.mooo.com}
+public_url=${MINTYFLOW_PUBLIC_URL:-https://roymax.twilightparadox.com}
 webhook=${MINTYFLOW_ALERT_WEBHOOK:-}
 state=${MINTYFLOW_MONITOR_STATE:-$dir/monitor.state}
 min_disk_gb=${MINTYFLOW_MIN_DISK_GB:-5}

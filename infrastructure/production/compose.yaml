@@ -20,7 +20,7 @@ services:
         required: false
     environment:
       <<: *db
-      APP_ORIGIN: https://fiiiiig.mooo.com
+      APP_ORIGIN: https://roymax.twilightparadox.com
       TOTP_KEY_FILE: /run/secrets/totp
       PIN_KEY_FILE: /run/secrets/pin
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token
@@ -42,8 +42,8 @@ services:
         condition: service_healthy
     environment:
       API_INTERNAL_URL: http://api:3000
-      APP_ORIGIN: https://fiiiiig.mooo.com
-      TELEGRAM_WEBAPP_URL: https://fiiiiig.mooo.com
+      APP_ORIGIN: https://roymax.twilightparadox.com
+      TELEGRAM_WEBAPP_URL: https://roymax.twilightparadox.com
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token
       PIN_KEY_FILE: /run/secrets/pin
       TELEGRAM_STATE_FILE: /state/offset
@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
     command: ["caddy", "run", "--config", "/etc/caddy/https.Caddyfile", "--adapter", "caddyfile"]
     environment:
-      MINTYFLOW_HOST: fiiiiig.mooo.com
+      MINTYFLOW_HOST: roymax.twilightparadox.com
     networks: [app]
     ports:
       - "80:80"

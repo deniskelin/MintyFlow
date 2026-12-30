@@ -23,10 +23,11 @@ import {
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { Request, Response } from 'express';
-import type { ConfirmBody, PasskeyRemoveInput } from '@mintyflow/contracts';
+import type { ConfirmBody, PasskeyRemoveInput, PasskeyRenameInput } from '@mintyflow/contracts';
 import { audit, clientOf } from './audit.js';
 import { Access, AuthGuard, cookieOptions, sessionHash, tokenHash } from './access.js';
 import { Database } from './database.js';
+import { detectDevice } from './device-info.js';
 
 const origin = process.env.APP_ORIGIN!;
 const host = new URL(origin).hostname;
@@ -106,8 +107,10 @@ export class PasskeysController {
       () => null,
     );
     if (!result?.verified) throw new UnauthorizedException();
-    const { id, publicKey, counter } = result.registrationInfo.credential;
+    const info = result.registrationInfo;
+    const { id, publicKey, counter, transports } = info.credential;
     const client = clientOf(req);
+    const device = detectDevice(client.userAgent);
     await this.db.$transaction(async (tx) => {
       await tx.user.update({
         where: {
@@ -116,7 +119,18 @@ export class PasskeysController {
         },
         data: {
           passkeys: {
-            create: { id, rpId: rpID, publicKey: Buffer.from(publicKey).toString('base64url'), counter },
+            create: {
+              id,
+              rpId: rpID,
+              publicKey: Buffer.from(publicKey).toString('base64url'),
+              counter,
+              aaguid: info.aaguid ?? null,
+              backedUp: info.credentialBackedUp,
+              deviceType: info.credentialDeviceType,
+              transports: transports ?? [],
+              platform: device.platform,
+              browser: device.browser,
+            },
           },
         },
       });
@@ -189,7 +203,7 @@ export class PasskeysController {
     }
     const changed = await this.db.passkey.updateMany({
       where: { id: key.id, counter: key.counter },
-      data: { counter: result.authenticationInfo.newCounter },
+      data: { counter: result.authenticationInfo.newCounter, lastUsedAt: new Date() },
     });
     if (!changed.count) throw new UnauthorizedException();
     return this.access.grant(key.user, res, cookie, {
@@ -197,6 +211,17 @@ export class PasskeysController {
       action: 'auth.login',
       metadata: { method: 'passkey' },
       client,
+    });
+  }
+
+  @Post('rename')
+  @HttpCode(204)
+  async rename(@Headers('cookie') cookie: string, @Body() body: PasskeyRenameInput, @Req() req: Request) {
+    const session = await this.access.require(cookie, clientOf(req));
+    const label = body.label.trim().replace(/\s+/gu, ' ');
+    await this.db.passkey.updateMany({
+      where: { id: body.id, userId: session.userId },
+      data: { label: label || null },
     });
   }
 

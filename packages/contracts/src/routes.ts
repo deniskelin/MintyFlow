@@ -107,6 +107,7 @@ import {
   grantSchema,
   loginInputSchema,
   passkeyRemoveInputSchema,
+  passkeyRenameInputSchema,
   recoveryCodesResponseSchema,
   registerInputSchema,
   registerResponseSchema,
@@ -547,6 +548,7 @@ const declaredContracts = [
     response: grantSchema,
   },
   { id: 'auth.passkeys.remove', method: 'POST', path: '/api/auth/passkeys/remove', body: passkeyRemoveInputSchema },
+  { id: 'auth.passkeys.rename', method: 'POST', path: '/api/auth/passkeys/rename', body: passkeyRenameInputSchema },
 
   { id: 'auth.devices.list', method: 'GET', path: '/api/auth/devices', response: deviceListSchema },
   {

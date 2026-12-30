@@ -1,7 +1,9 @@
 import { telegramBridgeTests } from './telegram-bridge.js';
 import { loanAmendmentTests } from './loan-amendments';
+import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, test } from 'vitest';
 import { TOTP } from 'otpauth';
+import { withTestDatabase } from './database';
 import {
   DEFAULT_DEVICE_IDLE_MINUTES,
   DEFAULT_TRUST_DAYS,
@@ -273,6 +275,60 @@ test('TOTP and backup codes are single-use, including concurrent submissions', a
   expect((await post('totp/disable', { password, code: codes[2] }, first)).status).toBe(401);
   const fresh = (await json(rotated, recoveryCodesResponseSchema)).codes;
   expect((await post('totp/disable', { password, code: fresh[0] }, first)).status).toBe(204);
+});
+
+test('passkey metadata is returned in security settings and its label can be renamed', async () => {
+  const first = sessionCookie(responses.find((r) => r.ok)!);
+  const passkeyId = 'passkey-' + randomUUID();
+  const aaguid = 'fbfc3007-154e-4ecc-8c0b-6e020557d7bd';
+  await withTestDatabase(async (pool) => {
+    const owner = await pool.query<{ id: string }>('SELECT id FROM "User" WHERE email = $1', [admin.email]);
+    await pool.query(
+      `INSERT INTO "Passkey"
+        ("id", "userId", "rpId", "publicKey", "counter", "aaguid", "backedUp", "deviceType", "transports", "platform", "browser", "lastUsedAt")
+       VALUES ($1, $2, $3, $4, 0, $5, true, 'multiDevice', $6, $7, $8, $9)`,
+      [
+        passkeyId,
+        owner.rows[0]!.id,
+        'web',
+        'public-key',
+        aaguid,
+        ['internal', 'hybrid'],
+        'iPad',
+        'Safari',
+        '2026-12-30T10:00:00.000Z',
+      ],
+    );
+  });
+  const security = () =>
+    fetch(origin + '/api/auth/security', { headers: { cookie: first } }).then((response) =>
+      json(response, securityResponseSchema),
+    );
+  try {
+    const listed = (await security()).keys;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      id: passkeyId,
+      rpId: 'web',
+      label: null,
+      aaguid,
+      backedUp: true,
+      deviceType: 'multiDevice',
+      transports: ['internal', 'hybrid'],
+      platform: 'iPad',
+      browser: 'Safari',
+      lastUsedAt: '2026-12-30T10:00:00.000Z',
+    });
+    expect(Date.parse(listed[0]!.createdAt)).toBeGreaterThan(0);
+    expect((await post('passkeys/rename', { id: passkeyId, label: '  Ключ   iPad  ' }, first)).status).toBe(204);
+    expect((await security()).keys[0]!.label).toBe('Ключ iPad');
+    expect((await post('passkeys/rename', { id: passkeyId, label: '' }, first)).status).toBe(204);
+    expect((await security()).keys[0]!.label).toBeNull();
+    expect((await post('passkeys/rename', { id: passkeyId, label: 'x'.repeat(61) }, first)).status).toBe(400);
+    expect((await post('passkeys/rename', { id: passkeyId, label: 'Чужой' }, '')).status).toBe(401);
+  } finally {
+    await withTestDatabase((pool) => pool.query('DELETE FROM "Passkey" WHERE id = $1', [passkeyId]));
+  }
 });
 
 function cookies(response: Response) {

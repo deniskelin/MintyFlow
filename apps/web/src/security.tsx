@@ -12,9 +12,16 @@ import {
   securityResponseSchema,
   totpStartResponseSchema,
   webAuthnCredentialSchema,
+  type Passkey,
   type SecuritySettings,
 } from './contracts';
 import { formatDateTime } from './timezone';
+import {
+  passkeyDeviceLabel,
+  passkeyProviderName,
+  passkeyRegistrationError,
+  passkeyVerificationError,
+} from './passkey-info';
 
 type Action = 'totp/start' | 'totp/disable' | 'recovery-codes' | 'passkeys/enroll' | 'passkeys/remove';
 type Pairing = { secret: string; qr: string };
@@ -29,6 +36,16 @@ export function blockedMessage(reason?: string) {
 function blockedReasonOf(payload: unknown) {
   if (!payload || typeof payload !== 'object' || !('code' in payload) || payload.code !== 'blocked') return null;
   return 'reason' in payload && typeof payload.reason === 'string' ? payload.reason : '';
+}
+
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'RequestError';
+  }
 }
 
 export async function request<T>(path: string, schema: ResponseSchema<T>, data?: object): Promise<T>;
@@ -48,14 +65,14 @@ export async function request<T>(
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    if (response.status === 429) throw new Error(ru.tooMany);
+    if (response.status === 429) throw new RequestError(ru.tooMany, response.status);
     if (response.status === 403) {
       const payload: unknown = await response.json().catch(() => null);
       const reason = blockedReasonOf(payload);
-      if (reason !== null) throw new Error(blockedMessage(reason));
+      if (reason !== null) throw new RequestError(blockedMessage(reason), response.status);
     }
-    if (response.status === 401) throw new Error(ru.confirmError);
-    throw new Error(ru.connectionError);
+    if (response.status === 401) throw new RequestError(ru.confirmError, response.status);
+    throw new RequestError(ru.connectionError, response.status);
   }
   if (response.status === 204) return undefined;
   const payload: unknown = await response.json();
@@ -132,6 +149,8 @@ export function Security({ back }: { back: () => void }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState<string>();
+  const [renameBusy, setRenameBusy] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef(false);
@@ -167,6 +186,7 @@ export function Security({ back }: { back: () => void }) {
     setError('');
     setMessage('');
     setPairing(undefined);
+    setRenaming(undefined);
     setKeyId(id);
     setAction(next);
   }
@@ -177,6 +197,7 @@ export function Security({ back }: { back: () => void }) {
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setError('');
     setBusy(true);
+    let stage: 'confirm' | 'device' | 'verify' = 'confirm';
     try {
       const body = { ...values, id: keyId };
       if (pairing) {
@@ -190,9 +211,11 @@ export function Security({ back }: { back: () => void }) {
         return;
       } else if (action === 'passkeys/enroll') {
         const result = await request('passkeys/enroll', registrationOptionsSchema, body);
+        stage = 'device';
         const credential = await startRegistration({
           optionsJSON: result as unknown as Parameters<typeof startRegistration>[0]['optionsJSON'],
         });
+        stage = 'verify';
         await request('passkeys/register', null, { ...credential, ...webAuthnCredentialSchema.parse(credential) });
         setMessage(settingsRu.keyAdded);
       } else if (action === 'passkeys/remove') {
@@ -210,13 +233,57 @@ export function Security({ back }: { back: () => void }) {
       setAction(undefined);
       await refresh();
     } catch (e) {
-      if (e instanceof Error && e.message === ru.tooMany) setError(ru.tooMany);
+      if (action === 'passkeys/enroll' && stage === 'device') {
+        setError(passkeyRegistrationError(e, settings?.keys ?? [], navigator.userAgent));
+      } else if (action === 'passkeys/enroll' && stage === 'verify') {
+        setError(passkeyVerificationError(e));
+      } else if (e instanceof Error && e.message === ru.tooMany) setError(ru.tooMany);
       else if (e instanceof Error && e.message === ru.confirmError)
         setError(pairing ? ru.factorError : ru.confirmError);
-      else setError(action === 'passkeys/enroll' ? ru.passkeyError : ru.connectionError);
+      else setError(ru.connectionError);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function renameKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!renaming) return;
+    const values = new FormData(event.currentTarget);
+    const label = typeof values.get('label') === 'string' ? (values.get('label') as string).trim() : '';
+    setError('');
+    setMessage('');
+    setRenameBusy(true);
+    try {
+      await request('passkeys/rename', null, { id: renaming, label });
+      setRenaming(undefined);
+      setMessage(settingsRu.keyRenamed);
+      await refresh();
+    } catch {
+      setError(ru.connectionError);
+    } finally {
+      setRenameBusy(false);
+    }
+  }
+
+  function keyTitle(key: Passkey) {
+    return key.label ?? passkeyProviderName(key) ?? passkeyDeviceLabel(key) ?? settingsRu.keyFallbackName;
+  }
+
+  function keyDetails(key: Passkey) {
+    const title = keyTitle(key);
+    const provider = passkeyProviderName(key);
+    const device = passkeyDeviceLabel(key);
+    const sync =
+      key.backedUp === true ? settingsRu.keySynced : key.backedUp === false ? settingsRu.keyDeviceOnly : null;
+    return [
+      provider && provider !== title ? provider : null,
+      device && device !== title ? device : null,
+      key.rpId,
+      `${settingsRu.keyCreated}: ${formatDateTime(key.createdAt)}`,
+      key.lastUsedAt ? `${settingsRu.keyLastUsed}: ${formatDateTime(key.lastUsedAt)}` : settingsRu.keyNeverUsed,
+      sync,
+    ].filter((value): value is string => !!value);
   }
 
   if (codes)
@@ -303,12 +370,53 @@ export function Security({ back }: { back: () => void }) {
           <h3 className="settings-subtitle">{settingsRu.keys}</h3>
           {settings.keys.map((key) => (
             <div key={key.id} className="key">
-              <small>
-                {key.rpId} · {formatDateTime(key.createdAt)}
-              </small>
-              <button className="plain" onClick={() => select('passkeys/remove', key.id)}>
-                {settingsRu.removeKey}
-              </button>
+              <strong>{keyTitle(key)}</strong>
+              <small>{keyDetails(key).join(' · ')}</small>
+              {renaming === key.id ? (
+                <form className="key-rename" onSubmit={renameKey}>
+                  <label>
+                    {settingsRu.keyLabel}
+                    <input
+                      name="label"
+                      maxLength={60}
+                      defaultValue={key.label ?? ''}
+                      placeholder={
+                        passkeyProviderName(key) ?? passkeyDeviceLabel(key) ?? settingsRu.keyFallbackName
+                      }
+                      autoFocus
+                    />
+                  </label>
+                  <p className="tg-hint">{settingsRu.keyRenameHint}</p>
+                  <div className="settings-form-actions">
+                    <button disabled={renameBusy}>{renameBusy ? ru.wait : ru.save}</button>
+                    <button
+                      type="button"
+                      className="plain"
+                      disabled={renameBusy}
+                      onClick={() => setRenaming(undefined)}
+                    >
+                      {ru.cancel}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="settings-action-row">
+                  <button
+                    type="button"
+                    className="plain"
+                    onClick={() => {
+                      setError('');
+                      setMessage('');
+                      setRenaming(key.id);
+                    }}
+                  >
+                    {settingsRu.keyRename}
+                  </button>
+                  <button type="button" className="plain" onClick={() => select('passkeys/remove', key.id)}>
+                    {settingsRu.removeKey}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {canUseKey ? (

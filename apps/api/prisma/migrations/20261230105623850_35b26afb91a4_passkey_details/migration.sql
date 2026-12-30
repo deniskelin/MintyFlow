@@ -1,0 +1,9 @@
+ALTER TABLE "Passkey"
+ADD COLUMN "aaguid" TEXT,
+ADD COLUMN "backedUp" BOOLEAN,
+ADD COLUMN "deviceType" TEXT,
+ADD COLUMN "transports" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN "label" TEXT,
+ADD COLUMN "platform" TEXT,
+ADD COLUMN "browser" TEXT,
+ADD COLUMN "lastUsedAt" TIMESTAMPTZ(3);

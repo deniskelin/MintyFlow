@@ -40,7 +40,19 @@ export class SecurityController {
     const { user } = await this.access.require(cookie, clientOf(req));
     const keys = await this.db.passkey.findMany({
       where: { userId: user.id },
-      select: { id: true, rpId: true, createdAt: true },
+      select: {
+        id: true,
+        rpId: true,
+        label: true,
+        aaguid: true,
+        backedUp: true,
+        deviceType: true,
+        transports: true,
+        platform: true,
+        browser: true,
+        createdAt: true,
+        lastUsedAt: true,
+      },
       orderBy: { createdAt: 'asc' },
     });
     const backups = await this.db.backupCode.count({ where: { userId: user.id } });

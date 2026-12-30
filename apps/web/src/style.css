@@ -445,6 +445,14 @@ button:disabled,
   border-bottom: 1px solid var(--border);
   /* Ключ доступа — длинный технический идентификатор. */
   overflow-wrap: anywhere;
+  padding: 8px 0;
+}
+.key strong,
+.key small {
+  display: block;
+}
+.key-rename {
+  margin-top: 8px;
 }
 .key .plain {
   text-align: left;

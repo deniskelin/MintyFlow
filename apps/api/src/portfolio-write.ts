@@ -1,4 +1,5 @@
-import { audit } from './audit.js';
+import { auditSecurity } from './security-notifications.js';
+import { notifyParticipants } from './participant-notifications.js';
 import type { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { touchedPortfolios } from './portfolio-access.js';
@@ -103,7 +104,8 @@ export async function writePortfolio<T>({
           }
           const finalized = (finalize ? await finalize(tx, result) : result) as T;
           if (declaration.kind === 'audit') {
-            await audit(tx, auditInput(actorId, portfolioIds, declaration.event));
+            const auditId = await auditSecurity(tx, auditInput(actorId, portfolioIds, declaration.event));
+            await notifyParticipants(tx, auditId, actorId, portfolioIds, declaration.event);
           }
           if (pendingCommand) await completeSyncCommand(tx, pendingCommand, finalized);
           return finalized;

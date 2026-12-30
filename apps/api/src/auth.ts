@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -340,22 +341,28 @@ export class AuthController {
         const trusted = await tx.device.findUnique({ where: { trustedHash }, select: { id: true } });
         if (trusted) deviceIds.add(trusted.id);
       }
+      let ended = false;
       if (deviceIds.size) {
         const ids = [...deviceIds];
-        await tx.session.deleteMany({ where: { deviceId: { in: ids } } });
+        const removed = await tx.session.deleteMany({ where: { deviceId: { in: ids } } });
+        ended = removed.count > 0;
         await tx.device.updateMany({ where: { id: { in: ids } }, data: clearedDeviceTrust() });
       } else if (hash) {
         await tx.session.deleteMany({ where: { tokenHash: hash } });
       }
       if (session)
-        await audit(tx, {
-          actorId: session.userId,
-          targetUserId: session.userId,
-          category: 'auth',
-          action: 'auth.logout',
-          client: clientOf(req),
-          deviceId: session.deviceId,
-        });
+        await auditSecurity(
+          tx,
+          {
+            actorId: session.userId,
+            targetUserId: session.userId,
+            category: 'auth',
+            action: 'auth.logout',
+            client: clientOf(req),
+            deviceId: session.deviceId,
+          },
+          ended,
+        );
     });
     response.clearCookie(cookieName, cookieOptions);
     response.clearCookie(deviceCookie, cookieOptions);

@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -266,7 +267,7 @@ export class TelegramAuthController {
           data: { email, passwordHash },
         });
         if (!updated.count) throw new ConflictException('У аккаунта уже есть email и пароль.');
-        await audit(tx, {
+        await auditSecurity(tx, {
           actorId: session.userId,
           targetUserId: session.userId,
           category: 'security',

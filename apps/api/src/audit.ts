@@ -108,7 +108,8 @@ export function scrubAuditMetadata(metadata: unknown): Record<string, unknown> {
 }
 
 export async function audit(sink: Sink, input: AuditInput) {
-  await sink.auditEvent.create({
+  const { id } = await sink.auditEvent.create({
+    select: { id: true },
     data: {
       actorId: input.actorId ?? null,
       category: input.category,
@@ -123,6 +124,7 @@ export async function audit(sink: Sink, input: AuditInput) {
       deviceId: input.deviceId !== undefined ? input.deviceId : currentAuditDevice(),
     },
   });
+  return id;
 }
 
 function forgottenMetadata(metadata: Prisma.JsonValue) {

@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import { syncTelegram } from './telegram-preferences.js';
 import {
   BadRequestException,
@@ -691,7 +692,7 @@ export class AdminPanelController {
       await tx.telegramLoginRequest.deleteMany({ where: { userId: id } });
       await tx.telegramDelivery.deleteMany({ where: { userId: id, status: { in: ['PENDING', 'RESERVED'] } } });
       await clearPayerEverywhere(tx, id);
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: admin.userId,
         targetUserId: id,
         category: 'admin',
@@ -720,7 +721,7 @@ export class AdminPanelController {
         data: { status: 'ACTIVE', blockedAt: null, blockedBy: null, blockReason: null },
       });
       if (!updated.count) throw new ConflictException('Пользователь уже разблокирован.');
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: admin.userId,
         targetUserId: id,
         category: 'admin',
@@ -744,14 +745,18 @@ export class AdminPanelController {
     await this.db.$transaction(async (tx) => {
       const cleared = await tx.session.deleteMany({ where: { userId: id } });
       await tx.device.updateMany({ where: { userId: id }, data: clearedDeviceTrust() });
-      await audit(tx, {
-        actorId: admin.userId,
-        targetUserId: id,
-        category: 'admin',
-        action: 'admin.user.revoke_sessions',
-        metadata: { count: cleared.count },
-        client: clientOf(req),
-      });
+      await auditSecurity(
+        tx,
+        {
+          actorId: admin.userId,
+          targetUserId: id,
+          category: 'admin',
+          action: 'admin.user.revoke_sessions',
+          metadata: { count: cleared.count },
+          client: clientOf(req),
+        },
+        cleared.count > 0,
+      );
     });
   }
 
@@ -780,7 +785,7 @@ export class AdminPanelController {
         create: { userId: id, ...data },
         update: data,
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: admin.userId,
         targetUserId: id,
         category: 'admin',
@@ -816,21 +821,25 @@ export class AdminPanelController {
       throw new ConflictException('Сначала пользователь должен задать email и пароль — иначе он потеряет доступ.');
     const telegramId = user.telegramAccount.telegramId;
     await this.db.$transaction(async (tx) => {
-      await tx.telegramAccount.deleteMany({ where: { userId: id } });
+      const removed = await tx.telegramAccount.deleteMany({ where: { userId: id } });
       await tx.telegramDelivery.deleteMany({ where: { userId: id } });
       await syncTelegram(tx, id, 'reset');
       await tx.telegramSnooze.deleteMany({ where: { userId: id } });
       await tx.telegramLinkToken.deleteMany({ where: { userId: id } });
       await tx.telegramLoginRequest.deleteMany({ where: { userId: id } });
       await tx.telegramSettings.deleteMany({ where: { userId: id } });
-      await audit(tx, {
-        actorId: admin.userId,
-        targetUserId: id,
-        category: 'admin',
-        action: 'admin.user.unlink_telegram',
-        metadata: { telegramId },
-        client: clientOf(req),
-      });
+      await auditSecurity(
+        tx,
+        {
+          actorId: admin.userId,
+          targetUserId: id,
+          category: 'admin',
+          action: 'admin.user.unlink_telegram',
+          metadata: { telegramId },
+          client: clientOf(req),
+        },
+        removed.count > 0,
+      );
     });
   }
 
@@ -865,7 +874,7 @@ export class AdminPanelController {
           text: 'Тестовое сообщение MintyFlow. Связь с Telegram-ботом работает.',
         },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: admin.userId,
         targetUserId: id,
         category: 'admin',
@@ -906,7 +915,7 @@ export class AdminPanelController {
         data: { isAdmin: makeAdmin },
       });
       if (!updated.count) throw new ConflictException('Роль уже изменилась.');
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: admin.userId,
         targetUserId: id,
         category: 'admin',

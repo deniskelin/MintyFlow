@@ -105,7 +105,7 @@ export class LifecycleController implements OnModuleInit, OnModuleDestroy {
         'portfolio.' +
         (['RESTORE', 'ARCHIVE', 'TRASH', 'PURGE'].includes(action) ? action.toLowerCase() : 'lifecycle'),
       entityId: id,
-      metadata: { action },
+      metadata: { action, ...(action === 'ARCHIVE' && item.archived && { alreadyArchived: true }) },
     });
     const now = Date.now();
     if (action === 'RESTORE' && (item.archived || item.purgeAt)) {

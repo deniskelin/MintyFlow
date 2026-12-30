@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -23,7 +24,7 @@ import {
 } from '@mintyflow/contracts';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { audit, clientOf } from './audit.js';
+import { clientOf } from './audit.js';
 import {
   Access,
   AuthGuard,
@@ -172,7 +173,7 @@ export class DevicesController {
         },
         select: { user: { select: publicFields } },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: current.userId,
         targetUserId: current.userId,
         category: 'security',
@@ -232,7 +233,7 @@ export class DevicesController {
       if (trusted) {
         await tx.session.update({ where: { id: current.id }, data: { expiresAt } });
       }
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: current.userId,
         targetUserId: current.userId,
         category: 'security',
@@ -277,16 +278,20 @@ export class DevicesController {
     const current = await this.access.require(cookie, clientInfo);
     if (!current.device.trustedUntil) throw new BadRequestException();
     await this.db.$transaction(async (tx) => {
-      await tx.session.deleteMany({ where: { deviceId: current.deviceId } });
-      await audit(tx, {
-        actorId: current.userId,
-        targetUserId: current.userId,
-        category: 'security',
-        action: 'security.device.lock',
-        entityId: current.deviceId,
-        client: clientInfo,
-        deviceId: current.deviceId,
-      });
+      const removed = await tx.session.deleteMany({ where: { deviceId: current.deviceId } });
+      await auditSecurity(
+        tx,
+        {
+          actorId: current.userId,
+          targetUserId: current.userId,
+          category: 'security',
+          action: 'security.device.lock',
+          entityId: current.deviceId,
+          client: clientInfo,
+          deviceId: current.deviceId,
+        },
+        removed.count > 0,
+      );
     });
     res.clearCookie(cookieName, cookieOptions);
   }
@@ -322,6 +327,13 @@ export class DevicesController {
         if (remaining <= 0) {
           await tx.session.deleteMany({ where: { deviceId: device.id } });
           await tx.device.update({ where: { id: device.id }, data: clearedDeviceTrust() });
+          await auditSecurity(tx, {
+            category: 'security',
+            action: 'security.device.revoke',
+            targetUserId: device.userId,
+            entityId: device.id,
+            deviceId: device.id,
+          });
         } else {
           await tx.device.update({ where: { id: device.id }, data: { pinFailures: { increment: 1 } } });
         }
@@ -348,7 +360,7 @@ export class DevicesController {
           lastSeenAt: now,
         },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: device.userId,
         targetUserId: device.userId,
         category: 'security',
@@ -446,7 +458,7 @@ export class DevicesController {
       });
       await tx.session.deleteMany({ where: { deviceId: id, userId: current.userId } });
       if (forgotten.count) {
-        await audit(tx, {
+        await auditSecurity(tx, {
           actorId: current.userId,
           targetUserId: current.userId,
           category: 'security',

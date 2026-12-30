@@ -1,3 +1,4 @@
+import { auditSecurity } from './security-notifications.js';
 import {
   BadRequestException,
   Body,
@@ -119,7 +120,7 @@ export class PasskeysController {
           },
         },
       });
-      await audit(tx, {
+      await auditSecurity(tx, {
         actorId: session.userId,
         targetUserId: session.userId,
         category: 'security',
@@ -205,15 +206,19 @@ export class PasskeysController {
     const { userId } = await this.access.confirm(cookie, body);
     const id = body.id ?? '';
     await this.db.$transaction(async (tx) => {
-      await tx.passkey.deleteMany({ where: { id, userId } });
-      await audit(tx, {
-        actorId: userId,
-        targetUserId: userId,
-        category: 'security',
-        action: 'security.passkey.remove',
-        entityId: id,
-        client: clientOf(req),
-      });
+      const removed = await tx.passkey.deleteMany({ where: { id, userId } });
+      await auditSecurity(
+        tx,
+        {
+          actorId: userId,
+          targetUserId: userId,
+          category: 'security',
+          action: 'security.passkey.remove',
+          entityId: id,
+          client: clientOf(req),
+        },
+        removed.count > 0,
+      );
     });
   }
 }

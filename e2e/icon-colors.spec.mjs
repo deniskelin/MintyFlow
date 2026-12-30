@@ -62,7 +62,12 @@ test('theme and adaptive colors are stored as references and follow theme change
   }
   const palette = page.getByRole('combobox', { name: 'Палитра цветов' });
   await expect(palette).toHaveValue('popular');
-  await expect(palette.locator('option')).toHaveText(['Популярные']);
+  await expect(palette.locator('option')).toHaveText(['Популярные', 'Яркие']);
+  const paletteBox = await palette.boundingBox();
+  const swatchesBox = await swatches.boundingBox();
+  expect(paletteBox).toBeTruthy();
+  expect(swatchesBox).toBeTruthy();
+  expect(paletteBox.y).toBeLessThan(swatchesBox.y);
   const themeChoice = buttons.first();
   const emerald = swatches.getByRole('button', { name: 'Изумрудный', exact: true });
   const preview = page.locator('.color svg').first();
@@ -93,6 +98,30 @@ test('theme and adaptive colors are stored as references and follow theme change
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(headerIcon).toHaveCSS('stroke', rgbOf('#047857'));
   expect((await getPortfolio(user.api, id)).color).toBe('palette:popular:emerald');
+});
+
+test('vivid palette offers bright red and survives theme changes', async ({ page, user }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/accounts/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
+  const palette = page.getByRole('combobox', { name: 'Палитра цветов' });
+  await palette.selectOption('vivid');
+  const swatches = page.getByRole('group', { name: 'Цвет значка' });
+  await expect(swatches.getByRole('button')).toHaveCount(17);
+  const brightRed = swatches.getByRole('button', { name: 'Ярко-красный', exact: true });
+  await brightRed.click();
+  await expect(brightRed).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.color').first()).toContainText('Ярко-красный');
+  const preview = page.locator('.color svg').first();
+  await expect(preview).toHaveCSS('stroke', rgbOf('#d62222'));
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await expect(preview).toHaveCSS('stroke', rgbOf('#ff5c5c'));
+  await expect(brightRed).toHaveAttribute('aria-pressed', 'true');
+  await fill(page, 'name', 'Яркий');
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('heading', { name: 'Яркий', exact: true })).toBeVisible();
+  const id = new URL(page.url()).pathname.split('/').filter(Boolean).pop();
+  expect((await getPortfolio(user.api, id)).color).toBe('palette:vivid:red');
 });
 
 test('custom color panel syncs HSL, RGB and HEX and validates input before saving', async ({
@@ -154,6 +183,40 @@ test('custom color panel syncs HSL, RGB and HEX and validates input before savin
   await expect(page.getByRole('heading', { name: 'Кастомный', exact: true })).toBeVisible();
   const id = new URL(page.url()).pathname.split('/').filter(Boolean).pop();
   expect((await getPortfolio(user.api, id)).color).toBe('#a94dc1');
+});
+
+test('numeric channel scrubbers change values by dragging and arrow keys', async ({ page, user }) => {
+  expect(user.id).toBeTruthy();
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/accounts/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый портфель', exact: true })).toBeVisible();
+  const { panel } = await openCustomPanel(page);
+  const fields = panelFields(panel);
+  await fields.hex.fill('#808080');
+  await expect(fields.r).toHaveValue('128');
+  const scrub = panel.getByRole('button', { name: 'Значение R: изменить перетаскиванием' });
+  const box = await scrub.boundingBox();
+  expect(box).toBeTruthy();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 40, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await fields.r.inputValue())).toBeGreaterThan(128);
+  const afterUp = Number(await fields.r.inputValue());
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await fields.r.inputValue())).toBeLessThan(afterUp);
+  await fields.g.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(fields.g).toHaveValue('129');
+  await page.keyboard.press('ArrowDown');
+  await expect(fields.g).toHaveValue('128');
+  await scrub.click();
+  await expect(fields.r).toBeFocused();
 });
 
 test('custom color panel cancels with Escape and repeated press without dirtying the outer dialog', async ({

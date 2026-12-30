@@ -111,6 +111,7 @@ import {
   Moon,
   Sprout,
   Umbrella,
+  ChevronsUpDown,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -136,6 +137,9 @@ import {
   panelHasErrors,
   panelSetHue,
   panelSetSaturationLightness,
+  panelStep,
+  panelStepRanges,
+  type NumericPanelKey,
   type PanelError,
   type PanelKey,
   type PanelState,
@@ -572,12 +576,21 @@ type ColorPanelProps = {
 
 export function ColorPanel({ panel, panelId, headingId, onChange, onCancel, onSave }: ColorPanelProps) {
   const [copyStatus, setCopyStatus] = useState<'' | 'copied' | 'failed'>('');
-  const hInput = useRef<HTMLInputElement>(null);
-  const hexInput = useRef<HTMLInputElement>(null);
+  const [scrubbing, setScrubbing] = useState<NumericPanelKey | null>(null);
+  const inputs = useRef<Partial<Record<PanelKey, HTMLInputElement | null>>>({});
   const area = useRef<HTMLDivElement>(null);
+  const scrub = useRef<{
+    pointerId: number;
+    key: NumericPanelKey;
+    lastY: number;
+    startValue: number;
+    accumulated: number;
+    applied: number;
+    moved: number;
+  } | null>(null);
 
   useEffect(() => {
-    hInput.current?.focus();
+    inputs.current.h?.focus();
   }, []);
 
   function pointerUpdate(event: ReactPointerEvent<HTMLDivElement>) {
@@ -600,7 +613,7 @@ export function ColorPanel({ panel, panelId, headingId, onChange, onCancel, onSa
     } catch {
       // Переходим к доступному запасному способу копирования.
     }
-    const input = hexInput.current;
+    const input = inputs.current.hex;
     if (input) {
       input.focus();
       input.select();
@@ -627,6 +640,25 @@ export function ColorPanel({ panel, panelId, headingId, onChange, onCancel, onSa
           event.preventDefault();
           event.stopPropagation();
           onChange((previous) => panelCommit(previous, key));
+          return;
+        }
+        if (key === 'hex') return;
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          const direction = event.key === 'ArrowUp' ? 1 : -1;
+          onChange((previous) => panelStep(previous, key, direction * (event.shiftKey ? 10 : 1)));
+          return;
+        }
+        if (event.key === 'PageUp' || event.key === 'PageDown') {
+          event.preventDefault();
+          onChange((previous) => panelStep(previous, key, event.key === 'PageUp' ? 10 : -10));
+          return;
+        }
+        if (event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          const range = panelStepRanges[key];
+          const target = event.key === 'Home' ? range.min : range.max;
+          onChange((previous) => panelStep(previous, key, target - Number(panelFields(previous.draft)[key])));
         }
       },
       'aria-invalid': panel.errors[key] ? true : undefined,
@@ -643,6 +675,102 @@ export function ColorPanel({ panel, panelId, headingId, onChange, onCancel, onSa
         {panelErrorText(error)}
       </small>
     ) : null;
+  }
+
+  function startScrub(key: NumericPanelKey, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || scrub.current) return;
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Захват указателя может быть недоступен в среде без браузера.
+    }
+    scrub.current = {
+      pointerId: event.pointerId,
+      key,
+      lastY: event.clientY,
+      startValue: Number(panelFields(panel.draft)[key]),
+      accumulated: 0,
+      applied: 0,
+      moved: 0,
+    };
+    setScrubbing(key);
+  }
+
+  function moveScrub(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = scrub.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const range = panelStepRanges[drag.key];
+    const deltaY = drag.lastY - event.clientY;
+    drag.lastY = event.clientY;
+    drag.moved += Math.abs(deltaY);
+    const unitsPerPixel = (range.max - range.min) / 180;
+    const modifier = event.shiftKey ? 10 : event.altKey ? 0.1 : 1;
+    drag.accumulated += deltaY * unitsPerPixel * modifier;
+    drag.accumulated = Math.min(
+      range.max - drag.startValue,
+      Math.max(range.min - drag.startValue, drag.accumulated),
+    );
+    const steps = Math.round(drag.accumulated);
+    if (steps === drag.applied) return;
+    drag.applied = steps;
+    const next = drag.startValue + steps;
+    onChange((previous) => panelEdit(previous, drag.key, String(next)));
+  }
+
+  function finishScrub(event: ReactPointerEvent<HTMLButtonElement>, focusOnTap: boolean) {
+    const drag = scrub.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    scrub.current = null;
+    setScrubbing(null);
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      } catch {
+        // Указатель уже отпущен.
+      }
+    }
+    if (focusOnTap && drag.moved < 3) {
+      const input = inputs.current[drag.key];
+      input?.focus();
+      input?.select();
+    }
+  }
+
+  function numericField(key: NumericPanelKey, symbol: string, accessibleName: string) {
+    const inputId = `${panelId}-${key}`;
+    return (
+      <div className="icon-color-field" key={key}>
+        <label htmlFor={inputId}>{symbol}</label>
+        <div className="icon-color-input-row">
+          <input
+            {...inputHandlers(key)}
+            id={inputId}
+            ref={(node) => {
+              inputs.current[key] = node;
+            }}
+            aria-label={accessibleName}
+            inputMode="numeric"
+          />
+          <button
+            type="button"
+            className="icon-color-scrub"
+            tabIndex={-1}
+            aria-label={accountsRu.scrubField.replace('{symbol}', symbol)}
+            title={accountsRu.scrubHint}
+            data-scrubbing={scrubbing === key ? '' : undefined}
+            onPointerDown={(event) => startScrub(key, event)}
+            onPointerMove={moveScrub}
+            onPointerUp={(event) => finishScrub(event, true)}
+            onPointerCancel={(event) => finishScrub(event, false)}
+            onLostPointerCapture={(event) => finishScrub(event, false)}
+          >
+            <ChevronsUpDown aria-hidden="true" size={16} />
+          </button>
+        </div>
+        {fieldError(key)}
+      </div>
+    );
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
@@ -703,42 +831,24 @@ export function ColorPanel({ panel, panelId, headingId, onChange, onCancel, onSa
       />
       <div className="icon-color-preview-swatch" style={{ backgroundColor: panel.draft.hex }} aria-hidden="true" />
       <div className="icon-color-channels icon-color-hsl">
-        <label className="icon-color-field">
-          <span>H</span>
-          <input {...inputHandlers('h')} ref={hInput} aria-label={accountsRu.hueField} inputMode="numeric" />
-          {fieldError('h')}
-        </label>
-        <label className="icon-color-field">
-          <span>S</span>
-          <input {...inputHandlers('s')} aria-label={accountsRu.saturationField} inputMode="numeric" />
-          {fieldError('s')}
-        </label>
-        <label className="icon-color-field">
-          <span>L</span>
-          <input {...inputHandlers('l')} aria-label={accountsRu.lightnessField} inputMode="numeric" />
-          {fieldError('l')}
-        </label>
+        {numericField('h', 'H', accountsRu.hueField)}
+        {numericField('s', 'S', accountsRu.saturationField)}
+        {numericField('l', 'L', accountsRu.lightnessField)}
       </div>
       <div className="icon-color-channels icon-color-rgb">
-        <label className="icon-color-field">
-          <span>R</span>
-          <input {...inputHandlers('r')} aria-label={accountsRu.redField} inputMode="numeric" />
-          {fieldError('r')}
-        </label>
-        <label className="icon-color-field">
-          <span>G</span>
-          <input {...inputHandlers('g')} aria-label={accountsRu.greenField} inputMode="numeric" />
-          {fieldError('g')}
-        </label>
-        <label className="icon-color-field">
-          <span>B</span>
-          <input {...inputHandlers('b')} aria-label={accountsRu.blueField} inputMode="numeric" />
-          {fieldError('b')}
-        </label>
+        {numericField('r', 'R', accountsRu.redField)}
+        {numericField('g', 'G', accountsRu.greenField)}
+        {numericField('b', 'B', accountsRu.blueField)}
       </div>
       <label className="icon-color-field icon-color-hex-field">
         <span>#</span>
-        <input {...inputHandlers('hex')} ref={hexInput} aria-label={accountsRu.hexField} />
+        <input
+          {...inputHandlers('hex')}
+          ref={(node) => {
+            inputs.current.hex = node;
+          }}
+          aria-label={accountsRu.hexField}
+        />
         {fieldError('hex')}
       </label>
       <div className="icon-color-actions">
@@ -866,6 +976,23 @@ function PickerBody({ value, label }: PickerProps) {
         </span>
         <span className="icon-color-current">{previewLabel}</span>
       </div>
+      <label className="icon-palette-control">
+        <span>{accountsRu.iconColorPalette}</span>
+        <select
+          aria-label={accountsRu.iconColorPalette}
+          value={paletteId}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next !== paletteId) setPaletteId(next);
+          }}
+        >
+          {iconPalettes.map((item) => (
+            <option key={item.id} value={item.id}>
+              {paletteDisplayName(item.id)}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="icon-swatches" role="group" aria-label={accountsRu.iconColorSwatches}>
         <button
           type="button"
@@ -913,23 +1040,6 @@ function PickerBody({ value, label }: PickerProps) {
           </span>
         </button>
       </div>
-      <label className="icon-palette-control">
-        <span>{accountsRu.iconColorPalette}</span>
-        <select
-          aria-label={accountsRu.iconColorPalette}
-          value={paletteId}
-          onChange={(event) => {
-            const next = event.target.value;
-            if (next !== paletteId) setPaletteId(next);
-          }}
-        >
-          {iconPalettes.map((item) => (
-            <option key={item.id} value={item.id}>
-              {paletteDisplayName(item.id)}
-            </option>
-          ))}
-        </select>
-      </label>
       {panel && (
         <ColorPanel
           panel={panel}

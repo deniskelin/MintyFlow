@@ -178,6 +178,7 @@ export function iconColorTests(cookie: () => string) {
     for (const [input, expected] of [
       ['theme', 'theme'],
       ['palette:popular:emerald', 'palette:popular:emerald'],
+      ['palette:vivid:red', 'palette:vivid:red'],
       ['#A94DC1', '#a94dc1'],
     ] as const) {
       const created = await json(

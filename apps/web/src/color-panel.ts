@@ -11,6 +11,7 @@ import {
 } from './color-utils';
 
 export type PanelKey = 'h' | 's' | 'l' | 'r' | 'g' | 'b' | 'hex';
+export type NumericPanelKey = Exclude<PanelKey, 'hex'>;
 export type PanelError = 'number' | 'range' | 'hex';
 
 export type ColorDraft = {
@@ -25,13 +26,18 @@ export type PanelState = {
   errors: Partial<Record<PanelKey, PanelError>>;
 };
 
-const ranges: Record<Exclude<PanelKey, 'hex'>, { min: number; max: number }> = {
-  h: { min: 0, max: 360 },
+export const panelStepRanges: Readonly<Record<NumericPanelKey, { min: number; max: number }>> = {
+  h: { min: 0, max: 359 },
   s: { min: 0, max: 100 },
   l: { min: 0, max: 100 },
   r: { min: 0, max: 255 },
   g: { min: 0, max: 255 },
   b: { min: 0, max: 255 },
+};
+
+const ranges: Record<NumericPanelKey, { min: number; max: number }> = {
+  ...panelStepRanges,
+  h: { min: 0, max: 360 },
 };
 
 function draftFromRgb(rgb: Rgb): ColorDraft {
@@ -134,6 +140,14 @@ export function panelEdit(state: PanelState, key: PanelKey, raw: string): PanelS
   else if (isRgbKey(key)) draft = draftFromRgb({ ...state.draft.rgb, [key]: value });
   else draft = state.draft;
   return synced(state, draft, { key, raw });
+}
+
+export function panelStep(state: PanelState, key: NumericPanelKey, delta: number): PanelState {
+  const range = panelStepRanges[key];
+  const current = Number(panelFields(state.draft)[key]);
+  const next = Math.min(range.max, Math.max(range.min, Math.round(current + delta)));
+  if (next === current) return state;
+  return panelEdit(state, key, String(next));
 }
 
 export function panelCommit(state: PanelState, key: PanelKey): PanelState {

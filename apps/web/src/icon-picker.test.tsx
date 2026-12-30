@@ -277,7 +277,7 @@ function PickerHarness({
 
 function colorGroup(html: string) {
   const start = html.indexOf('<div class="icon-swatches"');
-  const end = html.indexOf('<label class="icon-palette-control"');
+  const end = html.indexOf('<div role="group" aria-label="Значок"', start);
   expect(start).toBeGreaterThanOrEqual(0);
   expect(end).toBeGreaterThan(start);
   return html.slice(start, end);
@@ -316,7 +316,9 @@ describe('IconPicker markup', () => {
     expect(custom).toMatch(/aria-controls="[^"]+"/);
     expect(html).toContain('Палитра цветов');
     expect(html).toContain('<option value="popular" selected="">Популярные</option>');
+    expect(html).toContain('<option value="vivid">Яркие</option>');
     expect(html).toContain('class="icon-color-current">В цвете темы</span>');
+    expect(html.indexOf('class="icon-palette-control"')).toBeLessThan(html.indexOf('<div class="icon-swatches"'));
   });
 
   test('selected adaptive color is determined by reference and shows its Russian name', () => {
@@ -328,6 +330,17 @@ describe('IconPicker markup', () => {
     expect(buttonTag(group, 'Изумрудный')).toContain('aria-pressed="true"');
     expect(buttonTag(group, 'Свой цвет')).toContain('aria-pressed="false"');
     expect(html).toContain('class="icon-color-current">Изумрудный</span>');
+  });
+
+  test('vivid palette color selects its own palette and shows accessible name', () => {
+    const html = renderToStaticMarkup(
+      <PickerHarness item={{ icon: 'wallet', color: 'palette:vivid:red' }} required kind="portfolio" />,
+    );
+    expect(html).toContain('<option value="vivid" selected="">Яркие</option>');
+    const group = colorGroup(html);
+    expect(pressedLabels(group)).toEqual(['Ярко-красный']);
+    expect(buttonTag(group, 'Ярко-красный')).toContain('aria-pressed="true"');
+    expect(html).toContain('class="icon-color-current">Ярко-красный</span>');
   });
 
   test('custom color selects only the custom swatch and normalizes its visible hex', () => {
@@ -418,6 +431,12 @@ describe('ColorPanel markup', () => {
     expect(html).toContain('aria-label="Синий канал, 0–255"');
     expect(html).toContain('aria-label="HEX-цвет"');
     expect(html).toContain('value="#a94dc1"');
+    expect([...html.matchAll(/class="icon-color-scrub"/g)]).toHaveLength(6);
+    expect(html).toContain('aria-label="Значение R: изменить перетаскиванием"');
+    expect(html).toContain('aria-label="Значение H: изменить перетаскиванием"');
+    expect(html).not.toContain('Значение HEX: изменить перетаскиванием');
+    expect(html).toContain('class="icon-color-input-row"');
+    expect(html).toContain('Потяните вверх, чтобы увеличить');
     expect(html).toContain('Копировать HEX');
     expect(html).toContain('Отмена');
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Сохранить<\/button>/);

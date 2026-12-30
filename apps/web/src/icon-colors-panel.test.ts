@@ -7,6 +7,7 @@ import {
   panelHasErrors,
   panelSetHue,
   panelSetSaturationLightness,
+  panelStep,
 } from './color-panel';
 import { rgbToHsl, rgbToHex } from './color-utils';
 
@@ -173,5 +174,30 @@ describe('panel custom color draft', () => {
     const fields = panelFields(panel.draft);
     expect(fields.h).toBe('0');
     expect(fields.hex).toBe('#ff0001');
+  });
+
+  test('panelStep adjusts numeric fields, clamps boundaries and preserves exact hue', () => {
+    const start = panelFromHex('#ff0001');
+    const exactHue = start.draft.hsl.h;
+    const lighter = panelFromHex('#a94dc1');
+    const brighter = panelStep(lighter, 's', 1);
+    expect(brighter.draft.hsl.h).toBe(lighter.draft.hsl.h);
+    expect(brighter.fields.s).toBe('49');
+    expect(panelStep(brighter, 's', -1).fields.s).toBe('48');
+    expect(panelStep(start, 's', 1).fields.s).toBe('100');
+    expect(panelStep(panelFromHex('#ff0000'), 'r', -1).fields.r).toBe('254');
+    expect(panelStep(panelFromHex('#000000'), 'r', -1).fields.r).toBe('0');
+    expect(panelStep(panelFromHex('#ff0000'), 'r', 1).fields.r).toBe('255');
+    const maxHue = panelSetHue(start, 359);
+    expect(panelStep(maxHue, 'h', 1).fields.h).toBe('359');
+    const maxWhite = panelStep(panelFromHex('#ffffff'), 'l', 1);
+    expect(maxWhite.fields.l).toBe('100');
+    const broken = panelEdit(lighter, 'g', '999');
+    const recovered = panelStep(broken, 'g', 1);
+    expect(recovered.errors).toEqual({});
+    expect(recovered.fields.g).toBe('78');
+    const preservedExactHue = panelStep(start, 's', 0);
+    expect(preservedExactHue).toBe(start);
+    expect(start.draft.hsl.h).toBe(exactHue);
   });
 });

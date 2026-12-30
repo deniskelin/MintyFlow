@@ -32,6 +32,26 @@ export const iconPalettes: readonly IconPaletteDefinition[] = [
       { id: 'slate', light: '#475569', dark: '#94A3B8' },
     ],
   },
+  {
+    id: 'vivid',
+    colors: [
+      { id: 'red', light: '#D62222', dark: '#FF5C5C' },
+      { id: 'orange', light: '#C2410C', dark: '#FF9F43' },
+      { id: 'amber', light: '#B45309', dark: '#FFC94D' },
+      { id: 'yellow', light: '#A16207', dark: '#FFE066' },
+      { id: 'lime', light: '#4D7C0F', dark: '#B8F25C' },
+      { id: 'green', light: '#15803D', dark: '#5CE68A' },
+      { id: 'emerald', light: '#047857', dark: '#3EE0A8' },
+      { id: 'teal', light: '#0F766E', dark: '#2FE0D0' },
+      { id: 'cyan', light: '#0E7490', dark: '#4DDCFF' },
+      { id: 'blue', light: '#2563EB', dark: '#5CA9FF' },
+      { id: 'indigo', light: '#4338CA', dark: '#8E97FF' },
+      { id: 'violet', light: '#7C3AED', dark: '#B58CFF' },
+      { id: 'fuchsia', light: '#A21CAF', dark: '#F580FF' },
+      { id: 'pink', light: '#D81B60', dark: '#FF7DB8' },
+      { id: 'slate', light: '#475569', dark: '#B0BED2' },
+    ],
+  },
 ];
 
 export function iconPalette(paletteId: string): IconPaletteDefinition | undefined {

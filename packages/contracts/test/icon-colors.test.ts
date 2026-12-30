@@ -15,8 +15,8 @@ import {
 const id = '00000000-0000-0000-0000-000000000001';
 
 describe('icon colors', () => {
-  test('registry keeps the popular palette table and exact ids', () => {
-    expect(iconPalettes).toHaveLength(1);
+  test('registry keeps the popular and vivid palettes with exact ids', () => {
+    expect(iconPalettes).toHaveLength(2);
     const palette = iconPalettes[0]!;
     expect(palette.id).toBe('popular');
     expect(palette.colors.map((color) => color.id)).toEqual([
@@ -38,11 +38,33 @@ describe('icon colors', () => {
     ]);
     expect(palette.colors[4]).toEqual({ id: 'yellow', light: '#A16207', dark: '#FACC15' });
     expect(iconColorVariableName('popular', 'red')).toBe('--icon-color-popular-red');
+    const vivid = iconPalettes[1]!;
+    expect(vivid.id).toBe('vivid');
+    expect(vivid.colors.map((color) => color.id)).toEqual([
+      'red',
+      'orange',
+      'amber',
+      'yellow',
+      'lime',
+      'green',
+      'emerald',
+      'teal',
+      'cyan',
+      'blue',
+      'indigo',
+      'violet',
+      'fuchsia',
+      'pink',
+      'slate',
+    ]);
+    expect(vivid.colors[0]).toEqual({ id: 'red', light: '#D62222', dark: '#FF5C5C' });
+    expect(iconColorVariableName('vivid', 'red')).toBe('--icon-color-vivid-red');
   });
 
   test('color references accept theme, known palette colors and hex in both cases', () => {
     expect(colorReferenceSchema.parse('theme')).toBe('theme');
     expect(colorReferenceSchema.parse('palette:popular:emerald')).toBe('palette:popular:emerald');
+    expect(colorReferenceSchema.parse('palette:vivid:red')).toBe('palette:vivid:red');
     expect(colorReferenceSchema.parse('#A94DC1')).toBe('#a94dc1');
     expect(colorReferenceSchema.parse('#a94dc1')).toBe('#a94dc1');
   });

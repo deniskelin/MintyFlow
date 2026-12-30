@@ -70,6 +70,9 @@ model User {
   selection    String[] @default([]) @db.Uuid
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
+  telegramDeliveries TelegramDelivery[]
+  telegramLinkTokens TelegramLinkToken[]
+  telegramLoginRequests TelegramLoginRequest[]
   deliveryAttempts DeliveryAttempt[]
   externalDeliveries ChannelDelivery[]
   pushTestedAt DateTime? @db.Timestamptz(3)
@@ -152,6 +155,12 @@ model AuditEvent {
   @@index([category, createdAt])
   @@index([createdAt])
   @@index([deviceId, createdAt])
+  @@index([portfolioIds], type: Gin)
+  @@index([action(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([category(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([entityId(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([ip(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([userAgent(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 model TelegramSettings {
@@ -180,6 +189,7 @@ model TelegramPortfolioSettings {
 model TelegramLinkToken {
   tokenHash String    @id
   userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind      String
   expiresAt DateTime  @db.Timestamptz(3)
   usedAt    DateTime? @db.Timestamptz(3)
@@ -193,12 +203,14 @@ model TelegramLoginRequest {
   tokenHash  String    @id
   status     String    @default("PENDING")
   userId     String?   @db.Uuid
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
   expiresAt  DateTime  @db.Timestamptz(3)
   approvedAt DateTime? @db.Timestamptz(3)
   consumedAt DateTime? @db.Timestamptz(3)
 
   @@index([expiresAt])
+  @@index([userId])
 }
 
 model TelegramBotInfo {
@@ -224,6 +236,7 @@ model TelegramDelivery {
   reservation String? @unique @db.Uuid
   id            String    @id @default(uuid()) @db.Uuid
   userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   portfolioId   String?   @db.Uuid
   operationId   String?   @db.Uuid
   confirmable   Boolean   @default(false)
@@ -241,6 +254,8 @@ model TelegramDelivery {
 
   @@index([status, nextAttemptAt])
   @@index([userId])
+  @@index([portfolioId])
+  @@index([createdAt])
 }
 
 model CurrencyRate {
@@ -409,6 +424,7 @@ model FamilyPledge {
   updatedAt      DateTime                 @updatedAt @db.Timestamptz(3)
   links          FamilyContributionLink[]
 
+  // userId обнуляется при удалении участника; уникальность действует для активных участников.
   @@unique([portfolioId, month, userId])
   @@index([portfolioId, month])
   @@index([userId])
@@ -582,6 +598,9 @@ model Operation {
   @@index([portfolioId, due, position])
   @@unique([seriesId,slot,kind])
   @@index([payerId])
+  @@index([accountId])
+  @@index([categoryId])
+  @@index([authorId])
   @@index([purgeAt])
   @@index([trashId])
   @@index([group])
@@ -604,6 +623,7 @@ model RecurringSeries {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   operations Operation[]
   @@index([portfolioId,through])
+  @@index([authorId])
 }
 
 model SubscriptionDecision {
@@ -628,6 +648,7 @@ model OperationChange {
   current Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([operationId,id])
+  @@index([authorId])
 }
 
 model PlanSnapshot {
@@ -671,6 +692,7 @@ model SyncCommand {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@id([userId, key])
+  @@index([createdAt])
 }
 
 enum ImportRuleKind {
@@ -717,6 +739,7 @@ model CategorySplit {
   category Category @relation(fields:[categoryId],references:[id],onDelete:NoAction)
   amount BigInt
   @@id([operationId,categoryId])
+  @@index([categoryId])
 }
 
 model Payment {
@@ -734,6 +757,7 @@ model Payment {
 
   @@index([operationId])
   @@index([accountId, date])
+  @@index([authorId])
 }
 
 model Passkey {
@@ -769,6 +793,8 @@ model PasswordReset {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String   @unique
   expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([userId])
 }
 
 model Device {
@@ -794,6 +820,7 @@ model Device {
 
   @@index([userId])
   @@index([trustedUntil])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 model Session {
@@ -848,6 +875,7 @@ model ImportProfile {
   settings Json
 
   @@index([portfolioId])
+  @@index([accountId])
 }
 
 enum DataArchiveJobKind {
@@ -996,6 +1024,7 @@ model Notification {
   @@index([portfolioId, status])
   @@index([placement, snoozedUntil])
   @@index([status, updatedAt])
+  @@index([operationId])
 }
 
 model NotificationEvent {
@@ -1120,4 +1149,6 @@ model ChannelDelivery {
   @@index([state,runAt])
   @@index([userId])
   @@index([cardId])
+  @@index([portfolioId])
+  @@index([occurredAt])
 }

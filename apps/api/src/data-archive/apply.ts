@@ -135,6 +135,9 @@ export async function applyPortfolioTx(tx: Tx, context: ApplyPortfolioContext): 
   const portfolioId = archive.portfolio.id;
   const now = new Date();
   const existingPortfolio = await lock(tx, portfolioId);
+  // Ревизии операций из архива должны сохраняться, включая дочерние платежи,
+  // разбивки и восстановление ссылок sourceId.
+  await tx.$queryRaw`SELECT set_config('mintyflow.preserve_operation_revision', 'on', true)`;
   if (existingPortfolio && existingPortfolio.ownerId !== userId) throw new ImportApplyError('NOT_OWNER');
   if (!existingPortfolio && context.expectedHash !== null) throw new ImportApplyError('HASH_MISMATCH');
   const currentStage = existingPortfolio ? await collectPortfolioStage(tx, portfolioId, userId) : null;
@@ -638,6 +641,7 @@ export async function applyPortfolioTx(tx: Tx, context: ApplyPortfolioContext): 
       });
     }
   }
+  await tx.$queryRaw`SELECT set_config('mintyflow.preserve_operation_revision', 'off', true)`;
 
   return summary;
 }

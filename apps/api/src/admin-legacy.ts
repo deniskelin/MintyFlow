@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { AdminRoleInput } from '@mintyflow/contracts';
 import { Access, AuthGuard } from './access.js';
+import { lockActiveAdmins } from './admin-lock.js';
 import { Database } from './database.js';
 import { LAST_ADMIN_MESSAGE } from './danger.js';
 
@@ -59,9 +60,7 @@ export class LegacyAdminController {
   ) {
     const session = await this.access.confirm(cookie, body);
     await this.db.$transaction(async (tx) => {
-      const admins = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "User" WHERE "isAdmin" = true AND "status" = 'ACTIVE' ORDER BY id FOR UPDATE
-      `;
+      const admins = await lockActiveAdmins(tx);
       if (!admins.some((admin) => admin.id === session.userId)) throw new ForbiddenException();
       const [target] = await tx.$queryRaw<{ id: string; isAdmin: boolean; status: string }[]>`
         SELECT id, "isAdmin", "status"::text FROM "User" WHERE id = ${id}::uuid FOR UPDATE

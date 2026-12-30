@@ -9,6 +9,7 @@ import { emailChannel } from '../../src/email.js';
 import type { EmailTransport } from '../../src/email-transport.js';
 import { emailStore } from '../../src/email-store.js';
 import { drainChannels } from '../../src/email-queue.js';
+import { pruneOldChannelQueue } from '../../src/retention.js';
 import { enqueueExternal, enqueueExternalSignal } from '../../src/email-policy.js';
 import { createWebPush } from '../../src/web-push.js';
 import { connectPush, pushStore } from '../../src/web-push-store.js';
@@ -181,6 +182,14 @@ test('Общая очередь сохраняет привязки, повто�
       material: null,
       fingerprint: null,
     });
+    await db.channelDelivery.updateMany({
+      where: { userId },
+      data: { occurredAt: new Date(Date.now() - 31 * 86400000) },
+    });
+    await db.emailReservation.updateMany({ where: { userId }, data: { day: '2020-01-01' } });
+    await pruneOldChannelQueue(db, new Date());
+    expect(await db.channelDelivery.count({ where: { userId } })).toBe(0);
+    expect(await db.emailReservation.count({ where: { userId } })).toBe(0);
   } finally {
     await db.portfolio.delete({ where: { id: portfolioId } });
     await db.user.delete({ where: { id: userId } });

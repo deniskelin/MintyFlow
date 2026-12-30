@@ -20,6 +20,7 @@ import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { dayMs, historyDays, visibleCards } from './notification-cards.js';
 import { command, page, summary } from './notification-center.js';
+import { pruneOldAuditEvents, pruneOldNotifications } from './retention.js';
 
 export async function wakeNotifications(tx: Prisma.TransactionClient, userId: string, now: Date) {
   const where = { userId, status: 'active', placement: 'snoozed', snoozedUntil: { lte: now } };
@@ -35,13 +36,9 @@ export async function wakeNotifications(tx: Prisma.TransactionClient, userId: st
 export async function maintainNotifications(db: Database, now: Date) {
   await expireTrust(db, now);
   const cutoff = new Date(now.getTime() - historyDays * dayMs);
-  await db.notificationSnapshot.deleteMany({ where: { createdAt: { lte: new Date(now.getTime() - dayMs) } } });
-  await db.notificationCommand.deleteMany({ where: { createdAt: { lte: cutoff } } });
-  await db.deliveryAttempt.deleteMany({ where: { at: { lte: new Date(now.getTime() - 30 * dayMs) } } });
-  await db.$executeRaw`DELETE FROM "Notification" n
-    WHERE status IN ('informational','completed','cancelled','stale')
-    AND "updatedAt" <= ${now}::timestamptz - INTERVAL '24 hours' * COALESCE(
-      (SELECT "historyDays" FROM "NotificationSettings" s WHERE s."userId"=n."userId"),90)`;
+  const deadline = Date.now() + 45_000;
+  await pruneOldNotifications(db, now, cutoff, deadline);
+  await pruneOldAuditEvents(db, now, deadline);
   const users = await db.notification.findMany({
     where: { placement: 'snoozed', status: 'active', snoozedUntil: { lte: now }, user: { status: 'ACTIVE' } },
     distinct: ['userId'],
@@ -54,15 +51,20 @@ export async function maintainNotifications(db: Database, now: Date) {
 @UseGuards(AuthGuard)
 export class NotificationsController implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
+  private busy = false;
   constructor(
     private readonly db: Database,
     private readonly access: Access,
   ) {}
   onModuleInit() {
     this.timer = setInterval(() => {
-      void maintainNotifications(this.db, new Date()).catch(() =>
-        Logger.error('Не удалось обновить центр уведомлений'),
-      );
+      if (this.busy) return;
+      this.busy = true;
+      void maintainNotifications(this.db, new Date())
+        .catch(() => Logger.error('Не удалось обновить центр уведомлений'))
+        .finally(() => {
+          this.busy = false;
+        });
     }, 60_000);
   }
   onModuleDestroy() {

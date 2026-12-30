@@ -51,6 +51,7 @@ CMD ["sh", "-ec", "pnpm lint && pnpm typecheck"]
 FROM domain AS test
 COPY apps/api/src apps/api/src
 COPY apps/api/test apps/api/test
+COPY infrastructure/backup/exclusions.txt infrastructure/backup/exclusions.txt
 COPY apps/api/vitest.config.mts apps/api/vitest.config.mts
 # Интеграционный PWA-тест сверяет отданный манифест с исходным файлом веб-клиента.
 COPY apps/web/public/manifest.webmanifest apps/web/public/manifest.webmanifest
@@ -76,6 +77,7 @@ COPY --from=api-build /workspace/packages/core /app/packages/core
 COPY --from=api-build /workspace/packages/contracts /app/packages/contracts
 COPY --from=api-build /workspace/apps/api/dist ./apps/api/dist
 COPY version.txt ./version.txt
+RUN mkdir -p /app/data-archive && chown node:node /app/data-archive
 USER node
 CMD ["node", "apps/api/dist/main.js"]
 

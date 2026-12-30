@@ -21,12 +21,14 @@ services:
     environment:
       <<: *db
       APP_ORIGIN: https://roymax.twilightparadox.com
+      MINTYFLOW_DATA_ARCHIVE_DIR: /app/data-archive
       TOTP_KEY_FILE: /run/secrets/totp
       PIN_KEY_FILE: /run/secrets/pin
       TELEGRAM_BOT_TOKEN_FILE: /host-secrets/token
     secrets: [db, totp, pin]
     volumes:
       - ./secrets/telegram:/host-secrets:ro
+      - data-archive:/app/data-archive
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
       interval: 5s
@@ -76,6 +78,7 @@ networks:
 volumes:
   certificates: {}
   telegram-state: {}
+  data-archive: {}
 secrets:
   db:
     file: ./secrets/db

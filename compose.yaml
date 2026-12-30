@@ -117,6 +117,7 @@ services:
     environment:
       <<: *pg
       APP_ORIGIN: http://127.0.0.1:${MINTYFLOW_PORT:-4173}
+      MINTYFLOW_DATA_ARCHIVE_DIR: /app/data-archive
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
       TOTP_KEY_FILE: /run/security/totp-key
       PIN_KEY_FILE: /run/security/pin-key
@@ -134,6 +135,7 @@ services:
     volumes:
       - credentials:/run/mintyflow:ro
       - security:/run/security:ro
+      - data-archive:/app/data-archive
     networks: [app, data]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
@@ -195,3 +197,4 @@ volumes:
   security:
   backup-key:
   telegram-state:
+  data-archive:

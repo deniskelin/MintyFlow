@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   adminUsersSchema,
   dangerOverviewSchema,
+  dataArchiveJobSchema,
   historyRowListSchema,
   idResponse,
   invitationResponse,
@@ -243,8 +244,36 @@ export function dangerTests(cookie: () => string) {
       expect((await danger(owner.cookie, 'reset', { ...body, transfers })).status).toBe(400);
     }
     expect((await overview(owner.cookie)).summary).toMatchObject({ portfolios: 5 + 1 });
+    const exportResponse = await fetch(origin + '/api/account/data-archive/exports', {
+      method: 'POST',
+      headers: { cookie: owner.cookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: null, to: null }),
+    });
+    expect(exportResponse.status).toBe(201);
+    const exportJob = await json(exportResponse, dataArchiveJobSchema);
+    let exportStatus = exportJob.status;
+    for (let attempt = 0; attempt < 100 && !['READY', 'FAILED'].includes(exportStatus); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const jobResponse = await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}`, {
+        headers: { cookie: owner.cookie },
+      });
+      exportStatus = (await json(jobResponse, dataArchiveJobSchema)).status;
+    }
+    expect(exportStatus).toBe('READY');
     const success = await danger(owner.cookie, 'reset', { ...body, phrase: ' сбросить ' });
     expect(success.status).toBe(204);
+    const remainingJobs = await withTestDatabase(async (pool) => {
+      const result = await pool.query<{ count: string }>(
+        'SELECT count(*) FROM "DataArchiveJob" WHERE "userId" = $1::uuid',
+        [owner.user.id],
+      );
+      return Number(result.rows[0]?.count ?? 0);
+    });
+    expect(remainingJobs).toBe(0);
+    const downloadAfterReset = await fetch(origin + `/api/account/data-archive/exports/${exportJob.id}/download`, {
+      headers: { cookie: owner.cookie },
+    });
+    expect(downloadAfterReset.status).toBe(404);
 
     const after = await workspace(owner.cookie);
     expect(after.onboarded).toBe(false);

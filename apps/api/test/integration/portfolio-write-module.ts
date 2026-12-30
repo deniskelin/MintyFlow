@@ -203,6 +203,10 @@ export function portfolioWriteModuleTests(cookie: () => string) {
   });
 
   test('write module recovers a result committed by a concurrent idempotent command after an error', async () => {
+    // Сценарий намеренно упирается в таймаут отдельного запроса, чтобы
+    // отпустить конкурирующую вставку после отката транзакции.
+    const previousTimeout = process.env.MINTYFLOW_DB_QUERY_TIMEOUT_MS;
+    process.env.MINTYFLOW_DB_QUERY_TIMEOUT_MS = '1000';
     const db = new Database();
     try {
       const { portfolioId, userId } = await createPortfolio(cookie);
@@ -231,6 +235,8 @@ export function portfolioWriteModuleTests(cookie: () => string) {
       expect(result).toEqual({ recovered: true });
     } finally {
       await db.$disconnect();
+      if (previousTimeout === undefined) delete process.env.MINTYFLOW_DB_QUERY_TIMEOUT_MS;
+      else process.env.MINTYFLOW_DB_QUERY_TIMEOUT_MS = previousTimeout;
     }
   });
 }

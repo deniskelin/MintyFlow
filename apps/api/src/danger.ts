@@ -14,6 +14,7 @@ import {
 import type { Response } from 'express';
 import type { DangerActionInput, DangerTransfer } from '@mintyflow/contracts';
 import { Access, AuthGuard, clientCookie, cookieName, cookieOptions, deviceCookie } from './access.js';
+import { lockActiveAdmins } from './admin-lock.js';
 import { authorLabel, authorSelect } from './authors.js';
 import { Database } from './database.js';
 import type { Prisma } from './generated/prisma/client.js';
@@ -21,6 +22,7 @@ import { lock, recordActor } from './portfolio-access.js';
 import { clearPayerEverywhere } from './payment-assignments.js';
 import { notifyOwnershipTransfer, notifyPortfolioDeletion } from './portfolio-notifications.js';
 import { writePortfolio } from './portfolio-write.js';
+import { removeArchiveDir, removeArchivePath } from './data-archive/store.js';
 
 export const RESET_PHRASE = 'СБРОСИТЬ';
 export const DELETE_PHRASE = 'Удалить аккаунт';
@@ -38,6 +40,17 @@ type OwnedPortfolio = {
   purgeAt: Date | null;
   ownerId: string;
 };
+
+type ArchiveJobPaths = { id: string; archivePath: string | null; stagingPath: string | null };
+
+async function removeArchiveJobFiles(jobs: readonly ArchiveJobPaths[]) {
+  for (const job of jobs) {
+    await removeArchivePath(job.archivePath);
+    await removeArchivePath(job.stagingPath);
+    await removeArchiveDir(`imports/${job.id}`);
+    await removeArchiveDir(`exports/${job.id}`);
+  }
+}
 
 async function lockOwnedPortfolios(tx: Prisma.TransactionClient, userId: string) {
   const ids = (
@@ -150,12 +163,6 @@ function assertPhrase(value: string, expected: string) {
   if (!matchesPhrase(value, expected)) throw new BadRequestException('Контрольная фраза не совпадает.');
 }
 
-async function lockAdmins(tx: Prisma.TransactionClient) {
-  return tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "User" WHERE "isAdmin" = true AND "status" = 'ACTIVE' ORDER BY id FOR UPDATE
-  `;
-}
-
 @Controller('api/auth/danger')
 @UseGuards(AuthGuard)
 export class DangerController {
@@ -217,11 +224,28 @@ export class DangerController {
     assertPhrase(body.phrase, RESET_PHRASE);
     const { userId } = await this.access.confirm(cookie, body);
     if (initial.userId !== userId) throw new UnauthorizedException();
+    const archiveJobs: ArchiveJobPaths[] = [];
     await writePortfolio({
       db: this.db,
       actorId: userId,
       mutate: async (tx, write) => {
+        const activeImport = await tx.dataArchiveJob.findFirst({
+          where: { userId, kind: 'IMPORT', status: 'APPLYING' },
+          select: { id: true },
+        });
+        if (activeImport) throw new ConflictException('Дождитесь завершения импорта архива данных.');
         await disposeOwnedPortfolios(tx, userId, body.transfers);
+        const jobs = await tx.dataArchiveJob.findMany({
+          where: { userId },
+          select: { id: true, archivePath: true, stagingPath: true },
+        });
+        archiveJobs.push(...jobs);
+        for (const job of jobs) {
+          await tx.syncCommand.deleteMany({
+            where: { userId, key: { startsWith: `${job.id}:` } },
+          });
+        }
+        if (jobs.length) await tx.dataArchiveJob.deleteMany({ where: { userId } });
         await tx.user.update({ where: { id: userId }, data: { selection: [], intro: {}, onboarded: false } });
         write.declareAudit({
           category: 'profile',
@@ -231,6 +255,7 @@ export class DangerController {
         });
       },
     });
+    await removeArchiveJobFiles(archiveJobs);
   }
 
   @Post('delete-account')
@@ -244,11 +269,12 @@ export class DangerController {
     assertPhrase(body.phrase, initial.user.email ?? DELETE_PHRASE);
     const { userId } = await this.access.confirm(cookie, body);
     if (initial.userId !== userId) throw new UnauthorizedException();
+    const archiveJobs: ArchiveJobPaths[] = [];
     await writePortfolio({
       db: this.db,
       actorId: userId,
       mutate: async (tx, write) => {
-        const admins = await lockAdmins(tx);
+        const admins = await lockActiveAdmins(tx);
         const [current] = await tx.$queryRaw<{ id: string; email: string | null; isAdmin: boolean }[]>`
         SELECT id, email, "isAdmin" FROM "User" WHERE id = ${userId}::uuid FOR UPDATE
       `;
@@ -286,6 +312,12 @@ export class DangerController {
         await tx.telegramLinkToken.deleteMany({ where: { userId } });
         await tx.telegramLoginRequest.deleteMany({ where: { userId } });
         await tx.syncCommand.deleteMany({ where: { userId } });
+        archiveJobs.push(
+          ...(await tx.dataArchiveJob.findMany({
+            where: { userId },
+            select: { id: true, archivePath: true, stagingPath: true },
+          })),
+        );
         await clearPayerEverywhere(tx, userId);
         // После удаления аккаунта триггеры журнала не должны ссылаться на удалённого автора.
         await tx.$queryRaw`SELECT set_config('mintyflow.actor', '', true)`;
@@ -300,6 +332,7 @@ export class DangerController {
         });
       },
     });
+    await removeArchiveJobFiles(archiveJobs);
     response.clearCookie(cookieName, cookieOptions);
     response.clearCookie(clientCookie, cookieOptions);
     response.clearCookie(deviceCookie, cookieOptions);

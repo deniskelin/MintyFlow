@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkMigrations, migrationName } from './migrations.mjs';
+import { exitCodeForSignal, runWithSignalCleanup } from './linux-e2e.mjs';
 import { budgetSummary, measure, exceeded, limits } from '../../apps/web/scripts/check-bundle-size.mjs';
 
 test('initial imports include shared CSS once, lazy chunks stay separate', () => {
@@ -64,6 +66,47 @@ test('build cache action pins Buildx and BuildKit and exports reset configuratio
 test('bundle summary prints exact byte overage and remaining balance', () => {
   assert.match(budgetSummary('Вся сборка', 630 * 1024 + 10, 630), /645130 \/ 645120 Б gzip.*перерасход 10 Б/);
   assert.match(budgetSummary('Вся сборка', 630 * 1024 - 10, 630), /645110 \/ 645120 Б gzip.*запас 10 Б/);
+});
+
+test('linux e2e cleanup runs once on interruption and restores listeners', async () => {
+  const processRef = new EventEmitter();
+  let finish;
+  let cleaned = 0;
+  const signals = [];
+  const pending = runWithSignalCleanup({
+    processRef,
+    cleanup: async () => {
+      cleaned += 1;
+    },
+    onSignal: (signal) => signals.push(signal),
+    run: () => new Promise((resolve) => (finish = resolve)),
+  });
+  processRef.emit('SIGTERM');
+  processRef.emit('SIGINT');
+  finish();
+  await pending;
+  assert.deepEqual(signals, ['SIGTERM']);
+  assert.equal(cleaned, 1);
+  assert.equal(processRef.exitCode, 143);
+  assert.equal(exitCodeForSignal('SIGINT'), 130);
+  assert.equal(exitCodeForSignal('SIGHUP'), 129);
+  for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) assert.equal(processRef.listenerCount(signal), 0);
+});
+
+test('linux e2e normal completion cleans resources without a signal exit code', async () => {
+  const processRef = new EventEmitter();
+  let cleaned = 0;
+  const result = await runWithSignalCleanup({
+    processRef,
+    cleanup: async () => {
+      cleaned += 1;
+    },
+    run: async () => 'ok',
+  });
+  assert.equal(result, 'ok');
+  assert.equal(cleaned, 1);
+  assert.equal(processRef.exitCode, undefined);
+  for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) assert.equal(processRef.listenerCount(signal), 0);
 });
 
 test('migration generator uses UTC, rejects traversal and detects concurrent timestamps', (t) => {

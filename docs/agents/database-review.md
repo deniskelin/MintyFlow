@@ -1,6 +1,6 @@
 # Ревью базы данных
 
-Чек-лист для изменений Prisma-схемы, миграций и кода, который удаляет или переносит пользовательские данные. Механические инварианты уже проверяются в `mise run test`: совпадение схемы с миграциями, индекс для каждого внешнего ключа (`schema-invariants.test.ts`), существование таблиц из `infrastructure/backup/exclusions.txt` и обработка внешних ключей к исключаемым таблицам (`backup-contract.test.ts`).
+Чек-лист для изменений Prisma-схемы, миграций и кода, который удаляет или переносит пользовательские данные. Механические инварианты уже проверяются в `mise run test`: совпадение схемы с миграциями, индекс для каждого внешнего ключа (`schema-invariants.test.ts`), существование таблиц из `infrastructure/backup/exclusions.txt`, явная классификация таблиц с auth-полями (`passwordHash`, `tokenHash`, `pinHash`, `trustedHash`, `clientHash`, `totpSecret` — исключены или сохранены в allowlist) и обработка внешних ключей к исключаемым таблицам (`backup-contract.test.ts`).
 
 ## Миграции
 
@@ -11,7 +11,7 @@
 
 ## Контракт backup/restore
 
-- Новая таблица или колонка с чувствительными данными должна быть явно отнесена к исключаемым (`infrastructure/backup/exclusions.txt`) или к очищаемым при восстановлении (`infrastructure/backup/restore.sh`); обновите `roundtrip.test.sh` и `backup-contract.test.ts`.
+- Новая таблица или колонка с чувствительными данными должна быть явно отнесена к исключаемым (`infrastructure/backup/exclusions.txt`), к очищаемым при восстановлении (`infrastructure/backup/restore.sh`) или к намеренно сохраняемым в allowlist `backup-contract.test.ts` с обоснованием; для новых данных обновите `roundtrip.test.sh` и `backup-contract.test.ts`. При изменении схемы, миграций или `infrastructure/backup/**` `mise run pr-preflight` напомнит выполнить `mise run test-backup`.
 - Проверьте внешние ключи из включаемых таблиц в исключаемые: `restore.sh` должен корректно удалить ссылки и вернуть ограничение.
 - Для production-снимка учитывайте отличие от Compose-политики и фиксируйте его в `docs/production.md`.
 

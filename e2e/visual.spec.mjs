@@ -12,6 +12,27 @@ const viewports = [
 ];
 
 const themes = ['light', 'dark'];
+const emptyNotificationSummary = { unread: 0, important: 0, critical: 0, attention: 0, version: 0 };
+const notificationRoutes = new WeakSet();
+
+async function prepareVisualPage(page, viewport, theme) {
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.setViewportSize({ width: viewport.width, height: viewport.height });
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+  if (!notificationRoutes.has(page)) {
+    await page.route('**/api/notifications/summary', (route) => route.fulfill({ json: emptyNotificationSummary }));
+    notificationRoutes.add(page);
+  }
+  await page.goto('/');
+  await expect(page.locator('.tile-free')).toBeVisible();
+  await expect(page.locator('.inbox-bell')).toHaveAccessibleName(/Непрочитанных 0/);
+  await page.addStyleTag({
+    content:
+      '*,*::before,*::after{animation:none!important;transition:none!important;}html{scrollbar-width:none!important;}html::-webkit-scrollbar{display:none!important;}',
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(0, 0);
+}
 
 function matchesFilter(name, value) {
   const raw = process.env[name];
@@ -24,19 +45,10 @@ function matchesFilter(name, value) {
 }
 
 async function openOverview(page, viewport, theme) {
-  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
-  await page.setViewportSize({ width: viewport.width, height: viewport.height });
-  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.goto('/');
+  await prepareVisualPage(page, viewport, theme);
   const nav = page.locator('nav.workspace-nav');
   await goToSection(page, 'Сводный обзор');
   await expect(page.locator('.tile-free')).toBeVisible();
-  await page.addStyleTag({
-    content:
-      '*,*::before,*::after{animation:none!important;transition:none!important;}html{scrollbar-width:none!important;}html::-webkit-scrollbar{display:none!important;}',
-  });
-  await page.evaluate(() => document.fonts.ready);
-  await page.mouse.move(0, 0);
   return nav;
 }
 
@@ -85,17 +97,7 @@ async function verifyAccessibilityAndLayout(page, nav) {
 }
 
 async function prepareScreen(page, viewport, theme) {
-  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
-  await page.setViewportSize({ width: viewport.width, height: viewport.height });
-  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.goto('/');
-  await expect(page.locator('.tile-free')).toBeVisible();
-  await page.addStyleTag({
-    content:
-      '*,*::before,*::after{animation:none!important;transition:none!important;}html{scrollbar-width:none!important;}html::-webkit-scrollbar{display:none!important;}',
-  });
-  await page.evaluate(() => document.fonts.ready);
-  await page.mouse.move(0, 0);
+  await prepareVisualPage(page, viewport, theme);
 }
 
 for (const viewport of viewports) {

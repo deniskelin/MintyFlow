@@ -8,6 +8,36 @@ const excludedTables = readFileSync(resolve(__dirname, '../../../../infrastructu
   .map((line) => line.trim())
   .filter((line) => line && !line.startsWith('#'));
 
+const sensitiveAuthColumns = ['clientHash', 'passwordHash', 'pinHash', 'tokenHash', 'totpSecret', 'trustedHash'];
+const retainedSensitiveTables = new Map([
+  ['User', 'Аккаунты, хеши паролей и TOTP переносятся намеренно (docs/guides/deployment.md)'],
+  ['BackupCode', 'Неиспользованные резервные коды сохраняются намеренно (docs/guides/deployment.md)'],
+]);
+
+test('every table with auth credentials is excluded from backup or retained explicitly', async () => {
+  const rows = await withTestDatabase(async (pool) => {
+    const result = await pool.query<{ table: string; column: string }>(
+      `SELECT table_name AS "table", column_name AS "column"
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND column_name = ANY($1::text[])
+       ORDER BY table_name, column_name`,
+      [sensitiveAuthColumns],
+    );
+    return result.rows;
+  });
+  const tables = [...new Set(rows.map((row) => row.table))].sort();
+  const excluded = new Set(excludedTables);
+  expect(tables.filter((table) => !excluded.has(table) && !retainedSensitiveTables.has(table))).toEqual([]);
+  expect(
+    tables.filter((table) => excluded.has(table) && retainedSensitiveTables.has(table)),
+    'Таблица не может быть одновременно исключена и в списке сохраняемых',
+  ).toEqual([]);
+  expect(
+    [...retainedSensitiveTables.keys()].filter((table) => !tables.includes(table)),
+    'В списке сохраняемых осталась таблица без чувствительных колонок',
+  ).toEqual([]);
+});
+
 test('every excluded backup table exists in the Prisma schema', async () => {
   const missing = await withTestDatabase(async (pool) => {
     const result = await pool.query<{ table: string }>(

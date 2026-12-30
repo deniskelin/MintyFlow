@@ -1,3 +1,4 @@
+import { signalSystem } from './system-notifications-source';
 import { useEffect, useRef, useState } from 'react';
 import { APP_BUILD, APP_VERSION } from './build-info';
 import { useInstall } from './install';
@@ -239,6 +240,8 @@ export function AppInfo({ timezone }: { timezone: string }) {
           if (lastKnownVersion) merged.lastKnownVersion = lastKnownVersion;
           return merged;
         });
+        if (nextHealth.serverVersion && nextHealth.serverVersion !== APP_VERSION)
+          signalSystem({ type: 'update', version: nextHealth.serverVersion });
         setOffline(nextOffline);
         setDiagnostics(nextDiagnostics);
       },

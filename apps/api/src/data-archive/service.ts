@@ -23,6 +23,7 @@ import {
 } from '@mintyflow/contracts';
 import { Access, newToken, tokenHash } from '../access.js';
 import { audit } from '../audit.js';
+import { notifySystem } from '../system-notifications.js';
 import { Database } from '../database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -418,39 +419,50 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
           portfolioIds: result.portfolioIds,
           metadata,
         });
-        await this.db.dataArchiveJob.update({
-          where: { id: jobId },
-          data: {
-            status: 'READY',
-            archiveSha256: result.sha256,
-            fileSize: BigInt(result.fileSize),
-            expiresAt,
-            errorCode: null,
-            leaseOwner: null,
-            leaseUntil: null,
-            result: {
-              entityCounts: result.entityCounts,
-              relatedOperationCounts: result.manifest.relatedOperationCounts,
-              omittedEntityCounts: result.manifest.omittedEntityCounts,
-              importAdvisories: result.manifest.importAdvisories,
-              portfolioIds: result.portfolioIds,
+        await this.db.$transaction(async (tx) => {
+          await tx.dataArchiveJob.update({
+            where: { id: jobId, status: 'RUNNING', leaseOwner: instanceId },
+            data: {
+              status: 'READY',
+              archiveSha256: result.sha256,
+              fileSize: BigInt(result.fileSize),
+              expiresAt,
+              errorCode: null,
+              leaseOwner: null,
+              leaseUntil: null,
+              result: {
+                entityCounts: result.entityCounts,
+                relatedOperationCounts: result.manifest.relatedOperationCounts,
+                omittedEntityCounts: result.manifest.omittedEntityCounts,
+                importAdvisories: result.manifest.importAdvisories,
+                portfolioIds: result.portfolioIds,
+              },
             },
-          },
+          });
+          await notifySystem(tx, job.userId, { id: jobId, type: 'archiveExportReady' });
         });
       } finally {
         clearInterval(ticker);
       }
     } catch (error) {
-      await removeArchivePath((await this.db.dataArchiveJob.findUnique({ where: { id: jobId } }))?.archivePath);
-      await this.db.dataArchiveJob
-        .updateMany({
-          where: { id: jobId, status: { in: ['QUEUED', 'RUNNING'] } },
-          data: {
-            status: 'FAILED',
-            errorCode: safeErrorCode(error),
-            leaseOwner: null,
-            leaseUntil: null,
-          },
+      const failedJob = await this.db.dataArchiveJob.findFirst({
+        where: { id: jobId, leaseOwner: instanceId, status: 'RUNNING' },
+        select: { archivePath: true },
+      });
+      if (failedJob) await removeArchivePath(failedJob.archivePath);
+      await this.db
+        .$transaction(async (tx) => {
+          const [failed] = await tx.dataArchiveJob.updateManyAndReturn({
+            where: { id: jobId, leaseOwner: instanceId, status: { in: ['QUEUED', 'RUNNING'] } },
+            select: { userId: true },
+            data: {
+              status: 'FAILED',
+              errorCode: safeErrorCode(error),
+              leaseOwner: null,
+              leaseUntil: null,
+            },
+          });
+          if (failed) await notifySystem(tx, failed.userId, { type: 'archiveExportFailed', id: jobId });
         })
         .catch(() => undefined);
     } finally {
@@ -1010,10 +1022,14 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
       }
     } catch (error) {
       this.logger.error('Не удалось выполнить импорт архива данных.', safeErrorCode(error));
-      await this.db.dataArchiveJob
-        .updateMany({
-          where: { id: jobId, status: 'APPLYING' },
-          data: { status: 'FAILED', errorCode: safeErrorCode(error), leaseOwner: null, leaseUntil: null },
+      await this.db
+        .$transaction(async (tx) => {
+          const [failed] = await tx.dataArchiveJob.updateManyAndReturn({
+            where: { id: jobId, leaseOwner: instanceId, status: 'APPLYING' },
+            select: { userId: true },
+            data: { status: 'FAILED', errorCode: safeErrorCode(error), leaseOwner: null, leaseUntil: null },
+          });
+          if (failed) await notifySystem(tx, failed.userId, { type: 'archiveImportFailed', id: jobId });
         })
         .catch(() => undefined);
     } finally {
@@ -1049,23 +1065,30 @@ export class DataArchiveService implements OnModuleInit, OnModuleDestroy {
         ? Math.min(uploadDeadline, Date.now() + config.retentionMs)
         : Date.now() + config.retentionMs,
     );
-    await this.db.dataArchiveJob.update({
-      where: { id: jobId },
-      data: {
-        status,
-        errorCode: errorItem?.errorCode ?? (status === 'CANCELLED' ? 'CANCELLED' : null),
-        leaseOwner: null,
-        leaseUntil: null,
-        ...(keepFiles ? {} : { archivePath: null, stagingPath: null }),
-        expiresAt,
-        result: {
-          applied,
-          skipped: items.filter((item) => item.state === 'SKIPPED').length,
-          failed: items.filter((item) => item.state === 'FAILED').length,
-          conflict: items.filter((item) => item.state === 'CONFLICT').length,
-          pending: items.filter((item) => item.state === 'PENDING').length,
+    await this.db.$transaction(async (tx) => {
+      await tx.dataArchiveJob.update({
+        where: { id: jobId, status: job.status },
+        data: {
+          status,
+          errorCode: errorItem?.errorCode ?? (status === 'CANCELLED' ? 'CANCELLED' : null),
+          leaseOwner: null,
+          leaseUntil: null,
+          ...(keepFiles ? {} : { archivePath: null, stagingPath: null }),
+          expiresAt,
+          result: {
+            applied,
+            skipped: items.filter((item) => item.state === 'SKIPPED').length,
+            failed: items.filter((item) => item.state === 'FAILED').length,
+            conflict: items.filter((item) => item.state === 'CONFLICT').length,
+            pending: items.filter((item) => item.state === 'PENDING').length,
+          },
         },
-      },
+      });
+      if (status !== 'CANCELLED')
+        await notifySystem(tx, job.userId, {
+          id: jobId,
+          type: status === 'SUCCEEDED' ? 'archiveImported' : 'archiveImportFailed',
+        });
     });
   }
 }

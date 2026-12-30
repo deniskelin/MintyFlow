@@ -1,3 +1,4 @@
+import { signalSystem } from './system-notifications-source';
 import { isTelegramWebApp } from './system-info';
 import {
   offlineRead,
@@ -766,18 +767,24 @@ export async function syncOfflineCache(force = false) {
     if (!response.ok) return false;
     const incoming = (await response.json()) as OfflineSnapshot;
     if (incoming.userId !== state.userId) return false;
-    const snapshot = cacheableSnapshot(incoming);
-    const encrypted = await encryptSnapshot(snapshot, state);
-    const db = await openDb();
     try {
-      await putRecord(db, 'snapshots', 'current', encrypted);
-    } finally {
-      db.close();
+      const snapshot = cacheableSnapshot(incoming);
+      const encrypted = await encryptSnapshot(snapshot, state);
+      const db = await openDb();
+      try {
+        await putRecord(db, 'snapshots', 'current', encrypted);
+      } finally {
+        db.close();
+      }
+      state.lastSyncAt = Date.now();
+      state.version = snapshot.version;
+      state.etag = response.headers.get('etag') ?? undefined;
+      await writeState(state);
+    } catch {
+      signalSystem({ type: 'copy', userId: state.userId, ok: false });
+      return false;
     }
-    state.lastSyncAt = Date.now();
-    state.version = snapshot.version;
-    state.etag = response.headers.get('etag') ?? undefined;
-    await writeState(state);
+    signalSystem({ type: 'copy', userId: state.userId, ok: true });
     return true;
   } catch {
     return false;

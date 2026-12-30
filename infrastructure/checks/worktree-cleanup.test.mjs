@@ -94,6 +94,21 @@ test('rejects unregistered worktree', (t) => {
   assert.ok(existsSync(path));
 });
 
+test('reports stale worktree HEAD with path, expected commit and sync hint', (t) => {
+  const { invoke, path, pr } = fixture(t);
+  const actual = pr.head.sha;
+  const expected = pr.merge_commit_sha;
+  pr.head.sha = expected;
+  assert.throws(
+    () => invoke(),
+    (error) =>
+      error.message.includes(path) &&
+      error.message.includes(actual) &&
+      error.message.includes(expected) &&
+      /синхронизируйте чистый worktree/.test(error.message),
+  );
+});
+
 test('Directory not empty leaves the branch and remaining files intact', (t) => {
   const { root, path, branch, pr, run } = fixture(t);
   function failRemove(...args) {
@@ -228,6 +243,7 @@ test('external cleanup requires the exact linked path and retains generated outp
   mkdirSync(join(dest, '.local', 'checks'), { recursive: true });
   mkdirSync(join(dest, 'node_modules'));
   writeFileSync(join(dest, '.local', 'ci-watch.log'), 'log');
+  writeFileSync(join(dest, '.local', 'docker-build.log'), 'log');
   writeFileSync(join(dest, '.env'), 'private');
   assert.throws(() => invoke(dest, '--apply'));
   rmSync(join(dest, '.env'));
@@ -237,6 +253,7 @@ test('external cleanup requires the exact linked path and retains generated outp
   assert.ok(!existsSync(dest));
   const [item] = retainedCleanup(root, []);
   assert.ok(existsSync(join(item.path, '.local__checks')));
+  assert.equal(readFileSync(join(item.path, '.local__docker-build.log'), 'utf8'), 'log');
   run('remote', 'set-url', 'origin', 'https://github.com/other/demo.git');
   assert.throws(() => retainedCleanup(root, [item.name, '--apply']));
   assert.ok(existsSync(item.path));

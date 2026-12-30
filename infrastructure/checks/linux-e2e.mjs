@@ -4,6 +4,13 @@ import { readFileSync } from 'node:fs';
 
 import { build } from './docker-build.mjs';
 
+const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log('Использование: node infrastructure/checks/linux-e2e.mjs [аргументы Playwright]');
+  console.log('Например: mise run e2e-linux -- e2e/ux-scale.spec.mjs -g "плотность" --reporter=line');
+  process.exit(0);
+}
+
 const project = 'mintyflow-e2e-linux-' + randomUUID();
 const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const env = { ...process.env, PLAYWRIGHT_VERSION: devDependencies['@playwright/test'] };
@@ -38,7 +45,6 @@ try {
   if (await build(prefix, ['setup', 'api', 'web', 'migrate', 'browser'], env))
     throw new Error('Сборка E2E не удалась.');
   quietCompose('up', '--detach', '--wait', '--wait-timeout', '120', 'web');
-  const args = process.argv.slice(2);
   if (!args.some((arg) => arg.startsWith('--reporter'))) args.unshift('--reporter=list');
   compose('run', '--rm', '--no-deps', '-T', 'browser', ...args);
 } catch (error) {

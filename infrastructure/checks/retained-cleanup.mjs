@@ -3,6 +3,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { directory, records, repository } from './managed-worktree.mjs';
 
+const retainedFiles = new Set(['.local__ci-watch.log', '.local__docker-build.log']);
 const valid = /^\.retained-[a-zA-Z0-9]{6}$/;
 function identity(path) {
   directory(path);
@@ -53,7 +54,7 @@ export function retainedCleanup(root, args) {
     )
       throw new Error('Изменились каталог или принадлежность: ' + name);
     for (const dir of outputs) {
-      if (dir === '.local__ci-watch.log' && lstatSync(join(path, dir)).isFile()) continue;
+      if (retainedFiles.has(dir) && lstatSync(join(path, dir)).isFile()) continue;
       directory(join(path, dir));
     }
     const size = bytes(path);

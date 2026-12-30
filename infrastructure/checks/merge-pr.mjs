@@ -143,7 +143,7 @@ export function mergePr(root, args, gh = github, run = git) {
   const pattern =
     /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: \S.*$/;
   if (!pattern.test(pr.title ?? '')) throw new Error('Заголовок PR должен соответствовать Conventional Commits');
-  requireChecks(gh, number, repo, branch);
+  requireChecks(gh, number, repo, branch, sha);
   let productionChanges = [];
   if (branch !== releaseBranch) {
     const changed = new Set(pullRequestFiles(gh, repo, number));
@@ -158,7 +158,7 @@ export function mergePr(root, args, gh = github, run = git) {
   }
   if (branch === releaseBranch) {
     const verifyMain = releasePreflight(repo, pr, gh);
-    requireChecks(gh, number, repo, branch);
+    requireChecks(gh, number, repo, branch, sha);
     const latest = read();
     if (
       latest.state !== 'open' ||
@@ -206,7 +206,34 @@ export function mergePr(root, args, gh = github, run = git) {
   };
 }
 
-function requireChecks(gh, number, repo, branch) {
+function completedCheckRuns(gh, repo, sha) {
+  const output = gh(
+    'api',
+    '--hostname',
+    'github.com',
+    `repos/${repo}/commits/${sha}/check-runs?per_page=100`,
+    '--paginate',
+    '--jq',
+    '.check_runs[] | [.name, .status, .conclusion, .completed_at, .id] | @tsv',
+  );
+  return String(output ?? '')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [name, status, conclusion, completedAt, id] = line.split('\t');
+      return { name, status, conclusion, completedAt: completedAt || '', id: Number(id) || 0 };
+    });
+}
+
+function previousCheckSucceeded(gh, repo, sha, name, cache) {
+  cache.runs ??= completedCheckRuns(gh, repo, sha);
+  const latest = cache.runs
+    .filter((run) => run.name === name && run.status === 'completed' && run.conclusion !== 'skipped')
+    .sort((a, b) => b.completedAt.localeCompare(a.completedAt) || b.id - a.id)[0];
+  return latest?.conclusion === 'success';
+}
+
+function requireChecks(gh, number, repo, branch, sha) {
   let checks;
   try {
     checks = JSON.parse(
@@ -222,7 +249,14 @@ function requireChecks(gh, number, repo, branch) {
     }
     throw new Error(`Не удалось получить обязательные проверки PR #${number}: ${detail}`, { cause: error });
   }
-  if (!checks.some((c) => c.name === 'checks') || checks.some((c) => c.state !== 'SUCCESS')) {
+  const cache = {};
+  if (
+    !checks.some((c) => c.name === 'checks' && c.state === 'SUCCESS') ||
+    checks.some(
+      (c) =>
+        c.state !== 'SUCCESS' && !(c.state === 'SKIPPED' && previousCheckSucceeded(gh, repo, sha, c.name, cache)),
+    )
+  ) {
     const hint =
       checks.some((c) => String(c.state).toUpperCase() === 'ACTION_REQUIRED') || branch === releaseBranch
         ? ' Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN и что проверки не находятся в action_required.'

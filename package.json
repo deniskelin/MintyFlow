@@ -9,7 +9,7 @@
     "prelint": "node infrastructure/checks/prepare-api.mjs && pnpm --filter @mintyflow/core build && pnpm --filter @mintyflow/contracts build",
     "pretypecheck": "node infrastructure/checks/prepare-api.mjs",
     "check:fast": "node infrastructure/checks/check-fast.mjs",
-    "test:scripts:fast": "node --test infrastructure/checks/actions.test.mjs infrastructure/checks/app-icons.test.mjs infrastructure/checks/browser-groups.test.mjs infrastructure/checks/check-fast.test.mjs infrastructure/checks/development.test.mjs infrastructure/checks/docker-build.test.mjs infrastructure/checks/pr-preflight.test.mjs infrastructure/checks/pr-scope.test.mjs infrastructure/checks/release-metadata.test.mjs infrastructure/checks/smoke.test.mjs infrastructure/checks/visual-prune.test.mjs infrastructure/checks/watch-ci.test.mjs",
+    "test:scripts:fast": "node --test infrastructure/checks/actions.test.mjs infrastructure/checks/app-icons.test.mjs infrastructure/checks/browser-groups.test.mjs infrastructure/checks/check-fast.test.mjs infrastructure/checks/development.test.mjs infrastructure/checks/docker-build.test.mjs infrastructure/checks/linux-e2e.test.mjs infrastructure/checks/pr-preflight.test.mjs infrastructure/checks/pr-scope.test.mjs infrastructure/checks/release-metadata.test.mjs infrastructure/checks/smoke.test.mjs infrastructure/checks/visual-prune.test.mjs infrastructure/checks/watch-ci.test.mjs",
     "format": "prettier --write apps packages e2e infrastructure/checks infrastructure/release *.mjs",
     "check:docs": "node infrastructure/checks/docs.mjs",
     "check:migrations": "node infrastructure/checks/migrations.mjs check",

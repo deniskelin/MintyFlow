@@ -6,6 +6,7 @@ import { git, records, repository, verifyExternal, verifyManaged } from './manag
 import { registerRetained } from './retained-cleanup.mjs';
 import { worktreePlan } from './worktree.mjs';
 
+const retainedLocalFiles = new Set(['.local/ci-watch.log', '.local/docker-build.log']);
 const outputs = new Set(['.local/checks', 'test-results', 'playwright-report', 'apps/api/src/generated']);
 for (const project of ['', 'apps/web/', 'apps/api/', 'packages/core/', 'packages/contracts/']) {
   for (const dir of ['node_modules', 'dist', 'coverage', '.turbo']) outputs.add(project + dir);
@@ -33,7 +34,7 @@ function inventory(path) {
       if (name === '.git') continue;
       const stat = lstatSync(join(path, name));
       if (stat.isFile() && tracked.has(name)) continue;
-      if (name === '.local/ci-watch.log' && stat.isFile()) {
+      if (retainedLocalFiles.has(name) && stat.isFile()) {
         git(path, 'check-ignore', '-q', '--', name);
         keep.push(name);
       } else if (stat.isDirectory() && outputs.has(name) && !parents.has(name)) {
@@ -47,19 +48,32 @@ function inventory(path) {
   return keep;
 }
 
+function staleHeadError(path, actual, expected) {
+  return new Error(
+    `Worktree ${path} находится на HEAD ${actual}, а PR — на ${expected}. ` +
+      'Если ветка обновлена из другой копии, синхронизируйте чистый worktree с проверенным HEAD перед очисткой.',
+  );
+}
+
 function inspect(root, target, sha) {
   const { path, branch } = target;
   const list = records(root);
   const ref = 'refs/heads/' + branch;
   const matches = list.filter((w) => w.fields.includes('branch ' + ref));
-  if (
-    matches.length !== 1 ||
-    relative(path, matches[0].path) ||
-    matches[0].fields.length !== 2 ||
-    !matches[0].fields.includes('HEAD ' + sha) ||
-    list.some((w) => w !== matches[0] && inside(path, w.path))
-  ) {
-    throw new Error('Проверьте путь, HEAD, locked и вложенные worktree');
+  if (matches.length !== 1 || relative(path, matches[0].path)) {
+    throw new Error(`Ожидалась одна worktree ветки ${branch} по пути ${path}`);
+  }
+  const record = matches[0];
+  if (record.fields.some((field) => field === 'locked' || field.startsWith('locked '))) {
+    throw new Error(`Worktree ${path} заблокирована (locked); разблокируйте её перед очисткой`);
+  }
+  const recordHead = record.fields.find((field) => field.startsWith('HEAD '))?.slice('HEAD '.length);
+  if (recordHead !== sha) throw staleHeadError(path, recordHead ?? 'неизвестно', sha);
+  if (record.fields.length !== 2) {
+    throw new Error(`Неожиданные поля worktree ${path}: ${record.fields.join(', ')}`);
+  }
+  if (list.some((w) => w !== record && inside(path, w.path))) {
+    throw new Error(`Внутри worktree ${path} есть вложенная worktree`);
   }
   for (const cwd of [process.cwd(), process.env.MISE_ORIGINAL_CWD, process.env.INIT_CWD].filter(Boolean)) {
     if (inside(path, realpathSync.native(cwd))) throw new Error('Текущая worktree');
@@ -67,9 +81,12 @@ function inspect(root, target, sha) {
   if (target.external) verifyExternal(root, target);
   else verifyManaged(root, target);
   const keep = inventory(path);
+  if (git(path, 'symbolic-ref', 'HEAD') !== ref) {
+    throw new Error(`Ветка worktree ${path} не совпадает с ${branch}`);
+  }
+  const actualHead = git(path, 'rev-parse', 'HEAD');
+  if (actualHead !== sha) throw staleHeadError(path, actualHead, sha);
   if (
-    git(path, 'symbolic-ref', 'HEAD') !== ref ||
-    git(path, 'rev-parse', 'HEAD') !== sha ||
     git(
       path,
       '-c',
@@ -80,7 +97,7 @@ function inspect(root, target, sha) {
       '--ignore-submodules=none',
     )
   ) {
-    throw new Error('Изменения в worktree или другой HEAD');
+    throw new Error(`Изменения в worktree ${path}`);
   }
   for (const state of [
     'MERGE_HEAD',

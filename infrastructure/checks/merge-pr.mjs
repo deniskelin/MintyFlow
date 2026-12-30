@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git, repository, verifyManaged } from './managed-worktree.mjs';
 import { worktreePlan } from './worktree.mjs';
+import { releaseBranch, releasePreflight } from './merge-pr-preflight.mjs';
 
 function github(...args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
@@ -111,28 +112,21 @@ export function mergePr(root, args, gh = github, run = git) {
   const pattern =
     /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9][a-z0-9._/-]*\))?(!)?: \S.*$/;
   if (!pattern.test(pr.title ?? '')) throw new Error('Заголовок PR должен соответствовать Conventional Commits');
-  let checks;
-  try {
-    checks = JSON.parse(
-      gh('pr', 'checks', number, '--repo', 'github.com/' + repo, '--required', '--json', 'name,state'),
-    );
-  } catch (error) {
-    const detail = ghErrorDetail(error);
-    if (/no checks reported/i.test(detail)) {
-      throw new Error(
-        `У PR нет обязательных проверок (${detail}). Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN: без него release-please-action создаёт PR от GITHUB_TOKEN с action_required и проверки не запускаются автоматически.`,
-        { cause: error },
-      );
-    }
-    throw new Error(`Не удалось получить обязательные проверки PR #${number}: ${detail}`, { cause: error });
-  }
-  if (!checks.some((c) => c.name === 'checks') || checks.some((c) => c.state !== 'SUCCESS')) {
-    const hint =
-      checks.some((c) => String(c.state).toUpperCase() === 'ACTION_REQUIRED') ||
-      branch === 'release-please--branches--main'
-        ? ' Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN и что проверки не находятся в action_required.'
-        : '';
-    throw new Error('Дождитесь успеха всех обязательных проверок PR, включая checks.' + hint);
+  requireChecks(gh, number, repo, branch);
+  if (branch === releaseBranch) {
+    const verifyMain = releasePreflight(repo, pr, gh);
+    requireChecks(gh, number, repo, branch);
+    const latest = read();
+    if (
+      latest.state !== 'open' ||
+      latest.merged !== false ||
+      latest.head.sha !== sha ||
+      latest.head.ref !== branch ||
+      latest.base.sha !== pr.base.sha ||
+      latest.title !== pr.title
+    )
+      throw new Error('Релизный PR изменился во время preflight. Повторите merge-pr.');
+    verifyMain();
   }
   gh('pr', 'merge', number, '--repo', 'github.com/' + repo, '--squash', '--match-head-commit', sha);
   pr = read();
@@ -161,6 +155,31 @@ export function mergePr(root, args, gh = github, run = git) {
     mainPath,
     steps,
   };
+}
+
+function requireChecks(gh, number, repo, branch) {
+  let checks;
+  try {
+    checks = JSON.parse(
+      gh('pr', 'checks', number, '--repo', 'github.com/' + repo, '--required', '--json', 'name,state'),
+    );
+  } catch (error) {
+    const detail = ghErrorDetail(error);
+    if (/no checks reported/i.test(detail)) {
+      throw new Error(
+        `У PR нет обязательных проверок (${detail}). Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN: без него release-please-action создаёт PR от GITHUB_TOKEN с action_required и проверки не запускаются автоматически.`,
+        { cause: error },
+      );
+    }
+    throw new Error(`Не удалось получить обязательные проверки PR #${number}: ${detail}`, { cause: error });
+  }
+  if (!checks.some((c) => c.name === 'checks') || checks.some((c) => c.state !== 'SUCCESS')) {
+    const hint =
+      checks.some((c) => String(c.state).toUpperCase() === 'ACTION_REQUIRED') || branch === releaseBranch
+        ? ' Если это релизный PR Release Please, проверьте секрет RELEASE_PLEASE_TOKEN и что проверки не находятся в action_required.'
+        : '';
+    throw new Error('Дождитесь успеха всех обязательных проверок PR, включая checks.' + hint);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { mergePr } from './merge-pr.mjs';
+import { releasePreflight } from './merge-pr-preflight.mjs';
 import { git, registerManaged } from './managed-worktree.mjs';
 import { worktreePlan } from './worktree.mjs';
 
@@ -202,4 +203,150 @@ test('explains missing required checks and action_required release PRs', (t) => 
     () => mergePr(root, ['7'], releaseRequired),
     (error) => /release-please--branches--main|RELEASE_PLEASE_TOKEN/.test(error.message),
   );
+});
+
+function releaseFixture({ root, pr: original }, options = {}) {
+  const pr = { ...original, base: { ...original.base }, head: { ...original.head } };
+  const main = 'a'.repeat(40);
+  pr.head.ref = 'release-please--branches--main';
+  pr.base.sha = main;
+  const calls = [];
+  const fallback = mockGh(pr);
+  let dispatched = false;
+  const gh = (...args) => {
+    calls.push(args);
+    const path = args[3]?.replace('repos/example/demo/', '');
+    if (args[0] !== 'api' || path === 'pulls/7') {
+      if (dispatched && args[1] === 'checks' && options.failedChecks) return '[]';
+      return fallback(...args);
+    }
+    assert.equal(args[2], 'github.com');
+    if (path === 'git/ref/heads/main')
+      return JSON.stringify({ object: { sha: dispatched && options.moved ? 'b'.repeat(40) : main } });
+    if (path === `compare/${main}...${pr.head.sha}`)
+      return JSON.stringify({
+        status: 'ahead',
+        merge_base_commit: { sha: main },
+        files: [{ filename: 'version.txt' }],
+        ...options.comparison,
+      });
+    if (path === 'actions/workflows/production.yml/dispatches') {
+      assert.deepEqual(args.slice(4), [
+        '-H',
+        'X-GitHub-Api-Version: 2026-03-10',
+        '-f',
+        'ref=main',
+        '-f',
+        'inputs[tag]=preflight',
+      ]);
+      assert.equal(dispatched, false);
+      dispatched = true;
+      options.update?.(pr);
+      return JSON.stringify({ workflow_run_id: options.missingId ? undefined : 42 });
+    }
+    assert.ok(dispatched);
+    if (path === 'actions/runs/42')
+      return JSON.stringify({
+        id: 42,
+        path: '.github/workflows/production.yml',
+        event: 'workflow_dispatch',
+        head_branch: 'main',
+        head_sha: main,
+        status: 'completed',
+        conclusion: 'success',
+        run_attempt: 1,
+        ...options.run,
+      });
+    if (path === 'actions/runs/42/attempts/1/jobs')
+      return JSON.stringify({ jobs: [{ name: 'deploy', conclusion: options.job ?? 'success' }] });
+    throw new Error('Unexpected request: ' + path);
+  };
+  return { merge: () => mergePr(root, ['7'], gh), calls, pr, gh };
+}
+
+test('preflight waits for completion of the same dispatch', (t) => {
+  const run = { status: 'queued', conclusion: null };
+  const { pr, gh, calls } = releaseFixture(fixture(t), { run });
+  releasePreflight('example/demo', pr, gh, () => {
+    assert.equal(run.status, 'queued');
+    run.status = 'completed';
+    run.conclusion = 'success';
+  });
+  assert.equal(calls.filter((args) => args[3].endsWith('/runs/42')).length, 2);
+});
+
+test('release merge uses the dispatched preflight on remote main and rechecks before pinned squash', (t) => {
+  const { merge, calls, pr } = releaseFixture(fixture(t));
+  merge();
+  assert.deepEqual(
+    calls.map((args) => (args[0] === 'api' ? args[3].replace('repos/example/demo/', '') : args[1])),
+    [
+      'pulls/7',
+      'checks',
+      'git/ref/heads/main',
+      `compare/${pr.base.sha}...${pr.head.sha}`,
+      'actions/workflows/production.yml/dispatches',
+      'actions/runs/42',
+      'actions/runs/42/attempts/1/jobs',
+      'checks',
+      'pulls/7',
+      'git/ref/heads/main',
+      'merge',
+      'pulls/7',
+    ],
+  );
+  assert.deepEqual(calls.at(-2).slice(-2), ['--match-head-commit', pr.head.sha]);
+});
+
+test('release requires a current base and unchanged production files before dispatch', (t) => {
+  const local = fixture(t);
+  for (const comparison of [
+    { status: 'diverged' },
+    { files: [{ filename: 'infrastructure/production/deploy.sh' }] },
+    { files: [{ filename: 'other', previous_filename: '.github/workflows/production.yml' }] },
+    { files: Array(300).fill({ filename: 'other' }) },
+  ]) {
+    const { merge, calls } = releaseFixture(local, { comparison });
+    assert.throws(merge, /отстаёт|docs\/production.md/);
+    assert.ok(!calls.flat().some((arg) => arg.includes('dispatches') || arg === 'merge'));
+  }
+});
+
+test('release refuses unrelated, unsuccessful, skipped or unconfirmed preflight and concurrent changes', (t) => {
+  const local = fixture(t);
+  for (const [options, pattern] of [
+    [{ missingId: true }, /ID/],
+    ...[
+      { id: 43 },
+      { head_sha: 'b'.repeat(40) },
+      { path: 'other' },
+      { event: 'push' },
+      { head_branch: 'other' },
+      { run_attempt: 2 },
+    ].map((run) => [{ run }, /не соответствует/]),
+    [{ run: { conclusion: 'failure' } }, /синхронизируйте.*docs\/production.md/],
+    [{ job: 'skipped' }, /не пройден/],
+    [{ moved: true }, /Изменился main/],
+    [
+      {
+        update: (pr) => {
+          pr.head.sha = 'c'.repeat(40);
+        },
+      },
+      /PR изменился/,
+    ],
+    [
+      {
+        update: (pr) => {
+          pr.base.sha = 'c'.repeat(40);
+        },
+      },
+      /PR изменился/,
+    ],
+    [{ failedChecks: true }, /обязательных проверок/],
+  ]) {
+    const { merge, calls } = releaseFixture(local, options);
+    assert.throws(merge, pattern);
+    assert.ok(!calls.some((args) => args[1] === 'merge'));
+  }
 });

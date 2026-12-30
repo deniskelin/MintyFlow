@@ -26,9 +26,11 @@ export default defineConfig(({ command }) => ({
       apply: 'build',
       transform(code, id) {
         if (!id.includes('/lucide-react/dist/esm/icons/') || !id.endsWith('.mjs')) return;
+        // Отдельное чтение поля литерала заставляет минификатор сохранять переменную для каждого значка.
+        const source = code.replace(/^__iconData\.node;$/m, '');
         // У каждого значка свой неизменяемый список SVG-узлов. Позиция уникальна внутри него.
         let index = 0;
-        return code.replace(/\bkey: "[a-z0-9]+"/g, () => 'key: "' + index++ + '"');
+        return source.replace(/\bkey: "[a-z0-9]+"/g, () => 'key: "' + index++ + '"');
       },
     },
     {

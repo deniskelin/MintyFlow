@@ -9,6 +9,12 @@ export type JsonSchema<T> = {
   parse(value: unknown): T;
 };
 
+export function sessionCookie(response: Response) {
+  const cookie = /(?:^|,\s*)(mintyflow_session=[^;,]+)/.exec(response.headers.get('set-cookie') ?? '')?.[1];
+  if (!cookie) throw new Error('В ответе нет сессионной cookie');
+  return cookie;
+}
+
 export function api(cookie: string, path = '', body?: object) {
   return fetch(origin + '/api/portfolios' + path, {
     method: body ? 'POST' : 'GET',

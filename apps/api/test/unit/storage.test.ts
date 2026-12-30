@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { describe, expect, test } from 'vitest';
 import { buildPolicy } from '../../src/credit/policy.js';
 import { CreditPolicyStore, StatementStore } from '../../src/storage/credit.js';
@@ -16,7 +17,7 @@ describe('storage adapters', () => {
       },
       '00000000-0000-4000-8000-000000000002',
     );
-    const raw = CreditPolicyStore.encode(policy);
+    const raw = z.json().parse(CreditPolicyStore.encode(policy));
     expect(CreditPolicyStore.decode(raw)).toEqual(policy);
     expect(CreditPolicyStore.decode({ $version: 1, data: raw })).toEqual(policy);
     expect(() => CreditPolicyStore.decode({ start: 'bad' })).toThrow(StorageFormatError);
@@ -138,7 +139,7 @@ test('credit policy preserves independent, linked and unset interest limits', ()
   const limit = { start: base.start, period: 'DAYS', days: 30, cycle: 30, cap: '0', applies: ['WITHDRAW'] };
   for (const interestLimit of [limit, 'LINKED'] as const) {
     const decoded = CreditPolicyStore.decode({ ...base, interestLimit });
-    expect(CreditPolicyStore.decode(CreditPolicyStore.encode(decoded)).interestLimit).toEqual(
+    expect(CreditPolicyStore.decode(z.json().parse(CreditPolicyStore.encode(decoded))).interestLimit).toEqual(
       interestLimit === 'LINKED' ? interestLimit : { ...interestLimit, monthDay: 1 },
     );
   }

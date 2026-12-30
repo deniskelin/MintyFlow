@@ -7,6 +7,7 @@ import type { Portfolio } from './workspace';
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import './calendar.css';
+import { compact, monday, plus, shift, weekday, type View } from './calendar-utils';
 import { DatePicker, HorizonPicker } from './date-picker';
 import type { PeriodRange } from './period';
 import type { MovePreview, ProjectionDay } from './contracts';
@@ -66,7 +67,6 @@ const panelFocusable = (root: HTMLElement) =>
     ),
   ).filter((element) => element.getClientRects().length > 0 && !element.hasAttribute('hidden'));
 
-export type View = keyof typeof calendarRu.calViews;
 export type MoveUndo = { portfolioId: string; id: string; undo: string };
 type Step = { id: string; actual: boolean; batch: string | null; balance: string; free: string; change: string };
 export type Day = ProjectionDay;
@@ -92,24 +92,8 @@ type Props = {
   period?: PeriodRange | null | undefined;
   reload?: (() => void) | undefined;
 };
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-const weekday = (s: string) => (new Date(s).getUTCDay() + 6) % 7;
-const plus = (date: string, n: number) => iso(new Date(Date.parse(date) + n * 86400000));
-export const monday = (s: string) => plus(s, -weekday(s));
-export function shift(date: string, view: View, n: number) {
-  if (view === 'week' || view === 'day') return plus(date, n * (view === 'week' ? 7 : 1));
-  const d = new Date(date);
-  d.setUTCMonth(d.getUTCMonth() + n * (view === 'year' ? 12 : 1), 1);
-  return iso(d);
-}
 const label = (s: string) =>
   new Date(s).toLocaleDateString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-export const compact = (s: string) =>
-  new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 })
-    .format(Number(s) / 100)
-    .replace('-', '−')
-    .replace(' тыс.', 'к')
-    .replace(' млн', 'м');
 const money = (n: bigint) => rubles(String(n));
 const lowDay = (days: Day[]) => days.reduce((a, b) => (BigInt(a.low) < BigInt(b.low) ? a : b));
 export function GapHighlight({ day, select }: { day: Day; select: (date: string) => void }) {

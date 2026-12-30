@@ -109,11 +109,13 @@ export function portfolioWriteModuleTests(cookie: () => string) {
       expect(await db.category.findFirst({ where: { portfolioId, name: silentName } })).toBeNull();
 
       const previewName = 'Предпросмотр ' + randomUUID().slice(0, 8);
+      const previewCommand = commandContext(userId, randomUUID(), '/preview', { preview: true });
+      if (!previewCommand) throw new Error('Command missing');
       const preview = await writePortfolio({
         db,
         actorId: userId,
         preview: true,
-        command: commandContext(userId, randomUUID(), '/preview', { preview: true }),
+        command: previewCommand,
         mutate: async (tx) => {
           await lock(tx, portfolioId);
           await tx.category.create({

@@ -21,19 +21,10 @@ import type { PurchaseDraft } from './purchase-check';
 import type { Seed } from './operation-tools';
 import { GapRepairAction } from './gap-repair';
 
-import {
-  Calendar,
-  type Day,
-  type View,
-  shift,
-  monday,
-  ArrowUpIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-} from './calendar';
+import { Calendar, type Day, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './calendar';
 import { PeriodPicker } from './date-picker';
 import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
+import { shift, monday, type View } from './calendar-utils';
 import type { MoveUndo } from './calendar';
 
 function money(value: string) {

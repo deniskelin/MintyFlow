@@ -1045,7 +1045,7 @@ export function exchangeTests(cookie: () => string) {
       fetch(origin + '/api/portfolios' + viewerPath, {
         method: data ? 'POST' : 'GET',
         headers: { cookie: viewer, origin, 'content-type': 'application/json' },
-        body: data ? JSON.stringify(data) : undefined,
+        ...(data ? { body: JSON.stringify(data) } : {}),
       });
     const profiles = root + '/import-profiles';
     const foreignProfiles = other.root + '/import-profiles';
@@ -1127,7 +1127,7 @@ export function exchangeTests(cookie: () => string) {
       fetch(origin + '/api/portfolios' + viewerPath, {
         method: data ? 'POST' : 'GET',
         headers: { cookie: viewer, origin, 'content-type': 'application/json' },
-        body: data ? JSON.stringify(data) : undefined,
+        ...(data ? { body: JSON.stringify(data) } : {}),
       });
     expect((await viewerCall(path, { rows: [row] })).status).toBe(403);
     expect(

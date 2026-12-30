@@ -1,6 +1,6 @@
 import { invitationResponse, portfolioPresentSchema, workspaceDataSchema } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api, json, post } from './http';
+import { api, json, post, sessionCookie } from './http';
 
 export function archiveTests(cookie: () => string) {
   test('archive excludes balances, trash requires a name and a second confirmation for permanent deletion', async () => {
@@ -15,7 +15,7 @@ export function archiveTests(cookie: () => string) {
       password,
       invite: link.token,
     });
-    const token = registration.headers.get('set-cookie')!.split(';')[0];
+    const token = sessionCookie(registration);
     const call = (path: string, data?: object) => api(token, path, data);
     expect((await call('/' + initial.id + '/lifecycle', { action: 'ARCHIVE' })).status).toBe(403);
     const name = 'Запас';

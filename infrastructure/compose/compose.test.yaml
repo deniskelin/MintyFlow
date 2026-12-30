@@ -20,6 +20,15 @@ services:
     environment:
       TEST_PLANNING_DATE: "2026-12-12"
       CONTRACT_VALIDATION: "1"
+      # Исключить реальные отправки из тестов при запуске рядом с локальной установкой.
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_FROM: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      MINTYFLOW_WEB_PUSH_VAPID_SUBJECT: ""
+      MINTYFLOW_WEB_PUSH_VAPID_PUBLIC_KEY: ""
+      MINTYFLOW_WEB_PUSH_VAPID_PRIVATE_KEY: ""
       FINANCIAL_NOTIFICATION_SCHEDULER_DISABLED: "1"
       TEST_RATE_LIMIT_TOTAL: "1000"
       TEST_CONFIRM_LIMIT: "1000"

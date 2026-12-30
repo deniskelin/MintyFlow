@@ -8,7 +8,7 @@ import {
   workspaceDataSchema,
 } from '@mintyflow/contracts';
 import { test, expect } from 'vitest';
-import { api, json, origin, post } from './http';
+import { api, json, origin, post, sessionCookie } from './http';
 
 export function accountTests(cookie: () => string) {
   test('Валютный остаток переоценивается, факт и перевод сохраняют курс', async () => {
@@ -44,7 +44,7 @@ export function accountTests(cookie: () => string) {
       password: 'Currency viewer account 2026',
       invite: token,
     });
-    expect((await api(invited.headers.get('set-cookie')!.split(';')[0], endpoint, input)).status).toBe(403);
+    expect((await api(sessionCookie(invited), endpoint, input)).status).toBe(403);
     const other = await json(await call('', { name: 'Другая валюта' }), portfolioPresentSchema);
     expect((await call('/' + other.id + '/accounts/' + usd.id, input)).status).toBe(404);
     expect(
@@ -176,7 +176,7 @@ export function accountTests(cookie: () => string) {
           ...(data ? { 'content-type': 'application/json' } : {}),
           ...(key ? { 'idempotency-key': key } : {}),
         },
-        body: data ? JSON.stringify(data) : undefined,
+        ...(data ? { body: JSON.stringify(data) } : {}),
       });
     const opening = '2025-01-01';
     const input = {

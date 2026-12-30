@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { divergenceFailure, parseDivergence, preflightPlan } from './pr-preflight.mjs';
+import {
+  divergenceFailure,
+  formatBehindContext,
+  overlappingFiles,
+  parseDivergence,
+  preflightPlan,
+} from './pr-preflight.mjs';
 
 test('preflight skips code checks for docs-only changes and reports empty diff', () => {
   assert.deepEqual(preflightPlan([]).checks, ['Изменений относительно origin/main нет.']);
@@ -65,4 +71,33 @@ test('preflight blocks a branch that is behind the base', () => {
   assert.match(divergenceFailure({ ahead: 2, behind: 3 }, 'origin/main'), /отстаёт от origin\/main на 3/);
   assert.equal(divergenceFailure({ ahead: 2, behind: 0 }, 'origin/main'), null);
   assert.throws(() => parseDivergence('bad'), /Не удалось определить/);
+});
+
+test('preflight explains behind commits and overlapping files without hiding truncation', () => {
+  assert.deepEqual(overlappingFiles(['b.md', 'a.md', 'b.md'], ['a.md', 'c.md']), ['a.md']);
+  const commits = Array.from({ length: 12 }, (_, index) => `${index} коммит`);
+  const text = formatBehindContext(
+    { commits, baseFiles: ['AGENTS.md', 'docs/guides/development.md'], branchFiles: ['AGENTS.md'] },
+    10,
+  );
+  assert.match(text, /0 коммит/);
+  assert.doesNotMatch(text, /10 коммит/);
+  assert.match(text, /ещё 2/);
+  assert.match(text, /AGENTS\.md/);
+  assert.doesNotMatch(text, /docs\/guides\/development\.md/);
+  assert.match(text, /перепроверьте/);
+});
+
+test('preflight reports no overlap and release-only main advance', () => {
+  assert.match(
+    formatBehindContext({ commits: ['abc fix'], baseFiles: ['docs/a.md'], branchFiles: ['apps/web/src/a.ts'] }),
+    /Пересечения изменённых файлов нет/,
+  );
+  const release = formatBehindContext({
+    commits: ['def chore(main): release 2.36.0'],
+    baseFiles: ['version.txt', 'CHANGELOG.md', '.github/.release-please-manifest.json'],
+    branchFiles: ['apps/web/src/main.tsx'],
+  });
+  assert.match(release, /только метаданные релиза/);
+  assert.match(release, /merge-pr разрешит слияние без rebase/);
 });

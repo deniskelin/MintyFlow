@@ -21,12 +21,15 @@ function fixture(overrides = {}) {
     ...overrides.child,
   };
   const calls = [];
-  const run = (path, cmd) =>
-    cmd === 'status'
-      ? (overrides.dirty ?? '')
-      : cmd === 'symbolic-ref'
-        ? (path === root ? parent : child).branch
-        : parent.head;
+  const runs = [];
+  const run = (path, cmd, ...rest) => {
+    runs.push([path, cmd, ...rest]);
+    if (cmd === 'status') return overrides.dirty ?? '';
+    if (cmd === 'symbolic-ref') return (path === root ? parent : child).branch;
+    if (cmd === 'fetch') return '';
+    if (cmd === 'rev-list') return overrides.behind ?? '0';
+    return parent.head;
+  };
   const call = (args) => {
     calls.push(args);
     if (args[0] === 'orchestration') return { dispatchId: 'done' };
@@ -39,7 +42,7 @@ function fixture(overrides = {}) {
       run,
       install: overrides.install ?? (() => {}),
     });
-  return { calls, start, parent };
+  return { calls, runs, start, parent };
 }
 
 for (const options of [
@@ -84,6 +87,27 @@ test('dry run and invalid requests never dispatch', () => {
   start('--agent', 'custom', '--dry-run');
   assert.throws(() => start('--agent', 'x', '--worktree', 'current'));
   assert.ok(calls.every((args) => args[1] === 'show'));
+});
+
+test('refreshes origin/main and refuses a stale coordinator unless explicitly allowed', () => {
+  const stale = fixture({ behind: '3' });
+  assert.throws(
+    () => stale.start('--agent', 'custom'),
+    (error) =>
+      error.message.includes('отстаёт от origin/main на 3') &&
+      error.message.includes('--allow-stale-base') &&
+      !error.message.includes('--dry-run'),
+  );
+  assert.ok(stale.runs.some((args) => args[1] === 'fetch' && args[2] === 'origin' && args[3] === 'main'));
+  assert.ok(stale.runs.some((args) => args[1] === 'rev-list'));
+  assert.ok(!stale.calls.some((args) => args[0] === 'orchestration'));
+  assert.ok(!stale.calls.some((args) => args[1] === 'create'));
+
+  const allowed = fixture({ behind: '3' });
+  const result = allowed.start('--agent', 'custom', '--allow-stale-base');
+  assert.equal(result.dispatch.dispatchId, 'done');
+  assert.ok(!allowed.runs.some((args) => args[1] === 'fetch'));
+  assert.ok(allowed.calls.some((args) => args[1] === 'create'));
 });
 test('refuses grandchildren, dirty parents, detached lineage and changed bases', () => {
   for (const data of [

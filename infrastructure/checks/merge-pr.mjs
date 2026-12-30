@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { git, repository, verifyManaged } from './managed-worktree.mjs';
 import { worktreePlan } from './worktree.mjs';
 import { releaseBranch, releasePreflight } from './merge-pr-preflight.mjs';
+import { isReleaseMetadataOnly } from './pr-scope.mjs';
 
 function github(...args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
@@ -116,6 +117,16 @@ function remoteMainSha(gh, repo) {
   return sha;
 }
 
+function releaseOnlyMainAdvance(gh, repo, base, main) {
+  const response = JSON.parse(gh('api', '--hostname', 'github.com', `repos/${repo}/compare/${base}...${main}`));
+  if (response?.status !== 'ahead' || response?.merge_base_commit?.sha !== base) return false;
+  // Compare возвращает не более 300 файлов; неполный список не подтверждает безопасность.
+  const files = response.files;
+  if (!Array.isArray(files) || !files.length || files.length >= 300) return false;
+  if (files.some(({ filename, previous_filename }) => !filename || previous_filename)) return false;
+  return isReleaseMetadataOnly(files.map(({ filename }) => filename));
+}
+
 export function mergePr(root, args, gh = github, run = git) {
   const [number, ...extra] = args;
   if (
@@ -153,6 +164,7 @@ export function mergePr(root, args, gh = github, run = git) {
   if (!pattern.test(pr.title ?? '')) throw new Error('Заголовок PR должен соответствовать Conventional Commits');
   requireChecks(gh, number, repo, branch, sha);
   let productionChanges = [];
+  let main = pr.base.sha;
   if (branch !== releaseBranch) {
     const changed = new Set(pullRequestFiles(gh, repo, number));
     productionChanges = productionBundlePaths(root).filter((file) => changed.has(file));
@@ -163,12 +175,18 @@ export function mergePr(root, args, gh = github, run = git) {
           `После согласования с владельцем сервера повторите: mise run merge-pr -- ${number} ${acceptProductionSyncFlag}`,
       );
     }
-    const main = remoteMainSha(gh, repo);
+    main = remoteMainSha(gh, repo);
     if (main !== pr.base.sha) {
-      throw new Error(
-        `PR #${number} отстаёт от main: база ${pr.base.sha}, а origin/main ${main}. ` +
-          'Выполните git fetch origin main && git rebase origin/main, дождитесь новых проверок и повторите merge-pr.',
-      );
+      if (releaseOnlyMainAdvance(gh, repo, pr.base.sha, main)) {
+        console.log(
+          `main ушёл вперёд только на метаданные релиза (${pr.base.sha} → ${main}); проверки PR остаются действительны.`,
+        );
+      } else {
+        throw new Error(
+          `PR #${number} отстаёт от main: база ${pr.base.sha}, а origin/main ${main}. ` +
+            'Выполните git fetch origin main && git rebase origin/main, дождитесь новых проверок и повторите merge-pr.',
+        );
+      }
     }
   }
   if (branch === releaseBranch) {
@@ -185,6 +203,8 @@ export function mergePr(root, args, gh = github, run = git) {
     )
       throw new Error('Релизный PR изменился во время preflight. Повторите merge-pr.');
     verifyMain();
+  } else if (remoteMainSha(gh, repo) !== main) {
+    throw new Error('Изменился main во время merge-pr. Повторите команду.');
   }
   gh('pr', 'merge', number, '--repo', 'github.com/' + repo, '--squash', '--match-head-commit', sha);
   pr = read();

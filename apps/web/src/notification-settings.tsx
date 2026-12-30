@@ -2,8 +2,14 @@ import { ChannelRules } from './channel-connections-rules';
 import Connections from './channel-connections';
 import { History, Weekly, Sound } from './notification-options';
 import { NotificationDraftContext } from './notification-draft';
-import { useContext, useEffect, useState } from 'react';
-import type { Portfolio, NotificationSettings } from './contracts';
+import { editSchedule, scheduleDiff } from './notification-plan';
+import {
+  notificationScheduleSchema,
+  type NotificationSchedule,
+  type NotificationSettings,
+  type Portfolio,
+} from './contracts';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { Dialog } from './finance';
 import { useAppRouter } from './routing/app-router';
 import { ru } from './ru';
@@ -25,6 +31,7 @@ import { NotificationMatrix } from './notification-matrix';
 import { Privacy, Schedule } from './notification-schedule';
 import './notification-settings.css';
 
+const Plan = lazy(() => import('./notification-plan-editor'));
 const t = settingsRu.notifications;
 function failure(error: unknown) {
   if (error instanceof NotificationError) {
@@ -105,6 +112,9 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   const [data, setData] = useState<NotificationSettings>();
   const [portfolioId, setPortfolioId] = useState(resume?.portfolioId ?? '');
   const [draft, setDraft] = useState<Preference[]>(resume?.draft ?? []);
+  const [schedule, setSchedule] = useState<NotificationSchedule>(resume?.schedule ?? {});
+  const dirty = draft.length > 0 || Object.keys(schedule).length > 0;
+  const [conflict, setConflict] = useState(false);
   const [preview, setPreview] = useState<Preference[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -122,21 +132,21 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   }, []);
   useEffect(() => {
     if (context && data)
-      context.cache.current = draft.length
-        ? { userId: context.userId, portfolioId, draft, version: data.version }
+      context.cache.current = dirty
+        ? { userId: context.userId, portfolioId, draft, schedule, version: data.version, conflict }
         : null;
-  }, [context, data, draft, portfolioId]);
+  }, [context, data, draft, portfolioId, schedule, dirty, conflict]);
   useEffect(() => {
-    setDirty(draft.length > 0);
+    setDirty(dirty);
     return () => setDirty(false);
-  }, [draft.length, setDirty]);
+  }, [dirty, setDirty]);
   useEffect(() => {
     let live = true;
     void getPreferences(resume?.portfolioId ?? '')
       .then((result) => {
         if (live) {
           setData(result);
-          if (resume && resume.version !== result.version) setError(t.conflict);
+          if (resume && (resume.conflict || resume.version !== result.version)) setConflict(true);
         }
       })
       .catch((e) => {
@@ -155,30 +165,39 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
     setMessage('');
     try {
       const next = await getPreferences(id);
-      if (draft.length && action === 'switch' && data?.version !== next.version) {
-        setError(t.conflict);
+      if (dirty && action === 'switch' && (conflict || data?.version !== next.version)) {
+        setConflict(true);
         return;
       }
-      if (draft.length && action === 'review') {
+      if (dirty && action === 'review') {
         setDraft(update(next.preferences, [], draft));
+        setSchedule(scheduleDiff(next.schedule, schedule));
         setMessage(t.review);
       }
+      setConflict(false);
       setData(next);
       setPortfolioId(id);
     } catch (e) {
-      setError(failure(e));
+      if (e instanceof NotificationError && e.status === 409) setConflict(true);
+      else setError(failure(e));
     } finally {
       setBusy(false);
     }
   }
   async function save() {
-    if (!data || !draft.length || busy || offline) return;
+    if (!data || !dirty || busy || offline || conflict || invalid) return;
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const next = await patchPreferences({ version: data.version, changes: draft });
+      const next = await patchPreferences({
+        version: data.version,
+        changes: draft,
+        ...(Object.keys(schedule).length && { schedule }),
+      });
       setDraft([]);
+      setSchedule({});
+      setConflict(false);
       setData(next);
       setRevision((n) => n + 1);
       setMessage(t.saved);
@@ -187,7 +206,8 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
       const ids = new Set(draft.flatMap((p) => (p.scope.portfolioId ? [p.scope.portfolioId] : [])));
       setPortfolioId(ids.size === 1 ? ([...ids][0] ?? '') : '');
     } catch (e) {
-      setError(failure(e));
+      if (e instanceof NotificationError && e.status === 409) setConflict(true);
+      else setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -195,10 +215,13 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   function get(scope: Scope) {
     return { ...read(data?.preferences ?? [], scope), ...read(draft, scope) };
   }
-  function apply(rows: Preference[]) {
+  function apply(rows: Preference[], edits: NotificationSchedule = {}) {
     setMessage('');
-    if (error !== t.conflict) setError('');
-    setDraft(update(data?.preferences ?? [], draft, rows));
+    setError('');
+    if (!data) return;
+    const updated = update(data.preferences, draft, rows);
+    setDraft(updated);
+    setSchedule(editSchedule(data.schedule, schedule, edits, updated.length > 0));
     setPreview(undefined);
   }
   const editor = { get, change: (scope: Scope, values: Values) => apply([{ scope, values }]) };
@@ -207,9 +230,16 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
   const base = portfolioId ? { portfolioId } : {};
   const reset = data && portfolioId ? resetPortfolio(data.preferences, draft, portfolioId) : [];
   const missing = portfolioId && !portfolios.some((p) => p.id === portfolioId);
-  const invalid = [general, ...(data?.channels.map(({ channel }) => get({ channel })) ?? [])].some(
-    ({ quiet, weekly }) => [quiet, ...(weekly ?? [])].some((q) => q && q.start === q.end),
-  );
+  const invalidSchedule =
+    Object.keys(schedule).length > 0 &&
+    (!notificationScheduleSchema.safeParse(schedule).success ||
+      (!!schedule.vacation && Date.parse(schedule.vacation.until) <= Date.now()));
+  const invalid =
+    invalidSchedule ||
+    draft.length > 100 ||
+    [general, ...(data?.channels.map(({ channel }) => get({ channel })) ?? [])].some(({ quiet, weekly }) =>
+      [quiet, ...(weekly ?? [])].some((q) => q && q.start === q.end),
+    );
   return (
     <>
       {offline && <p role="alert">{ru.offlineUnavailable}</p>}
@@ -274,6 +304,16 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
             </div>
             <Schedule key={revision} editor={editor} timezone={data.timezone} />
             <Weekly editor={editor} />
+            <Suspense fallback={<p role="status">{ru.wait}</p>}>
+              <Plan
+                key={revision}
+                data={data}
+                portfolios={portfolios}
+                schedule={{ ...data.schedule, ...schedule }}
+                get={get}
+                apply={apply}
+              />
+            </Suspense>
             <Privacy editor={editor} />
             <ChannelRules editor={editor} />
             <label>
@@ -358,28 +398,32 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
             )}
           </fieldset>
           <div className="notify-actions notify-row">
-            <button disabled={busy || offline || !!missing || invalid || !draft.length || error === t.conflict}>
-              {ru.save}
-            </button>
+            {invalidSchedule && <p role="alert">{t.plan.invalid}</p>}
+            {draft.length > 100 && <p role="alert">{t.plan.limit}</p>}
+            <button disabled={busy || offline || !!missing || invalid || !dirty || conflict}>{ru.save}</button>
             <button
               type="button"
               className="secondary"
-              disabled={!draft.length || busy}
+              disabled={!dirty || busy}
               onClick={() => {
                 setDraft([]);
+                setSchedule({});
                 setRevision((n) => n + 1);
                 setError('');
                 setMessage('');
-                if (error === t.conflict) void load(portfolioId, 'discard');
+                if (conflict) {
+                  setConflict(false);
+                  void load(portfolioId, 'discard');
+                }
               }}
             >
               {ru.cancel}
             </button>
-            <span role="status">{busy ? ru.wait : message || (draft.length ? t.pending : '')}</span>
-            {error && (
+            <span role="status">{busy ? ru.wait : message || (dirty ? t.pending : '')}</span>
+            {(error || conflict) && (
               <p role="alert" className="error">
-                {error}{' '}
-                {error === t.conflict && (
+                {error || t.conflict}{' '}
+                {conflict && (
                   <button
                     type="button"
                     className="secondary"

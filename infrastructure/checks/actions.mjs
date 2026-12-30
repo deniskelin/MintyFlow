@@ -90,14 +90,17 @@ function workflowJob(source, id) {
 export function validateDocsOnlyChecks(source) {
   const failures = [];
   const scope = workflowJob(source, 'scope');
-  if (!scope || !scope.includes('docs_only: ${{ steps.scope.outputs.docs_only }}')) {
-    failures.push('задание scope не публикует docs_only.');
+  if (!scope || !scope.includes('kind: ${{ steps.scope.outputs.kind }}')) {
+    failures.push('задание scope не публикует kind.');
   } else {
-    if (!scope.includes('node infrastructure/checks/docs-only.mjs')) {
-      failures.push('задание scope не использует docs-only.mjs.');
+    if (!scope.includes('node infrastructure/checks/pr-scope.mjs')) {
+      failures.push('задание scope не использует pr-scope.mjs.');
     }
     if (!scope.includes('.previous_filename')) {
       failures.push('задание scope не учитывает прежние имена переименованных файлов.');
+    }
+    if (!scope.includes('--commit')) {
+      failures.push('задание scope не определяет режим коммита релиза.');
     }
   }
 
@@ -111,8 +114,8 @@ export function validateDocsOnlyChecks(source) {
     if (!/needs:\s*(?:scope|\[[^\]]*\bscope\b[^\]]*\])/.test(job)) {
       failures.push(`задание ${id} не зависит от scope.`);
     }
-    if (!job.includes("if: needs.scope.outputs.docs_only != 'true'")) {
-      failures.push(`задание ${id} не пропускается для PR только с документацией.`);
+    if (!job.includes("if: needs.scope.outputs.kind == 'full'")) {
+      failures.push(`задание ${id} не пропускается для сокращённых режимов.`);
     }
   }
 
@@ -121,7 +124,7 @@ export function validateDocsOnlyChecks(source) {
     failures.push('нет задания docs_check для PR только с документацией.');
   } else {
     if (!/needs:\s*scope\b/.test(docsCheck)) failures.push('задание docs_check не зависит от scope.');
-    if (!docsCheck.includes("if: needs.scope.outputs.docs_only == 'true'")) {
+    if (!docsCheck.includes("if: needs.scope.outputs.kind == 'docs'")) {
       failures.push('задание docs_check не ограничено PR только с документацией.');
     }
     if (!docsCheck.includes('node infrastructure/checks/docs.mjs')) {
@@ -129,20 +132,37 @@ export function validateDocsOnlyChecks(source) {
     }
   }
 
+  const releaseCheck = workflowJob(source, 'release_check');
+  if (!releaseCheck) {
+    failures.push('нет задания release_check для релизного PR и коммита релиза.');
+  } else {
+    if (!/needs:\s*scope\b/.test(releaseCheck)) failures.push('задание release_check не зависит от scope.');
+    if (!releaseCheck.includes("if: needs.scope.outputs.kind == 'release'")) {
+      failures.push('задание release_check не ограничено релизным режимом.');
+    }
+    if (!releaseCheck.includes('node infrastructure/checks/release-metadata.mjs')) {
+      failures.push('задание release_check не проверяет метаданные релиза.');
+    }
+  }
+
   const resultChecks = workflowJob(source, 'checks');
   if (!resultChecks) {
     failures.push('нет итогового задания checks.');
   } else {
-    if (!resultChecks.includes('DOCS_CHECK: ${{ needs.docs_check.result }}')) {
-      failures.push('итоговое задание checks не читает результат docs_check.');
+    if (!resultChecks.includes('KIND: ${{ needs.scope.outputs.kind }}')) {
+      failures.push('итоговое задание checks не читает режим scope.');
+    }
+    if (!resultChecks.includes('RELEASE_CHECK: ${{ needs.release_check.result }}')) {
+      failures.push('итоговое задание checks не читает результат release_check.');
     }
     const expected = [
-      'expected="scope=success docs_check=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"',
-      'expected="scope=success docs_check=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"',
+      'expected="scope=success kind=docs docs_check=success release_check=skipped quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"',
+      'expected="scope=success kind=release docs_check=skipped release_check=success quality=skipped backend=skipped operations=skipped scripts=skipped browser=skipped weights=skipped"',
+      'expected="scope=success kind=full docs_check=skipped release_check=skipped quality=success backend=success operations=success scripts=success browser=success weights=success"',
     ];
     for (const line of expected) {
       if (!resultChecks.includes(line)) {
-        failures.push('итоговое задание checks неверно агрегирует результаты docs-only и полного режимов.');
+        failures.push('итоговое задание checks неверно агрегирует результаты docs, release и полного режимов.');
         break;
       }
     }

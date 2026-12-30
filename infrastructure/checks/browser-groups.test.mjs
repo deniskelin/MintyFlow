@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { distribute } from './browser-groups.mjs';
+import { BROWSER_SHARD_COUNT, distribute } from './browser-groups.mjs';
 
 test('Длинные сценарии распределяются первыми, новые файлы получают вес', () => {
   const groups = distribute(['new', 'c', 'b', 'a'], { a: 9000, b: 7000, c: 6000 });
+  assert.equal(groups.length, BROWSER_SHARD_COUNT);
   assert.deepEqual(
     groups.map((group) => group.load),
-    [9000, 7000, 9000],
+    [9000, 7000, 6000, 3000, 0],
   );
 });
 
@@ -25,5 +26,10 @@ test('Каждый сценарий Playwright входит ровно в одн
   }
   const all = list('');
   assert.ok(all.length);
-  assert.deepEqual(['1', '2', '3'].flatMap(list).sort(), all.sort());
+  assert.deepEqual(
+    Array.from({ length: BROWSER_SHARD_COUNT }, (_, index) => String(index + 1))
+      .flatMap(list)
+      .sort(),
+    all.sort(),
+  );
 });

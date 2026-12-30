@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
+export const BROWSER_SHARD_COUNT = 5;
+
 export function distribute(files, timings) {
-  const groups = Array.from({ length: 3 }, () => ({ files: [], load: 0 }));
+  const groups = Array.from({ length: BROWSER_SHARD_COUNT }, () => ({ files: [], load: 0 }));
   const weight = (file) => timings[file] || 3000;
   for (const file of [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b, 'en'))) {
     const group = groups.reduce((a, b) => (a.load <= b.load ? a : b));

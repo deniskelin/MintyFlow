@@ -1,5 +1,10 @@
+x-export: &export
+  build:
+    cache_to:
+      - type=local,dest=.local/mintyflow-layers,mode=max
 services:
-  migrate:
-    build:
-      cache_to:
-        - type=local,dest=.local/mintyflow-layers,mode=max
+  api: *export
+  web: *export
+  migrate: *export
+  test: *export
+  checks: *export

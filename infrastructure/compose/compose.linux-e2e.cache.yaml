@@ -1,0 +1,7 @@
+services:
+  browser:
+    build:
+      cache_from:
+        - type=local,src=.local/mintyflow-layers
+      cache_to:
+        - type=local,dest=.local/mintyflow-layers,mode=max

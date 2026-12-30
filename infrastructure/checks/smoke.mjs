@@ -10,7 +10,7 @@ export function repositoryPwaManifest() {
   return JSON.parse(readFileSync(resolve(root, 'apps/web/public/manifest.webmanifest'), 'utf8'));
 }
 const defaultLocalUrl = `http://127.0.0.1:${process.env.MINTYFLOW_PORT || 4173}`;
-const defaultProductionUrl = process.env.MINTYFLOW_PRODUCTION_URL || 'https://fiiiiig.mooo.com';
+const defaultProductionUrl = process.env.MINTYFLOW_PRODUCTION_URL || 'https://roymax.twilightparadox.com';
 const timeout = Number(process.env.MINTYFLOW_CHECK_TIMEOUT || 15_000);
 const minCertificateDays = Number(process.env.MINTYFLOW_CERT_MIN_DAYS || 14);
 

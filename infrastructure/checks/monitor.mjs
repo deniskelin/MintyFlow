@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { latestRelease, releaseDrafts, repository, workflowRuns } from './github.mjs';
 import { checkCertificate } from './smoke.mjs';
 
-const defaultUrl = process.env.MINTYFLOW_PRODUCTION_URL || 'https://fiiiiig.mooo.com';
+const defaultUrl = process.env.MINTYFLOW_PRODUCTION_URL || 'https://roymax.twilightparadox.com';
 const defaultTimeout = Number(process.env.MINTYFLOW_CHECK_TIMEOUT || 15_000);
 const defaultMinCertDays = Number(process.env.MINTYFLOW_CERT_MIN_DAYS || 14);
 

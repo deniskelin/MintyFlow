@@ -38,7 +38,7 @@ docker exec -i "$gateway" sh -ec '
   caddy reload --config /etc/caddy/maintenance --adapter caddyfile
   mv /etc/caddy/maintenance /etc/caddy/https.Caddyfile
 ' <<'EOF'
-https://fiiiiig.mooo.com {
+https://roymax.twilightparadox.com {
   respond "mintyflow-maintenance" 503
 }
 EOF

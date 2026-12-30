@@ -6,6 +6,7 @@ import { isReleaseMetadataOnly } from './pr-scope.mjs';
 
 export const FULL_E2E_FILES =
   /^apps\/web\/src\/(?:navigation|shortcut-list|capabilities-screen|workspace|screen-path|access|main)[^/]*$/;
+export const UI_CHANGES = /^apps\/web\/src\//;
 export const API_OR_CONTRACTS = /^(?:apps\/api\/|packages\/contracts\/)/;
 export const BACKUP_CHANGES = /^(?:apps\/api\/prisma\/|infrastructure\/backup\/)/;
 export const DOCKER_OR_DEPS =
@@ -22,6 +23,8 @@ export function preflightPlan(files) {
   if (paths.some((file) => file.toLowerCase().endsWith('.md'))) checks.push('pnpm check:docs');
   if (paths.some((file) => FULL_E2E_FILES.test(file)))
     checks.push('mise run e2e-linux — полный E2E для маршрутов, навигации или общей оболочки');
+  if (paths.some((file) => UI_CHANGES.test(file)))
+    checks.push('mise run check-ui — стили, контраст значков и визуальные сценарии');
   if (paths.some((file) => API_OR_CONTRACTS.test(file)))
     checks.push('mise run api-test-local (или api-test-docker) — API и контракты');
   if (paths.some((file) => BACKUP_CHANGES.test(file)))

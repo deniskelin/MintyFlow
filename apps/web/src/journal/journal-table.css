@@ -24,14 +24,14 @@
 
 .journal-table {
   --journal-col-date: 136px;
-  --journal-col-action: 27%;
-  --journal-col-category: 10%;
+  --journal-col-actor: 14%;
+  --journal-col-action: 25%;
+  --journal-col-target: 25%;
   --journal-col-device: 15%;
-  --journal-col-actor: 13%;
-  --journal-col-result: 11%;
+  --journal-col-result: 10%;
   --journal-col-details: 104px;
-  --journal-columns: var(--journal-col-date) var(--journal-col-action) var(--journal-col-category)
-    var(--journal-col-device) var(--journal-col-actor) var(--journal-col-result) var(--journal-col-details);
+  --journal-columns: var(--journal-col-date) var(--journal-col-actor) var(--journal-col-action)
+    var(--journal-col-target) var(--journal-col-device) var(--journal-col-result) var(--journal-col-details);
   container-type: inline-size;
   container-name: journal-table;
   min-width: 0;
@@ -51,17 +51,17 @@
 .journal-grid .journal-col-date {
   width: var(--journal-col-date);
 }
+.journal-grid .journal-col-actor {
+  width: var(--journal-col-actor);
+}
 .journal-grid .journal-col-action {
   width: var(--journal-col-action);
 }
-.journal-grid .journal-col-category {
-  width: var(--journal-col-category);
+.journal-grid .journal-col-target {
+  width: var(--journal-col-target);
 }
 .journal-grid .journal-col-device {
   width: var(--journal-col-device);
-}
-.journal-grid .journal-col-actor {
-  width: var(--journal-col-actor);
 }
 .journal-grid .journal-col-result {
   width: var(--journal-col-result);
@@ -134,11 +134,19 @@
   overflow-wrap: break-word;
 }
 
-.journal-cell-category,
+.journal-cell-target,
 .journal-cell-device,
 .journal-cell-actor {
   color: var(--text-muted);
   overflow-wrap: break-word;
+}
+
+.journal-mobile-label {
+  display: none;
+}
+.journal-cell-value {
+  display: block;
+  min-width: 0;
 }
 
 .journal-cell-actor {
@@ -243,21 +251,19 @@
 
   .journal-grid tbody td {
     position: relative;
-    display: block;
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 4px 12px;
     width: 100%;
     min-height: 24px;
-    padding: 4px 0 4px 108px;
+    padding: 4px 0;
     border: 0;
     background: transparent;
     font-size: 12.5px;
   }
 
-  .journal-grid tbody td::before {
-    content: attr(data-label) ':';
-    position: absolute;
-    top: 4px;
-    left: 0;
-    width: 96px;
+  .journal-mobile-label {
+    display: block;
     color: var(--text-muted);
     font-size: 12px;
     font-weight: 600;
@@ -265,18 +271,19 @@
     overflow-wrap: break-word;
   }
 
+  .journal-cell-value {
+    min-width: 0;
+  }
+
   .journal-grid tbody td.journal-cell-date time {
     white-space: normal;
   }
 
   .journal-grid tbody td.journal-cell-details {
+    display: block;
     margin-top: 4px;
     padding: 10px 0 0;
     border-top: 1px solid var(--border);
-  }
-
-  .journal-grid tbody td.journal-cell-details::before {
-    content: none;
   }
 
   .journal-grid tbody td.journal-cell-details .journal-details-button {

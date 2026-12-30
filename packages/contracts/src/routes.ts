@@ -119,6 +119,7 @@ import {
   renewResponseSchema,
   resetPasswordInputSchema,
   revokeDeviceInputSchema,
+  revokeDeviceSessionsInputSchema,
   securityResponseSchema,
   sessionSchema,
   telegramStartResponseSchema,
@@ -222,6 +223,7 @@ import {
   adminUserDetailResponseSchema,
   adminUsersPageSchema,
   adminUsersQuerySchema,
+  auditExportQuerySchema,
   auditOwnResponseSchema,
   auditPageSchema,
   auditQuerySchema,
@@ -585,6 +587,12 @@ const declaredContracts = [
     response: renewResponseSchema,
   },
   { id: 'auth.devices.revoke', method: 'POST', path: '/api/auth/devices/revoke', body: revokeDeviceInputSchema },
+  {
+    id: 'auth.devices.revokeSessions',
+    method: 'POST',
+    path: '/api/auth/devices/sessions/revoke',
+    body: revokeDeviceSessionsInputSchema,
+  },
 
   { id: 'auth.danger.get', method: 'GET', path: '/api/auth/danger', response: dangerOverviewSchema },
   { id: 'auth.danger.reset', method: 'POST', path: '/api/auth/danger/reset', body: dangerActionInputSchema },
@@ -608,6 +616,24 @@ const declaredContracts = [
     path: '/api/audit',
     query: auditQuerySchema,
     response: auditOwnResponseSchema,
+  },
+  {
+    id: 'audit.export',
+    method: 'GET',
+    path: '/api/audit/export',
+    query: auditExportQuerySchema,
+  },
+  {
+    id: 'admin.audit.export',
+    method: 'GET',
+    path: '/api/admin/audit/export',
+    query: auditExportQuerySchema,
+  },
+  {
+    id: 'admin.users.audit.export',
+    method: 'GET',
+    path: '/api/admin/users/:id/audit/export',
+    query: auditExportQuerySchema,
   },
   {
     id: 'admin.users.list',

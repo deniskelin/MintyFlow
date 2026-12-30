@@ -5,11 +5,10 @@ import { timezoneResponseSchema } from './contracts';
 import { CredentialsForm } from './credentials-form';
 import { EmailChangeForm } from './email-change-form';
 import { followLink } from './routing/follow-link';
-import { ActivityLog } from './admin';
 import { AppInfo } from './app-info';
 import { DangerZone } from './danger-zone';
 import { DataArchive } from './data-archive';
-import { Devices } from './devices';
+import { DevicesPage } from './devices/DevicesPage';
 import { ru } from './ru';
 import { OnboardingSettings } from './onboarding/settings';
 import { settingsRu } from './settings-ru';
@@ -309,17 +308,16 @@ export function Settings({
       <section className="security settings-devices">
         <h2 className="settings-section-title">{settingsRu.devices}</h2>
         <p className="tg-hint settings-section-hint">{settingsRu.devicesSectionHint}</p>
-        <Devices
+        <DevicesPage
           userId={user.id}
+          reloadKey={devicesRevision}
           onForgetCurrent={forgetCurrent}
           onDeviceChange={() => bumpDevicesRevision((value) => value + 1)}
           onChange={() => {
-            setCredentials(false);
-            navigate('/settings/account');
+            bumpDevicesRevision((value) => value + 1);
             void refresh();
           }}
         />
-        <ActivityLog userId={user.id} reloadKey={devicesRevision} />
       </section>
     );
   } else if (section === 'notifications') {

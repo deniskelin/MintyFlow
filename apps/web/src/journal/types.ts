@@ -1,4 +1,5 @@
-import type { AuditDevice, AuditOwnResponse, AuditPage, AuditRange } from '../contracts';
+import type { AuditDevice, AuditFilterOption, AuditOwnResponse, AuditPage, AuditRange } from '../contracts';
+export type JournalFilterOption = AuditFilterOption;
 import type { AuditFilterState } from '../audit-journal';
 import type { PeriodRange } from '../period';
 
@@ -84,6 +85,7 @@ export type JournalLabelContext = {
 export type JournalTableProps = {
   events: JournalEventView[];
   onOpen: (event: JournalEventView) => void;
+  selectedId?: string | null | undefined;
 };
 
 export type JournalDetailsProps = {

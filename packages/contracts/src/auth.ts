@@ -206,6 +206,11 @@ export const unlockInputSchema = z.object({ pin: z.string().regex(/^\d{6}$/) });
 export const unlockErrorSchema = z.object({ remaining: z.number() });
 export const renewResponseSchema = z.object({ expiresAt: isoDateTimeSchema });
 export const revokeDeviceInputSchema = z.object({ id: lowerIdSchema });
+export const revokeDeviceSessionsInputSchema = z.union([
+  z.object({ id: lowerIdSchema }).strict(),
+  z.object({ others: z.literal(true) }).strict(),
+]);
+export type RevokeDeviceSessionsInput = z.infer<typeof revokeDeviceSessionsInputSchema>;
 
 export const telegramStartResponseSchema = z.object({
   token: z.string(),

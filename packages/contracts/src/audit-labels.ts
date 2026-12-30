@@ -35,6 +35,7 @@ export const auditActionLabels = {
   'security.device.lock': 'Блокировка приложения',
   'security.device.unlock': 'Разблокировка по PIN',
   'security.device.revoke': 'Забывание устройства',
+  'security.session.revoke': 'Завершение сеанса устройства',
   'account.credentials': 'Настройка email и пароля',
   'account.email': 'Смена адреса почты',
   'account.reset': 'Сброс данных аккаунта',
@@ -135,3 +136,83 @@ export const auditActionLabels = {
   'goal.schedule': 'План пополнений цели',
 } as const satisfies Record<string, string>;
 export type AuditActionLabel = keyof typeof auditActionLabels;
+
+export const auditTargetTypes = {
+  operation: 'Операция',
+  account: 'Счёт',
+  userAccount: 'Аккаунт',
+  goal: 'Цель',
+  envelope: 'Бюджет',
+  scenario: 'Сценарий',
+  snapshot: 'Снимок',
+  template: 'Шаблон',
+  series: 'Регулярная операция',
+  credit: 'Кредитный счёт',
+  loan: 'Заём',
+  transfer: 'Перевод',
+  device: 'Устройство',
+  passkey: 'Ключ доступа',
+  twoFactor: 'Двухфакторная защита',
+  recoveryCodes: 'Резервные коды',
+  invitation: 'Приглашение',
+  member: 'Участник',
+  type: 'Тип счёта',
+  category: 'Категория',
+  portfolio: 'Портфель',
+  calendar: 'Платёж календаря',
+  user: 'Пользователь',
+  registration: 'Регистрация',
+  telegram: 'Telegram',
+  profile: 'Профиль',
+  import: 'Импорт операций',
+  entity: 'Объект',
+} as const;
+export type AuditTargetTypeKey = keyof typeof auditTargetTypes;
+
+const targetPrefixMap: Readonly<Record<string, AuditTargetTypeKey>> = {
+  operation: 'operation',
+  account: 'account',
+  goal: 'goal',
+  envelope: 'envelope',
+  scenario: 'scenario',
+  snapshot: 'snapshot',
+  template: 'template',
+  series: 'series',
+  credit: 'credit',
+  loan: 'loan',
+  transfer: 'transfer',
+  invitation: 'invitation',
+  member: 'member',
+  type: 'type',
+  category: 'category',
+  portfolio: 'portfolio',
+  calendar: 'calendar',
+};
+
+export function auditTargetTypeKey(action: string): AuditTargetTypeKey {
+  if (
+    action === 'account.credentials' ||
+    action === 'account.email' ||
+    action === 'account.reset' ||
+    action === 'account.delete'
+  ) {
+    return 'userAccount';
+  }
+  if (action.startsWith('admin.user.')) return 'user';
+  if (action === 'admin.registration') return 'registration';
+  if (action.startsWith('auth.')) return 'userAccount';
+  if (action.startsWith('security.device.') || action === 'security.session.revoke') return 'device';
+  if (action.startsWith('security.passkey.')) return 'passkey';
+  if (action.startsWith('security.totp.')) return 'twoFactor';
+  if (action === 'security.recovery_codes') return 'recoveryCodes';
+  if (action === 'operations.import') return 'import';
+  if (action.startsWith('profile.')) return 'profile';
+  if (action.startsWith('telegram.')) return 'telegram';
+  const separator = action.indexOf('.');
+  const prefix = separator > 0 ? action.slice(0, separator) : action;
+  return targetPrefixMap[prefix] ?? 'entity';
+}
+
+export function auditTargetTypeLabel(action: string): string {
+  return auditTargetTypes[auditTargetTypeKey(action)];
+}

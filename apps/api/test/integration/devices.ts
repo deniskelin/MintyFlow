@@ -1227,5 +1227,135 @@ export function deviceTests(adminCookie: () => string) {
     expect(personalAfterAdmin.devices.some((item) => item.id === deviceA)).toBe(true);
     expect(personalAfterAdmin.devices.some((item) => item.id === deviceB)).toBe(true);
     expect(personalAfterAdmin.devices.some((item) => item.id === adminDeviceId)).toBe(false);
+    const adminActions = await ownAudit(cookieHeader(cookiesA2), '?actor=admins&limit=100');
+    expect(adminActions.events.length).toBeGreaterThan(0);
+    expect(adminActions.events.every((event) => event.actorId === adminId)).toBe(true);
+    expect(adminActions.events.some((event) => event.action === 'admin.user.block')).toBe(true);
+    expect(adminActions.events[0]?.actorLabel).toContain('Администратор · ');
+  });
+
+  test('revoking sessions keeps devices, PIN and trust and records audit events', async () => {
+    const admin = adminCookie();
+    const { email, response: registered } = await invitedUser(admin, windowsChrome, '203.0.113.70');
+    const cookiesA = cookieMap(registered);
+    const deviceA = (await devices(cookieHeader(cookiesA), windowsChrome)).current;
+
+    const loginB = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': androidChrome, 'x-forwarded-for': '198.51.100.71' },
+    });
+    expect(loginB.status).toBe(200);
+    let cookiesB = cookieMap(loginB);
+    const deviceB = (await devices(cookieHeader(cookiesB), androidChrome)).current;
+    expect(deviceB).not.toBe(deviceA);
+    const trustB = await call('/api/auth/devices/trust', {
+      method: 'POST',
+      body: { password, name: 'Телефон для сеанса', pin: '654321', days: 30 },
+      cookie: cookieHeader(cookiesB),
+      headers: { 'user-agent': androidChrome, 'x-forwarded-for': '198.51.100.71' },
+    });
+    expect(trustB.status).toBe(200);
+    cookiesB = cookieMap(trustB, cookiesB);
+    const deviceCookieB = cookiesB.mintyflow_device!;
+
+    const loginC = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      headers: { 'user-agent': iphoneSafari, 'x-forwarded-for': '198.51.100.72' },
+    });
+    expect(loginC.status).toBe(200);
+    const cookiesC = cookieMap(loginC);
+    const deviceC = (await devices(cookieHeader(cookiesC), iphoneSafari)).current;
+    expect(deviceC).not.toBe(deviceA);
+    expect(deviceC).not.toBe(deviceB);
+
+    const currentRevoke = await call('/api/auth/devices/sessions/revoke', {
+      method: 'POST',
+      body: { id: deviceA },
+      cookie: cookieHeader(cookiesA),
+    });
+    expect(currentRevoke.status).toBe(400);
+    expect(
+      (
+        await call('/api/auth/devices/sessions/revoke', {
+          method: 'POST',
+          body: {},
+          cookie: cookieHeader(cookiesA),
+        })
+      ).status,
+    ).toBe(400);
+
+    const singleRevoke = await call('/api/auth/devices/sessions/revoke', {
+      method: 'POST',
+      body: { id: deviceB },
+      cookie: cookieHeader(cookiesA),
+    });
+    expect(singleRevoke.status).toBe(204);
+    expect((await session(cookieHeader(cookiesA))).user).toBeTruthy();
+    expect((await session(cookieHeader(cookiesB))).user).toBeNull();
+    const afterSingle = await devices(cookieHeader(cookiesA), windowsChrome);
+    expect(afterSingle.devices.find((device) => device.id === deviceB)).toMatchObject({
+      id: deviceB,
+      name: 'Телефон для сеанса',
+      hasPin: true,
+      trusted: true,
+      status: 'locked',
+      online: false,
+    });
+    expect(afterSingle.devices.find((device) => device.id === deviceB)?.ip).toBeTruthy();
+    expect(afterSingle.devices.find((device) => device.id === deviceB)?.trustedUntil).toBeTruthy();
+
+    // Доверие и PIN сохранились: вход по PIN на этом устройстве снова открывает сеанс.
+    const unlockB = await call('/api/auth/devices/unlock', {
+      method: 'POST',
+      body: { pin: '654321' },
+      cookie: `mintyflow_device=${deviceCookieB}`,
+      headers: { 'user-agent': androidChrome },
+    });
+    expect(unlockB.status).toBe(200);
+    cookiesB = cookieMap(unlockB);
+    expect((await session(cookieHeader(cookiesB))).user).toBeTruthy();
+
+    const singleAudit = await ownAudit(cookieHeader(cookiesA), '?category=security&limit=100');
+    const singleEvent = singleAudit.events.find(
+      (event) => event.action === 'security.session.revoke' && event.entityId === deviceB,
+    );
+    expect(singleEvent).toMatchObject({
+      actorId: (await session(cookieHeader(cookiesA))).user!.id,
+      targetUserId: (await session(cookieHeader(cookiesA))).user!.id,
+      deviceId: deviceA,
+    });
+
+    const bulkRevoke = await call('/api/auth/devices/sessions/revoke', {
+      method: 'POST',
+      body: { others: true },
+      cookie: cookieHeader(cookiesA),
+      headers: { 'user-agent': windowsChrome },
+    });
+    expect(bulkRevoke.status).toBe(204);
+    expect((await session(cookieHeader(cookiesA))).user).toBeTruthy();
+    expect((await session(cookieHeader(cookiesB))).user).toBeNull();
+    expect((await session(cookieHeader(cookiesC))).user).toBeNull();
+    const afterBulk = await devices(cookieHeader(cookiesA), windowsChrome);
+    expect(afterBulk.devices.map((device) => device.id).sort()).toEqual([deviceA, deviceB, deviceC].sort());
+    expect(afterBulk.devices.find((device) => device.id === deviceB)).toMatchObject({
+      name: 'Телефон для сеанса',
+      hasPin: true,
+      trusted: true,
+      status: 'locked',
+    });
+    expect(afterBulk.devices.find((device) => device.id === deviceC)?.online).toBe(false);
+
+    const bulkAudit = await ownAudit(cookieHeader(cookiesA), '?category=security&limit=100');
+    const bulkEvent = bulkAudit.events.find(
+      (event) =>
+        event.action === 'security.session.revoke' &&
+        event.metadata &&
+        typeof event.metadata === 'object' &&
+        'count' in event.metadata &&
+        event.metadata.count === 2,
+    );
+    expect(bulkEvent).toMatchObject({ deviceId: deviceA, entityId: null });
   });
 }

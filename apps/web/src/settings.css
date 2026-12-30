@@ -194,40 +194,6 @@
   border-top: 1px solid var(--border);
   scroll-margin-top: 16px;
 }
-.devices-section + .offline-panel {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.settings-subnav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 8px;
-}
-.settings-subnav button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-height: var(--control-height);
-  margin: 0;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-  overflow-wrap: normal;
-  white-space: normal;
-}
-.settings-subnav button:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .settings-devices .device {
   overflow-wrap: break-word;
 }
@@ -485,9 +451,6 @@
   }
   .settings-content {
     padding: 16px;
-  }
-  .settings-subnav button {
-    min-height: var(--control-height-touch);
   }
   .app-update button,
   .app-copy,

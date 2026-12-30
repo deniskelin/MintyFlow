@@ -1,7 +1,18 @@
 import { activeAuditFilterCount, hasAuditFilters, periodFromPicker } from '../audit-journal';
 import { PeriodPicker } from '../date-picker';
+import { formatPeriod } from '../period';
 import { ru } from '../ru';
-import { categoryLabel, deviceFilterLabel, portfolioName, resultLabel } from './labels';
+import { settingsRu } from '../settings-ru';
+import { userTimezone } from '../timezone';
+import { journalRu } from './journal-ru';
+import {
+  actorFilterLabel,
+  categoryLabel,
+  deviceFilterLabel,
+  portfolioName,
+  resultLabel,
+  targetTypeFilterLabel,
+} from './labels';
 import type { JournalController } from './useJournal';
 import './journal-filters.css';
 
@@ -39,10 +50,30 @@ function FilterIcon() {
 }
 
 export function JournalToolbar({ journal }: { journal: JournalController }) {
-  const { filters, data, portfolios, devices, searchText, panelOpen, busy, filterButtonRef, allTime, periodValue } =
-    journal;
+  const {
+    filters,
+    data,
+    portfolios,
+    devices,
+    actors,
+    targetTypes,
+    retentionDays,
+    searchText,
+    panelOpen,
+    busy,
+    exporting,
+    exportError,
+    filterButtonRef,
+    allTime,
+    periodValue,
+  } = journal;
   const filterCount = activeAuditFilterCount(filters);
   const hasActive = hasAuditFilters(filters);
+  const periodLabel = filters.period ? formatPeriod(filters.period) : ru.presetAllTime;
+  const retentionLabel =
+    retentionDays && retentionDays > 0
+      ? journalRu.retentionDays.replace('{days}', String(retentionDays))
+      : journalRu.retentionForever;
   const chips: { key: string; text: string; remove: () => void }[] = [
     ...filters.categories.map((value) => ({
       key: 'category:' + value,
@@ -67,6 +98,20 @@ export function JournalToolbar({ journal }: { journal: JournalController }) {
       text: ru.adminPanel.resultFilter + ': ' + resultLabel(value),
       remove: () =>
         journal.updateFilters({ ...filters, results: filters.results.filter((item) => item !== value) }),
+    })),
+    ...filters.actors.map((value) => ({
+      key: 'actor:' + value,
+      text: journalRu.actorFilter + ': ' + actorFilterLabel(actors, value),
+      remove: () => journal.updateFilters({ ...filters, actors: filters.actors.filter((item) => item !== value) }),
+    })),
+    ...filters.targetTypes.map((value) => ({
+      key: 'targetType:' + value,
+      text: journalRu.targetTypeFilter + ': ' + targetTypeFilterLabel(targetTypes, value),
+      remove: () =>
+        journal.updateFilters({
+          ...filters,
+          targetTypes: filters.targetTypes.filter((item) => item !== value),
+        }),
     })),
   ];
 
@@ -123,12 +168,48 @@ export function JournalToolbar({ journal }: { journal: JournalController }) {
           disabled={busy}
           aria-busy={busy}
           aria-label={busy ? ru.adminPanel.refreshing : ru.adminPanel.refresh}
-          onClick={() => void journal.load(data?.page ?? 1, filters)}
+          onClick={() => void journal.refresh()}
         >
           <span className="journal-spinner" aria-hidden="true" />
           <span>{ru.adminPanel.refresh}</span>
         </button>
+        <details className="journal-export">
+          <summary className="journal-button journal-button-secondary journal-export-toggle">
+            {journalRu.exportButton}
+          </summary>
+          <div className="journal-export-panel">
+            <p>{journalRu.exportScope.replace('{count}', String(data?.total ?? 0))}</p>
+            <p className="journal-export-meta">
+              {journalRu.period}: {periodLabel} · {settingsRu.journalUi.timezone}: {userTimezone()}
+            </p>
+            <p className="journal-export-meta">{retentionLabel}</p>
+            <p className="journal-export-warning">{journalRu.exportWarning}</p>
+            <div className="journal-export-actions">
+              <button
+                type="button"
+                className="journal-button journal-button-primary"
+                disabled={exporting || busy}
+                onClick={() => void journal.exportJournal('csv')}
+              >
+                {exporting ? journalRu.exportPreparing : journalRu.exportCsv}
+              </button>
+              <button
+                type="button"
+                className="journal-button journal-button-secondary"
+                disabled={exporting || busy}
+                onClick={() => void journal.exportJournal('json')}
+              >
+                {exporting ? journalRu.exportPreparing : journalRu.exportJson}
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
+      {exportError && (
+        <p className="error journal-export-error" role="alert">
+          {exportError}
+        </p>
+      )}
       {hasActive && (
         <div className="journal-active-filters">
           {chips.map((chip) => (

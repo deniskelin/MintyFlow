@@ -337,10 +337,11 @@ for (const theme of themes) {
       await audit(page, `settings-security ${suffix}`);
 
       await showSettingsSection(page, 'Устройства и действия');
+      await audit(page, `settings-devices ${suffix}`);
+      await page.getByRole('tab', { name: 'Журнал действий', exact: true }).click();
       const journal = page.locator('.admin-journal');
       await expect(journal).toBeVisible();
       await expect(journal.locator('[data-testid="journal-row"]').first()).toBeVisible();
-      await audit(page, `settings-devices ${suffix}`);
 
       await journal.locator('.journal-filters-button').click();
       const filterPanel = page.locator('#journal-filters-panel');

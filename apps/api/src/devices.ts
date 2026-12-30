@@ -18,6 +18,7 @@ import {
   DEFAULT_TRUST_DAYS,
   type ConfirmBody,
   type RevokeDeviceInput,
+  type RevokeDeviceSessionsInput,
   type TrustDeviceInput,
   type UnlockInput,
   type UpdateDeviceInput,
@@ -251,6 +252,60 @@ export class DevicesController {
       if (trustedToken) res.cookie(deviceCookie, trustedToken, { ...cookieOptions, expires: trustedUntil });
     }
     return { trustedUntil: trusted ? trustedUntil : null, idleMinutes, expiresAt };
+  }
+
+  @Post('sessions/revoke')
+  @HttpCode(204)
+  async revokeSessions(
+    @Headers('cookie') cookie: string,
+    @Body() body: RevokeDeviceSessionsInput,
+    @Req() req: Request,
+  ) {
+    const clientInfo = clientOf(req);
+    const current = await this.access.require(cookie, clientInfo);
+    const now = new Date();
+    if ('id' in body) {
+      if (body.id === current.deviceId) throw new BadRequestException();
+      await this.db.$transaction(async (tx) => {
+        const active = await tx.session.findMany({
+          where: { userId: current.userId, deviceId: body.id, expiresAt: { gt: now } },
+          select: { id: true },
+        });
+        await tx.session.deleteMany({ where: { userId: current.userId, deviceId: body.id } });
+        if (active.length) {
+          await auditSecurity(tx, {
+            actorId: current.userId,
+            targetUserId: current.userId,
+            category: 'security',
+            action: 'security.session.revoke',
+            entityId: body.id,
+            client: clientInfo,
+            deviceId: current.deviceId,
+          });
+        }
+      });
+      return;
+    }
+    await this.db.$transaction(async (tx) => {
+      const active = await tx.session.findMany({
+        where: { userId: current.userId, deviceId: { not: current.deviceId }, expiresAt: { gt: now } },
+        select: { deviceId: true },
+        distinct: ['deviceId'],
+      });
+      if (!active.length) return;
+      await tx.session.deleteMany({
+        where: { userId: current.userId, deviceId: { not: current.deviceId } },
+      });
+      await auditSecurity(tx, {
+        actorId: current.userId,
+        targetUserId: current.userId,
+        category: 'security',
+        action: 'security.session.revoke',
+        metadata: { count: active.length },
+        client: clientInfo,
+        deviceId: current.deviceId,
+      });
+    });
   }
 
   @Post('offline')

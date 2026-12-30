@@ -551,5 +551,94 @@ export function adminTests(adminCookie: () => string) {
       auditPageSchema,
     );
     expect(adminByCategory.fullRange).toEqual(base.fullRange);
+
+    expect(base.retentionDays).toBeNull();
+    expect(base.events.every((event) => typeof event.actorLabel === 'string' && event.actorLabel.length > 0)).toBe(
+      true,
+    );
+    expect(base.actors).toEqual(expect.arrayContaining([expect.objectContaining({ value: 'self' })]));
+    expect(base.targetTypes).toEqual(expect.arrayContaining([expect.objectContaining({ value: 'operation' })]));
+
+    const byTargetType = await queryAudit({ targetType: 'operation' });
+    expect(byTargetType.events.length).toBeGreaterThan(0);
+    expect(byTargetType.events.every((event) => event.action.startsWith('operation.'))).toBe(true);
+    expect(byTargetType.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(byTargetType.targetTypes).toEqual(base.targetTypes);
+
+    const byActorSelf = await queryAudit({ actor: 'self' });
+    expect(byActorSelf.events.length).toBeGreaterThan(0);
+    expect(byActorSelf.events.every((event) => event.actorId === userId)).toBe(true);
+    expect(byActorSelf.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    expect(byActorSelf.actors).toBeDefined();
+
+    const byActorSystem = await queryAudit({ actor: 'system' });
+    expect(byActorSystem.events.every((event) => event.actorId === null)).toBe(true);
+
+    const searchByActorEmail = await queryAudit({ q: email });
+    expect(searchByActorEmail.events.some((event) => event.id === operationEvent.id)).toBe(true);
+    const searchByPortfolio = await queryAudit({ q: own.name });
+    expect(searchByPortfolio.events.some((event) => event.id === operationEvent.id)).toBe(true);
+
+    const csvResponse = await fetch(origin + '/api/audit/export?category=operations&format=csv', {
+      headers: { origin, cookie: cookieA },
+    });
+    expect(csvResponse.status).toBe(200);
+    expect(csvResponse.headers.get('content-type')).toContain('text/csv');
+    const csvBuffer = Buffer.from(await csvResponse.arrayBuffer());
+    expect([...csvBuffer.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const csv = csvBuffer.toString('utf8');
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv).toContain('id;occurredAt;occurredAtLocal;timezone;actorId;actor;actionCode;action;');
+    expect(csv).toContain('operation.create');
+    expect(csv).toContain(operationEvent.actorLabel);
+
+    const jsonResponse = await fetch(origin + '/api/audit/export?category=operations&format=json', {
+      headers: { origin, cookie: cookieA },
+    });
+    expect(jsonResponse.status).toBe(200);
+    const rows = (await jsonResponse.json()) as Record<string, unknown>[];
+    const operationRow = rows.find((row) => row.id === operationEvent.id);
+    expect(operationRow).toMatchObject({
+      actor: operationEvent.actorLabel,
+      actionCode: 'operation.create',
+      action: 'Создание операции',
+      categoryCode: 'operations',
+      category: 'Операции',
+      targetType: 'Операция',
+      targetId: operation.id,
+      timezone,
+    });
+    expect(String(operationRow?.portfolios)).toContain(own.name);
+    expect(String(operationRow?.occurredAtLocal)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+
+    expect(
+      (
+        await fetch(origin + '/api/audit/export?format=csv', {
+          headers: { origin, cookie: cookieA },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(origin + '/api/audit/export', {
+          headers: { origin, cookie: cookieA },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await fetch(origin + '/api/admin/audit/export?format=json', {
+          headers: { origin, cookie: cookieA },
+        })
+      ).status,
+    ).toBe(403);
+    const adminExport = await fetch(origin + '/api/admin/audit/export?format=json&category=admin', {
+      headers: { origin, cookie: admin },
+    });
+    expect(adminExport.status).toBe(200);
+    expect(Array.isArray(await adminExport.json())).toBe(true);
+    const adminUserExport = await adminCall(admin, `/users/${userId}/audit/export?format=csv`);
+    expect(adminUserExport.status).toBe(200);
+    expect([...Buffer.from(await adminUserExport.arrayBuffer()).subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   });
 }

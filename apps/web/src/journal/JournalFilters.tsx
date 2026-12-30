@@ -6,7 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
-import type { AuditDevice, AuditPortfolio } from '../contracts';
+import type { AuditDevice, AuditFilterOption, AuditPortfolio } from '../contracts';
 import {
   auditDeviceLabel,
   normalizeAuditFilters,
@@ -16,21 +16,22 @@ import {
 } from '../audit-journal';
 import { ru } from '../ru';
 import { settingsRu } from '../settings-ru';
+import { journalRu } from './journal-ru';
 import { shortId } from './labels';
 import type { JournalController } from './useJournal';
 import './journal-filters.css';
 
 const panelId = 'journal-filters-panel';
 
-type ListKey = 'categories' | 'portfolios' | 'devices' | 'results';
+type ListKey = 'categories' | 'portfolios' | 'devices' | 'results' | 'actors' | 'targetTypes';
 type MatchKey = 'categoryMatch' | 'portfolioMatch' | 'deviceMatch' | 'resultMatch';
-type SectionKey = 'category' | 'portfolio' | 'device' | 'result';
+type SectionKey = 'category' | 'portfolio' | 'device' | 'result' | 'actor' | 'targetType';
 
 type Option = { value: string; label: string; group?: string };
 
 const sectionConfig: Record<
   SectionKey,
-  { title: string; list: ListKey; match: MatchKey; all: string; matchLabel: string }
+  { title: string; list: ListKey; match: MatchKey | null; all: string; matchLabel?: string }
 > = {
   category: {
     title: ru.adminPanel.category,
@@ -59,6 +60,18 @@ const sectionConfig: Record<
     match: 'resultMatch',
     all: ru.adminPanel.allResults,
     matchLabel: ru.adminPanel.resultsFilter,
+  },
+  actor: {
+    title: journalRu.actorFilter,
+    list: 'actors',
+    match: null,
+    all: journalRu.allActors,
+  },
+  targetType: {
+    title: journalRu.targetTypeFilter,
+    list: 'targetTypes',
+    match: null,
+    all: journalRu.allTargetTypes,
   },
 };
 
@@ -142,6 +155,8 @@ export function JournalFilters({ journal }: { journal: JournalController }) {
       onClose={journal.closeFilters}
       portfolios={journal.portfolios}
       devices={journal.devices}
+      actors={journal.actors}
+      targetTypes={journal.targetTypes}
       previewTotal={journal.previewTotal}
       previewBusy={journal.previewBusy}
     />
@@ -158,6 +173,8 @@ export function AuditFilterPanel({
   onClose,
   portfolios,
   devices,
+  actors,
+  targetTypes,
   previewTotal,
   previewBusy = false,
 }: {
@@ -170,6 +187,8 @@ export function AuditFilterPanel({
   onClose: () => void;
   portfolios: AuditPortfolio[];
   devices: AuditDevice[];
+  actors: AuditFilterOption[];
+  targetTypes: AuditFilterOption[];
   previewTotal: number | undefined;
   previewBusy?: boolean | undefined;
 }) {
@@ -188,6 +207,8 @@ export function AuditFilterPanel({
     portfolio: false,
     device: false,
     result: false,
+    actor: false,
+    targetType: false,
   });
   const [search, setSearch] = useState('');
 
@@ -343,6 +364,18 @@ export function AuditFilterPanel({
         : []),
     ],
     results: Object.entries(settingsRu.auditUi.results).map(([value, label]) => ({ value, label })),
+    actors: [
+      ...actors.map((actor) => ({ value: actor.value, label: actor.label })),
+      ...filters.actors
+        .filter((value) => !actors.some((actor) => actor.value === value))
+        .map((value) => ({ value, label: shortId(value) })),
+    ],
+    targetTypes: [
+      ...targetTypes.map((item) => ({ value: item.value, label: item.label })),
+      ...filters.targetTypes
+        .filter((value) => !targetTypes.some((item) => item.value === value))
+        .map((value) => ({ value, label: value })),
+    ],
   };
 
   const filterOptions = (list: Option[]) => {
@@ -459,11 +492,11 @@ export function AuditFilterPanel({
                       onToggle={(value) => toggle(config.list, value)}
                       onClear={() => change({ ...filters, [config.list]: [] })}
                     />
-                    {key === 'portfolio' && list.length > 1 && (
+                    {key === 'portfolio' && list.length > 1 && config.match && (
                       <MatchToggle
                         value={filters[config.match]}
-                        onChange={(value) => updateMatch(config.match, value)}
-                        label={config.matchLabel}
+                        onChange={(value) => updateMatch(config.match!, value)}
+                        label={config.matchLabel ?? ''}
                       />
                     )}
                     {search.trim() && !visibleOptions.length && (

@@ -1,5 +1,14 @@
 import { BASE_URL } from './config.mjs';
-import { button, expect, fill, openSettingsSection, setDeviceInfo, setDevicePin, test } from './fixtures.mjs';
+import {
+  button,
+  deviceButton,
+  expect,
+  fill,
+  openSettingsSection,
+  setDeviceInfo,
+  setDevicePin,
+  test,
+} from './fixtures.mjs';
 
 test('passkey, PIN, lock and session revocation', async ({ browser, page, context, user }) => {
   const cdp = await context.newCDPSession(page);
@@ -30,7 +39,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
   await page.getByRole('button', { name: /— Настройки$/ }).click();
   await expect(page).toHaveURL('/settings/account');
   await openSettingsSection(page, 'Устройства и действия');
-  await expect(button(page, 'Забыть устройство')).toBeVisible();
+  await expect(deviceButton(page, 'Забыть устройство')).toBeVisible();
   await setDeviceInfo(page, user, { name: 'Тестовый телефон' });
   await setDevicePin(page, user, '012345');
   await page.getByRole('button', { name: /— Настройки$/ }).click();
@@ -49,7 +58,7 @@ test('passkey, PIN, lock and session revocation', async ({ browser, page, contex
     await expect(other).toHaveURL('/settings/account');
     await openSettingsSection(other, 'Устройства и действия');
     const card = other.locator('.device').filter({ hasText: 'Тестовый телефон' });
-    await card.getByRole('button', { name: 'Забыть устройство', exact: true }).click();
+    await card.getByRole('button', { name: /^Забыть устройство:/ }).click();
     const dialog = other.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Забыть устройство?' })).toBeVisible();
     await expect(dialog).toContainText('Локальный офлайн-кэш');

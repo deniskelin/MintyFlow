@@ -1,0 +1,169 @@
+.devices-page {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.devices-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.devices-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: normal;
+  cursor: pointer;
+}
+.devices-tab:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.devices-tab[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--action-text);
+}
+.devices-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.devices-tabpanel {
+  min-width: 0;
+}
+.devices-tabpanel[hidden] {
+  display: none;
+}
+.devices-tabpanel.settings-journal {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.devices-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.devices-head .settings-subtitle {
+  margin: 0;
+}
+.devices-revoke-others {
+  width: auto;
+}
+.device-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-devices .device {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}
+.settings-devices .device:has(.badge) .device-head {
+  min-width: 0;
+}
+.device-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.device-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.device-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.device-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.device-meta > div {
+  display: grid;
+  grid-template-columns: minmax(112px, 30%) minmax(0, 1fr);
+  gap: 8px;
+}
+.device-meta dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.device-meta dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.device-meta-muted {
+  color: var(--text-muted);
+}
+.device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.device-actions .device-action {
+  width: auto;
+  margin: 0;
+}
+.device-action-danger {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  color: var(--danger);
+}
+.device-trust-until {
+  margin: 0;
+}
+.device-trust-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.device-trust-change input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .devices-tab {
+    min-height: 44px;
+  }
+  .device-actions .device-action {
+    min-height: 44px;
+  }
+  .device-meta > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

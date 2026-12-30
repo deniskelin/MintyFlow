@@ -142,6 +142,9 @@ test('overflow-wrap anywhere остаётся только у техническ
     '.data-archive-selected',
     '.data-archive-meta dd',
     '.app-rows dd',
+    // Название устройства и технические значения карточки (IP, браузер, сроки).
+    '.device-head strong',
+    '.device-meta dd',
   ]);
   const found = new Set();
   for (const file of cssFiles('apps/web/src')) {

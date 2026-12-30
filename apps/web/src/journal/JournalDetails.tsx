@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ru } from '../ru';
 import { settingsRu } from '../settings-ru';
 import { userTimezone } from '../timezone';
+import { journalRu } from './journal-ru';
 import { formatMetadata, journalFullDateTime, journalIsoDateTime } from './labels';
 import type { JournalDetailsProps } from './types';
 import './journal-details.css';
@@ -81,12 +82,24 @@ function CopyButton({ value, label, testId }: { value: string; label: string; te
 
 export function JournalDetails({ event, onClose }: JournalDetailsProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const inertSiblingsRef = useRef<HTMLElement[]>([]);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [showRaw, setShowRaw] = useState(false);
+  const [mobile, setMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 720px)').matches : false,
+  );
   const titleId = useId();
   const rawId = useId();
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)');
+    const update = () => setMobile(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (!event) return;
@@ -94,18 +107,62 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
     setShowRaw(false);
     closeRef.current?.focus();
     const onKeyDown = (keyboardEvent: KeyboardEvent) => {
-      if (keyboardEvent.key !== 'Escape') return;
-      keyboardEvent.preventDefault();
-      onCloseRef.current();
+      if (keyboardEvent.key === 'Escape') {
+        keyboardEvent.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (keyboardEvent.key !== 'Tab' || !mobile) return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getClientRects().length > 0);
+      if (!items.length) {
+        keyboardEvent.preventDefault();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      if (keyboardEvent.shiftKey) {
+        if (active === first || !panel.contains(active)) {
+          keyboardEvent.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !panel.contains(active)) {
+        keyboardEvent.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      for (const sibling of inertSiblingsRef.current) sibling.removeAttribute('inert');
+      inertSiblingsRef.current = [];
       const previous = previousFocusRef.current;
       previousFocusRef.current = null;
       if (previous?.isConnected) previous.focus();
     };
-  }, [event?.id]);
+  }, [event?.id, mobile]);
+
+  useEffect(() => {
+    if (!event || !mobile) return undefined;
+    const panel = panelRef.current;
+    const parent = panel?.parentElement;
+    if (!panel || !parent) return undefined;
+    const siblings = Array.from(parent.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && child !== panel,
+    );
+    inertSiblingsRef.current = siblings;
+    for (const sibling of siblings) sibling.setAttribute('inert', '');
+    return () => {
+      for (const sibling of siblings) sibling.removeAttribute('inert');
+      if (inertSiblingsRef.current === siblings) inertSiblingsRef.current = [];
+    };
+  }, [event?.id, mobile]);
 
   if (!event) return null;
 
@@ -119,10 +176,12 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
 
   return (
     <aside
+      ref={panelRef}
+      id="journal-details-panel"
       className="journal-details"
       data-testid="journal-details"
       role="dialog"
-      aria-modal="false"
+      aria-modal={mobile}
       aria-labelledby={titleId}
     >
       <div className="journal-details-head">
@@ -173,7 +232,17 @@ export function JournalDetails({ event, onClose }: JournalDetailsProps) {
         </div>
         <div className="journal-details-row">
           <dt>{ru.adminPanel.actor}</dt>
-          <dd className="journal-details-value">{event.actor.id ?? event.actor.label}</dd>
+          <dd className="journal-details-value">
+            <span className="journal-details-target-label">{event.actor.label}</span>
+            {event.actor.id && (
+              <span className="journal-details-inline journal-details-inline-wrap">
+                <code className="journal-details-code journal-details-code-muted" title={event.actor.id}>
+                  {event.actor.id}
+                </code>
+                <CopyButton value={event.actor.id} label={journalRu.copyActorId} testId="journal-copy-actor" />
+              </span>
+            )}
+          </dd>
         </div>
         <div className="journal-details-row">
           <dt>{ru.adminPanel.category}</dt>

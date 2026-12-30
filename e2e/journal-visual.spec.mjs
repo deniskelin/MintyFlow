@@ -1,4 +1,4 @@
-import { addOperation, expect, openSettingsSection, test } from './fixtures.mjs';
+import { addOperation, expect, openJournalTab, test } from './fixtures.mjs';
 
 // Keep the visible part of the email stable while each registration stays unique.
 test.use({ userPrefix: 'user-12345678', locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
@@ -51,6 +51,11 @@ function stabilizeAudit(body) {
   if (Array.isArray(body.events)) {
     body.events = body.events.map((event, index) => ({
       ...event,
+      actorLabel: !event.actorId
+        ? 'Система'
+        : typeof event.actorLabel === 'string' && event.actorLabel.startsWith('Администратор')
+          ? 'Администратор · admin@example.test'
+          : 'user-12345678@example.test',
       createdAt: new Date(fixedTime - index * 60_000).toISOString(),
       portfolioIds: (event.portfolioIds ?? []).map(stableId),
       entityId: event.entityId ? stableId(event.entityId) : event.entityId,
@@ -78,7 +83,7 @@ async function openJournal(page, viewport, theme) {
     });
   });
   await page.goto('/');
-  await openSettingsSection(page, 'Устройства и действия');
+  await openJournalTab(page);
   const journal = page.locator('.admin-journal');
   await expect(journal).toBeVisible();
   await expect(journal.locator('table[data-testid="journal-table"]')).toBeVisible();

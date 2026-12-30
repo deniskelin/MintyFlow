@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { managedRoot, registerManaged, repository } from './managed-worktree.mjs';
+import { installDependencies } from './pnpm.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -73,6 +74,7 @@ function main() {
   });
   if (!added.ok) throw new Error('Не удалось создать worktree.');
   if (option) registerManaged(root, target);
+  installDependencies(target.path);
   console.log(`Worktree создан: ${target.path} (ветка ${target.branch} от актуального origin/main).`);
 }
 

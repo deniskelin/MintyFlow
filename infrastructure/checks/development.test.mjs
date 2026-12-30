@@ -29,8 +29,13 @@ test('initial imports include shared CSS once, lazy chunks stay separate', () =>
 
 test('documented bundle limits match check-bundle-size.mjs', () => {
   const doc = readFileSync(new URL('../../docs/guides/development.md', import.meta.url), 'utf8');
-  const row = doc.match(/^\|\s*Лимиты[^|\n]*\|\s*—\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|/m);
-  assert.ok(row, 'В docs/guides/development.md нет строки лимитов бюджета веб-сборки');
+  const rows = [...doc.matchAll(/^\|\s*Лимиты[^|\n]*\|\s*—\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|/gm)];
+  assert.equal(
+    rows.length,
+    1,
+    'В docs/guides/development.md должна быть ровно одна действующая строка «Лимиты…», найдено ' + rows.length,
+  );
+  const row = rows[0];
   assert.deepEqual({ initial: Number(row[1]), deferred: Number(row[2]), total: Number(row[3]) }, limits);
 });
 

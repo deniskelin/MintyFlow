@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.31.0](https://github.com/deniskelin/MintyFlow/compare/v2.30.2...v2.31.0) (2026-12-30)
+
+
+### Features
+
+* **icon-colors:** убрать rollout-флаг и перевести прежний дефолт в цвет темы ([#525](https://github.com/deniskelin/MintyFlow/issues/525)) ([2c9c490](https://github.com/deniskelin/MintyFlow/commit/2c9c4909cff127e740bd275f851f95b129692680))
+
+
+### Bug Fixes
+
+* **tooling:** исправить github-log и показать номера запусков релиза ([#520](https://github.com/deniskelin/MintyFlow/issues/520)) ([07d3c30](https://github.com/deniskelin/MintyFlow/commit/07d3c303c46c180d1811368185cf5fb74399c2f9))
+
 ## [2.30.2](https://github.com/deniskelin/MintyFlow/compare/v2.30.1...v2.30.2) (2026-12-29)
 
 

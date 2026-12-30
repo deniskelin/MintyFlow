@@ -240,6 +240,50 @@ test('blocks invalid titles and missing or unsuccessful required checks before m
   assert.ok(!calls.some((call) => call[1] === 'merge'));
 });
 
+test('accepts skipped required check when the latest completed run on the same head succeeded', (t) => {
+  const { root, head, pr } = fixture(t);
+  const calls = [];
+  let checkRunsUrl = '';
+  const fallback = mockGh(pr, calls, [
+    { name: 'checks', state: 'SUCCESS' },
+    { name: 'title', state: 'SKIPPED' },
+  ]);
+  const gh = (...args) => {
+    if (args[0] === 'api' && String(args[3]).includes('/check-runs?')) {
+      checkRunsUrl = args[3];
+      return [
+        ['title', 'completed', 'success', '2026-01-01T00:00:00Z', '1'].join('\t'),
+        ['title', 'completed', 'skipped', '2026-01-01T00:00:01Z', '2'].join('\t'),
+      ].join('\n');
+    }
+    return fallback(...args);
+  };
+  const result = mergePr(root, ['7'], gh);
+  assert.equal(result.sha, head);
+  assert.match(checkRunsUrl, new RegExp(`/commits/${head}/check-runs`));
+  assert.ok(calls.some((call) => call[1] === 'merge'));
+});
+
+test('rejects skipped required check when the latest completed run did not succeed', (t) => {
+  const { root, pr } = fixture(t);
+  const calls = [];
+  const fallback = mockGh(pr, calls, [
+    { name: 'checks', state: 'SUCCESS' },
+    { name: 'title', state: 'SKIPPED' },
+  ]);
+  const gh = (...args) => {
+    if (args[0] === 'api' && String(args[3]).includes('/check-runs?'))
+      return [
+        ['title', 'completed', 'success', '2026-01-01T00:00:00Z', '1'].join('\t'),
+        ['title', 'completed', 'failure', '2026-01-01T00:00:01Z', '2'].join('\t'),
+        ['title', 'completed', 'skipped', '2026-01-01T00:00:02Z', '3'].join('\t'),
+      ].join('\n');
+    return fallback(...args);
+  };
+  assert.throws(() => mergePr(root, ['7'], gh), /обязательных проверок/);
+  assert.ok(!calls.some((call) => call[1] === 'merge'));
+});
+
 test('explains missing required checks and action_required release PRs', (t) => {
   const { root, pr } = fixture(t);
   const missing = (...args) => {

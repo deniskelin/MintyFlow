@@ -46,6 +46,34 @@ function git(args, options = {}) {
   };
 }
 
+export function createWorktree(
+  branch,
+  { repoRoot = root, managed = false, run = git, install = installDependencies, log = console.log } = {},
+) {
+  const target = worktreePlan(branch, repoRoot);
+  const call = (args, options = {}) => run(args, { cwd: repoRoot, ...options });
+  if (managed) {
+    managedRoot(root, target);
+    repository(root);
+  }
+  const fetched = call(['fetch', 'origin', 'main'], { stdio: ['ignore', 'inherit', 'inherit'] });
+  if (!fetched.ok) {
+    throw new Error('Не удалось обновить origin/main. Проверьте сеть или прокси из AGENTS.md и повторите команду.');
+  }
+  if (existsSync(target.path)) throw new Error(`Worktree уже существует: ${target.path}`);
+  if (call(['show-ref', '--verify', '--quiet', `refs/heads/${target.branch}`]).ok) {
+    throw new Error(`Ветка ${target.branch} уже существует.`);
+  }
+  const added = call(['worktree', 'add', target.path, '-b', target.branch, 'origin/main'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+  if (!added.ok) throw new Error('Не удалось создать worktree.');
+  if (managed) registerManaged(root, target);
+  install(target.path);
+  log(`Worktree создан: ${target.path} (ветка ${target.branch} от актуального origin/main).`);
+  return target;
+}
+
 function main() {
   const [branch, option, ...extra] = process.argv.slice(2);
   if (extra.length || (option && option !== '--managed')) throw new Error('Ожидается <ветка> [--managed]');
@@ -56,26 +84,7 @@ function main() {
   }
   const current = git(['rev-parse', '--show-toplevel']);
   if (!current.ok) throw new Error('Не удалось определить корень текущей worktree.');
-  const target = worktreePlan(branch, workspaceRoot(current.stdout));
-  if (option) {
-    managedRoot(root, target);
-    repository(root);
-  }
-  const fetched = git(['fetch', 'origin', 'main'], { stdio: ['ignore', 'inherit', 'inherit'] });
-  if (!fetched.ok) {
-    throw new Error('Не удалось обновить origin/main. Проверьте сеть или прокси из AGENTS.md и повторите команду.');
-  }
-  if (existsSync(target.path)) throw new Error(`Worktree уже существует: ${target.path}`);
-  if (git(['show-ref', '--verify', '--quiet', `refs/heads/${target.branch}`]).ok) {
-    throw new Error(`Ветка ${target.branch} уже существует.`);
-  }
-  const added = git(['worktree', 'add', target.path, '-b', target.branch, 'origin/main'], {
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
-  if (!added.ok) throw new Error('Не удалось создать worktree.');
-  if (option) registerManaged(root, target);
-  installDependencies(target.path);
-  console.log(`Worktree создан: ${target.path} (ветка ${target.branch} от актуального origin/main).`);
+  createWorktree(branch, { repoRoot: workspaceRoot(current.stdout), managed: !!option });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

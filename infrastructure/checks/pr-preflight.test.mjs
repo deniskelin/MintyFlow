@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { preflightPlan } from './pr-preflight.mjs';
+
+test('preflight skips code checks for docs-only changes and reports empty diff', () => {
+  assert.deepEqual(preflightPlan([]).checks, ['Изменений относительно origin/main нет.']);
+  assert.deepEqual(preflightPlan(['docs/guides/development.md', 'AGENTS.md']).checks, ['pnpm check:docs']);
+});
+
+test('preflight requires full Linux E2E for navigation and shell changes', () => {
+  for (const file of [
+    'apps/web/src/navigation.tsx',
+    'apps/web/src/shortcut-list.tsx',
+    'apps/web/src/capabilities-screen.tsx',
+    'apps/web/src/workspace-sidebar.tsx',
+    'apps/web/src/screen-path.tsx',
+  ]) {
+    const checks = preflightPlan([file]).checks;
+    assert.ok(checks.includes('pnpm check:fast --quiet'));
+    assert.ok(checks.some((check) => check.startsWith('mise run e2e-linux')));
+  }
+});
+
+test('preflight adds API and Docker checks for matching changes', () => {
+  const mixedDocs = preflightPlan(['docs/guides/development.md', 'apps/web/src/ru.ts']).checks;
+  assert.ok(mixedDocs.includes('pnpm check:docs'));
+  const api = preflightPlan(['apps/api/src/access.ts']).checks;
+  assert.ok(api.some((check) => check.startsWith('mise run api-test-local')));
+  const contracts = preflightPlan(['packages/contracts/src/settings.ts']).checks;
+  assert.ok(contracts.some((check) => check.startsWith('mise run api-test-local')));
+  const lock = preflightPlan(['pnpm-lock.yaml']).checks;
+  assert.ok(lock.some((check) => check.startsWith('mise run lint и mise run test')));
+  const docker = preflightPlan(['Dockerfile']).checks;
+  assert.ok(docker.some((check) => check.startsWith('mise run lint и mise run test')));
+});

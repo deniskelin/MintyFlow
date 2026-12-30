@@ -1,0 +1,59 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDocsOnly } from './docs-only.mjs';
+
+export const FULL_E2E_FILES =
+  /^apps\/web\/src\/(?:navigation|shortcut-list|capabilities-screen|workspace|screen-path|access|main)[^/]*$/;
+export const API_OR_CONTRACTS = /^(?:apps\/api\/|packages\/contracts\/)/;
+export const DOCKER_OR_DEPS =
+  /^(?:Dockerfile|\.dockerignore|compose[^/]*\.ya?ml|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json|apps\/[^/]+\/package\.json|packages\/[^/]+\/package\.json)$/;
+
+export function preflightPlan(files) {
+  const paths = files.map((file) => String(file).trim()).filter(Boolean);
+  if (!paths.length) return { files: [], checks: ['Изменений относительно origin/main нет.'] };
+  if (isDocsOnly(paths)) return { files: paths, checks: ['pnpm check:docs'] };
+  const checks = ['pnpm check:fast --quiet'];
+  if (paths.some((file) => file.toLowerCase().endsWith('.md'))) checks.push('pnpm check:docs');
+  if (paths.some((file) => FULL_E2E_FILES.test(file)))
+    checks.push('mise run e2e-linux — полный E2E для маршрутов, навигации или общей оболочки');
+  if (paths.some((file) => API_OR_CONTRACTS.test(file)))
+    checks.push('mise run api-test-local (или api-test-docker) — API и контракты');
+  if (paths.some((file) => DOCKER_OR_DEPS.test(file)))
+    checks.push('mise run lint и mise run test — Dockerfile, зависимости или lockfile');
+  return { files: paths, checks };
+}
+
+export function changedFiles(root, base = 'origin/main') {
+  const run = (args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  const tracked = run(['diff', '--name-only', base]);
+  const untracked = run(['ls-files', '--others', '--exclude-standard']);
+  return [
+    ...new Set([...tracked.split(/\r?\n/), ...untracked.split(/\r?\n/)].map((file) => file.trim()).filter(Boolean)),
+  ];
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  if (args.length && (args[0] !== '--base' || args.length !== 2 || !args[1]?.trim())) {
+    throw new Error('Использование: mise run pr-preflight [-- --base <ref>]');
+  }
+  const root = resolve(import.meta.dirname, '../..');
+  const plan = preflightPlan(changedFiles(root, args[1] ?? 'origin/main'));
+  if (plan.files.length) {
+    console.log('Изменённые файлы относительно базы:');
+    for (const file of plan.files) console.log('  ' + file);
+    console.log('');
+  }
+  console.log('Проверки перед PR:');
+  for (const check of plan.checks) console.log('- ' + check);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`Ошибка pr-preflight: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

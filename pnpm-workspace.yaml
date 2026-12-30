@@ -2,6 +2,8 @@ packages:
   - apps/*
   - packages/*
 
+verifyDepsBeforeRun: error
+
 allowBuilds:
   '@nestjs/core': false
   '@prisma/engines': false

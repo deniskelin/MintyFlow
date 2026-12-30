@@ -182,6 +182,17 @@ test('passkey can be added and removed through security settings', async ({ page
   await fill(page, 'password', user.password);
   await button(page, 'Подтвердить').click();
   await expect(page.getByRole('status')).toContainText('Ключ добавлен');
+  await expect(page.locator('.key')).toContainText('Создан:');
+  await button(page, 'Переименовать').click();
+  await fill(page, 'label', 'Ключ iPad');
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('status')).toContainText('Название ключа сохранено');
+  await expect(page.locator('.key')).toContainText('Ключ iPad');
+  await button(page, 'Добавить ключ').click();
+  await fill(page, 'password', user.password);
+  await button(page, 'Подтвердить').click();
+  await expect(page.getByRole('alert')).toContainText('Ключ уже добавлен');
+  await button(page, 'Назад').click();
   await button(page, 'Удалить ключ').click();
   await fill(page, 'password', user.password);
   await button(page, 'Подтвердить').click();

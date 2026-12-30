@@ -71,6 +71,7 @@ export const routeBaseline: string[] = [
   'POST /api/auth/passkeys/options',
   'POST /api/auth/passkeys/register',
   'POST /api/auth/passkeys/remove',
+  'POST /api/auth/passkeys/rename',
   'POST /api/auth/preferences',
   'POST /api/auth/recovery-codes',
   'POST /api/auth/register',

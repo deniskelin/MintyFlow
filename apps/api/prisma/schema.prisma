@@ -736,13 +736,21 @@ model Payment {
 }
 
 model Passkey {
-  id        String   @id
-  userId    String   @db.Uuid
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rpId      String
-  publicKey String
-  counter   BigInt
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id         String    @id
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rpId       String
+  publicKey  String
+  counter    BigInt
+  aaguid     String?
+  backedUp   Boolean?
+  deviceType String?
+  transports String[]  @default([])
+  label      String?
+  platform   String?
+  browser    String?
+  lastUsedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([userId])
 }

@@ -88,8 +88,24 @@ export const registerResponseSchema = z.object({
 export const timezoneInputSchema = z.object({ timezone: z.string() });
 export const timezoneResponseSchema = z.object({ user: publicUserSchema });
 
+export const passkeyDeviceTypes = ['singleDevice', 'multiDevice'] as const;
+export const passkeySchema = z.object({
+  id: z.string(),
+  rpId: z.string(),
+  label: z.string().nullable(),
+  aaguid: z.string().nullable(),
+  backedUp: z.boolean().nullable(),
+  deviceType: z.enum(passkeyDeviceTypes).nullable(),
+  transports: z.array(z.string()),
+  platform: z.enum(devicePlatforms).nullable(),
+  browser: z.enum(deviceBrowsers).nullable(),
+  createdAt: isoDateTimeSchema,
+  lastUsedAt: isoDateTimeSchema.nullable(),
+});
+export type Passkey = z.infer<typeof passkeySchema>;
+
 export const securityResponseSchema = z.object({
-  keys: z.array(z.object({ id: z.string(), rpId: z.string(), createdAt: isoDateTimeSchema })),
+  keys: z.array(passkeySchema),
   backups: z.number(),
   totp: z.boolean(),
 });
@@ -128,12 +144,12 @@ export const authenticationOptionsSchema = z.looseObject({
   userVerification: z.string().optional(),
 });
 export const passkeyRemoveInputSchema = confirmBodySchema.extend({ id: z.string().optional() });
-
-export const securitySettingsSchema = z.object({
-  keys: z.array(z.object({ id: z.string(), rpId: z.string(), createdAt: isoDateTimeSchema })),
-  backups: z.number(),
-  totp: z.boolean(),
+export const passkeyRenameInputSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().refine((value) => [...value.trim()].length <= 60 && !/\p{Cc}/u.test(value)),
 });
+
+export const securitySettingsSchema = securityResponseSchema;
 export type SecuritySettings = z.infer<typeof securitySettingsSchema>;
 export const deviceSchema = z.object({
   id: idSchema,
@@ -234,6 +250,7 @@ export type TotpEnableInput = z.infer<typeof totpEnableInputSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
 export type WebAuthnCredential = z.infer<typeof webAuthnCredentialSchema>;
 export type PasskeyRemoveInput = z.infer<typeof passkeyRemoveInputSchema>;
+export type PasskeyRenameInput = z.infer<typeof passkeyRenameInputSchema>;
 export type TrustDeviceInput = z.infer<typeof trustDeviceInputSchema>;
 export type UnlockInput = z.infer<typeof unlockInputSchema>;
 export type RevokeDeviceInput = z.infer<typeof revokeDeviceInputSchema>;

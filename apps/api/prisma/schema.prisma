@@ -134,6 +134,7 @@ model DeliveryAttempt {
 }
 
 model NotificationSettings {
+  schedule Json @default("{}")
   historyDays Int @default(90)
   telegramImported Boolean @default(false)
   userId      String   @id @db.Uuid
@@ -1162,6 +1163,7 @@ model ChannelIssue {
 }
 
 model ChannelDelivery {
+  stage Json?
   reservation String? @unique @db.Uuid
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   notificationId String @db.Uuid

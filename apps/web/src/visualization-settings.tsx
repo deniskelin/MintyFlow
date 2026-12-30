@@ -147,6 +147,7 @@ export function VisualizationSettings() {
             {text.icons}
           </h3>
           <p className="visualization-hint">{text.iconsHint}</p>
+          <h4 className="visualization-recent-title">{text.recentIcons}</h4>
           {content}
         </section>
       </div>

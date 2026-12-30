@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { accountsRu } from './accounts-ru';
 import { HomeContext } from './home-context';
 import {
   RECENT_ICONS_KEY,
@@ -216,6 +217,11 @@ describe('VisualizationSettings', () => {
     expect(html).toContain(settingsRu.visualization.iconsHint);
     expect(html).toContain('role="status"');
     expect(html).toContain('Компактный список счетов');
+    expect(html).toContain(accountsRu.accountList.compactHint);
+    expect(html).toContain(settingsRu.visualization.recentIcons);
+    expect(html).toContain('type="radio"');
+    expect(html).toContain('theme-slider');
+    expect(html).toContain('setting-toggle');
     expect(html).not.toContain('Поиск значков');
     expect(html).not.toContain('Вся библиотека Lucide');
   });

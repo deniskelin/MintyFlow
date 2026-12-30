@@ -1,18 +1,7 @@
-import { idSchema } from '@mintyflow/contracts';
+import { idSchema, pushInputSchema as webPushSubscriptionSchema } from '@mintyflow/contracts';
 import { sendNotification, type PushSubscription, type VapidKeys } from 'web-push';
-import { z } from 'zod';
 
-// Только канонические URL служб доставки. Путь не может содержать URL, параметры или сегменты обхода.
-const endpoint =
-  /^https:\/\/(?:fcm\.googleapis\.com\/(?:fcm|wp)\/send|updates\.push\.services\.mozilla\.com\/wpush\/v[12]|web\.push\.apple\.com)\/[A-Za-z0-9_:-]+$/;
-export const webPushSubscriptionSchema = z.strictObject({
-  endpoint: z.string().max(4096).regex(endpoint),
-  keys: z.strictObject({
-    auth: z.string().regex(/^[\w-]{22}$/),
-    p256dh: z.string().regex(/^B[ABCDEFGHIJKLMNOP][\w-]{85}$/),
-  }),
-});
-
+export { webPushSubscriptionSchema };
 export type WebPushConfig = VapidKeys & { subject: string };
 export type WebPushTarget = { userId: string; subscriptionId: string; version: number };
 export type WebPushAttempt = WebPushTarget & { attemptId: string } & (

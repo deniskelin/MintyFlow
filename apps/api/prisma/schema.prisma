@@ -68,6 +68,11 @@ model User {
   telegramAccount TelegramAccount?
   telegramSettings TelegramSettings?
   deliveryAttempts DeliveryAttempt[]
+  externalDeliveries ChannelDelivery[]
+  pushTestedAt DateTime? @db.Timestamptz(3)
+  emailBinding EmailBinding?
+  pushSubscriptions PushSubscription[]
+  emailReservations EmailReservation[]
   notifications Notification[]
   notificationSnapshots NotificationSnapshot[]
   notificationCommands NotificationCommand[]
@@ -781,6 +786,7 @@ model Device {
 }
 
 model Session {
+  pushSubscriptions PushSubscription[]
   id        String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   tokenHash String   @id
@@ -948,6 +954,7 @@ model NotificationSignalState {
 }
 
 model Notification {
+  deliveries ChannelDelivery[]
   id String @id @default(uuid()) @db.Uuid
   userId String @db.Uuid
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1016,4 +1023,70 @@ model NotificationCommand {
 
   @@id([userId, requestId])
   @@index([createdAt])
+}
+
+model EmailBinding {
+  userId String @id @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifiedId String? @db.Uuid
+  pendingId String? @db.Uuid
+  hash String?
+  expires DateTime? @db.Timestamptz(3)
+  attempts Int @default(0)
+  requestedAt DateTime? @db.Timestamptz(3)
+  testedAt DateTime? @db.Timestamptz(3)
+  verifiedAt DateTime? @db.Timestamptz(3)
+}
+
+model EmailReservation {
+  deliveryId String @id @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope String
+  type String
+  day String
+  @@unique([userId,scope,type,day])
+  @@index([day])
+}
+
+model PushSubscription {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String @db.Uuid
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  fingerprint String? @unique
+  material String?
+  name String
+  version Int @default(1)
+  state String @default("active")
+  connectedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model ChannelDelivery {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notificationId String @db.Uuid
+  cardId String? @db.Uuid
+  notification Notification? @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolioId String? @db.Uuid
+  type String
+  signal Json?
+  channel String
+  bindingId String @db.Uuid
+  bindingVersion Int
+  sourceVersion Int
+  eventVersion Int
+  occurredAt DateTime @db.Timestamptz(3)
+  runAt DateTime @db.Timestamptz(3)
+  state String @default("pending")
+  attempt Int @default(1)
+  claimed Boolean @default(false)
+  @@unique([notificationId,eventVersion,channel,bindingId])
+  @@index([state,runAt])
+  @@index([userId])
+  @@index([cardId])
 }

@@ -1,3 +1,4 @@
+import * as channels from './channels.js';
 import * as notifications from './notifications.js';
 import { debtInputSchema, debtReviewSchema, debtApplySchema } from './debt-strategies.js';
 import { prepaymentSchema, prepaymentApplySchema, prepaymentReviewSchema } from './loan-prepayment.js';
@@ -390,6 +391,19 @@ const archiveLifecycleInput = lifecycleInputSchema.extend({
 });
 
 const declaredContracts = [
+  {
+    id: 'notifications.connections',
+    method: 'GET',
+    path: '/api/notification-channels',
+    response: channels.channelConnectionsSchema,
+  },
+  {
+    id: 'notifications.channelCommand',
+    method: 'POST',
+    path: '/api/notification-channels',
+    body: channels.channelCommandSchema,
+    response: channels.channelResultSchema,
+  },
   {
     id: 'notifications.deliveries',
     method: 'GET',

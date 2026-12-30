@@ -1,3 +1,5 @@
+import { liveSession, vapid } from './web-push-store.js';
+import { smtp, validAddress } from './email-transport.js';
 import { recordAttempt } from './notification-deliveries.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -42,8 +44,6 @@ function validateChanges({ changes }: NotificationSettingsPatch, now: Date) {
     )
       throw new BadRequestException();
     if (values.historyDays !== undefined && (specific || scope.channel)) throw new BadRequestException();
-    if ((scope.channel === 'email' || scope.channel === 'push') && (values.enabled || values.mode === 'immediate'))
-      throw new BadRequestException();
     if ((values.quiet || values.weekly) && (specific || scope.channel === 'center'))
       throw new BadRequestException();
   }
@@ -58,11 +58,21 @@ export async function notificationSettings(
   const now = new Date();
   const {
     timezone,
+    email,
+    emailBinding,
+    pushSubscriptions,
     telegramAccount,
     notificationSettings: stored,
   } = await tx.user.findUniqueOrThrow({
     where: { id: userId },
     select: {
+      email: true,
+      emailBinding: { select: { verifiedId: true } },
+      pushSubscriptions: {
+        where: { state: 'active', session: liveSession(userId, now) },
+        select: { id: true },
+        take: 1,
+      },
       timezone: true,
       telegramAccount: { select: { botState: true } },
       notificationSettings: { select: { version: true, preferences: true } },
@@ -135,6 +145,8 @@ export async function notificationSettings(
     now,
     preferences,
     ...(portfolioId && { portfolioId }),
+    email: { available: !!smtp(process.env) && validAddress(email), connected: !!emailBinding?.verifiedId },
+    push: { available: !!vapid(), connected: pushSubscriptions.length > 0 },
     telegram: {
       available: !!botToken() && telegramAccount?.botState !== 'BLOCKED' && telegramAccount?.botState !== 'FAILED',
       connected: telegramAccount?.botState === 'OK',

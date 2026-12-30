@@ -23,7 +23,7 @@ test('catalogue retains the six Telegram codes without subscribing new types', (
   ]);
   expect(Object.keys(notificationCategories)).toHaveLength(11);
   const routes = apiContracts.filter((c) => c.id.startsWith('notifications.'));
-  expect(routes).toHaveLength(8);
+  expect(routes).toHaveLength(10);
   expect(routes.every((c) => !c.public && c.response)).toBe(true);
 });
 test('card identity survives payment stages but separates occurrences, episodes and credit reasons', () => {

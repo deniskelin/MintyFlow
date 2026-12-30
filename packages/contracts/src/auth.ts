@@ -40,25 +40,21 @@ export const sessionSchema = z.union([
     trustedUntil: isoDateTimeSchema.nullable().optional(),
     idleMinutes: z.number().optional(),
     registrationOpen: z.boolean().optional(),
-    iconColorReferencesEnabled: z.boolean().optional(),
   }),
   z.object({
     user: z.null(),
     blocked: z.literal(true),
     reason: z.string(),
-    iconColorReferencesEnabled: z.boolean().optional(),
   }),
   z.object({
     user: z.null(),
     locked: z.literal(true),
     registrationOpen: z.boolean(),
-    iconColorReferencesEnabled: z.boolean().optional(),
   }),
   z.object({
     user: z.null(),
     locked: z.literal(true).optional(),
     registrationOpen: z.boolean(),
-    iconColorReferencesEnabled: z.boolean().optional(),
   }),
 ]);
 export type Session = z.infer<typeof sessionSchema>;

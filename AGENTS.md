@@ -23,7 +23,7 @@
 | `packages/core` | [Финансовая модель](docs/guides/development.md#финансовая-модель) — обязателен TDD. Сначала подтвердите ожидаемое падение теста. Покрытие строк, ветвей и функций от 95%. |
 | Запись и пересчёт портфеля | [Правила записи](docs/architecture/portfolio-write.md) |
 | API и контракты | [Типизация](docs/architecture/type-safety.md) и [архитектура](docs/architecture/architecture.md) |
-| Web, UX и доступность | [Интерфейс](docs/features/interface.md#тексты-и-словари) — строки в словари. Для визуальных изменений — [замеры и сценарии](docs/guides/development.md#ux-аудит-и-замеры-интерфейса). При сквозных изменениях маршрутов, навигации или общей оболочки — полный `mise run e2e-linux` до push. |
+| Web, UX и доступность | [Интерфейс](docs/features/interface.md#тексты-и-словари) — строки в словари. При изменении видимой разметки или текстов существующих экранов обновите Linux-эталоны через `mise run visual-baselines` после push до слияния, локальная проверка — `mise run check-ui`. [Замеры и сценарии](docs/guides/development.md#ux-аудит-и-замеры-интерфейса). При сквозных изменениях маршрутов, навигации или общей оболочки — полный `mise run e2e-linux` до push. |
 | Меню и ярлыки | [Интерфейс](docs/features/interface.md#навигация) — карта файлов и миграция настроек порядка меню (`apps/web/src/navigation.tsx`, `shortcut-list.tsx`, `capabilities-screen.tsx`, `packages/contracts/src/settings.ts`). |
 | Разработка и установка | [Соглашения](docs/guides/development.md#от-требования-до-релиза), [локальная сборка](docs/guides/deployment.md#локальная-сборка) |
 | Документация | [Проверки Pull Request](docs/guides/development.md#проверки-pull-request) и [контрольные сценарии](docs/agents/scenarios.md) |

@@ -7,6 +7,7 @@ test('missing PostgreSQL message suggests PostgreSQL 17, PG_BIN and Docker fallb
   assert.match(message, /PostgreSQL «initdb»/);
   assert.match(message, /PostgreSQL 17/);
   assert.match(message, /PG_BIN/);
+  assert.match(message, /mise run api-test-docker -- <аргументы vitest>/);
   assert.match(message, /mise run e2e -- <аргументы>/);
   assert.match(message, /mise run e2e-linux -- <аргументы>/);
 });

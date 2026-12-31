@@ -602,7 +602,10 @@ export async function goToSection(page, name) {
     return;
   }
   await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
-  await button(page.locator('.capabilities .navigation-menu .navigation-link'), label).click();
+  await button(
+    page.locator('.capabilities .navigation-menu [data-menu-scope="mobile"] .navigation-link'),
+    label,
+  ).click();
 }
 export async function openPortfolioById(page, portfolioId, name = 'Семья') {
   await page.goto('/accounts/' + portfolioId);

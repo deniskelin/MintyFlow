@@ -50,11 +50,40 @@
   }
 }
 
+.capabilities .navigation-menu .menu-editor > h2 {
+  margin-top: 0;
+}
+.menu-editor-columns {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+.menu-editor .shortcuts {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+.menu-editor .shortcut-list,
+.menu-editor .shortcut-settings,
+.menu-editor .shortcut-picker {
+  background: var(--surface);
+}
+.menu-editor .shortcut-divider {
+  background: var(--surface-2);
+}
+
 @media (min-width: 900px) {
   .navigation-groups {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 24px;
     align-items: start;
+  }
+  .menu-editor-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
 }

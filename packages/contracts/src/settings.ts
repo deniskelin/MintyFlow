@@ -187,6 +187,8 @@ export const paletteIdSchema = z.enum([
   'graphite',
 ]);
 export type PaletteId = z.infer<typeof paletteIdSchema>;
+export const desktopBlockSchema = z.enum(['portfolio', 'quickActions', 'planning', 'reports']);
+export type DesktopBlock = z.infer<typeof desktopBlockSchema>;
 export const preferencesSchema = z.strictObject({
   cardTemplates: z.array(cardTemplateSchema).max(64).optional(),
   accountViews: z
@@ -213,6 +215,7 @@ export const preferencesSchema = z.strictObject({
   mobileShortcuts: z.union([z.array(name).length(3), z.array(name).min(6).max(64)]).optional(),
   desktopShortcuts: z.array(name).min(6).max(64).optional(),
   desktopShortcutCount: z.number().int().min(0).max(64).optional(),
+  desktopBlocks: z.array(desktopBlockSchema).max(16).optional(),
   favorites: z.array(name).max(64).optional(),
   visibility: z.record(name, z.enum(['auto', 'show', 'hide'])).optional(),
   dismissedHints: z.array(name).max(256).optional(),

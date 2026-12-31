@@ -3,7 +3,23 @@ import { selectionSummary, workspaceScope } from './workspace-scope';
 import { ItemIcon } from './icon-picker';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppearanceSwitcher } from './appearance';
-import { Icon, Navigation, settingsIcon, type NavigationPage, type QuickAction, type Section } from './navigation';
+import { useHomeContext } from './home-context';
+import {
+  Icon,
+  Navigation,
+  actions,
+  capabilityLabels,
+  desktopBlockLabels,
+  desktopBlockLinks,
+  desktopBlockOrder,
+  desktopBlocks,
+  settingsIcon,
+  shortcutIcon,
+  type CapabilityLink,
+  type NavigationPage,
+  type QuickAction,
+  type Section,
+} from './navigation';
 import { useNavigation } from './navigation-context';
 import { operationsRu } from './operations-ru';
 import { ru } from './ru';
@@ -58,6 +74,7 @@ export function WorkspaceSidebar({
   children?: React.ReactNode;
 }) {
   const nav = useNavigation();
+  const { preferences } = useHomeContext();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const panelRef = useRef<HTMLElement>(null);
   const pendingPanelFocus = useRef(false);
@@ -86,6 +103,11 @@ export function WorkspaceSidebar({
     return () => media.removeEventListener('change', update);
   }, []);
   const hidePortfolio = compact && (active === 'settings' || active === 'admin');
+  const blocks = desktopBlocks(preferences);
+  const showPortfolio = !!data && !hidePortfolio && (compact || blocks.includes('portfolio'));
+  const extraBlocks = !compact && data ? desktopBlockOrder.filter((block) => blocks.includes(block)) : [];
+  const keepSelection = new Set<CapabilityLink>(['plan', 'capital', 'credit', 'calendar']);
+  const quickActions: QuickAction[] = ['EXPENSE', 'INCOME', 'transfer'];
   useLayoutEffect(() => {
     if (!hidePortfolio) {
       pendingPanelFocus.current = false;
@@ -113,7 +135,7 @@ export function WorkspaceSidebar({
         add={addOperation}
         onLogout={onLogout}
       />
-      {data && !hidePortfolio && (
+      {showPortfolio && data && (
         <section ref={panelRef} className="portfolio-panel sheet" aria-label={operationsRu.portfolios}>
           <h2>
             <button
@@ -160,6 +182,50 @@ export function WorkspaceSidebar({
           {bin}
         </section>
       )}
+      {extraBlocks.map((block) => {
+        if (block === 'portfolio') return null;
+        if (block === 'quickActions') {
+          if (!addOperation) return null;
+          return (
+            <section key={block} className="sidebar-block" aria-label={desktopBlockLabels[block]}>
+              <h2>{desktopBlockLabels[block]}</h2>
+              {quickActions.map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  className="plain"
+                  title={actions[action]}
+                  aria-label={actions[action]}
+                  onClick={() => addOperation(action)}
+                >
+                  <Icon path={shortcutIcon('create')} />
+                  <span>{actions[action]}</span>
+                </button>
+              ))}
+            </section>
+          );
+        }
+        const links = desktopBlockLinks[block];
+        if (!links?.length) return null;
+        return (
+          <section key={block} className="sidebar-block" aria-label={desktopBlockLabels[block]}>
+            <h2>{desktopBlockLabels[block]}</h2>
+            {links.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className="plain"
+                title={capabilityLabels[key]}
+                aria-label={capabilityLabels[key]}
+                onClick={() => nav.open(key, keepSelection.has(key) ? '' : (portfolio?.id ?? ''))}
+              >
+                <Icon path={shortcutIcon(key)} />
+                <span>{capabilityLabels[key]}</span>
+              </button>
+            ))}
+          </section>
+        );
+      })}
       <div className="shell-actions">
         {nav.settingsAvailable && (
           <button

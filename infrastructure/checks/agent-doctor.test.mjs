@@ -3,7 +3,15 @@ import test from 'node:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { instructions, inspectSkills } from './agent-doctor.mjs';
+import { dependencyStatus, instructions, inspectSkills } from './agent-doctor.mjs';
+
+test('reports missing node_modules with the exact install command', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'doctor-deps-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.match(dependencyStatus(root), /pnpm install --frozen-lockfile --ignore-scripts/);
+  mkdirSync(join(root, 'node_modules'));
+  assert.equal(dependencyStatus(root), 'установлены');
+});
 
 test('distinguishes restricted skill discovery from missing files', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'doctor-'));

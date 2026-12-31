@@ -1083,6 +1083,7 @@ function WorkspaceContent({
             <button onClick={() => void reload()}>{ru.retry}</button>
           </section>
         </div>
+        {overlays}
       </NavigationContext>
     );
   if (!data)
@@ -1092,6 +1093,7 @@ function WorkspaceContent({
         <div id="workspace-content" tabIndex={-1} className="workspace-main">
           <p role="status">{ru.wait}</p>
         </div>
+        {overlays}
       </NavigationContext>
     );
   if (!viewData) return null;
@@ -1244,6 +1246,7 @@ function WorkspaceContent({
           <div id="workspace-content" tabIndex={-1} className="workspace-main">
             <p role="status">{ru.wait}</p>
           </div>
+          {overlays}
         </NavigationContext>
       );
     }
@@ -1286,6 +1289,7 @@ function WorkspaceContent({
           <div id="workspace-content" tabIndex={-1} className="workspace-main">
             <p role="status">{ru.wait}</p>
           </div>
+          {overlays}
         </NavigationContext>
       );
     }
@@ -1458,6 +1462,7 @@ function WorkspaceContent({
           <div id="workspace-content" tabIndex={-1} className="workspace-main">
             <p role="status">{ru.wait}</p>
           </div>
+          {overlays}
         </NavigationContext>
       );
     }
@@ -1530,6 +1535,7 @@ function WorkspaceContent({
           <div id="workspace-content" tabIndex={-1} className="workspace-main">
             <p role="status">{ru.wait}</p>
           </div>
+          {overlays}
         </NavigationContext>
       );
     }

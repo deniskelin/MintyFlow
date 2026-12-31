@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.40.0](https://github.com/deniskelin/MintyFlow/compare/v2.39.0...v2.40.0) (2026-12-31)
+
+
+### Features
+
+* **operations:** разрешить редактировать и удалять выполненные операции ([#609](https://github.com/deniskelin/MintyFlow/issues/609)) ([66ba3b4](https://github.com/deniskelin/MintyFlow/commit/66ba3b42d2d79a80d6688a8d3912884d29eadc9d))
+* **web:** добавить создание операции в группу «Операции» возможностей ([#605](https://github.com/deniskelin/MintyFlow/issues/605)) ([96b4740](https://github.com/deniskelin/MintyFlow/commit/96b47403ce43f02ee14154d9fd549a809fa231a3))
+* **web:** обновить пресеты таймпикера ([#610](https://github.com/deniskelin/MintyFlow/issues/610)) ([66b8050](https://github.com/deniskelin/MintyFlow/commit/66b80506491071643eda57ec9b1ab55816852c1f))
+* **web:** показывать «Ещё показатели» развёрнутыми по умолчанию ([#608](https://github.com/deniskelin/MintyFlow/issues/608)) ([f85fbd7](https://github.com/deniskelin/MintyFlow/commit/f85fbd795c635454ce78cb974bf07d590d8a36d0))
+* **web:** различать плановые и подтверждённые операции в календаре ([#607](https://github.com/deniskelin/MintyFlow/issues/607)) ([a08550d](https://github.com/deniskelin/MintyFlow/commit/a08550d7d674af464797f9a1add26254d34f91a0))
+
 ## [2.39.0](https://github.com/deniskelin/MintyFlow/compare/v2.38.2...v2.39.0) (2026-12-31)
 
 

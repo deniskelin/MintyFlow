@@ -222,17 +222,20 @@ test('home settings hide optional blocks and return focus', async ({ page, portf
   await expect(page.locator('.tile-net')).toHaveCount(1);
 });
 
-test('more metrics are disclosed on demand and open explanations', async ({ page, portfolio }) => {
+test('more metrics are expanded by default and open explanations', async ({ page, portfolio }) => {
   expect(portfolio.id).toBeTruthy();
   await page.clock.setFixedTime(fixedNow);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const more = page.locator('.home-more');
   await expect(more).toBeVisible();
-  await expect(more).not.toHaveAttribute('open', '');
-  await expect(more.locator('.tile-net')).not.toBeVisible();
+  await expect(more).toHaveAttribute('open', '');
+  await expect(more.locator('.tile-net')).toBeVisible();
   const summary = more.locator('summary');
   await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(more).not.toHaveAttribute('open', '');
+  await expect(more.locator('.tile-net')).not.toBeVisible();
   await page.keyboard.press('Enter');
   await expect(more).toHaveAttribute('open', '');
   await expect(more.locator('.tile-net')).toBeVisible();

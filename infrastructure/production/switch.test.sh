@@ -22,7 +22,7 @@ printf 'VERSION=v1.0.0\nAPI_IMAGE=%s\nMIGRATE_IMAGE=%s\nWEB_IMAGE=%s\n' \
   "$API_IMAGE" "$MIGRATE_IMAGE" "$WEB_IMAGE" > current.env
 unset API_IMAGE MIGRATE_IMAGE WEB_IMAGE
 sed 's/v1.0.0/v1.0.1/' current.env > candidate.env
-mkdir -p secrets/telegram
+mkdir -p secrets/telegram secrets/tg-proxy
 openssl rand -hex 32 > secrets/db
 openssl rand 32 > secrets/totp
 openssl rand 32 > secrets/pin
@@ -39,7 +39,12 @@ sed -i '
   /- certificates:\/data/a\      - ./legacy:/srv/version.txt:ro
   /- .\/secrets\/telegram:\/host-secrets:ro/a\      - ./legacy:/app/version.txt:ro
 ' compose.yaml
-sed -i '/^  telegram-proxy:/,/^  web:/ s/profiles: \[telegram\]/profiles: [test-disabled]/' compose.yaml
+sed -i '/^  telegram-proxy:/,/^  web:/ {
+  s|image: .*|image: ${API_IMAGE}|
+  /^    profiles:/a\    command: ["sleep", "3600"]
+  s|test: \["CMD-SHELL", "nc -z 127.0.0.1 3128"\]|test: ["CMD", "true"]|
+  s|interval: 30s|interval: 1s|
+}' compose.yaml
 echo 1.0.0 > legacy
 sed -i '
   s|volumes: !reset \[\]|volumes: !override ["./\${VERSION}:/srv/version.txt:ro"]|
@@ -103,6 +108,14 @@ JS
   get api/health | grep -q "\"version\":\"$1\""
   [[ $(get version.txt) == "$1" ]]
   [[ $(docker ps --filter label=com.docker.compose.service=telegram --format '{{.Names}}' | grep -c "^${project}-") == 1 ]]
+  if [[ -f active-slot ]]; then
+    local slot other
+    slot=$(<active-slot)
+    other=green
+    if [[ $slot == green ]]; then other=blue; fi
+    [[ -n $(docker ps -q --filter "label=com.docker.compose.project=${project}-${slot}" --filter label=com.docker.compose.service=telegram-proxy) ]]
+    [[ -z $(docker ps -q --filter "label=com.docker.compose.project=${project}-${other}" --filter label=com.docker.compose.service=telegram-proxy) ]]
+  fi
 }
 for i in {1..20}; do
   if get api/health >/dev/null; then break; fi

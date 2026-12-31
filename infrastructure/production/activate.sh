@@ -208,8 +208,13 @@ reload "$journal/after"
 health=$(public api/health)
 check_health "$health"
 [[ $(public version.txt) == "$version" ]]
+old_proxy=''
 if [[ -f current.env ]]; then
   old_bot=$("${old[@]}" ps -q telegram)
+  old_project=$EDGE_PROJECT
+  if [[ $active == blue || $active == green ]]; then old_project="${EDGE_PROJECT}-${active}"; fi
+  old_proxy=$(docker ps -q --filter "label=com.docker.compose.project=$old_project" \
+    --filter label=com.docker.compose.service=telegram-proxy)
   if [[ -n $old_bot ]]; then docker stop -t 45 "$old_bot"; fi
 fi
 if [[ -s secrets/telegram/token ]]; then
@@ -232,4 +237,5 @@ echo "$target" > active-slot.tmp
 mv -T active-slot.tmp active-slot
 mv -T "$journal" switch.last.tmp
 trap - EXIT HUP INT TERM
+if [[ -n ${old_proxy:-} ]]; then docker stop -t 10 "$old_proxy" >/dev/null || true; fi
 rm -r switch.last.tmp

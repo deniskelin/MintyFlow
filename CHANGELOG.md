@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.39.0](https://github.com/deniskelin/MintyFlow/compare/v2.38.2...v2.39.0) (2026-12-31)
+
+
+### Features
+
+* **web:** добавить настройку меню устройств и блоков сайдбара ([#601](https://github.com/deniskelin/MintyFlow/issues/601)) ([e595174](https://github.com/deniskelin/MintyFlow/commit/e5951744f1f8b15fb50487e65f14a847a935a77f))
+
+
+### Bug Fixes
+
+* **web:** выровнять подписи дат на графике остатков ([#602](https://github.com/deniskelin/MintyFlow/issues/602)) ([9817055](https://github.com/deniskelin/MintyFlow/commit/9817055ded0ac8bf24d94081b84766436d65088a))
+* **web:** не выделять «Все возможности» на экранах портфелей ([#604](https://github.com/deniskelin/MintyFlow/issues/604)) ([4c88fe6](https://github.com/deniskelin/MintyFlow/commit/4c88fe6abb09ab7a5bc13f043e69517dc1432f5e))
+* **web:** обновлять настройки счёта после сохранения ([#600](https://github.com/deniskelin/MintyFlow/issues/600)) ([2a7f95b](https://github.com/deniskelin/MintyFlow/commit/2a7f95bfbe4787737e2f0204df188abcbbed8fb4))
+* **web:** показать название при удалении и исправить поля условий на мобильном ([#598](https://github.com/deniskelin/MintyFlow/issues/598)) ([057809b](https://github.com/deniskelin/MintyFlow/commit/057809b19bc9cd5d10a03b338947f641bcf5c581))
+
 ## [2.38.2](https://github.com/deniskelin/MintyFlow/compare/v2.38.1...v2.38.2) (2026-12-31)
 
 

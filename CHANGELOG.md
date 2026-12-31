@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.38.2](https://github.com/deniskelin/MintyFlow/compare/v2.38.1...v2.38.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deploy:** дождаться освобождения блокировки при подтверждении и откате ([#592](https://github.com/deniskelin/MintyFlow/issues/592)) ([2fa2503](https://github.com/deniskelin/MintyFlow/commit/2fa250388c38c3f7cf05a99672e2e01450e6d11a))
+
 ## [2.38.1](https://github.com/deniskelin/MintyFlow/compare/v2.38.0...v2.38.1) (2026-12-31)
 
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.37.0](https://github.com/deniskelin/MintyFlow/compare/v2.36.0...v2.37.0) (2026-12-31)
+
+
+### Features
+
+* **devices:** показывать реальный статус и роли устройств ([#582](https://github.com/deniskelin/MintyFlow/issues/582)) ([087e9e3](https://github.com/deniskelin/MintyFlow/commit/087e9e39552ada9d73c538440703497ad58ab45f))
+* **telegram:** добавить исходящий прокси через VPS ([#580](https://github.com/deniskelin/MintyFlow/issues/580)) ([b59d837](https://github.com/deniskelin/MintyFlow/commit/b59d837c30769c80c68001f29e3a1135d582679e))
+* **web:** добавить слайдер темы и выбор палитры в меню и раздел возможностей ([#583](https://github.com/deniskelin/MintyFlow/issues/583)) ([f3ef021](https://github.com/deniskelin/MintyFlow/commit/f3ef021b31ebeb8b4584228a9e48dc4f8159be2f))
+* **web:** добавить яркую палитру и регуляторы чисел в пикер цвета ([#577](https://github.com/deniskelin/MintyFlow/issues/577)) ([8204634](https://github.com/deniskelin/MintyFlow/commit/82046340be922e0c93f099184bbadc6621fb233e))
+* **web:** показывать подсказку дня на вертикали графика ([#581](https://github.com/deniskelin/MintyFlow/issues/581)) ([0eee7a8](https://github.com/deniskelin/MintyFlow/commit/0eee7a8c7e8525ebf8790a4d1464f58eb4069acc))
+
+
+### Bug Fixes
+
+* **telegram:** останавливать старый telegram-proxy после переключения ([#585](https://github.com/deniskelin/MintyFlow/issues/585)) ([ea0a7ac](https://github.com/deniskelin/MintyFlow/commit/ea0a7acd0de93d17905fe25a0d830ee0cbd24321))
+* **web:** разделить блоки настроек и упорядочить управление календарём ([#584](https://github.com/deniskelin/MintyFlow/issues/584)) ([78e0f0a](https://github.com/deniskelin/MintyFlow/commit/78e0f0a3f88b774318632ea3ece94924fca26550))
+* **web:** стабилизировать экскурсию и дополнить проверки ретро ([#587](https://github.com/deniskelin/MintyFlow/issues/587)) ([f7f0819](https://github.com/deniskelin/MintyFlow/commit/f7f08199b7f1c7f496bffdcf4773bc10526ff391))
+
 ## [2.36.0](https://github.com/deniskelin/MintyFlow/compare/v2.35.0...v2.36.0) (2026-12-30)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.38.0](https://github.com/deniskelin/MintyFlow/compare/v2.37.0...v2.38.0) (2026-12-31)
+
+
+### Features
+
+* **notifications:** добавить сводки, ступени доставки и профили уведомлений ([#588](https://github.com/deniskelin/MintyFlow/issues/588)) ([46bffde](https://github.com/deniskelin/MintyFlow/commit/46bffde0b5d0bc0f1ffc2fbab0913e78f296f061))
+
 ## [2.37.0](https://github.com/deniskelin/MintyFlow/compare/v2.36.0...v2.37.0) (2026-12-31)
 
 

@@ -215,7 +215,7 @@
 | `MINTYFLOW_DEMO_MAX_CONTRIBUTION_LINKS` | `200` | Лимит связей семейных взносов на портфель. |
 | `MINTYFLOW_DEMO_MAX_NOTIFICATIONS` | `200` | Лимит карточек уведомлений пользователя. |
 | `MINTYFLOW_DEMO_MAX_SYNC_COMMANDS` | `2000` | Лимит записей идемпотентности пользователя. |
-| `MINTYFLOW_DEMO_MAX_LOAN_REVISIONS` | `50` | Лимит версий графика на кредитный счёт. |
+| `MINTYFLOW_DEMO_MAX_LOAN_REVISIONS` | `50` | Лимит версий графика суммарно на портфель. |
 | `MINTYFLOW_DEMO_MAX_STORED_BYTES` | `33554432` | Общий бюджет объёма сохранённых данных кабинета (32 МиБ). |
 | `MINTYFLOW_DEMO_MAX_TOTAL_STORED_BYTES` | `268435456` | Общий лимит объёма сохранённых данных всех демо-кабинетов установки (256 МиБ). |
 

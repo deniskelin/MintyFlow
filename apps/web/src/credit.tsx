@@ -220,33 +220,35 @@ export function Settings({
     <>
       {manual.map((b, i) => (
         <div key={i} className="credit-pair">
-          <label>
-            {accountsRu.creditDue}
-            <DatePicker
-              required
-              name={'due' + i}
-              value={b.due}
-              onChange={(next) => edit(manual.map((m, j) => (j === i ? { ...m, due: next } : m)))}
-              ariaLabel={accountsRu.creditDue}
-            />
-          </label>
-          <label>
-            {'Сумма по выписке, ₽'}
-            <MoneyInput
-              name={'bill' + i}
-              required
-              value={b.amount}
-              onValueChange={(amount) => edit(manual.map((m, j) => (j === i ? { ...m, amount } : m)))}
-            />
-          </label>
-          <label>
-            {accountsRu.cardMinimum}
-            <MoneyInput
-              name={'min' + i}
-              value={b.minimum ?? ''}
-              onValueChange={(minimum) => edit(manual.map((m, j) => (j === i ? { ...m, minimum } : m)))}
-            />
-          </label>
+          <div className="credit-pair-fields">
+            <label>
+              {accountsRu.creditDue}
+              <DatePicker
+                required
+                name={'due' + i}
+                value={b.due}
+                onChange={(next) => edit(manual.map((m, j) => (j === i ? { ...m, due: next } : m)))}
+                ariaLabel={accountsRu.creditDue}
+              />
+            </label>
+            <label>
+              {'Сумма по выписке, ₽'}
+              <MoneyInput
+                name={'bill' + i}
+                required
+                value={b.amount}
+                onValueChange={(amount) => edit(manual.map((m, j) => (j === i ? { ...m, amount } : m)))}
+              />
+            </label>
+            <label>
+              {accountsRu.cardMinimum}
+              <MoneyInput
+                name={'min' + i}
+                value={b.minimum ?? ''}
+                onValueChange={(minimum) => edit(manual.map((m, j) => (j === i ? { ...m, minimum } : m)))}
+              />
+            </label>
+          </div>
           <button
             className="plain icon-button"
             type="button"

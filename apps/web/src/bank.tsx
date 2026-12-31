@@ -271,34 +271,36 @@ export function Bank({
               ))}
               {bills.map((b, i) => (
                 <div className="credit-pair" key={i}>
-                  <label>
-                    {accountsRu.bankFields.due}
-                    <input
-                      name={'billDue' + i}
-                      required
-                      type="date"
-                      value={b.due}
-                      onChange={(e) => editBill(i, { due: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    {accountsRu.bankFields.grace}, ₽
-                    <MoneyInput
-                      name={'billGrace' + i}
-                      required
-                      value={b.grace}
-                      onValueChange={(grace) => editBill(i, { grace })}
-                    />
-                  </label>
-                  <label>
-                    {accountsRu.bankFields.minimum}, ₽
-                    <MoneyInput
-                      name={'billMinimum' + i}
-                      required
-                      value={b.minimum}
-                      onValueChange={(minimum) => editBill(i, { minimum })}
-                    />
-                  </label>
+                  <div className="credit-pair-fields">
+                    <label>
+                      {accountsRu.bankFields.due}
+                      <input
+                        name={'billDue' + i}
+                        required
+                        type="date"
+                        value={b.due}
+                        onChange={(e) => editBill(i, { due: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      {accountsRu.bankFields.grace}, ₽
+                      <MoneyInput
+                        name={'billGrace' + i}
+                        required
+                        value={b.grace}
+                        onValueChange={(grace) => editBill(i, { grace })}
+                      />
+                    </label>
+                    <label>
+                      {accountsRu.bankFields.minimum}, ₽
+                      <MoneyInput
+                        name={'billMinimum' + i}
+                        required
+                        value={b.minimum}
+                        onValueChange={(minimum) => editBill(i, { minimum })}
+                      />
+                    </label>
+                  </div>
                   <button
                     className="plain icon-button"
                     type="button"

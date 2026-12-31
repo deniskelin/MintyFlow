@@ -14,13 +14,14 @@ export const DOCKER_OR_DEPS =
 export const OPERATIONS_FILES = /^(?:infrastructure\/production\/|\.github\/workflows\/production\.yml$)/;
 export const CI_WORKFLOW_FILES =
   /^(?:\.github\/workflows\/|\.github\/actions\/|infrastructure\/checks\/actions\.mjs$)/;
+export const DOCS_CHECK = 'node infrastructure/checks/docs.mjs (или pnpm check:docs)';
 
 export function preflightPlan(files) {
   const paths = files.map((file) => String(file).trim()).filter(Boolean);
   if (!paths.length) return { files: [], checks: ['Изменений относительно origin/main нет.'] };
-  if (isDocsOnly(paths)) return { files: paths, checks: ['pnpm check:docs'] };
+  if (isDocsOnly(paths)) return { files: paths, checks: [DOCS_CHECK] };
   const checks = ['pnpm check:fast --quiet'];
-  if (paths.some((file) => file.toLowerCase().endsWith('.md'))) checks.push('pnpm check:docs');
+  if (paths.some((file) => file.toLowerCase().endsWith('.md'))) checks.push(DOCS_CHECK);
   if (paths.some((file) => FULL_E2E_FILES.test(file)))
     checks.push('mise run e2e-linux — полный E2E для маршрутов, навигации или общей оболочки');
   if (paths.some((file) => UI_CHANGES.test(file)))
@@ -91,6 +92,11 @@ export function formatBehindContext({ commits = [], baseFiles = [], branchFiles 
   return lines.join('\n');
 }
 
+export function mainBranchFailure(branch) {
+  if (branch !== 'main') return null;
+  return 'Текущая ветка — main; прямой push в main защищён. Создайте ветку и оформите PR.';
+}
+
 function gitLines(root, args) {
   return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' })
     .split(/\r?\n/)
@@ -105,6 +111,19 @@ function main() {
   }
   const root = resolve(import.meta.dirname, '../..');
   const base = args[1] ?? 'origin/main';
+  const branch = (() => {
+    try {
+      return execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim();
+    } catch {
+      return '';
+    }
+  })();
+  const mainFailure = mainBranchFailure(branch);
+  if (mainFailure) {
+    console.error(mainFailure);
+    process.exitCode = 1;
+    return;
+  }
   if (base === 'origin/main') {
     try {
       execFileSync('git', ['-C', root, 'fetch', 'origin', 'main'], {

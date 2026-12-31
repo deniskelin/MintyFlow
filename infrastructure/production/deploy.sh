@@ -49,9 +49,29 @@ printf '%s' "$token" | docker login ghcr.io -u deniskelin --password-stdin
 unset token
 compose=(docker compose --env-file "$next")
 "${compose[@]}" pull api migrate web
-check_disk_space 2
+# До репетиции и переключения восстанавливаем только проверенные дайджесты.
+ensure_image() {
+  local ref=$1
+  if ! docker image inspect "$ref" >/dev/null 2>&1; then
+    docker pull "$ref"
+    docker image inspect "$ref" >/dev/null
+  fi
+}
+if [[ -f current.env ]]; then
+  for service in api web migrate; do
+    ref=$(sed -n "s/^${service^^}_IMAGE=//p" current.env)
+    [[ $ref == "ghcr.io/deniskelin/mintyflow-$service@"* && ${ref#*@} =~ ^sha256:[a-f0-9]{64}$ ]]
+    ensure_image "$ref"
+  done
+fi
 database=mintyflow-postgres-db-1
 pg_image=$(docker inspect --format '{{.Image}}' "$database")
+if ! docker image inspect "$pg_image" >/dev/null 2>&1; then
+  [[ $pg_image =~ ^sha256:[a-f0-9]{64}$ ]]
+  ensure_image "postgres@$pg_image"
+  docker image inspect "$pg_image" >/dev/null
+fi
+check_disk_space 2
 candidate=$(migration_image "$next")
 docker exec "$database" pg_dump -U postgres -Fc mintyflow_prod |
   bash rehearse.sh "$pg_image" "$candidate"

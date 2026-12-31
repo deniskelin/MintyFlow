@@ -100,6 +100,8 @@ export function validateDocs(files, env) {
   for (const { file, source } of files) {
     for (const { number, line, fenced, markdown } of lines(source)) {
       const fail = (message) => issues.push(file + ':' + number + ': ' + message);
+      if (!fenced && /^[A-Za-zА-Яа-яЁё]$/.test(line.trim()))
+        fail('Похоже на случайный одиночный символ — удалите строку');
       if (fenced) checkCommands(line, env, fail);
       else for (const [, code] of line.matchAll(/`([^`]+)`/g)) checkCommands(code, env, fail);
       if (file === 'AGENTS.md') {

@@ -1,0 +1,25 @@
+{
+  "current": "00000000-0000-4000-8000-000000000001",
+  "devices": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Личный ноутбук",
+      "deviceName": "Личный ноутбук",
+      "platform": "PC",
+      "browser": "Chrome",
+      "ip": "203.0.113.10",
+      "lastSeenAt": "2026-12-12T12:00:00.000Z",
+      "createdAt": "2026-11-01T09:00:00.000Z",
+      "trustedUntil": "2027-01-01T12:00:00.000Z",
+      "idleMinutes": 240,
+      "isCurrent": true,
+      "status": "online",
+      "online": true,
+      "authorized": true,
+      "hasPin": true,
+      "trusted": true,
+      "expiresAt": "2026-12-13T12:00:00.000Z"
+    }
+  ],
+  "totp": true
+}

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DOCS_CHECK,
   divergenceFailure,
   formatBehindContext,
+  mainBranchFailure,
   overlappingFiles,
   parseDivergence,
   preflightPlan,
@@ -10,7 +12,12 @@ import {
 
 test('preflight skips code checks for docs-only changes and reports empty diff', () => {
   assert.deepEqual(preflightPlan([]).checks, ['Изменений относительно origin/main нет.']);
-  assert.deepEqual(preflightPlan(['docs/guides/development.md', 'AGENTS.md']).checks, ['pnpm check:docs']);
+  assert.deepEqual(preflightPlan(['docs/guides/development.md', 'AGENTS.md']).checks, [DOCS_CHECK]);
+});
+
+test('preflight rejects working directly on main', () => {
+  assert.match(mainBranchFailure('main'), /прямой push в main защищён/);
+  assert.equal(mainBranchFailure('opencode/example'), null);
 });
 
 test('preflight requires full Linux E2E for navigation and shell changes', () => {
@@ -47,7 +54,7 @@ test('preflight adds UI checks for web changes', () => {
 
 test('preflight adds API and Docker checks for matching changes', () => {
   const mixedDocs = preflightPlan(['docs/guides/development.md', 'apps/web/src/ru.ts']).checks;
-  assert.ok(mixedDocs.includes('pnpm check:docs'));
+  assert.ok(mixedDocs.includes(DOCS_CHECK));
   const api = preflightPlan(['apps/api/src/access.ts']).checks;
   assert.ok(api.some((check) => check.startsWith('mise run api-test-local')));
   const contracts = preflightPlan(['packages/contracts/src/settings.ts']).checks;

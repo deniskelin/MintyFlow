@@ -3,6 +3,7 @@
 .env
 .env.*
 !.env.example
+/secrets/
 .mise.local.toml
 node_modules/
 dist/

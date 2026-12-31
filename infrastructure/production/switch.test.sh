@@ -39,6 +39,7 @@ sed -i '
   /- certificates:\/data/a\      - ./legacy:/srv/version.txt:ro
   /- .\/secrets\/telegram:\/host-secrets:ro/a\      - ./legacy:/app/version.txt:ro
 ' compose.yaml
+sed -i '/^  telegram-proxy:/,/^  web:/ s/profiles: \[telegram\]/profiles: [test-disabled]/' compose.yaml
 echo 1.0.0 > legacy
 sed -i '
   s|volumes: !reset \[\]|volumes: !override ["./\${VERSION}:/srv/version.txt:ro"]|

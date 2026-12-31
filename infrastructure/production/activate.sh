@@ -103,6 +103,10 @@ CADDY
 fi
 slot_command "$target" "$next" "$path/compose.yaml"
 candidate=("${slot_compose[@]}")
+has_proxy=false
+if "${candidate[@]}" config --services 2>/dev/null | grep -qx telegram-proxy; then
+  has_proxy=true
+fi
 "${candidate[@]}" down --remove-orphans
 if [[ -f current.env ]]; then
   "${candidate[@]}" run --rm --no-deps -T migrate node node_modules/prisma/build/index.js migrate status
@@ -156,7 +160,10 @@ recover() {
   if (( status == 0 )); then return; fi
   echo 'Activation failed. Restoring previous route and bot.' >&2
   reload "$journal/before"
-  if $new_bot; then "${candidate[@]}" stop telegram; fi
+  if $new_bot; then
+    "${candidate[@]}" stop telegram || true
+    if $has_proxy; then "${candidate[@]}" stop telegram-proxy || true; fi
+  fi
   if [[ -n $old_bot ]]; then docker start "$old_bot"; fi
   for file in current.env previous.env active-slot gateway.Caddyfile; do
     if [[ -f $journal/$file ]]; then
@@ -208,6 +215,9 @@ fi
 if [[ -s secrets/telegram/token ]]; then
   docker volume create "${EDGE_PROJECT}_telegram-state" >/dev/null
   new_bot=true
+  if $has_proxy; then
+    "${candidate[@]}" up -d --no-deps --pull never --wait --wait-timeout 60 telegram-proxy
+  fi
   "${candidate[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 telegram
 fi
 cp "$journal/after" gateway.Caddyfile.tmp

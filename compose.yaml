@@ -162,10 +162,35 @@ services:
       TELEGRAM_BOT_TOKEN: ${MINTYFLOW_TELEGRAM_BOT_TOKEN:-}
       PIN_KEY_FILE: /run/security/pin-key
       TELEGRAM_STATE_FILE: /state/offset
+      HTTPS_PROXY: ${MINTYFLOW_TELEGRAM_PROXY_URL:-}
+      NO_PROXY: ${MINTYFLOW_TELEGRAM_NO_PROXY:-api,127.0.0.1,localhost}
+      NODE_USE_ENV_PROXY: ${MINTYFLOW_TELEGRAM_USE_ENV_PROXY:-0}
     volumes:
       - security:/run/security:ro
       - telegram-state:/state
-    networks: [app]
+    networks: [app, telegram-egress]
+
+  telegram-proxy:
+    profiles: [telegram-proxy]
+    build:
+      context: ./infrastructure/tg-proxy/sidecar
+    image: mintyflow-tg-proxy:1
+    restart: unless-stopped
+    read_only: true
+    user: "0:0"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - ./secrets/tg-proxy:/run/tg-proxy:ro
+    networks: [telegram-egress]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3128"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
   web:
     extends: { file: infrastructure/compose/compose.build.yaml, service: workspace }
@@ -188,6 +213,7 @@ services:
 
 networks:
   app: {}
+  telegram-egress: {}
   data:
     internal: true
 

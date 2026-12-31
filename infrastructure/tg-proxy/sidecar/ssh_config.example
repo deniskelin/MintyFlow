@@ -1,0 +1,8 @@
+Host tg-proxy
+  HostName vps.example.com
+  Port 22
+  User tgproxy
+  IdentitiesOnly yes
+  UserKnownHostsFile /run/tg-proxy/known_hosts
+  StrictHostKeyChecking yes
+  LocalForward 0.0.0.0:3128 127.0.0.1:3128

@@ -67,6 +67,22 @@ deploy() {
 request() {
   printf '%s\n' "$1" "$2" "$bundle" "$3" | bash deploy.sh
 }
+# Удерживаем блокировку до начала ожидания, как служба очистки образов.
+with_retention() {
+  local action=$1
+  (
+    exec 8>>deploy.lock
+    flock -n 8
+    touch held
+    sleep 2
+  ) &
+  local holder=$!
+  for _ in {1..100}; do [[ -f held ]] && break; sleep 0.05; done
+  [[ -f held ]]
+  request "$action" v1.1.0 "$nonce"
+  wait "$holder"
+  rm held
+}
 reject() {
   if request rollback "$@" >log 2>&1; then echo 'Unsafe rollback accepted'; exit 1; fi
 }
@@ -83,7 +99,7 @@ receipt=$(deploy v1.1.0)
 [[ ! -s absent ]]
 nonce=${receipt##* }
 [[ $nonce =~ ^[0-9a-f]{64}$ ]]
-request rollback v1.1.0 "$nonce" | grep -Fx 'Restored v1.0.0'
+with_retention rollback | grep -Fx 'Restored v1.0.0'
 cmp current.env releases/v1.0.0/images.env
 cmp previous.env releases/v1.1.0/images.env
 [[ $(cat events) == $'status\nswitch' ]]
@@ -92,7 +108,13 @@ receipt=$(deploy v1.1.0)
 reject v1.1.0 "$nonce"
 nonce=${receipt##* }
 reject v1.0.0 "$nonce"
-(exec 8>>deploy.lock; flock -n 8; reject v1.1.0 "$nonce")
+sed 's/flock -w 60 9/flock -w 1 9/' deploy.sh > short-wait.sh
+(
+  exec 8>>deploy.lock
+  flock -n 8
+  if printf '%s\n' rollback v1.1.0 "$bundle" "$nonce" | bash short-wait.sh; then exit 1; fi
+  [[ -f rollback.pending ]]
+)
 (bundle=wrong; reject v1.1.0 "$nonce")
 cp rollback.pending saved
 touch -d '16 minutes ago' rollback.pending
@@ -101,7 +123,7 @@ cp saved rollback.pending
 echo drift >> previous.env
 reject v1.1.0 "$nonce"
 cp releases/v1.0.0/images.env previous.env
-request confirm v1.1.0 "$nonce"
+with_retention confirm
 reject v1.1.0 "$nonce"
 [[ $(cat events) == $'status\nswitch' ]]
 

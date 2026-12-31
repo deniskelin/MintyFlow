@@ -7,12 +7,8 @@ exec 9>>deploy.lock
 source ./release.sh
 read -r tag
 if [[ $tag == rollback || $tag == confirm || $tag == recover ]]; then
-  if [[ $tag == recover ]]; then
-    # Ждём завершения оборвавшегося deploy, чтобы восстановить его состояние.
-    flock -w 60 9
-  else
-    flock -n 9
-  fi
+  # После переключения очистка образов тоже берёт deploy.lock. Срок квитанции проверяется после ожидания.
+  flock -w 60 9
   exec bash rollback.sh "$tag"
 fi
 flock -n 9

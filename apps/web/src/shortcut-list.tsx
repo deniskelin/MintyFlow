@@ -71,7 +71,10 @@ export function ShortcutList({
   const list = useRef<HTMLDivElement>(null);
   const shown = preview ?? config;
   const pickerGroups = capabilityGroups
-    .map(([group, items]) => [group, items.filter(available)] as const)
+    .map(
+      ([group, items]) =>
+        [group, items.filter((key): key is CapabilityLink => key !== 'create' && available(key))] as const,
+    )
     .filter(([, items]) => items.length > 0);
   function add(key: CapabilityLink) {
     if (order.includes(key)) return;

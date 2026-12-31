@@ -38,6 +38,12 @@ test('groups collapse, extra menu items persist and hidden accounts still allow 
   await expect(mobileMenu.getByRole('heading', { name: 'На телефоне', exact: true })).toBeVisible();
   await expect(menu.getByRole('heading', { name: 'Основные разделы', exact: true })).toHaveCount(0);
   await expect(menu.getByRole('heading', { name: 'Счета и кредиты', exact: true })).toBeVisible();
+  const operationsGroup = page
+    .locator('.capabilities .navigation-groups')
+    .getByRole('region', { name: 'Операции', exact: true });
+  await button(operationsGroup, 'Новая операция').click();
+  await expect(page.locator('dialog[open]')).toContainText('Что добавить?');
+  await page.keyboard.press('Escape');
   await expect(button(menu, 'Закрепить История и корзина')).toHaveCount(0);
   await expect(desktopMenu.locator('.shortcut-row')).toHaveCount(6);
   await expect(mobileMenu.locator('.shortcut-row')).toHaveCount(6);

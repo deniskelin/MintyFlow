@@ -11,6 +11,12 @@ export function instructions(root, run = git) {
   return { sha, files: changes.split('\n').filter(Boolean) };
 }
 
+export function dependencyStatus(root) {
+  return existsSync(join(root, 'node_modules'))
+    ? 'установлены'
+    : 'не установлены — выполните pnpm install --frozen-lockfile --ignore-scripts';
+}
+
 export function inspectSkills(roots) {
   const names = [
     'writing-for-agents',
@@ -50,6 +56,7 @@ function doctor(root) {
   for (const name of ['git', 'gh', 'mise', 'node', 'pnpm', 'docker', 'orca']) {
     console.log(name, installed(name) ? 'в PATH' : 'не найден в PATH');
   }
+  console.log('Зависимости', dependencyStatus(root));
   console.log('Worktree', root, relative(root, trees[0].path) ? 'дополнительная' : 'основная');
   console.log(git(root, 'status', '--short', '--branch').split('\n')[0]);
   console.log(

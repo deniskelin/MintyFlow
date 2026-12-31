@@ -80,7 +80,7 @@ export function Tour({
   useEffect(() => {
     const element = card.current;
     if (!element) return;
-    element.focus({ preventScroll: true });
+    if (!element.contains(document.activeElement)) element.focus({ preventScroll: true });
     if (!rect || missing) {
       setCardStyle({});
       return;

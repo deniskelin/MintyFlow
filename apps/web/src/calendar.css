@@ -33,16 +33,20 @@
   gap: 8px;
   justify-content: space-between;
 }
-.cal-controls,
-.cal-period {
-  justify-content: flex-start;
+.cal-controls {
+  justify-content: space-between;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 12px;
   margin: 12px 0;
 }
 .cal-selects,
 .cal-control-actions {
-  display: contents;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .cal-selects > select {
   flex: 0 0 auto;
@@ -68,6 +72,13 @@
 .cal-controls .scenarios-open {
   min-height: 40px;
 }
+.cal-period {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
 .cal-period > button {
   margin: 0;
   width: auto;
@@ -76,28 +87,61 @@
   padding: 8px 12px;
   white-space: nowrap;
 }
-.cal-period > .plain {
+.cal-period > .cal-nav-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 40px;
-  min-height: 40px;
-  padding: 6px 10px;
+  width: var(--control-height);
+  min-width: var(--control-height);
+  padding: 0;
   font-size: 18px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.cal-period > .cal-nav-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cal-period > .cal-nav-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cal-period > .cal-period-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.cal-period > .cal-period-reset:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cal-period > .cal-period-reset svg {
+  flex: none;
 }
 .cal-period .period-field {
-  flex: 1 1 200px;
+  flex: 1 1 240px;
   min-width: 0;
+  max-width: 420px;
 }
 .cal-period .period-control {
   width: 100%;
 }
-.cal-period .period-trigger {
+.cal-period .period-field .period-trigger {
   width: 100%;
+  max-width: 100%;
   min-height: 40px;
+  justify-content: flex-start;
   font-weight: 650;
 }
-.cal-period .period-trigger svg {
+.cal-period .period-field .period-trigger svg {
   flex: none;
 }
 .cal-chart-gap {
@@ -749,8 +793,8 @@ button.gap-highlight:hover {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
-    margin: 4px 0;
+    gap: 8px;
+    margin: 8px 0 4px;
   }
   .cal-selects {
     display: grid;
@@ -789,38 +833,53 @@ button.gap-highlight:hover {
   }
   .cal-period {
     flex-wrap: wrap;
-    gap: 4px;
-    margin: 4px 0;
+    gap: 6px;
+    margin: 4px 0 8px;
   }
-  .cal-period > .plain {
-    flex: 0 0 auto;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 6px 6px;
-    font-size: 18px;
+  .cal-period .period-field {
+    order: -1;
+    flex: 1 0 100%;
+    width: 100%;
+    max-width: none;
   }
-  .cal-period > .secondary {
-    flex: 0 0 auto;
+  .cal-period:not(:has(.cal-nav-btn)) .period-field {
+    order: 0;
+    flex: 1 1 160px;
+    width: auto;
+  }
+  .cal-period > button {
     min-height: 44px;
     padding: 6px 8px;
     font-size: 12px;
-    white-space: nowrap;
   }
-  .cal-period .period-field {
-    flex: 1 1 0;
-    min-width: 0;
+  .cal-period > .cal-nav-btn {
+    flex: 0 0 auto;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 18px;
+  }
+  .cal-period > .cal-period-reset {
+    margin-left: auto;
+  }
+  .cal-period > .cal-today {
+    margin-left: auto;
+  }
+  .cal-period > .cal-period-reset + .cal-today {
+    margin-left: 0;
   }
   .cal-period .period-control {
     width: 100%;
   }
-  .cal-period .period-trigger {
+  .cal-period .period-field .period-trigger {
     width: 100%;
     gap: 4px;
     min-height: 44px;
     padding: 6px 6px;
     font-size: 12px;
   }
-  .cal-period .period-trigger svg {
+  .cal-period .period-field .period-trigger svg {
     flex: none;
     width: 14px;
     height: 14px;

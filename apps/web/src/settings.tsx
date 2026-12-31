@@ -68,7 +68,7 @@ function TimezoneForm({ timezone, onSaved }: { timezone: string; onSaved: () => 
     }
   }
   return (
-    <form className="timezone-form" onSubmit={submit}>
+    <form className="timezone-form settings-block" onSubmit={submit}>
       <label>
         {settingsRu.timezone}
         <TimezoneSelect value={timezone} />
@@ -115,7 +115,7 @@ function AccountSection({
   return (
     <section className="security settings-account">
       <h2 className="settings-section-title">{settingsRu.account}</h2>
-      <div className="settings-account-email">
+      <div className="settings-block settings-account-email">
         <p className="email">{user.email ?? ru.telegramAccount}</p>
         {user.email && <EmailChangeForm onChanged={refresh} />}
       </div>
@@ -125,19 +125,23 @@ function AccountSection({
           {error}
         </p>
       )}
-      {!user.email && (
-        <button className="secondary key-login" onClick={onCredentials}>
-          {settingsRu.telegramAddCredentials}
-        </button>
-      )}
-      {trust && (
-        <button data-end-session disabled={busy || sessionBlocked} onClick={onLock}>
-          {settingsRu.lock}
-        </button>
-      )}
-      <button data-end-session className="plain" disabled={busy || sessionBlocked} onClick={onLogout}>
-        {ru.logout}
-      </button>
+      <div className="settings-block settings-account-actions">
+        <div className="settings-action-row">
+          {!user.email && (
+            <button className="secondary key-login" onClick={onCredentials}>
+              {settingsRu.telegramAddCredentials}
+            </button>
+          )}
+          {trust && (
+            <button data-end-session disabled={busy || sessionBlocked} onClick={onLock}>
+              {settingsRu.lock}
+            </button>
+          )}
+          <button data-end-session className="plain" disabled={busy || sessionBlocked} onClick={onLogout}>
+            {ru.logout}
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

@@ -26,6 +26,7 @@ export const calendarRu = {
   calDetail: 'Детализация',
   calDetails: { compact: 'Компактная', normal: 'Стандартная', full: 'Расширенная' },
   calToday: 'Сегодня',
+  calReset: 'Сбросить',
   calChart: 'График',
   calReport: 'Сводка',
   calIn: 'Поступления',

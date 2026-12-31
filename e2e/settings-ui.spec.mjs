@@ -140,6 +140,34 @@ test('settings sections keep controls inside content and align device actions', 
   }
 });
 
+test('settings sections separate headings from grouped blocks', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSettingsSection(page, 'Безопасность');
+  const block = page.locator('.settings-content .settings-block').first();
+  await expect(block).toBeVisible();
+  const geometry = await block.evaluate((element) => {
+    const title = document.querySelector('.settings-content .settings-section-title');
+    const titleRect = title.getBoundingClientRect();
+    const blockRect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    return {
+      gap: blockRect.top - titleRect.bottom,
+      background: style.backgroundColor,
+      border: style.borderTopWidth,
+      padding: style.paddingTop,
+    };
+  });
+  expect(geometry.gap).toBeGreaterThanOrEqual(12);
+  expect(geometry.background).not.toBe('rgba(0, 0, 0, 0)');
+  expect(geometry.border).toBe('1px');
+  expect(geometry.padding).toBe('16px');
+  await expect(page.locator('.settings-content .settings-block')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: 'Ключи доступа', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Двухфакторная защита', exact: true })).toBeVisible();
+});
+
 test('settings sections fit mobile viewport without horizontal overflow', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.setViewportSize({ width: 390, height: 844 });

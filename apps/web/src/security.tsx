@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ru } from './ru';
 import { settingsRu } from './settings-ru';
@@ -153,6 +153,8 @@ export function Security({ back }: { back: () => void }) {
   const [renameBusy, setRenameBusy] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const keysTitleId = useId();
+  const factorTitleId = useId();
   const returnFocus = useRef(false);
   const titles = {
     'passkeys/enroll': settingsRu.addKey,
@@ -288,7 +290,7 @@ export function Security({ back }: { back: () => void }) {
 
   if (codes)
     return (
-      <section>
+      <section className="settings-form settings-security-codes">
         <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
           {settingsRu.backups}
         </h2>
@@ -306,7 +308,7 @@ export function Security({ back }: { back: () => void }) {
 
   if (action)
     return (
-      <form key={pairing ? 'pair' : action} onSubmit={submit}>
+      <form className="settings-form security-action-form" key={pairing ? 'pair' : action} onSubmit={submit}>
         <h2 className="settings-section-title" tabIndex={-1} ref={headingRef}>
           {titles[action]}
         </h2>
@@ -367,86 +369,98 @@ export function Security({ back }: { back: () => void }) {
       )}
       {settings && (
         <>
-          <h3 className="settings-subtitle">{settingsRu.keys}</h3>
-          {settings.keys.map((key) => (
-            <div key={key.id} className="key">
-              <strong>{keyTitle(key)}</strong>
-              <small>{keyDetails(key).join(' · ')}</small>
-              {renaming === key.id ? (
-                <form className="key-rename" onSubmit={renameKey}>
-                  <label>
-                    {settingsRu.keyLabel}
-                    <input
-                      name="label"
-                      maxLength={60}
-                      defaultValue={key.label ?? ''}
-                      placeholder={
-                        passkeyProviderName(key) ?? passkeyDeviceLabel(key) ?? settingsRu.keyFallbackName
-                      }
-                      autoFocus
-                    />
-                  </label>
-                  <p className="tg-hint">{settingsRu.keyRenameHint}</p>
-                  <div className="settings-form-actions">
-                    <button disabled={renameBusy}>{renameBusy ? ru.wait : ru.save}</button>
-                    <button
-                      type="button"
-                      className="plain"
-                      disabled={renameBusy}
-                      onClick={() => setRenaming(undefined)}
-                    >
-                      {ru.cancel}
-                    </button>
+          <section className="settings-block settings-security-block" aria-labelledby={keysTitleId}>
+            <h3 id={keysTitleId} className="settings-subtitle">
+              {settingsRu.keys}
+            </h3>
+            {settings.keys.length > 0 && (
+              <div className="key-list">
+                {settings.keys.map((key) => (
+                  <div key={key.id} className="key">
+                    <strong>{keyTitle(key)}</strong>
+                    <small>{keyDetails(key).join(' · ')}</small>
+                    {renaming === key.id ? (
+                      <form className="key-rename" onSubmit={renameKey}>
+                        <label>
+                          {settingsRu.keyLabel}
+                          <input
+                            name="label"
+                            maxLength={60}
+                            defaultValue={key.label ?? ''}
+                            placeholder={
+                              passkeyProviderName(key) ?? passkeyDeviceLabel(key) ?? settingsRu.keyFallbackName
+                            }
+                            autoFocus
+                          />
+                        </label>
+                        <p className="tg-hint">{settingsRu.keyRenameHint}</p>
+                        <div className="settings-form-actions">
+                          <button disabled={renameBusy}>{renameBusy ? ru.wait : ru.save}</button>
+                          <button
+                            type="button"
+                            className="plain"
+                            disabled={renameBusy}
+                            onClick={() => setRenaming(undefined)}
+                          >
+                            {ru.cancel}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="settings-action-row">
+                        <button
+                          type="button"
+                          className="plain"
+                          onClick={() => {
+                            setError('');
+                            setMessage('');
+                            setRenaming(key.id);
+                          }}
+                        >
+                          {settingsRu.keyRename}
+                        </button>
+                        <button type="button" className="plain" onClick={() => select('passkeys/remove', key.id)}>
+                          {settingsRu.removeKey}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </form>
-              ) : (
+                ))}
+              </div>
+            )}
+            {canUseKey ? (
+              <button className="secondary" onClick={() => select('passkeys/enroll')}>
+                {settingsRu.addKey}
+              </button>
+            ) : (
+              <p>{settingsRu.noPasskey}</p>
+            )}
+          </section>
+          <section className="settings-block settings-security-block" aria-labelledby={factorTitleId}>
+            <h3 id={factorTitleId} className="settings-subtitle">
+              {settingsRu.twoFactor}
+            </h3>
+            <p>{settingsRu.twoFactorHint}</p>
+            {settings.totp ? (
+              <>
+                <p>
+                  {settingsRu.remaining} · {settings.backups}
+                </p>
                 <div className="settings-action-row">
-                  <button
-                    type="button"
-                    className="plain"
-                    onClick={() => {
-                      setError('');
-                      setMessage('');
-                      setRenaming(key.id);
-                    }}
-                  >
-                    {settingsRu.keyRename}
+                  <button className="secondary" onClick={() => select('recovery-codes')}>
+                    {settingsRu.renewCodes}
                   </button>
-                  <button type="button" className="plain" onClick={() => select('passkeys/remove', key.id)}>
-                    {settingsRu.removeKey}
+                  <button className="plain error" onClick={() => select('totp/disable')}>
+                    {settingsRu.disable}
                   </button>
                 </div>
-              )}
-            </div>
-          ))}
-          {canUseKey ? (
-            <button className="secondary" onClick={() => select('passkeys/enroll')}>
-              {settingsRu.addKey}
-            </button>
-          ) : (
-            <p>{settingsRu.noPasskey}</p>
-          )}
-          <h3 className="settings-subtitle">{settingsRu.twoFactor}</h3>
-          <p>{settingsRu.twoFactorHint}</p>
-          {settings.totp ? (
-            <>
-              <p>
-                {settingsRu.remaining} · {settings.backups}
-              </p>
-              <div className="settings-action-row">
-                <button className="secondary" onClick={() => select('recovery-codes')}>
-                  {settingsRu.renewCodes}
-                </button>
-                <button className="plain error" onClick={() => select('totp/disable')}>
-                  {settingsRu.disable}
-                </button>
-              </div>
-            </>
-          ) : (
-            <button className="secondary" onClick={() => select('totp/start')}>
-              {settingsRu.enable}
-            </button>
-          )}
+              </>
+            ) : (
+              <button className="secondary" onClick={() => select('totp/start')}>
+                {settingsRu.enable}
+              </button>
+            )}
+          </section>
         </>
       )}
       <button type="button" className="plain security-back" onClick={back}>

@@ -16,6 +16,7 @@ import type { Portfolio } from './workspace';
 import { rateAt } from '@mintyflow/core';
 import { currencyRu, displayRate } from './currency-ru';
 import './forecast.css';
+import { Icon } from './ui';
 import { Spending, Warning, warningKind } from './spending';
 import type { PurchaseDraft } from './purchase-check';
 import type { Seed } from './operation-tools';
@@ -225,6 +226,13 @@ export function Forecast({
     return raw < period.from || raw > period.to ? undefined : raw;
   }
   const todayAllowed = !period || (current >= period.from && current <= period.to);
+  function clearPeriod() {
+    resetPeriod();
+    setFallbackMonth(date.slice(0, 7));
+    const month = date.slice(0, 7);
+    focusDay(current.startsWith(month) ? current : date);
+    expand(month);
+  }
   if (!scope.length)
     return (
       <section className="sheet empty-selection">
@@ -304,45 +312,23 @@ export function Forecast({
       )}
       <div className="cal-period">
         {view !== 'list' && (
-          <button
-            type="button"
-            className="plain"
-            aria-label={calendarRu.calPrev}
-            title={calendarRu.calPrev}
-            disabled={!navTarget(-1)}
-            onClick={() => {
-              const target = navTarget(-1);
-              if (target) pickDay(target);
-            }}
-          >
-            <ChevronLeftIcon />
-          </button>
-        )}
-        <PeriodPicker
-          value={activePeriod}
-          onApply={(next) => {
-            applyPeriod(next);
-            const target =
-              current >= next.from && current <= next.to ? current : current < next.from ? next.from : next.to;
-            focusDay(target);
-            expand(target.slice(0, 7));
-          }}
-          onReset={() => {
-            resetPeriod();
-            setFallbackMonth(date.slice(0, 7));
-            const month = date.slice(0, 7);
-            focusDay(current.startsWith(month) ? current : date);
-            expand(month);
-          }}
-          canReset={period !== null}
-          ariaLabel={ru.period}
-          maxMonths={MAX_MONTHS}
-        />
-        {view !== 'list' && (
           <>
             <button
               type="button"
-              className="plain"
+              className="plain cal-nav-btn"
+              aria-label={calendarRu.calPrev}
+              title={calendarRu.calPrev}
+              disabled={!navTarget(-1)}
+              onClick={() => {
+                const target = navTarget(-1);
+                if (target) pickDay(target);
+              }}
+            >
+              <ChevronLeftIcon />
+            </button>
+            <button
+              type="button"
+              className="plain cal-nav-btn"
               aria-label={calendarRu.calForward}
               title={calendarRu.calForward}
               disabled={!navTarget(1)}
@@ -353,16 +339,45 @@ export function Forecast({
             >
               <ChevronRightIcon />
             </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={!todayAllowed}
-              title={!todayAllowed ? 'Сегодня вне выбранного периода' : undefined}
-              onClick={() => pickDay(current)}
-            >
-              {calendarRu.calToday}
-            </button>
           </>
+        )}
+        <PeriodPicker
+          value={activePeriod}
+          onApply={(next) => {
+            applyPeriod(next);
+            const target =
+              current >= next.from && current <= next.to ? current : current < next.from ? next.from : next.to;
+            focusDay(target);
+            expand(target.slice(0, 7));
+          }}
+          onReset={clearPeriod}
+          canReset={period !== null}
+          showReset={false}
+          ariaLabel={ru.period}
+          maxMonths={MAX_MONTHS}
+        />
+        {period !== null && (
+          <button
+            type="button"
+            className="secondary cal-period-reset period-clear"
+            aria-label={ru.pickerReset}
+            title={ru.pickerReset}
+            onClick={clearPeriod}
+          >
+            <Icon name="close" size={16} />
+            <span>{calendarRu.calReset}</span>
+          </button>
+        )}
+        {view !== 'list' && (
+          <button
+            type="button"
+            className="secondary cal-today"
+            disabled={!todayAllowed}
+            title={!todayAllowed ? 'Сегодня вне выбранного периода' : undefined}
+            onClick={() => pickDay(current)}
+          >
+            {calendarRu.calToday}
+          </button>
         )}
       </div>
       {quotes.length > 0 && (

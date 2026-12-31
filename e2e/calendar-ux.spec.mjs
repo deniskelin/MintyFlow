@@ -1,5 +1,5 @@
 import { contrastOf } from './contrast.mjs';
-import { addOperation, apiPost, button, expect, goToSection, test } from './fixtures.mjs';
+import { addOperation, apiPost, button, confirmOperation, expect, goToSection, test } from './fixtures.mjs';
 
 const fixedNow = new Date('2026-12-12T12:00:00');
 
@@ -241,6 +241,80 @@ test('календарь: мобильная шторка дня модальн�
   expect(await panel.getAttribute('aria-modal')).toBeNull();
   expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(false);
   expect(await day.evaluate((element) => element === document.activeElement)).toBe(true);
+});
+
+test('календарь: плановые и подтверждённые операции различаются формой и статусом', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.clock.setFixedTime(fixedNow);
+  const account = portfolio.account('Зарплатный');
+  await addOperation(user.api, portfolio.id, {
+    name: 'Плановый платёж',
+    kind: 'EXPENSE',
+    amount: '1000',
+    date: '2026-12-14',
+    accountId: account.id,
+  });
+  const confirmed = await addOperation(user.api, portfolio.id, {
+    name: 'Подтверждённый платёж',
+    kind: 'EXPENSE',
+    amount: '2000',
+    date: '2026-12-14',
+    accountId: account.id,
+  });
+  await confirmOperation(user.api, portfolio.id, confirmed.id, {
+    date: '2026-12-14',
+    amount: '2000',
+    accountId: account.id,
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await openForecast(page, portfolio);
+  await page.locator('.cal-cell[data-date="2026-12-14"] .cal-pick').click();
+  const panel = page.locator('.cal-panel');
+  const planned = panel.locator('.cal-event[data-state="planned"]');
+  const actual = panel.locator('.cal-event[data-state="actual"]');
+  await expect(planned).toHaveCount(1);
+  await expect(actual).toHaveCount(1);
+  await expect(planned).toContainText('Плановый платёж');
+  await expect(actual).toContainText('Подтверждённый платёж');
+  await expect(planned.locator('.cal-status')).toContainText('В плане');
+  await expect(actual.locator('.cal-status')).toContainText('Выполнена');
+  await expect(planned.locator('.cal-status-dot')).toHaveCount(1);
+  await expect(actual.locator('.cal-status svg')).toHaveCount(1);
+  await expect(planned.locator('.cal-event-main')).toHaveCSS('border-top-style', 'dashed');
+  await expect(actual.locator('.cal-event-main')).toHaveCSS('border-top-style', 'solid');
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    expect(await contrastOf(planned.locator('.cal-status'))).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(actual.locator('.cal-status'))).toBeGreaterThanOrEqual(4.5);
+  }
+
+  await page.getByLabel('Представление', { exact: true }).selectOption('day');
+  await expect(page.locator('.cal-changes > span[data-state="planned"]')).toHaveCSS('border-left-style', 'dashed');
+  await expect(page.locator('.cal-changes > span[data-state="actual"]')).toHaveCSS('border-left-style', 'solid');
+
+  await page.getByLabel('Представление', { exact: true }).selectOption('list');
+  const month = page
+    .locator('.month-row')
+    .filter({ hasText: /декабрь/ })
+    .first();
+  if ((await month.getAttribute('aria-expanded')) !== 'true') await month.click();
+  const plannedMovement = page.locator('.movement[data-state="planned"]').filter({ hasText: 'Плановый платёж' });
+  const actualMovement = page
+    .locator('.movement[data-state="actual"]')
+    .filter({ hasText: 'Подтверждённый платёж' });
+  await expect(plannedMovement).toHaveCount(1);
+  await expect(actualMovement).toHaveCount(1);
+  await expect(plannedMovement.locator('.cal-status')).toContainText('В плане');
+  await expect(actualMovement.locator('.cal-status')).toContainText('Выполнена');
+  await expect(plannedMovement.locator('.plain')).toHaveCSS('border-top-style', 'dashed');
+  await expect(actualMovement.locator('.plain')).toHaveCSS('border-top-style', 'solid');
 });
 
 test('календарь: переносы событий, стрелка переноса и 31 разрыв марта', async ({ page, user, portfolio }) => {

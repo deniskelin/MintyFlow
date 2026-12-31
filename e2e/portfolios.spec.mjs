@@ -51,6 +51,7 @@ test('combines portfolios, archives, restores and deletes an empty test portfoli
   await expect(button(page, 'Восстановить')).toBeVisible();
   await expect(button(page, 'Добавить счёт')).toHaveCount(0);
   await button(page, 'Удалить портфель').click();
+  await expect(page.getByRole('dialog')).toContainText('Введите название портфеля: Личное');
   await fill(page, 'name', 'Личное');
   await button(page, 'Подтвердить').click();
   await button(page, 'Корзина (1)').click();

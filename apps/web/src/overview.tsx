@@ -254,7 +254,7 @@ export function Lifecycle({ item, reload }: { item: Target; reload: (id?: string
             <p>{hints[action]}</p>
             {(action === 'TRASH' || action === 'PURGE') && (
               <label>
-                {dashboardRu.confirmName}
+                {dashboardRu.confirmName}: <strong>{item.name}</strong>
                 <input required name="name" autoComplete="off" />
               </label>
             )}

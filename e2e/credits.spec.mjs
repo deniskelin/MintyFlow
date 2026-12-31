@@ -210,6 +210,42 @@ test('reconciles several obligations and spends by remaining balance', async ({ 
   await button(page, 'Сверить с банком').click();
   await expect(page.locator('input[name="billGrace0"]')).toHaveValue(/150\s?000/);
   await expect(page.locator('input[name="billGrace1"]')).toHaveValue(/90\s?000/);
+  const termBounds = await page
+    .locator('.credit-pair')
+    .first()
+    .evaluate((pair) => {
+      const labels = [...pair.querySelectorAll('.credit-pair-fields > label')];
+      return {
+        labels: labels.map((label) => {
+          const box = label.getBoundingClientRect();
+          const input = label.querySelector('input').getBoundingClientRect();
+          return {
+            left: box.left,
+            right: box.right,
+            top: box.top,
+            bottom: box.bottom,
+            inputLeft: input.left,
+            inputRight: input.right,
+          };
+        }),
+        formula: pair.getBoundingClientRect(),
+      };
+    });
+  expect(termBounds.labels).toHaveLength(3);
+  for (const [index, label] of termBounds.labels.entries()) {
+    expect(label.inputLeft, `поле ${index} выходит за левый край`).toBeGreaterThanOrEqual(label.left - 1);
+    expect(label.inputRight, `поле ${index} выходит за правый край`).toBeLessThanOrEqual(label.right + 1);
+    expect(label.left, `поле ${index} выходит за левый край формы`).toBeGreaterThanOrEqual(
+      termBounds.formula.left - 1,
+    );
+    expect(label.right, `поле ${index} выходит за правый край формы`).toBeLessThanOrEqual(
+      termBounds.formula.right + 1,
+    );
+    if (index === 0) continue;
+    expect(label.top, `поле ${index} наезжает на предыдущее`).toBeGreaterThanOrEqual(
+      termBounds.labels[index - 1].bottom - 1,
+    );
+  }
   await fill(page, 'billGrace1', '80000');
   await button(page, 'Сравнить с прогнозом').click();
   await expect(page.getByRole('dialog')).toContainText('90 000 ₽ → 80 000 ₽');

@@ -32,7 +32,7 @@ type Props = {
   item: Portfolio;
   selected: AccountType;
   date: string;
-  reload: () => void;
+  reload: () => Promise<unknown>;
   close: () => void;
   initial?: AccountSettingsSection | undefined;
   onSelectSection: (section: AccountSettingsSection) => void;

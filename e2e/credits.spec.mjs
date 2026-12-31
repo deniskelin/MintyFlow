@@ -167,6 +167,18 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
   await expect(page.locator('.cards')).toContainText('11.01.2027');
   await expect(page.locator('.cards')).toContainText('11.02.2027');
   await expect(page.locator('.cards')).toContainText('Платная ступень');
+  await openCardTerms(page);
+  await selectPanel(page, 'minimum');
+  await expect(page.locator('input[name=minimum]')).toHaveValue(/5\s?000/);
+  await expect(page.locator('input[name=minimumCap]')).toHaveValue('8');
+  await expect(page.locator('input[name=minimumStep]')).toHaveValue('100');
+  await selectPanel(page, 'planning');
+  await expect(page.locator('input[name=leadDays]')).toHaveValue('1');
+  await selectPanel(page, 'fees');
+  await expect(page.locator('select[name=period]')).toHaveValue('MONTH_DAY');
+  await expect(page.locator('input[name=monthDay]')).toHaveValue('18');
+  await backToAccounts(page);
+  await page.locator('#tab-credits').click();
   await addTransfer(user.api, {
     from: debit.id,
     to: card.id,

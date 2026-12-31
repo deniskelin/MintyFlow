@@ -135,6 +135,29 @@ export function desktopShortcutConfig(
   const visible = defaultOrder.slice(0, 5).filter((key) => preferences.visibility?.[key] !== 'hide');
   return { order: [...visible, ...defaultOrder.filter((key) => !visible.includes(key))], visible: visible.length };
 }
+export function moreLinkCurrent(
+  active: NavigationPage,
+  state: {
+    compact: boolean;
+    shortcuts: readonly Shortcut[];
+    desktopItems: readonly Shortcut[];
+    portfolioBlock: boolean;
+  },
+): boolean {
+  if (active === 'admin') return false;
+  if (state.compact) {
+    return (
+      active === 'settings' || active === 'capabilities' || !state.shortcuts.some((shortcut) => shortcut === active)
+    );
+  }
+  return (
+    active === 'settings' ||
+    active === 'capabilities' ||
+    (isSection(active) &&
+      !state.desktopItems.some((item) => item === active) &&
+      !(state.portfolioBlock && active === 'accounts'))
+  );
+}
 const capabilityIcons: Partial<Record<Link, string>> = {
   newPortfolio: icons.accounts,
   loans: icons.accounts,
@@ -286,13 +309,8 @@ export function Navigation({
     </button>
   );
   const more = compact ? navRu.more : navRu.all;
-  const moreCurrent =
-    active !== 'admin' &&
-    (compact
-      ? active === 'settings' || active === 'capabilities' || !shortcuts.includes(active)
-      : active === 'settings' ||
-        active === 'capabilities' ||
-        (isSection(active) && !desktopItems.includes(active)));
+  const portfolioBlock = !compact && desktopBlocks(preferences).includes('portfolio');
+  const moreCurrent = moreLinkCurrent(active, { compact, shortcuts, desktopItems, portfolioBlock });
   return (
     <>
       <nav className="workspace-nav" aria-label={settingsRu.settingsMenu}>

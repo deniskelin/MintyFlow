@@ -353,6 +353,37 @@ test('unified menu routes between settings, journal and portfolios from both ent
   await expect(page.getByRole('heading', { name: 'Дача', exact: true })).toBeVisible();
   await expect(page.locator('.settings-page')).toHaveCount(0);
   await expect(dacha).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.workspace-sidebar .portfolio-panel-title')).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Все возможности', exact: true })).not.toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
+});
+
+test('portfolio screens fall back to the overflow link only when the portfolio block is disabled', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/accounts/${portfolio.id}`);
+  const title = page.locator('.workspace-sidebar .portfolio-panel-title');
+  const more = page.locator('nav.workspace-nav').getByRole('link', { name: 'Все возможности', exact: true });
+  await expect(title).toHaveAttribute('aria-current', 'page');
+  await expect(more).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('nav.workspace-nav [aria-current="page"]')).toHaveCount(0);
+
+  const path = '/api/auth/preferences';
+  const settings = await apiGet(user.api, path);
+  await apiPost(user.api, path, {
+    ...settings,
+    preferences: { ...settings.preferences, desktopBlocks: [] },
+  });
+  await page.reload();
+  await expect(page.locator('.workspace-sidebar > .portfolio-panel')).toHaveCount(0);
+  await expect(more).toHaveAttribute('aria-current', 'page');
 });
 
 test('menu opens a requested settings section and mobile settings keep the bottom menu', async ({

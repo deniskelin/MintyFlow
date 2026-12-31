@@ -7,6 +7,7 @@ import {
   desktopBlockOrder,
   desktopBlocks,
   desktopShortcutConfig,
+  moreLinkCurrent,
   shortcutOrder,
 } from './navigation';
 
@@ -60,6 +61,25 @@ test('desktop extra blocks default to portfolios and keep canonical order', () =
   expect(desktopBlockOrder).toEqual(['portfolio', 'quickActions', 'planning', 'reports']);
   expect(capabilityGroups.map(([group]) => group)).not.toContain('Основные разделы');
   expect(capabilityGroups[0]?.[0]).toBe('Счета и кредиты');
+});
+
+test('portfolio block takes the current marker from the overflow link on desktop', () => {
+  const desktop = {
+    compact: false,
+    shortcuts: ['overview', 'operations', 'create', 'forecast'] as const,
+    desktopItems: ['overview', 'operations', 'create', 'forecast', 'analytics'] as const,
+    portfolioBlock: true,
+  };
+  expect(moreLinkCurrent('accounts', desktop)).toBe(false);
+  expect(moreLinkCurrent('accounts', { ...desktop, portfolioBlock: false })).toBe(true);
+  expect(moreLinkCurrent('accounts', { ...desktop, desktopItems: [...desktop.desktopItems, 'accounts'] })).toBe(
+    false,
+  );
+  expect(moreLinkCurrent('overview', desktop)).toBe(false);
+  expect(moreLinkCurrent('capabilities', desktop)).toBe(true);
+  expect(moreLinkCurrent('settings', desktop)).toBe(true);
+  expect(moreLinkCurrent('admin', desktop)).toBe(false);
+  expect(moreLinkCurrent('accounts', { ...desktop, compact: true })).toBe(true);
 });
 
 test('contract accepts desktop shortcuts and keeps mobile legacy settings valid', () => {

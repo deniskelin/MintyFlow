@@ -127,6 +127,12 @@ export const ru = {
     portfolio: 'Портфель',
     choosePortfolio: 'Выберите портфель',
     needPortfolio: 'Сначала выберите портфель для этого действия.',
+    menu: 'Меню',
+    menuDesktop: 'На компьютере',
+    menuMobile: 'На телефоне',
+    extraBlocks: 'Дополнительные блоки',
+    extraBlocksHint: 'Блоки показываются под основным меню и отделяются разделителем.',
+    quickActions: 'Быстрые действия',
   },
   routeErrors: {
     invalidBase: 'Предустановка типа счёта недоступна',

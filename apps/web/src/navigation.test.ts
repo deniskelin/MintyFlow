@@ -1,6 +1,14 @@
 import { expect, test } from 'vitest';
 import { preferencesSchema } from '@mintyflow/contracts';
-import { defaultOrder, desktopShortcutConfig, shortcutOrder } from './navigation';
+import {
+  capabilityGroups,
+  defaultDesktopBlocks,
+  defaultOrder,
+  desktopBlockOrder,
+  desktopBlocks,
+  desktopShortcutConfig,
+  shortcutOrder,
+} from './navigation';
 
 test('desktop shortcut config defaults to five regular menu items and keeps portfolios in overflow', () => {
   expect(desktopShortcutConfig({})).toEqual({ order: defaultOrder, visible: 5 });
@@ -44,6 +52,16 @@ test('extra capabilities join the desktop and mobile menu order', () => {
   ]);
 });
 
+test('desktop extra blocks default to portfolios and keep canonical order', () => {
+  expect(defaultDesktopBlocks).toEqual(['portfolio']);
+  expect(desktopBlocks({})).toEqual(['portfolio']);
+  expect(desktopBlocks({ desktopBlocks: [] })).toEqual([]);
+  expect(desktopBlocks({ desktopBlocks: ['reports', 'planning', 'reports'] })).toEqual(['planning', 'reports']);
+  expect(desktopBlockOrder).toEqual(['portfolio', 'quickActions', 'planning', 'reports']);
+  expect(capabilityGroups.map(([group]) => group)).not.toContain('Основные разделы');
+  expect(capabilityGroups[0]?.[0]).toBe('Счета и кредиты');
+});
+
 test('contract accepts desktop shortcuts and keeps mobile legacy settings valid', () => {
   const order = [...defaultOrder];
   expect(preferencesSchema.parse({ desktopShortcuts: order, desktopShortcutCount: 5 }).desktopShortcutCount).toBe(
@@ -54,6 +72,11 @@ test('contract accepts desktop shortcuts and keeps mobile legacy settings valid'
   expect(preferencesSchema.safeParse({ desktopShortcutCount: 65 }).success).toBe(false);
   expect(preferencesSchema.safeParse({ desktopShortcuts: [...defaultOrder, 'history'] }).success).toBe(true);
   expect(preferencesSchema.safeParse({ mobileShortcuts: [...defaultOrder, 'history'] }).success).toBe(true);
+  expect(preferencesSchema.parse({ desktopBlocks: ['reports', 'portfolio'] }).desktopBlocks).toEqual([
+    'reports',
+    'portfolio',
+  ]);
+  expect(preferencesSchema.safeParse({ desktopBlocks: ['unknown'] }).success).toBe(false);
   expect(shortcutOrder(['accounts', 'analytics', 'overview'])).toEqual([
     'accounts',
     'analytics',

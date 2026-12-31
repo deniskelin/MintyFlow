@@ -4,7 +4,11 @@ import {
   Icon,
   capabilityGroups,
   capabilityLabels,
+  defaultDesktopBlocks,
   defaultOrder,
+  desktopBlockLabels,
+  desktopBlockOrder,
+  desktopBlocks,
   desktopShortcutConfig,
   settingsIcon,
   shortcutIcon,
@@ -33,28 +37,33 @@ function shiftedVisible(from: number, to: number, visible: number) {
 }
 
 export function ShortcutList({
-  compact,
+  scope,
+  showSettings,
   open,
   create,
   settings,
   available,
 }: {
-  compact: boolean;
+  scope: 'desktop' | 'mobile';
+  showSettings: boolean;
   open: (key: CapabilityLink) => void;
   create: (() => void) | undefined;
   settings: boolean;
   available: (key: CapabilityLink) => boolean;
 }) {
   const { preferences, patchPreferences } = useHomeContext();
+  const compact = scope === 'mobile';
   const config = compact
     ? { order: shortcutOrder(preferences.mobileShortcuts), visible: 4 }
     : desktopShortcutConfig(preferences);
   const { order, visible } = config;
+  const blocks = desktopBlocks(preferences);
   const [expanded, setExpanded] = useState<Shortcut>();
   const [preview, setPreview] = useState<{ order: Shortcut[]; visible: number }>();
   const [announcement, announce] = useState('');
   const [picking, setPicking] = useState(false);
   const pickerId = useId();
+  const headingId = useId();
   const drag = useRef<{ id: number; from: number; to: number; y: number; centers: number[] } | undefined>(
     undefined,
   );
@@ -135,9 +144,9 @@ export function ShortcutList({
     if (save) apply(current.from, current.to, order, visible);
   }
   return (
-    <section className="shortcuts" aria-labelledby="capabilities-shortcuts">
+    <section className="shortcuts" data-menu-scope={scope} aria-labelledby={headingId}>
       <div className="shortcut-header">
-        <h2 id="capabilities-shortcuts">{compact ? navRu.shortcuts : copy.desktopShortcuts}</h2>
+        <h3 id={headingId}>{compact ? copy.menuMobile : copy.menuDesktop}</h3>
         <button
           type="button"
           className="plain"
@@ -148,6 +157,7 @@ export function ShortcutList({
               patchPreferences({
                 desktopShortcuts: [...defaultOrder],
                 desktopShortcutCount: 5,
+                desktopBlocks: [...defaultDesktopBlocks],
               });
           }}
         >
@@ -244,7 +254,7 @@ export function ShortcutList({
           aria-controls={pickerId}
           onClick={() => setPicking((value) => !value)}
         >
-          <Icon path="M5 12h14M12 5v14" />
+          <Icon path={picking ? 'M5 12h14' : 'M5 12h14M12 5v14'} />
           {copy.addItem}
         </button>
         {picking && (
@@ -270,7 +280,31 @@ export function ShortcutList({
           </div>
         )}
       </div>
-      {compact && settings && (
+      {!compact && (
+        <fieldset className="shortcut-blocks">
+          <legend>{copy.extraBlocks}</legend>
+          <p>{copy.extraBlocksHint}</p>
+          {desktopBlockOrder.map((block) => {
+            const checked = blocks.includes(block);
+            return (
+              <label key={block} className="shortcut-block-option">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                      ? desktopBlockOrder.filter((item) => item === block || blocks.includes(item))
+                      : blocks.filter((item) => item !== block);
+                    patchPreferences({ desktopBlocks: next });
+                  }}
+                />
+                <span>{desktopBlockLabels[block]}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      {compact && showSettings && settings && (
         <div className="navigation-link shortcut-settings">
           <button
             type="button"

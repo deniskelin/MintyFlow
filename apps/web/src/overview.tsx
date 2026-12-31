@@ -1,5 +1,6 @@
 import { lazySection } from './lazy-section';
 import { navRu } from './navigation.ru';
+import { Icon } from './navigation';
 import { ItemIcon } from './icon-picker';
 import { useState, type FormEvent } from 'react';
 import { ru } from './ru';
@@ -290,7 +291,10 @@ export function Bin({ trash, reload }: { trash: Data['trash']; reload: (id?: str
   return (
     <>
       <button className="plain" onClick={() => setOpen(true)} aria-label={`${ru.trash} (${trash.length})`}>
-        {ru.trash} ({trash.length})
+        <Icon path="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+        <span>
+          {ru.trash} ({trash.length})
+        </span>
       </button>
       {open && (
         <Dialog close={() => setOpen(false)}>

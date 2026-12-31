@@ -57,25 +57,28 @@ export function CapabilitiesScreen({
   const writable = !!selected && !selected.archived && selected.role !== 'VIEWER';
   const compact = useCompactNavigation();
   const [quick, setQuick] = useState(false);
+  const baseAvailable = (key: CapabilityLink) =>
+    key === 'members' || key === 'security' || key === 'telegram'
+      ? !nav.demo && nav.settingsAvailable
+      : key === 'settings'
+        ? nav.settingsAvailable
+        : key === 'newPortfolio'
+          ? !offline
+          : key === 'newLoan' || key === 'newAccount'
+            ? writable
+            : true;
   const available = (key: CapabilityLink) =>
-    compact && (isCapabilitySection(key) || key === 'settings')
-      ? false
-      : key === 'members' || key === 'security' || key === 'telegram'
-        ? !nav.demo && nav.settingsAvailable
-        : key === 'settings'
-          ? nav.settingsAvailable
-          : key === 'newPortfolio'
-            ? !offline
-            : key === 'newLoan' || key === 'newAccount'
-              ? writable
-              : true;
-  const shortcuts = (
+    compact && (isCapabilitySection(key) || key === 'settings') ? false : baseAvailable(key);
+  const pickerAvailable = (scope: 'desktop' | 'mobile') => (key: CapabilityLink) =>
+    scope === 'mobile' && (isCapabilitySection(key) || key === 'settings') ? false : baseAvailable(key);
+  const shortcuts = (scope: 'desktop' | 'mobile') => (
     <ShortcutList
-      compact={compact}
+      scope={scope}
+      showSettings={scope === 'mobile' && compact}
       open={openKey}
       create={addOperation && (() => setQuick(true))}
       settings={nav.settingsAvailable}
-      available={available}
+      available={pickerAvailable(scope)}
     />
   );
   function requirePortfolio() {
@@ -138,7 +141,13 @@ export function CapabilitiesScreen({
         {compact ? navRu.more : navRu.all}
       </h1>
       <div className="navigation-menu">
-        {compact && <div className="navigation-groups">{shortcuts}</div>}
+        <section className="menu-editor" aria-labelledby="capabilities-menu">
+          <h2 id="capabilities-menu">{ru.capabilities.menu}</h2>
+          <div className="menu-editor-columns">
+            {shortcuts('desktop')}
+            {shortcuts('mobile')}
+          </div>
+        </section>
         <label>
           {ru.capabilities.portfolio}
           <select
@@ -176,7 +185,6 @@ export function CapabilitiesScreen({
             );
           })}
         </div>
-        {!compact && shortcuts}
         {quick && addOperation && <QuickMenu close={() => setQuick(false)} add={addOperation} />}
         <div className="navigation-actions">
           <AppearanceSwitcher />

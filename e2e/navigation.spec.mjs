@@ -31,14 +31,24 @@ test('groups collapse, extra menu items persist and hidden accounts still allow 
   await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
   await expect(button(nav, 'Портфели')).toHaveCount(0);
   const menu = page.locator('.capabilities .navigation-menu');
+  const desktopMenu = menu.locator('[data-menu-scope="desktop"]');
+  const mobileMenu = menu.locator('[data-menu-scope="mobile"]');
+  await expect(menu.getByRole('heading', { name: 'Меню', exact: true })).toBeVisible();
+  await expect(desktopMenu.getByRole('heading', { name: 'На компьютере', exact: true })).toBeVisible();
+  await expect(mobileMenu.getByRole('heading', { name: 'На телефоне', exact: true })).toBeVisible();
+  await expect(menu.getByRole('heading', { name: 'Основные разделы', exact: true })).toHaveCount(0);
   await expect(menu.getByRole('heading', { name: 'Счета и кредиты', exact: true })).toBeVisible();
   await expect(button(menu, 'Закрепить История и корзина')).toHaveCount(0);
-  await expect(menu.locator('.shortcut-row')).toHaveCount(6);
-  await button(menu, 'Добавить ещё пункт').click();
-  const picker = menu.locator('.shortcut-picker');
+  await expect(desktopMenu.locator('.shortcut-row')).toHaveCount(6);
+  await expect(mobileMenu.locator('.shortcut-row')).toHaveCount(6);
+  const addItem = button(desktopMenu, 'Добавить ещё пункт');
+  const plus = await addItem.locator('path').getAttribute('d');
+  await addItem.click();
+  expect(await addItem.locator('path').getAttribute('d')).not.toBe(plus);
+  const picker = desktopMenu.locator('.shortcut-picker');
   await expect(picker.getByRole('heading', { name: 'Операции', exact: true })).toBeVisible();
   await button(picker, 'История и корзина').click();
-  await expect(button(menu.locator('.shortcut-row'), 'История и корзина')).toBeVisible();
+  await expect(button(desktopMenu.locator('.shortcut-row'), 'История и корзина')).toBeVisible();
   await menu.getByRole('link', { name: 'Добавить кредит', exact: true }).click();
   await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]+\/new\?base=LOAN$/);
   await expect(page.locator('select[name=typeId] option:checked')).toContainText('Кредит / Заём');
@@ -47,6 +57,30 @@ test('groups collapse, extra menu items persist and hidden accounts still allow 
   const history = page.locator('.op-history');
   await button(history, 'Корзина').click();
   await expect(button(history, 'Корзина')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('portfolio trash shows an icon expanded and centers it when the sidebar collapses', async ({
+  page,
+  user,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  const trashed = await apiPost(user.api, '/api/portfolios', { name: 'В корзину', minimum: '0' });
+  await apiPost(user.api, `/api/portfolios/${trashed.id}/lifecycle`, { action: 'TRASH', name: 'В корзину' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const bin = page.locator('.workspace-sidebar .portfolio-panel > button.plain');
+  await expect(bin).toBeVisible();
+  await expect(bin).toContainText('Корзина (1)');
+  const icon = bin.locator('svg');
+  await expect(icon).toBeVisible();
+  await button(page, 'Свернуть меню').click();
+  const offset = await bin.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const iconBox = element.querySelector('svg').getBoundingClientRect();
+    return Math.abs(iconBox.x + iconBox.width / 2 - (box.x + box.width / 2));
+  });
+  expect(offset).toBeLessThanOrEqual(1);
 });
 
 test('phone offers five default actions, reports via More, keyboard focus and saved shortcuts', async ({
@@ -77,25 +111,26 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
   await expect(page.getByRole('heading', { level: 1, name: 'Ещё', exact: true })).toBeFocused();
   const menu = page.locator('.capabilities .navigation-menu');
+  const mobileMenu = menu.locator('[data-menu-scope="mobile"]');
   const appearance = menu.locator('.appearance-switcher');
   await expect(appearance.getByRole('radio', { name: 'Системная', exact: true })).toBeVisible();
   await expect(appearance.getByRole('radio', { name: 'Светлая', exact: true })).toBeVisible();
   await expect(appearance.getByRole('radio', { name: 'Тёмная', exact: true })).toBeVisible();
   await expect(appearance.getByRole('button', { name: /^Палитра: / })).toBeVisible();
   await expect(button(menu, 'Выйти')).toBeVisible();
-  await button(menu.locator('.navigation-link'), 'Отчёты').click();
+  await button(mobileMenu.locator('.navigation-link'), 'Отчёты').click();
   await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
   await button(nav, 'Главная').click();
   await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible();
 
   await more.click();
-  await expect(menu.getByRole('heading', { name: 'Кнопки на телефоне', exact: true })).toBeVisible();
-  const grip = (name) => menu.getByRole('button', { name: 'Переместить ' + name, exact: true });
+  await expect(mobileMenu.getByRole('heading', { name: 'На телефоне', exact: true })).toBeVisible();
+  const grip = (name) => mobileMenu.getByRole('button', { name: 'Переместить ' + name, exact: true });
   await grip('Отчёты').dragTo(grip('Операции'));
   await expect(button(nav, 'Отчёты')).toBeVisible();
   await grip('Новая операция').press('ArrowDown');
   await expect(button(nav, 'Операция')).toHaveCount(0);
-  await button(menu, 'Новая операция').click();
+  await button(mobileMenu, 'Новая операция').click();
   await expect(button(page.locator('dialog'), 'Расход')).toBeVisible();
   await page.keyboard.press('Escape');
   await button(nav, 'Отчёты').click();
@@ -105,7 +140,7 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   expect(await navLabels()).toEqual(['Главная', 'Отчёты', 'Операции', 'Календарь', 'Ещё']);
 
   await nav.getByRole('link', { name: 'Ещё', exact: true }).click();
-  await button(menu, 'Сбросить').click();
+  await button(mobileMenu, 'Сбросить').click();
   expect(await navLabels()).toEqual(defaultLabels);
 });
 
@@ -122,7 +157,8 @@ test('phone preserves legacy shortcuts and supports tapping the grip', async ({ 
   const nav = page.locator('nav.workspace-nav');
   await expect(nav.locator('button, a')).toHaveText(['Портфели', 'Отчёты', 'Операция', 'Главная', 'Ещё']);
   await nav.getByRole('link', { name: 'Ещё' }).click();
-  await button(page, 'Переместить Главная').click();
+  const mobileMenu = page.locator('.capabilities .navigation-menu [data-menu-scope="mobile"]');
+  await button(mobileMenu, 'Переместить Главная').click();
   await button(page, 'Переместить Главная, Позиция 5').click();
   await expect(nav.locator('button, a')).toHaveText(['Портфели', 'Отчёты', 'Операция', 'Операции', 'Ещё']);
 });
@@ -142,16 +178,17 @@ test('desktop menu reorders items and changes their count by dragging across the
   await expect(navButton('Портфели')).toHaveCount(0);
   await nav.getByRole('link', { name: 'Все возможности', exact: true }).click();
   const menu = page.locator('.capabilities .navigation-menu');
-  await expect(menu.getByRole('heading', { name: 'Меню на компьютере', exact: true })).toBeVisible();
-  const grip = (name) => menu.getByRole('button', { name: 'Переместить ' + name, exact: true });
-  await expect(menu.locator('.shortcut-row')).toHaveCount(6);
-  await expect(menu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(5);
+  const desktopMenu = menu.locator('[data-menu-scope="desktop"]');
+  await expect(desktopMenu.getByRole('heading', { name: 'На компьютере', exact: true })).toBeVisible();
+  const grip = (name) => desktopMenu.getByRole('button', { name: 'Переместить ' + name, exact: true });
+  await expect(desktopMenu.locator('.shortcut-row')).toHaveCount(6);
+  await expect(desktopMenu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(5);
 
   await grip('Отчёты').dragTo(grip('Главная'));
   await grip('Новая операция').dragTo(grip('Портфели'));
-  await expect(menu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(4);
+  await expect(desktopMenu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(4);
   await grip('Портфели').dragTo(grip('Главная'));
-  await expect(menu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(5);
+  await expect(desktopMenu.locator('.shortcut-row[data-zone="panel"]')).toHaveCount(5);
   await expect(navButton('Портфели')).toBeVisible();
   await expect(navButton('Операция')).toHaveCount(0);
 
@@ -163,7 +200,7 @@ test('desktop menu reorders items and changes their count by dragging across the
   expect(labels).toEqual(['Отчёты', 'Портфели', 'Главная', 'Операции', 'Календарь', 'Все возможности']);
 
   await page.getByRole('link', { name: 'Все возможности', exact: true }).click();
-  const reloaded = page.locator('.capabilities .navigation-menu');
+  const reloaded = page.locator('.capabilities .navigation-menu [data-menu-scope="desktop"]');
   await button(reloaded, 'Новая операция').click();
   await expect(page.locator('dialog[open]')).toContainText('Что добавить?');
   await page.keyboard.press('Escape');
@@ -181,6 +218,66 @@ test('desktop menu reorders items and changes their count by dragging across the
   await button(reloaded, 'Убрать из меню Импорт и экспорт').click();
   await expect(added).toHaveCount(0);
   await expect(navButton('Импорт и экспорт')).toHaveCount(0);
+});
+
+test('desktop menu toggles extra blocks and edits the phone menu from a computer', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const sidebar = page.locator('.workspace-sidebar');
+  const portfolioPanel = page.locator('.workspace-sidebar > .portfolio-panel');
+  await expect(portfolioPanel).toBeVisible();
+  await page.locator('nav.workspace-nav').getByRole('link', { name: 'Все возможности', exact: true }).click();
+  const menu = page.locator('.capabilities .navigation-menu');
+  const desktopMenu = menu.locator('[data-menu-scope="desktop"]');
+  const mobileMenu = menu.locator('[data-menu-scope="mobile"]');
+  const portfolioBlock = desktopMenu.getByRole('checkbox', { name: 'Портфели', exact: true });
+  const planning = desktopMenu.getByRole('checkbox', { name: 'Планирование', exact: true });
+  await expect(portfolioBlock).toBeChecked();
+  await expect(planning).not.toBeChecked();
+  await portfolioBlock.uncheck();
+  await expect(portfolioPanel).toHaveCount(0);
+  await planning.check();
+  const block = sidebar.getByRole('region', { name: 'Планирование', exact: true });
+  await expect(block).toBeVisible();
+  await expect(block.getByRole('button', { name: 'Календарь на месяц', exact: true })).toBeVisible();
+
+  const phoneOrder = () =>
+    mobileMenu.locator('.shortcut-row').evaluateAll((rows) =>
+      rows
+        .map((row) => ({ row, order: Number(row.style.order || 0) }))
+        .sort((a, b) => a.order - b.order)
+        .map(({ row }) => {
+          const first = row.querySelector('button');
+          return first?.getAttribute('aria-label') || first?.textContent?.trim();
+        }),
+    );
+  expect((await phoneOrder()).slice(0, 4)).toEqual(['Главная', 'Операции', 'Новая операция', 'Календарь']);
+  await mobileMenu.getByRole('button', { name: 'Переместить Отчёты', exact: true }).press('ArrowUp');
+  await page.reload();
+  const phoneMenu = page.locator('.capabilities .navigation-menu [data-menu-scope="mobile"]');
+  await expect(phoneMenu.getByRole('heading', { name: 'На телефоне', exact: true })).toBeVisible();
+  expect(
+    (
+      await phoneMenu.locator('.shortcut-row').evaluateAll((rows) =>
+        rows
+          .map((row) => ({ row, order: Number(row.style.order || 0) }))
+          .sort((a, b) => a.order - b.order)
+          .map(({ row }) => {
+            const first = row.querySelector('button');
+            return first?.getAttribute('aria-label') || first?.textContent?.trim();
+          }),
+      )
+    ).slice(0, 4),
+  ).toEqual(['Главная', 'Операции', 'Новая операция', 'Отчёты']);
+  await expect(portfolioPanel).toHaveCount(0);
+  await expect(sidebar.getByRole('region', { name: 'Планирование', exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const nav = page.locator('nav.workspace-nav');
+  await expect(button(nav, 'Отчёты')).toBeVisible();
+  await expect(button(nav, 'Календарь')).toHaveCount(0);
 });
 
 test('settings use the unified menu and portfolio reaches settings from it', async ({ page, portfolio }) => {
@@ -408,8 +505,12 @@ for (const [width, height] of [
     const more = nav.getByRole('link', { name: width === 390 ? 'Ещё' : 'Все возможности', exact: true });
     const menu = page.locator('.navigation-groups');
     await more.click();
-    await expect(button(menu, 'Календарь')).toHaveCount(1);
-    await button(menu, 'Календарь').click();
+    const calendar = button(
+      page.locator(`.capabilities .navigation-menu [data-menu-scope="${width === 390 ? 'mobile' : 'desktop'}"]`),
+      'Календарь',
+    );
+    await expect(calendar).toHaveCount(1);
+    await calendar.click();
     const view = page.getByLabel('Представление', { exact: true });
     await view.selectOption('week');
     await button(nav, 'Главная').click();

@@ -1,5 +1,5 @@
 import { accountsRu } from './accounts-ru';
-import type { Preferences } from '@mintyflow/contracts';
+import type { DesktopBlock, Preferences } from '@mintyflow/contracts';
 import { navRu } from './navigation.ru';
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Dialog } from './finance';
@@ -29,7 +29,6 @@ const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', '
 export type Shortcut = Link | 'create';
 export const defaultOrder: Shortcut[] = ['overview', 'operations', 'create', 'forecast', 'analytics', 'accounts'];
 const groups: [string, Link[]][] = [
-  [ru.mainGroup, sections],
   [ru.accountGroup, ['newPortfolio', 'loans', 'newAccount', 'newLoan']],
   [ru.operations, ['series', 'exchange', 'history']],
   [navRu.planning, ['calendar', 'scenarios', 'envelopes', 'goals']],
@@ -78,7 +77,24 @@ function isSection(key: string): key is Section {
   return sections.some((page) => key === page);
 }
 function isShortcut(key: string): key is Shortcut {
-  return key === 'create' || groups.some(([, items]) => items.some((item) => item === key));
+  return key === 'create' || isSection(key) || groups.some(([, items]) => items.some((item) => item === key));
+}
+export const desktopBlockOrder: DesktopBlock[] = ['portfolio', 'quickActions', 'planning', 'reports'];
+export const defaultDesktopBlocks: DesktopBlock[] = ['portfolio'];
+export const desktopBlockLabels: Record<DesktopBlock, string> = {
+  portfolio: ru.portfoliosSection,
+  quickActions: ru.capabilities.quickActions,
+  planning: navRu.planning,
+  reports: navRu.reports,
+};
+export const desktopBlockLinks: Partial<Record<DesktopBlock, Exclude<Destination, 'calendarNotice'>[]>> = {
+  planning: ['calendar', 'scenarios', 'envelopes', 'goals'],
+  reports: ['plan', 'capital', 'credit'],
+};
+export function desktopBlocks(preferences: Pick<Preferences, 'desktopBlocks'>): DesktopBlock[] {
+  const saved = preferences.desktopBlocks;
+  if (!saved) return [...defaultDesktopBlocks];
+  return desktopBlockOrder.filter((block) => saved.includes(block));
 }
 export function shortcutOrder(saved?: readonly string[]): Shortcut[] {
   if (!saved) return [...defaultOrder];

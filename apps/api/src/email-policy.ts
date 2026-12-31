@@ -13,6 +13,8 @@ import { z } from 'zod';
 import type { Prisma } from './generated/prisma/client.js';
 import { visibleCards, dayMs } from './notification-cards.js';
 import { notificationRules } from './notification-rules.js';
+import { authorizeDigest, postpone, quietSummary } from './notification-digest-external.js';
+import { vacationAllows } from './notification-schedule.js';
 import { accessible } from './portfolio-access.js';
 import { localDate, quietNow } from './timezone.js';
 import { decideNotificationStage, importanceSchema, readSchedule } from './notification-stages.js';
@@ -29,6 +31,8 @@ export async function enqueueExternal(tx: Tx, notificationId: string, version: n
 }
 
 const sourceSchema = z.strictObject({
+  quietSince: z.iso.datetime().optional(),
+  quietSummary: z.boolean().optional(),
   operationId: idSchema.nullish(),
   accountId: idSchema.nullish(),
   invitationId: idSchema.nullish(),
@@ -252,6 +256,13 @@ export async function authorize(tx: Tx, id: string, now: Date) {
     return null;
   const type = notificationTypeSchema.parse(job.type);
   const { timezone } = job.user;
+  const channel = job.channel;
+  if (channel !== 'email' && channel !== 'push' && channel !== 'telegram') return null;
+  if (type === 'digest') {
+    const values = await authorizeDigest(tx, job, now, timezone, job.user.notificationSettings);
+    if (!values || values === 'later') return values;
+    return { job, type, values, channel, targetId: job.notificationId };
+  }
   const signal = n ? undefined : sourceSchema.parse(job.signal);
   const source = n ?? signal!;
 
@@ -259,19 +270,21 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   const days = source.date ? (Date.parse(source.date) - Date.parse(day)) / dayMs : undefined;
   if (type === 'incomeExpected' && days !== undefined && days < 0) return null;
   if ((type === 'dueToday' && days !== 0) || (type === 'overdue' && (days === undefined || days >= 0))) return null;
-  const channel = job.channel;
-  if (channel !== 'email' && channel !== 'push' && channel !== 'telegram') return null;
   const reason = n?.reason ?? signal?.reason ?? null;
   if (!systemDeliveryAllowed(type, reason, channel)) return null;
   if (activityTypes.safeParse(type).success && job.portfolioId && !signal?.activity) return null;
 
   const stageTarget = stage ? (n ?? (await stageCard(tx, job, signal!))) : null;
   const importance = stageTarget ? importanceSchema.parse(stageTarget.importance) : signal?.importance;
+  const schedule = channel === 'telegram' ? {} : readSchedule(job.user.notificationSettings?.schedule);
+  const quietSince = signal?.quietSince ?? (n ? sourceSchema.safeParse(job.signal).data?.quietSince : undefined);
   const rule = notificationRules({
     now,
     timezone,
+    schedule: { allowCriticalDuringQuiet: schedule.allowCriticalDuringQuiet },
     ...(signal?.activity && { activity: signal.activity }),
     ...(importance && { importance }),
+    ...(n && !stage && channel !== 'telegram' && { importance: importanceSchema.parse(n.importance) }),
     assignedToRecipient: !!source.assigned,
     ...(days !== undefined && { daysUntil: days }),
     ...(job.portfolioId && { portfolioId: job.portfolioId }),
@@ -286,6 +299,12 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   )
     return null;
   if (type === 'cashGap' && days !== undefined && days > (rule.values.daysAhead ?? 7)) return null;
+  const vacation = !vacationAllows(schedule, type, now);
+  const quiet = rule.reasons.includes('quietHours');
+  if (!stage && channel !== 'telegram' && (rule.mode === 'off' || vacation)) {
+    if (quiet && schedule.quietExit === 'skip') return null;
+    return postpone(tx, job, new Date(+now + 60000), quiet ? (quietSince ?? now.toISOString()) : undefined);
+  }
   if (
     (!stage && rule.mode === 'off') ||
     (type === 'dueToday' && quietNow(now, timezone, '00:00', rule.values.dueTime ?? '09:00')) ||
@@ -307,11 +326,8 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   let targetId = signal?.episode ?? job.notificationId;
   if (stage) {
     const card = stageTarget;
-    const schedule = readSchedule(job.user.notificationSettings?.schedule);
     if (schedule.delivery?.mode === 'sequential' && !schedule.delivery.stages.some((s) => s.channel === channel))
       return null;
-    const vacation = schedule.vacation;
-    const paused = vacation && Date.parse(vacation.until) > now.getTime() && !vacation.allowedTypes.includes(type);
     const decision = decideNotificationStage(stage, {
       now,
       hasAccess: true,
@@ -320,17 +336,13 @@ export async function authorize(tx: Tx, id: string, now: Date) {
       readAt: card?.readAt ?? null,
       snoozedUntil: card?.snoozedUntil ?? null,
       importance: importance ?? stage.initialImportance,
-      reasons: paused ? [...rule.reasons, 'paused'] : rule.reasons,
+      reasons: vacation ? [...rule.reasons, 'paused'] : rule.reasons,
       allowCriticalDuringQuietHours: !!schedule.allowCriticalDuringQuiet,
     });
     if (decision.action === 'wait') {
-      if (decision.reason === 'quietHours' && schedule.quietExit === 'skip') return null;
+      if (quiet && schedule.quietExit === 'skip') return null;
       // Повторная проверка в хранилище транспорта тоже может застать новую паузу.
-      await tx.channelDelivery.updateMany({
-        where: { id, state: 'processing', attempt: job.attempt, claimed: false },
-        data: { state: 'pending', runAt: decision.runAt },
-      });
-      return 'later';
+      return postpone(tx, job, decision.runAt, quiet ? (quietSince ?? now.toISOString()) : undefined);
     }
     if (decision.action !== 'deliver') return null;
     if (card) targetId = card.id;
@@ -353,6 +365,19 @@ export async function authorize(tx: Tx, id: string, now: Date) {
     if (card?.placement === 'snoozed' && card.snoozedUntil && card.snoozedUntil > now) return 'later';
     if (card?.placement === 'archive') return null;
     if (card) targetId = card.id;
+  }
+  if (quietSince && channel !== 'telegram') {
+    if (schedule.quietExit === 'skip') return null;
+    if (schedule.quietExit === 'digest') {
+      if (!(await quietSummary(tx, job, quietSince))) return null;
+      return {
+        job: { ...job, portfolioId: null },
+        type: 'digest' as const,
+        values: { privacy: 'minimal' as const },
+        channel,
+        targetId: job.id,
+      };
+    }
   }
   return { job, type, values: rule.values, channel, targetId };
 }

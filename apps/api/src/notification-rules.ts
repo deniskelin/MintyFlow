@@ -100,11 +100,17 @@ export function notificationRules(context: NotificationContext) {
   };
   function resolve(type: NotificationType, channel: Channel): Rule {
     const category = notificationCategories[type];
-    const personal = personalActivity(type) || ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
+    const personal =
+      (type !== 'digest' && personalActivity(type)) ||
+      ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
     const external = channel !== 'center' && channel !== 'toast';
+    const scheduled =
+      type === 'digest' &&
+      (channel === 'email' || channel === 'push') &&
+      schedule.digests?.some((digest) => digest.channels.includes(channel));
     const values: Values = {
       enabled: true,
-      mode: external || type in financialCategories ? 'off' : 'immediate',
+      mode: (external && !scheduled) || type in financialCategories ? 'off' : 'immediate',
       counter: 'all',
       onlyAssigned: false,
       ...(['upcoming', 'incomeExpected', 'seriesEnding', 'weekendShift', 'creditPayoffSoon'].includes(type) && {

@@ -1,3 +1,4 @@
+import { mockDeviceList } from './device-fixtures.mjs';
 import { expect, openSettingsSection, test } from './fixtures.mjs';
 
 // Keep the visible part of the email stable while each registration stays unique.
@@ -43,35 +44,10 @@ async function openDevicesSettings(page, viewport, theme) {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
   await page.route('**/api/auth/devices', async (route) => {
     const response = await route.fetch();
-    const body = await response.json();
-    const currentId = '00000000-0000-4000-8000-000000000001';
-    body.current = currentId;
-    body.devices = [
-      {
-        id: currentId,
-        name: 'Личный ноутбук',
-        deviceName: 'Личный ноутбук',
-        platform: 'PC',
-        browser: 'Chrome',
-        ip: '203.0.113.10',
-        lastSeenAt: '2026-12-12T12:00:00',
-        createdAt: '2026-11-01T09:00:00.000Z',
-        trustedUntil: '2027-01-01T12:00:00.000Z',
-        idleMinutes: 240,
-        isCurrent: true,
-        status: 'online',
-        online: true,
-        authorized: true,
-        hasPin: true,
-        trusted: true,
-        expiresAt: '2026-12-13T12:00:00.000Z',
-      },
-    ];
-    body.totp = true;
     await route.fulfill({
       status: response.status(),
       contentType: 'application/json',
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...(await response.json()), ...mockDeviceList() }),
     });
   });
   await page.goto('/');

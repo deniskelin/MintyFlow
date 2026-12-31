@@ -65,6 +65,12 @@ test('flags superseded UX reports in navigation but preserves historical referen
   assert.equal(check('[отчёт](' + old + ')', files).length, 1);
 });
 
+test('flags stray single-letter lines outside code fences', () => {
+  const issues = check('Текст\n\nD\nДочерний абзац\n```\nD\n```');
+  assert.equal(issues.length, 1);
+  assert.match(issues[0], /AGENTS\.md:3:.*одиночный символ/);
+});
+
 test('matches case even on Windows', () => {
   assert.ok(exactPath(import.meta.dirname, 'docs.mjs'));
   assert.ok(!exactPath(import.meta.dirname, 'Docs.mjs'));

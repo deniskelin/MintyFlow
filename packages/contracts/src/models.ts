@@ -513,7 +513,7 @@ export const splitAmountSchema = z.object({ categoryId: z.string().nullable(), a
 
 export const entrySchema = z.object({
   id: idSchema,
-  paymentId: idSchema.nullable().optional(),
+  paymentId: z.string().nullable().optional(),
   revision: z.number().int().nonnegative().optional(),
   position: moneySchema,
   group: z.string().nullable(),

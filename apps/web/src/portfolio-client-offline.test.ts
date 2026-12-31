@@ -41,6 +41,10 @@ const unsupportedCalls: [string, (client: PortfolioClient) => Promise<unknown>][
   ['сохранение типа счёта', (client) => client.saveAccountType(portfolioId, undefined, { base: 'DEBIT' })],
   ['история операций', (client) => client.history(portfolioId)],
   ['массовые операции', (client) => client.batchOperations(portfolioId, {})],
+  [
+    'редактирование выполненной операции',
+    (client) => client.editOperation(portfolioId, operationId, { paymentId: operationId }),
+  ],
 ];
 
 const supportedCommands: {

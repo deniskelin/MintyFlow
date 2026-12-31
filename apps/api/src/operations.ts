@@ -15,6 +15,7 @@ import { AuthGuard, field } from './access.js';
 import type {
   ConfirmOperationInput,
   CreateOperationInput,
+  EditOperationInput,
   OperationPayerInput,
   OrderInput,
   RefundInput,
@@ -259,6 +260,121 @@ export async function setOperationPayer(
   await clearOperationDeliveries(tx, [id]);
   return { payerId, changed: operation.payerId !== payerId };
 }
+export async function editCompletedOperation(
+  tx: Prisma.TransactionClient,
+  portfolioId: string,
+  authorId: string,
+  id: string,
+  body: EditOperationInput,
+) {
+  const operation = await tx.operation.findFirst({
+    where: { id, portfolioId, suspended: false, purgeAt: null },
+    include: { payments: { orderBy: { createdAt: 'asc' } }, splits: true },
+  });
+  if (!operation) throw new NotFoundException();
+  const adjustment = operation.kind === 'ADJUST_UP' || operation.kind === 'ADJUST_DOWN';
+  if (
+    operation.group ||
+    operation.sourceId ||
+    (!adjustment && operation.kind !== 'INCOME' && operation.kind !== 'EXPENSE')
+  )
+    throw new BadRequestException();
+  let kind: OperationKind = operation.kind;
+  if (body.kind !== undefined && body.kind !== operation.kind) {
+    if (!adjustment || (body.kind !== 'ADJUST_UP' && body.kind !== 'ADJUST_DOWN')) throw new BadRequestException();
+    kind = body.kind;
+  }
+  if (body.revision !== undefined && operation.revision !== body.revision) throw new ConflictException();
+  const paid = operation.payments.reduce((sum, payment) => sum + payment.amount, 0n);
+  if ((body.expectedPaid ?? '0') !== String(paid)) throw new ConflictException();
+  const payment = operation.payments.find((item) => item.id === body.paymentId);
+  if (!payment) throw new NotFoundException();
+  const date = dateOnly(body.date);
+  const value = amount(body);
+  if (adjustment) {
+    if ((body.name ?? '').trim() || body.tags?.length || body.categoryId || body.splits?.length)
+      throw new BadRequestException();
+  }
+  const name = adjustment ? operation.name : (body.name ?? operation.name).trim();
+  const comment = (body.comment ?? operation.comment).trim();
+  if (name.length > 120 || comment.length > 2000 || name.includes('\0') || comment.includes('\0'))
+    throw new BadRequestException();
+  const tags = adjustment ? operation.tags : body.tags === undefined ? operation.tags : tagsOf(body.tags);
+  let categoryId = adjustment ? null : operation.categoryId;
+  let splits: { categoryId: string; amount: bigint }[] | undefined;
+  if (!adjustment) {
+    if (body.splits !== undefined) {
+      categoryId = body.categoryId === undefined ? null : body.categoryId || null;
+      if (categoryId && !(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
+        throw new NotFoundException();
+      splits = await splitsFor(tx, portfolioId, body.splits, value, categoryId);
+    } else if (body.categoryId !== undefined) {
+      categoryId = body.categoryId || null;
+      if (categoryId) {
+        if (operation.splits.length) throw new BadRequestException();
+        if (!(await tx.category.findFirst({ where: { id: categoryId, portfolioId, archived: false } })))
+          throw new NotFoundException();
+      }
+    }
+  }
+  const accountId = body.accountId || null;
+  if (!accountId) throw new BadRequestException();
+  const account = await tx.account.findFirst({
+    where: { id: accountId, archivedOn: null, type: { portfolioId } },
+    include: { type: true },
+  });
+  if (!account) throw new NotFoundException();
+  if (account.currency !== 'RUB' || account.opening > date) throw new BadRequestException();
+  if (!adjustment && ['BROKERAGE', 'RECEIVABLE', 'LOAN'].includes(account.type.base))
+    throw new BadRequestException();
+  const current = await balanceAt(tx, account, date);
+  const oldEffect =
+    payment.accountId === account.id && payment.date <= date ? signed(operation.kind, kopeks(payment.amount)) : 0n;
+  const result = current - oldEffect + signed(kind, kopeks(value));
+  if (account.type.base === 'RECEIVABLE' && result < 0n) throw new BadRequestException();
+  if (account.type.base === 'LOAN' && result > 0n) throw new BadRequestException();
+  if (!adjustment && kind === 'EXPENSE' && result < -account.limit) {
+    if (account.forbidNegative || account.type.base === 'CREDIT')
+      throw new UnprocessableEntityException({ code: 'blocked' });
+    if (body.allowNegative !== true) throw new UnprocessableEntityException({ code: 'negative' });
+  }
+  const nextPaid = paid - payment.amount + value;
+  const direct = adjustment || operation.initialPlan === null;
+  await tx.operation.update({
+    where: { id },
+    data: {
+      name,
+      comment,
+      categoryId,
+      tags,
+      ...(splits ? { splits: { deleteMany: {}, create: splits } } : {}),
+      ...(operation.seriesId && !operation.exception ? { exception: true } : {}),
+      ...(direct ? { planned: date, due: date, amount: value, accountId, kind } : {}),
+      ...(!operation.closed && !operation.cancelled && nextPaid >= operation.amount ? { closed: true } : {}),
+    },
+  });
+  await tx.payment.update({ where: { id: payment.id }, data: { accountId, date, amount: value } });
+  const previous: Record<string, string> = {};
+  const currentPayment: Record<string, string> = {};
+  if (payment.date !== date) {
+    previous.paymentDate = payment.date;
+    currentPayment.paymentDate = date;
+  }
+  if (payment.amount !== value) {
+    previous.paymentAmount = String(payment.amount);
+    currentPayment.paymentAmount = String(value);
+  }
+  if (payment.accountId !== accountId) {
+    previous.paymentAccountId = payment.accountId;
+    currentPayment.paymentAccountId = accountId;
+  }
+  if (Object.keys(currentPayment).length)
+    await tx.operationChange.create({
+      data: { operationId: id, authorId, previous, current: currentPayment },
+    });
+  await clearOperationDeliveries(tx, [id]);
+}
+
 @Controller('api/portfolios/:portfolioId/operations')
 @UseGuards(AuthGuard)
 export class OperationsController {
@@ -332,6 +448,18 @@ export class OperationsController {
       action: 'operation.order',
       metadata: { first, second },
     });
+  }
+
+  @Post(':id/edit')
+  @HttpCode(204)
+  @PortfolioWrite()
+  async edit(
+    @Portfolio() ctx: WritePortfolioRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: EditOperationInput,
+  ) {
+    await editCompletedOperation(ctx.tx, ctx.portfolioId, ctx.userId, id, body);
+    ctx.declareAudit({ category: 'operations', action: 'operation.edit', entityId: id });
   }
 
   @Post(':id/confirm')

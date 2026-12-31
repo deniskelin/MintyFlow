@@ -605,6 +605,18 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         conflict: 'operation',
       }),
 
+    editOperation: (portfolioId: string, operationId: string, input: object) =>
+      request<void>({
+        ...offlineCapabilities.editOperation,
+        path: routeAddress('operations.edit', {
+          params: { portfolioId, id: operationId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: null,
+        conflict: 'operation',
+      }),
+
     orderOperations: (portfolioId: string, input: object) =>
       request<void>({
         ...offlineCapabilities.orderOperations,

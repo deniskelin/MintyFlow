@@ -513,6 +513,8 @@ export const splitAmountSchema = z.object({ categoryId: z.string().nullable(), a
 
 export const entrySchema = z.object({
   id: idSchema,
+  paymentId: idSchema.nullable().optional(),
+  revision: z.number().int().nonnegative().optional(),
   position: moneySchema,
   group: z.string().nullable(),
   batch: z.string().nullable(),
@@ -977,6 +979,23 @@ export const createOperationInputSchema = z.object({
 });
 export const operationPayerInputSchema = z.object({ payerId: optionalNullable() });
 export type OperationPayerInput = z.infer<typeof operationPayerInputSchema>;
+
+export const editOperationInputSchema = z.object({
+  paymentId: idSchema,
+  kind: z.string().optional(),
+  date: z.string(),
+  amount: z.string(),
+  accountId: optionalNullable().optional(),
+  allowNegative: z.boolean().optional(),
+  categoryId: optionalNullable().optional(),
+  name: z.string().optional(),
+  comment: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  splits: z.array(z.object({ categoryId: z.string(), amount: z.string() })).optional(),
+  expectedPaid: z.string().optional(),
+  revision: z.number().int().nonnegative().optional(),
+});
+export type EditOperationInput = z.infer<typeof editOperationInputSchema>;
 
 function optionalNullable() {
   return idSchema.nullable().or(z.literal(''));

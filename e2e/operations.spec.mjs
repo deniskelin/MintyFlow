@@ -142,6 +142,48 @@ test('reschedules a balance, cancels it and confirms a linked refund', async ({ 
   await expect(page.locator('.metrics strong').first()).toHaveText('435 000 ₽');
 });
 
+test('edits a completed expense in place and keeps it in the journal', async ({ page, user, portfolio }) => {
+  const salary = portfolio.account('Зарплатный');
+  await addOperation(user.api, portfolio.id, {
+    name: 'Ошибочный расход',
+    kind: 'EXPENSE',
+    amount: '1000',
+    date: '2026-12-12',
+    accountId: salary.id,
+    done: true,
+  });
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.goto('/');
+  await openPortfolioAccounts(page);
+  await goToSection(page, 'Операции');
+  const expense = page.locator('.ledger-row').filter({ hasText: 'Ошибочный расход' });
+  await expense.click();
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog.getByRole('heading', { name: 'Изменение операции', exact: true })).toBeVisible();
+  await fill(page, 'amount', '1200');
+  await fillDate(page, 'date', '2026-12-13');
+  await page
+    .locator('dialog[open]')
+    .getByText(/Дополнительные параметры/)
+    .click();
+  await fill(page, 'name', 'Исправленный расход');
+  await fill(page, 'comment', 'Вернули чек');
+  await button(page, 'Сохранить изменения').click();
+  const edited = page.locator('.ledger-row').filter({ hasText: 'Исправленный расход' });
+  await expect(edited).toContainText('1 200 ₽');
+  await expect(edited).toContainText('13 дек');
+  await expect(page.locator('.ledger-row').filter({ hasText: 'Ошибочный расход' })).toHaveCount(0);
+  await edited.click();
+  const reopened = page.locator('dialog[open]');
+  await expect(reopened).toContainText('Вернули чек');
+  await expect(reopened).toContainText('Исходный план');
+  await button(page, 'Удалить операцию').click();
+  await expect(reopened).toContainText('Восстановить её можно из корзины');
+  await button(page, 'Подтвердить удаление').click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.ledger-row').filter({ hasText: 'Исправленный расход' })).toHaveCount(0);
+});
+
 test('reuses a split purchase, filters by tag and confirms two plans', async ({ page, portfolio }) => {
   expect(portfolio.category('Дача')).toBeTruthy();
   await page.goto('/');

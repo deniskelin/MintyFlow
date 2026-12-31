@@ -89,7 +89,13 @@ export type Operation = {
   sourceId?: string | null;
   splits?: { categoryId: string; amount: Kopeks }[];
 };
-export type Payment = { accountId: AccountId | null; date: DateOnly; amount: Kopeks; batch?: string | null };
+export type Payment = {
+  id?: string | null;
+  accountId: AccountId | null;
+  date: DateOnly;
+  amount: Kopeks;
+  batch?: string | null;
+};
 
 export function effective<T extends { since: DateOnly }>(rules: T[], date: DateOnly) {
   return rules.reduce<T | undefined>(
@@ -158,11 +164,14 @@ export function ledger<T extends LedgerAccount>(
     const { paid, outstanding } = progress(op);
     const payments = op.payments.map((payment) => ({
       ...payment,
+      id: payment.id ?? null,
       actual: true,
     }));
-    if (outstanding) payments.push({ accountId: op.accountId, date: op.due, amount: outstanding, actual: false });
+    if (outstanding)
+      payments.push({ id: null, accountId: op.accountId, date: op.due, amount: outstanding, actual: false });
     return payments.map((p) => ({
       id: op.id,
+      paymentId: p.id ?? null,
       position: op.position,
       group: op.group,
       batch: p.batch ?? null,

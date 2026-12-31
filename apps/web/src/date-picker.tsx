@@ -779,6 +779,7 @@ export function PeriodPicker({
   onApply,
   onReset,
   canReset,
+  showReset = true,
   ariaLabel,
   align = 'left',
   maxMonths,
@@ -793,6 +794,7 @@ export function PeriodPicker({
   onApply: (value: PeriodRange) => void;
   onReset?: (() => void) | undefined;
   canReset?: boolean | undefined;
+  showReset?: boolean | undefined;
   ariaLabel?: string | undefined;
   align?: Align | undefined;
   maxMonths?: number | undefined;
@@ -947,7 +949,7 @@ export function PeriodPicker({
                 onApply(parsed);
               }}
             />
-            {canReset && onReset && (
+            {showReset && canReset && onReset && (
               <button
                 type="button"
                 className="period-clear"
@@ -1018,7 +1020,7 @@ export function PeriodPicker({
               <CalendarIcon />
               <span className="period-trigger-text">{display}</span>
             </button>
-            {canReset && onReset && (
+            {showReset && canReset && onReset && (
               <button
                 type="button"
                 className="period-clear"

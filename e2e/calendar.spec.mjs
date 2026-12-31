@@ -110,6 +110,11 @@ test('intraday gap changes when plans change order', async ({ page, user, portfo
   await expect(day.locator('.day-row strong').first()).toHaveText('72 000 ₽');
   await expect(day.locator('.day-row strong').last()).toHaveText('72 000 ₽');
   await expect(room.first()).toHaveText('66 999,50 ₽');
-  await page.locator('.cal-period .period-clear').click();
+  const resetPeriod = page.locator('.cal-period .period-clear');
+  await expect(resetPeriod).toContainText('Сбросить');
+  await expect(resetPeriod).toHaveAccessibleName('Сбросить период');
+  await expect(page.locator('.cal-period .period-field .period-clear')).toHaveCount(0);
+  await resetPeriod.click();
+  await expect(resetPeriod).toHaveCount(0);
   await goToSection(page, 'Портфели');
 });

@@ -84,13 +84,138 @@
 }
 .settings-content {
   container-type: inline-size;
-}
-.settings-content {
   min-width: 0;
   padding: 22px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--panel-radius);
+}
+.settings-content > * {
+  min-width: 0;
+}
+.settings-content .security,
+.settings-content .notify {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+.settings-content .security > *,
+.settings-content .notify > * {
+  margin-block: 0;
+}
+.settings-content .security,
+.settings-content .notify,
+.settings-block {
+  overflow-wrap: break-word;
+}
+.settings-block {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-2);
+}
+.settings-content .settings-block > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.settings-block > .settings-subtitle,
+.settings-block > h2,
+.settings-block > h3 {
+  margin: 0;
+}
+.settings-block > button,
+.settings-block > .secondary,
+.settings-block > .settings-action-row,
+.settings-block > .settings-form-actions {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+}
+.settings-block .secondary,
+.settings-block .plain {
+  margin-block: 0;
+}
+.settings-block > p {
+  margin: 0;
+}
+.settings-block .key-list {
+  display: grid;
+  min-width: 0;
+}
+.settings-block .key {
+  margin: 0;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.settings-block .key:first-child {
+  padding-top: 0;
+}
+.settings-block .key .settings-action-row {
+  margin-top: var(--space-2);
+}
+.settings-block .email-change-form {
+  margin-top: 0;
+  background: var(--surface);
+}
+.settings-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.settings-content .settings-form > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.settings-form > button,
+.settings-form > .settings-form-actions,
+.settings-form > .settings-action-row {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+}
+.settings-form > .qr {
+  justify-self: center;
+}
+.settings-content .security > form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.settings-content .security > form > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.settings-content .security > form > button {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+}
+.settings-content
+  :is(
+    .settings-block,
+    .settings-pair-block,
+    .data-archive-block,
+    .app-section,
+    .tg-card,
+    .device,
+    .settings-onboarding,
+    .danger-card
+  ) {
+  background: var(--surface-2);
+}
+.settings-content .settings-devices .device {
+  background: var(--surface-2);
+}
+.settings-content > a[href] {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+  color: var(--accent);
+  font-weight: 600;
 }
 .settings-section-title {
   margin: 0;
@@ -107,7 +232,9 @@
   outline-offset: 3px;
 }
 .settings-section-hint {
-  margin: 0 0 4px;
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 .settings-subtitle {
   margin: 0 0 8px;
@@ -130,10 +257,10 @@
   text-decoration: underline;
 }
 .settings-account-email {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 .settings-account .settings-account-email .email {
-  margin-bottom: 8px;
+  margin-bottom: 0;
 }
 .settings-account-email-change .success {
   margin: 0 0 8px;
@@ -153,9 +280,26 @@
   align-items: center;
   gap: 8px;
 }
-.settings-content .security-back {
+.settings-content .timezone-form {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-2);
+}
+.settings-content .timezone-form label {
+  margin-top: 0;
+}
+.settings-content .timezone-form > button {
+  margin-top: 0;
+  justify-self: start;
   width: auto;
-  margin-top: 16px;
+  max-width: 100%;
+}
+.settings-content .security-back {
+  justify-self: start;
+  width: auto;
+  margin: 4px 0 0;
   overflow-wrap: normal;
   white-space: normal;
 }
@@ -185,8 +329,49 @@
 .settings-journal {
   min-width: 0;
 }
-.settings-devices .device-form {
+.settings-devices .devices-panel,
+.settings-devices .device-form,
+.settings-devices .offline-panel {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.settings-devices .device-form,
+.settings-devices .offline-panel {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-2);
   max-width: 100%;
+}
+.settings-devices .devices-panel > *,
+.settings-devices .device-form > *,
+.settings-devices .offline-panel > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.settings-content .settings-devices .device-form > button,
+.settings-content .settings-devices .offline-panel > button,
+.settings-content .settings-devices .device-form > .settings-subtitle,
+.settings-content .settings-devices .offline-panel > .settings-subtitle {
+  margin-block: 0;
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+}
+.settings-content .settings-devices .device-list {
+  margin-top: 0;
+}
+.settings-content .notify > form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.settings-content .notify > form > fieldset {
+  margin: 0;
+}
+.settings-content .notify > form > .notify-actions {
+  margin: 0;
 }
 .settings-journal {
   margin-top: 24px;

@@ -89,6 +89,13 @@ export async function december(page) {
     const chart = page.locator('.tile-chart');
     await expect(chart).toContainText('Минимум −50 000 ₽');
     await expect(chart).toContainText('К вечеру 50 000 ₽');
+    const dates = chart.locator('.closing-dates small');
+    await expect(dates).toHaveText(['1 дек.', '16 дек.', '31 дек.']);
+    const plot = await chart.locator('.closing-plot').boundingBox();
+    const firstDate = await dates.first().boundingBox();
+    const lastDate = await dates.last().boundingBox();
+    expect(firstDate.x).toBeLessThan(plot.x + 8);
+    expect(lastDate.x + lastDate.width).toBeGreaterThan(plot.x + plot.width - 8);
     const slider = chart.getByRole('slider');
     await slider.press('ArrowRight');
     await expect(slider).toHaveAttribute('aria-valuetext', /14 дек/);

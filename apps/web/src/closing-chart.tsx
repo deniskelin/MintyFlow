@@ -149,7 +149,7 @@ export function ClosingChart({
           </span>
         </ChartTooltip>
       )}
-      <div className="cal-line">
+      <div className="cal-line closing-dates">
         {[0, Math.floor(last / 2), last].map((i) => (
           <small key={i}>{dayLabel(period[i]!.date)}</small>
         ))}

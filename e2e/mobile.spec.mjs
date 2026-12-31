@@ -203,6 +203,7 @@ test('mobile operation form and ledger keep actions and amounts visible', async 
 
 test('mobile accessible names, dialog focus trap and settings targets', async ({ page, user, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await expect(page.locator('button.profile')).toHaveAccessibleName(new RegExp(user.email));
 

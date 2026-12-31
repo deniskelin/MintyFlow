@@ -107,6 +107,7 @@ test('transfers, repays a credit card and shows the cash advance fee', async ({ 
 
 test('reschedules a balance, cancels it and confirms a linked refund', async ({ page, user, portfolio }) => {
   await seedSalaryHistory(user.api, portfolio);
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await openPortfolioAccounts(page);
   await goToSection(page, 'Операции');

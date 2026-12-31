@@ -38,7 +38,7 @@ for (const width of [390, 1440]) {
     await radios.first().focus();
     await page.keyboard.press('ArrowRight');
     await expect(root).toHaveAttribute('data-palette', 'terracotta');
-    await page.getByRole('radio', { name: 'Светлая', exact: true }).check();
+    await page.locator('.appearance-controls').getByRole('radio', { name: 'Светлая', exact: true }).check();
     await expect(root).toHaveAttribute('data-theme', 'light');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -54,8 +54,9 @@ test('login screen keeps the last applied theme and palette after logout and rel
   expect(portfolio.id).toBeTruthy();
   await page.goto('/');
   await openSettingsSection(page, 'Визуализация');
-  await page.getByRole('radio', { name: 'Тёмная', exact: true }).check();
-  await page.getByRole('radio', { name: 'Ирис' }).check();
+  const appearance = page.locator('.appearance-controls');
+  await appearance.getByRole('radio', { name: 'Тёмная', exact: true }).check();
+  await appearance.getByRole('radio', { name: 'Ирис' }).check();
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await expect(root).toHaveAttribute('data-palette', 'iris');
@@ -115,4 +116,66 @@ test('login screen switches theme with a slider and palette from a compact menu'
   } finally {
     await guest.close();
   }
+});
+
+test('desktop sidebar switches theme with slider and palette from a compact menu', async ({ page, portfolio }) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const root = page.locator('html');
+  const sidebar = page.locator('.workspace-sidebar');
+  const appearance = sidebar.locator('.shell-appearance');
+  await appearance.getByRole('radio', { name: 'Тёмная', exact: true }).check();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await appearance.getByRole('button', { name: 'Палитра: Мята', exact: true }).click();
+  const popover = sidebar.locator('.palette-popover');
+  await expect(popover).toBeVisible();
+  await expect(popover.getByRole('radio')).toHaveCount(15);
+  const box = await popover.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1440);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await popover.getByRole('radio', { name: 'Океан', exact: true }).check();
+  await expect(root).toHaveAttribute('data-palette', 'ocean');
+  await expect(appearance.getByRole('button', { name: 'Палитра: Океан', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
+  await expect(appearance.getByRole('button', { name: 'Палитра: Океан', exact: true })).toBeFocused();
+
+  await button(page, 'Свернуть меню').click();
+  await expect(sidebar).toHaveClass(/collapsed/);
+  await appearance.getByRole('radio', { name: 'Светлая', exact: true }).check();
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await appearance.getByRole('button', { name: 'Палитра: Океан', exact: true }).click();
+  await expect(popover).toBeVisible();
+  await popover.getByRole('radio', { name: 'Ирис', exact: true }).check();
+  await expect(root).toHaveAttribute('data-palette', 'iris');
+  await expect(appearance.getByRole('button', { name: 'Палитра: Ирис', exact: true })).toBeVisible();
+});
+
+test('capabilities section switches theme with slider and palette from a compact menu', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.locator('nav.workspace-nav').getByRole('link', { name: 'Ещё', exact: true }).click();
+  const menu = page.locator('.capabilities .navigation-menu');
+  const appearance = menu.locator('.appearance-switcher');
+  const root = page.locator('html');
+  await appearance.getByRole('radio', { name: 'Тёмная', exact: true }).check();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await appearance.getByRole('button', { name: 'Палитра: Мята', exact: true }).click();
+  const popover = menu.locator('.palette-popover');
+  await expect(popover).toBeVisible();
+  const box = await popover.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  await popover.getByRole('radio', { name: 'Ирис', exact: true }).check();
+  await expect(root).toHaveAttribute('data-palette', 'iris');
+  await expect(appearance.getByRole('button', { name: 'Палитра: Ирис', exact: true })).toBeVisible();
 });

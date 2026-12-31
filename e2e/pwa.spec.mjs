@@ -39,8 +39,8 @@ test('compact navigation, theme settings, search and calendar notice on mobile',
   await page.getByLabel('Накопления', { exact: true }).uncheck();
   await page.keyboard.press('Escape');
   await page.goto('/settings/appearance');
-  await page.getByRole('radio', { name: 'Тёмная', exact: true }).check();
-  await page.getByRole('radio', { name: 'Ирис' }).check();
+  await page.locator('.appearance-controls').getByRole('radio', { name: 'Тёмная', exact: true }).check();
+  await page.locator('.appearance-controls').getByRole('radio', { name: 'Ирис' }).check();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

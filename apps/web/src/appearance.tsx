@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { paletteIdSchema, type PaletteId, type Preferences } from '@mintyflow/contracts';
 import { accountsRu } from './accounts-ru';
 import { dashboardRu as text } from './dashboard-ru';
@@ -106,12 +106,46 @@ export function PalettePicker({ value, onChange }: { value: PaletteId; onChange:
   );
 }
 
-function AuthPaletteMenu({ value, onChange }: { value: PaletteId; onChange: (palette: PaletteId) => void }) {
+type PopoverPosition = {
+  left: number;
+  top?: number;
+  bottom?: number;
+  width: number;
+  maxHeight: number;
+};
+
+export function PaletteMenu({ value, onChange }: { value: PaletteId; onChange: (palette: PaletteId) => void }) {
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<PopoverPosition>();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const name = useId();
+
+  function place() {
+    const trigger = button.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 8;
+    const gap = 6;
+    const width = Math.min(340, window.innerWidth - margin * 2);
+    let left = rect.right - width;
+    if (left < margin) left = rect.left;
+    left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+    const below = window.innerHeight - rect.bottom - gap - margin;
+    const above = rect.top - gap - margin;
+    const openAbove = below < Math.min(260, above) && above > below;
+    const maxHeight = Math.max(80, Math.min(420, openAbove ? above : below));
+    setPosition(
+      openAbove
+        ? { left, width, bottom: window.innerHeight - rect.top + gap, maxHeight }
+        : { left, width, top: rect.bottom + gap, maxHeight },
+    );
+  }
+
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -127,18 +161,22 @@ function AuthPaletteMenu({ value, onChange }: { value: PaletteId; onChange: (pal
     }
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
     };
   }, [open]);
 
   return (
-    <div className="auth-palette" ref={root}>
+    <div className="palette-menu" ref={root}>
       <button
         ref={button}
         type="button"
-        className="auth-palette-button"
+        className="palette-menu-button"
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={panelId}
@@ -147,7 +185,7 @@ function AuthPaletteMenu({ value, onChange }: { value: PaletteId; onChange: (pal
         onClick={() => setOpen((current) => !current)}
       >
         <span
-          className="auth-palette-swatch"
+          className="palette-menu-swatch"
           aria-hidden="true"
           style={{
             background:
@@ -158,10 +196,26 @@ function AuthPaletteMenu({ value, onChange }: { value: PaletteId; onChange: (pal
               ' 50%)',
           }}
         />
-        <span aria-hidden="true">{text.palette}</span>
+        <span className="palette-menu-label" aria-hidden="true">
+          {text.palette}
+        </span>
       </button>
       {open && (
-        <div className="palette-popover" id={panelId}>
+        <div
+          className="palette-popover"
+          id={panelId}
+          style={
+            position
+              ? {
+                  left: position.left,
+                  top: position.top,
+                  bottom: position.bottom,
+                  width: position.width,
+                  maxHeight: position.maxHeight,
+                }
+              : { visibility: 'hidden' }
+          }
+        >
           <fieldset className="palette-picker">
             <legend>{text.palette}</legend>
             <PaletteOptions value={value} name={name} onChange={onChange} />
@@ -172,18 +226,35 @@ function AuthPaletteMenu({ value, onChange }: { value: PaletteId; onChange: (pal
   );
 }
 
+export function AppearanceSwitcher({ className }: { className?: string }) {
+  const { preferences, patchPreferences } = useHomeContext();
+  return (
+    <div className={className ? `appearance-switcher ${className}` : 'appearance-switcher'}>
+      <ThemeSlider
+        compact
+        value={preferences.theme ?? 'system'}
+        onChange={(theme) => patchPreferences({ theme })}
+      />
+      <PaletteMenu
+        value={preferences.paletteId ?? 'mint'}
+        onChange={(paletteId) => patchPreferences({ paletteId })}
+      />
+    </div>
+  );
+}
+
 // Оформление входа хранится на устройстве: приоритет у последнего выбора на этом экране.
 export function AuthAppearance() {
   const [appearance, setAppearance] = useState<StoredAppearance>(() => readStoredAppearance() ?? defaultAppearance);
   useAppearance(appearance.mode, appearance.palette);
   return (
-    <div className="auth-appearance">
+    <div className="auth-appearance appearance-switcher">
       <ThemeSlider
         compact
         value={appearance.mode}
         onChange={(mode) => setAppearance((current) => ({ ...current, mode }))}
       />
-      <AuthPaletteMenu
+      <PaletteMenu
         value={appearance.palette}
         onChange={(palette) => setAppearance((current) => ({ ...current, palette }))}
       />

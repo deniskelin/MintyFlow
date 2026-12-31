@@ -2,15 +2,8 @@ import { ChevronRight, Layers, List } from 'lucide-react';
 import { selectionSummary, workspaceScope } from './workspace-scope';
 import { ItemIcon } from './icon-picker';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  Icon,
-  Navigation,
-  ThemeToggle,
-  settingsIcon,
-  type NavigationPage,
-  type QuickAction,
-  type Section,
-} from './navigation';
+import { AppearanceSwitcher } from './appearance';
+import { Icon, Navigation, settingsIcon, type NavigationPage, type QuickAction, type Section } from './navigation';
 import { useNavigation } from './navigation-context';
 import { operationsRu } from './operations-ru';
 import { ru } from './ru';
@@ -181,7 +174,7 @@ export function WorkspaceSidebar({
             <span>{ru.settingsTitle}</span>
           </button>
         )}
-        <ThemeToggle />
+        <AppearanceSwitcher className="shell-appearance" />
         {onLogout && (
           <button
             type="button"

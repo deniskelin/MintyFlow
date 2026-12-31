@@ -10,9 +10,9 @@ import {
   capabilityLabels,
   isCapabilitySection,
   portfolioLinks,
-  ThemeToggle,
   type CapabilityLink,
 } from './navigation';
+import { AppearanceSwitcher } from './appearance';
 import type { Portfolio } from './workspace';
 
 import { ShortcutList } from './shortcut-list';
@@ -179,7 +179,7 @@ export function CapabilitiesScreen({
         {!compact && shortcuts}
         {quick && addOperation && <QuickMenu close={() => setQuick(false)} add={addOperation} />}
         <div className="navigation-actions">
-          <ThemeToggle />
+          <AppearanceSwitcher />
           {onLogout && (
             <button type="button" className="plain" onClick={onLogout}>
               {ru.logout}

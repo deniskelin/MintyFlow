@@ -174,26 +174,6 @@ export function Icon({ path }: { path: string }) {
   );
 }
 
-export function ThemeToggle() {
-  const { preferences, patchPreferences } = useHomeContext();
-  const current = preferences.theme ?? 'system';
-  const order = ['system', 'light', 'dark'] as const;
-  const next = order[(order.indexOf(current) + 1) % order.length]!;
-  const label = `${ru.shellTheme}: ${ru.shellThemes[current]}`;
-  return (
-    <button
-      type="button"
-      className="plain shell-theme"
-      aria-label={label}
-      title={label}
-      onClick={() => patchPreferences({ theme: next })}
-    >
-      <Icon path="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-      <span>{label}</span>
-    </button>
-  );
-}
-
 export type QuickAction = 'EXPENSE' | 'INCOME' | 'transfer' | 'plan' | 'payment';
 export const actions: Record<QuickAction, string> = {
   EXPENSE: ru.opTypes.EXPENSE,

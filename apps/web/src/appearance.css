@@ -4,21 +4,25 @@
   min-width: 0;
 }
 
-.auth-appearance {
+.appearance-switcher {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.auth-appearance {
+  justify-content: flex-end;
   margin-bottom: var(--space-4);
 }
 
-.auth-palette {
+.palette-menu {
   position: relative;
   min-width: 0;
 }
 
-.auth-appearance .auth-palette-button {
+.palette-menu-button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -35,14 +39,14 @@
   line-height: 1.2;
 }
 
-.auth-appearance .auth-palette-button:hover,
-.auth-appearance .auth-palette-button[aria-expanded='true'] {
+.palette-menu-button:hover,
+.palette-menu-button[aria-expanded='true'] {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent);
 }
 
-.auth-palette-swatch {
+.palette-menu-swatch {
   width: 16px;
   height: 16px;
   flex: none;
@@ -51,12 +55,8 @@
 }
 
 .palette-popover {
-  position: absolute;
+  position: fixed;
   z-index: 20;
-  top: calc(100% + 6px);
-  right: 0;
-  width: min(340px, calc(100vw - 56px));
-  max-height: min(70vh, 420px);
   overflow: auto;
   padding: var(--space-3);
   border: 1px solid var(--border);
@@ -377,7 +377,7 @@
   .theme-slider.is-compact label {
     min-height: 40px;
   }
-  .auth-appearance .auth-palette-button {
+  .palette-menu-button {
     min-height: 46px;
   }
 }

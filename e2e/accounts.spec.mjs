@@ -481,7 +481,10 @@ test('manual light theme overrides system dark on accounts screen', async ({ pag
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await openPortfolioById(page, portfolio.id);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: /^Тема:/ }).click();
+  await page
+    .locator('.workspace-sidebar .shell-appearance')
+    .getByRole('radio', { name: 'Светлая', exact: true })
+    .check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

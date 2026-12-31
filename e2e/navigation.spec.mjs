@@ -77,7 +77,11 @@ test('phone offers five default actions, reports via More, keyboard focus and sa
   await expect(page).toHaveURL(/\/capabilities\?portfolio=/);
   await expect(page.getByRole('heading', { level: 1, name: 'Ещё', exact: true })).toBeFocused();
   const menu = page.locator('.capabilities .navigation-menu');
-  await expect(menu.getByRole('button', { name: /^Тема: / })).toBeVisible();
+  const appearance = menu.locator('.appearance-switcher');
+  await expect(appearance.getByRole('radio', { name: 'Системная', exact: true })).toBeVisible();
+  await expect(appearance.getByRole('radio', { name: 'Светлая', exact: true })).toBeVisible();
+  await expect(appearance.getByRole('radio', { name: 'Тёмная', exact: true })).toBeVisible();
+  await expect(appearance.getByRole('button', { name: /^Палитра: / })).toBeVisible();
   await expect(button(menu, 'Выйти')).toBeVisible();
   await button(menu.locator('.navigation-link'), 'Отчёты').click();
   await expect(page.getByRole('heading', { name: 'Отчёты', exact: true })).toBeVisible();
@@ -337,7 +341,9 @@ test('shell keeps the sidebar outside content and uses the full available width'
       width >= 1200 ? 1 : 0,
     );
     if (width >= 1200) {
-      await expect(page.getByRole('button', { name: /^Тема: / })).toBeVisible();
+      const appearance = page.locator('.workspace-sidebar .shell-appearance');
+      await expect(appearance.getByRole('radio', { name: 'Системная', exact: true })).toBeVisible();
+      await expect(appearance.getByRole('button', { name: /^Палитра: / })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
     } else {
       await expectPortfolioIconsCentered(page);

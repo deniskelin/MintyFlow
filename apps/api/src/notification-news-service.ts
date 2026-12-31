@@ -43,12 +43,12 @@ export class NotificationNewsService implements OnModuleInit, OnModuleDestroy {
     await this.running;
   }
 
-  async publish(item: NewsAnnouncement, now: Date) {
+  async publish(item: NewsAnnouncement, now: Date, userIds?: string[]) {
     let after: string | undefined;
     while (!this.stopped) {
       const rows = await this.db.notificationSettings.findMany({
         where: {
-          ...(after && { userId: { gt: after } }),
+          userId: { ...(after && { gt: after }), ...(userIds && { in: userIds }) },
           schedule: { path: ['subscriptions', item.topic], equals: true },
           updatedAt: { lte: new Date(item.publishedAt) },
           user: { status: 'ACTIVE' },

@@ -117,7 +117,8 @@ test('отпуск, отписка, профиль, срок выпуска, б�
 test('обход подписчиков работает без сводок и учитывает отключение центра', async () => {
   const db = new Database();
   const service = new NotificationNewsService(db);
-  const at = new Date('2001-01-01T00:00:00Z');
+  // Параллельное обслуживание истории удаляет карточки старше срока хранения.
+  const at = new Date();
   const item = { ...catalog[0]!, publishedAt: at.toISOString() };
   const users = await db.user.createManyAndReturn({ data: Array.from({ length: 33 }, () => ({})) });
   const ids = users.map(({ id }) => id);
@@ -131,7 +132,7 @@ test('обход подписчиков работает без сводок и 
         preferences: index ? [] : [{ scope: { channel: 'center' }, values: { enabled: false } }],
       })),
     });
-    await service.publish(item, at);
+    await service.publish(item, at, ids);
     expect(await db.notification.count({ where })).toBe(32);
     expect(await db.notification.count({ where: { userId: ids[0]! } })).toBe(0);
   } finally {

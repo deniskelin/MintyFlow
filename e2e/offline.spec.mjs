@@ -203,6 +203,7 @@ test('offline operation chains sync through the outbox after connection returns'
 }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   const pin = '012345';
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await openSettingsSection(page, 'Устройства и действия');
@@ -292,6 +293,7 @@ test('Face ID passkey with WebAuthn PRF unlocks offline data and allows setting 
     },
   });
   const pin = '012345';
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await openSettingsSection(page, 'Устройства и действия');

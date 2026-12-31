@@ -71,6 +71,7 @@ export const auditActionLabels = {
   'account.archive': 'Архивация счёта',
   'account.restore': 'Восстановление счёта',
   'operation.create': 'Создание операции',
+  'operation.edit': 'Изменение операции',
   'operation.payer': 'Назначение ответственного за платёж',
   'operation.order': 'Изменение порядка операций',
   'operation.confirm': 'Подтверждение операции',

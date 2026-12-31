@@ -203,10 +203,12 @@ test('balance and forecast views share serialization for bigint and string money
   assert.equal(salaryRow.provisional, false);
   assert.equal(salaryRow.exception, false);
   assert.equal(salaryRow.payerId, null);
+  assert.equal(salaryRow.paymentId, 'pay-salary');
   assert.deepEqual(salaryRow.tags, ['work']);
   const foodRow = view.rows.find((row) => row.id === 'food');
   assert.equal(foodRow.outstanding, '5000000');
   assert.equal(foodRow.payerId, 'u2');
+  assert.equal(foodRow.paymentId, null);
   assert.equal(foodRow.splits.length, 2);
   assert.equal(foodRow.allocations.length, 2);
   const refundRow = view.rows.find((row) => row.id === 'refund');

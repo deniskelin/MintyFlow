@@ -56,12 +56,20 @@ export function History({ item, close, reload }: { item: Portfolio; close: () =>
     if (value === null) return '—';
     if (typeof value === 'boolean') return value ? ru.enabled : ru.flagOff;
     if (Array.isArray(value)) return value.join(', ') || '—';
-    if (key === 'accountId') return account(typeof value === 'string' ? value : null);
+    if (key === 'accountId' || key === 'paymentAccountId') return account(typeof value === 'string' ? value : null);
+    if ((key === 'paymentAmount' || key === 'amount') && (typeof value === 'string' || typeof value === 'number'))
+      return rubles(String(value));
+    if ((key === 'due' || key === 'planned') && typeof value === 'string') return date(value);
+    if (key === 'kind' && typeof value === 'string')
+      return (
+        ru.opTypes[value as keyof typeof ru.opTypes] ??
+        (value === 'ADJUST_UP' ? operationsRu.adjustUp : value === 'ADJUST_DOWN' ? operationsRu.adjustDown : value)
+      );
     if (key === 'payerId')
       return payerName(item, typeof value === 'string' ? value : null) ?? operationsRu.payerUnassigned;
     if (key === 'categoryId')
       return item.categories.find((c) => c.id === (typeof value === 'string' ? value : ''))?.name ?? '—';
-    return key === 'due' && typeof value === 'string' ? date(value) : String(value);
+    return String(value);
   }
   const groups = new Map<string, RecordRow[]>();
   for (const o of rows ?? []) {

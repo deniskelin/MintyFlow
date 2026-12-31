@@ -81,6 +81,7 @@ test('full credit card acceptance scenario works end to end', async ({ page, use
   });
   const state = async () =>
     (await apiGet(user.api, '/api/portfolios')).portfolios.find((p) => p.id === portfolio.id);
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await page.goto('/');
   await openPortfolioAccounts(page, 'Кредитная карта');
   await page.locator('#tab-credits').click();

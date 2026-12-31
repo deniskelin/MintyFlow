@@ -118,6 +118,7 @@ export const offlineCapabilities = {
   orderOperations: onlineOnly,
   batchOperations: onlineOnly,
   setOperationPayer: onlineOnly,
+  editOperation: onlineOnly,
   saveTemplate: onlineOnly,
   removeTemplate: onlineOnly,
   previewCredit: onlineOnly,

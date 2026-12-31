@@ -12,6 +12,7 @@ const actions = {
   'transfer.create': 'operationCreated',
   'series.create': 'operationCreated',
   'operations.import': 'operationCreated',
+  'operation.edit': 'operationChanged',
   'operation.order': 'operationChanged',
   'operation.cancel': 'operationChanged',
   'operation.refund': 'operationChanged',

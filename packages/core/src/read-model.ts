@@ -159,6 +159,7 @@ export type ReadAccountView = {
 export type ReadRow = {
   loanPenalty?: string;
   id: string;
+  paymentId: string | null;
   position: string;
   revision: number;
   group: string | null;
@@ -351,6 +352,7 @@ export function balanceView(
       );
       return {
         id: op.id,
+        paymentId: row.paymentId ?? null,
         ...(outgoing?.loanPenalty != null ? { loanPenalty: outgoing.loanPenalty } : {}),
         position: String(row.position),
         revision: op.revision ?? 0,

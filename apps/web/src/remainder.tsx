@@ -90,6 +90,58 @@ export function CancelRemainder({
   );
 }
 
+export function DeleteOperation({ row, saved }: { row: Entry; saved: (date: string) => void }) {
+  const [ask, confirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function remove() {
+    setBusy(true);
+    setError('');
+    try {
+      await portfolioClient.operationsLifecycle(row.portfolioId, { action: 'TRASH', ids: [row.id] });
+      saved(row.date);
+    } catch (e) {
+      setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      setBusy(false);
+    }
+  }
+  return ask ? (
+    <div className="plan-info">
+      <p>{operationsRu.deleteOperationHint}</p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="button" disabled={busy} onClick={() => void remove()}>
+        {operationsRu.confirmDelete}
+      </button>
+      <button
+        className="plain"
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setError('');
+          confirm(false);
+        }}
+      >
+        {ru.back}
+      </button>
+    </div>
+  ) : (
+    <button
+      className="plain"
+      type="button"
+      onClick={() => {
+        setError('');
+        confirm(true);
+      }}
+    >
+      {operationsRu.deleteOperation}
+    </button>
+  );
+}
+
 export function RefundForm({
   duplicate,
   row,

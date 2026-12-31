@@ -204,6 +204,7 @@ test('configures minimum payment, manual obligations and paid withdrawal tier', 
 test('reconciles several obligations and spends by remaining balance', async ({ page, portfolio, user }) => {
   const card = portfolio.account('Кредитка 1');
   expect(card).toBeTruthy();
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
   await apiPost(user.api, `/api/portfolios/${portfolio.id}/credit/${card.id}`, {
     planning: 'ONLY',
     start: '2026-12-01',

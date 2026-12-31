@@ -46,6 +46,7 @@ import {
   categoryInputSchema,
   confirmOperationInputSchema,
   createOperationInputSchema,
+  editOperationInputSchema,
   exportInputSchema,
   exportRowSchema,
   forecastQuerySchema,
@@ -915,6 +916,12 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/operations/order',
     body: orderInputSchema,
+  },
+  {
+    id: 'operations.edit',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/operations/:id/edit',
+    body: editOperationInputSchema,
   },
   {
     id: 'operations.confirm',

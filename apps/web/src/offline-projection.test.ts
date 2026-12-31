@@ -33,6 +33,8 @@ const transferOutId = '40000000-0000-4000-8000-000000000004';
 const transferInId = '40000000-0000-4000-8000-000000000005';
 const generatedId = '60000000-0000-4000-8000-000000000001';
 const categoryId = '70000000-0000-4000-8000-000000000001';
+const paymentId = '80000000-0000-4000-8000-000000000001';
+const incomePaymentId = '80000000-0000-4000-8000-000000000002';
 
 type RawAccount = {
   id: string;
@@ -170,7 +172,7 @@ function makeSnapshot(): OfflineSnapshot {
             branch: 'payment',
             payments: [
               {
-                id: 'pay-1',
+                id: paymentId,
                 operationId,
                 accountId: expenseAccountId,
                 date: '2026-12-05',
@@ -190,7 +192,7 @@ function makeSnapshot(): OfflineSnapshot {
             closed: true,
             payments: [
               {
-                id: 'pay-2',
+                id: incomePaymentId,
                 operationId: incomeOperationId,
                 accountId: incomeAccountId,
                 date: '2026-12-10',

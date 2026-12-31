@@ -47,7 +47,7 @@ import {
 } from './series';
 import { History } from './history';
 import { Batch, Classification, Reuse, Templates, tags, splitValues, type Seed } from './operation-tools';
-import { CancelRemainder, Progress, RefundForm, RemainderOptions } from './remainder';
+import { CancelRemainder, DeleteOperation, Progress, RefundForm, RemainderOptions } from './remainder';
 import { DatePicker, PeriodPicker } from './date-picker';
 import type { Jump } from './dashboard';
 import { insightsRu } from './insights-ru';
@@ -118,6 +118,7 @@ export function OperationForm({
 }) {
   const row = draft.entry;
   const seed = draft.seed;
+  const adjustment = !!row && row.kind.startsWith('ADJUST_');
   const [portfolioId, select] = useState(draft.portfolioId);
   const item = portfolios.find((p) => p.id === portfolioId);
   const [done, setDone] = useState(!!row || draft.action === 'EXPENSE' || draft.action === 'INCOME');
@@ -135,6 +136,9 @@ export function OperationForm({
   const [kind, setKind] = useState<Kind>(
     (row ?? seed)?.kind === 'INCOME' || draft.action === 'INCOME' ? 'INCOME' : 'EXPENSE',
   );
+  const [adjustKind, setAdjustKind] = useState<'ADJUST_UP' | 'ADJUST_DOWN'>(
+    row?.kind === 'ADJUST_UP' ? 'ADJUST_UP' : 'ADJUST_DOWN',
+  );
   const [transfer, setTransfer] = useState(
     !!row?.group || !!seed?.from || draft.action === 'transfer' || draft.action === 'payment',
   );
@@ -144,12 +148,13 @@ export function OperationForm({
   const [previewRows, setPreviewRows] = useState<DateRow[]>();
   const [showAllPreview, expandPreview] = useState(false);
   const [previewError, setPreviewError] = useState('');
+  const actualValue = row?.actual ? (BigInt(row.delta) < 0n ? String(-BigInt(row.delta)) : row.delta) : '';
   const [amountText, setAmountText] = useState(
-    row ? rubles(row.outstanding, false) : seed ? rubles(seed.amount, false) : '',
+    row ? rubles(row.actual ? actualValue : row.outstanding, false) : seed ? rubles(seed.amount, false) : '',
   );
   const [accountId, setAccountId] = useState(row?.accountId ?? seed?.accountId ?? draft.accountId ?? '');
-  const [nameText, setNameText] = useState(seed?.name ?? '');
-  const [opDate, setOpDate] = useState(row ? today() : date);
+  const [nameText, setNameText] = useState(row?.actual ? row.name : (seed?.name ?? ''));
+  const [opDate, setOpDate] = useState(row ? (row.actual ? row.date : today()) : date);
   const purchaseKey = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
@@ -218,9 +223,31 @@ export function OperationForm({
         <p>{ru.denied}</p>
       </Dialog>
     );
-  const foreign = row && item.accounts.some((a) => a.id === row.accountId && a.fx);
-  const readOnly = row && (foreign || row.actual || !canWrite(item));
+  const foreign = !!row && item.accounts.some((a) => a.id === row.accountId && a.fx);
+  const editingActual =
+    !!row &&
+    row.actual &&
+    canWrite(item) &&
+    !foreign &&
+    !row.group &&
+    !row.sourceId &&
+    !!row.paymentId &&
+    (adjustment || row.kind === 'INCOME' || row.kind === 'EXPENSE');
+  const readOnly = !!row && (foreign || !canWrite(item) || (row.actual && !editingActual));
   const info = row && details(row, item);
+  const actualSeed: Seed | undefined =
+    editingActual && row
+      ? {
+          name: row.name,
+          kind: row.kind,
+          accountId: row.accountId,
+          categoryId: row.categoryId,
+          comment: row.comment,
+          amount: actualValue,
+          tags: row.tags,
+          splits: row.allocations.length ? row.allocations : row.splits,
+        }
+      : undefined;
   const accounts = item.accounts.filter(
     (a) =>
       !a.fx &&
@@ -335,20 +362,43 @@ export function OperationForm({
           purchaseKey.current,
         );
       } else {
-        const body = negativeWritePayload(
-          {
-            ...values,
-            tags: tags(String(values.tags ?? '')),
-            splits: splitValues(form, amount),
-            expectedPaid: row?.paid,
-            kind,
-            done,
-            amount,
-          },
-          negativeChallenge ? confirmNegativeBalance(negativeChallenge) : undefined,
-        );
-        if (row) await portfolioClient.confirmOperation(portfolioId, row.id, body);
-        else await portfolioClient.createOperation(portfolioId, body);
+        const challenge = negativeChallenge ? confirmNegativeBalance(negativeChallenge) : undefined;
+        if (row?.actual) {
+          const splits = adjustment ? undefined : splitValues(form, amount);
+          const body = negativeWritePayload(
+            {
+              ...values,
+              ...(adjustment
+                ? { kind: adjustKind }
+                : {
+                    tags: tags(String(values.tags ?? '')),
+                    splits: splits ?? [],
+                    categoryId: splits && splits.length ? '' : String(values.categoryId ?? ''),
+                  }),
+              paymentId: row.paymentId,
+              expectedPaid: row.paid,
+              ...(row.revision !== undefined ? { revision: row.revision } : {}),
+              amount,
+            },
+            challenge,
+          );
+          await portfolioClient.editOperation(portfolioId, row.id, body);
+        } else {
+          const body = negativeWritePayload(
+            {
+              ...values,
+              tags: tags(String(values.tags ?? '')),
+              splits: splitValues(form, amount),
+              expectedPaid: row?.paid,
+              kind,
+              done,
+              amount,
+            },
+            challenge,
+          );
+          if (row) await portfolioClient.confirmOperation(portfolioId, row.id, body);
+          else await portfolioClient.createOperation(portfolioId, body);
+        }
       }
       saved(opDate);
     } catch (e) {
@@ -497,8 +547,22 @@ export function OperationForm({
                 )}
               </>
             ) : (
-              <h3>{operationsRu.actualOperation}</h3>
+              <h3>{row.actual ? operationsRu.editOperation : operationsRu.actualOperation}</h3>
             )}
+            {editingActual && adjustment && (
+              <label>
+                {operationsRu.adjustDirection}
+                <select
+                  name="kind"
+                  value={adjustKind}
+                  onChange={(event) => setAdjustKind(event.target.value as 'ADJUST_UP' | 'ADJUST_DOWN')}
+                >
+                  <option value="ADJUST_DOWN">{operationsRu.adjustDown}</option>
+                  <option value="ADJUST_UP">{operationsRu.adjustUp}</option>
+                </select>
+              </label>
+            )}
+            {editingActual && <p>{operationsRu.editActualHint}</p>}
             <label>
               {ru.opAmount}
               <MoneyInput autoFocus required name="amount" value={amountText} onValueChange={setAmountText} />
@@ -544,7 +608,7 @@ export function OperationForm({
                   <small>{operationsRu.payerHint}</small>
                 </label>
               )}
-              {!row && (
+              {(!row || row.actual) && !adjustment && (
                 <Classification
                   name={nameText}
                   kind={kind}
@@ -553,7 +617,7 @@ export function OperationForm({
                   setAccountId={setAccountId}
                   done={done}
                   item={item}
-                  seed={portfolioId === draft.portfolioId ? seed : undefined}
+                  seed={actualSeed ?? (portfolioId === draft.portfolioId ? seed : undefined)}
                   recurring={repeat}
                 >
                   <label>
@@ -567,36 +631,42 @@ export function OperationForm({
                   </label>
                   <label>
                     {ru.opComment}
-                    <input name="comment" maxLength={2000} defaultValue={seed?.comment} />
+                    <input
+                      name="comment"
+                      maxLength={2000}
+                      defaultValue={row?.actual ? row.comment : seed?.comment}
+                    />
                   </label>
-                  {!repeat && (
+                  {!row && !repeat && (
                     <label className="toggle">
                       <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
                       {operationsRu.markActual}
                     </label>
                   )}
-                  <label className="toggle">
-                    <input
-                      type="checkbox"
-                      name="repeat"
-                      checked={repeat}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setRepeat(checked);
-                        if (checked) {
-                          setSchedule(defaultSchedule(opDate));
-                          setPreviewRows(undefined);
-                          setPreviewError('');
-                        } else {
-                          setSchedule(undefined);
-                          setPreviewRows(undefined);
-                          setPreviewError('');
-                        }
-                      }}
-                    />
-                    {operationsRu.repeat}
-                  </label>
-                  {repeat && (
+                  {!row && (
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        name="repeat"
+                        checked={repeat}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setRepeat(checked);
+                          if (checked) {
+                            setSchedule(defaultSchedule(opDate));
+                            setPreviewRows(undefined);
+                            setPreviewError('');
+                          } else {
+                            setSchedule(undefined);
+                            setPreviewRows(undefined);
+                            setPreviewError('');
+                          }
+                        }}
+                      />
+                      {operationsRu.repeat}
+                    </label>
+                  )}
+                  {!row && repeat && (
                     <div className="series repeat-settings">
                       <ScheduleFields start={opDate} onChange={setSchedule} />
                       {schedule && <p className="series-description">{describeSchedule(schedule)}</p>}
@@ -639,8 +709,14 @@ export function OperationForm({
                   )}
                 </Classification>
               )}
+              {editingActual && adjustment && (
+                <label>
+                  {ru.opComment}
+                  <input name="comment" maxLength={2000} defaultValue={row.comment} />
+                </label>
+              )}
             </div>
-            {row && <RemainderOptions row={row} />}
+            {row && !row.actual && <RemainderOptions row={row} />}
             <div className="operation-form-actions">
               {error && (
                 <p role="alert" className="error" tabIndex={-1} ref={errorRef}>
@@ -649,11 +725,23 @@ export function OperationForm({
               )}
               {markDone && !accounts.length && <p>{operationsRu.opAccountWarning}</p>}
               <button disabled={busy || (markDone && !accounts.length)}>
-                {negativeChallenge ? operationsRu.allowNegative : row ? operationsRu.markDone : ru.save}
+                {negativeChallenge
+                  ? operationsRu.allowNegative
+                  : editingActual
+                    ? operationsRu.saveEdit
+                    : row
+                      ? operationsRu.markDone
+                      : ru.save}
               </button>
-              {row && <CancelRemainder {...{ row, saved, busy, setBusy, setError: clearError }} />}
+              {row && !row.actual && <CancelRemainder {...{ row, saved, busy, setBusy, setError: clearError }} />}
+              {row && row.actual && <DeleteOperation row={row} saved={saved} />}
             </div>
           </>
+        )}
+        {readOnly && row?.actual && canWrite(item) && (
+          <div className="operation-form-actions">
+            <DeleteOperation row={row} saved={saved} />
+          </div>
         )}
         {row && canWrite(item) && !row.sourceId && !row.kind.startsWith('ADJUST_') && (
           <FormSection actions>
@@ -1363,7 +1451,11 @@ export function Journal({
       )}
       {draft && (
         <OperationForm
-          key={draft.entry?.id ?? 'new'}
+          key={
+            draft.entry
+              ? `${draft.entry.id}:${draft.entry.paymentId ?? ''}:${draft.entry.actual ? draft.entry.date : 'plan'}`
+              : 'new'
+          }
           copy={(seed) => edit({ portfolioId: draft.portfolioId, seed })}
           draft={draft}
           portfolios={scope}

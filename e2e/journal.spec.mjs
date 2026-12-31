@@ -262,7 +262,7 @@ test('personal journal supports period field, multi-select filters, search, refr
 
   // Enter в открытом пикере применяет выбранный период.
   picker = await openPicker(page, trigger);
-  await picker.getByRole('button', { name: 'Последние 30 дней', exact: true }).click();
+  await picker.locator('.picker-presets').getByRole('button', { name: 'Следующий месяц', exact: true }).click();
   await expect(picker.locator('.picker-apply')).toBeEnabled();
   const enterUrl = await waitForAudit(page, '/api/audit', () => page.keyboard.press('Enter'));
   expect(enterUrl.searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -535,7 +535,7 @@ test('administrator journal for a selected user shares the same toolbar and filt
     await expect(journal.locator('.journal-chip')).toHaveCount(3);
 
     let picker = await openPicker(page, trigger);
-    await picker.getByRole('button', { name: 'Последние 30 дней', exact: true }).click();
+    await picker.locator('.picker-presets').getByRole('button', { name: 'Следующий месяц', exact: true }).click();
     const datesUrl = await waitForAudit(page, path, () =>
       picker.getByRole('button', { name: 'Применить', exact: true }).click(),
     );

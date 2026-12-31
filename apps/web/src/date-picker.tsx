@@ -676,8 +676,13 @@ function MonthPickerBody({
   max?: string | undefined;
   onPick: (month: string) => void;
 }) {
-  const todayMonth = appToday().slice(0, 7);
-  const previousMonth = addMonths(appToday(), -1).slice(0, 7);
+  const today = appToday();
+  const todayMonth = today.slice(0, 7);
+  const presets = [
+    { month: todayMonth, label: ru.presetCurrentMonth },
+    { month: addMonths(today, 1).slice(0, 7), label: ru.presetNextMonth },
+    { month: addMonths(today, -1).slice(0, 7), label: ru.presetPreviousMonth },
+  ];
   const monthRef = useRef<HTMLDivElement>(null);
   const months = Array.from({ length: 12 }, (_, i) => {
     const start = `${viewYear}-${String(i + 1).padStart(2, '0')}-01`;
@@ -712,15 +717,15 @@ function MonthPickerBody({
   return (
     <>
       <div className="picker-presets">
-        {[todayMonth, previousMonth].map((month, index) => (
+        {presets.map(({ month, label }) => (
           <button
             key={month}
             type="button"
             className="picker-chip"
-            disabled={months.find((item) => item.key === month)?.disabled}
+            disabled={Boolean((min && month < min) || (max && month > max))}
             onClick={() => onPick(month)}
           >
-            {index === 0 ? ru.presetCurrentMonth : ru.presetPreviousMonth}
+            {label}
           </button>
         ))}
       </div>
@@ -1077,10 +1082,9 @@ function PeriodPickerBody({
   const monthRef = useRef<HTMLDivElement>(null);
   const presets: { key: PresetKey; label: string }[] = [
     { key: 'currentMonth', label: ru.presetCurrentMonth },
+    { key: 'nextMonth', label: ru.presetNextMonth },
     { key: 'previousMonth', label: ru.presetPreviousMonth },
-    { key: 'last30', label: ru.presetLast30 },
     { key: 'currentYear', label: ru.presetCurrentYear },
-    { key: 'previousYear', label: ru.presetPreviousYear },
   ];
   const hasSelection = !!draft.from && !!draft.to && isIsoDate(draft.from) && isIsoDate(draft.to);
   const applyPreset = (range: PeriodRange) => {

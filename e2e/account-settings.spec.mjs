@@ -38,12 +38,15 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
   await expect(savings).toHaveValue('true');
   await savePanel(page);
   await expect(savings).toBeVisible();
+  await expect(savings).toHaveValue('true');
   await selectPanel(page, 'forecast');
   await content.locator('[name=overdueIncome]').check();
   await savePanel(page);
+  await expect(content.locator('[name=overdueIncome]')).toBeChecked();
   await selectPanel(page, 'main');
   await fill(page, 'name', 'Новая карта');
   await savePanel(page);
+  await expect(content.locator('input[name=name]')).toHaveValue('Новая карта');
   await expectAccountPage(page, 'Новая карта', 'Настройки');
   await page.getByRole('tab', { name: 'Обзор', exact: true }).click();
   await expectAccountPage(page, 'Новая карта', 'Обзор');

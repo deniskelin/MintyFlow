@@ -12,7 +12,13 @@ import { ru } from './ru';
 import { useAppRouter } from './routing/app-router';
 import type { Portfolio } from './workspace';
 
-export function PortfolioSettingsScreen({ item, reload }: { item: Portfolio; reload: (id?: string) => void }) {
+export function PortfolioSettingsScreen({
+  item,
+  reload,
+}: {
+  item: Portfolio;
+  reload: (id?: string) => Promise<unknown>;
+}) {
   const router = useAppRouter();
   const appearance = useAppearance(item, true, 'portfolio');
   const [error, setError] = useState('');
@@ -46,7 +52,7 @@ export function PortfolioSettingsScreen({ item, reload }: { item: Portfolio; rel
       await portfolioClient.updatePortfolio(item.id, body);
       appearance.remember();
       router.setDirty(false);
-      reload(item.id);
+      await reload(item.id);
       router.replace(`/accounts/${item.id}`);
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
@@ -104,7 +110,7 @@ export function PortfolioSettingsScreen({ item, reload }: { item: Portfolio; rel
         <Lifecycle
           item={item}
           reload={(id) => {
-            reload(id);
+            void reload(id);
           }}
         />
       </div>

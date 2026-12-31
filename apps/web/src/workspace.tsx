@@ -1265,9 +1265,7 @@ function WorkspaceContent({
           <PortfolioSettingsScreen
             key={portfolioForRoute.id}
             item={portfolioForRoute}
-            reload={(id) => {
-              void reload(id);
-            }}
+            reload={(id) => reload(id)}
           />
         </div>
         {overlays}
@@ -1571,9 +1569,7 @@ function WorkspaceContent({
             account={accountForRoute}
             all={data.portfolios}
             date={loadedDate}
-            reload={() => {
-              void reload();
-            }}
+            reload={() => reload()}
             route={accountRoute}
             navigate={(href) => router.navigate(withHash(href))}
           />

@@ -19,7 +19,7 @@ type Props = {
   item: Portfolio;
   all: Portfolio[];
   date: string;
-  reload: () => void;
+  reload: () => Promise<unknown>;
 };
 function AccountOverview({ account: a, item, all, date, reload, reconcile }: Props & { reconcile: () => void }) {
   const [draft, edit] = useState<Draft>();
@@ -96,7 +96,7 @@ function AccountOverview({ account: a, item, all, date, reload, reconcile }: Pro
           close={() => edit(undefined)}
           saved={() => {
             edit(undefined);
-            reload();
+            void reload();
           }}
         />
       )}

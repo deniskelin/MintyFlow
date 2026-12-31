@@ -1,6 +1,7 @@
 import { ChannelWorker } from './email-queue.js';
 import { ConnectionsController } from './email-api.js';
 import { EmailChangeController } from './email-change-api.js';
+import { NotificationNewsService } from './notification-news-service.js';
 import { FinancialNotificationScheduler } from './financial-notification-scheduler.js';
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
@@ -137,6 +138,7 @@ class HealthController {
   providers: [
     ChannelWorker,
     FinancialNotificationScheduler,
+    NotificationNewsService,
     Database,
     Access,
     DataArchiveService,

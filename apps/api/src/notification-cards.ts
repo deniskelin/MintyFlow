@@ -1,3 +1,4 @@
+import { newsContent } from './notification-news.js';
 import { centerStageVisible, importanceSchema } from './notification-stages.js';
 import { activityTitles, personalActivityTypes, activityTypes } from '@mintyflow/contracts';
 import { activityContent } from './activity-cards.js';
@@ -86,6 +87,7 @@ export async function visibleCards(
         {
           OR: [
             { portfolioId: { in: [...allowed.keys()] } },
+            { portfolioId: null, type: 'news' },
             { portfolioId: null, type: { in: personalActivityTypes } },
             {
               portfolioId: { in: portfolios.filter((p) => p.archived).map((p) => p.id) },
@@ -167,7 +169,14 @@ export async function visibleCards(
     let subscriptionReason = 'Включены уведомления об изменениях доступа';
     const source: Partial<NotificationCard> = {};
     const activity = activityTypes.safeParse(type);
-    if (activity.success) {
+    if (type === 'news') {
+      if (portfolioId !== null) continue;
+      const content = newsContent(row.signal, settings?.schedule);
+      if (!content) continue;
+      source.title = content.title;
+      message = content.message;
+      subscriptionReason = content.subscriptionReason;
+    } else if (activity.success) {
       const content = activityContent(activity.data, portfolioId, portfolios);
       if (!content) continue;
       message = content.message;

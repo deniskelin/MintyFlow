@@ -1,5 +1,7 @@
 import { publishNews } from '../../src/notification-news-store.js';
-import { expect, test } from 'vitest';
+import { visibleCards } from '../../src/notification-cards.js';
+import * as news from '../../src/notification-news.js';
+import { expect, test, vi } from 'vitest';
 import { Database } from '../../src/database.js';
 import type { Prisma } from '../../src/generated/prisma/client.js';
 import { NotificationNewsService } from '../../src/notification-news-service.js';
@@ -44,6 +46,21 @@ test('новости адресованы только подписчику те
         },
       ]);
       const card = cards[0]!;
+      const original = newsContent;
+      const lookup = vi
+        .spyOn(news, 'newsContent')
+        .mockImplementation((signal, current) => original(signal, current, catalog));
+      try {
+        const list = () => db.$transaction((tx) => visibleCards(tx, userId, now));
+        expect(await list()).toMatchObject([
+          { id: card.id, title: catalog[i]!.title, message: catalog[i]!.description, actions: [] },
+        ]);
+        await db.notificationSettings.update({ where: { userId }, data: { schedule: { subscriptions: off } } });
+        expect(await list()).toEqual([]);
+        await db.notificationSettings.update({ where: { userId }, data: { schedule, updatedAt: now } });
+      } finally {
+        lookup.mockRestore();
+      }
       expect(newsContent(card.signal, schedule, catalog)).toMatchObject({
         title: catalog[i]!.title,
         message: catalog[i]!.description,

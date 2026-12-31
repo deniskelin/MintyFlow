@@ -21,7 +21,7 @@ export const telegramNotificationTypes = notificationEventsSchema.keyof();
 export const notificationTypeSchema = telegramNotificationTypes
   .or(financialEventSchema)
   .or(activityTypes)
-  .or(z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked', 'digest']));
+  .or(z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked', 'digest', 'news']));
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 export const notificationCategorySchema = z.enum([
   'payments',
@@ -47,6 +47,7 @@ export const notificationCategories = {
   roleChanged: 'membership',
   accessRevoked: 'membership',
   digest: 'system',
+  news: 'system',
   ownership: 'membership',
   portfolioDeleted: 'membership',
   ...activityCategories,

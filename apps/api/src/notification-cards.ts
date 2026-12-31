@@ -26,6 +26,7 @@ const titles: Record<NotificationType, string> = {
   credit: 'Предупреждение по кредиту',
   invitation: 'Приглашение в портфель',
   roleChanged: 'Ваша роль изменилась',
+  news: 'Новости приложения',
   digest: 'Сводка по расписанию',
   accessRevoked: 'Доступ к портфелю отозван',
   ownership: 'Вы стали владельцем портфеля',

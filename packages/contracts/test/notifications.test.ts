@@ -52,8 +52,9 @@ test('catalogue retains the six Telegram codes without subscribing new types', (
     'portfolioDeleted',
     'upcoming',
   ]);
+  expect(notificationCategories.news).toBe('system');
   expect(notificationCategories.digest).toBe('system');
-  expect(Object.keys(notificationCategories)).toHaveLength(42 + Object.keys(activityCategories).length);
+  expect(Object.keys(notificationCategories)).toHaveLength(43 + Object.keys(activityCategories).length);
   expect(notificationCategories).toMatchObject({
     newLogin: 'security',
     syncConflict: 'system',

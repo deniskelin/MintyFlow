@@ -34,6 +34,11 @@ test('расписание и матрица используют общую в�
     };
     const initial = await settings();
     expect(initial.schedule).toBeUndefined();
+    for (const type of ['digest', 'news'] as const) {
+      expect(initial.catalog).not.toContain(type);
+      const changes = [{ scope: { type, channel: 'center' }, values: { mode: 'immediate' } }];
+      expect((await request({ version: 0, changes })).status).toBe(400);
+    }
     const save = (schedule: object) => request({ version: 0, changes: [], schedule });
     expect((await save({ digests: [{ ...digest, portfolioIds: [randomUUID()] }] })).status).toBe(404);
     expect((await save({ vacation: { until: '2000-01-01T00:00:00Z', allowedTypes: [] } })).status).toBe(400);

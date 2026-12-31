@@ -34,10 +34,13 @@ import { accessible } from './portfolio-access.js';
 import { botToken } from './telegram-config.js';
 import { migrateTelegram, mirrorTelegram } from './telegram-preferences.js';
 
-const catalog = Object.keys(notificationCategories).filter((type) => type !== 'digest') as NotificationType[];
+const catalog = Object.keys(notificationCategories).filter(
+  (type) => type !== 'digest' && type !== 'news',
+) as NotificationType[];
 
 function validateChanges({ changes }: NotificationSettingsPatch, now: Date) {
   for (const { scope, values } of changes) {
+    if (scope.type === 'news' || scope.type === 'digest') throw new BadRequestException();
     const specific = scope.portfolioId || scope.category || scope.type;
     if (
       values.pause != null &&

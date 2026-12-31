@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { preferencesSchema } from '@mintyflow/contracts';
 import {
   capabilityGroups,
+  capabilityLabels,
   defaultDesktopBlocks,
   defaultOrder,
   desktopBlockOrder,
@@ -61,6 +62,8 @@ test('desktop extra blocks default to portfolios and keep canonical order', () =
   expect(desktopBlockOrder).toEqual(['portfolio', 'quickActions', 'planning', 'reports']);
   expect(capabilityGroups.map(([group]) => group)).not.toContain('Основные разделы');
   expect(capabilityGroups[0]?.[0]).toBe('Счета и кредиты');
+  expect(capabilityGroups.find(([group]) => group === 'Операции')?.[1][0]).toBe('create');
+  expect(capabilityLabels.create).toBe('Новая операция');
 });
 
 test('portfolio block takes the current marker from the overflow link on desktop', () => {

@@ -11,6 +11,7 @@ import {
   isCapabilitySection,
   portfolioLinks,
   type CapabilityLink,
+  type Shortcut,
 } from './navigation';
 import { AppearanceSwitcher } from './appearance';
 import type { Portfolio } from './workspace';
@@ -67,8 +68,12 @@ export function CapabilitiesScreen({
           : key === 'newLoan' || key === 'newAccount'
             ? writable
             : true;
-  const available = (key: CapabilityLink) =>
-    compact && (isCapabilitySection(key) || key === 'settings') ? false : baseAvailable(key);
+  const available = (key: Shortcut) =>
+    key === 'create'
+      ? !!addOperation
+      : compact && (isCapabilitySection(key) || key === 'settings')
+        ? false
+        : baseAvailable(key);
   const pickerAvailable = (scope: 'desktop' | 'mobile') => (key: CapabilityLink) =>
     scope === 'mobile' && (isCapabilitySection(key) || key === 'settings') ? false : baseAvailable(key);
   const shortcuts = (scope: 'desktop' | 'mobile') => (
@@ -92,8 +97,12 @@ export function CapabilitiesScreen({
     }
     return undefined;
   }
-  function openKey(key: CapabilityLink) {
+  function openKey(key: Shortcut) {
     setMessage('');
+    if (key === 'create') {
+      if (addOperation) setQuick(true);
+      return;
+    }
     if (isCapabilitySection(key)) {
       routes[key]();
       return;
@@ -117,9 +126,9 @@ export function CapabilitiesScreen({
     setMessage('');
     nav.navigate(href);
   }
-  function item(key: CapabilityLink) {
+  function item(key: Shortcut) {
     const label = capabilityLabels[key];
-    const href = migrateLink(key);
+    const href = key === 'create' ? undefined : migrateLink(key);
     const control = href ? (
       <a className="plain" href={href} onClick={(event) => followLink(event, href)}>
         {label}

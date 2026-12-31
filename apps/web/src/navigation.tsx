@@ -28,19 +28,20 @@ type Link = Section | Exclude<Destination, 'calendarNotice'> | 'newPortfolio';
 const sections: Section[] = ['overview', 'operations', 'forecast', 'accounts', 'analytics'];
 export type Shortcut = Link | 'create';
 export const defaultOrder: Shortcut[] = ['overview', 'operations', 'create', 'forecast', 'analytics', 'accounts'];
-const groups: [string, Link[]][] = [
+const groups: [string, Shortcut[]][] = [
   [ru.accountGroup, ['newPortfolio', 'loans', 'newAccount', 'newLoan']],
-  [ru.operations, ['series', 'exchange', 'history']],
+  [ru.operations, ['create', 'series', 'exchange', 'history']],
   [navRu.planning, ['calendar', 'scenarios', 'envelopes', 'goals']],
   [navRu.reports, ['plan', 'capital', 'credit']],
   [ru.portfolioGroup, ['members', 'categories', 'settings', 'telegram', 'security']],
 ];
-const labels: Record<Link, string> = {
+const labels: Record<Shortcut, string> = {
   overview: navRu.home,
   forecast: navRu.calendar,
   operations: ru.operations,
   accounts: ru.portfoliosSection,
   analytics: navRu.reports,
+  create: ru.capabilities.create,
   calendar: ru.calendarMonth,
   scenarios: navRu.scenarios,
   loans: navRu.loans,

@@ -302,7 +302,7 @@ export function NotificationPanel({ portfolios }: { portfolios: Portfolio[] }) {
               </button>
               <TestButton disabled={!telegram?.available || !telegram.connected} />
             </div>
-            <Schedule key={revision} editor={editor} timezone={data.timezone} />
+            <Schedule key={'schedule-' + revision} editor={editor} timezone={data.timezone} />
             <Weekly editor={editor} />
 
             <Plan

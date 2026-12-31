@@ -1,3 +1,5 @@
+import { newsContent } from './notification-news.js';
+import { centerStageVisible, importanceSchema } from './notification-stages.js';
 import { activityTitles, personalActivityTypes, activityTypes } from '@mintyflow/contracts';
 import { activityContent } from './activity-cards.js';
 import {
@@ -13,6 +15,9 @@ import {
 } from '@mintyflow/contracts';
 import type { Prisma } from './generated/prisma/client.js';
 import { accessible } from './portfolio-access.js';
+import { groupCards } from './notification-card-groups.js';
+import { digestContent } from './notification-digest-center.js';
+import { readSchedule, vacationAllows } from './notification-schedule.js';
 
 const titles: Record<NotificationType, string> = {
   ...financialTitles,
@@ -25,6 +30,8 @@ const titles: Record<NotificationType, string> = {
   credit: 'Предупреждение по кредиту',
   invitation: 'Приглашение в портфель',
   roleChanged: 'Ваша роль изменилась',
+  news: 'Новости приложения',
+  digest: 'Сводка по расписанию',
   accessRevoked: 'Доступ к портфелю отозван',
   ownership: 'Вы стали владельцем портфеля',
   portfolioDeleted: 'Портфель удалён',
@@ -51,9 +58,28 @@ export async function visibleCards(
   now: Date,
   where: Prisma.NotificationWhereInput = {},
 ) {
-  const days =
-    (await tx.notificationSettings.findUnique({ where: { userId }, select: { historyDays: true } }))?.historyDays ??
-    historyDays;
+  const detail = typeof where.id === 'string' && Object.keys(where).length === 1;
+  const groups = await cardGroups(tx, userId, now, where);
+  return groups.filter(({ members }) => !detail || members.some((m) => m.id === where.id)).map(({ card }) => card);
+}
+
+export async function cardGroups(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+  where: Prisma.NotificationWhereInput = {},
+) {
+  const settings = await tx.notificationSettings.findUnique({
+    where: { userId },
+    select: { historyDays: true, schedule: true },
+  });
+  const days = settings?.historyDays ?? historyDays;
+  const schedule = readSchedule(settings?.schedule);
+  // Для детализации группы нужны остальные действия, но не вся история сводок.
+  const scope =
+    schedule.grouping?.enabled && typeof where.id === 'string' && Object.keys(where).length === 1
+      ? { OR: [where, { cardKey: { startsWith: 'activity:' }, portfolioId: { not: null } }] }
+      : where;
   const portfolios = await tx.portfolio.findMany({
     where: { ...accessible(userId) },
     select: {
@@ -76,12 +102,14 @@ export async function visibleCards(
     where: {
       userId,
       AND: [
-        where,
+        scope,
         { OR: [{ status: 'active' }, { updatedAt: { gt: new Date(now.getTime() - days * dayMs) } }] },
         {
           OR: [
             { portfolioId: { in: [...allowed.keys()] } },
+            { portfolioId: null, type: 'news' },
             { portfolioId: null, type: { in: personalActivityTypes } },
+            { portfolioId: null, type: 'digest' },
             {
               portfolioId: { in: portfolios.filter((p) => p.archived).map((p) => p.id) },
               type: 'portfolioArchived',
@@ -142,22 +170,59 @@ export async function visibleCards(
     : [];
   const credits = new Map(accounts.map((a) => [a.id, a]));
   const cards: NotificationCard[] = [];
+  const auditIds = new Map<string, bigint>();
   for (const row of rows) {
     const type = notificationTypeSchema.parse(row.type);
     const { id, version, status, importance, portfolioId, operationId, accountId } = row;
+    if (
+      row.stageStartedAt &&
+      !row.readAt &&
+      row.placement === 'inbox' &&
+      !centerStageVisible(
+        settings?.schedule,
+        { occurredAt: row.stageStartedAt, importance: importanceSchema.parse(row.initialImportance ?? importance) },
+        { now, importance: importanceSchema.parse(importance), type },
+      )
+    )
+      continue;
     const active = status === 'active';
     const actions: NotificationCard['actions'] = [];
     let message = titles[type];
     let subscriptionReason = 'Включены уведомления об изменениях доступа';
     const source: Partial<NotificationCard> = {};
     const activity = activityTypes.safeParse(type);
-    if (activity.success) {
+    if (type === 'news') {
+      if (portfolioId !== null) continue;
+      const content = newsContent(row.signal, settings?.schedule);
+      if (!content) continue;
+      source.title = content.title;
+      message = content.message;
+      subscriptionReason = content.subscriptionReason;
+    } else if (type === 'digest') {
+      if (!vacationAllows(schedule, type, now)) continue;
+      const digest = await digestContent(tx, row, titles);
+      if (!digest) continue;
+      message = digest.message;
+      source.date = digest.date;
+      source.importance = importanceSchema.parse(digest.importance);
+      if (portfolioId) {
+        const portfolio = allowed.get(portfolioId);
+        if (!portfolio) continue;
+        source.portfolioId = portfolioId;
+        message = (portfolio.name + ' · ' + message).slice(0, 2048);
+      }
+      subscriptionReason = 'Включена сводка по расписанию';
+    } else if (activity.success) {
       const content = activityContent(activity.data, portfolioId, portfolios);
       if (!content) continue;
       message = content.message;
       subscriptionReason = content.subscriptionReason;
       if (content.portfolioId) source.portfolioId = content.portfolioId;
       if (content.open) actions.push('open');
+      if (schedule.grouping?.enabled && content.portfolioId && !active) {
+        const audit = /^activity:(\d+):/.exec(row.cardKey);
+        if (audit) auditIds.set(id, BigInt(audit[1]!));
+      }
     } else if (type === 'invitation') {
       if (
         !active ||
@@ -284,5 +349,5 @@ export async function visibleCards(
       }),
     );
   }
-  return cards;
+  return groupCards(tx, userId, cards, auditIds);
 }

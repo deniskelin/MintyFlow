@@ -6,6 +6,7 @@ import { emailChannel } from './email.js';
 import { smtp } from './email-transport.js';
 import { emailStore } from './email-store.js';
 import { authorize } from './email-policy.js';
+import { planCardJobs } from './notification-stage-queue.js';
 import { createWebPush } from './web-push.js';
 import { pushStore, vapid } from './web-push-store.js';
 import { recordAttempt } from './delivery-attempt.js';
@@ -99,6 +100,7 @@ export async function drainChannels(db: Database, channels = transports(db), use
           });
         return;
       }
+      if (j.cardId && !j.stage && j.attempt === 1) await planCardJobs(tx, j.cardId, j.eventVersion);
       const acquired = await tx.channelDelivery.updateMany({
         where: { id: j.id, state: 'pending', attempt: j.attempt, runAt: { lte: now } },
         data: { state: 'processing', runAt: new Date(Date.now() + 120000) },
@@ -107,8 +109,8 @@ export async function drainChannels(db: Database, channels = transports(db), use
       await history(tx, j, 'pending');
       const decision = await authorize(tx, j.id, new Date());
       if (decision === 'later') {
-        await tx.channelDelivery.update({
-          where: { id: j.id },
+        await tx.channelDelivery.updateMany({
+          where: { id: j.id, state: 'processing', claimed: false },
           data: { state: 'pending', runAt: new Date(Date.now() + 60000) },
         });
         return;

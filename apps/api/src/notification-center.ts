@@ -12,12 +12,19 @@ import {
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { Prisma } from './generated/prisma/client.js';
-import { dayMs, visibleCards } from './notification-cards.js';
+import { cancelNotificationStages } from './notification-stage-queue.js';
+import { cardGroups, dayMs, visibleCards } from './notification-cards.js';
 import { localDate } from './timezone.js';
 
 type Tx = Prisma.TransactionClient;
 type Filter = z.infer<typeof notificationFilterSchema>;
-const targetsSchema = z.array(z.object({ id: idSchema, version: z.int() }));
+const targetsSchema = z.array(z.object({ id: idSchema, version: z.int(), members: z.array(idSchema).optional() }));
+type Target = z.infer<typeof targetsSchema>[number];
+
+// Новые действия не должны попасть в уже показанную группу при переходе по курсору или массовой команде.
+function snapshotScope(items: Target[] | undefined) {
+  return items ? { id: { in: items.flatMap((item) => item.members ?? [item.id]) } } : {};
+}
 const inbox = (card: NotificationCard) => card.placement.kind === 'inbox';
 
 const clearable = (card: NotificationCard) => !!card.readAt && card.status !== 'active';
@@ -67,7 +74,9 @@ export function summary(cards: NotificationCard[]) {
     critical: unread.filter((c) => c.importance === 'critical').length,
     attention: cards.filter((c) => inbox(c) && c.requiresAction).length,
     version: createHash('sha256')
-      .update(JSON.stringify(cards.map((c) => [c.id, c.version, c.actions])))
+      .update(
+        JSON.stringify(cards.map((c) => [c.id, c.version, c.actions, c.type === 'digest' ? c.message : null])),
+      )
       .digest()
       .readUIntBE(0, 6),
   };
@@ -90,7 +99,7 @@ export async function page(tx: Tx, userId: string, timezone: string, query: unkn
   const { cursor, limit, ...filter } = notificationQuerySchema.parse(query);
   let snapshot = '';
   let offset = 0;
-  let items;
+  let items: Target[] | undefined;
   if (cursor) {
     const [key, index, ...rest] = cursor.split('.');
     if (!key || !index || rest.length || !/^\d+$/.test(index)) throw new BadRequestException();
@@ -99,9 +108,15 @@ export async function page(tx: Tx, userId: string, timezone: string, query: unkn
     items = await loadSnapshot(tx, userId, key, filter, now);
     if (offset >= items.length) throw new BadRequestException();
   }
-  const cards = (await visibleCards(tx, userId, now)).filter((c) => matches(c, filter, timezone));
+  const cards = (await cardGroups(tx, userId, now, snapshotScope(items))).filter(({ card }) =>
+    matches(card, filter, timezone),
+  );
   if (!items) {
-    items = cards.map(({ id, version }) => ({ id, version }));
+    items = cards.map(({ card: { id, version }, members }) => ({
+      id,
+      version,
+      ...(members.length > 1 && { members: members.map((m) => m.id) }),
+    }));
     snapshot = (
       await tx.notificationSnapshot.create({
         data: { userId, filter: filterKey(filter), items },
@@ -109,7 +124,7 @@ export async function page(tx: Tx, userId: string, timezone: string, query: unkn
       })
     ).id;
   }
-  const current = new Map(cards.map((c) => [c.id, c]));
+  const current = new Map(cards.map(({ card }) => [card.id, card]));
   const result: NotificationCard[] = [];
   while (offset < items.length && result.length < limit) {
     const target = items[offset++]!;
@@ -174,16 +189,27 @@ export async function command(tx: Tx, userId: string, timezone: string, body: No
   const explicit = 'items' in targets;
   const items = explicit ? targets.items : await loadSnapshot(tx, userId, targets.snapshot, targets.filter, now);
   const single = explicit && items.length === 1;
-  const cards = await visibleCards(tx, userId, now);
-  const current = new Map(cards.map((c) => [c.id, c]));
-  const updates = items.filter(({ id, version }) => {
-    const card = current.get(id);
-    if (!card && explicit) throw new NotFoundException();
-    if (single && card?.version !== version) throw new ConflictException();
-    return (
-      card && card.version === version && (explicit || matches(card, targets.filter, timezone)) && eligible(card)
-    );
-  });
+  const cards = await cardGroups(tx, userId, now, explicit ? {} : snapshotScope(items));
+  const current = new Map(cards.map((group) => [group.card.id, group]));
+  const updates: { id: string; version: number }[] = [];
+  const groups = new Map<string, string>();
+  for (const { id, version } of items) {
+    const group = current.get(id);
+    if (!group && explicit) throw new NotFoundException();
+    if (single && group?.card.version !== version) throw new ConflictException();
+    if (
+      !group ||
+      group.card.version !== version ||
+      !eligible(group.card) ||
+      (!explicit && !matches(group.card, targets.filter, timezone))
+    )
+      continue;
+    for (const member of group.members) {
+      if (!eligible(member)) continue;
+      updates.push({ id: member.id, version: member.version });
+      groups.set(member.id, id);
+    }
+  }
   // Личные действия не меняют порядок событий и не продлевают срок хранения.
   const changedRows = updates.length
     ? body.command === 'clear'
@@ -196,7 +222,13 @@ export async function command(tx: Tx, userId: string, timezone: string, body: No
  WHERE n.id=t.id AND n."userId"=${userId}::uuid AND n.version=t.version RETURNING n.id
  `
     : [];
-  const changed = changedRows.length;
+  const changed = new Set(changedRows.map((row) => groups.get(row.id))).size;
+  if (changed && (body.command === 'read' || body.command === 'archive'))
+    await cancelNotificationStages(
+      tx,
+      userId,
+      changedRows.map((r) => r.id),
+    );
   if (changed && (body.command === 'snooze' || body.command === 'restore' || body.command === 'archive'))
     await reschedule(
       tx,
@@ -204,7 +236,7 @@ export async function command(tx: Tx, userId: string, timezone: string, body: No
       changedRows.map((r) => r.id),
       body.command === 'snooze',
     );
-  if (single && changed !== updates.length) throw new ConflictException();
+  if (single && changedRows.length !== updates.length) throw new ConflictException();
   const result = {
     changed,
     skipped: items.length - changed,

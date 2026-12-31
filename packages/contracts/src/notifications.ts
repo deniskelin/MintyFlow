@@ -7,13 +7,21 @@ import {
 } from './financial-notifications.js';
 import { activityTypes, activityCategories, activityPreferences } from './activity-notifications.js';
 import { z } from 'zod';
+import {
+  notificationDeliverySchema,
+  notificationDigestsSchema,
+  notificationGroupingSchema,
+  notificationProfileSchema,
+  notificationQuietExitSchema,
+  notificationSubscriptionsSchema,
+} from './notification-schedule.js';
 import { clockSchema, dateSchema, idSchema, notificationEventsSchema, unsignedMoneySchema } from './primitives.js';
 
 export const telegramNotificationTypes = notificationEventsSchema.keyof();
 export const notificationTypeSchema = telegramNotificationTypes
   .or(financialEventSchema)
   .or(activityTypes)
-  .or(z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked']));
+  .or(z.enum(['dueToday', 'assigned', 'invitation', 'roleChanged', 'accessRevoked', 'digest', 'news']));
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 export const notificationCategorySchema = z.enum([
   'payments',
@@ -38,6 +46,8 @@ export const notificationCategories = {
   invitation: 'membership',
   roleChanged: 'membership',
   accessRevoked: 'membership',
+  digest: 'system',
+  news: 'system',
   ownership: 'membership',
   portfolioDeleted: 'membership',
   ...activityCategories,
@@ -205,6 +215,24 @@ const scope = z
     channel: channel.optional(),
   })
   .refine((s) => !(s.type && s.category));
+export const notificationVacationSchema = z.strictObject({
+  until: instant,
+  allowedTypes: z.array(notificationTypeSchema).refine((types) => new Set(types).size === types.length),
+});
+export type NotificationVacation = z.infer<typeof notificationVacationSchema>;
+export const notificationScheduleSchema = z
+  .strictObject({
+    digests: notificationDigestsSchema.nullish(),
+    grouping: notificationGroupingSchema.nullish(),
+    profile: notificationProfileSchema.nullish(),
+    vacation: notificationVacationSchema.nullish(),
+    subscriptions: notificationSubscriptionsSchema.nullish(),
+    delivery: notificationDeliverySchema.nullish(),
+    quietExit: notificationQuietExitSchema.nullish(),
+    allowCriticalDuringQuiet: z.boolean().nullish(),
+  })
+  .refine((schedule) => Object.keys(schedule).length > 0);
+export type NotificationSchedule = z.infer<typeof notificationScheduleSchema>;
 const values = z.strictObject({
   ...financialFields,
   ...activityPreferences,
@@ -229,12 +257,16 @@ export const notificationPreferenceSchema = z
   .strictObject({ scope, values })
   .refine((p) => Object.keys(p.values).length > 0);
 export const notificationSettingsQuerySchema = z.strictObject({ portfolioId: idSchema.optional() });
-export const notificationSettingsPatchSchema = z.strictObject({
-  version,
-  changes: z.array(notificationPreferenceSchema).min(1).max(100),
-});
+export const notificationSettingsPatchSchema = z
+  .strictObject({
+    version,
+    changes: z.array(notificationPreferenceSchema).max(100),
+    schedule: notificationScheduleSchema.optional(),
+  })
+  .refine((patch) => patch.changes.length > 0 || patch.schedule !== undefined);
 export const notificationSettingsSchema = z.strictObject({
   version,
+  schedule: notificationScheduleSchema.optional(),
   timezone: token,
   catalog: z.array(notificationTypeSchema),
   channels: z.array(

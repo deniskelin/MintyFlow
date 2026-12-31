@@ -1,10 +1,12 @@
 import {
   financialCategories,
   notificationCategories,
+  type NotificationSchedule,
   type NotificationSettings,
   type NotificationType,
 } from '@mintyflow/contracts';
 import { activityAllowed, personalActivity, mandatoryCenter } from './activity-rules.js';
+import { vacationAllows } from './notification-schedule.js';
 import { localDate, quietNow } from './timezone.js';
 
 type Preference = NotificationSettings['preferences'][number];
@@ -16,6 +18,7 @@ type Detail = NonNullable<Values['details']>[number];
 
 export interface NotificationContext {
   preferences: readonly Preference[];
+  schedule?: NotificationSchedule;
   timezone: string;
   now: Date;
   portfolioId?: string;
@@ -68,7 +71,7 @@ function disabled(values: Values) {
 
 // Один снимок настроек для всех типов одного получателя и портфеля.
 export function notificationRules(context: NotificationContext) {
-  const { now, timezone, preferences, portfolioId, importance } = context;
+  const { now, timezone, preferences, portfolioId, importance, schedule = {} } = context;
   const index = new Map(preferences.map((p) => [key(p.scope), p.values]));
   const read = (scope: Preference['scope']) => index.get(key(scope)) ?? {};
   const general = read({});
@@ -97,11 +100,17 @@ export function notificationRules(context: NotificationContext) {
   };
   function resolve(type: NotificationType, channel: Channel): Rule {
     const category = notificationCategories[type];
-    const personal = personalActivity(type) || ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
+    const personal =
+      (type !== 'digest' && personalActivity(type)) ||
+      ['invitation', 'accessRevoked', 'portfolioDeleted'].includes(type);
     const external = channel !== 'center' && channel !== 'toast';
+    const scheduled =
+      type === 'digest' &&
+      (channel === 'email' || channel === 'push') &&
+      schedule.digests?.some((digest) => digest.channels.includes(channel));
     const values: Values = {
       enabled: true,
-      mode: external || type in financialCategories ? 'off' : 'immediate',
+      mode: (external && !scheduled) || type in financialCategories ? 'off' : 'immediate',
       counter: 'all',
       onlyAssigned: false,
       ...(['upcoming', 'incomeExpected', 'seriesEnding', 'weekendShift', 'creditPayoffSoon'].includes(type) && {
@@ -148,7 +157,8 @@ export function notificationRules(context: NotificationContext) {
     if (channel === 'center' && mandatoryCenter(type))
       return { type, channel, values: { ...values, enabled: true, mode: 'immediate' }, reasons, mode: 'immediate' };
     if (!activityAllowed(context, values)) reasons.push('threshold');
-    if (!capability.enabled || disabled(values)) reasons.push('disabled');
+    if (!capability.enabled || disabled(values) || (channel !== 'telegram' && !vacationAllows(schedule, type, now)))
+      reasons.push('disabled');
     if (portfolioDisabled) reasons.push('portfolioDisabled');
     if (!capability.available) reasons.push('unavailable');
     if (!capability.connected) reasons.push('unverified');
@@ -171,7 +181,12 @@ export function notificationRules(context: NotificationContext) {
     if (channel !== 'center') {
       if (general.pause === 'indefinite' || (general.pause && Date.parse(general.pause) > now.getTime()))
         reasons.push('paused');
-      if (weeklyBlocked || [...quietWindows].some((q) => q && quietNow(now, timezone, q.start, q.end)))
+      const bypassQuiet =
+        channel !== 'telegram' && importance === 'critical' && schedule.allowCriticalDuringQuiet === true;
+      if (
+        !bypassQuiet &&
+        (weeklyBlocked || [...quietWindows].some((q) => q && quietNow(now, timezone, q.start, q.end)))
+      )
         reasons.push('quietHours');
     }
     if (external) {

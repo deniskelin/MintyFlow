@@ -54,6 +54,8 @@ const labels: Partial<Record<NotificationType, string>> = {
   credit: 'Событие по кредиту',
   invitation: 'Приглашение',
   roleChanged: 'Роль изменена',
+  news: 'Новости приложения',
+  digest: 'Сводка по расписанию',
   accessRevoked: 'Доступ отозван',
   ownership: 'Владелец изменён',
   portfolioDeleted: 'Портфель удалён',

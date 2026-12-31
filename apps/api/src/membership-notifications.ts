@@ -1,3 +1,4 @@
+import { readSchedule, filterSchedulePortfolios } from './notification-schedule.js';
 import { cancelJobs, enqueuePersonal, eventUuid } from './external-delivery.js';
 import { randomUUID } from 'node:crypto';
 import { notificationCardKey, notificationPreferenceSchema } from '@mintyflow/contracts';
@@ -16,7 +17,7 @@ export async function notifyMember(tx: Tx, userId: string, event: MembershipEven
     select: {
       status: true,
       timezone: true,
-      notificationSettings: { select: { preferences: true } },
+      notificationSettings: { select: { preferences: true, schedule: true } },
     },
   });
   if (!user || user.status !== 'ACTIVE') return;
@@ -24,6 +25,7 @@ export async function notifyMember(tx: Tx, userId: string, event: MembershipEven
   const context = {
     now,
     timezone: user.timezone,
+    schedule: readSchedule(user.notificationSettings?.schedule),
     preferences: notificationPreferenceSchema.array().parse(user.notificationSettings?.preferences ?? []),
     ...(portfolioId && { portfolioId }),
   };
@@ -85,16 +87,18 @@ export async function removeInvitations(tx: Tx, where: Prisma.InvitationWhereInp
 export async function forgetPortfolio(tx: Tx, portfolioId: string, userId: string) {
   // Даже при первой записи PATCH должен столкнуться с новой версией. UPSERT
   // блокирует строку до конца транзакции и возвращает последние принятые изменения.
-  const { preferences } = await tx.notificationSettings.upsert({
+  const { preferences, schedule } = await tx.notificationSettings.upsert({
     where: { userId },
     create: { userId, version: 1 },
     update: { version: { increment: 1 } },
-    select: { preferences: true },
+    select: { preferences: true, schedule: true },
   });
   const current = notificationPreferenceSchema.array().parse(preferences);
   const retained = current.filter(({ scope }) => scope.portfolioId !== portfolioId);
-  if (retained.length !== current.length)
-    await tx.notificationSettings.update({ where: { userId }, data: { preferences: retained } });
+  const before = readSchedule(schedule);
+  const after = filterSchedulePortfolios(before, (id) => id !== portfolioId);
+  if (retained.length !== current.length || before.digests?.some((d) => d.portfolioIds.includes(portfolioId)))
+    await tx.notificationSettings.update({ where: { userId }, data: { preferences: retained, schedule: after } });
   await cancelJobs(tx, { portfolioId, userId });
   await tx.notificationSignalState.deleteMany({ where: { portfolioId, userId } });
   await tx.notification.deleteMany({ where: { portfolioId, userId } });

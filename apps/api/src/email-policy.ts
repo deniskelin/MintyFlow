@@ -13,8 +13,12 @@ import { z } from 'zod';
 import type { Prisma } from './generated/prisma/client.js';
 import { visibleCards, dayMs } from './notification-cards.js';
 import { notificationRules } from './notification-rules.js';
+import { authorizeDigest, postpone, quietSummary } from './notification-digest-external.js';
+import { vacationAllows } from './notification-schedule.js';
 import { accessible } from './portfolio-access.js';
 import { localDate, quietNow } from './timezone.js';
+import { decideNotificationStage, importanceSchema, readSchedule } from './notification-stages.js';
+import { planCardJobs, restoreStage, stageCard, stageFields } from './notification-stage-queue.js';
 
 type Tx = Prisma.TransactionClient;
 export async function lockRecipient(tx: Tx, userId: string) {
@@ -23,9 +27,12 @@ export async function lockRecipient(tx: Tx, userId: string) {
 
 export async function enqueueExternal(tx: Tx, notificationId: string, version: number, occurredAt: Date) {
   await tx.$executeRaw`SELECT enqueue_channels(${notificationId}::uuid,${version}::integer,${occurredAt}::timestamptz)`;
+  await planCardJobs(tx, notificationId, version);
 }
 
 const sourceSchema = z.strictObject({
+  quietSince: z.iso.datetime().optional(),
+  quietSummary: z.boolean().optional(),
   operationId: idSchema.nullish(),
   accountId: idSchema.nullish(),
   invitationId: idSchema.nullish(),
@@ -35,7 +42,7 @@ const sourceSchema = z.strictObject({
   episode: idSchema.optional(),
   informational: z.boolean().optional(),
   reason: z.string().nullable().optional(),
-  importance: z.enum(['important', 'normal', 'critical', 'info']).optional(),
+  importance: importanceSchema.optional(),
   activity: z.strictObject({ own: z.boolean(), affected: z.boolean() }).optional(),
 });
 export type Channel = 'telegram' | 'email' | 'push';
@@ -68,7 +75,9 @@ export async function enqueueExternalSignal(tx: Tx, input: ExternalSignal) {
           where: { userId, state: 'active', connectedAt: { lte: occurredAt } },
           select: { id: true, version: true },
         });
-  const bindings = devices.map(({ id, version }) => ({ channel: 'push', bindingId: id, bindingVersion: version }));
+  const bindings: { channel: Channel; bindingId: string; bindingVersion: number }[] = devices.map(
+    ({ id, version }) => ({ channel: 'push', bindingId: id, bindingVersion: version }),
+  );
   if (email?.verifiedId) bindings.push({ channel: 'email', bindingId: email.verifiedId, bindingVersion: 1 });
   if (input.channel === 'telegram') {
     const account = await tx.telegramAccount.findFirst({
@@ -78,9 +87,39 @@ export async function enqueueExternalSignal(tx: Tx, input: ExternalSignal) {
     if (account && account.chatId === account.telegramId)
       bindings.push({ channel: 'telegram', bindingId: account.id, bindingVersion: 1 });
   }
-  if (bindings.length)
-    await tx.channelDelivery.createMany({
-      data: bindings.map((binding) => ({
+  if (bindings.length) {
+    const settings =
+      input.channel === 'telegram'
+        ? null
+        : await tx.notificationSettings.findUnique({
+            where: { userId },
+            select: { schedule: true, preferences: true, user: { select: { timezone: true } } },
+          });
+    const schedule = readSchedule(settings?.schedule);
+    const importance = signal.importance ?? (type === 'invitation' || type === 'upcoming' ? 'normal' : 'important');
+    const rules =
+      settings && schedule.delivery?.mode === 'sequential'
+        ? notificationRules({
+            now: occurredAt,
+            timezone: settings.user.timezone,
+            importance,
+            preferences: notificationPreferenceSchema.array().parse(settings.preferences),
+            ...(portfolioId && { portfolioId }),
+            ...(signal.activity && { activity: signal.activity }),
+            assignedToRecipient: !!signal.assigned,
+            email: { available: true, connected: true },
+            push: { available: true, connected: true },
+          })
+        : null;
+    const data: Prisma.ChannelDeliveryCreateManyInput[] = [];
+    for (const binding of bindings) {
+      const fields = stageFields(schedule, binding.channel, occurredAt, importance);
+      if (
+        !fields ||
+        rules?.resolve(type, binding.channel).reasons.some((r) => r !== 'paused' && r !== 'quietHours')
+      )
+        continue;
+      data.push({
         ...binding,
         userId,
         portfolioId,
@@ -91,9 +130,11 @@ export async function enqueueExternalSignal(tx: Tx, input: ExternalSignal) {
         eventVersion: input.channel ? 1 : sourceVersion,
         occurredAt,
         runAt: occurredAt,
-      })),
-      skipDuplicates: true,
-    });
+        ...fields,
+      });
+    }
+    if (data.length) await tx.channelDelivery.createMany({ data, skipDuplicates: true });
+  }
 }
 async function currentSource(tx: Tx, input: ExternalSignal, now: Date) {
   const { type, userId, portfolioId, source, sourceVersion } = input;
@@ -172,7 +213,13 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   const job = await tx.channelDelivery.findUnique({
     where: { id },
     include: {
-      user: { select: { timezone: true, status: true, notificationSettings: { select: { preferences: true } } } },
+      user: {
+        select: {
+          timezone: true,
+          status: true,
+          notificationSettings: { select: { preferences: true, schedule: true } },
+        },
+      },
       notification: {
         include: {
           portfolio: { select: { ownerId: true, notificationJob: { select: { pending: true } } } },
@@ -190,6 +237,8 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   )
     return null;
   const n = job.notification;
+  const stage = job.stage === null ? null : restoreStage(job);
+  if (job.stage !== null && !stage) return null;
   const event = n?.events[0];
   if (
     n &&
@@ -198,7 +247,7 @@ export async function authorize(tx: Tx, id: string, now: Date) {
       n.portfolioId !== job.portfolioId ||
       n.type !== job.type ||
       n.sourceVersion !== job.sourceVersion ||
-      n.placement !== 'inbox' ||
+      (n.placement !== 'inbox' && !(stage && n.placement === 'snoozed')) ||
       !['active', 'informational'].includes(n.status) ||
       (event &&
         (event.version > job.eventVersion ||
@@ -207,6 +256,13 @@ export async function authorize(tx: Tx, id: string, now: Date) {
     return null;
   const type = notificationTypeSchema.parse(job.type);
   const { timezone } = job.user;
+  const channel = job.channel;
+  if (channel !== 'email' && channel !== 'push' && channel !== 'telegram') return null;
+  if (type === 'digest') {
+    const values = await authorizeDigest(tx, job, now, timezone, job.user.notificationSettings);
+    if (!values || values === 'later') return values;
+    return { job, type, values, channel, targetId: job.notificationId };
+  }
   const signal = n ? undefined : sourceSchema.parse(job.signal);
   const source = n ?? signal!;
 
@@ -214,17 +270,21 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   const days = source.date ? (Date.parse(source.date) - Date.parse(day)) / dayMs : undefined;
   if (type === 'incomeExpected' && days !== undefined && days < 0) return null;
   if ((type === 'dueToday' && days !== 0) || (type === 'overdue' && (days === undefined || days >= 0))) return null;
-  const channel = job.channel;
-  if (channel !== 'email' && channel !== 'push' && channel !== 'telegram') return null;
   const reason = n?.reason ?? signal?.reason ?? null;
   if (!systemDeliveryAllowed(type, reason, channel)) return null;
   if (activityTypes.safeParse(type).success && job.portfolioId && !signal?.activity) return null;
 
+  const stageTarget = stage ? (n ?? (await stageCard(tx, job, signal!))) : null;
+  const importance = stageTarget ? importanceSchema.parse(stageTarget.importance) : signal?.importance;
+  const schedule = channel === 'telegram' ? {} : readSchedule(job.user.notificationSettings?.schedule);
+  const quietSince = signal?.quietSince ?? (n ? sourceSchema.safeParse(job.signal).data?.quietSince : undefined);
   const rule = notificationRules({
     now,
     timezone,
+    schedule: { allowCriticalDuringQuiet: schedule.allowCriticalDuringQuiet },
     ...(signal?.activity && { activity: signal.activity }),
-    ...(signal?.importance && { importance: signal.importance }),
+    ...(importance && { importance }),
+    ...(n && !stage && channel !== 'telegram' && { importance: importanceSchema.parse(n.importance) }),
     assignedToRecipient: !!source.assigned,
     ...(days !== undefined && { daysUntil: days }),
     ...(job.portfolioId && { portfolioId: job.portfolioId }),
@@ -239,8 +299,14 @@ export async function authorize(tx: Tx, id: string, now: Date) {
   )
     return null;
   if (type === 'cashGap' && days !== undefined && days > (rule.values.daysAhead ?? 7)) return null;
+  const vacation = !vacationAllows(schedule, type, now);
+  const quiet = rule.reasons.includes('quietHours');
+  if (!stage && channel !== 'telegram' && (rule.mode === 'off' || vacation)) {
+    if (quiet && schedule.quietExit === 'skip') return null;
+    return postpone(tx, job, new Date(+now + 60000), quiet ? (quietSince ?? now.toISOString()) : undefined);
+  }
   if (
-    rule.mode === 'off' ||
+    (!stage && rule.mode === 'off') ||
     (type === 'dueToday' && quietNow(now, timezone, '00:00', rule.values.dueTime ?? '09:00')) ||
     (n?.portfolio?.notificationJob?.pending && notificationCategories[type] !== 'membership')
   )
@@ -258,7 +324,29 @@ export async function authorize(tx: Tx, id: string, now: Date) {
     if (!valid) return null;
   }
   let targetId = signal?.episode ?? job.notificationId;
-  if (signal?.activeKey && job.portfolioId) {
+  if (stage) {
+    const card = stageTarget;
+    if (schedule.delivery?.mode === 'sequential' && !schedule.delivery.stages.some((s) => s.channel === channel))
+      return null;
+    const decision = decideNotificationStage(stage, {
+      now,
+      hasAccess: true,
+      job: { ...job, ownsReservation: true },
+      active: !card || (card.placement !== 'archive' && ['active', 'informational'].includes(card.status)),
+      readAt: card?.readAt ?? null,
+      snoozedUntil: card?.snoozedUntil ?? null,
+      importance: importance ?? stage.initialImportance,
+      reasons: vacation ? [...rule.reasons, 'paused'] : rule.reasons,
+      allowCriticalDuringQuietHours: !!schedule.allowCriticalDuringQuiet,
+    });
+    if (decision.action === 'wait') {
+      if (quiet && schedule.quietExit === 'skip') return null;
+      // Повторная проверка в хранилище транспорта тоже может застать новую паузу.
+      return postpone(tx, job, decision.runAt, quiet ? (quietSince ?? now.toISOString()) : undefined);
+    }
+    if (decision.action !== 'deliver') return null;
+    if (card) targetId = card.id;
+  } else if (signal?.activeKey && job.portfolioId) {
     const cards = await tx.notification.findMany({
       where: {
         userId: job.userId,
@@ -277,6 +365,19 @@ export async function authorize(tx: Tx, id: string, now: Date) {
     if (card?.placement === 'snoozed' && card.snoozedUntil && card.snoozedUntil > now) return 'later';
     if (card?.placement === 'archive') return null;
     if (card) targetId = card.id;
+  }
+  if (quietSince && channel !== 'telegram') {
+    if (schedule.quietExit === 'skip') return null;
+    if (schedule.quietExit === 'digest') {
+      if (!(await quietSummary(tx, job, quietSince))) return null;
+      return {
+        job: { ...job, portfolioId: null },
+        type: 'digest' as const,
+        values: { privacy: 'minimal' as const },
+        channel,
+        targetId: job.id,
+      };
+    }
   }
   return { job, type, values: rule.values, channel, targetId };
 }

@@ -1,3 +1,4 @@
+import { startSystemNotifications } from './system-notifications';
 import type { FinancialTarget } from './notification-feed';
 import type { Memory as InboxMemory } from './notification-center';
 import { lazySection } from './lazy-section';
@@ -265,15 +266,7 @@ type WorkspaceProps = {
 export function Workspace(props: WorkspaceProps) {
   useEffect(() => {
     if (props.demo) return;
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    void import('./system-notifications').then(({ startSystemNotifications }) => {
-      if (!disposed) stop = startSystemNotifications(props.viewerId);
-    });
-    return () => {
-      disposed = true;
-      stop?.();
-    };
+    return startSystemNotifications(props.viewerId);
   }, [props.viewerId, props.demo]);
   const home = useHome(props.viewerId, props.offline);
   if (!home.ready) return null;

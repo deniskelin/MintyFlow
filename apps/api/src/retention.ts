@@ -158,6 +158,20 @@ export async function pruneOldNotifications(
   }
   await deleteInBatches(
     () => db.$executeRaw`
+    DELETE FROM "NotificationDigestInterval"
+    WHERE ctid IN (
+      SELECT d.ctid FROM "NotificationDigestInterval" d
+      WHERE d."scheduledAt" <= ${now}::timestamptz - INTERVAL '30 days'
+        AND d."scheduledAt" <= ${now}::timestamptz - INTERVAL '24 hours' * COALESCE(
+          (SELECT s."historyDays" FROM "NotificationSettings" s WHERE s."userId" = d."userId"), 90
+        )
+      LIMIT ${batchSize}
+    )
+  `,
+    deadline,
+  );
+  await deleteInBatches(
+    () => db.$executeRaw`
     DELETE FROM "Notification"
     WHERE ctid IN (
       SELECT n.ctid FROM "Notification" n

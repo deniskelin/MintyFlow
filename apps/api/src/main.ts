@@ -1,6 +1,14 @@
 import { ChannelWorker } from './email-queue.js';
 import { ConnectionsController } from './email-api.js';
 import { EmailChangeController } from './email-change-api.js';
+import { publishCenterDigest } from './notification-digest-center.js';
+import { publishExternalDigest } from './notification-digest-external.js';
+import {
+  DIGEST_PUBLISH,
+  NotificationDigestScheduler,
+  type DigestPublish,
+} from './notification-digest-scheduler.js';
+import { NotificationNewsService } from './notification-news-service.js';
 import { FinancialNotificationScheduler } from './financial-notification-scheduler.js';
 import { DebtStrategiesController } from './debt-strategies.js';
 import 'reflect-metadata';
@@ -137,6 +145,15 @@ class HealthController {
   providers: [
     ChannelWorker,
     FinancialNotificationScheduler,
+    NotificationNewsService,
+    NotificationDigestScheduler,
+    {
+      provide: DIGEST_PUBLISH,
+      useValue: ((tx, ref) =>
+        ref.channel === 'center'
+          ? publishCenterDigest(tx, ref)
+          : publishExternalDigest(tx, ref)) satisfies DigestPublish,
+    },
     Database,
     Access,
     DataArchiveService,

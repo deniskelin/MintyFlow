@@ -1,3 +1,4 @@
+import { readSchedule } from './notification-schedule.js';
 import { cancelJobs } from './external-delivery.js';
 import { activeSnoozes, matchesSource } from './telegram-snooze.js';
 import { randomUUID } from 'node:crypto';
@@ -29,6 +30,7 @@ type Recalculation = {
     userId: string,
     timezone: string,
     preferences: ReturnType<typeof preferencesSchema.parse>,
+    schedule: ReturnType<typeof readSchedule>,
   ) => FinancialRules | Promise<FinancialRules>;
 };
 const preferencesSchema = notificationPreferenceSchema.array();
@@ -237,7 +239,7 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
   roles.set(portfolio.ownerId, 'OWNER');
   const users = await tx.user.findMany({
     where: { id: { in: [...roles.keys()] }, status: 'ACTIVE' },
-    select: { id: true, timezone: true, notificationSettings: { select: { preferences: true } } },
+    select: { id: true, timezone: true, notificationSettings: { select: { preferences: true, schedule: true } } },
   });
   const financial = {
     portfolioId,
@@ -262,6 +264,7 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
       : await tx.portfolio.findUniqueOrThrow({ where: { id: portfolioId }, select: planSelect });
   for (const user of users) {
     const cards = active.filter((c) => c.userId === user.id);
+    const schedule = readSchedule(user.notificationSettings?.schedule);
     const preferences = preferencesSchema.parse(user.notificationSettings?.preferences ?? []);
     const current = plan
       ? await signals(
@@ -273,7 +276,7 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
           roles.get(user.id) !== 'VIEWER',
           user.timezone,
           now,
-          await rulesFor(user.id, user.timezone, preferences),
+          await rulesFor(user.id, user.timezone, preferences, schedule),
         )
       : [];
     if (plan) {
@@ -283,7 +286,7 @@ export async function recalculateFinancialNotifications(tx: Tx, input: Recalcula
         user.id,
         version,
         roles.get(user.id) !== 'VIEWER',
-        { portfolioId, now, timezone: user.timezone, preferences },
+        { portfolioId, now, timezone: user.timezone, preferences, schedule },
         input.transport,
         (rules) =>
           signals(tx, portfolioId, plan, [], user.id, roles.get(user.id) !== 'VIEWER', user.timezone, now, rules),

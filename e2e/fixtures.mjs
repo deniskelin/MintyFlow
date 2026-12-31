@@ -195,10 +195,10 @@ export async function goToDateMonth(page, pop, targetMonth) {
       cur > tar
         ? cur - tar >= 12
           ? 'Предыдущий год'
-          : 'Предыдущий месяц'
+          : 'Месяц назад'
         : tar - cur >= 12
           ? 'Следующий год'
-          : 'Следующий месяц';
+          : 'Месяц вперёд';
     await pop.getByRole('button', { name, exact: true }).click();
   }
   throw new Error('Не удалось перейти к месяцу ' + targetMonth);

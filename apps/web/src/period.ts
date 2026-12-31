@@ -156,18 +156,13 @@ export function formatDayLong(date: string) {
   });
 }
 
-export type PresetKey = 'currentMonth' | 'previousMonth' | 'last30' | 'currentYear' | 'previousYear';
+export type PresetKey = 'currentMonth' | 'nextMonth' | 'previousMonth' | 'currentYear';
 
 export function presetRange(key: PresetKey, todayDate: string): PeriodRange {
   if (key === 'currentMonth') return singleMonth(todayDate);
-  if (key === 'previousMonth') {
-    const prev = addMonths(todayDate, -1);
-    return singleMonth(prev);
-  }
-  if (key === 'last30') {
-    return { mode: 'dates', from: addDays(todayDate, -29), to: todayDate };
-  }
-  const year = key === 'currentYear' ? todayDate.slice(0, 4) : String(Number(todayDate.slice(0, 4)) - 1);
+  if (key === 'nextMonth') return singleMonth(addMonths(todayDate, 1));
+  if (key === 'previousMonth') return singleMonth(addMonths(todayDate, -1));
+  const year = todayDate.slice(0, 4);
   return { mode: 'months', from: `${year}-01-01`, to: `${year}-12-31` };
 }
 

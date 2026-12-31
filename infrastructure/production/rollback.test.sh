@@ -14,10 +14,16 @@ set -eu
 case "$*" in
   info*) echo / ;;
   login*) cat >/dev/null ;;
-  inspect*) echo pg ;;
+  inspect*) echo "sha256:$(printf pg | sha256sum | cut -d' ' -f1)" ;;
   exec*pg_dump*) echo fixture ;;
   compose*" pull api migrate web") ;;
-  "image inspect "*) [[ ${fault:-} != missing ]] ;;
+  "image inspect "*)
+    [[ ${fault:-} != missing ]] || exit 1
+    if [[ -f absent ]] && grep -Fxq -- "$3" absent; then exit 1; fi ;;
+  "pull "*)
+    echo "$2" >> pulls
+    [[ ${fault:-} != registry ]] || exit 1
+    sed -i "\|^$2$|d;\|^${2#postgres@}$|d" absent ;;
   run*"sha256sum "*)
     [[ ${fault:-} != fingerprint ]] || exit 1
     echo schema
@@ -65,7 +71,16 @@ reject() {
   if request rollback "$@" >log 2>&1; then echo 'Unsafe rollback accepted'; exit 1; fi
 }
 [[ $(deploy v1.0.0) == 'Deployed v1.0.0 none' ]]
+old_migrate=$(sed -n 's/^MIGRATE_IMAGE=//p' current.env)
+pg_id="sha256:$(printf pg | sha256sum | cut -d' ' -f1)"
+printf '%s\n' "$old_migrate" "$pg_id" "postgres@$pg_id" > absent
+if fault=registry deploy v1.1.0 >log 2>&1; then exit 1; fi
+grep -qx 'VERSION=v1.0.0' current.env
+[[ ! -e rollback.pending ]]
+: > pulls
 receipt=$(deploy v1.1.0)
+[[ $(cat pulls) == "$old_migrate"$'\n'"postgres@$pg_id" ]]
+[[ ! -s absent ]]
 nonce=${receipt##* }
 [[ $nonce =~ ^[0-9a-f]{64}$ ]]
 request rollback v1.1.0 "$nonce" | grep -Fx 'Restored v1.0.0'
@@ -99,9 +114,24 @@ for fault in missing fingerprint drift pending manifest compose digest extra swi
   esac
   (cd releases/v1.0.0; sha256sum --binary images.env compose.yaml > manifest.sha256)
   cp releases/v1.0.0/images.env current.env
-  receipt=$(deploy v1.1.0)
+  if [[ $fault == digest ]]; then
+    # Теперь чужой реестр отклоняется ещё до подготовки отката.
+    if deploy v1.1.0 >log 2>&1; then exit 1; fi
+    cmp current.env releases/v1.0.0/images.env
+    cp original/* releases/v1.0.0/
+    cp original/images.env current.env
+  fi
+  # Имитируем исчезновение образа уже после активации.
+  receipt=$(fault= deploy v1.1.0)
   nonce=${receipt##* }
   case $fault in
+    digest)
+      # Даже с согласованным манифестом откат не должен принимать другой реестр.
+      sed -i 's|mintyflow-api@|other-api@|' previous.env
+      cp previous.env releases/v1.0.0/images.env
+      (cd releases/v1.0.0; sha256sum --binary images.env compose.yaml > manifest.sha256)
+      { head -3 rollback.pending; sha256sum current.env previous.env; } > updated
+      mv updated rollback.pending ;;
     manifest) echo damage >> releases/v1.0.0/manifest.sha256 ;;
     compose) (cd releases/v1.0.0; echo drift >> compose.yaml; sha256sum --binary images.env compose.yaml > manifest.sha256) ;;
   esac

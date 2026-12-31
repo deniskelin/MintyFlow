@@ -874,7 +874,7 @@ export function Dashboard({
             </section>
           )}
           {hasMore && (
-            <details className="sheet home-more">
+            <details className="sheet home-more" open>
               <summary>
                 <span className="home-more-title">{dashboardRu.moreStats}</span>
                 {summaryKeys.length > 0 && (

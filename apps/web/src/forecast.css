@@ -74,12 +74,24 @@ main:has(.projection) {
   gap: 6px;
   padding: 8px 10px;
   background: var(--background);
+  border: 1px solid transparent;
   overflow-wrap: break-word;
   word-break: normal;
   white-space: normal;
   min-height: 40px;
   flex: 1 1 auto;
   min-width: 0;
+}
+.projection .movement[data-state='planned'] .plain {
+  border: 1px dashed var(--info);
+  background: color-mix(in srgb, var(--info) 5%, var(--background));
+}
+.projection .movement[data-state='planned'] .plain:hover {
+  border-color: var(--info);
+  background: color-mix(in srgb, var(--info) 12%, var(--background));
+}
+.projection .movement[data-state='actual'] .plain {
+  border-color: var(--border);
 }
 .projection .movement strong {
   white-space: nowrap;

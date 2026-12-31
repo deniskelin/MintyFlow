@@ -22,7 +22,15 @@ import type { PurchaseDraft } from './purchase-check';
 import type { Seed } from './operation-tools';
 import { GapRepairAction } from './gap-repair';
 
-import { Calendar, type Day, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './calendar';
+import {
+  Calendar,
+  CalendarStatus,
+  type Day,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from './calendar';
 import { PeriodPicker } from './date-picker';
 import { MAX_MONTHS, monthEnd, monthSpan, monthStart, singleMonth, type PeriodRange } from './period';
 import { shift, monday, type View } from './calendar-utils';
@@ -521,13 +529,17 @@ export function Forecast({
                             {events.map((r, i) => {
                               const previous = events[i - 1];
                               return (
-                                <div className="movement" key={r.id + '-' + i}>
+                                <div
+                                  className="movement"
+                                  key={r.id + '-' + i}
+                                  data-state={r.actual ? 'actual' : 'planned'}
+                                >
                                   <button type="button" className="plain" onClick={() => open(r)}>
                                     <span>
                                       {title(r)}
                                       {r.provisional && ' · ' + ru.provisional}
                                       <small>
-                                        {r.actual ? ru.performed : ru.plannedStatus} · {rubles(r.delta)}
+                                        <CalendarStatus actual={r.actual} /> · {rubles(r.delta)}
                                         {!r.actual &&
                                         payerName(
                                           scope.find((portfolio) => portfolio.id === r.portfolioId),

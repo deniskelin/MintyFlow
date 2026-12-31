@@ -16,6 +16,19 @@ import { Icon } from './ui';
 import { GapRepairAction } from './gap-repair';
 import { ChartTooltip, chartDayIndex } from './chart-tooltip';
 
+export function CalendarStatus({ actual }: { actual: boolean }) {
+  return (
+    <span className="cal-status" data-state={actual ? 'actual' : 'planned'}>
+      {actual ? (
+        <Icon name="check" size={11} strokeWidth={2.4} />
+      ) : (
+        <span className="cal-status-dot" aria-hidden="true" />
+      )}
+      {actual ? ru.performed : ru.plannedStatus}
+    </span>
+  );
+}
+
 function SvgIcon({ path, className }: { path: string; className?: string }) {
   return (
     <svg
@@ -700,6 +713,7 @@ export function Calendar(props: Props) {
           <div
             key={i}
             className="cal-event"
+            data-state={s.actual ? 'actual' : 'planned'}
             {...drag(row)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -711,7 +725,7 @@ export function Calendar(props: Props) {
               <span className="cal-event-name">
                 {name(s)}
                 <small>
-                  {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus}
+                  {accountName(s)} · <CalendarStatus actual={s.actual} />
                   {payerOf(row) ? ` · ${calendarRu.calPayer}: ${payerOf(row)}` : ''}
                 </small>
               </span>
@@ -888,12 +902,15 @@ export function Calendar(props: Props) {
                           </>
                         ) : (
                           d.steps.slice(0, 2).map((s, j) => (
-                            <span key={j} {...drag(entries.get(keyOf(s)))}>
+                            <span
+                              key={j}
+                              data-state={s.actual ? 'actual' : 'planned'}
+                              {...drag(entries.get(keyOf(s)))}
+                            >
                               {name(s)} · {rubles(s.change)}
                               {detail === 'full' && (
                                 <small>
-                                  {accountName(s)} · {s.actual ? ru.performed : ru.plannedStatus} ·{' '}
-                                  {rubles(s.balance)}
+                                  {accountName(s)} · <CalendarStatus actual={s.actual} /> · {rubles(s.balance)}
                                   {payerOf(entries.get(keyOf(s)))
                                     ? ` · ${calendarRu.calPayer}: ${payerOf(entries.get(keyOf(s)))}`
                                     : ''}

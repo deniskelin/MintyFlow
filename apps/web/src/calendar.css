@@ -262,6 +262,14 @@
 .view-day .cal-changes > span {
   white-space: normal;
   overflow-wrap: break-word;
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+}
+.view-day .cal-changes > span[data-state='planned'] {
+  border-left: 2px dashed var(--info);
+}
+.view-day .cal-changes > span[data-state='actual'] {
+  border-left: 2px solid var(--accent);
 }
 .cal-changes small {
   display: block;
@@ -396,6 +404,7 @@
   text-align: left;
   color: var(--text);
   background: var(--background);
+  border: 1px solid transparent;
   border-radius: var(--control-radius);
   font-size: 13px;
   font-weight: 500;
@@ -407,6 +416,52 @@
 .cal-event button.plain:hover {
   background: var(--accent-soft);
   color: var(--text);
+}
+.cal-event[data-state='planned'] .cal-event-main {
+  border: 1px dashed var(--info);
+  background: color-mix(in srgb, var(--info) 5%, var(--background));
+}
+.cal-event[data-state='planned'] .cal-event-main:hover {
+  border-color: var(--info);
+  background: color-mix(in srgb, var(--info) 12%, var(--background));
+}
+.cal-event[data-state='actual'] .cal-event-main {
+  border-color: var(--border);
+}
+.cal-event .cal-event-main:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.cal-event .cal-status,
+.projection .cal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.cal-event .cal-status[data-state='actual'],
+.projection .cal-status[data-state='actual'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.cal-event .cal-status[data-state='planned'],
+.projection .cal-status[data-state='planned'] {
+  color: var(--info);
+  background: var(--info-soft);
+  border: 1px dashed currentColor;
+}
+.cal-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
 }
 .cal-event-name {
   display: grid;

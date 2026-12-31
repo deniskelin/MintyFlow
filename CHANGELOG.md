@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.38.1](https://github.com/deniskelin/MintyFlow/compare/v2.38.0...v2.38.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deploy:** восстановить недостающие образы по проверенным дайджестам ([#590](https://github.com/deniskelin/MintyFlow/issues/590)) ([9d89996](https://github.com/deniskelin/MintyFlow/commit/9d89996e08d3c42dbd606662ba22131a113fb53b))
+
 ## [2.38.0](https://github.com/deniskelin/MintyFlow/compare/v2.37.0...v2.38.0) (2026-12-31)
 
 

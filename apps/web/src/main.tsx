@@ -1,6 +1,7 @@
 import './csp';
 import { onCLS, onINP, onLCP, type Metric } from 'web-vitals';
 import { AppIcon } from './app-icon';
+import { revealFocusOutlineAfterInput } from './focus-visible';
 import { startTheme } from './theme';
 import { isTelegramWebApp } from './system-info';
 import { createRoot } from 'react-dom/client';
@@ -61,6 +62,7 @@ onINP(recordVital, { reportAllChanges: true });
 onLCP(recordVital, { reportAllChanges: true });
 
 startTheme();
+revealFocusOutlineAfterInput();
 captureTelegramWebApp();
 if (isTelegramWebApp() && !window.Telegram?.WebApp?.initData) {
   const script = document.createElement('script');

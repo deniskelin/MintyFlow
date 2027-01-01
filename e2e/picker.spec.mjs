@@ -85,6 +85,27 @@ test('date and period pickers support keyboard, limits, reverse range and all-ti
   await expect(journalTrigger).toContainText('20.12.2026');
 });
 
+test('period picker exposes unique button names in months and dates modes', async ({ page, portfolio }) => {
+  expect(portfolio.account('Зарплатный')).toBeTruthy();
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00'));
+  await page.goto('/');
+  await goToSection(page, 'Аналитика');
+  const picker = await openPicker(page, page.locator('.analytics-period .period-trigger'));
+
+  for (const tab of ['Месяцы', 'Даты']) {
+    await picker.getByRole('tab', { name: tab, exact: true }).click();
+    const names = await picker
+      .getByRole('button')
+      .evaluateAll((buttons) =>
+        buttons.map((button) =>
+          (button.getAttribute('aria-label') || button.textContent || '').replace(/\s+/g, ' ').trim(),
+        ),
+      );
+    const duplicates = [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
+    expect(duplicates, `${tab}: повторяющиеся доступные имена кнопок`).toEqual([]);
+  }
+});
+
 test('workspace shows a recoverable error when the portfolio API is unavailable', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.goto('/');

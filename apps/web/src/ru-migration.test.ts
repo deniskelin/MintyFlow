@@ -146,7 +146,9 @@ describe('перенос строк ru.ts в локальные словари',
       }
       const match = matches[0]!;
       if (!sameLeaf(expected, match.value)) {
-        failures.push(`${path}: значение изменилось в ${match.dictionary}`);
+        failures.push(
+          `${path}: значение изменилось в ${match.dictionary}; для смены подписи заведите новый ключ, а старое значение в ru-baseline.json оставьте`,
+        );
       }
     }
 

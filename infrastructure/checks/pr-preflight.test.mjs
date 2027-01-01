@@ -20,13 +20,16 @@ test('preflight rejects working directly on main', () => {
   assert.equal(mainBranchFailure('opencode/example'), null);
 });
 
-test('preflight requires full Linux E2E for navigation and shell changes', () => {
+test('preflight requires full Linux E2E for navigation, shell and shared E2E controls', () => {
   for (const file of [
     'apps/web/src/navigation.tsx',
     'apps/web/src/shortcut-list.tsx',
     'apps/web/src/capabilities-screen.tsx',
     'apps/web/src/workspace-sidebar.tsx',
     'apps/web/src/screen-path.tsx',
+    'apps/web/src/date-picker.tsx',
+    'apps/web/src/date-picker.css',
+    'e2e/fixtures.mjs',
   ]) {
     const checks = preflightPlan([file]).checks;
     assert.ok(checks.includes('pnpm check:fast --quiet'));

@@ -199,7 +199,7 @@ export async function goToDateMonth(page, pop, targetMonth) {
         : tar - cur >= 12
           ? 'Следующий год'
           : 'Месяц вперёд';
-    await pop.getByRole('button', { name, exact: true }).click();
+    await pop.locator('.picker-nav').getByRole('button', { name, exact: true }).click();
   }
   throw new Error('Не удалось перейти к месяцу ' + targetMonth);
 }

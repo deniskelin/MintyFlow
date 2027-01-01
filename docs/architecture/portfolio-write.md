@@ -39,9 +39,44 @@ HTTP-маршруты, Telegram, `danger` и системная очистка �
 - пользовательские и агрегирующие чтения (списки, прогноз, аналитика, экспорт, проекция);
 - отдельные транзакции аутентификации, безопасности, устройств, администрирования и настроек Telegram, которые не являются записью данных портфеля.
 
+### Расширения шва для системных операций, `cleanup` и проверки доступа до кэша
+
+Для фонового притока (`docs/features/bank-ingestion.md`, ADR 0020), правил распределения (`docs/features/allocation-rules.md`, ADR 0021) и всех идемпотентных маршрутов контракт `writePortfolio` расширяется единым образом:
+
+```ts
+type PortfolioWriteActor =
+  | { kind: 'user'; userId: string }
+  | { kind: 'system'; source: 'ingest' | 'allocation'; referenceId?: string | null };
+
+type PortfolioWriteMode = 'default' | 'cleanup';
+
+type PortfolioWriteAccess = {
+  portfolioIds: string[];                 // целевые портфели вызова (явные)
+  requiredRole: 'owner' | 'manager' | 'any'; // any — для системного/cleanup по правилам режима
+  allowArchived?: boolean;                // true только для mode='cleanup'
+};
+
+type PortfolioWriteParams<T> = {
+  db: Database;
+  actor: PortfolioWriteActor;             // actorId пользователя = actor.userId
+  access: PortfolioWriteAccess;           // обязателен; проверяется до beginSyncCommand
+  precheck?: (tx: Prisma.TransactionClient) => Promise<void>; // доп. проверка мандата/блокировок до кэша
+  command?: SyncCommandContext | SystemCommandContext; // для system — SystemCommand namespace
+  preview?: boolean;
+  mode?: PortfolioWriteMode;              // default: 'default'
+  mutate: (tx: Prisma.TransactionClient, write: PortfolioWriteScope) => Promise<T>;
+};
+```
+
+- **Проверка доступа до кэша** выполняется в одной транзакции до `beginSyncCommand`: по `access.portfolioIds` проверяются активность актора/членства, требуемая роль, `archived` (если `allowArchived` не true — `403`/`404`), блокируются портфели в установленном порядке; `precheck` для системного/cleanup проверяет мандат `authorizedBy`/документ. Только после этого ищется сохранённый результат в `SyncCommand`/`SystemCommand`. HTTP-адаптер передаёт `portfolioIds` из маршрута, роль из декоратора и `allowArchived` из `mode='cleanup'`; мультипортфельные вызовы перечисляют все затронутые портфели; системные вызовы передают `actor.kind='system'`, `access` с целевым портфелем и `precheck`, который блокирует портфель/строку запуска и проверяет мандат. Поэтому понижение роли/отзыв доступа/архивация до повтора запроса дают `403`/`404`, а не возврат кэшированного результата.
+- В режиме `default` поведение прежнее: `actorId` пользователя обязателен, журнал и уведомления используют его; для `actor.kind = 'system'` в `AuditEvent` пишется `actorId = null`, системные ключи идемпотентности хранятся в `SystemCommand(key, endpoint, bodyHash, response, createdAt)` с namespace `system:<source>:<portfolioId>`; системный вызов обязан внутри `precheck`/`mutate` заблокировать портфель (порядок: портфель → запуск/документ → строки), чтобы `touchedPortfolios`/`actualizePlan`/аудит получили `portfolioIds`; demo-портфели для системных вызовов запрещены (`demo_forbidden`).
+- В режиме `cleanup` (только `INGEST_DISCARD` и только для удаления pending-документов притока) разрешён архивный портфель (`allowArchived=true`): проверяется роль владельца/управляющего без запрета архива, блокируется портфель/документ, **не вызывается** `actualizePlan` и не создаются уведомления (`NotificationJob`), финансовые мутации (операции/счета/контракты) в `mutate` запрещены проверкой типа; событие журнала объявляется ровно одно (`ingest.document.discard`) через `declareAudit`; `touchedPortfolios` в этом режиме формируется из заблокированного портфеля вручную, чтобы аудит получил `portfolioIds`.
+- Идемпотентность, `PortfolioRollback`, `declareAudit`/`declareNoAudit` fail-closed, восстановление кэша и таймаут 20 000 мс сохраняются для обоих режимов. Отдельные job-транзакции (аренда, `SUGGESTED`, выдача `previewToken`) не являются записью данных портфеля и идут мимо шва без аудита.
+- Изменения контракта покрываются интеграционными тестами шва: проверка роли/архива/членства до кэша (повтор ключа после понижения роли/архивации → `403`/`404`, не кэш); системный актор с `actorId=null` и `SystemCommand`; `touchedPortfolios`/`actualizePlan`/аудит при системном вызове; `cleanup` в архивном портфеле без `actualizePlan`/уведомлений; demo-forbidden; повтор идемпотентности без второго события; мультипортфельные вызовы со всеми `portfolioIds` в `access`.
+
 ## Контракт модуля записи
 
-Один вход — функция с одним объектом параметров:
+Один вход — функция с одним объектом параметров (см. единый `PortfolioWriteParams` выше; отдельного второго типа с `actorId: string` нет):
 
 ```ts
 type PortfolioAuditEvent = {
@@ -58,14 +93,6 @@ type PortfolioWriteScope = {
   declareNoAudit(): void;
 };
 
-type PortfolioWriteParams<T> = {
-  db: Database;
-  actorId: string;
-  command?: SyncCommandContext;
-  preview?: boolean;
-  mutate: (tx: Prisma.TransactionClient, write: PortfolioWriteScope) => Promise<T>;
-};
-
 writePortfolio<T>(params: PortfolioWriteParams<T>): Promise<T>;
 ```
 
@@ -74,14 +101,15 @@ writePortfolio<T>(params: PortfolioWriteParams<T>): Promise<T>;
 ### Порядок внутри транзакции
 
 1. Открыть `$transaction` с `timeout: 20000`.
-2. Если передан `command` — вызвать `beginSyncCommand(tx, command)`. Если команда уже выполнена, вернуть сохранённый результат без мутации, актуализации и нового события журнала. Несовпадение `bodyHash` при том же ключе — `409 Conflict`.
-3. Создать область объявления события (`PortfolioWriteScope`) для этого вызова.
-4. Выполнить `mutate(tx, write)` — вся мутация и подготовка адаптера (блокировка/проверка роли/публикация контекста запроса) находятся здесь.
-5. Получить `touchedPortfolios(tx)` и для каждого отсортированного портфеля вызвать `actualizePlan(tx, id)`.
-6. Проверить объявление события: вызов должен сделать ровно одно из `declareAudit(event)` или `declareNoAudit()`. Если не сделано ни одного или сделаны оба — ошибка до коммита (fail-closed), транзакция откатывается, молчаливой записи без события не происходит.
-7. При `declareAudit` нормализовать и санитизировать событие и вызвать `audit(tx, ...)` в той же транзакции с `actorId`, `portfolioIds`, полями объявления и `deviceId` (или текущим устройством по умолчанию). При `declareNoAudit` событие не пишется.
-8. Если передан `command` — `completeSyncCommand(tx, command, result)`.
-9. Вернуть результат и закоммитить транзакцию.
+2. **Проверка текущего доступа до кэша идемпотентности.** До `beginSyncCommand` проверить активность актора/членства, текущую роль (владелец/управляющий для записи; наблюдатель — `403`), статус портфеля/архивность (кроме явного `mode='cleanup'`/системных правил), блокировку портфеля/строки запуска по установленному порядку. Понижение роли, отзыв доступа или архивация до повтора запроса дают `403`/`404`, а не возврат сохранённого результата из кэша. Для `mode='cleanup'` проверяется владелец/управляющий без запрета архива; для системного актора проверяется активный портфель и мандат источника.
+3. Если передан `command` — вызвать `beginSyncCommand(tx, command)`. Если команда уже выполнена, вернуть сохранённый результат без мутации, актуализации и нового события журнала. Несовпадение `bodyHash` при том же ключе — `409 Conflict`. Проверка шага 2 уже выполнена и для повтора.
+4. Создать область объявления события (`PortfolioWriteScope`) для этого вызова.
+5. Выполнить `mutate(tx, write)` — вся мутация и подготовка адаптера (повторная проверка/блокировка под актуальным состоянием, публикация контекста запроса) находятся здесь.
+6. Получить `touchedPortfolios(tx)` и для каждого отсортированного портфеля вызвать `actualizePlan(tx, id)` (в `mode='cleanup'` не вызывается; `touchedPortfolios` формируется из заблокированного портфеля, аудит получает `portfolioIds`).
+7. Проверить объявление события: вызов должен сделать ровно одно из `declareAudit(event)` или `declareNoAudit()`. Если не сделано ни одного или сделаны оба — ошибка до коммита (fail-closed), транзакция откатывается, молчаливой записи без события не происходит.
+8. При `declareAudit` нормализовать и санитизировать событие и вызвать `audit(tx, ...)` в той же транзакции с `actorId` (`null` для системного актора), `portfolioIds`, полями объявления и `deviceId` (или текущим устройством по умолчанию). При `declareNoAudit` событие не пишется.
+9. Если передан `command` — `completeSyncCommand(tx, command, result)` (для системного актора — `completeSystemCommand` в `SystemCommand`).
+10. Вернуть результат и закоммитить транзакцию.
 
 Обработка ошибок:
 

@@ -17,6 +17,7 @@ import { Bank } from './bank';
 import { ManualLoans } from './manual-loans';
 import { ArchiveAccount, Reconcile } from './reconcile';
 import { accountsRu as text } from './accounts-ru';
+import { BankSelect } from './account-shared';
 import { sameColorReference } from '@mintyflow/contracts';
 import { ru } from './ru';
 import { useAppRouter } from './routing/app-router';
@@ -336,12 +337,13 @@ function AccountFields({
   saved: () => void;
 }) {
   const [name, rename] = useState(account.name);
+  const [bankId, setBankId] = useState(account.bank?.id ?? '');
   const [busy, wait] = useAccountBusy();
   const [error, fail] = useState('');
   const [limit, preview] = useState<string>();
   const saveBlocked = offlineBlocked('saveAccount', !!offlineRuntimeSnapshot());
   const appearance = useAppearance(account, false, 'account');
-  const changed = name !== account.name || appearance.changed;
+  const changed = name !== account.name || bankId !== (account.bank?.id ?? '') || appearance.changed;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -384,6 +386,7 @@ function AccountFields({
       wait(true);
       await portfolioClient.saveAccount(item.id, account.id, {
         name: section === 'main' ? name : account.name,
+        ...(section === 'main' ? { bankId: bankId || null } : {}),
         since: v.since ?? date,
         ...patch,
       });
@@ -427,6 +430,14 @@ function AccountFields({
               }}
             />
           </label>
+          <BankSelect
+            banks={item.banks}
+            value={bankId}
+            onChange={(next) => {
+              setBankId(next);
+              touch();
+            }}
+          />
           <IconPicker
             value={{
               ...appearance,

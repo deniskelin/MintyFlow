@@ -114,6 +114,23 @@ export const operationCommentInputSchema = z.string().refine(
   { message: 'comment' },
 );
 
+export const bankNameInputSchema = z.string().refine(
+  (value) => {
+    const bank = value.normalize().trim().replace(/\s+/gu, ' ');
+    return !!bank && bank.length <= 80 && !/\p{Cc}/u.test(bank);
+  },
+  { message: 'name' },
+);
+
+export const bankSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+});
+export type Bank = z.infer<typeof bankSchema>;
+
+export const bankInputSchema = z.object({ name: bankNameInputSchema });
+export type BankInput = z.infer<typeof bankInputSchema>;
+
 export const occurrenceSchema = z.object({
   slot: z.string(),
   scheduled: dateSchema,
@@ -464,6 +481,7 @@ export const accountSchema = z
     id: idSchema,
     typeId: idSchema,
     name: z.string(),
+    bank: bankSchema.nullable(),
     currency: z.string(),
     fx: fxSchema.nullish(),
     opening: dateSchema,
@@ -714,6 +732,7 @@ export const portfolioPresentSchema = z.object({
   categories: z.array(categorySchema),
   cancelledTransfers: z.number(),
   rows: z.array(entrySchema),
+  banks: z.array(bankSchema),
   types: z.array(accountTypeSchema),
   accounts: z.array(accountSchema),
   totals: portfolioTotalsSchema,
@@ -920,6 +939,7 @@ export const accountInputSchema = z.object({
     .optional(),
   introRevision: revision.optional(),
   name: z.string(),
+  bankId: idSchema.nullable().optional(),
   creditMode: creditModeSchema.nullable().optional(),
   free: accountRuleChoiceSchema,
   savings: accountRuleChoiceSchema,

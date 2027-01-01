@@ -20,6 +20,7 @@ function account(id: string, typeId: string, name: string, balance: string) {
     id,
     typeId,
     name,
+    bank: null,
     currency: 'RUB',
     opening: '2026-12-01',
     balance,
@@ -100,6 +101,7 @@ function makeSnapshot(): OfflineSnapshot {
     role: 'OWNER',
     envelopes: [],
     credits: [],
+    banks: [],
   };
   return {
     userId: 'user-1',

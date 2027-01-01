@@ -171,6 +171,7 @@ export async function collectPortfolioStatic(
     include: { rules: { orderBy: { since: 'asc' } } },
     orderBy: { id: 'asc' },
   });
+  const banks = await tx.bank.findMany({ where: { portfolioId }, orderBy: { id: 'asc' } });
   const accounts = await tx.account.findMany({
     where: { type: { portfolioId } },
     include: { rules: { orderBy: { since: 'asc' } } },
@@ -253,6 +254,12 @@ export async function collectPortfolioStatic(
       participants,
     },
     accounts: {
+      banks: banks.map((bank) => ({
+        id: bank.id,
+        name: bank.name,
+        normalized: bank.normalized,
+        createdAt: iso(bank.createdAt),
+      })),
       types: types.map((type) => ({
         id: type.id,
         base: type.base,
@@ -270,6 +277,7 @@ export async function collectPortfolioStatic(
         id: account.id,
         typeId: account.typeId,
         name: account.name,
+        bankId: account.bankId,
         currency: account.currency,
         opening: account.opening,
         balance: String(account.balance),
@@ -762,6 +770,7 @@ export async function writeExportArchive(
         for (const id of accessibleIds) entityIds.add(id);
         for (const staticData of statics.values()) {
           for (const type of staticData.accounts.types) entityIds.add(type.id);
+          for (const bank of staticData.accounts.banks) entityIds.add(bank.id);
           for (const account of staticData.accounts.accounts) entityIds.add(account.id);
           for (const category of staticData.categories.categories) entityIds.add(category.id);
           for (const goal of staticData.budget.goals) entityIds.add(goal.id);
@@ -853,6 +862,7 @@ export async function writeExportArchive(
           const portfolioRecordCount =
             ops.length +
             staticData.accounts.accounts.length +
+            staticData.accounts.banks.length +
             staticData.accounts.types.length +
             staticData.categories.categories.length +
             staticData.categories.importRules.length +
@@ -872,6 +882,7 @@ export async function writeExportArchive(
           bump('portfolios', 1);
           bump('accounts', staticData.accounts.accounts.length);
           bump('accountTypes', staticData.accounts.types.length);
+          bump('banks', staticData.accounts.banks.length);
           bump('categories', staticData.categories.categories.length);
           bump('operations', ops.length);
           bump(

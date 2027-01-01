@@ -201,7 +201,23 @@ export async function applyPortfolioTx(tx: Tx, context: ApplyPortfolioContext): 
   // Ensure the portfolio is marked touched for the write seam even for a new row.
   if (!existingPortfolio) await lock(tx, p.id);
 
-  // 2. Account types.
+  // 2. Banks.
+  for (const bank of archive.accounts.banks) {
+    const decision = decisionOf(plan, 'banks', bank.id);
+    if (decision === 'skip' || decision === 'unchanged') continue;
+    const data = {
+      name: bank.name,
+      normalized: bank.normalized,
+      createdAt: date(bank.createdAt),
+    };
+    if (decision === 'create') {
+      await tx.bank.create({ data: { id: bank.id, portfolioId: p.id, ...data } });
+    } else {
+      await tx.bank.update({ where: { id: bank.id }, data });
+    }
+  }
+
+  // 3. Account types.
   for (const type of archive.accounts.types) {
     const decision = decisionOf(plan, 'types', type.id);
     if (decision === 'skip' || decision === 'unchanged') continue;
@@ -230,13 +246,14 @@ export async function applyPortfolioTx(tx: Tx, context: ApplyPortfolioContext): 
     }
   }
 
-  // 3. Accounts.
+  // 4. Accounts.
   for (const account of archive.accounts.accounts) {
     const decision = decisionOf(plan, 'accounts', account.id);
     if (decision === 'skip' || decision === 'unchanged') continue;
     const data = {
       typeId: account.typeId,
       name: account.name,
+      bankId: account.bankId ?? null,
       currency: account.currency,
       opening: account.opening,
       balance: BigInt(account.balance),
@@ -274,7 +291,7 @@ export async function applyPortfolioTx(tx: Tx, context: ApplyPortfolioContext): 
     }
   }
 
-  // 4. Loan plans and revisions.
+  // 5. Loan plans and revisions.
   for (const loan of archive.accounts.loanPlans) {
     const decision = decisionOf(plan, 'loanPlans', loan.accountId);
     if (decision === 'skip' || decision === 'unchanged') continue;

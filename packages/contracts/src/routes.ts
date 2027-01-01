@@ -28,6 +28,8 @@ import {
   transferKindSchema,
 } from './primitives.js';
 import {
+  bankInputSchema,
+  bankSchema,
   creditPolicySchema,
   introInputSchema,
   acceptInputSchema,
@@ -255,6 +257,7 @@ const offlineAccountSchema = z
     id: idSchema,
     typeId: idSchema,
     name: z.string(),
+    bank: bankSchema.nullable().default(null),
     currency: z.string(),
     fx: fxSchema.nullish(),
     opening: dateSchema,
@@ -354,6 +357,7 @@ export const offlinePortfolioSchema = portfolioPresentSchema
     cancelledTransfers: true,
   })
   .extend({
+    banks: z.array(bankSchema).default([]),
     types: z.array(offlineTypeSchema),
     operations: z.array(offlineOperationSchema),
     loanPlans: z.record(idSchema, offlineLoanPlanSchema).optional(),
@@ -889,6 +893,25 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/accounts/:id',
     body: accountInputSchema,
+  },
+  {
+    id: 'portfolios.banks.create',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/banks',
+    body: bankInputSchema,
+    response: idResponse,
+  },
+  {
+    id: 'portfolios.banks.update',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/banks/:id',
+    body: bankInputSchema,
+  },
+  {
+    id: 'portfolios.banks.remove',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/banks/:id/remove',
+    body: emptyBodySchema,
   },
 
   {

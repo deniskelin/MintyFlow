@@ -15,6 +15,7 @@ import type { Seed } from './operation-tools';
 import { calendarRu } from './calendar-ru';
 import { ru } from './ru';
 import type { Portfolio } from './workspace';
+import { accountLabel } from './account-shared';
 import './purchase-check.css';
 
 export type PurchaseDraft = {
@@ -309,7 +310,7 @@ export function PurchaseCheckPanel({
                 {accounts.length ? (
                   accounts.map((entry) => (
                     <option key={entry.id} value={entry.id}>
-                      {entry.name}
+                      {accountLabel(entry)}
                     </option>
                   ))
                 ) : (

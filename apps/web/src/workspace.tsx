@@ -29,7 +29,7 @@ import { Dialog, isAppearancePickerTarget, isFormDirty, kopecks, requestDialogCl
 import { explicitSelectionIds, workspaceScope } from './workspace-scope';
 import { MoneyInput } from './money-input';
 import { portfolioClient, PortfolioClientError } from './portfolio-client';
-import type { Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
+import type { Bank, Category, Hint, Portfolio, WorkspaceData } from '@mintyflow/contracts';
 import { formValues } from './api';
 import { Accept } from './sharing';
 import { accountSectionAvailable, accountSettingsAvailable, type AccountRoute } from './account-sections';
@@ -63,29 +63,45 @@ export type { Category, Portfolio };
 export type Data = WorkspaceData;
 
 export type Editor =
-  { type: 'portfolio'; item?: Portfolio } | { type: 'category'; parent: Portfolio; item?: Category };
+  | { type: 'portfolio'; item?: Portfolio }
+  | { type: 'category'; parent: Portfolio; item?: Category }
+  | { type: 'bank'; parent: Portfolio; item?: Bank };
 
 function Edit({ editor, close, saved }: { editor: Editor; close: () => void; saved: (id?: string) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fieldsDirty, setFieldsDirty] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const appearance = useAppearance(editor.item, editor.type === 'portfolio', editor.type);
+  const appearance = useAppearance(
+    editor.type === 'bank' ? undefined : editor.item,
+    editor.type === 'portfolio',
+    editor.type === 'bank' ? 'category' : editor.type,
+  );
   const dirty = isFormDirty(fieldsDirty, appearance.changed);
   const title =
     editor.type === 'portfolio'
       ? editor.item
         ? accountsRu.settings
         : accountsRu.newPortfolio
-      : editor.item
-        ? accountsRu.editCategory
-        : accountsRu.addCategory;
+      : editor.type === 'bank'
+        ? editor.item
+          ? accountsRu.editBank
+          : accountsRu.addBank
+        : editor.item
+          ? accountsRu.editCategory
+          : accountsRu.addCategory;
   async function save(form: HTMLFormElement, archive = false) {
     const fields = formValues(new FormData(form));
     setBusy(true);
     try {
-      if (editor.type === 'category') {
+      if (editor.type === 'bank') {
+        const input = { name: fields.name };
+        if (editor.item) await portfolioClient.updateBank(editor.parent.id, editor.item.id, input);
+        else await portfolioClient.createBank(editor.parent.id, input);
+        saved();
+      } else if (editor.type === 'category') {
         const item = editor.item;
         await portfolioClient.saveCategory(editor.parent.id, item?.id, {
           ...fields,
@@ -108,6 +124,20 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
       }
     } catch (e) {
       setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      setBusy(false);
+    }
+  }
+  async function removeBank() {
+    if (editor.type !== 'bank' || !editor.item) return;
+    setBusy(true);
+    try {
+      await portfolioClient.removeBank(editor.parent.id, editor.item.id);
+      setConfirmDelete(false);
+      close();
+      saved();
+    } catch (e) {
+      setError(e instanceof TypeError ? ru.connectionError : (e as Error).message);
+      setConfirmDelete(false);
       setBusy(false);
     }
   }
@@ -135,14 +165,24 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
         >
           <h2>{title}</h2>
           <label>
-            {editor.type === 'portfolio' ? accountsRu.portfolioName : accountsRu.categoryName}
+            {editor.type === 'portfolio'
+              ? accountsRu.portfolioName
+              : editor.type === 'bank'
+                ? accountsRu.bankName
+                : accountsRu.categoryName}
             <input
               autoFocus
               required
               maxLength={80}
               name="name"
               defaultValue={editor.item?.name}
-              placeholder={editor.type === 'portfolio' ? ru.family : undefined}
+              placeholder={
+                editor.type === 'portfolio'
+                  ? ru.family
+                  : editor.type === 'bank'
+                    ? accountsRu.bankNameHint
+                    : undefined
+              }
             />
           </label>
           {editor.type === 'portfolio' && (
@@ -172,8 +212,30 @@ function Edit({ editor, close, saved }: { editor: Editor; close: () => void; sav
               {editor.item.archived ? ru.restore : accountsRu.archive}
             </button>
           )}
+          {editor.type === 'bank' && editor.item && (
+            <button type="button" className="plain" disabled={busy} onClick={() => setConfirmDelete(true)}>
+              {accountsRu.removeBank}
+            </button>
+          )}
         </form>
       </Dialog>
+      {confirmDelete && editor.type === 'bank' && editor.item && (
+        <Dialog
+          close={() => setConfirmDelete(false)}
+          title={accountsRu.removeBank}
+          description={accountsRu.removeBankHint}
+          initialFocus=".settings-dialog-actions .secondary"
+        >
+          <div className="settings-dialog-actions">
+            <button type="button" className="secondary" autoFocus onClick={() => setConfirmDelete(false)}>
+              {ru.cancel}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void removeBank()}>
+              {accountsRu.removeBank}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {confirmLeave && (
         <Dialog
           close={() => setConfirmLeave(false)}

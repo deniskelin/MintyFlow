@@ -9,7 +9,7 @@ import { details, OperationForm, type Draft } from './journal';
 import { AccountSettings, type AccountSettingsSection } from './account-settings';
 import { accountSettingsAvailable, accountSectionAvailable, type AccountRoute } from './account-sections';
 import { accountAmount } from './account-list';
-import { accountAppearance, accountTabFocusTarget } from './account-shared';
+import { accountAppearance, accountTabFocusTarget, bankPrefix } from './account-shared';
 import './account-page.css';
 
 const t = accountsRu.accountList;
@@ -168,7 +168,8 @@ export function AccountPage({
             {account.name}
           </h1>
           <small>
-            {item.name} · {selected?.name || accountsRu.bases[account.base]} · {date.split('-').reverse().join('.')}
+            {item.name} · {bankPrefix(account)}
+            {selected?.name || accountsRu.bases[account.base]} · {date.split('-').reverse().join('.')}
             {account.archivedOn && account.archivedOn <= date
               ? ' · ' + ru.archivedPortfolio
               : account.opening > date

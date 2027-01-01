@@ -21,7 +21,7 @@ import {
   negativeWritePayload,
   type NegativeConfirmationChallenge,
 } from './negative-confirmation';
-import { today } from './account-shared';
+import { accountLabel, today } from './account-shared';
 import type { Data, Portfolio } from './workspace';
 import './journal.css';
 import { TransferForm } from './transfer';
@@ -69,7 +69,8 @@ export function details(row: Entry, portfolio: Portfolio) {
   const category = row.splits.length
     ? row.splits.map((s) => portfolio.categories.find((c) => c.id === s.categoryId)?.name).join(' · ')
     : portfolio.categories.find((c) => c.id === row.categoryId)?.name;
-  const account = portfolio.accounts.find((a) => a.id === row.accountId)?.name;
+  const target = portfolio.accounts.find((a) => a.id === row.accountId);
+  const account = target ? accountLabel(target) : undefined;
   if (row.kind.startsWith('ADJUST_')) return { title: ru.adjustment, line: account ?? ru.opAccount, account };
   if (row.transfer) {
     const title = row.detached
@@ -589,7 +590,7 @@ export function OperationForm({
                   <option value="">{markDone ? operationsRu.pickAccount : ru.noAccount}</option>
                   {accounts.map((a) => (
                     <option value={a.id} key={a.id}>
-                      {a.name}
+                      {accountLabel(a)}
                     </option>
                   ))}
                 </select>

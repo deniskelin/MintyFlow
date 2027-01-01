@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { today, type Account } from './account-shared';
+import { accountLabel, today, type Account } from './account-shared';
 import { rubles, Dialog } from './finance';
 import { portfolioClient } from './portfolio-client';
 import type { Entry } from './journal';
@@ -791,7 +791,7 @@ export function Calendar(props: Props) {
           .filter((a) => a.id in current.balances)
           .map((a) => (
             <div key={a.id} className="cal-line">
-              {a.name}
+              {accountLabel(a)}
               <strong>{rubles(current.balances[a.id]!)}</strong>
             </div>
           ))}

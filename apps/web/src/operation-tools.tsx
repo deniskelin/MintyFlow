@@ -1,4 +1,5 @@
 import { FormSection } from './form-section';
+import { accountLabel } from './account-shared';
 import { manualHint } from '@mintyflow/core';
 import type { ImportRule } from './contracts';
 import { offlineRuntimeSnapshot } from './offline';
@@ -354,7 +355,7 @@ export function Batch({
               <option value="">{operationsRu.pickAccount}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name}
+                  {accountLabel(a)}
                 </option>
               ))}
             </select>

@@ -5,6 +5,8 @@ import { useHomeContext } from './home-context';
 import { Ellipsis, Layers, Plus, Settings2, ChevronRight, Search, ListFilter, X } from 'lucide-react';
 import { IconPicker, useAppearance } from './icon-picker';
 import {
+  BankDirectory,
+  BankMenuButton,
   portfolioSections,
   SectionHeader,
   type Account,
@@ -21,7 +23,7 @@ import { MoneyInput } from './money-input';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
 import { portfolioClient } from './portfolio-client';
-import type { Portfolio } from './workspace';
+import type { Editor as WorkspaceEditor, Portfolio } from './workspace';
 import { CreditModeChoices, RuleFields, ForecastFields } from './account-rules';
 import { formValues } from './api';
 import { DatePicker } from './date-picker';
@@ -189,6 +191,7 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
       setBusy(false);
     }
   }
+
   useEffect(() => {
     if (leaving) close();
   }, [leaving, close]);
@@ -315,7 +318,6 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
               <DatePicker
                 required
                 name={isAccount ? 'opening' : 'since'}
-
                 defaultValue={date}
                 ariaLabel={isAccount ? accountsRu.opening : 'С какой даты действуют правила'}
               />
@@ -363,14 +365,20 @@ function EditorForm({ item, all, date, reload, editor, close }: Props & { editor
     </>
   );
 }
-export function Accounts(props: Props & { openAccount: (account: Account, settings: boolean) => void }) {
-  const { item, open = true, onToggle } = props;
+export function Accounts(
+  props: Props & {
+    openAccount: (account: Account, settings: boolean) => void;
+    editItem: (editor: WorkspaceEditor) => void;
+  },
+) {
+  const { item, open = true, onToggle, editItem } = props;
   const section = portfolioSections.accounts;
   const router = useAppRouter();
   const [editor, edit] = useState<Editor>();
   const { preferences, patchPreferences } = useHomeContext();
   const [view, setView] = useState(false);
   const [types, showTypes] = useState(false);
+  const [banks, showBanks] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [type, setType] = useState('');
@@ -439,21 +447,32 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
                   <span>{accountsRu.accountList.view}</span>
                 </button>
                 {editable && (
-                  <button
-                    type="button"
-                    className="plain"
-                    title={accountsRu.manageTypes}
-                    aria-label={accountsRu.manageTypes}
-                    aria-expanded={open && types}
-                    onClick={(event) => {
-                      event.currentTarget.closest('details')?.removeAttribute('open');
-                      if (!open) onToggle?.();
-                      showTypes(!open || !types);
-                    }}
-                  >
-                    <Layers size={18} aria-hidden="true" />
-                    <span>{accountsRu.manageTypes}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="plain"
+                      title={accountsRu.manageTypes}
+                      aria-label={accountsRu.manageTypes}
+                      aria-expanded={open && types}
+                      onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        if (!open) onToggle?.();
+                        showTypes(!open || !types);
+                        showBanks(false);
+                      }}
+                    >
+                      <Layers size={18} aria-hidden="true" />
+                      <span>{accountsRu.manageTypes}</span>
+                    </button>
+                    <BankMenuButton
+                      expanded={open && banks}
+                      open={() => {
+                        if (!open) onToggle?.();
+                        showBanks(!open || !banks);
+                        showTypes(false);
+                      }}
+                    />
+                  </>
                 )}
               </div>
             </details>
@@ -513,6 +532,14 @@ export function Accounts(props: Props & { openAccount: (account: Account, settin
               {accountsRu.addType}
             </button>
           </div>
+        )}
+        {banks && editable && (
+          <BankDirectory
+            banks={item.banks}
+            onEdit={(bank) =>
+              editItem(bank ? { type: 'bank', parent: item, item: bank } : { type: 'bank', parent: item })
+            }
+          />
         )}
         {!item.accounts.length && <p>{accountsRu.noAccounts}</p>}
         {item.accounts.length > 0 && (

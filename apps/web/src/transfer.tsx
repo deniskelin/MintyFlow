@@ -15,7 +15,7 @@ import {
   negativeWritePayload,
   type NegativeConfirmationChallenge,
 } from './negative-confirmation';
-import { today } from './account-shared';
+import { accountLabel, today } from './account-shared';
 import type { Entry } from './journal';
 import type { Portfolio } from './workspace';
 import { Reuse, tags, type Seed } from './operation-tools';
@@ -53,7 +53,7 @@ export function TransferForm({
   const accounts = portfolios.flatMap((p) =>
     p.accounts.map((a) => ({
       id: a.id,
-      label: p.name + ' · ' + a.name,
+      label: p.name + ' · ' + accountLabel(a),
       portfolio: p.id,
       base: p.types.find((t) => t.id === a.typeId)!.base,
       editable: !a.fx && p.role !== 'VIEWER' && !p.archived && !a.archivedOn,

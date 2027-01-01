@@ -292,6 +292,7 @@ function uniqueIds<T extends { id: string }>(items: T[], code: string): Set<stri
 }
 
 function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
+  const bankIds = uniqueIds(stage.accounts.banks, 'BANK');
   const typeIds = uniqueIds(stage.accounts.types, 'TYPE');
   const accountIds = uniqueIds(stage.accounts.accounts, 'ACCOUNT');
   const categoryIds = uniqueIds(stage.categories.categories, 'CATEGORY');
@@ -327,6 +328,11 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
     if (data.to && !accountIds.has(data.to)) throw new ArchiveValidationError('TEMPLATE_ACCOUNT');
     if (data.splits?.some((split) => !split.categoryId || !categoryIds.has(split.categoryId)))
       throw new ArchiveValidationError('TEMPLATE_CATEGORY');
+  }
+  const bankKey = new Set<string>();
+  for (const bank of stage.accounts.banks) {
+    if (bankKey.has(bank.normalized)) throw new ArchiveValidationError('BANK_UNIQUE');
+    bankKey.add(bank.normalized);
   }
   for (const type of stage.accounts.types) {
     if (!type.rules.every((rule, index) => index === 0 || type.rules[index - 1]!.since < rule.since))
@@ -381,6 +387,7 @@ function validatePortfolioStage(stage: DataArchiveStagePortfolio) {
   }
   for (const account of stage.accounts.accounts) {
     if (!typeIds.has(account.typeId)) throw new ArchiveValidationError('ACCOUNT_TYPE');
+    if (account.bankId && !bankIds.has(account.bankId)) throw new ArchiveValidationError('ACCOUNT_BANK');
     if (!account.rules.every((rule, index) => index === 0 || account.rules[index - 1]!.since < rule.since))
       throw new ArchiveValidationError('ACCOUNT_RULES_ORDER');
     if (account.productTerms != null) parseJson(productTermsSchema, account.productTerms, 'PRODUCT_TERMS');
@@ -717,6 +724,7 @@ export function entityRecords(stage: DataArchiveStagePortfolio): Record<string, 
   const map = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((item) => [item.id, item]));
   return {
     portfolio: { [stage.portfolio.id]: portfolioComparable(stage) },
+    banks: map(stage.accounts.banks),
     types: map(stage.accounts.types),
     accounts: map(stage.accounts.accounts),
     loanPlans: map(stage.accounts.loanPlans.map((plan) => ({ ...plan, id: plan.accountId }))),
@@ -742,6 +750,7 @@ export function entityRecords(stage: DataArchiveStagePortfolio): Record<string, 
 
 const countEntities = [
   'portfolio',
+  'banks',
   'types',
   'accounts',
   'loanPlans',
@@ -806,6 +815,17 @@ function collisionsFor(
   existing: DataArchiveStagePortfolio,
 ): DataArchiveUniqueCollision[] {
   const collisions: DataArchiveUniqueCollision[] = [];
+  const existingBank = new Map(existing.accounts.banks.map((item) => [item.normalized, item]));
+  for (const bank of archive.accounts.banks) {
+    const match = existingBank.get(bank.normalized);
+    if (match && match.id !== bank.id)
+      collisions.push({
+        entity: 'bank',
+        incomingId: bank.id,
+        existingId: match.id,
+        field: 'normalized',
+      });
+  }
   const existingCategory = new Map(existing.categories.categories.map((item) => [item.normalized, item]));
   for (const category of archive.categories.categories) {
     const match = existingCategory.get(category.normalized);
@@ -956,6 +976,7 @@ export async function computePreview(
       const recordTotal =
         stage.operations.length +
         stage.accounts.accounts.length +
+        stage.accounts.banks.length +
         stage.accounts.types.length +
         stage.categories.categories.length +
         stage.categories.importRules.length +

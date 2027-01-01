@@ -5,6 +5,7 @@ import { ru } from './ru';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { today } from './timezone';
+import { accountLabel } from './account-shared';
 
 const text = accountsRu.goals;
 
@@ -210,7 +211,7 @@ export function GoalSchedulePanel({
             >
               {ownAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}
+                  {accountLabel(account)}
                 </option>
               ))}
             </select>
@@ -226,7 +227,7 @@ export function GoalSchedulePanel({
             >
               {destinationAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}
+                  {accountLabel(account)}
                 </option>
               ))}
             </select>

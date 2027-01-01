@@ -29,6 +29,86 @@ export function accountAppearance(account: {
   };
 }
 
+export function accountLabel(account: { name: string; bank?: { name: string } | null | undefined }) {
+  const bank = account.bank?.name.trim();
+  return bank ? `${account.name} · ${bank}` : account.name;
+}
+
+export function bankPrefix(account: { bank?: { name: string } | null | undefined }) {
+  const bank = account.bank?.name.trim();
+  return bank ? `${bank} · ` : '';
+}
+
+export function BankSelect({
+  banks,
+  value,
+  onChange,
+  disabled,
+}: {
+  banks: readonly { id: string; name: string }[];
+  value?: string | undefined;
+  onChange?: ((value: string) => void) | undefined;
+  disabled?: boolean | undefined;
+}) {
+  return (
+    <label>
+      {accountsRu.accountBank}
+      <select
+        name="bankId"
+        {...(onChange ? { value, onChange: (event) => onChange(event.target.value) } : {})}
+        disabled={disabled}
+      >
+        <option value="">{accountsRu.noBank}</option>
+        {banks.map((bank) => (
+          <option key={bank.id} value={bank.id}>
+            {bank.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function BankMenuButton({ expanded, open }: { expanded: boolean; open: () => void }) {
+  return (
+    <button
+      type="button"
+      className="plain"
+      title={accountsRu.banks}
+      aria-label={accountsRu.banks}
+      aria-expanded={expanded}
+      onClick={(event) => {
+        event.currentTarget.closest('details')?.removeAttribute('open');
+        open();
+      }}
+    >
+      <Icon name="landmark" size={18} />
+      <span>{accountsRu.banks}</span>
+    </button>
+  );
+}
+
+export function BankDirectory({
+  banks,
+  onEdit,
+}: {
+  banks: readonly { id: string; name: string }[];
+  onEdit: (bank?: { id: string; name: string }) => void;
+}) {
+  return (
+    <div className="type-list bank-list">
+      {banks.map((bank) => (
+        <button key={bank.id} className="plain" onClick={() => onEdit(bank)}>
+          {bank.name}
+        </button>
+      ))}
+      <button className="secondary" onClick={() => onEdit()}>
+        {accountsRu.addBank}
+      </button>
+    </div>
+  );
+}
+
 export type AccountTabFocusTarget = 'tab' | 'overview-heading' | 'settings-heading';
 
 export function accountTabFocusTarget(tab: 'overview' | 'settings', keepTabFocus: boolean): AccountTabFocusTarget {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { today } from './account-shared';
+import { accountLabel, today } from './account-shared';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -210,7 +210,7 @@ export function RefundForm({
             <option value="">{operationsRu.pickAccount}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {accountLabel(a)}
               </option>
             ))}
           </select>

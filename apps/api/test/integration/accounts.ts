@@ -3,6 +3,7 @@ import {
   analyticsReportSchema,
   detailedProjectionDayListSchema,
   goalViewListSchema,
+  idResponse,
   invitationResponse,
   portfolioPresentSchema,
   workspaceDataSchema,
@@ -218,6 +219,97 @@ export function accountTests(cookie: () => string) {
       workspaceDataSchema,
     );
     expect(workspace.portfolios.find((item) => item.id === id)!.accounts).toHaveLength(1);
+  });
+
+  test('bank directory is portfolio-scoped and accounts reference banks', async () => {
+    const { id, types } = await json(await api(cookie(), '', { name: 'Банки счетов' }), portfolioPresentSchema);
+    const root = '/' + id;
+    const opening = '2025-01-01';
+    const other = await json(await api(cookie(), '', { name: 'Другой банк' }), portfolioPresentSchema);
+    const createBank = async (portfolioId: string, name: string) => {
+      const response = await api(cookie(), '/' + portfolioId + '/banks', { name });
+      return { response, id: response.ok ? (await json(response, idResponse)).id : null };
+    };
+
+    const bank = await createBank(id, '  Т-Банк  ');
+    expect(bank.response.status).toBe(200);
+    expect(bank.id).toBeTruthy();
+    expect((await createBank(id, 'т-банк')).response.status).toBe(409);
+    expect((await createBank(id, '')).response.status).toBe(400);
+    expect((await createBank(id, 'x'.repeat(81))).response.status).toBe(400);
+    expect((await createBank(id, 'Банк\u0007')).response.status).toBe(400);
+    const otherBank = await createBank(other.id, 'Сбербанк');
+    expect(otherBank.response.status).toBe(200);
+
+    const created = await api(cookie(), root + '/accounts', {
+      name: 'Кредитка',
+      bankId: bank.id,
+      typeId: types.find((type) => type.base === 'CREDIT')!.id,
+      opening,
+      balance: '-100000',
+      limit: '500000',
+    });
+    expect(created.status).toBe(200);
+    const account = await json(created, accountSchema);
+    expect(account).toMatchObject({
+      name: 'Кредитка',
+      bank: { id: bank.id, name: 'Т-Банк' },
+      base: 'CREDIT',
+    });
+    const projection = await json(
+      await api(cookie(), '?date=' + opening + '&today=' + opening),
+      workspaceDataSchema,
+    );
+    const portfolio = projection.portfolios.find((item) => item.id === id)!;
+    expect(portfolio.banks).toEqual([{ id: bank.id, name: 'Т-Банк' }]);
+    expect(portfolio.accounts.find((item) => item.id === account.id)?.bank).toEqual({
+      id: bank.id,
+      name: 'Т-Банк',
+    });
+
+    expect((await api(cookie(), root + '/banks/' + bank.id, { name: 'Альфа-Банк' })).status).toBe(204);
+    let current = await json(await api(cookie(), '?date=' + opening + '&today=' + opening), workspaceDataSchema);
+    expect(
+      current.portfolios.find((item) => item.id === id)!.accounts.find((item) => item.id === account.id)!.bank,
+    ).toEqual({ id: bank.id, name: 'Альфа-Банк' });
+
+    const endpoint = root + '/accounts/' + account.id;
+    expect((await api(cookie(), endpoint, { name: 'Кредитка', since: opening, renameOnly: true })).status).toBe(
+      204,
+    );
+    current = await json(await api(cookie(), '?date=' + opening + '&today=' + opening), workspaceDataSchema);
+    expect(
+      current.portfolios.find((item) => item.id === id)!.accounts.find((item) => item.id === account.id)!.bank,
+    ).toEqual({ id: bank.id, name: 'Альфа-Банк' });
+
+    expect(
+      (
+        await api(cookie(), endpoint, {
+          name: 'Кредитка',
+          bankId: otherBank.id,
+          since: opening,
+          renameOnly: true,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await api(cookie(), endpoint, { name: 'Кредитка', bankId: null, since: opening, renameOnly: true })).status,
+    ).toBe(204);
+    current = await json(await api(cookie(), '?date=' + opening + '&today=' + opening), workspaceDataSchema);
+    expect(
+      current.portfolios.find((item) => item.id === id)!.accounts.find((item) => item.id === account.id)!.bank,
+    ).toBeNull();
+
+    expect(
+      (await api(cookie(), endpoint, { name: 'Кредитка', bankId: bank.id, since: opening, renameOnly: true }))
+        .status,
+    ).toBe(204);
+    expect((await api(cookie(), root + '/banks/' + bank.id + '/remove', {})).status).toBe(204);
+    current = await json(await api(cookie(), '?date=' + opening + '&today=' + opening), workspaceDataSchema);
+    expect(current.portfolios.find((item) => item.id === id)!.banks).toEqual([]);
+    expect(
+      current.portfolios.find((item) => item.id === id)!.accounts.find((item) => item.id === account.id)!.bank,
+    ).toBeNull();
   });
 
   test('currency and credit account creation responses match the opening projection', async () => {

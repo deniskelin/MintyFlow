@@ -7,6 +7,7 @@ import { formatDayLong, formatMonthTitle, monthEnd, monthStart } from './period'
 import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { today } from './timezone';
+import { accountLabel } from './account-shared';
 import './month-close.css';
 
 const text = calendarRu.monthClose;
@@ -17,7 +18,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 function accountLine(account: Portfolio['accounts'][number]) {
-  return account.name;
+  return accountLabel(account);
 }
 
 function entryTitle(row: Entry, portfolio: Portfolio) {
@@ -219,7 +220,7 @@ export function MonthClose({
                                 setInputs((current) => ({ ...current, [account.id]: value }))
                               }
                               placeholder={text.actualPlaceholder}
-                              aria-label={text.actualBalance + ': ' + account.name}
+                              aria-label={text.actualBalance + ': ' + accountLine(account)}
                             />
                             <small className={value === null ? 'error' : diff ? 'snapshot-negative' : ''}>
                               {value === null

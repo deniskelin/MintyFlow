@@ -361,6 +361,7 @@ export function Details({
         )}
         <Accounts
           openAccount={openAccount}
+          editItem={edit}
           item={item}
           date={date}
           all={all}

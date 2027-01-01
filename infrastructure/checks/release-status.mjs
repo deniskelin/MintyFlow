@@ -44,6 +44,24 @@ export function productionBundleChanges(base, target, read = git) {
     .filter(Boolean);
 }
 
+export function compareVersions(left, right) {
+  const parts = (value) =>
+    String(value ?? '')
+      .replace(/^v/, '')
+      .split('.')
+      .slice(0, 3)
+      .map((part) => {
+        const number = Number.parseInt(part, 10);
+        return Number.isFinite(number) ? number : 0;
+      });
+  const a = parts(left);
+  const b = parts(right);
+  for (let index = 0; index < 3; index += 1) {
+    if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) < (b[index] ?? 0) ? -1 : 1;
+  }
+  return 0;
+}
+
 function primaryWorktree() {
   const line = git('worktree', 'list', '--porcelain')
     .split(/\r?\n/)
@@ -175,21 +193,54 @@ export function renderReleaseStatus(status) {
   lines.push(
     `Локально: version.txt ${status.local.version || '?'}, HEAD ${status.local.head || '?'} (${status.local.describe || '?'})`,
   );
+  const lastReleaseRun = status.releaseRuns?.[0];
+  const releaseActive = ['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(
+    String(lastReleaseRun?.status ?? '').toLowerCase(),
+  );
+  const releaseFailed = ['failure', 'timed_out', 'cancelled', 'startup_failure'].includes(
+    String(lastReleaseRun?.conclusion ?? '').toLowerCase(),
+  );
+  const draftTags = (status.drafts || []).map((draft) => draft.tag_name).join(', ');
   if (status.release?.tag_name && status.local.version) {
     const latest = status.release.tag_name.replace(/^v/, '');
     if (latest !== status.local.version) {
       const { branch, mainPath } = status.local;
+      const localAhead = compareVersions(status.local.version, latest) > 0;
       if (branch && branch !== 'main') {
         const primary = mainPath ? ` ${mainPath}` : '';
         const explicit = mainPath ? ` (git -C "${mainPath}" pull --ff-only origin main)` : '';
         lines.push(
           `Внимание: локальная версия ${status.local.version} относится к отдельной worktree (${branch}) и отличается от релиза ${latest}; после слияния ветки это ожидаемо — обновите основную копию${primary}: git pull --ff-only origin main${explicit}`,
         );
+      } else if (localAhead) {
+        if (releaseActive) {
+          lines.push(
+            `Выпуск ещё не завершён: локальная версия ${status.local.version} опережает последний опубликованный релиз ${latest}; дождитесь публикации или проверьте запуск выпуска.`,
+          );
+        } else {
+          lines.push(
+            `Локальная версия ${status.local.version} новее последнего опубликованного релиза ${latest}; если выпуск не идёт, проверьте запуск выпуска и черновики.`,
+          );
+        }
       } else {
         lines.push(
           `Внимание: локальная версия ${status.local.version} отличается от релиза ${latest}; обновите рабочую копию: git pull --ff-only origin main`,
         );
       }
+    }
+  }
+  if (draftTags && releaseFailed) {
+    lines.push(
+      `Внимание: запуск выпуска завершился ${lastReleaseRun.conclusion}, а черновик ${draftTags} не опубликован; при ошибке verify действуйте по docs/production.md#провал-verify-после-создания-тега, при ошибке публикации повторите запуск по docs/production.md#политика-выпуска.`,
+    );
+  } else if (draftTags && !releaseActive && status.release) {
+    const staleDrafts = status.drafts
+      .map((draft) => draft.tag_name)
+      .filter((tag) => tag !== status.release.tag_name);
+    if (staleDrafts.length) {
+      lines.push(
+        `Внимание: остался неопубликованный черновик ${staleDrafts.join(', ')}; удалите его вместе с тегом только после проверки нового релиза по docs/production.md#провал-verify-после-создания-тега.`,
+      );
     }
   }
   const production = status.productionRuns[0];

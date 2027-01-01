@@ -83,6 +83,20 @@ describe('workflow invariants', () => {
     assert.notEqual(withoutReleaseGuard, source);
     assert.match(validateDocsOnlyChecks(withoutReleaseGuard).join('\n'), /release_check/);
 
+    const withoutReleaseWebBuild = source.replace(
+      '          -f compose.yaml -f infrastructure/compose/compose.cache.yaml build web',
+      '          -f compose.yaml config --quiet',
+    );
+    assert.notEqual(withoutReleaseWebBuild, source);
+    assert.match(validateDocsOnlyChecks(withoutReleaseWebBuild).join('\n'), /release_check.*web/);
+
+    const withoutReleaseCache = source.replace(
+      '      - uses: ./.github/actions/build-cache\n      - name: Собрать веб-клиент и проверить бюджет',
+      '      - name: Собрать веб-клиент и проверить бюджет',
+    );
+    assert.notEqual(withoutReleaseCache, source);
+    assert.match(validateDocsOnlyChecks(withoutReleaseCache).join('\n'), /release_check.*кэш/);
+
     const wrongAggregation = source.replace('docs_check=success', 'docs=success');
     assert.notEqual(wrongAggregation, source);
     assert.match(validateDocsOnlyChecks(wrongAggregation).join('\n'), /агрегирует/);

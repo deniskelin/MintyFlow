@@ -358,7 +358,7 @@ function CalendarDays({
         <button
           type="button"
           className="plain picker-nav-btn"
-          aria-label={ru.pickerPrevMonth}
+          aria-label={ru.pickerPrevMonthNav}
           onClick={() => onMonthChange(addMonths(`${month}-01`, -1).slice(0, 7))}
         >
           ‹
@@ -369,7 +369,7 @@ function CalendarDays({
         <button
           type="button"
           className="plain picker-nav-btn"
-          aria-label={ru.pickerNextMonth}
+          aria-label={ru.pickerNextMonthNav}
           onClick={() => onMonthChange(addMonths(`${month}-01`, 1).slice(0, 7))}
         >
           ›

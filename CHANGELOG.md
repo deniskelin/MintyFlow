@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.41.1](https://github.com/deniskelin/MintyFlow/compare/v2.41.0...v2.41.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **web:** поднять лимит отложенных модулей после справочника банков ([#614](https://github.com/deniskelin/MintyFlow/issues/614)) ([d3760e5](https://github.com/deniskelin/MintyFlow/commit/d3760e5cbfcb75453cfbe8c0a0dd8826b4399ecf))
+
 ## [2.41.0](https://github.com/deniskelin/MintyFlow/compare/v2.40.0...v2.41.0) (2027-01-01)
 
 

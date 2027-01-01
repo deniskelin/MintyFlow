@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.41.0](https://github.com/deniskelin/MintyFlow/compare/v2.40.0...v2.41.0) (2027-01-01)
+
+
+### Features
+
+* **accounts:** ввести справочник банков для счетов ([#613](https://github.com/deniskelin/MintyFlow/issues/613)) ([fe5c8d7](https://github.com/deniskelin/MintyFlow/commit/fe5c8d7710959cc05d0c7f7455ef11c04982ce93))
+
+
+### Bug Fixes
+
+* **web:** согласовать подписи пикера со словарём и проверками ([#611](https://github.com/deniskelin/MintyFlow/issues/611)) ([be1dea8](https://github.com/deniskelin/MintyFlow/commit/be1dea89c109c14fd87332901bf81c98afe6a781))
+
 ## [2.40.0](https://github.com/deniskelin/MintyFlow/compare/v2.39.0...v2.40.0) (2026-12-31)
 
 

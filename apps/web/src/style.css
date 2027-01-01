@@ -64,6 +64,10 @@ textarea[aria-invalid='true'] {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+html:not([data-user-interacted]) :is(h1, h2, h3, h4, h5, h6)[tabindex='-1']:focus,
+html:not([data-user-interacted]) :is(h1, h2, h3, h4, h5, h6)[tabindex='-1']:focus-visible {
+  outline: none;
+}
 small,
 footer {
   display: block;

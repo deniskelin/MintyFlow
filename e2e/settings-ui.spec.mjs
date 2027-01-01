@@ -168,6 +168,24 @@ test('settings sections separate headings from grouped blocks', async ({ page, p
   await expect(page.getByRole('heading', { name: 'Двухфакторная защита', exact: true })).toBeVisible();
 });
 
+test('heading focused after a page reload stays without an outline until user input', async ({
+  page,
+  portfolio,
+}) => {
+  expect(portfolio.id).toBeTruthy();
+  await page.goto('/settings/about');
+  const heading = page.locator('.settings-about .settings-section-title');
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveCSS('outline-style', 'none');
+  expect(await page.locator('html').getAttribute('data-user-interacted')).toBeNull();
+  await page.keyboard.press('Tab');
+  await expect(heading).not.toBeFocused();
+  expect(await page.locator(':focus').evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe(
+    'none',
+  );
+});
+
 test('settings sections fit mobile viewport without horizontal overflow', async ({ page, portfolio }) => {
   expect(portfolio.account('Зарплатный')).toBeTruthy();
   await page.setViewportSize({ width: 390, height: 844 });

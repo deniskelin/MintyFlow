@@ -54,10 +54,14 @@ function pickPortfolio(portfolio: Awaited<ReturnType<typeof archiveView>>) {
     icon: portfolio.icon,
     color: portfolio.color,
     minimum: portfolio.minimum,
+    banks: portfolio.banks
+      .map((bank) => ({ id: bank.id, name: bank.name }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
     accounts: portfolio.accounts
       .map((account) => ({
         id: account.id,
         name: account.name,
+        bank: account.bank,
         currency: account.currency,
         opening: account.opening,
         balance: account.balance,
@@ -138,8 +142,12 @@ export function dataArchiveTests(cookie: () => string) {
       portfolioPresentSchema,
     );
     const path = '/' + portfolio.id;
+    const bankResponse = await api(admin, path + '/banks', { name: 'Сбербанк' });
+    expect(bankResponse.ok).toBe(true);
+    const bank = bankResponse.ok ? await json(bankResponse, idResponse) : null;
     const account = {
       name: 'Депозит',
+      bankId: bank!.id,
       opening: '2026-12-01',
       typeId: portfolio.types[0]!.id,
       balance: '500000',

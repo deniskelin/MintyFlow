@@ -37,10 +37,15 @@ export type ReadRule = {
   net: boolean | null;
   creditMode?: 'OWN' | 'LIMIT' | 'BALANCE';
 };
+export type ReadBank = {
+  id: string;
+  name: string;
+};
 export type ReadAccount = {
   id: string;
   typeId: string;
   name: string;
+  bank?: ReadBank | null;
   currency?: string;
   opening: string;
   balance: MoneyText;
@@ -141,6 +146,7 @@ export type ReadAccountView = {
   id: string;
   typeId: string;
   name: string;
+  bank?: ReadBank | null;
   currency?: string;
   opening: string;
   balance: string;

@@ -54,6 +54,7 @@ export const iconPaths = {
   eye: 'M2 12Q12-4 22 12Q12 28 2 12Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   eyeOff: 'M2 2l20 20M2 12q4-6 10-8M22 12q-4 6-10 8M9.5 9.5a3 3 0 0 0 5 3',
   info: 'M12 11v6M12 7h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  landmark: 'M3 21h18M5 21V10M9 21V10M15 21V10M19 21V10M12 3 3 8h18Z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   plus: 'M12 5v14M5 12h14',
   refresh: 'M20 11a8 8 0 0 0-14-3L4 10M4 4v6h6M4 13a8 8 0 0 0 14 3l2-2M20 20v-6h-6',

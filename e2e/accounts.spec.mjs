@@ -8,6 +8,7 @@ import {
   openListSettings,
   openTypes,
   openAccountSearch,
+  openAccountsMenu,
 } from './account-page.mjs';
 import { BASE_URL, uniqueEmail, uniquePassword } from './config.mjs';
 import {
@@ -50,17 +51,26 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await expect(page.locator('.as-of .period-trigger-text').filter({ visible: true }).last()).toHaveText(
     '12.12.2026',
   );
+  await openAccountsMenu(page);
+  await button(page, 'Банки').click();
+  await button(page, 'Добавить банк').click();
+  await page.getByLabel('Название банка').fill('Т-Банк');
+  await button(page, 'Сохранить').click();
+  await expect(page.getByRole('button', { name: 'Т-Банк', exact: true })).toBeVisible();
   await button(page, 'Добавить счёт').click();
   await expect(page).toHaveURL(new RegExp(`/accounts/${created.id}/new$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Новый счёт', exact: true })).toBeVisible();
   await expect(page.locator('input[name=name]')).toBeFocused();
   await fill(page, 'name', 'Зарплатный');
+  await page.locator('select[name=bankId]').selectOption({ label: 'Т-Банк' });
   await fillDate(page, 'opening', '2026-01-01');
   await fill(page, 'balance', '300000');
   await button(page, 'Создать счёт').click();
   await expect(page).toHaveURL(new RegExp(`/accounts/${created.id}/[0-9a-f-]{36}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Зарплатный', exact: true })).toBeVisible();
+  await expect(page.locator('.account-page .portfolio-heading small')).toContainText('Т-Банк');
   await returnToPortfolio(page);
+  await expect(page.locator('.account-line').filter({ hasText: 'Зарплатный' })).toContainText('Т-Банк');
   await expect(page.locator('.metrics strong').first()).toHaveText('300 000 ₽');
   await button(page, 'Добавить счёт').click();
   await fill(page, 'name', 'Кредитка 1');
@@ -100,6 +110,27 @@ test('creates accounts, available credit and savings rules', async ({ page, user
   await expect(page.locator('.metrics-detail')).toContainText('540 000 ₽');
   await page.locator('.metric-link').first().click();
   await openTypes(page);
+});
+
+test('manages the portfolio bank directory', async ({ page, portfolio }) => {
+  await openPortfolioById(page, portfolio.id);
+  await openAccountsMenu(page);
+  await button(page, 'Банки').click();
+  await button(page, 'Добавить банк').click();
+  await page.getByLabel('Название банка').fill('Т-Банк');
+  await button(page, 'Сохранить').click();
+  await expect(button(page, 'Т-Банк')).toBeVisible();
+  await button(page, 'Т-Банк').click();
+  await fill(page, 'name', 'Альфа-Банк');
+  await button(page, 'Сохранить').click();
+  await expect(button(page, 'Альфа-Банк')).toBeVisible();
+  await expect(button(page, 'Т-Банк')).toHaveCount(0);
+  await button(page, 'Альфа-Банк').click();
+  await button(page, 'Удалить банк').click();
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Счета останутся без банка.' });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Удалить банк' }).click();
+  await expect(button(page, 'Альфа-Банк')).toHaveCount(0);
 });
 
 test('archives and restores a category', async ({ page, user }) => {

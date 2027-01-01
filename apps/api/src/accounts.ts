@@ -24,7 +24,13 @@ import { PortfolioProjection } from './portfolio-projection.js';
 
 export const typeQuery = {
   orderBy: [{ base: 'asc' }, { name: 'desc' }, { id: 'asc' }],
-  include: { rules: true, accounts: { include: { rules: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+  include: {
+    rules: true,
+    accounts: {
+      include: { rules: true, bank: { select: { id: true, name: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    },
+  },
 } satisfies Prisma.AccountTypeFindManyArgs;
 
 export const operationQuery = {
@@ -56,6 +62,14 @@ export function dateOnly(text: string): DateOnly {
 function amount(text: string) {
   if (!/^-?\d{1,18}$/.test(text)) throw new BadRequestException();
   return BigInt(text);
+}
+
+async function resolveBankId(tx: Prisma.TransactionClient, portfolioId: string, value: string | null | undefined) {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const bank = await tx.bank.findFirst({ where: { id: value, portfolioId }, select: { id: true } });
+  if (!bank) throw new BadRequestException();
+  return bank.id;
 }
 @Controller('api/portfolios/:portfolioId')
 @UseGuards(AuthGuard)
@@ -147,9 +161,11 @@ export class AccountsController {
       creditMode,
     };
     const appearance = readAppearance(body);
+    const bankId = await resolveBankId(tx, portfolioId, body.bankId);
     const config = {
       ...appearance,
       name,
+      ...(bankId !== undefined ? { bankId } : {}),
       overdueIncome: body.overdueIncome ?? false,
       overdueExpense: body.overdueExpense ?? true,
       forbidNegative: body.forbidNegative ?? false,
@@ -192,7 +208,10 @@ export class AccountsController {
         return;
       }
       if (body.renameOnly) {
-        await tx.account.update({ where: { id }, data: { name, ...appearance } });
+        await tx.account.update({
+          where: { id },
+          data: { name, ...appearance, ...(bankId !== undefined ? { bankId } : {}) },
+        });
         return;
       }
       if (edit?.section !== 'rules') await tx.account.update({ where: { id }, data: config });

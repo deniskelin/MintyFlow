@@ -28,16 +28,16 @@ import {
   transferKindSchema,
 } from './primitives.js';
 import {
-  creditPolicySchema,
+  bankInputSchema,
+  bankSchema,
   introInputSchema,
   acceptInputSchema,
   accountBalanceQuerySchema,
   accountBalanceResponseSchema,
   accountInputSchema,
+  accountObjectSchema,
   accountSchema,
-  fxSchema,
   validCurrencyBook,
-  appearanceSchema,
   analyticsQuerySchema,
   analyticsReportSchema,
   archiveAccountInputSchema,
@@ -78,7 +78,6 @@ import {
   portfolioPresentSchema,
   portfolioSettingsInputSchema,
   portfolioSpendingResponseSchema,
-  productTermsSchema,
   projectionDaySchema,
   reconcileInputSchema,
   refundInputSchema,
@@ -89,7 +88,6 @@ import {
   seriesPreviewInputSchema,
   spendingQuerySchema,
   spendingResponseSchema,
-  statementSchema,
   transferConfirmInputSchema,
   transferInputSchema,
   typeInputSchema,
@@ -249,27 +247,11 @@ const offlineRuleSchema = z.object({
   creditMode: creditModeSchema.optional(),
 });
 
-const offlineAccountSchema = z
-  .object({
-    ...appearanceSchema.shape,
-    id: idSchema,
-    typeId: idSchema,
-    name: z.string(),
-    currency: z.string(),
-    fx: fxSchema.nullish(),
-    opening: dateSchema,
-    balance: moneySchema,
-    limit: moneySchema,
-    overdueIncome: z.boolean(),
-    overdueExpense: z.boolean(),
-    forbidNegative: z.boolean(),
-    archivedOn: dateSchema.nullable(),
+const offlineAccountSchema = accountObjectSchema
+  .omit({ base: true, flags: true, rule: true })
+  .extend({
+    bank: bankSchema.nullable().default(null),
     rules: z.array(offlineRuleSchema),
-    productTerms: productTermsSchema.nullish(),
-    credit: creditPolicySchema.nullable(),
-    creditRevision: z.number(),
-    statements: z.array(statementSchema),
-    createdAt: isoDateTimeSchema,
   })
   .refine(validCurrencyBook);
 
@@ -354,6 +336,7 @@ export const offlinePortfolioSchema = portfolioPresentSchema
     cancelledTransfers: true,
   })
   .extend({
+    banks: z.array(bankSchema).default([]),
     types: z.array(offlineTypeSchema),
     operations: z.array(offlineOperationSchema),
     loanPlans: z.record(idSchema, offlineLoanPlanSchema).optional(),
@@ -889,6 +872,25 @@ const declaredContracts = [
     method: 'POST',
     path: '/api/portfolios/:portfolioId/accounts/:id',
     body: accountInputSchema,
+  },
+  {
+    id: 'portfolios.banks.create',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/banks',
+    body: bankInputSchema,
+    response: idResponse,
+  },
+  {
+    id: 'portfolios.banks.update',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/banks/:id',
+    body: bankInputSchema,
+  },
+  {
+    id: 'portfolios.banks.remove',
+    method: 'POST',
+    path: '/api/portfolios/:portfolioId/banks/:id/remove',
+    body: emptyBodySchema,
   },
 
   {

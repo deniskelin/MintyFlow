@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { formValues } from './api';
 import { CreditModeChoices, ForecastFields, RuleFields } from './account-rules';
 import { accountsRu } from './accounts-ru';
+import { BankSelect } from './account-shared';
 import { DatePicker } from './date-picker';
 import { isAppearancePickerTarget, isFormDirty, kopecks } from './finance';
 import { IconPicker, useAppearance } from './icon-picker';
@@ -83,7 +84,7 @@ export function NewAccountScreen({
       currency: useCurrency,
       ...(useCurrency !== 'RUB' && values.rate ? { micros: rateInput(String(values.rate)) } : {}),
     };
-    const input = { ...values, ...settings, ...rules, ...appearance.fields };
+    const input = { ...values, ...settings, ...rules, ...appearance.fields, bankId: values.bankId || null };
     setBusy(true);
     setError('');
     try {
@@ -116,6 +117,7 @@ export function NewAccountScreen({
             {accountsRu.accountName}
             <input ref={name} name="name" required maxLength={80} />
           </label>
+          <BankSelect banks={item.banks} />
           <label>
             {accountsRu.accountType}
             <select name="typeId" value={typeId} onChange={(event) => chooseType(event.target.value)}>

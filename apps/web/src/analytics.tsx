@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { today } from './account-shared';
+import { accountLabel, today } from './account-shared';
 import { kopecks, rubles, Dialog } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -657,18 +657,21 @@ export function Analytics({
               <section className="sheet credit-section">
                 <h2>{analyticsRu.reportUse}</h2>
                 {!creditAssets.length && <p>{analyticsRu.reportNone}</p>}
-                {creditAssets.map((a) => (
-                  <button key={a.id} className="plain credit-row" onClick={() => drill(a.name, related(a))}>
-                    <span>
-                      {a.name} · {rubles(a.balance)} · {analyticsRu.reportLimit} {rubles(a.limit)}
-                    </span>
-                    <progress
-                      value={Math.max(0, -Number(a.balance))}
-                      max={Number(a.limit) || 1}
-                      aria-label={`${analyticsRu.reportUse}: ${a.name}`}
-                    />
-                  </button>
-                ))}
+                {creditAssets.map((a) => {
+                  const name = accountLabel(a);
+                  return (
+                    <button key={a.id} className="plain credit-row" onClick={() => drill(a.name, related(a))}>
+                      <span>
+                        {name} · {rubles(a.balance)} · {analyticsRu.reportLimit} {rubles(a.limit)}
+                      </span>
+                      <progress
+                        value={Math.max(0, -Number(a.balance))}
+                        max={Number(a.limit) || 1}
+                        aria-label={`${analyticsRu.reportUse}: ${name}`}
+                      />
+                    </button>
+                  );
+                })}
                 <button
                   className="plain credit-row credit-stat"
                   onClick={() => drill(ru.figures.load, breakdown.service)}

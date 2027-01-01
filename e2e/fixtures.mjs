@@ -261,6 +261,11 @@ export async function apiGet(client, path) {
   return text ? JSON.parse(text) : undefined;
 }
 
+/**
+ * Выполняет POST через Playwright APIRequestContext и возвращает разобранное тело ответа
+ * (JSON или undefined для 204/пустого тела). При не-2xx выбрасывает ошибку.
+ * Для проверки статуса или заголовков используйте `client.post(...)` напрямую.
+ */
 export async function apiPost(client, path, data = {}) {
   const response = await client.post(path, { data });
   if (!response.ok()) throw new Error(`POST ${path} -> ${response.status()}: ${await response.text()}`);

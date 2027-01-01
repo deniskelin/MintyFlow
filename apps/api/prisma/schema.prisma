@@ -342,6 +342,7 @@ model Portfolio {
   members    Membership[]
   invites    Invitation[]
   types      AccountType[]
+  banks      Bank[]
   archived   Boolean @default(false)
   purgeAt    DateTime? @db.Timestamptz(3)
   telegramSettings TelegramPortfolioSettings[]
@@ -383,6 +384,18 @@ model AccountType {
   @@index([portfolioId])
 }
 
+model Bank {
+  id          String    @id @default(uuid()) @db.Uuid
+  portfolioId String    @db.Uuid
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  name        String
+  normalized  String
+  accounts    Account[]
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([portfolioId, normalized])
+}
+
 model TypeRule {
   typeId String      @db.Uuid
   type   AccountType @relation(fields: [typeId], references: [id], onDelete: Cascade)
@@ -408,6 +421,8 @@ model Account {
   typeId      String        @db.Uuid
   type        AccountType   @relation(fields: [typeId], references: [id], onDelete: Cascade)
   name        String
+  bankId      String?       @db.Uuid
+  bank        Bank?         @relation(fields: [bankId], references: [id], onDelete: SetNull)
   currency    String        @default("RUB") @db.Char(3)
   opening     String        @db.Char(10)
   balance     BigInt
@@ -424,6 +439,7 @@ model Account {
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
 
   @@index([typeId])
+  @@index([bankId])
 }
 
 model PlanGoal {

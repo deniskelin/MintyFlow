@@ -485,8 +485,8 @@ export function Dashboard({
     })
     .slice(0, 25);
   const matches = scope.filter((p) =>
-    [p.name, ...p.accounts.map((a) => a.name), ...p.categories.map((c) => c.name)].some((v) =>
-      v.toLowerCase().includes(term),
+    [p.name, ...p.accounts.flatMap((a) => [a.name, a.bank?.name ?? '']), ...p.categories.map((c) => c.name)].some(
+      (v) => v.toLowerCase().includes(term),
     ),
   );
   const horizonText = (d: string) => {
@@ -840,7 +840,10 @@ export function Dashboard({
                       <i className={'home-account-dot base-' + (a.base ?? 'other').toLowerCase()} />
                       <div className="home-account-copy">
                         <strong>{a.name}</strong>
-                        <small>{a.base ? accountsRu.bases[a.base] : ''}</small>
+                        <small>
+                          {a.bank ? a.bank.name + ' · ' : ''}
+                          {a.base ? accountsRu.bases[a.base] : ''}
+                        </small>
                       </div>
                       <strong className={BigInt(a.balance) < 0n ? 'negative' : ''}>{rubles(a.balance)}</strong>
                     </div>

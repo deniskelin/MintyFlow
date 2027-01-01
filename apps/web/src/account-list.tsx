@@ -7,7 +7,7 @@ import { accountsRu } from './accounts-ru';
 import { ru } from './ru';
 import { rubles } from './finance';
 import { ItemIcon } from './icon-picker';
-import { accountAppearance } from './account-shared';
+import { accountAppearance, accountLabel, bankPrefix } from './account-shared';
 import './account-list.css';
 
 const t = accountsRu.accountList;
@@ -109,7 +109,7 @@ export function AccountOrder({ item, date }: { item: Portfolio; date: string }) 
                 </span>
                 <button
                   className="plain"
-                  aria-label={(pinned ? t.unpin : t.pin) + ' ' + a.name}
+                  aria-label={(pinned ? t.unpin : t.pin) + ' ' + accountLabel(a)}
                   disabled={key === 'archive' || key === 'future'}
                   aria-pressed={pinned}
                   onClick={() =>
@@ -122,7 +122,7 @@ export function AccountOrder({ item, date }: { item: Portfolio; date: string }) 
                   <button
                     className="plain"
                     key={by}
-                    aria-label={(by < 0 ? t.up : t.down) + ' ' + a.name}
+                    aria-label={(by < 0 ? t.up : t.down) + ' ' + accountLabel(a)}
                     disabled={!accounts[position + by]}
                     onClick={() => move(a, by)}
                   >
@@ -169,7 +169,7 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
       (!type || a.typeId === type) &&
       (!flag ||
         (flag === 'excluded' ? !Object.values(a.flags).some(Boolean) : a.flags[flag as keyof typeof ru.flags])) &&
-      (a.name + ' ' + types.get(a.typeId)).toLowerCase().includes(query.trim().toLowerCase()),
+      (accountLabel(a) + ' ' + types.get(a.typeId)).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const matches = filtered.filter((a) => query.trim() || !view.hidden.includes(group(a, date)));
 
@@ -200,6 +200,7 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
           <span>
             {a.name}
             <small>
+              {bankPrefix(a)}
               {types.get(a.typeId)}
               {rate && ' · ' + a.currency + ' × ' + displayRate(rate.micros) + ' ₽ · ' + rate.date}
               {status && ' · ' + status}
@@ -210,7 +211,7 @@ export function AccountList({ item, date, compact, openAccount, search: state }:
         {editable && (
           <button
             className="plain account-config"
-            aria-label={t.settings + ' · ' + a.name}
+            aria-label={t.settings + ' · ' + accountLabel(a)}
             title={t.settings}
             onClick={() => openAccount(a, true)}
           >

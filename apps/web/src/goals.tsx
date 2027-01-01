@@ -8,7 +8,7 @@ import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
-import { SectionHeader, portfolioSections } from './account-shared';
+import { accountLabel, SectionHeader, portfolioSections } from './account-shared';
 import { Icon } from './ui';
 import { today } from './timezone';
 import './goals.css';
@@ -448,7 +448,7 @@ export function Goals({
                           )
                         }
                       />
-                      <span>{account.name}</span>
+                      <span>{accountLabel(account)}</span>
                     </label>
                   ))
                 )}

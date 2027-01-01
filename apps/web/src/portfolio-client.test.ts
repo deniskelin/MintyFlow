@@ -63,6 +63,7 @@ describe('PortfolioClient', () => {
               categories: [],
               cancelledTransfers: 0,
               rows: [],
+              banks: [],
               types: [],
               accounts: [],
               totals: { free: '0', net: '0', savings: '0', borrowed: '0' },
@@ -206,6 +207,9 @@ describe('PortfolioClient', () => {
     await client.saveAccount(uuid, uuid, {});
     await client.saveAccountType(uuid, undefined, {});
     await client.saveAccountType(uuid, uuid, {});
+    await client.createBank(uuid, { name: 'Банк' });
+    await client.updateBank(uuid, uuid, { name: 'Банк' });
+    await client.removeBank(uuid, uuid);
     await client.reconcileAccount(uuid, uuid, {});
     await client.archiveAccount(uuid, uuid, {});
     await client.intro({ revision: 0, action: 'start' });
@@ -328,6 +332,9 @@ describe('PortfolioClient', () => {
       'POST /api/portfolios/' + uuid + '/accounts/' + uuid,
       'POST /api/portfolios/' + uuid + '/types',
       'POST /api/portfolios/' + uuid + '/types/' + uuid,
+      'POST /api/portfolios/' + uuid + '/banks',
+      'POST /api/portfolios/' + uuid + '/banks/' + uuid,
+      'POST /api/portfolios/' + uuid + '/banks/' + uuid + '/remove',
       'POST /api/portfolios/' + uuid + '/accounts/' + uuid + '/reconcile',
       'POST /api/portfolios/' + uuid + '/accounts/' + uuid + '/archive',
       'POST /api/portfolios/intro',
@@ -628,6 +635,7 @@ describe('PortfolioClient', () => {
       id: uuid,
       typeId: '00000000-0000-4000-8000-000000000003',
       name: 'Основной',
+      bank: null,
       icon: 'wallet',
       color: '#059669',
       currency: 'RUB',

@@ -40,6 +40,7 @@ type RawAccount = {
   id: string;
   typeId: string;
   name: string;
+  bank: { id: string; name: string } | null;
   currency: string;
   opening: string;
   balance: string;
@@ -60,6 +61,7 @@ function account(id: string, typeId: string, name: string, balance: string): Raw
     id,
     typeId,
     name,
+    bank: null,
     currency: 'RUB',
     opening: '2026-12-01',
     balance,
@@ -160,6 +162,7 @@ function makeSnapshot(): OfflineSnapshot {
         cancelledTransfers: 0,
         envelopes: [],
         credits: [],
+        banks: [],
         types: [debitType, loanType],
         operations: [
           operation({
@@ -254,6 +257,7 @@ function makeSnapshot(): OfflineSnapshot {
         categories: [],
         cancelledTransfers: 0,
         envelopes: [],
+        banks: [],
         types: [],
         operations: [],
         credits: [],

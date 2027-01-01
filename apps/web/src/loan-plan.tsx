@@ -7,6 +7,7 @@ import { LoanAmendments, description, ContractHistory } from './loan-amendments'
 import { amendmentsRu } from './loan-amendments-ru';
 import type { LoanAmendment } from '@mintyflow/contracts';
 import { loanPlanRu as copy } from './loan-plan-ru';
+import { accountLabel } from './account-shared';
 import { useState, type FormEvent } from 'react';
 import {
   loanProposalSchema,
@@ -405,7 +406,7 @@ export function LoanPlan({ item, loan, date, reload }: Props) {
                   <select value={sourceId} disabled={busy} onChange={(e) => source(e.target.value)}>
                     {sources.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name}
+                        {accountLabel(a)}
                       </option>
                     ))}
                   </select>

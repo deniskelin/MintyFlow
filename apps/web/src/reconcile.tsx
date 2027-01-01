@@ -1,4 +1,5 @@
 import { useAccountBusy } from './account-form';
+import { accountLabel } from './account-shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
@@ -220,7 +221,7 @@ export function ArchiveAccount({
       {!linked && <option value="UNASSIGN">{ru.noAccount}</option>}
       {destinations.map((a) => (
         <option value={a.id} key={a.id}>
-          {accountsRu.moveTo} · {a.name}
+          {accountsRu.moveTo} · {accountLabel(a)}
         </option>
       ))}
       <option value="CANCEL">{ru.cancelAmount}</option>

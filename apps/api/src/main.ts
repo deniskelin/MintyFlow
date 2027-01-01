@@ -36,6 +36,7 @@ import { DevicesController } from './devices.js';
 import { PortfoliosController } from './portfolios.js';
 import { SharingController } from './sharing.js';
 import { AccountsController } from './accounts.js';
+import { BanksController } from './banks.js';
 import { LifecycleController } from './lifecycle.js';
 import { OperationsController } from './operations.js';
 import { TransfersController } from './transfers.js';
@@ -101,6 +102,7 @@ class HealthController {
     PortfolioProjectionController,
     SharingController,
     AccountsController,
+    BanksController,
     LifecycleController,
     OperationsController,
     TransfersController,

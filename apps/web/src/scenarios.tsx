@@ -18,6 +18,7 @@ import { ru } from './ru';
 import { calendarRu } from './calendar-ru';
 import { formatDateTime, today } from './timezone';
 import { Icon } from './ui';
+import { accountLabel } from './account-shared';
 import './scenarios.css';
 
 const text = calendarRu.scenarios;
@@ -847,7 +848,7 @@ export function Scenarios({
                         <option value="">{text.noAccount}</option>
                         {accounts.map((account) => (
                           <option key={account.id} value={account.id}>
-                            {account.name}
+                            {accountLabel(account)}
                           </option>
                         ))}
                       </select>
@@ -1109,7 +1110,7 @@ export function Scenarios({
                             >
                               {accounts.map((account) => (
                                 <option key={account.id} value={account.id}>
-                                  {account.name}
+                                  {accountLabel(account)}
                                 </option>
                               ))}
                             </select>

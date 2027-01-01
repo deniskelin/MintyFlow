@@ -492,6 +492,39 @@ export function createPortfolioClient(transport: PortfolioTransport = fetchTrans
         schema: null,
       }),
 
+    createBank: (portfolioId: string, input: object) =>
+      request<{ id: string }>({
+        ...offlineCapabilities.createBank,
+        path: routeAddress('portfolios.banks.create', {
+          params: { portfolioId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: idResponse,
+      }),
+
+    updateBank: (portfolioId: string, bankId: string, input: object) =>
+      request<void>({
+        ...offlineCapabilities.updateBank,
+        path: routeAddress('portfolios.banks.update', {
+          params: { portfolioId, id: bankId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: input,
+        schema: null,
+      }),
+
+    removeBank: (portfolioId: string, bankId: string) =>
+      request<void>({
+        ...offlineCapabilities.removeBank,
+        path: routeAddress('portfolios.banks.remove', {
+          params: { portfolioId, id: bankId },
+          relativeTo: portfolioRouteMount,
+        }),
+        body: {},
+        schema: null,
+      }),
+
     reconcileAccount: (portfolioId: string, accountId: string, input: object) =>
       request<{ id: string }>({
         ...offlineCapabilities.reconcileAccount,

@@ -17,6 +17,7 @@ import { operationsRu } from './operations-ru';
 import { readWorkbook } from './workbook';
 import { csv, fields, guess, parseRow, saveFile, type Mapping, type Separator } from './exchange-format';
 import type { Portfolio } from './workspace';
+import { accountLabel as accountTitle } from './account-shared';
 import './exchange.css';
 import { PeriodPicker } from './date-picker';
 import { formatDmy, singleMonth, type PeriodRange } from './period';
@@ -199,8 +200,10 @@ function ImportPanel({
       active = false;
     };
   }, [p.id]);
-  const accountLabel = (id: string | null | undefined) =>
-    id ? (p.accounts.find((item) => item.id === id)?.name ?? ru.noAccount) : ru.noAccount;
+  const accountLabel = (id: string | null | undefined) => {
+    const account = id ? p.accounts.find((item) => item.id === id) : undefined;
+    return account ? accountTitle(account) : ru.noAccount;
+  };
   const categoryLabel = (id: string | null | undefined) =>
     id ? (p.categories.find((item) => item.id === id)?.name ?? ru.noCategory) : ru.noCategory;
   const tagsLabel = (tags: readonly string[]) => (tags.length ? tags.join(', ') : operationsRu.rulesNoTags);
@@ -656,9 +659,7 @@ function ImportPanel({
     const categoryName = categoryLabel(effectiveCategoryId);
     const tagsText = edit?.tagsManual ? (edit.tagsText ?? effectiveTags.join(', ')) : effectiveTags.join(', ');
     const manuallyEdited = edit?.categoryManual === true || edit?.tagsManual === true;
-    const planAccount = plan
-      ? (p.accounts.find((item) => item.id === plan.accountId)?.name ?? ru.noAccount)
-      : ru.noAccount;
+    const planAccount = plan ? accountLabel(plan.accountId) : ru.noAccount;
     const planCategory = plan?.categoryId
       ? (p.categories.find((item) => item.id === plan.categoryId)?.name ?? ru.noCategory)
       : null;
@@ -1154,7 +1155,7 @@ function ImportPanel({
                 .filter((a) => !a.archivedOn)
                 .map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {accountTitle(a)}
                   </option>
                 ))}
             </Picker>

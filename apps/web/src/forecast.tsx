@@ -1,7 +1,7 @@
 import { LoanOverdue } from './loan-overdue';
 import { useDestination } from './navigation-context';
 import { useEffect, useState } from 'react';
-import { today } from './account-shared';
+import { accountLabel, today } from './account-shared';
 import { rubles } from './finance';
 import { portfolioClient } from './portfolio-client';
 import { dashboardRu } from './dashboard-ru';
@@ -119,7 +119,10 @@ export function Forecast({
   const scopeKey = scope.map((portfolio) => portfolio.id).join(',');
   const current = today();
   const accounts = scope.flatMap((p) =>
-    p.accounts.map((a) => ({ ...a, name: single ? a.name : p.name + ' · ' + a.name })),
+    p.accounts.map((a) => ({
+      ...a,
+      name: single ? accountLabel(a) : p.name + ' · ' + accountLabel(a),
+    })),
   );
   const quotes = accounts.flatMap((a) => {
     if (!a.fx || (a.archivedOn && a.archivedOn <= current)) return [];

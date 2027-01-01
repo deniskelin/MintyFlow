@@ -39,6 +39,10 @@ export const portfolioSelection = () =>
     },
     archived: true,
     types: typeQuery,
+    banks: {
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true },
+    },
     operations: operationQuery,
     envelopeTemplate: true,
     envelopes: {
@@ -171,6 +175,7 @@ function portfolioMeta(row: PortfolioRow, userId: string, userCalendarVersion = 
       icon: portfolio.icon,
       minimum: portfolio.minimum.toString(),
       archived: portfolio.archived,
+      banks: portfolio.banks,
       categories: portfolio.categories,
       payers: portfolioPayers(row),
       role,
@@ -262,6 +267,7 @@ function offlineAccount(account: OfflineAccount) {
     id: account.id,
     typeId: account.typeId,
     name: account.name,
+    bank: account.bank,
     icon: account.icon,
     color: account.color,
     currency: account.currency,

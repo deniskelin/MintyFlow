@@ -1,6 +1,6 @@
 import { FormSection } from './form-section';
 import { useEffect, useState, type FormEvent } from 'react';
-import { today } from './account-shared';
+import { accountLabel, today } from './account-shared';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
 import { portfolioClient } from './portfolio-client';
@@ -624,7 +624,7 @@ function Details({ item, plan }: { item: Portfolio; plan?: Plan }) {
             )
             .map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {accountLabel(a)}
               </option>
             ))}
         </select>

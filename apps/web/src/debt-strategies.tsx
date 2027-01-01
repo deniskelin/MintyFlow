@@ -8,6 +8,7 @@ import { portfolioClient, PortfolioClientError } from './portfolio-client';
 import { offlineRuntimeSnapshot } from './offline';
 import { offlineBlocked } from './offline-capability';
 import type { Portfolio } from './workspace';
+import { accountLabel } from './account-shared';
 import { debtRu as ru } from './debt-strategies-ru';
 import { RepaymentGoals } from './loan-prepayment';
 import { prepaymentRu } from './loan-prepayment-ru';
@@ -233,7 +234,7 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
               <select required value={sourceId} disabled={busy} onChange={(e) => source(e.target.value)}>
                 {sources.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {accountLabel(a)}
                   </option>
                 ))}
               </select>
@@ -242,7 +243,7 @@ export default function DebtStrategies({ item, date: initial, loans, close, relo
               <legend>{ru.order}</legend>
               {order.map((a, i) => (
                 <div className="line" key={a.id}>
-                  {i + 1}. {a.name}
+                  {i + 1}. {accountLabel(a)}
                   <button type="button" className="plain" disabled={!i} onClick={() => move(i, i - 1)}>
                     {ru.up}
                   </button>

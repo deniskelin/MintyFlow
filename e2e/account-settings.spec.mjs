@@ -1,4 +1,4 @@
-import { test, expect, addAccount, getPortfolio, fill, fillDate, button } from './fixtures.mjs';
+import { test, expect, addAccount, getPortfolio, fill, fillDate, button, apiPost } from './fixtures.mjs';
 import {
   accountContent,
   openSettings,
@@ -19,6 +19,7 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
   user,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
+  await apiPost(user.api, '/api/portfolios/' + portfolio.id + '/banks', { name: 'Т-Банк' });
   await accounts(page, portfolio);
   await openSettings(page, 'Зарплатный');
   await selectPanel(page, 'rules');
@@ -45,15 +46,20 @@ test('switching sections retains drafts and cancelling navigation keeps the edit
   await expect(content.locator('[name=overdueIncome]')).toBeChecked();
   await selectPanel(page, 'main');
   await fill(page, 'name', 'Новая карта');
+  await content.locator('select[name=bankId]').selectOption({ label: 'Т-Банк' });
   await savePanel(page);
   await expect(content.locator('input[name=name]')).toHaveValue('Новая карта');
+  await expect(content.locator('select[name=bankId] option:checked')).toHaveText('Т-Банк');
+  await expect(page.locator('.account-page .portfolio-heading small')).toContainText('Т-Банк');
   await expectAccountPage(page, 'Новая карта', 'Настройки');
   await page.getByRole('tab', { name: 'Обзор', exact: true }).click();
   await expectAccountPage(page, 'Новая карта', 'Обзор');
+  await expect(page.locator('.account-page .portfolio-heading small')).toContainText('Т-Банк');
   const saved = (await getPortfolio(user.api, portfolio.id)).accounts.find(
     (a) => a.id === portfolio.account('Зарплатный').id,
   );
   expect(saved.name).toBe('Новая карта');
+  expect(saved.bank?.name).toBe('Т-Банк');
   expect(saved.overdueIncome).toBe(true);
   expect(saved.rule.savings).toBe(true);
 });

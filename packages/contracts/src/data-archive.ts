@@ -235,10 +235,18 @@ const archiveAccountRuleSchema = z.object({
   creditMode: creditModeSchema,
 });
 
+export const dataArchiveBankSchema = z.object({
+  id: idSchema,
+  name: z.string().min(1),
+  normalized: z.string().min(1),
+  createdAt: isoDateSchema,
+});
+
 export const dataArchiveAccountSchema = z.object({
   id: idSchema,
   typeId: idSchema,
   name: z.string().min(1),
+  bankId: idSchema.nullable().optional(),
   currency: z.string().length(3),
   opening: dateSchema,
   balance: moneySchema,
@@ -281,6 +289,7 @@ export const dataArchiveLoanPlanSchema = z.object({
 });
 
 export const dataArchiveAccountsFileSchema = z.object({
+  banks: z.array(dataArchiveBankSchema).default([]),
   types: z.array(dataArchiveAccountTypeSchema),
   accounts: z.array(dataArchiveAccountSchema),
   loanPlans: z.array(dataArchiveLoanPlanSchema),

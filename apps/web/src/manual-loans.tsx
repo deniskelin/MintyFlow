@@ -12,6 +12,7 @@ import { DatePicker } from './date-picker';
 import { ru } from './ru';
 import { accountsRu } from './accounts-ru';
 import type { Portfolio } from './workspace';
+import { accountLabel } from './account-shared';
 
 const DebtStrategies = lazySection(async () => (await import('./debt-strategies')).default);
 type Loan = Portfolio['accounts'][number];
@@ -147,7 +148,7 @@ function LoanEditor({
               <select name="to" required>
                 {destinations.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {accountLabel(a)}
                   </option>
                 ))}
               </select>

@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 // Лимиты в КиБ gzip меняются только при пересмотре бюджета.
 export const limits = { initial: 374, deferred: 321, total: 695 };
 
-export function measure(manifest, files) {
+function initialFiles(manifest, files) {
   const initial = new Set();
   const visited = new Set();
   function visit(key) {
@@ -20,6 +20,11 @@ export function measure(manifest, files) {
   }
   visit('index.html');
   for (const name of initial) if (!files.has(name)) throw new Error('Нет файла ' + name);
+  return initial;
+}
+
+export function measure(manifest, files) {
+  const initial = initialFiles(manifest, files);
   const bytes = { initialJs: 0, initial: 0, deferred: 0, total: 0 };
   for (const [name, size] of files) {
     bytes[initial.has(name) ? 'initial' : 'deferred'] += size;
@@ -31,6 +36,15 @@ export function measure(manifest, files) {
 
 export function exceeded(bytes) {
   return Object.keys(limits).filter((key) => bytes[key] > limits[key] * 1024);
+}
+
+export function largestChunks(manifest, files, scope = 'deferred', count = 8) {
+  const initial = initialFiles(manifest, files);
+  return [...files]
+    .filter(([name]) => scope === 'total' || (scope === 'initial') === initial.has(name))
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+    .slice(0, count)
+    .map(([file, bytes]) => ({ file, bytes }));
 }
 
 export function budgetSummary(label, used, limitKib) {
@@ -54,6 +68,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const key of Object.keys(limits)) console.log(budgetSummary(labels[key], bytes[key], limits[key]));
   for (const key of exceeded(bytes)) {
     console.error('Превышен бюджет веб-сборки — ' + labels[key]);
+    console.error('Крупнейшие файлы:');
+    for (const item of largestChunks(manifest, files, key)) {
+      console.error(`  ${item.bytes} Б gzip  ${item.file}`);
+    }
     process.exitCode = 1;
   }
 }

@@ -15,6 +15,7 @@ function item(overrides: Partial<Portfolio> = {}): Portfolio {
     categories: [],
     cancelledTransfers: 0,
     rows: [],
+    banks: [],
     types: [],
     accounts: [],
     totals: { free: '0', net: '0', savings: '0', borrowed: '0' },

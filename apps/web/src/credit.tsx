@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { defaultDrawKind, hasInterestAllowance } from '@mintyflow/core';
 import { FormSection } from './form-section';
 import { useState, type FormEvent } from 'react';
-import { type Account, SectionHeader, portfolioSections, today } from './account-shared';
+import { accountLabel, bankPrefix, type Account, SectionHeader, portfolioSections, today } from './account-shared';
 import { createCreditPolicyDraft, type CreditPolicyDraft } from './credit-policy-draft';
 import { Dialog, kopecks, rubles } from './finance';
 import { MoneyInput } from './money-input';
@@ -145,7 +145,7 @@ export function Settings({
         multiple,
         cardLimit: card.limit,
         revision: card.creditRevision,
-        accounts: item.accounts.map((account) => ({ id: account.id, name: account.name })),
+        accounts: item.accounts.map((account) => ({ id: account.id, name: accountLabel(account) })),
       });
       setDraft(next);
       setDraftError('');
@@ -593,7 +593,7 @@ export function Settings({
                   <option value="">{ru.noAccount}</option>
                   {sources.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {accountLabel(a)}
                     </option>
                   ))}
                 </select>
@@ -663,7 +663,7 @@ export function Settings({
                     <option value="">{ru.noAccount}</option>
                     {sources.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name}
+                        {accountLabel(a)}
                       </option>
                     ))}
                   </select>
@@ -802,7 +802,7 @@ function Withdrawals({ card, item, report, reload }: Omit<CardProps, 'close' | '
                   )
                   .map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {accountLabel(a)}
                     </option>
                   ))}
               </select>
@@ -966,6 +966,7 @@ export function CreditCards(props: Props) {
                           {card.name} · {money(view.debt)}
                         </strong>
                         <small>
+                          {bankPrefix(card)}
                           {accountsRu.cardUsage} · {view.usagePercent === null ? '—' : view.usagePercent + '%'} ·{' '}
                           {rubles(card.limit)}
                         </small>

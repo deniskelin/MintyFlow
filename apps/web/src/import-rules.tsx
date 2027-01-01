@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { ImportRule } from './contracts';
+import { accountLabel } from './account-shared';
 import { portfolioClient } from './portfolio-client';
 import { ru } from './ru';
 import { operationsRu } from './operations-ru';
@@ -74,8 +75,10 @@ export function ImportRulesPanel({
     };
   }, [p.id]);
 
-  const accountName = (id: string | null) =>
-    id ? (p.accounts.find((item) => item.id === id)?.name ?? ru.noAccount) : operationsRu.rulesAccountAny;
+  const accountName = (id: string | null) => {
+    const account = id ? p.accounts.find((item) => item.id === id) : undefined;
+    return account ? accountLabel(account) : id ? ru.noAccount : operationsRu.rulesAccountAny;
+  };
   const categoryName = (id: string | null) => {
     if (!id) return operationsRu.rulesNoCategoryShort;
     const category = p.categories.find((item) => item.id === id);
@@ -337,7 +340,7 @@ export function ImportRulesPanel({
               <option value="">{operationsRu.rulesAnyAccount}</option>
               {p.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}
+                  {accountLabel(account)}
                 </option>
               ))}
             </select>

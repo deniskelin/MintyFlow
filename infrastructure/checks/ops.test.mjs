@@ -5,7 +5,12 @@ import { afterEach, describe, test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { atLeastVersion, localPostgresStatus, parseVersion } from './doctor.mjs';
 import { formatAge, selectLatestBackup } from './backup-verify.mjs';
-import { productionBundleChanges, renderReleaseStatus, summarizeReleaseChecks } from './release-status.mjs';
+import {
+  compareVersions,
+  productionBundleChanges,
+  renderReleaseStatus,
+  summarizeReleaseChecks,
+} from './release-status.mjs';
 import { testProjectName, taskSteps } from './test-compose.mjs';
 import { git } from './managed-worktree.mjs';
 import { createWorktree, workspaceRoot, worktreePlan } from './worktree.mjs';
@@ -252,6 +257,46 @@ describe('ops helpers', () => {
     assert.match(worktree, /отдельной worktree \(opencode\/retro-tooling\)/);
     assert.match(worktree, /после слияния ветки это ожидаемо/);
     assert.match(worktree, /git -C "D:\/docker\/MintyFlow" pull --ff-only origin main/);
+  });
+
+  test('does not ask to pull during an in-progress release and hints stale drafts', () => {
+    assert.equal(compareVersions('v2.41.1', '2.40.0'), 1);
+    assert.equal(compareVersions('2.40.0', 'v2.41.1'), -1);
+    assert.equal(compareVersions('v2.41.1', '2.41.1'), 0);
+
+    const base = {
+      repository: 'deniskelin/MintyFlow',
+      release: { tag_name: 'v2.40.0', published_at: '2026-12-31T00:00:00Z', assets: [{ name: 'images.txt' }] },
+      drafts: [{ tag_name: 'v2.41.0' }],
+      releaseSecret: 'present',
+      releasePullRequest: null,
+      productionRuns: [],
+      local: { head: '1111111', describe: 'v2.41.1', version: '2.41.1', branch: 'main' },
+    };
+    const active = renderReleaseStatus({
+      ...base,
+      releaseRuns: [{ id: 1, status: 'in_progress', head_sha: 'abcdef1', created_at: '2027-01-01T00:00:00Z' }],
+    }).join('\n');
+    assert.match(active, /Выпуск ещё не завершён/);
+    assert.doesNotMatch(active, /обновите рабочую копию/);
+    assert.doesNotMatch(active, /черновик v2\.41\.0 не опубликован/);
+
+    const failed = renderReleaseStatus({
+      ...base,
+      releaseRuns: [{ id: 2, conclusion: 'failure', status: 'completed', head_sha: 'abcdef1' }],
+    }).join('\n');
+    assert.match(failed, /новее последнего опубликованного релиза 2\.40\.0/);
+    assert.match(failed, /черновик v2\.41\.0 не опубликован/);
+    assert.match(failed, /docs\/production\.md#провал-verify-после-создания-тега/);
+    assert.doesNotMatch(failed, /обновите рабочую копию/);
+
+    const stale = renderReleaseStatus({
+      ...base,
+      release: { tag_name: 'v2.41.1', published_at: '2027-01-01T00:00:00Z', assets: [{ name: 'images.txt' }] },
+      releaseRuns: [{ id: 3, conclusion: 'success', status: 'completed', head_sha: 'abcdef1' }],
+    }).join('\n');
+    assert.doesNotMatch(stale, /новее последнего опубликованного/);
+    assert.match(stale, /остался неопубликованный черновик v2\.41\.0/);
   });
 
   test('explains missing release secret and release PR check states', () => {

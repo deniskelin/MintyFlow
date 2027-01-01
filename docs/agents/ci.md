@@ -27,10 +27,10 @@
 
 - `full`: `quality`, `backend`, `operations`, `scripts`, `weights`, `browser` (5 шардов) и агрегат `checks`.
 - `docs`: только `docs_check` для PR, меняющего исключительно `*.md`.
-- `release`: только `release_check` для релизного PR Release Please (`release-please--branches--main`, заголовок `chore(main): release X.Y.Z`, изменения только в `version.txt`, `CHANGELOG.md` и `.github/.release-please-manifest.json`); проверяет метаданные релиза и документацию.
+- `release`: только `release_check` для релизного PR Release Please (`release-please--branches--main`, заголовок `chore(main): release X.Y.Z`, изменения только в `version.txt`, `CHANGELOG.md` и `.github/.release-please-manifest.json`); проверяет метаданные релиза, документацию, собирает образ `web` с версией из `version.txt` релизного PR через `build-cache` и проверяет бюджет веб-сборки до слияния.
 - Вызов `checks.yml` из `release.yml` всегда идёт в режиме `full` на точном SHA тега, даже для коммита Release Please: объединённый `main` мог не проходить полный набор после слияния PR.
 
-`scripts` запускает все `docs/ux-audit/*.test.mjs` (включая матрицу CSV). `weights` перебирает до 10 последних успешных PR-запусков `checks.yml` и берёт журнал первого полного запуска с успешным `browser (1)`; если подходящего нет, используется `infrastructure/checks/browser-times.json`. Пять групп Playwright получают один набор замеров. Кэш Docker-слоёв разделён по job'ам: `backend` экспортирует слои api/web/migrate/test/checks, `browser` — отдельный кэш с Playwright.
+`scripts` запускает все `docs/ux-audit/*.test.mjs` (включая матрицу CSV). `weights` перебирает до 10 последних успешных PR-запусков `checks.yml` и берёт журнал первого полного запуска с успешным `browser (1)`; если подходящего нет, используется `infrastructure/checks/browser-times.json`. Пять групп Playwright получают один набор замеров. Кэш Docker-слоёв разделён по job'ам: `backend` экспортирует слои api/web/migrate/test/checks, `browser` — отдельный кэш с Playwright, `release_check` восстанавливает общий кэш и пересобирает слой `web` под версию релизного PR.
 
 ## Релиз и прод
 

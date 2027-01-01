@@ -85,8 +85,32 @@ jobs:
           remote=(ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/hosts"
             -p 8341 mintyflow-deploy@roymax.twilightparadox.com deploy)
+          retry_ssh_preflight() {
+            local input="$dir/ssh-input" output="$dir/ssh-output" error="$dir/ssh-error"
+            local attempts=3 attempt=1 status=0
+            cat > "$input"
+            while (( attempt <= attempts )); do
+              status=0
+              "${remote[@]}" <"$input" >"$output" 2>"$error" || status=$?
+              cat "$error" >&2
+              if [[ $status -eq 0 ]]; then
+                cat "$output"
+                return 0
+              fi
+              if (( attempt < attempts )) && [[ $status -eq 255 ]] &&
+                grep -Eq 'ssh: connect to host .*: (Connection timed out|Connection refused|Network is unreachable|No route to host)|ssh: connect to host .* port [0-9]+: (Connection timed out|Connection refused|Connection reset by peer|Network is unreachable|No route to host)|ssh: Could not resolve hostname' "$error"; then
+                echo "SSH: временная ошибка подключения, повтор $((attempt + 1))/$attempts через 5 с." >&2
+                sleep 5
+                attempt=$((attempt + 1))
+                continue
+              fi
+              cat "$output"
+              return "$status"
+            done
+            return "$status"
+          }
           expected=$(bash infrastructure/production/bundle.sh)
-          if ! installed=$(echo preflight | "${remote[@]}" | tail -1); then
+          if ! installed=$(printf '%s\n' preflight | retry_ssh_preflight | tail -1); then
             echo '::error::Проверьте доступность сервера и комплект файлов по docs/production.md'
             exit 1
           fi

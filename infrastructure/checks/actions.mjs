@@ -197,6 +197,12 @@ export function validateDocsOnlyChecks(source) {
     if (!releaseCheck.includes('node infrastructure/checks/release-metadata.mjs')) {
       failures.push('задание release_check не проверяет метаданные релиза.');
     }
+    if (!releaseCheck.includes('uses: ./.github/actions/build-cache')) {
+      failures.push('задание release_check не использует общий кэш сборки для проверки бюджета.');
+    }
+    if (!releaseCheck.includes('compose.cache.yaml build web')) {
+      failures.push('задание release_check не собирает web на версии релизного PR и не проверяет бюджет.');
+    }
   }
 
   const resultChecks = workflowJob(source, 'checks');

@@ -30,16 +30,14 @@ import {
 import {
   bankInputSchema,
   bankSchema,
-  creditPolicySchema,
   introInputSchema,
   acceptInputSchema,
   accountBalanceQuerySchema,
   accountBalanceResponseSchema,
   accountInputSchema,
+  accountObjectSchema,
   accountSchema,
-  fxSchema,
   validCurrencyBook,
-  appearanceSchema,
   analyticsQuerySchema,
   analyticsReportSchema,
   archiveAccountInputSchema,
@@ -80,7 +78,6 @@ import {
   portfolioPresentSchema,
   portfolioSettingsInputSchema,
   portfolioSpendingResponseSchema,
-  productTermsSchema,
   projectionDaySchema,
   reconcileInputSchema,
   refundInputSchema,
@@ -91,7 +88,6 @@ import {
   seriesPreviewInputSchema,
   spendingQuerySchema,
   spendingResponseSchema,
-  statementSchema,
   transferConfirmInputSchema,
   transferInputSchema,
   typeInputSchema,
@@ -251,28 +247,11 @@ const offlineRuleSchema = z.object({
   creditMode: creditModeSchema.optional(),
 });
 
-const offlineAccountSchema = z
-  .object({
-    ...appearanceSchema.shape,
-    id: idSchema,
-    typeId: idSchema,
-    name: z.string(),
+const offlineAccountSchema = accountObjectSchema
+  .omit({ base: true, flags: true, rule: true })
+  .extend({
     bank: bankSchema.nullable().default(null),
-    currency: z.string(),
-    fx: fxSchema.nullish(),
-    opening: dateSchema,
-    balance: moneySchema,
-    limit: moneySchema,
-    overdueIncome: z.boolean(),
-    overdueExpense: z.boolean(),
-    forbidNegative: z.boolean(),
-    archivedOn: dateSchema.nullable(),
     rules: z.array(offlineRuleSchema),
-    productTerms: productTermsSchema.nullish(),
-    credit: creditPolicySchema.nullable(),
-    creditRevision: z.number(),
-    statements: z.array(statementSchema),
-    createdAt: isoDateTimeSchema,
   })
   .refine(validCurrencyBook);
 

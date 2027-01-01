@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkMigrations, migrationName } from './migrations.mjs';
 import { exitCodeForSignal, runWithSignalCleanup } from './linux-e2e.mjs';
-import { budgetSummary, measure, exceeded, limits } from '../../apps/web/scripts/check-bundle-size.mjs';
+import {
+  budgetSummary,
+  largestChunks,
+  measure,
+  exceeded,
+  limits,
+} from '../../apps/web/scripts/check-bundle-size.mjs';
 
 test('initial imports include shared CSS once, lazy chunks stay separate', () => {
   const manifest = {
@@ -21,6 +27,13 @@ test('initial imports include shared CSS once, lazy chunks stay separate', () =>
     ['lazy.js', 7],
   ]);
   assert.deepEqual(measure(manifest, files), { initialJs: 15, initial: 18, deferred: 7, total: 25 });
+  assert.deepEqual(largestChunks(manifest, files, 'deferred'), [{ file: 'lazy.js', bytes: 7 }]);
+  assert.deepEqual(largestChunks(manifest, files, 'initial'), [
+    { file: 'index.js', bytes: 10 },
+    { file: 'shared.js', bytes: 5 },
+    { file: 'theme.css', bytes: 3 },
+  ]);
+  assert.equal(largestChunks(manifest, files, 'total', 2).length, 2);
   files.delete('theme.css');
   assert.throws(() => measure(manifest, files), /theme.css/);
   for (const key of Object.keys(limits)) {

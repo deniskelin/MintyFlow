@@ -474,32 +474,31 @@ export function validCurrencyBook(account: {
     account.fx.rates.every((r) => r.currency === account.currency)
   );
 }
-export const accountSchema = z
-  .object({
-    ...appearanceSchema.shape,
-    productTerms: productTermsSchema.nullish(),
-    id: idSchema,
-    typeId: idSchema,
-    name: z.string(),
-    bank: bankSchema.nullable(),
-    currency: z.string(),
-    fx: fxSchema.nullish(),
-    opening: dateSchema,
-    overdueIncome: z.boolean(),
-    overdueExpense: z.boolean(),
-    forbidNegative: z.boolean(),
-    archivedOn: dateSchema.nullable(),
-    credit: creditPolicySchema.nullable(),
-    creditRevision: z.number(),
-    statements: z.array(statementSchema),
-    createdAt: isoDateTimeSchema,
-    base: accountBaseSchema,
-    balance: moneySchema,
-    limit: moneySchema,
-    flags: flagsSchema,
-    rule: ruleOutputSchema.optional(),
-  })
-  .refine(validCurrencyBook);
+export const accountObjectSchema = z.object({
+  ...appearanceSchema.shape,
+  productTerms: productTermsSchema.nullish(),
+  id: idSchema,
+  typeId: idSchema,
+  name: z.string(),
+  bank: bankSchema.nullable(),
+  currency: z.string(),
+  fx: fxSchema.nullish(),
+  opening: dateSchema,
+  overdueIncome: z.boolean(),
+  overdueExpense: z.boolean(),
+  forbidNegative: z.boolean(),
+  archivedOn: dateSchema.nullable(),
+  credit: creditPolicySchema.nullable(),
+  creditRevision: z.number(),
+  statements: z.array(statementSchema),
+  createdAt: isoDateTimeSchema,
+  base: accountBaseSchema,
+  balance: moneySchema,
+  limit: moneySchema,
+  flags: flagsSchema,
+  rule: ruleOutputSchema.optional(),
+});
+export const accountSchema = accountObjectSchema.refine(validCurrencyBook);
 export type Account = z.infer<typeof accountSchema>;
 
 export const portfolioTotalsSchema = z.object({

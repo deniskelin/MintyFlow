@@ -12,6 +12,11 @@ import {
   measure,
   exceeded,
   limits,
+  tolerance,
+  toleratedLimits,
+  nextLimits,
+  updateSourceLimits,
+  updateDocumentLimits,
 } from '../../apps/web/scripts/check-bundle-size.mjs';
 
 test('initial imports include shared CSS once, lazy chunks stay separate', () => {
@@ -37,9 +42,34 @@ test('initial imports include shared CSS once, lazy chunks stay separate', () =>
   files.delete('theme.css');
   assert.throws(() => measure(manifest, files), /theme.css/);
   for (const key of Object.keys(limits)) {
-    assert.deepEqual(exceeded({ [key]: limits[key] * 1024 }), []);
-    assert.deepEqual(exceeded({ [key]: limits[key] * 1024 + 1 }), [key]);
+    const limit = limits[key] * 1024;
+    assert.deepEqual(exceeded({ [key]: limit }), []);
+    assert.deepEqual(exceeded({ [key]: limit + 1 }), [key]);
+    const allowed = (limits[key] + tolerance[key]) * 1024;
+    assert.deepEqual(exceeded({ [key]: allowed }, toleratedLimits()), []);
+    assert.deepEqual(exceeded({ [key]: allowed + 1 }, toleratedLimits()), [key]);
   }
+});
+
+test('bundle update raises limits with 1 KiB headroom and updates documentation row', () => {
+  const current = { initial: 100, deferred: 200, total: 300 };
+  const bytes = { initial: 100 * 1024, deferred: 200 * 1024 + 1, total: 301 * 1024 };
+  assert.deepEqual(nextLimits(bytes, current), { initial: 101, deferred: 202, total: 302 });
+  assert.deepEqual(nextLimits({ initial: 1, deferred: 1, total: 2 }, current), current);
+
+  const source = '// комментарий\nexport const limits = { initial: 375, deferred: 322, total: 695 };\n';
+  assert.equal(
+    updateSourceLimits(source, { initial: 101, deferred: 202, total: 302 }),
+    '// комментарий\nexport const limits = { initial: 101, deferred: 202, total: 302 };\n',
+  );
+  assert.throws(() => updateSourceLimits('нет строки', current), /одна строка limits/);
+
+  const markdown = '| Что | — | — | — | — |\n| Лимиты с примерами | — | 375 | 322 | 695 |\n';
+  assert.equal(
+    updateDocumentLimits(markdown, { initial: 101, deferred: 202, total: 302 }),
+    '| Что | — | — | — | — |\n| Лимиты с примерами | — | 101 | 202 | 302 |\n',
+  );
+  assert.throws(() => updateDocumentLimits('| Лимиты | нет |', current), /одна строка «Лимиты/);
 });
 
 test('documented bundle limits match check-bundle-size.mjs', () => {

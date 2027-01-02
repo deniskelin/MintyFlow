@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bundle:check": "node scripts/check-bundle-size.mjs",
+    "bundle:update": "node scripts/check-bundle-size.mjs --update",
     "icons:generate": "node scripts/generate-app-icons.mjs",
     "icons:check": "node scripts/generate-app-icons.mjs --check"
   },

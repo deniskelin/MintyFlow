@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.42.0](https://github.com/deniskelin/MintyFlow/compare/v2.41.1...v2.42.0) (2027-01-02)
+
+
+### Features
+
+* **web:** добавить допуск бюджета и команду bundle:update ([#655](https://github.com/deniskelin/MintyFlow/issues/655)) ([041a8fd](https://github.com/deniskelin/MintyFlow/commit/041a8fd4043c540320d45c3f145e178a9aad138e))
+
+
+### Bug Fixes
+
+* **web:** убрать контур фокуса с заголовка после обновления страницы ([#615](https://github.com/deniskelin/MintyFlow/issues/615)) ([0352ff3](https://github.com/deniskelin/MintyFlow/commit/0352ff313768b995ef52e6223398dd1cda52c607))
+
 ## [2.41.1](https://github.com/deniskelin/MintyFlow/compare/v2.41.0...v2.41.1) (2027-01-01)
 
 
